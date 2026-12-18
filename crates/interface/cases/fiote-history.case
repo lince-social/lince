@@ -20,11 +20,13 @@ expect button "Open work" in "Fiote Castle" absent
 expect label "Recent" in "Fiote Castle" shown
 expect button "Thread 1 · Development Fiote*" in "Fiote Castle" shown
 
-# 2. Focusing Search opens the filters: Open work, Group by Record, Record and participant.
+# 2. Focusing Search opens the filters: Open work, Group by Record, Record, Protein and
+#    participant.
 click field "Search" in "Fiote Castle"
 wait for button "Open work" in "Fiote Castle" unchecked
 expect button "Group by Record" in "Fiote Castle" unchecked
 expect combo "Record" in "Fiote Castle" value "Any Record"
+expect combo "Protein" in "Fiote Castle" value "Any Protein"
 expect combo "Participant" in "Fiote Castle" value "Anyone"
 
 # 3. A search that finds: one line with its count, removable.

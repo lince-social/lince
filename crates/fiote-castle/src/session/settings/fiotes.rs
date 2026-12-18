@@ -1,10 +1,10 @@
 //! Fiotes (Fiote.md "Fiotes"): every Fiote with its face, its name and its state, children under
 //! their parent; Add asks only for a name. Opening one shows its page ([`super::fiote`]).
 use super::parts::{
-    Row, array, ask, empty, field, list_keys, note, primary, row, scroll, status, text, title,
-    watch,
+    Row, action, action_named, array, ask, buttons, empty, field, head, hinted, in_list, list,
+    list_keys, note, only_when, primary, row, scroll, status, text, title_line, watch,
 };
-use super::{Panel, fiote, open_fiote};
+use super::{Panel, connect_for, fiote, open_fiote};
 use lince_content::{
     reactive::RtExt,
     rows::{NodeIdx, NodeKind},
@@ -80,13 +80,21 @@ pub(super) fn state(f: &Value) -> &'static str {
     }
 }
 
+/// The Fiote a Fiote inherits from, as the Cell names it in its list.
+pub(super) fn parent(f: &Value) -> &str {
+    [&f["parent"], &f["prompt_parent"], &f["behavior"]["prompt_parent"]]
+        .into_iter()
+        .find_map(|v| v.as_str().filter(|s| !s.is_empty()))
+        .unwrap_or("")
+}
+
 /// The Fiotes in tree order, each with its depth: children follow their parent.
 pub(super) fn tree(all: &[Value]) -> Vec<(Value, usize)> {
     let known: Vec<&str> = all.iter().map(|f| text(f, "record")).collect();
     let mut children: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
     let mut roots = Vec::new();
     for f in all {
-        let parent = text(f, "parent");
+        let parent = parent(f);
         if parent.is_empty() || !known.contains(&parent) || parent == text(f, "record") {
             roots.push(f);
         } else {
@@ -111,13 +119,13 @@ pub(super) fn tree(all: &[Value]) -> Vec<(Value, usize)> {
 
 fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
     let body = scroll(w, host);
-    let head = look::row(w, body, 8.);
-    let name = title(w, head, "Fiotes");
-    w.set_layout(name, LayoutStyle::default().w(Sizing::Fill(1.)));
+    let top = head(w, body);
+    let heading = title_line(w, top, "Fiotes");
     let adding = w.signal(false);
-    primary(w, head, "Add", move |w| w.set(adding, true));
-    status(w, body, "Fiotes status", p.settings.note);
+    primary(w, heading, "Add", move |w| w.set(adding, true));
+    status(w, top, "Fiotes status", p.settings.note);
     let form = look::column(w, body, 8.);
+    only_when(w, form, move |w| w.get(adding));
     let panel = p.clone();
     w.effect(move |w| {
         if !w.get(adding) {
@@ -126,7 +134,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
         w.untrack(|w| {
             let name = field(w, form, "Name", "", 80);
             w.set_focus(Some(name));
-            let row = look::row(w, form, 8.);
+            let row = buttons(w, form);
             let p = panel.clone();
             let create = move |w: &mut World| {
                 let head = look::field_text(w, name);
@@ -156,8 +164,8 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
             let create = Rc::new(create);
             let submit = create.clone();
             look::on_submit(w, name, move |w| submit(w));
-            primary(w, row, "Create", move |w| create(w));
-            look::text_button(w, row, "Cancel", move |w| w.set(adding, false));
+            action(w, row, "Create", move |w| create(w));
+            action(w, row, "Cancel", move |w| w.set(adding, false));
         });
     });
     // Past ten Fiotes, a search field, which stays while the list changes. With fewer there is
@@ -173,6 +181,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
         LayoutStyle::column().w(Sizing::Fill(1.)),
         Visual::NONE,
     );
+    only_when(w, searching, move |w| w.read(many));
     let typed = w.signal(String::new());
     w.effect(move |w| {
         if !w.read(many) {
@@ -180,7 +189,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
             return;
         }
         w.untrack(|w| {
-            let search = field(w, searching, "Search Fiotes", "", 256);
+            let search = hinted(w, searching, "Search Fiotes", "Search Fiotes", 256);
             w.effect(move |w| {
                 let query = w
                     .field_value(search)
@@ -190,7 +199,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
             });
         });
     });
-    let list = look::column(w, body, 2.);
+    let rows = list(w, body);
     let panel = p.clone();
     w.effect(move |w| {
         let all = w.get(shown);
@@ -201,16 +210,17 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                 .map(|s| array(&s.visible["fiotes"]).to_vec())
                 .unwrap_or_default();
             if all.is_none() {
-                note(w, list, "Looking for Fiotes…");
+                let words = in_list(w, rows);
+                note(w, words, "Looking for Fiotes…");
                 return;
             }
             if fiotes.is_empty() {
-                let slot = empty(w, list, "There is no Fiote yet.");
-                primary(w, slot, "Add a Fiote", move |w| w.set(adding, true));
+                let words = in_list(w, rows);
+                empty(w, words, "There is no Fiote yet.");
                 return;
             }
             let current = panel.record.borrow().clone();
-            let mut rows = Vec::new();
+            let mut keys = Vec::new();
             for (f, depth) in tree(&fiotes) {
                 let name = text(&f, "title").to_owned();
                 if !query.is_empty() && !name.to_lowercase().contains(&query) {
@@ -219,26 +229,59 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                 let record = text(&f, "record").to_owned();
                 let p = panel.clone();
                 let open = record.clone();
-                let n = row(
+                let shown_name = if name.is_empty() {
+                    record.clone()
+                } else {
+                    name
+                };
+                let now = state(&f);
+                let (n, slot) = row(
                     w,
-                    list,
+                    rows,
                     &Row {
-                        title: if name.is_empty() {
-                            record.clone()
-                        } else {
-                            name
-                        },
+                        title: shown_name.clone(),
                         detail: text(&f["dashboard"], "model").to_owned(),
-                        state: state(&f).into(),
+                        state: now.into(),
                         face: Some((record.clone(), true)),
-                        indent: depth as f32 * 20.,
+                        // Under a search the rows are matches, not a tree.
+                        indent: if query.is_empty() {
+                            depth as f32 * 20.
+                        } else {
+                            0.
+                        },
                         selected: record == current,
                     },
                     Some(Rc::new(move |w: &mut World| open_fiote(&p, w, &open))),
                 );
-                rows.push((record, n));
+                // The one step that makes it ready, beside its state.
+                let (p, r) = (panel.clone(), record.clone());
+                match now {
+                    "Off" => {
+                        action_named(
+                            w,
+                            slot,
+                            "Turn on",
+                            &format!("Turn on {shown_name}"),
+                            move |w| {
+                                p.settings.turn_on.replace(Some(r.clone()));
+                                open_fiote(&p, w, &r);
+                            },
+                        );
+                    }
+                    "Needs a provider" => {
+                        action_named(
+                            w,
+                            slot,
+                            "Connect",
+                            &format!("Connect {shown_name}"),
+                            move |w| connect_for(&p, w, &r),
+                        );
+                    }
+                    _ => (),
+                }
+                keys.push((record, n));
             }
-            list_keys(&panel, w, rows);
+            list_keys(&panel, w, keys);
         });
     });
 }

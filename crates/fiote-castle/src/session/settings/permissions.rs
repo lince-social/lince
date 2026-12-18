@@ -3,20 +3,20 @@
 //! for Geist to take, once.
 use super::Panel;
 use super::parts::{
-    Row, action, array, ask, closed, empty, row, scroll, section, status, text, title,
+    Row, action, array, ask, closed_with, empty, head, in_list, list, row, scroll, status, text,
+    title,
 };
 use lince_component_hosts::FioteGrants;
 use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
-use lince_controls::look;
 use serde_json::json;
 use std::rc::Rc;
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let body = scroll(w, page);
-    title(w, body, "Permissions");
-    status(w, body, "Permissions status", p.settings.note);
-    let s = section(w, body, "");
-    let list = look::column(w, s, 2.);
+    let top = head(w, body);
+    title(w, top, "Permissions");
+    status(w, top, "Permissions status", p.settings.note);
+    let list = list(w, body);
     let panel = p.clone();
     w.effect(move |w| {
         w.get(panel.redraw);
@@ -30,11 +30,12 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             let record = text(&visible, "record").to_owned();
             let outside = array(&visible["tool_connections"]).to_vec();
             if grants.is_empty() && outside.is_empty() {
-                empty(w, list, "No Fiote can touch anything right now.");
+                let words = in_list(w, list);
+                empty(w, words, "No Fiote can touch anything right now.");
                 return;
             }
             for g in grants {
-                let r = row(
+                let (_, r) = row(
                     w,
                     list,
                     &Row {
@@ -72,7 +73,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                     .map(|(_, title)| title.as_str())
                     .filter(|title| !title.is_empty())
                     .unwrap_or("one of your threads");
-                let r = row(
+                let (_, r) = row(
                     w,
                     list,
                     &Row {
@@ -101,7 +102,13 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         });
     });
     let panel = p.clone();
-    closed(w, body, "Allow one voice action", move |w, body| {
-        crate::session::voice::permission::mount(&panel, w, body)
-    });
+    // Closed, nothing is allowed: closing it withdraws what was.
+    closed_with(
+        w,
+        body,
+        "Allow one voice action",
+        "Allow one voice action",
+        |_| "None allowed".into(),
+        move |w, body| crate::session::voice::permission::mount(&panel, w, body),
+    );
 }

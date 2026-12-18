@@ -92,6 +92,10 @@ pub(super) struct State {
     want: RefCell<Option<String>>,
     /// The row of a list that Tab reaches: the one that last had the keyboard.
     stop: RefCell<String>,
+    /// The Fiote Connect a provider was opened for, from its row or its page.
+    for_fiote: RefCell<Option<String>>,
+    /// The Fiote whose page opens with On staged: Turn on from its row in the list.
+    turn_on: RefCell<Option<String>>,
 }
 
 impl State {
@@ -117,6 +121,8 @@ impl State {
             pending: Cell::new(false),
             want: RefCell::default(),
             stop: RefCell::default(),
+            for_fiote: RefCell::default(),
+            turn_on: RefCell::default(),
         }
     }
     /// The line that says what the last settings action did.
@@ -142,6 +148,17 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
         // microphones: the whole page is the operator's.
         guard(w, page);
         poll(p, w);
+        // Back to a thread (its "←", or Open thread on a Fiote's page): the caret goes back to
+        // its message field, where it was before Settings (Fiote.md F1: the same thread, draft
+        // and focus). Ctrl+F keeps the Search it asked for.
+        let panel = p.clone();
+        w.on_cleanup(move |w| {
+            if w.peek(panel.page) == Some(Page::Conversation)
+                && panel.refocus.get() != super::Refocus::Search
+            {
+                panel.focus_composer();
+            }
+        });
         // A section's page starts with no row waiting for the keyboard.
         p.settings.want.take();
         match section {
@@ -150,8 +167,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
             Section::Threads => threads::show(p, w, page),
             Section::Voice => {
                 let body = parts::scroll(w, page);
-                parts::title(w, body, "Voice");
-                super::voice::mount(p, w, body);
+                let top = parts::head(w, body);
+                parts::title(w, top, "Voice");
+                super::voice::mount(p, w, top, body);
             }
             Section::Permissions => permissions::show(p, w, page),
             Section::Advanced => advanced::show(p, w, page),
@@ -253,6 +271,18 @@ pub(super) fn unsaved(p: &Panel, w: &mut World) -> bool {
 
 /// Opens Connect a provider; once connected it returns to the page it was opened from.
 pub(super) fn connect(p: &Rc<Panel>, w: &mut World) {
+    p.settings.for_fiote.replace(None);
+    open_connect(p, w);
+}
+
+/// Opens Connect a provider for Fiote `record`: what it connects goes to that Fiote, which it
+/// turns on, and then the page it was opened from shows again.
+fn connect_for(p: &Rc<Panel>, w: &mut World, record: &str) {
+    p.settings.for_fiote.replace(Some(record.to_owned()));
+    open_connect(p, w);
+}
+
+fn open_connect(p: &Rc<Panel>, w: &mut World) {
     let from = w.peek(p.page);
     if from.is_some_and(|page| !matches!(page, Page::Settings(Section::Providers))) {
         p.settings.back.set(from);
@@ -279,8 +309,12 @@ fn open_thread(p: &Rc<Panel>, w: &mut World, record: &str, thread: &str) {
     p.open_thread(w, "", thread);
 }
 
-/// The Fiote that provider actions are for: the one in use, else the first one listed.
+/// The Fiote that provider actions are for: the one Connect was opened for, else the one in
+/// use, else the first one listed.
 fn target(p: &Panel, w: &mut World) -> String {
+    if let Some(record) = p.settings.for_fiote.borrow().clone() {
+        return record;
+    }
     let record = p.record.borrow().clone();
     if !record.is_empty() {
         return record;
@@ -304,16 +338,76 @@ fn settings_of(p: &Panel, w: &mut World, record: &str) -> Value {
         )
 }
 
-/// What an account is called: its provider's name.
-fn account_label(a: &Value) -> &str {
-    [
-        text(a, "provider_label"),
-        text(a, "provider"),
-        text(a, "id"),
-    ]
-    .into_iter()
-    .find(|s| !s.is_empty())
-    .unwrap_or("")
+/// What an account is called: its provider's name, in plain words.
+fn account_label(a: &Value) -> String {
+    service(
+        [
+            text(a, "provider_label"),
+            text(a, "provider"),
+            text(a, "id"),
+        ]
+        .into_iter()
+        .find(|s| !s.is_empty())
+        .unwrap_or(""),
+    )
+}
+
+/// A service's name as people write it: the Cell names some by their code ("BedrockApi").
+fn service(label: &str) -> String {
+    const NAMES: [(&str, &str); 26] = [
+        ("aihubmix", "AIHubMix"),
+        ("aliyun", "Alibaba Cloud"),
+        ("anthropic", "Anthropic"),
+        ("baidu", "Baidu"),
+        ("bedrockapi", "Amazon Bedrock"),
+        ("bigmodel", "Zhipu BigModel"),
+        ("cohere", "Cohere"),
+        ("deepseek", "DeepSeek"),
+        ("fireworks", "Fireworks AI"),
+        ("gemini", "Google Gemini"),
+        ("githubcopilot", "GitHub Copilot"),
+        ("groq", "Groq"),
+        ("mimo", "Xiaomi MiMo"),
+        ("minimax", "MiniMax"),
+        ("moonshot", "Moonshot AI"),
+        ("nebius", "Nebius"),
+        ("ollama", "Ollama"),
+        ("ollamacloud", "Ollama Cloud"),
+        ("openai", "OpenAI"),
+        ("openairesp", "OpenAI Responses"),
+        ("opencodego", "OpenCode Go"),
+        ("openrouter", "OpenRouter"),
+        ("together", "Together AI"),
+        ("vertex", "Google Vertex AI"),
+        ("xai", "xAI"),
+        ("zai", "Z.ai"),
+    ];
+    let label = label.trim_end_matches(" · native Fiote");
+    let key: String = label
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    if let Some((_, name)) = NAMES.iter().find(|(k, _)| *k == key) {
+        return (*name).to_owned();
+    }
+    if label.contains(' ') || !label.chars().any(|c| c.is_ascii_lowercase()) {
+        return label.to_owned();
+    }
+    // A code name: its words apart, "Api" as "API".
+    let mut out = String::new();
+    let mut last_lower = false;
+    for c in label.chars() {
+        if c.is_ascii_uppercase() && last_lower {
+            out.push(' ');
+        }
+        last_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
+        out.push(c);
+    }
+    out.split(' ')
+        .map(|word| if word == "Api" { "API" } else { word })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The names of Fiotes, by record.
@@ -408,6 +502,7 @@ fn poll(p: &Rc<Panel>, w: &mut World) {
 
 /// After connecting: back to the page Connect was opened from, or to the providers.
 fn connected(p: &Rc<Panel>, w: &mut World) {
+    p.settings.for_fiote.replace(None);
     w.set(p.settings.providers, Providers::List);
     if let Some(page) = p.settings.back.take() {
         p.open_page(w, page);

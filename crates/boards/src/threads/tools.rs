@@ -89,11 +89,17 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                 shadow: None,
             },
         );
+        // In Fiote's thread the panel is named as its +, "Add to message".
+        let name = if s.single {
+            super::composer::single::ADD
+        } else {
+            "Message tools"
+        };
         w.semantics(
             p,
             Semantics {
                 role: Role::Group,
-                name: Some("Message tools".into()),
+                name: Some(name.into()),
                 ..Default::default()
             },
         );

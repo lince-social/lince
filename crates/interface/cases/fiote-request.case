@@ -25,7 +25,7 @@ click combo "When I choose Automatic" in "Fiote Castle"
 wait for button "A local model decides"
 click button "A local model decides"
 click button "←*" in "Fiote Castle"
-wait for button "Automatic" in "Fiote Castle"
+wait for button "To" in "Fiote Castle" value "Automatic"
 wait for field "Assistant request" in "Fiote Castle"
 wait for button "Send assistant request" in "Fiote Castle"
 # The page asks for its last request when built; nothing is sent while that is out, so the

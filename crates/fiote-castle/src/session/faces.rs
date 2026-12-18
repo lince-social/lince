@@ -8,14 +8,15 @@ use lince_content::style::{Align, Dir};
 use lince_content::world::{Spin, Stroke};
 use lince_controls::theme::Token;
 
-/// The six tints a face takes, mixed from the theme so every theme keeps them apart.
+/// The six tints a face takes, mixed from the theme so every theme keeps them apart: a third of
+/// the way from the Sand background, so initials keep 4.5:1 on each in every preset (`tests`).
 const TINTS: [u32; 6] = [
-    look::mixed(Token::SandBackground, Token::Accent, 6),
-    look::mixed(Token::SandBackground, Token::Warning, 6),
-    look::mixed(Token::SandBackground, Token::Error, 6),
-    look::mixed(Token::SandBackground, Token::Connections, 6),
-    look::mixed(Token::SandBackground, Token::ClockEvent, 6),
-    look::mixed(Token::SandBackground, Token::ClockOverlap, 6),
+    look::mixed(Token::SandBackground, Token::Accent, 5),
+    look::mixed(Token::SandBackground, Token::Warning, 5),
+    look::mixed(Token::SandBackground, Token::Error, 5),
+    look::mixed(Token::SandBackground, Token::Connections, 5),
+    look::mixed(Token::SandBackground, Token::ClockEvent, 5),
+    look::mixed(Token::SandBackground, Token::ClockOverlap, 5),
 ];
 /// The most faces moving at once in a Castle.
 const MOVING: u32 = 8;
@@ -26,16 +27,77 @@ const STEP_PX: f32 = 6.0;
 /// The writing dots light in turn, three times a second.
 const DOTS_NS: u64 = 333_000_000;
 
+/// The first byte of the SHA-256 of `data` (FIPS 180-4): what `fiote::config::face` takes a
+/// face's tint and hex initials from, so a face made here looks as the Cell's.
+fn sha256_first(data: &[u8]) -> u8 {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut message = data.to_vec();
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_be_bytes());
+    for block in message.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for (i, word) in block.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for (k, word) in K.iter().zip(w) {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(*k)
+                .wrapping_add(word);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (x, y) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *x = x.wrapping_add(y);
+        }
+    }
+    h[0].to_be_bytes()[0]
+}
+
 /// Initials and a tint for a face the Cell did not describe, as `fiote::config::face` makes
-/// them: the first letters of two words, or two letters of one, else two hex digits of a hash of
-/// `id` (here FNV-1a, where the Cell uses SHA-256).
+/// them: the first letters of two words, or two letters of one, else two hex digits of the
+/// SHA-256 of `id`, whose first byte also chooses the tint.
 fn local(id: &str, name: &str) -> (String, u8) {
-    let hash = id
-        .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
-            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-        })
-        .to_le_bytes()[0];
+    let hash = sha256_first(id.as_bytes());
     let words: Vec<Vec<char>> = name
         .split_whitespace()
         .map(|w| w.chars().filter(|c| c.is_alphabetic()).collect::<Vec<_>>())
@@ -281,6 +343,26 @@ pub(super) fn stack(
     n
 }
 
+/// The ring around each face of stack `stack` ([`stack`]) in `ground`: the fill of the row under
+/// it, so a row under the pointer shows no halo around its faces.
+pub(super) fn reground(w: &mut World, stack: NodeIdx, ground: u32) {
+    let edges: Vec<NodeIdx> = w
+        .rows
+        .children(stack)
+        .filter(|n| w.rows.kind[*n as usize] == NodeKind::Box)
+        .collect();
+    for edge in edges {
+        let now = w.styles.v_src(w.rows.vstyle[edge as usize]);
+        w.set_visual(
+            edge,
+            Visual {
+                fill: ground,
+                ..now
+            },
+        );
+    }
+}
+
 /// Whether faces keep still: Appearance's reduced motion, or the Fiote character's.
 fn still(w: &mut World) -> bool {
     let appearance = w.ext::<ReducedMotion>().is_some_and(|r| (r.0)(w));
@@ -391,18 +473,25 @@ fn working(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
         w.untrack(|w| w.set_strokes(arc, Rc::from(strokes)));
     });
     if take_motion(p, w) {
-        let epoch = w.now_ns;
-        w.spin(
-            arc,
-            Some(Spin {
-                pivot: [centre, centre],
-                rate: std::f64::consts::TAU / TURN_S,
-                epoch,
-                radius: centre,
-                step_px: STEP_PX,
-                upright: false,
-            }),
-        );
+        // It turns only while the Castle is shown: hidden, it asks for no frame.
+        let shown = p.shown(w);
+        w.effect(move |w| {
+            let on = w.read(shown);
+            w.untrack(|w| {
+                let epoch = w.now_ns;
+                w.spin(
+                    arc,
+                    on.then_some(Spin {
+                        pivot: [centre, centre],
+                        rate: std::f64::consts::TAU / TURN_S,
+                        epoch,
+                        radius: centre,
+                        step_px: STEP_PX,
+                        upright: false,
+                    }),
+                );
+            });
+        });
     }
 }
 
@@ -438,10 +527,20 @@ fn writing(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
     if !take_motion(p, w) {
         return;
     }
-    let alive = Rc::new(Cell::new(true));
-    let gone = alive.clone();
-    w.on_cleanup(move |_| gone.set(false));
-    light(w, Rc::from(dots), 0, alive);
+    // They light only while the Castle is shown: hidden, they ask for no frame; shown again, a
+    // new round starts and the old one has ended.
+    let dots: Rc<[NodeIdx]> = Rc::from(dots);
+    let shown = p.shown(w);
+    w.effect(move |w| {
+        if !w.read(shown) {
+            return;
+        }
+        let alive = Rc::new(Cell::new(true));
+        let gone = alive.clone();
+        w.on_cleanup(move |_| gone.set(false));
+        let dots = dots.clone();
+        w.untrack(|w| light(w, dots, 0, alive));
+    });
 }
 
 fn dot(lit: bool) -> Visual {
@@ -518,4 +617,125 @@ pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, 
             of(w, slot, &person, size);
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TINTS;
+    use crate::session::{HOVER, SECONDARY, SIDE};
+    use lince_controls::look;
+    use lince_controls::theme::{self, ColorScheme, SandStyleKind, ThemeSettings};
+
+    /// Relative luminance of an sRGB colour (WCAG).
+    fn luminance([r, g, b]: [u8; 3]) -> f64 {
+        let linear = |c: u8| {
+            let c = f64::from(c) / 255.0;
+            if c <= 0.040_45 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    /// The contrast ratio of two colours (1 to 21).
+    fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    /// Fiote.md, Activity at a glance: in each preset theme, as a Fiote Castle draws it (its Ink
+    /// is its Sand text), initials keep 4.5:1 on all six tints, a row's bold title and its words
+    /// keep 4.5:1 on the sidebar and the words on the page, and the activity badges and their
+    /// signs, the waiting ring and the working arc (the accent), the unread dot, the chosen row's
+    /// bar and the writing dots keep 3:1 on what they are drawn on. Every pair below its line is
+    /// named at once, with its measure; `--nocapture` prints them all.
+    #[test]
+    fn faces_and_thread_rows_keep_their_contrast_in_every_preset() {
+        let fixed: [(&str, u32, u32, f64); 12] = [
+            ("bold title on the sidebar", look::INK, SIDE, 4.5),
+            ("words on the sidebar", SECONDARY, SIDE, 4.5),
+            ("title on a row under the pointer", look::INK, HOVER, 4.5),
+            ("words on a row under the pointer", SECONDARY, HOVER, 4.5),
+            ("words on the page", SECONDARY, look::SAND_FILL, 4.5),
+            (
+                "accent badge and ring on the sidebar",
+                look::ACCENT,
+                SIDE,
+                3.0,
+            ),
+            ("failure badge on the sidebar", look::DANGER, SIDE, 3.0),
+            (
+                "accent badge and ring on the page",
+                look::ACCENT,
+                look::SAND_FILL,
+                3.0,
+            ),
+            (
+                "failure badge on the page",
+                look::DANGER,
+                look::SAND_FILL,
+                3.0,
+            ),
+            ("badge sign on the accent", look::SURFACE, look::ACCENT, 3.0),
+            (
+                "badge sign on the failure",
+                look::SURFACE,
+                look::DANGER,
+                3.0,
+            ),
+            (
+                "writing dots on their pill",
+                look::ACCENT,
+                look::SURFACE,
+                3.0,
+            ),
+        ];
+        let mut low = Vec::new();
+        for scheme in ColorScheme::ALL {
+            let table = theme::table(
+                &ThemeSettings {
+                    scheme,
+                    ..Default::default()
+                },
+                Some(SandStyleKind::Fiote),
+                &Default::default(),
+            );
+            let rgb = |colour: u32| {
+                let [r, g, b, alpha] = table.colour(colour).to_le_bytes();
+                assert_eq!(alpha, 255, "{scheme:?} {colour:#x} is opaque");
+                [r, g, b]
+            };
+            let tints = TINTS
+                .iter()
+                .enumerate()
+                .map(|(i, tint)| (format!("initials on tint {i}"), look::INK, *tint, 4.5));
+            let rest = fixed
+                .iter()
+                .map(|&(what, fore, back, least)| (what.to_owned(), fore, back, least));
+            for (what, fore, back, least) in tints.chain(rest) {
+                let ratio = contrast(rgb(fore), rgb(back));
+                println!("{scheme:?}: {what} {ratio:.2}");
+                if ratio < least {
+                    low.push(format!("{scheme:?}: {what} {ratio:.2} < {least}"));
+                }
+            }
+        }
+        assert!(low.is_empty(), "below the line:\n{}", low.join("\n"));
+    }
+
+    /// A face made here takes the tint and hex initials the Cell's `fiote::config::face` gives
+    /// the same id: the first byte of its SHA-256.
+    #[test]
+    fn local_faces_hash_as_the_cell_does() {
+        // SHA-256("abc") = ba7816bf…, SHA-256("") = e3b0c442…, and a message past one block.
+        assert_eq!(super::sha256_first(b"abc"), 0xba);
+        assert_eq!(super::sha256_first(b""), 0xe3);
+        assert_eq!(
+            super::sha256_first(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            0x24
+        );
+        assert_eq!(super::local("abc", "3 !"), ("BA".to_owned(), 0xba % 6));
+    }
 }

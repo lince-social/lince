@@ -2,11 +2,12 @@
 //! shared words and at most one button, the next step; Connect a provider; one account's page.
 use super::parts::{
     Row, action, array, ask, back, buttons, clock, closed, closed_named, confirm, empty, field,
-    line, list_keys, note, primary, row, scroll, secret, section, status, text, title, wanted,
-    watch, words,
+    head, hinted, hinted_with, in_list, line, list_keys, note, only_when, primary, row, scroll,
+    secret, section, status, text, title, title_line, wanted, watch, words, words_and_buttons,
 };
 use super::{
-    ADD, Providers, account_label, connected, names, profile, refresh, said, settings_of, target,
+    ADD, Providers, account_label, connected, names, profile, refresh, said, service,
+    settings_of, target,
 };
 use crate::session::{Browser, Panel, agent};
 use lince_content::{
@@ -91,7 +92,7 @@ fn step(p: &Rc<Panel>, w: &mut World, slot: NodeIdx, a: &Value) {
     let now = text(&a, "state").to_owned();
     match now.as_str() {
         "found" => {
-            primary(w, slot, "Use it", move |w| use_account(&panel, w, &a));
+            action(w, slot, "Use it", move |w| use_account(&panel, w, &a));
         }
         "pending" => {
             action(w, slot, "Cancel", move |w| cancel(&panel, w, &a));
@@ -116,15 +117,17 @@ fn list(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 }
 
 fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
-    let head = look::row(w, body, 8.);
-    let name = title(w, head, "Providers");
-    w.set_layout(
-        name,
-        lince_content::style::LayoutStyle::default().w(lince_content::style::Sizing::Fill(1.)),
-    );
-    status(w, body, "Providers status", p.settings.note);
+    // Add is the page's main button, on the title's line whether or not the list is empty.
+    let top = head(w, body);
+    let line = title_line(w, top, "Providers");
+    let panel = p.clone();
+    let add = primary(w, line, "Add", move |w| {
+        w.set(panel.settings.providers, Providers::Connect)
+    });
+    wanted(p, w, ADD, add);
+    status(w, top, "Providers status", p.settings.note);
     if all.is_null() {
-        note(w, body, "Looking for providers…");
+        note(w, top, "Looking for providers…");
         return;
     }
     let (found, mine): (Vec<&Value>, Vec<&Value>) = array(&all["accounts"])
@@ -140,49 +143,40 @@ fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
         }
     };
     if mine.is_empty() && found.is_empty() {
-        let slot = empty(w, body, "No provider is connected yet.");
-        let panel = p.clone();
-        let add = primary(w, slot, "Add", move |w| {
-            w.set(panel.settings.providers, Providers::Connect)
-        });
-        wanted(p, w, ADD, add);
+        empty(w, body, "No provider is connected yet.");
         return;
     }
-    let panel = p.clone();
-    let add = action(w, head, "Add", move |w| {
-        w.set(panel.settings.providers, Providers::Connect)
-    });
-    wanted(p, w, ADD, add);
-    let list = look::column(w, body, 2.);
+    let rows = super::parts::list(w, body);
     let opener = open(p);
     let mut keys = Vec::new();
     for a in &mine {
         let shown = Row {
-            title: account_label(a).into(),
+            title: account_label(a),
             detail: detail(p, w, a),
             state: state(a),
             ..Default::default()
         };
         let id = text(a, "id").to_owned();
-        let r = row(w, list, &shown, Some(opener(id.clone())));
-        step(p, w, r, a);
+        let (r, slot) = row(w, rows, &shown, Some(opener(id.clone())));
+        step(p, w, slot, a);
         keys.push((id, r));
     }
     list_keys(p, w, keys);
     if !found.is_empty() {
         let s = section(w, body, "Found on this computer");
+        let rows = super::parts::list(w, s);
         for a in &found {
-            let r = row(
+            let (_, slot) = row(
                 w,
-                s,
+                rows,
                 &Row {
-                    title: account_label(a).into(),
+                    title: account_label(a),
                     detail: text(a, "hint").into(),
                     ..Default::default()
                 },
                 None,
             );
-            step(p, w, r, a);
+            step(p, w, slot, a);
         }
     }
 }
@@ -399,17 +393,19 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
         text(&a, "route") == "model" && !matches!(text(&a, "auth_method"), "" | "browser" | "none")
     });
     let host = look::column(w, body, 8.);
+    only_when(w, host, move |w| w.read(keyed));
     let panel = p.clone();
     w.effect(move |w| {
         if !w.read(keyed) {
             return;
         }
         w.untrack(|w| {
-            let label = account_label(&w.read(acct)).to_owned();
+            let label = account_label(&w.read(acct));
             let value = line(w, host, "Key");
             let key = secret(w, value, &format!("{label} key"));
             let p = panel.clone();
-            action(w, value, "Replace key", move |w| {
+            let row = buttons(w, value);
+            action(w, row, "Replace key", move |w| {
                 let typed = look::field_text(w, key);
                 let note = p.settings.note;
                 if typed.is_empty() {
@@ -439,8 +435,9 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
 
 fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
     w.set(p.settings.beside, Arc::new(BTreeMap::new()));
+    let top = head(w, body);
     let (panel, opener) = (p.clone(), id.to_owned());
-    back(w, body, "Providers", move |w| {
+    back(w, top, "Providers", move |w| {
         // The list gives the keyboard back to this account's row.
         panel.settings.want.replace(Some(opener.clone()));
         w.set(panel.settings.providers, Providers::List)
@@ -455,13 +452,13 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
             .cloned()
             .unwrap_or(Value::Null)
     });
-    let head = look::column(w, body, 4.);
+    let heading = look::column(w, top, 8.);
     let panel = p.clone();
     w.effect(move |w| {
         let a = w.read(acct);
-        w.untrack(|w| header(&panel, w, head, &a));
+        w.untrack(|w| header(&panel, w, heading, &a));
     });
-    status(w, body, "Account status", p.settings.note);
+    status(w, top, "Account status", p.settings.note);
     models(p, w, body, acct);
     let actions = section(w, body, "");
     let panel = p.clone();
@@ -478,6 +475,7 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
         (text(&a, "route") == "harness").then(|| owner(&panel, w, &a))
     });
     let signing = look::column(w, body, 8.);
+    only_when(w, signing, move |w| w.read(harness).is_some());
     let panel = p.clone();
     w.effect(move |w| {
         let Some(record) = w.read(harness) else {
@@ -528,17 +526,24 @@ fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
         note(w, head, "This account is no longer listed.");
         return;
     }
-    title(w, head, account_label(a));
-    let state_row = look::row(w, head, 8.);
+    title(w, head, &account_label(a));
+    let state_row = words_and_buttons(w, head);
     let mut shown = state(a);
     let at = clock(text(a, "checked_at"));
     if !at.is_empty() && text(a, "state") != "answered" {
         shown = format!("{shown} · last checked {at}");
     }
-    words(w, state_row, &shown);
+    let n = w.label(
+        state_row,
+        lince_content::style::LayoutStyle::default(),
+        look::text(look::BODY, super::parts::SECONDARY),
+        &shown,
+    );
+    super::parts::readable(w, n, &shown);
     let panel = p.clone();
     let account = a.clone();
-    action(w, state_row, "Check", move |w| {
+    let steps = buttons(w, state_row);
+    action(w, steps, "Check", move |w| {
         operation(&panel, w, &account, "check")
     });
     note(w, head, text(a, "detail"));
@@ -570,8 +575,8 @@ fn facts(m: &Value) -> String {
 
 fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let s = section(w, body, "Models");
-    let search = field(w, s, "Search models", "", 256);
-    let list = look::column(w, s, 2.);
+    let search = hinted(w, s, "Search models", "Search models", 256);
+    let list = super::parts::list(w, s);
     let panel = p.clone();
     w.effect(move |w| {
         let a = w.read(acct);
@@ -587,6 +592,7 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
         text(&a, "route") == "model" && array(&a["models"]).is_empty()
     });
     let rescue = look::column(w, s, 8.);
+    only_when(w, rescue, move |w| w.read(failed));
     let panel = p.clone();
     w.effect(move |w| {
         if !w.read(failed) {
@@ -635,7 +641,8 @@ fn model_rows(p: &Rc<Panel>, w: &mut World, list: NodeIdx, a: &Value, query: &st
         .collect();
     all.sort_by_key(|m| !favorites.contains(&text(m, "id")));
     if all.is_empty() && !array(&a["models"]).is_empty() {
-        note(w, list, "No model matches.");
+        let said = in_list(w, list);
+        note(w, said, "No model matches.");
     }
     for m in all {
         let id = text(m, "id").to_owned();
@@ -646,7 +653,7 @@ fn model_rows(p: &Rc<Panel>, w: &mut World, list: NodeIdx, a: &Value, query: &st
         let favorite = favorites.contains(&id.as_str());
         let chosen = id == default;
         let (panel, account, model) = (p.clone(), a.clone(), id.clone());
-        let r = row(
+        let (r, slot) = row(
             w,
             list,
             &Row {
@@ -668,7 +675,7 @@ fn model_rows(p: &Rc<Panel>, w: &mut World, list: NodeIdx, a: &Value, query: &st
         let (panel, account) = (p.clone(), a.clone());
         let star = action(
             w,
-            r,
+            slot,
             if favorite { "Unfavorite" } else { "Favorite" },
             move |w| mark(&panel, w, &account, &id, Some(!favorite), false),
         );
@@ -799,40 +806,46 @@ fn advanced(
 
 /// Connect a provider: what was found here first, then ChatGPT, then a key, then more ways.
 fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+    let top = head(w, body);
     let panel = p.clone();
-    back(w, body, "Providers", move |w| {
+    back(w, top, "Providers", move |w| {
         // The list gives the keyboard back to its Add.
         panel.settings.want.replace(Some(ADD.to_owned()));
         w.set(panel.settings.providers, Providers::List)
     });
-    title(w, body, "Connect a provider");
-    status(w, body, "Connect status", p.settings.note);
-    let found = look::column(w, body, 2.);
+    title(w, top, "Connect a provider");
+    status(w, top, "Connect status", p.settings.note);
+    let found = look::column(w, body, 8.);
     let accounts = p.settings.accounts;
+    let here = w.memo(move |w| {
+        array(&w.get(accounts)["accounts"])
+            .iter()
+            .filter(|a| text(a, "state") == "found")
+            .cloned()
+            .collect::<Vec<Value>>()
+    });
+    only_when(w, found, move |w| !w.read(here).is_empty());
     let panel = p.clone();
     w.effect(move |w| {
-        let all = w.get(accounts);
+        let here = w.read(here);
         w.untrack(|w| {
-            let here: Vec<&Value> = array(&all["accounts"])
-                .iter()
-                .filter(|a| text(a, "state") == "found")
-                .collect();
             if here.is_empty() {
                 return;
             }
             let s = section(w, found, "Found on this computer");
-            for a in here {
-                let r = row(
+            let rows = super::parts::list(w, s);
+            for a in &here {
+                let (_, slot) = row(
                     w,
-                    s,
+                    rows,
                     &Row {
-                        title: account_label(a).into(),
+                        title: account_label(a),
                         detail: text(a, "hint").into(),
                         ..Default::default()
                     },
                     None,
                 );
-                step(&panel, w, r, a);
+                step(&panel, w, slot, a);
             }
         });
     });
@@ -851,7 +864,9 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         w.untrack(|w| {
             let Some((record, url)) = pending else {
                 let p = panel.clone();
-                primary(w, s, "Continue with ChatGPT", move |w| {
+                // The page's main button, as wide as its words.
+                let row = buttons(w, s);
+                primary(w, row, "Continue with ChatGPT", move |w| {
                     let record = target(&p, w);
                     let mut settings = settings_of(&p, w, &record);
                     let all = w.untrack(|w| w.get(p.settings.accounts));
@@ -886,14 +901,36 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     });
 }
 
-/// The providers that take a key (or need none), searchable; choosing one asks only what it
-/// needs.
+/// A service that takes a key (or needs none): every provider but ChatGPT's browser sign-in.
+fn takes_key(d: &Value) -> bool {
+    text(d, "id") != "chatgpt"
+        && array(&d["auth_methods"])
+            .iter()
+            .any(|m| text(m, "kind") != "browser")
+}
+
+/// The most services a search shows at once.
+const SHOWN: usize = 8;
+
+/// The services that take a key, in one search field: nothing is listed until something is
+/// typed; choosing one asks only what it needs.
 fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let s = section(w, body, "With a key");
-    let search = field(w, s, "Search providers", "", 256);
-    let list = look::column(w, s, 2.);
-    let chosen = w.signal(None::<Value>);
     let accounts = p.settings.accounts;
+    let count = w.memo(move |w| {
+        array(&w.get(accounts)["providers"])
+            .iter()
+            .filter(|d| takes_key(d))
+            .count()
+    });
+    let search = hinted_with(w, s, "Search providers", 256, move |w| {
+        match w.read(count) {
+            0 => "Search services that take a key".into(),
+            n => format!("Search {n} services that take a key").into(),
+        }
+    });
+    let list = super::parts::list(w, s);
+    let chosen = w.signal(None::<Value>);
     w.effect(move |w| {
         let all = w.get(accounts);
         let query = w
@@ -902,19 +939,32 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             .unwrap_or_default();
         let picked = w.get(chosen);
         w.untrack(|w| {
-            for d in array(&all["providers"]).iter().filter(|d| {
-                text(d, "id") != "chatgpt"
-                    && array(&d["auth_methods"])
-                        .iter()
-                        .any(|m| text(m, "kind") != "browser")
-                    && (query.is_empty() || text(d, "label").to_lowercase().contains(&query))
-            }) {
-                let pick = d.clone();
+            if query.is_empty() {
+                return;
+            }
+            let matches: Vec<&Value> = array(&all["providers"])
+                .iter()
+                .filter(|d| {
+                    takes_key(d)
+                        && (service(text(d, "label")).to_lowercase().contains(&query)
+                            || text(d, "id").to_lowercase().contains(&query))
+                })
+                .collect();
+            if matches.is_empty() {
+                let said = in_list(w, list);
+                note(
+                    w,
+                    said,
+                    "No service matches. More ways has a custom endpoint.",
+                );
+            }
+            for d in matches.iter().take(SHOWN) {
+                let pick = (*d).clone();
                 row(
                     w,
                     list,
                     &Row {
-                        title: text(d, "label").into(),
+                        title: service(text(d, "label")),
                         selected: picked.as_ref().is_some_and(|c| c["id"] == d["id"]),
                         ..Default::default()
                     },
@@ -923,9 +973,18 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                     })),
                 );
             }
+            if matches.len() > SHOWN {
+                let said = in_list(w, list);
+                note(
+                    w,
+                    said,
+                    &format!("{} more. Type more of the name.", matches.len() - SHOWN),
+                );
+            }
         });
     });
     let form = look::column(w, s, 8.);
+    only_when(w, form, move |w| w.get(chosen).is_some());
     let panel = p.clone();
     w.effect(move |w| {
         let Some(d) = w.get(chosen) else { return };
@@ -940,13 +999,15 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 })
                 .cloned()
                 .unwrap_or(Value::Null);
+            let name = service(text(&d, "label"));
             let key = (text(&method, "kind") == "api_key").then(|| {
                 let value = line(w, form, "Key");
-                secret(w, value, &format!("{} key", text(&d, "label")))
+                secret(w, value, &format!("{name} key"))
             });
             let p = panel.clone();
             let endpoint = d["endpoint"].clone();
-            primary(w, form, "Connect", move |w| {
+            let row = buttons(w, form);
+            action(w, row, "Connect", move |w| {
                 let typed = key.map(|k| look::field_text(w, k)).unwrap_or_default();
                 if let Some(k) = key {
                     w.set_field_text(k, "");
@@ -1041,7 +1102,8 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let key = secret(w, value, "Endpoint key");
     note(w, s, "Leave the key empty when the endpoint needs none.");
     let panel = p.clone();
-    primary(w, s, "Connect endpoint", move |w| {
+    let row = buttons(w, s);
+    action(w, row, "Connect endpoint", move |w| {
         let all = w.untrack(|w| w.get(panel.settings.accounts));
         let typed = look::field_text(w, key);
         w.set_field_text(key, "");
@@ -1079,7 +1141,8 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         "An outside app works with a thread through the link and token in that thread's details.",
     );
     let panel = p.clone();
-    action(w, s, "Use an outside app", move |w| {
+    let row = buttons(w, s);
+    action(w, row, "Use an outside app", move |w| {
         let record = target(&panel, w);
         profile(
             &panel,

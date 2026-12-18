@@ -284,10 +284,11 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         );
     }
     if !thread.is_empty() && *p.thread.borrow() == thread {
+        // One way back for every kind of Fiote (Fiote.md, Thread details: Who answers).
         p.send_button(
             w,
             body,
-            "Reset conversation choices to Fiote defaults",
+            "Use Fiote's settings again",
             "SessionReset",
             json!({"thread":thread}),
         );
@@ -333,19 +334,32 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
             Some(thread),
             &record,
         );
-        if session["supports_directories"].as_bool() == Some(true) {
-            directories::show(p, w, body, "session.directories", &session["directories"]);
-            let thread = thread.to_owned();
-            p.button(w, body, "Save session directories", move |p, w| {
-                let directories = directories::paths(p, w, "session.directories");
-                p.call(
-                    w,
-                    "SessionDirectories",
-                    json!({"thread":thread,"directories":directories}),
-                );
-            });
-        }
     }
+}
+
+/// The folders an agent program's session of the shown thread may read beside its working folder,
+/// with Browse and Remove (a line deleted), when the agent takes them (Thread details: Folders).
+pub(super) fn folders(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
+    let session = &s["agent_session"];
+    let thread = text(session, "thread");
+    if thread.is_empty()
+        || *p.thread.borrow() != thread
+        || session["connected"] != true
+        || session["supports_directories"].as_bool() != Some(true)
+    {
+        return;
+    }
+    let body = operator_group(w, body);
+    directories::show(p, w, body, "session.directories", &session["directories"]);
+    let thread = thread.to_owned();
+    p.button(w, body, "Save session directories", move |p, w| {
+        let directories = directories::paths(p, w, "session.directories");
+        p.call(
+            w,
+            "SessionDirectories",
+            json!({"thread":thread,"directories":directories}),
+        );
+    });
 }
 
 fn options(
@@ -369,7 +383,7 @@ fn options(
         let p = p.clone();
         let thread = thread.map(str::to_owned);
         let record = record.to_owned();
-        lince_controls::dropdown::dropdown(
+        let combo = lince_controls::dropdown::dropdown(
             w,
             body,
             lince_controls::dropdown::DropdownDef {
@@ -398,6 +412,7 @@ fn options(
                 }
             },
         );
+        quiet_combo(w, combo);
     }
 }
 fn select_choices(option: &Value) -> impl Iterator<Item = (Option<&str>, &str, &str)> {

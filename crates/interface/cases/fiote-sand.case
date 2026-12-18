@@ -29,7 +29,7 @@ expect button "Thread menu" in "Fiote" collapsed
 expect list "Messages" in "Fiote" shown
 expect button "To" in "Fiote" shown
 expect field "Message" in "Fiote" shown
-expect button "Message tools" in "Fiote" shown
+expect button "Add to message" in "Fiote" shown
 expect button "Send message" in "Fiote" shown
 expect field "Search" in "Fiote" absent
 expect button "New thread" in "Fiote" absent

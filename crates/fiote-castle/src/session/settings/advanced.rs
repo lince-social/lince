@@ -1,8 +1,8 @@
 //! Advanced (Fiote.md "Advanced"): stop everything, the agent programs found here and their
 //! updates, provider diagnostics, Fiote appearance, licenses and credits.
 use super::parts::{
-    Row, action, array, ask, closed, confirm, note, primary, row, scroll, section, status, text,
-    title, words,
+    Row, action, array, ask, buttons, closed, confirm_main, head, in_list, list, note, row,
+    scroll, section, status, text, title, words,
 };
 use super::{Panel, profile, refresh, target};
 use crate::credits;
@@ -14,16 +14,19 @@ use std::{rc::Rc, sync::Arc};
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let body = scroll(w, page);
-    title(w, body, "Advanced");
-    status(w, body, "Advanced status", p.settings.note);
-    let s = section(w, body, "Stop everything");
+    let top = head(w, body);
+    title(w, top, "Advanced");
+    status(w, top, "Advanced status", p.settings.note);
+    // Stop everything first: the button says it, the line above says what it does.
+    let s = look::column(w, body, 8.);
     note(
         w,
         s,
         "Stops every Fiote's replies, waiting runs and outside access. Accounts stay signed in.",
     );
+    let row_of = buttons(w, s);
     let panel = p.clone();
-    confirm(w, s, "Stop everything", move |w| {
+    confirm_main(w, row_of, "Stop everything", move |w| {
         let note = panel.settings.note;
         ask(
             &panel,
@@ -67,8 +70,9 @@ fn discover(p: &Rc<Panel>, w: &mut World, registry: bool) {
         json!({"record":record,"request":{"operation":"discover","refresh_registry":registry}}),
         move |w, reply| match reply {
             Ok(s) => {
+                // What discovery says about itself is for developers: the list says enough.
                 let found = s.visible["connections"]["discovery"].clone();
-                w.set(note, text(&found, "detail").into());
+                w.set(note, "".into());
                 w.set(programs, Arc::new(found));
             }
             Err(e) => {
@@ -79,80 +83,117 @@ fn discover(p: &Rc<Panel>, w: &mut World, registry: bool) {
     );
 }
 
-fn availability(state: &str) -> &'static str {
+/// An agent program's state and its one line, in plain words.
+fn availability(state: &str) -> (&'static str, &'static str) {
     match state {
-        "installed" => "Installed",
-        "bridge-missing" => "Needs its bridge",
-        "runtime-missing" => "Needs its runtime",
-        "runtime-unsupported" => "Runtime too old",
-        _ => "Not available",
+        "installed" => ("Installed", "Ready to use"),
+        "bridge-missing" => (
+            "Needs its connector",
+            "Installed. Fiote needs its connector to talk to it.",
+        ),
+        "runtime-missing" => (
+            "Needs another program",
+            "Installed. It needs a program this computer does not have.",
+        ),
+        "runtime-unsupported" => ("Not supported", "Fiote cannot start this kind of program yet."),
+        _ => ("Not installed", ""),
     }
 }
 
 /// The agent programs found on this computer, looked for when first shown; Update it also asks
-/// the registry for new versions.
+/// the registry for new versions. Only the ones here are listed; the rest wait behind one
+/// closed line.
 pub(super) fn programs(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     if w.peek(p.settings.programs).is_some_and(|v| v.is_null()) {
         discover(p, w, false);
     }
     let s = section(w, body, "Agent programs");
-    let row_of = look::row(w, s, 8.);
+    let row_of = buttons(w, s);
     let panel = p.clone();
     action(w, row_of, "Look again", move |w| discover(&panel, w, false));
     let panel = p.clone();
-    primary(w, row_of, "Update it", move |w| discover(&panel, w, true));
-    let list = look::column(w, s, 2.);
+    action(w, row_of, "Update it", move |w| discover(&panel, w, true));
+    let rows = list(w, s);
     let shown = p.settings.programs;
     let panel = p.clone();
     w.effect(move |w| {
         let found = w.get(shown);
         w.untrack(|w| {
             if found.is_null() {
-                note(w, list, "Looking for agent programs…");
+                let said = in_list(w, rows);
+                note(w, said, "Looking for agent programs…");
                 return;
             }
             if let Some(error) = found["error"].as_str() {
-                note(w, list, error);
+                let said = in_list(w, rows);
+                note(w, said, error);
                 return;
             }
             let candidates = array(&found["candidates"]);
-            if candidates.is_empty() {
-                note(w, list, "No agent program was found on this computer.");
+            let (here, absent): (Vec<&Value>, Vec<&Value>) = candidates
+                .iter()
+                .partition(|c| text(c, "availability") != "unavailable");
+            if here.is_empty() {
+                let said = in_list(w, rows);
+                note(w, said, "No agent program was found on this computer.");
             }
-            for c in candidates {
-                let r = row(
-                    w,
-                    list,
-                    &Row {
-                        title: text(c, "name").into(),
-                        detail: text(c, "detail").into(),
-                        state: availability(text(c, "availability")).into(),
-                        ..Default::default()
-                    },
-                    None,
-                );
-                if c["config"].is_object() && c["availability"] != "runtime-unsupported" {
-                    let (p, chosen) = (panel.clone(), c.clone());
-                    action(w, r, "Use it", move |w| {
-                        let record = target(&p, w);
-                        profile(
-                            &p,
-                            w,
-                            &record,
-                            json!({"id":chosen["id"],"name":chosen["name"],
-                                "connection":{"route":"harness","config":chosen["config"]}}),
-                        );
-                    });
-                } else if let Some(steps) = c["installation"]
-                    .as_str()
-                    .filter(|s| !s.starts_with("npm ") && !s.starts_with("npx "))
-                {
-                    let steps = steps.to_owned();
-                    action(w, r, "Copy install steps", move |w| w.copy_text(&steps));
-                }
+            for c in here {
+                program(&panel, w, rows, c);
             }
+            if absent.is_empty() {
+                return;
+            }
+            let absent: Vec<Value> = absent.into_iter().cloned().collect();
+            let panel = panel.clone();
+            let more = in_list(w, rows);
+            closed(
+                w,
+                more,
+                &format!("{} more not installed", absent.len()),
+                move |w, body| {
+                    let rows = list(w, body);
+                    for c in &absent {
+                        program(&panel, w, rows, c);
+                    }
+                },
+            );
         });
     });
+}
+
+/// One agent program: its name, one plain line, its state, and Use it or its install steps.
+fn program(p: &Rc<Panel>, w: &mut World, rows: NodeIdx, c: &Value) {
+    let (state, line) = availability(text(c, "availability"));
+    let (_, slot) = row(
+        w,
+        rows,
+        &Row {
+            title: text(c, "name").into(),
+            detail: line.into(),
+            state: state.into(),
+            ..Default::default()
+        },
+        None,
+    );
+    if c["config"].is_object() && c["availability"] != "runtime-unsupported" {
+        let (p, chosen) = (p.clone(), c.clone());
+        action(w, slot, "Use it", move |w| {
+            let record = target(&p, w);
+            profile(
+                &p,
+                w,
+                &record,
+                json!({"id":chosen["id"],"name":chosen["name"],
+                    "connection":{"route":"harness","config":chosen["config"]}}),
+            );
+        });
+    } else if let Some(steps) = c["installation"]
+        .as_str()
+        .filter(|s| !s.starts_with("npm ") && !s.starts_with("npx "))
+    {
+        let steps = steps.to_owned();
+        action(w, slot, "Copy install steps", move |w| w.copy_text(&steps));
+    }
 }
 
 fn diagnostics(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
@@ -181,7 +222,8 @@ fn diagnostics(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 fn appearance(w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Fiote appearance");
     if let Some(open) = w.ext::<OpenFioteAppearance>() {
-        action(w, s, "Open Fiote appearance", move |w| (open.0)(w));
+        let row_of = buttons(w, s);
+        action(w, row_of, "Open Fiote appearance", move |w| (open.0)(w));
         return;
     }
     if let Some(page) = w.ext::<FioteAppearance>() {

@@ -18,7 +18,7 @@ wait for group "Fiote Castle"
 wait for field "Search" in "Fiote Castle"
 wait for button "New thread" in "Fiote Castle"
 wait for button "Settings" in "Fiote Castle"
-wait for button "Automatic" in "Fiote Castle"
+wait for button "To" in "Fiote Castle" value "Automatic"
 wait for combo "In" in "Fiote Castle"
 wait for field "Message" in "Fiote Castle" focused
 wait for list "Threads" in "Fiote Castle" value "1 thread"

@@ -955,6 +955,19 @@ pub fn add_near(w: &mut World, items: Vec<NewItem>, near: ItemId) -> bool {
     })
 }
 
+/// [`add_near`], with the groups the items name added in the same step (a Castle and its Area of
+/// influence placed beside the element they come from).
+pub fn add_grouped_near(
+    w: &mut World,
+    items: Vec<NewItem>,
+    groups: Vec<lince_scene::Group>,
+    near: ItemId,
+) -> bool {
+    hand_over(w, items, groups, move |adder, request| {
+        adder.send_near(near, request)
+    })
+}
+
 /// [`add_at`], with the groups the items name added in the same step.
 pub fn add_grouped(
     w: &mut World,

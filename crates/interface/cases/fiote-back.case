@@ -32,9 +32,15 @@ wait for field "Message" in "Fiote" value "Where does adding a contact get confu
 expect field "Message" in "Fiote" focused
 expect field "Search" in "Fiote" shown
 
-# 2. The draft becomes the thread's first message.
-click button "Automatic" in "Fiote"
-wait for button "Automatic" in "Fiote" unchecked
+# 2. The draft becomes the thread's first message. To's picker turns Automatic off: no Fiote
+#    answers this thread for people.
+click button "To" in "Fiote"
+wait for button "Automatic" in "To" checked
+click button "Automatic" in "To"
+wait for button "Automatic" in "To" unchecked
+key Escape
+wait gone button "Automatic" in "To"
+expect button "To" in "Fiote" value "No Fiote will answer"
 click field "Message" in "Fiote"
 key End
 key Enter

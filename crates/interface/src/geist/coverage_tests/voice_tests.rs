@@ -209,10 +209,9 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
         d.pump();
         if thread_tools {
             for label in [
-                "Open conversation tools",
-                "Close conversation tools",
-                "Copy MCP connection",
-                "Copy private tool token",
+                "Close the connection",
+                "Copy connection",
+                "Copy private token",
                 "Allow synthetic choice",
                 "Dismiss permission request",
             ] {
@@ -265,15 +264,20 @@ fn mounted() -> StageDouble {
     let panel = d
         .w()
         .within(scope, |w| Panel::new(w, ITEM, "reference", "thread", VIEW));
-    // Automatic is the assistant's request when a local model decides (Settings → Threads).
-    panel.restore(d.w(), "", false, r#"{"automatic":"local"}"#);
+    // Automatic is the assistant's request when a local model decides (Settings → Threads); To
+    // starts at Automatic, as the person last chose here (its picker is a popup of its own).
+    panel.restore(
+        d.w(),
+        "",
+        false,
+        r#"{"automatic":"local","last_to":{"":["automatic"]}}"#,
+    );
     d.w().add_item(ITEM, "Fiote", panel.builder());
     d.place(ITEM, [0., 0.], [1390., 2730.], Lod::Live);
     d.attach();
     d.pump();
     // The Assistant request is New thread with Automatic in To.
     click(&mut d, "New thread");
-    click(&mut d, "Automatic");
     // Fulfil the page's initial inspection with a completed local reply.
     let mut inspect = None;
     for row in d.w().store.out.drain(..) {
@@ -299,15 +303,18 @@ fn mounted() -> StageDouble {
     );
     d.pump();
     // The microphone, Hey Fiote and spoken replies are in Settings → Voice; nothing there starts
-    // listening.
+    // listening or dictating, and opening it scans no device (opening Microphone or Speaker
+    // does, once).
     click(&mut d, "Settings");
     click(&mut d, "Voice");
+    no_audio(d.w());
     for label in [
-        "Choose audio devices",
         "Check microphone (3 seconds)",
-        "Record wake example (4 seconds)",
+        "Record wake example",
         "Save wake examples",
+        "Discard wake examples",
         "Import wake reference",
+        "Check wake reference",
         "Clear wake reference",
     ] {
         protected(&mut d, label);
@@ -316,6 +323,11 @@ fn mounted() -> StageDouble {
         "Listen for Hey Fiote",
         "End voice conversation",
         "Read last reply aloud",
+        "Choose audio devices",
+        "Dictate",
+        "Stop and transcribe",
+        "Insert recognized text",
+        "Speech settings",
     ] {
         assert!(d.find(Role::Button, gone).is_none(), "{gone} is on the Voice page");
     }

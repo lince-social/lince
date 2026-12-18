@@ -21,7 +21,7 @@ use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind, Role, Semantics},
     runs::RunState,
-    style::{LayoutStyle, Sizing, Visual},
+    style::{Align, LayoutStyle, Sizing, Visual},
     vocab::ItemId,
     world::{Builder, World},
 };
@@ -107,6 +107,8 @@ struct Query {
     search: String,
     record: Option<String>,
     participant: Option<String>,
+    /// Only threads whose source Record this Protein (an Area's selection) selects.
+    protein: Option<String>,
     open_work: bool,
     offset: usize,
     limit: usize,
@@ -258,6 +260,8 @@ pub struct Panel {
     /// The sidebar's threads and how many match its query.
     rows: Signal<Rc<Vec<Row>>>,
     total: Signal<usize>,
+    /// The Proteins the filters offer, as the list's answer names them: (id, title).
+    proteins: Signal<Rc<Vec<(String, String)>>>,
     /// The sidebar's list has had its first answer: until then it says it is loading.
     listed: Signal<bool>,
     /// Pin or Unpin sent and not yet in the list: the rows show it already.
@@ -322,11 +326,13 @@ enum Refocus {
 const SIDEBAR: f32 = 240.0;
 /// Below this width the sidebar is a drawer.
 const NARROW: f32 = 680.0;
-/// Text that says less: Ink mixed two thirds into the Sand background.
+/// Text that says less: the Sand background thirteen fifteenths of the way to Ink, so it keeps
+/// 4.5:1 on the sidebar and on a row under the pointer in every preset (Comfy Pink's is the
+/// lowest: `faces::tests`).
 const SECONDARY: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
-    10,
+    13,
 );
 /// The sidebar's ground, a little off the page's.
 const SIDE: u32 = look::mixed(
@@ -334,6 +340,236 @@ const SIDE: u32 = look::mixed(
     lince_controls::theme::Token::Ink,
     1,
 );
+/// A row or a button without an edge under the pointer: one step past the sidebar toward Ink,
+/// never the accent (Fiote.md: never fill a row with accent behind text).
+const HOVER: u32 = look::mixed(
+    lince_controls::theme::Token::SandBackground,
+    lince_controls::theme::Token::Ink,
+    2,
+);
+/// A field's and a popover's edge at rest: a quiet hairline. The accent marks only the selected
+/// row's bar, the keyboard's focus ring and the page's main button.
+const QUIET_EDGE: u32 = look::mixed(
+    lince_controls::theme::Token::SandBackground,
+    lince_controls::theme::Token::Ink,
+    3,
+);
+/// A popover's edge: the hairline on the panel the popover is drawn on.
+const POPOVER_EDGE: u32 = look::mixed(
+    lince_controls::theme::Token::Surface,
+    lince_controls::theme::Token::Ink,
+    3,
+);
+
+/// A field in Fiote: the quiet hairline and the controls' roundness, as Settings' fields.
+fn field_look() -> Visual {
+    Visual {
+        fill: 0,
+        border: look::EDGE,
+        border_colour: QUIET_EDGE,
+        radius: look::RADIUS,
+        shadow: None,
+    }
+}
+/// A popover in Fiote: the panel's ground, a hairline and the controls' roundness.
+fn popover_look() -> Visual {
+    Visual {
+        fill: look::SURFACE,
+        border: look::LINE,
+        border_colour: POPOVER_EDGE,
+        radius: look::RADIUS,
+        shadow: None,
+    }
+}
+/// A combo in Fiote's look: a field's quiet edge, its ▾ in secondary ink.
+fn quiet_combo(w: &mut World, toggle: NodeIdx) {
+    w.set_visual(toggle, field_look());
+    if let Some(marker) = w.rows.children(toggle).last() {
+        let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
+        let style = w
+            .styles
+            .intern_text_in(scope, look::text(look::BODY, SECONDARY));
+        w.set_text_style(marker, style);
+    }
+}
+/// A box that holds a field and its placeholder: the field first, the words over it.
+fn holder(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: lince_content::style::Dir::Free,
+            ..LayoutStyle::default().w(Sizing::Fill(1.))
+        },
+        Visual::NONE,
+    )
+}
+/// Field `field`'s placeholder, `said` in secondary ink where its text starts, while it is empty.
+/// The field is the first child of `holder` ([`holder`]); the words have its padding and an
+/// unseen edge as wide as its own, and take no pointer, so a press reaches the field.
+fn placeholder(
+    w: &mut World,
+    holder: NodeIdx,
+    field: NodeIdx,
+    said: &str,
+    style: lince_content::style::TextStyle,
+    padding: [f32; 4],
+) {
+    let said: Arc<str> = said.into();
+    let hint = w.bound_label(
+        holder,
+        LayoutStyle {
+            padding,
+            ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
+        },
+        lince_content::style::TextStyle {
+            colour: SECONDARY,
+            ..style
+        },
+        move |w| {
+            if w.field_value(field).is_none_or(|(t, _)| t.is_empty()) {
+                said.clone()
+            } else {
+                Arc::from("")
+            }
+        },
+    );
+    w.set_visual(
+        hint,
+        Visual {
+            border: look::EDGE,
+            ..Visual::NONE
+        },
+    );
+}
+/// An icon-only button with no edge: `icon` in Ink, 18 px in a 30 px square, named and
+/// tooltipped `name`, a neutral tint under the pointer.
+fn icon_plain(
+    w: &mut World,
+    parent: NodeIdx,
+    icon: lince_controls::icon::Icon,
+    name: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(30., 30.)
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
+    lince_controls::icon::glyph(w, b, icon, 18., look::INK);
+    pressable(w, b, name, f);
+    b
+}
+/// "…": three dots in the middle of a 30 px square, with no edge.
+fn more_button(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(30., 30.)
+            .gap(3.)
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
+    for _ in 0..3 {
+        w.node(
+            b,
+            NodeKind::Box,
+            LayoutStyle::default().fixed(4., 4.),
+            Visual {
+                fill: look::INK,
+                radius: 2.,
+                ..Visual::NONE
+            },
+        );
+    }
+    pressable(w, b, name, f);
+    b
+}
+/// Send: "↑" on the accent in a 30 px circle, the page's one main button, named `name`.
+fn send_icon(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(30., 30.)
+            .align(Align::Centre, Align::Centre),
+        Visual {
+            fill: look::ACCENT,
+            radius: 15.,
+            ..Visual::NONE
+        },
+    );
+    w.label(
+        b,
+        LayoutStyle::default(),
+        lince_content::style::TextStyle {
+            line_height: 1.,
+            ..look::text(18., look::SURFACE)
+        },
+        "↑",
+    );
+    look::make_button(w, b, Some(name.into()), f);
+    look::tip(w, b, &format!("{name} · Enter"), false);
+    b
+}
+/// Words a person reads, as a label that a screen reader and the case driver read too: named by
+/// the words themselves.
+fn words(
+    w: &mut World,
+    parent: NodeIdx,
+    layout: LayoutStyle,
+    style: lince_content::style::TextStyle,
+    s: &str,
+) -> NodeIdx {
+    let n = w.label(parent, layout, style, s);
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(s.into()),
+            ..Default::default()
+        },
+    );
+    n
+}
+/// Box `b` as a button named and tooltipped `name`, tinted under the pointer.
+fn pressable(w: &mut World, b: NodeIdx, name: &str, f: impl Fn(&mut World) + 'static) {
+    look::make_button(w, b, Some(name.into()), f);
+    look::tip(w, b, name, false);
+    look::hover_visual(
+        w,
+        b,
+        Visual::NONE,
+        Visual {
+            fill: HOVER,
+            radius: look::RADIUS,
+            ..Visual::NONE
+        },
+    );
+}
+/// The page's one main button: the accent edge (Fiote.md, Look).
+fn main_button(
+    w: &mut World,
+    parent: NodeIdx,
+    s: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    look::button(w, parent, s, f)
+}
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
@@ -359,7 +595,7 @@ fn named(name: &str, fields: Value) -> Value {
     }
 }
 /// A button with no edge (edges are for fields, popovers and the main button): 14 px Ink, at
-/// least 30 high, tinted while the pointer is over it.
+/// least 30 high, a neutral tint while the pointer is over it.
 fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let n = w.label(
         parent,
@@ -373,7 +609,7 @@ fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'stat
         n,
         Visual::NONE,
         Visual {
-            fill: look::HOVER_TINT,
+            fill: HOVER,
             radius: look::RADIUS,
             ..Visual::NONE
         },
@@ -513,6 +749,19 @@ fn popover(
     build: impl Fn(&mut World, NodeIdx, &Rc<dyn Fn(&mut World)>) -> NodeIdx + 'static,
     closed: Option<Rc<dyn Fn(&mut World)>>,
 ) -> Option<ItemId> {
+    popover_at(w, anchor, anchor, title, size, build, closed)
+}
+/// A popover for control `anchor` placed under node `at`, its left edge at `at`'s: [`end`] makes
+/// one whose right edge is a control's right edge, so it opens inside the Castle.
+fn popover_at(
+    w: &mut World,
+    anchor: NodeIdx,
+    at: NodeIdx,
+    title: &str,
+    size: [f32; 2],
+    build: impl Fn(&mut World, NodeIdx, &Rc<dyn Fn(&mut World)>) -> NodeIdx + 'static,
+    closed: Option<Rc<dyn Fn(&mut World)>>,
+) -> Option<ItemId> {
     use lince_content::{
         text::keys::keysym,
         vocab::{Mods, PopupSide, layer},
@@ -527,6 +776,7 @@ fn popover(
     });
     let builder: Builder = Rc::new(move |w: &mut World, item, root| {
         let col = build(w, root, &close);
+        w.set_visual(col, popover_look());
         popup::escape_closes(w, col, close.clone());
         w.rows.handlers.entry(root).or_default().key_mods = Some(Rc::new(
             move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, _: bool| {
@@ -569,7 +819,7 @@ fn popover(
     });
     let popup = popup::open(
         w,
-        anchor,
+        at,
         PopupDef {
             title: title.into(),
             size,
@@ -581,6 +831,40 @@ fn popover(
     );
     open.set(popup);
     popup
+}
+/// Wraps a control `side` px square, built by `make` in what it is given, with an unseen node
+/// for each of `widths`, that wide, whose right edge is the control's and whose top is its
+/// bottom: a popover [`popover_at`] one of them opens leftward from the control's right edge,
+/// inside the Castle.
+fn end<const N: usize>(
+    w: &mut World,
+    parent: NodeIdx,
+    side: f32,
+    widths: [f32; N],
+    make: impl FnOnce(&mut World, NodeIdx) -> NodeIdx,
+) -> (NodeIdx, [NodeIdx; N]) {
+    let slot = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: lince_content::style::Dir::Free,
+            ..LayoutStyle::default().fixed(side, side)
+        },
+        Visual::NONE,
+    );
+    let control = make(w, slot);
+    let at = widths.map(|width| {
+        w.node(
+            slot,
+            NodeKind::Box,
+            LayoutStyle {
+                free_pos: [side - width, side],
+                ..LayoutStyle::default().fixed(width, 0.)
+            },
+            Visual::NONE,
+        )
+    });
+    (control, at)
 }
 /// Up and Down move between `controls`, in their order.
 fn arrows(w: &mut World, controls: &[NodeIdx]) {
@@ -653,6 +937,7 @@ impl Panel {
             origin: Default::default(),
             rows: w.signal(Rc::new(Vec::new())),
             total: w.signal(0),
+            proteins: w.signal(Rc::new(Vec::new())),
             listed: w.signal(false),
             pins: Default::default(),
             query: w.signal(Query::default()),
@@ -834,6 +1119,7 @@ impl Panel {
         extra["record"] = self.record.borrow().clone().into();
         extra
     }
+    /// A secondary button: no edge until the pointer is over it (Fiote.md, Look).
     fn button(
         self: &Rc<Self>,
         w: &mut World,
@@ -842,8 +1128,9 @@ impl Panel {
         act: impl Fn(&Rc<Self>, &mut World) + 'static,
     ) {
         let p = self.clone();
-        look::button(w, row, label, move |w| act(&p, w));
+        plain(w, row, label, move |w| act(&p, w));
     }
+    /// A secondary button that only the person at this computer may press.
     fn operator_button(
         self: &Rc<Self>,
         w: &mut World,
@@ -852,7 +1139,7 @@ impl Panel {
         act: impl Fn(&Rc<Self>, &mut World) + 'static,
     ) {
         let p = self.clone();
-        let button = look::button(w, row, label, move |w| act(&p, w));
+        let button = plain(w, row, label, move |w| act(&p, w));
         w.part_key(button, "geist-authority");
     }
     fn call(self: &Rc<Self>, w: &mut World, name: &str, fields: Value) {
@@ -979,7 +1266,8 @@ impl Panel {
             .as_ref()
             .is_none_or(|old| old != &snapshot);
         let record = text(&snapshot.visible, "record");
-        if self.inspecting.get() && !record.is_empty() && record == *self.record.borrow() {
+        // A thread no Fiote answers reports no record: its inspection is done all the same.
+        if self.inspecting.get() && (record.is_empty() || record == *self.record.borrow()) {
             self.inspecting.set(false);
             w.report_operation(self.item, "inspect a Fiote");
         }
@@ -998,6 +1286,12 @@ impl Panel {
         if visible_change {
             w.notify(self.redraw.id);
         }
+    }
+    /// Whether the Castle is shown in full now (its item is live), tracked: a hidden Castle asks
+    /// the Cell for nothing and moves nothing. A memo, so zooming alone wakes nobody.
+    fn shown(&self, w: &mut World) -> lince_content::reactive::Memo<bool> {
+        let item = self.item;
+        w.memo(move |w| w.item_demand(item).0 == lince_content::vocab::Lod::Live)
     }
     /// The local person's id from a status (`me`), when it names one.
     fn know_me(&self, w: &mut World, s: &Value) {
@@ -1151,6 +1445,11 @@ impl Panel {
     pub fn activity_line(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         conversation::activity(self, w, parent);
     }
+    /// Stop beside Send while a Fiote replies: one reply stops at once, several open their names
+    /// and Stop all.
+    pub fn stop_button(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
+        conversation::stop(self, w, parent);
+    }
     /// A message author's face in the shown thread, `size` px.
     pub fn author_face(self: &Rc<Self>, w: &mut World, parent: NodeIdx, author: &str, size: f32) {
         faces::author(self, w, parent, author, size);
@@ -1223,10 +1522,15 @@ impl Panel {
                 Page::Conversation | Page::NewThread
             )
         });
+        let shown = self.shown(w);
         let panel = self.clone();
         w.effect(move |w| {
             let full = w.read(full);
             w.get(panel.target_changed);
+            // Hidden, the Castle asks for nothing; shown again, it reads once more.
+            if !w.read(shown) {
+                return;
+            }
             let (record, thread) = panel.target();
             let query = Watch {
                 record,
@@ -1285,6 +1589,7 @@ impl Panel {
             layout
         };
         let n = look::input(w, body, layout, label, &edit.text, max);
+        w.set_visual(n, field_look());
         if directories::is_field(key)
             && let Some(field) = w.fields.get_mut(&n)
         {
@@ -1358,7 +1663,11 @@ impl Panel {
                     .w(Sizing::Fill(1.))
                     .h(Sizing::Fill(1.))
                     .clip(),
-                look::sand_visual(),
+                // Square, as the Castle's own frame around it: rounded corners would show it.
+                Visual {
+                    radius: 0.,
+                    ..look::sand_visual()
+                },
             );
             let side_layout = LayoutStyle::column()
                 .w(Sizing::Fixed(SIDEBAR))
@@ -1369,7 +1678,6 @@ impl Panel {
             let main_layout = LayoutStyle::column()
                 .w(Sizing::Fill(1.))
                 .h(Sizing::Fill(1.))
-                .gap(4.)
                 .clip();
             let gone = LayoutStyle::default().fixed(0., 0.).clip();
             let side = w.node(
@@ -1454,6 +1762,18 @@ impl Panel {
                 look::text(look::SMALL, SECONDARY),
                 move |w| w.get(status),
             );
+            // Empty, the status line takes no room under the composer.
+            w.effect(move |w| {
+                let empty = w.get(status).is_empty();
+                w.untrack(|w| {
+                    let shown = LayoutStyle::default().w(Sizing::Fill(1.)).pad_xy(16., 4.);
+                    let gone = LayoutStyle::default()
+                        .w(Sizing::Fill(1.))
+                        .h(Sizing::Fixed(0.))
+                        .clip();
+                    w.set_layout(line, if empty { gone } else { shown });
+                });
+            });
             w.semantics(
                 line,
                 Semantics {

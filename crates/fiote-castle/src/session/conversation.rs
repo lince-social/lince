@@ -59,6 +59,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             .h(Sizing::Fill(1.)),
         Visual::NONE,
     );
+    no_account(p, w, view);
     let thread = p.thread.borrow().clone();
     if thread.is_empty() {
         title(w, heading, "No thread open");
@@ -147,7 +148,14 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             } else {
                 name.as_str()
             };
-            let n = look::text_button(w, slot, name, move |w| {
+            // Secondary words that open the Record: the accent is kept for the main button.
+            let n = w.label(
+                slot,
+                look::button_layout(),
+                look::text(look::SMALL, SECONDARY),
+                name,
+            );
+            pressable(w, n, name, move |w| {
                 if let Some(id) = (page.record)(w, item, &record) {
                     open(w, id);
                 }
@@ -168,21 +176,27 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     access_mark(p, w, marks, &thread);
     if compact {
         let panel = p.clone();
-        let n = plain(w, header, "⤢", move |w| place(&panel, w, false));
-        w.semantics(
-            n,
-            Semantics {
-                role: Role::Button,
-                name: Some("Open in the Fiote Castle".into()),
-                ..Default::default()
-            },
+        icon_plain(
+            w,
+            header,
+            lince_controls::icon::Icon::Detach,
+            "Open in the Fiote Castle",
+            move |w| place(&panel, w, false),
         );
     }
     let panel = p.clone();
-    let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
+    let anchor = Rc::new(Cell::new((
+        lince_content::rows::NIL,
+        [lince_content::rows::NIL; 2],
+    )));
     let at = anchor.clone();
-    let more = plain(w, header, "…", move |w| menu(&panel, w, at.get(), field));
-    anchor.set(more);
+    let (more, under) = end(w, header, 30., [MENU_W, CALL_W], move |w, slot| {
+        more_button(w, slot, "Thread menu", move |w| {
+            let (more, under) = at.get();
+            menu(&panel, w, more, under, field)
+        })
+    });
+    anchor.set((more, under));
     w.semantics(
         more,
         Semantics {
@@ -206,6 +220,74 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     }
 }
 
+/// No account yet (Fiote.md, Conversation, Moments): the portrait, "Connect a provider to talk
+/// with Fiote" and **Connect a provider**, then "You can write to people without one". The
+/// composer under it works. Nothing once an account exists.
+fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+    p.ask_accounts(w);
+    let slot = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)),
+        Visual::NONE,
+    );
+    let (panel, accounts) = (p.clone(), p.accounts);
+    w.effect(move |w| {
+        let none = w.get(accounts).as_array().is_some_and(Vec::is_empty);
+        if !none {
+            return;
+        }
+        let p = panel.clone();
+        w.untrack(|w| {
+            let moment = w.node(
+                slot,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .max_w(720.)
+                    .pad_xy(0., 16.)
+                    .gap(8.),
+                Visual::NONE,
+            );
+            let record = p.record.borrow().clone();
+            let name = p
+                .data
+                .borrow()
+                .as_ref()
+                .and_then(|s| {
+                    array(&s.visible["fiotes"])
+                        .iter()
+                        .find(|f| text(f, "record") == record)
+                        .map(|f| text(f, "title").to_owned())
+                })
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| "Fiote".into());
+            let id = if record.is_empty() { "fiote" } else { &record };
+            faces::face(w, moment, id, &name, "", 0, true, 48.);
+            look::paragraph(
+                w,
+                moment,
+                look::BODY,
+                look::INK,
+                "Connect a provider to talk with Fiote",
+            );
+            let buttons = w.node(moment, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+            let q = p.clone();
+            let connect = main_button(w, buttons, "Connect a provider", move |w| {
+                settings::connect(&q, w)
+            });
+            w.part_key(connect, "geist-authority");
+            look::paragraph(
+                w,
+                moment,
+                look::SMALL,
+                SECONDARY,
+                "You can write to people without one",
+            );
+        });
+    });
+}
+
 /// Places the shown thread on the canvas: as the compact Sand of one thread, or in a Castle.
 fn place(p: &Rc<Panel>, w: &mut World, compact: bool) {
     let Some(placing) = w.ext::<Placing>() else {
@@ -226,9 +308,25 @@ fn place(p: &Rc<Panel>, w: &mut World, compact: bool) {
     );
 }
 
-/// The "…" menu: Rename, Pin, Open task, Call, Place on canvas, Thread details, Delete thread.
-fn menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, title: Option<NodeIdx>) {
+/// The thread menu's width, and the call popover's.
+const MENU_W: f32 = 200.;
+const CALL_W: f32 = 320.;
+/// A line of a menu: a button at least 30 high.
+const MENU_LINE: f32 = 30.;
+
+/// The "…" menu: Rename, Pin, Open task (with a task), Call, Place on canvas, Thread details,
+/// Delete thread. It opens under "…" with its right edge at "…"'s (`under`), inside the Castle,
+/// exactly as tall as its lines.
+fn menu(
+    p: &Rc<Panel>,
+    w: &mut World,
+    anchor: NodeIdx,
+    under: [NodeIdx; 2],
+    title: Option<NodeIdx>,
+) {
     let shown = row(p, w);
+    let lines = 6 + usize::from(shown.as_ref().is_some_and(|r| r.task.is_some()))
+        - usize::from(p.compact.get());
     let panel = p.clone();
     let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {
         let col = w.node(
@@ -239,11 +337,11 @@ fn menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, title: Option<NodeIdx>) {
                 .h(Sizing::Fill(1.))
                 .pad(4.)
                 .clip(),
-            look::floating_visual(),
+            Visual::NONE,
         );
         let p = panel.clone();
         let (c, field) = (close.clone(), title);
-        plain(w, col, "Rename", move |w| {
+        menu_line(w, col, "Rename", move |w| {
             c(w);
             if let Some(field) = field.filter(|f| w.rows.is_live(*f)) {
                 w.set_focus(Some(field));
@@ -251,14 +349,14 @@ fn menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, title: Option<NodeIdx>) {
         });
         let pinned = shown.as_ref().is_some_and(|r| r.pinned);
         let (q, c) = (p.clone(), close.clone());
-        plain(w, col, if pinned { "Unpin" } else { "Pin" }, move |w| {
+        menu_line(w, col, if pinned { "Unpin" } else { "Pin" }, move |w| {
             c(w);
             let thread = q.thread.borrow().clone();
             q.mark(w, &thread, Some(!pinned));
         });
         if let Some(task) = shown.as_ref().and_then(|r| r.task.clone()) {
             let (q, c) = (p.clone(), close.clone());
-            plain(w, col, "Open task", move |w| {
+            menu_line(w, col, "Open task", move |w| {
                 c(w);
                 let handle = q.handle.borrow().clone();
                 if let (Some(page), Some(handle)) = (w.ext::<ThreadPage>(), handle)
@@ -269,24 +367,24 @@ fn menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, title: Option<NodeIdx>) {
             });
         }
         let (q, c) = (p.clone(), close.clone());
-        plain(w, col, "Call", move |w| {
+        menu_line(w, col, "Call", move |w| {
             c(w);
-            call(&q, w, anchor);
+            call(&q, w, anchor, under[1]);
         });
         if !p.compact.get() {
             let (q, c) = (p.clone(), close.clone());
-            plain(w, col, "Place on canvas", move |w| {
+            menu_line(w, col, "Place on canvas", move |w| {
                 c(w);
                 place(&q, w, true);
             });
         }
         let (q, c) = (p.clone(), close.clone());
-        plain(w, col, "Thread details", move |w| {
+        menu_line(w, col, "Thread details", move |w| {
             c(w);
             q.open_page(w, Page::Details);
         });
         let (q, c) = (p.clone(), close.clone());
-        plain(w, col, "Delete thread", move |w| {
+        menu_line(w, col, "Delete thread", move |w| {
             c(w);
             let handle = q.handle.borrow().clone();
             if let Some(handle) = handle {
@@ -308,19 +406,27 @@ fn menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, title: Option<NodeIdx>) {
             );
         }
     };
-    let popup = popover(
+    let popup = popover_at(
         w,
         anchor,
+        under[0],
         "Thread menu",
-        [220., 290.],
+        [MENU_W, 10. + MENU_LINE * lines as f32],
         build,
         Some(Rc::new(move |w: &mut World| set(w, false))),
     );
     set(w, popup.is_some());
 }
 
-/// The thread's call controls in a popover.
-fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
+/// A line of a menu: a button with no edge as wide as the menu, so its whole line is the target.
+fn menu_line(w: &mut World, col: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = plain(w, col, s, f);
+    w.set_layout(n, look::button_layout().w(Sizing::Fill(1.)));
+    n
+}
+
+/// The thread's call controls in a popover, under "…" (`under`: its right edge at "…"'s).
+fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, under: NodeIdx) {
     let Some(handle) = p.handle.borrow().clone() else {
         return;
     };
@@ -334,12 +440,12 @@ fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
                 .pad(8.)
                 .gap(8.)
                 .clip(),
-            look::floating_visual(),
+            Visual::NONE,
         );
         (handle.call)(w, col);
         col
     };
-    popover(w, anchor, "Call", [320., 220.], build, None);
+    popover_at(w, anchor, under, "Call", [CALL_W, 220.], build, None);
 }
 
 /// The recipient that lets the hierarchy choose who answers.
@@ -491,7 +597,7 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
                 .pad(8.)
                 .gap(8.)
                 .scroll_y(),
-            look::floating_visual(),
+            Visual::NONE,
         );
         // Recipients are the person's own: the picker is theirs.
         let body = operator_group(w, col);
@@ -539,7 +645,8 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
                         Visual::NONE,
                     );
                     faces::of(w, line, &person, 20.);
-                    w.label(
+                    words(
+                        w,
                         line,
                         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                         look::text(look::BODY, look::INK),
@@ -649,7 +756,7 @@ fn moving(s: &Value, talk: Option<String>) -> Moving {
 }
 
 /// What moves in the shown thread, under its last message: who is writing or working, Fiotes
-/// answering each other, with Stop; a reply that failed, with Ask again.
+/// answering each other; a reply that failed, with Ask again. Stop sits beside Send ([`stop`]).
 pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let panel = p.clone();
     let now = w.memo(move |w| {
@@ -692,28 +799,6 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             ..Default::default()
         },
     );
-    let replying = w.memo(move |w| w.read(now).replying);
-    let stop = w.node(top, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
-    let panel = p.clone();
-    w.effect(move |w| {
-        let replying = w.read(replying);
-        if replying.is_empty() {
-            return;
-        }
-        let p = panel.clone();
-        w.untrack(|w| {
-            let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
-            let at = anchor.clone();
-            let n = plain(w, stop, "Stop", move |w| {
-                if let [(id, _)] = replying.as_slice() {
-                    stop_fiote(&p, w, id);
-                } else {
-                    stop_list(&p, w, at.get(), replying.clone());
-                }
-            });
-            anchor.set(n);
-        });
-    });
     let failed = w.memo(move |w| w.read(now).failed);
     let panel = p.clone();
     w.effect(move |w| {
@@ -729,7 +814,8 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                         .align(Align::Start, Align::Centre),
                     Visual::NONE,
                 );
-                w.label(
+                words(
+                    w,
                     line,
                     LayoutStyle::default().w(Sizing::Fill(1.)),
                     look::text(look::SMALL, look::DANGER),
@@ -757,6 +843,44 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                     },
                 );
             }
+        });
+    });
+}
+
+/// Stop beside Send while Fiotes reply in the shown thread: one reply stops at once; several
+/// open their names and Stop all (Fiote.md, Composer).
+pub(super) fn stop(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+    let panel = p.clone();
+    let replying = w.memo(move |w| {
+        w.get(panel.redraw);
+        let data = panel.data.borrow().clone();
+        data.map(|s| moving(&s.visible, None).replying)
+            .unwrap_or_default()
+    });
+    let stop = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row().align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let panel = p.clone();
+    w.effect(move |w| {
+        let replying = w.read(replying);
+        if replying.is_empty() {
+            return;
+        }
+        let p = panel.clone();
+        w.untrack(|w| {
+            let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
+            let at = anchor.clone();
+            let n = plain(w, stop, "Stop", move |w| {
+                if let [(id, _)] = replying.as_slice() {
+                    stop_fiote(&p, w, id);
+                } else {
+                    stop_list(&p, w, at.get(), replying.clone());
+                }
+            });
+            anchor.set(n);
         });
     });
 }
@@ -789,17 +913,17 @@ fn stop_list(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, replying: Vec<(Strin
                 .h(Sizing::Fill(1.))
                 .pad(8.)
                 .gap(4.),
-            look::floating_visual(),
+            Visual::NONE,
         );
         for (id, name) in &replying {
             let (p, id, c) = (panel.clone(), id.clone(), close.clone());
-            plain(w, col, &format!("Stop {name}"), move |w| {
+            menu_line(w, col, &format!("Stop {name}"), move |w| {
                 c(w);
                 stop_fiote(&p, w, &id)
             });
         }
         let (p, all, c) = (panel.clone(), replying.clone(), close.clone());
-        plain(w, col, "Stop all", move |w| {
+        menu_line(w, col, "Stop all", move |w| {
             c(w);
             for (id, _) in &all {
                 stop_fiote(&p, w, id);
@@ -865,7 +989,7 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
                 .h(Sizing::Fill(1.))
                 .pad(8.)
                 .gap(8.),
-            look::floating_visual(),
+            Visual::NONE,
         );
         // Access is the operator's to share or take back.
         let body = operator_group(w, col);

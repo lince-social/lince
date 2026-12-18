@@ -5,7 +5,7 @@
 //! the next, and one that changed while it was read is replaced, never answered as the old one.
 use super::*;
 use lince_content::style::Align;
-use lince_controls::icon::{self, Icon};
+use lince_controls::icon::Icon;
 
 /// One thing that waits for the person.
 #[derive(Clone, PartialEq)]
@@ -153,7 +153,7 @@ pub(super) fn mount(
                         &format!("{} of {n}", i + 1),
                     );
                     if i > 0 {
-                        icon::icon_button(
+                        icon_plain(
                             w,
                             count_line,
                             Icon::Previous,
@@ -162,7 +162,7 @@ pub(super) fn mount(
                         );
                     }
                     if i + 1 < n {
-                        icon::icon_button(w, count_line, Icon::Next, "Next request", move |w| {
+                        icon_plain(w, count_line, Icon::Next, "Next request", move |w| {
                             w.set(at, i + 1)
                         });
                     }
@@ -272,7 +272,7 @@ fn listening(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             let n = w.label(
                 line,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
-                look::text(look::SMALL, look::ACCENT),
+                look::text(look::SMALL, look::INK),
                 "Voice conversation · listening",
             );
             w.semantics(

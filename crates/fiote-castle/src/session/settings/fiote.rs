@@ -6,11 +6,11 @@
 //! the typed values stay.
 use super::fiotes::state;
 use super::parts::{
-    Choice, Choices, Chosen, Row, SECONDARY, action, array, ask, back, beside, buttons, closed,
-    closed_named, confirm, field, guard, line, note, picker, primary, row, scroll, section, switch,
-    text, watch, words,
+    Choice, Choices, Chosen, EDGE, Row, SECONDARY, action, array, ask, back, beside, buttons,
+    closed, closed_named, combo, confirm, field, guard, head, line, list, note, only_when, picker,
+    primary, readable, row, scroll, section, switch, text, watch, words, words_and_buttons,
 };
-use super::{Leave, Panel, account_label, connect, open_thread, refresh};
+use super::{Leave, Panel, account_label, connect_for, open_thread, refresh};
 use lince_content::{
     image::ImageFit,
     reactive::{Memo, RtExt, Signal},
@@ -19,7 +19,7 @@ use lince_content::{
     vocab::{FileMode, FileScope},
     world::{ShellEvent, World},
 };
-use lince_controls::{dropdown, look};
+use lince_controls::look;
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
@@ -194,6 +194,12 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
             if fresh {
                 bump(&panel, w);
             }
+            // Turn on from its row in the list: the page opens with On staged.
+            let on = panel.settings.turn_on.borrow().as_deref() == Some(rec.as_str());
+            if on {
+                panel.settings.turn_on.replace(None);
+                stage(&panel, w, &rec, |d| d.settings["enabled"] = true.into());
+            }
         });
     });
     let reset = w.signal(0u64);
@@ -209,11 +215,13 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
         Visual::NONE,
     );
     let body = scroll(w, page);
+    let top = head(w, body);
     let panel = p.clone();
-    back(w, body, "Fiotes", move |w| leave(&panel, w, Leave::Back));
-    header(p, w, body, record, status, &picking);
-    status_line(p, w, body, record, status);
-    who(p, w, body, record, status);
+    back(w, top, "Fiotes", move |w| leave(&panel, w, Leave::Back));
+    let pictured = picture_of(p, w, record, status);
+    header(p, w, top, record, status, pictured);
+    super::parts::status(w, top, "Fiote settings status", p.settings.note);
+    who(p, w, body, record, status, pictured, &picking);
     uses(p, w, body, record);
     touches(p, w, body, record, status, &picking);
     doing(p, w, body, record, status);
@@ -265,14 +273,35 @@ fn entry(p: &Panel, w: &mut World, record: &str) -> Value {
 
 /// A picture larger than this is not shown.
 const PICTURE_BYTES: u64 = 4 << 20;
+/// The face at the top of the page.
+const FACE: f32 = 48.;
 
+/// Its picture when it has one (a media reference the Cell gives).
+fn picture_of(
+    p: &Rc<Panel>,
+    w: &mut World,
+    record: &str,
+    status: Memo<Value>,
+) -> Memo<Option<String>> {
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.memo(move |w| {
+        let s = w.read(status);
+        let f = entry(&panel, w, &rec);
+        [&s["picture"], &s["face"]["picture"], &f["picture"]]
+            .into_iter()
+            .find_map(|v| v.as_str().filter(|v| !v.is_empty()).map(str::to_owned))
+    })
+}
+
+/// The face, the name with its state and next step right under it, and On with when it
+/// applies under the switch.
 fn header(
     p: &Rc<Panel>,
     w: &mut World,
     body: NodeIdx,
     record: &str,
     status: Memo<Value>,
-    picking: &Rc<Cell<Option<Picking>>>,
+    pictured: Memo<Option<String>>,
 ) {
     let head = w.node(
         body,
@@ -280,7 +309,7 @@ fn header(
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
             .gap(12.)
-            .align(Align::Start, Align::Centre),
+            .align(Align::Start, Align::Start),
         Visual::NONE,
     );
     let (panel, rec) = (p.clone(), record.to_owned());
@@ -291,15 +320,6 @@ fn header(
             t => t.to_owned(),
         }
     });
-    // Its picture when it has one (a media reference the Cell gives), else its initials.
-    let (panel, rec) = (p.clone(), record.to_owned());
-    let pictured = w.memo(move |w| {
-        let s = w.read(status);
-        let f = entry(&panel, w, &rec);
-        [&s["picture"], &s["face"]["picture"], &f["picture"]]
-            .into_iter()
-            .find_map(|v| v.as_str().filter(|v| !v.is_empty()).map(str::to_owned))
-    });
     let face = w.node(head, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
     let rec = record.to_owned();
     w.effect(move |w| {
@@ -309,9 +329,9 @@ fn header(
             Some(source) => {
                 let n = w.image_source(
                     face,
-                    LayoutStyle::default().fixed(40., 40.),
+                    LayoutStyle::default().fixed(FACE, FACE),
                     Visual {
-                        radius: 10.,
+                        radius: 12.,
                         ..Visual::NONE
                     },
                     &source,
@@ -328,12 +348,21 @@ fn header(
                 );
             }
             None => {
-                crate::session::faces::face(w, face, &rec, &shown, "", 0, true, 40.);
+                crate::session::faces::face(w, face, &rec, &shown, "", 0, true, FACE);
             }
         });
     });
-    let title = w.bound_label(
+    let named = w.node(
         head,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .gap(2.)
+            .align(Align::Stretch, Align::Start),
+        Visual::NONE,
+    );
+    let title = w.bound_label(
+        named,
         LayoutStyle::default().w(Sizing::Fill(1.)),
         look::text(look::TITLE, look::INK),
         move |w| Arc::from(w.read(name).as_str()),
@@ -346,11 +375,18 @@ fn header(
             ..Default::default()
         },
     );
+    status_line(p, w, named, record, status);
+    let on = w.node(
+        head,
+        NodeKind::Box,
+        LayoutStyle::column().gap(0.).align(Align::End, Align::Start),
+        Visual::NONE,
+    );
     let (panel, rec) = (p.clone(), record.to_owned());
     let (flip, flipped) = (p.clone(), record.to_owned());
-    switch(
+    let b = switch(
         w,
-        head,
+        on,
         "On",
         move |w| read(&panel, w, &rec, |d| d.settings["enabled"] == true).unwrap_or(false),
         move |w| {
@@ -360,37 +396,29 @@ fn header(
             })
         },
     );
-    let row = buttons(w, body);
-    let (panel, pick) = (p.clone(), picking.clone());
-    let b = action(w, row, "Change picture", move |w| {
-        choose(&panel, w, &pick, Picking::Picture)
-    });
-    guard(w, b);
-    let removing = look::row(w, row, 0.);
-    let (panel, rec) = (p.clone(), record.to_owned());
-    w.effect(move |w| {
-        if w.read(pictured).is_none() {
-            return;
-        }
-        w.untrack(|w| {
-            let (p, r) = (panel.clone(), rec.clone());
-            let b = action(w, removing, "Remove picture", move |w| {
-                picture(&p, w, &r, None)
-            });
-            guard(w, b);
-        });
-    });
-    note(
+    look::tip(
         w,
-        body,
-        "On and Off apply from the next reply. Off only stops it answering: everything here stays editable.",
+        b,
+        "Off only stops it answering. Everything here stays editable.",
+        false,
     );
-    beside(p, w, body, &["On"]);
+    let applies = w.label(
+        on,
+        LayoutStyle {
+            padding: [0., 0., 4., 0.],
+            ..LayoutStyle::default()
+        },
+        look::text(look::SMALL, SECONDARY),
+        "Applies from the next reply",
+    );
+    readable(w, applies, "Applies from the next reply");
+    beside(p, w, on, &["On"]);
 }
 
-/// Ready · Working · Off · Needs a provider, and the step that makes it ready.
+/// Ready · Working · Off · Needs a provider, the same words as its row in the list, and the
+/// step that makes it ready.
 fn status_line(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo<Value>) {
-    let line = look::row(w, body, 8.);
+    let line = words_and_buttons(w, body);
     let (panel, rec) = (p.clone(), record.to_owned());
     let words_of = w.memo(move |w| {
         let f = entry(&panel, w, &rec);
@@ -405,34 +433,80 @@ fn status_line(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status
                 ""
             };
         }
-        state
+        // A model chosen here and not saved yet: Turn on beside it, as for a saved one; turned
+        // on too, the Save bar says what is left.
+        let (model, on) = read(&panel, w, &rec, |d| {
+            (!text(&d.settings, "model").is_empty(), d.settings["enabled"] == true)
+        })
+        .unwrap_or_default();
+        match state {
+            "" | "Off" | "Needs a provider" if model && !on => "Off",
+            "Off" | "Needs a provider" if model && on => "",
+            state => state,
+        }
     });
     let (panel, rec) = (p.clone(), record.to_owned());
     w.effect(move |w| {
         let state = w.read(words_of);
         w.untrack(|w| {
-            words(w, line, state);
+            if !state.is_empty() {
+                let n = w.label(
+                    line,
+                    LayoutStyle::default(),
+                    look::text(look::BODY, SECONDARY),
+                    state,
+                );
+                readable(w, n, state);
+            }
             match state {
                 "Off" => {
                     let (p, r) = (panel.clone(), rec.clone());
-                    action(w, line, "Turn on", move |w| {
+                    let steps = buttons(w, line);
+                    action(w, steps, "Turn on", move |w| {
                         stage(&p, w, &r, |d| d.settings["enabled"] = true.into())
                     });
                 }
                 "Needs a provider" => {
-                    let p = panel.clone();
-                    action(w, line, "Connect", move |w| connect(&p, w));
+                    let (p, r) = (panel.clone(), rec.clone());
+                    let steps = buttons(w, line);
+                    action(w, steps, "Connect", move |w| connect_for(&p, w, &r));
                 }
                 _ => (),
             }
         });
     });
-    super::parts::status(w, body, "Fiote settings status", p.settings.note);
 }
 
-/// Who it is: name and instructions, saved as typed into its Record; what it inherits.
-fn who(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo<Value>) {
+/// Who it is: its picture, name and instructions, saved as typed into its Record; what it
+/// inherits.
+fn who(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    record: &str,
+    status: Memo<Value>,
+    pictured: Memo<Option<String>>,
+    picking: &Rc<Cell<Option<Picking>>>,
+) {
     let s = section(w, body, "Who it is");
+    let value = line(w, s, "Picture");
+    let row = buttons(w, value);
+    let (panel, pick) = (p.clone(), picking.clone());
+    let b = action(w, row, "Change picture", move |w| {
+        choose(&panel, w, &pick, Picking::Picture)
+    });
+    guard(w, b);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        if w.read(pictured).is_none() {
+            return;
+        }
+        w.untrack(|w| {
+            let (p, r) = (panel.clone(), rec.clone());
+            let b = action(w, row, "Remove picture", move |w| picture(&p, w, &r, None));
+            guard(w, b);
+        });
+    });
     identity(p, w, s, record);
     let value = line(w, s, "Inherits from");
     let (panel, rec) = (p.clone(), record.to_owned());
@@ -561,7 +635,7 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                             .scroll_y(),
                         Visual {
                             border: look::EDGE,
-                            border_colour: super::parts::HAIRLINE,
+                            border_colour: EDGE,
                             radius: look::RADIUS,
                             ..Visual::NONE
                         },
@@ -572,7 +646,7 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                         value,
                         Visual {
                             border: look::EDGE,
-                            border_colour: super::parts::HAIRLINE,
+                            border_colour: EDGE,
                             radius: look::RADIUS,
                             ..Visual::NONE
                         },
@@ -741,6 +815,10 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
             m["fast"] == true,
         )
     });
+    only_when(w, more, move |w| {
+        let (levels, fast) = w.read(offered);
+        !levels.is_empty() || fast
+    });
     let (panel, rec) = (p.clone(), record.to_owned());
     w.effect(move |w| {
         let (levels, fast) = w.read(offered);
@@ -751,13 +829,11 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 names.extend(levels.iter().map(|l| Arc::from(capital(l).as_str())));
                 let (p, r, all) = (panel.clone(), rec.clone(), levels.clone());
                 let (q, s, known) = (panel.clone(), rec.clone(), levels.clone());
-                dropdown::dropdown(
+                combo(
                     w,
                     value,
-                    dropdown::DropdownDef {
-                        name: "Thinking",
-                        placeholder: "Automatic",
-                    },
+                    "Thinking",
+                    "Automatic",
                     move |_| names.clone(),
                     move |w| {
                         let now = read(&p, w, &r, |d| d.settings["reasoning"].clone())
@@ -781,13 +857,11 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 let value = line(w, more, "Speed");
                 let (p, r) = (panel.clone(), rec.clone());
                 let (q, s) = (panel.clone(), rec.clone());
-                dropdown::dropdown(
+                combo(
                     w,
                     value,
-                    dropdown::DropdownDef {
-                        name: "Speed",
-                        placeholder: "Normal",
-                    },
+                    "Speed",
+                    "Normal",
                     |_| vec!["Normal".into(), "Fast".into()],
                     move |w| {
                         Some(usize::from(
@@ -802,6 +876,9 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
     note(w, s, "Used by new threads. Current threads keep theirs.");
     beside(p, w, s, &["Model", "Thinking", "Speed"]);
     let notes = look::column(w, s, 4.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let any = w.memo(move |w| read(&panel, w, &rec, |d| !d.notes.is_empty()).unwrap_or(false));
+    only_when(w, notes, move |w| w.read(any));
     let (panel, rec) = (p.clone(), record.to_owned());
     w.effect(move |w| {
         let said = read(&panel, w, &rec, |d| d.notes.clone()).unwrap_or_default();
@@ -839,7 +916,7 @@ fn touches(
         let wd = w.read(folder);
         let staged = read(&panel, w, &rec, |d| d.folder.clone()).flatten();
         w.untrack(|w| {
-            let row = buttons(w, shown);
+            let row = words_and_buttons(w, shown);
             let effective = text(&wd, "effective");
             let source = text(&wd, "source");
             let said = match (&staged, effective.is_empty()) {
@@ -852,6 +929,7 @@ fn touches(
                 (None, false) => format!("{effective} · from {source}"),
             };
             words(w, row, &said);
+            let row = buttons(w, row);
             let (p, k) = (panel.clone(), pick.clone());
             let b = action(w, row, "Change", move |w| {
                 choose(&p, w, &k, Picking::Folder)
@@ -1031,11 +1109,18 @@ fn doing(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo
             })
         },
     );
-    let list = look::column(w, s, 2.);
+    let rows = list(w, s);
+    let busy = w.memo(move |w| {
+        let work = w.read(work);
+        ["activations", "tasks", "handoffs"]
+            .iter()
+            .any(|k| !array(&work[*k]).is_empty())
+    });
+    only_when(w, rows, move |w| w.read(busy));
     let (panel, rec) = (p.clone(), record.to_owned());
     w.effect(move |w| {
         let work = w.read(work);
-        w.untrack(|w| items(&panel, w, summary, list, &rec, &work));
+        w.untrack(|w| items(&panel, w, summary, rows, &rec, &work));
     });
 }
 
@@ -1134,7 +1219,7 @@ fn items(
             Rc::new(move |w: &mut World| open_thread(&panel, w, &rec, &thread))
                 as Rc<dyn Fn(&mut World)>
         });
-        let r = row(
+        let (_, r) = row(
             w,
             list,
             &Row {
@@ -1236,7 +1321,7 @@ fn advanced(
                 .unwrap_or_default();
             let reason = if fiotes.len() <= 1 {
                 Some("It is the only Fiote, so it cannot be deleted.")
-            } else if fiotes.iter().any(|f| text(f, "parent") == rec) {
+            } else if fiotes.iter().any(|f| super::fiotes::parent(f) == rec) {
                 Some("Other Fiotes inherit from it: delete or move them first.")
             } else if !array(&s["running"]).is_empty() {
                 Some("It is working: stop its work first.")
@@ -1275,10 +1360,7 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
     let foot = w.node(
         page,
         NodeKind::Box,
-        LayoutStyle {
-            padding: [16., 8., 16., 8.],
-            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(6.)
-        },
+        LayoutStyle::column().w(Sizing::Fill(1.)).gap(6.),
         Visual::NONE,
     );
     let (panel, rec) = (p.clone(), record.to_owned());
@@ -1294,6 +1376,15 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
                 Visual {
                     fill: if shown { super::parts::HAIRLINE } else { 0 },
                     ..Visual::NONE
+                },
+            );
+            // Hidden, it takes no room: the page scrolls to the Castle's bottom edge.
+            let pad = if shown { [16., 8., 16., 8.] } else { [0.; 4] };
+            w.set_layout(
+                foot,
+                LayoutStyle {
+                    padding: pad,
+                    ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(6.)
                 },
             );
             if !shown {
@@ -1328,12 +1419,14 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
             }
             let row = look::row(w, foot, 8.);
             if let Some(to) = leaving {
-                w.label(
+                let asked = format!("Save changes to {what} before leaving?");
+                let n = w.label(
                     row,
                     LayoutStyle::default().w(Sizing::Fill(1.)),
                     look::text(look::BODY, look::INK),
-                    &format!("Save changes to {what} before leaving?"),
+                    &asked,
                 );
+                readable(w, n, &asked);
                 let (p, r, t) = (panel.clone(), rec.clone(), to.clone());
                 primary(w, row, "Save changes", move |w| {
                     save(&p, w, &r, Some(t.clone()), reset)
@@ -1349,12 +1442,14 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
                 });
                 return;
             }
-            w.label(
+            let unsaved = format!("Unsaved: {what}");
+            let n = w.label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
                 look::text(look::BODY, look::INK),
-                &format!("Unsaved: {what}"),
+                &unsaved,
             );
+            readable(w, n, &unsaved);
             let (p, r) = (panel.clone(), rec.clone());
             action(w, row, "Cancel", move |w| discard(&p, w, &r, reset));
             let (p, r) = (panel.clone(), rec.clone());

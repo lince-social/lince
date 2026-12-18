@@ -74,6 +74,11 @@ pub trait ThreadAgent {
     fn asking(&self, _w: &mut World, _parent: NodeIdx) {}
     /// The single-thread view's line below the last message: who is writing or working now.
     fn activity(&self, _w: &mut World, _parent: NodeIdx) {}
+    /// The single-thread view's Stop beside Send: `true` when the agent draws its own there (one
+    /// reply, or the names and Stop all), and the thread's own Stop stays away.
+    fn stop(&self, _w: &mut World, _parent: NodeIdx) -> bool {
+        false
+    }
     /// The single-thread view's face of a message's author, `size` px; none for one's own.
     fn face(&self, _w: &mut World, _parent: NodeIdx, _author: &str, _size: f32) {}
     /// When a message was written (`created_at`), in words for its author line; empty: none.
@@ -475,17 +480,20 @@ pub fn thread_view(
             left: Some(left),
         },
     );
+    // No gaps of its own: a part that is empty (a status, the strip, a mention's links) takes no
+    // room, so nothing stands blank under the composer; the parts space themselves.
     let col = w.node(
         parent,
         NodeKind::Box,
         LayoutStyle::column()
             .w(Sizing::Fill(1.0))
-            .h(Sizing::Fill(1.0))
-            .gap(8.0),
+            .h(Sizing::Fill(1.0)),
         Visual::NONE,
     );
     let s = st.clone();
-    kit::status(w, col, move |w| w.get(s.status));
+    let status = kit::status(w, col, move |w| w.get(s.status));
+    let said = st.status;
+    composer::single::collapse(w, status, move |w| w.get(said).is_empty());
     follow_messages(w, &st);
     page(w, col, &st);
     dialog(w, col, &st);

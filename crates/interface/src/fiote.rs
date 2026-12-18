@@ -181,6 +181,10 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
     fn recipients(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
         self.panel.recipients_line(w, parent);
     }
+    fn stop(&self, w: &mut World, parent: lince_content::rows::NodeIdx) -> bool {
+        self.panel.stop_button(w, parent);
+        true
+    }
     fn asking(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
         let (target, local) = (self.panel.target(), self.source.is_none());
         // The desk's access controls of this thread: in the strip, and behind the mark under
@@ -333,13 +337,20 @@ fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
     if let Some(cell) = w.cell_source(at).cloned() {
         settings.push((crate::practice::KEY.into(), Value::Text(cell)));
     }
-    let (items, group) = placed_at(
-        "Fiote",
-        settings,
-        if place.compact { COMPACT } else { SIZE },
-    );
-    store::add_grouped(w, items, vec![group], None);
+    let size = if place.compact { COMPACT } else { SIZE };
+    let (mut items, group) = placed_at("Fiote", settings, size);
+    // Beside the Castle it comes from (Fiote.md: the same conversation beside the work), never
+    // over it: a gap past its right edge, their middles level.
+    let from = w.untrack(|w| w.item_size(at));
+    let dx = f64::from(from[0] + size[0]) / 2. + BESIDE;
+    for item in &mut items {
+        item.placement.pos.offset[0] = dx;
+        item.placement.pos.offset[1] = 0.;
+    }
+    store::add_grouped_near(w, items, vec![group], at);
 }
+/// The gap between a Castle and the one placed beside it.
+const BESIDE: f64 = 24.;
 /// The largest picture file a face reads.
 const FACE_BYTES: u64 = 1 << 20;
 

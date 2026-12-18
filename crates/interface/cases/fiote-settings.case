@@ -20,7 +20,18 @@ wait for button "Add" in "Fiote Castle"
 click button "Add" in "Fiote Castle"
 wait for field "Search providers" in "Fiote Castle"
 wait for button "More ways" in "Fiote Castle"
+expect button "Continue with ChatGPT" in "Fiote Castle"
 expect button "Back to providers" in "Fiote Castle" focused
+# The services that take a key wait behind their search, by the names people use for them.
+expect button "Amazon Bedrock" in "Fiote Castle" absent
+click field "Search providers" in "Fiote Castle"
+type "bedrock"
+wait for button "Amazon Bedrock" in "Fiote Castle"
+expect button "BedrockApi" in "Fiote Castle" absent
+click button "Back to providers" in "Fiote Castle"
+wait for button "Add" in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+wait for button "Back to providers" in "Fiote Castle" focused
 key Escape
 wait for button "Add" in "Fiote Castle" focused
 click button "Add" in "Fiote Castle"
@@ -28,21 +39,26 @@ wait for button "Back to providers" in "Fiote Castle"
 click button "Back to providers" in "Fiote Castle"
 wait for button "Add" in "Fiote Castle"
 
-# 2. Fiotes: a new Cell lists its own Fiotes. Add asks only for a name and opens the new
-#    Fiote's page.
+# 2. Fiotes: a new Cell lists its own Fiotes, children under their parent (Development Fiote
+#    inherits from Lince Fiote). Add asks only for a name and opens the new Fiote's page.
 click button "Fiotes" in "Fiote Castle"
 wait for button "Lince Fiote" in "Fiote Castle"
 # The list is one keyboard stop and nothing hidden takes one. Escape on a Fiote's page goes
-# back with the keyboard on its row; Up and Down move between the rows; Escape again goes to
-# the section, then to "←".
+# back with the keyboard on its row; Down goes to its child under it, Up back to the parent;
+# Escape again goes to the section, then to "←".
 expect field "Search Fiotes" in "Fiote Castle" absent
 click button "Lince Fiote" in "Fiote Castle"
 wait for button "Back to fiotes" in "Fiote Castle"
+# Its state sits right under its name, with the step that makes it ready; On says when it
+# applies.
+wait for any "Needs a provider" in "Fiote Castle"
+expect button "Connect" in "Fiote Castle"
+expect any "Applies from the next reply" in "Fiote Castle"
 key Escape
 wait for button "Lince Fiote" in "Fiote Castle" focused
-key Up
-expect button "Development Fiote" in "Fiote Castle" focused
 key Down
+expect button "Development Fiote" in "Fiote Castle" focused
+key Up
 expect button "Lince Fiote" in "Fiote Castle" focused
 key Escape
 expect button "Fiotes" in "Fiote Castle" focused
@@ -76,27 +92,40 @@ wait gone button "Save changes" in "Fiote Castle"
 # A new Fiote has no context limit of its own, so the field is empty again.
 expect field "Context limit" in "Fiote Castle" value ""
 
-# 4. Threads: the defaults of a new thread, and whether others see you writing.
+# 4. Threads: the defaults of a new thread, which open threads never take, and whether others
+#    see you writing.
 click button "Threads" in "Fiote Castle"
 wait for combo "Include" in "Fiote Castle"
 wait for combo "When I choose Automatic" in "Fiote Castle"
+expect any "These fill in New thread. Open threads never change." in "Fiote Castle"
 expect check "Show others when I'm writing" in "Fiote Castle" checked
 
-# 5. Voice: devices and Hey Fiote; listening never starts here.
+# 5. Voice: devices, dictation, Hey Fiote and spoken replies; listening and dictating never
+#    start here (they start from + in a thread). Opening Microphone lists the devices.
 click button "Voice" in "Fiote Castle"
 wait for button "Check microphone (3 seconds)" in "Fiote Castle"
+wait for combo "Microphone" in "Fiote Castle"
+wait for combo "Dictation runs" in "Fiote Castle"
+wait for button "Record wake example" in "Fiote Castle"
+wait for any "Recorded examples · 0 of 3" in "Fiote Castle"
 wait for button "Import wake reference" in "Fiote Castle"
+expect button "Choose audio devices" in "Fiote Castle" absent
 expect button "Listen for Hey Fiote" in "Fiote Castle" absent
 expect button "End voice conversation" in "Fiote Castle" absent
+expect button "Dictate" in "Fiote Castle" absent
+expect button "Speech settings" in "Fiote Castle" absent
 
 # 6. Permissions: only what is true now, and one voice action behind a closed section.
 click button "Permissions" in "Fiote Castle"
 wait for any "No Fiote can touch anything right now." in "Fiote Castle"
 wait for button "Allow one voice action" in "Fiote Castle" collapsed
+expect any "None allowed" in "Fiote Castle"
 
-# 7. Advanced: Stop everything asks once more before it acts.
+# 7. Advanced: Stop everything asks once more before it acts. What discovery says about itself
+#    stays out of the page.
 click button "Advanced" in "Fiote Castle"
 wait for button "Stop everything" in "Fiote Castle"
+expect any "Local discovery reads*" in "Fiote Castle" absent
 click button "Stop everything" in "Fiote Castle"
 wait for button "Confirm Stop everything" in "Fiote Castle"
 tree

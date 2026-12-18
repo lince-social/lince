@@ -118,10 +118,13 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         let to = w.node(
             col,
             NodeKind::Box,
-            LayoutStyle::row()
-                .w(Sizing::Fill(1.0))
-                .gap(4.0)
-                .align(Align::Start, Align::Centre),
+            LayoutStyle {
+                padding: [0.0, 4.0, 0.0, 0.0],
+                ..LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .gap(4.0)
+                    .align(Align::Start, Align::Centre)
+            },
             Visual::NONE,
         );
         let s = st.clone();
@@ -160,38 +163,78 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             },
         );
     }
-    let row = w.node(
-        col,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.0))
-            .gap(4.0)
-            .align(Align::Start, Align::End),
-        Visual::NONE,
-    );
+    // In a thread shown alone (Fiote's conversation) the field has the whole line, with + and
+    // Send under it (Fiote.md, Composer): To, the text, then + and Send.
+    let (row, below) = if st.single {
+        let row = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle {
+                dir: lince_content::style::Dir::Free,
+                ..LayoutStyle::default().w(Sizing::Fill(1.0))
+            },
+            Visual::NONE,
+        );
+        let below = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle {
+                padding: [0.0, 4.0, 0.0, 0.0],
+                ..LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .gap(4.0)
+                    .align(Align::Start, Align::Centre)
+            },
+            Visual::NONE,
+        );
+        (row, below)
+    } else {
+        let row = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .gap(4.0)
+                .align(Align::Start, Align::End),
+            Visual::NONE,
+        );
+        (row, row)
+    };
     let s = st.clone();
-    let plus = super::bare_control(
-        w,
-        row,
-        LayoutStyle::row()
-            .fixed(32.0, 32.0)
-            .align(Align::Centre, Align::Centre),
-        20.0,
-        "+",
-        move |w| {
-            let open = w.peek(s.composer.tools).unwrap_or(false);
-            w.set(s.composer.tools, !open);
-        },
-    );
+    let open_tools = move |w: &mut World| {
+        let open = w.peek(s.composer.tools).unwrap_or(false);
+        w.set(s.composer.tools, !open);
+    };
+    let plus = if st.single {
+        single::icon(
+            w,
+            below,
+            lince_controls::icon::Icon::Plus,
+            single::ADD,
+            open_tools,
+        )
+    } else {
+        super::bare_control(
+            w,
+            below,
+            LayoutStyle::row()
+                .fixed(32.0, 32.0)
+                .align(Align::Centre, Align::Centre),
+            20.0,
+            "+",
+            open_tools,
+        )
+    };
     st.composer.tools_button.set(plus);
     let s = st.clone();
+    let alone = st.single;
     w.effect(move |w| {
         let open = w.get(s.composer.tools);
         w.semantics(
             plus,
             Semantics {
                 role: Role::Button,
-                name: Some("Message tools".into()),
+                name: Some(if alone { single::ADD } else { "Message tools" }.into()),
                 expanded: Some(open),
                 ..Default::default()
             },
@@ -205,7 +248,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0).clip()
         },
         if st.single {
-            kit::field_visual()
+            single::field_visual()
         } else {
             Visual::NONE
         },
@@ -213,6 +256,9 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         FieldBinding::Local,
         true,
     );
+    if st.single {
+        single::placeholder(w, row, field, "Message…", kit::text(16.0, kit::INK), 6.0);
+    }
     w.semantics(
         field,
         Semantics {
@@ -241,22 +287,47 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         Some(Rc::new(move |w: &mut World, n, ks, mods, repeat| {
             key(w, &s, n, ks, mods, repeat)
         }));
+    if st.single {
+        w.node(
+            below,
+            NodeKind::Box,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            Visual::NONE,
+        );
+    }
+    if st.single {
+        // Stop beside Send: the agent's own when it has one, else the thread's.
+        let slot = w.node(below, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+        let s = st.clone();
+        w.effect(move |w| {
+            let agent = w.get(s.agent);
+            w.untrack(|w| {
+                if !agent.is_some_and(|a| a.stop(w, slot)) {
+                    stop(w, slot, &s);
+                }
+            });
+        });
+    }
     let s = st.clone();
-    let send_button = super::bare_control(
-        w,
-        row,
-        kit::pad_xy(
-            LayoutStyle {
-                min: [0.0, 30.0],
-                ..LayoutStyle::row()
-            },
-            7.0,
-            5.0,
-        ),
-        14.0,
-        "↑",
-        move |w| send(w, &s),
-    );
+    let send_button = if st.single {
+        single::send(w, below, move |w| send(w, &s))
+    } else {
+        super::bare_control(
+            w,
+            row,
+            kit::pad_xy(
+                LayoutStyle {
+                    min: [0.0, 30.0],
+                    ..LayoutStyle::row()
+                },
+                7.0,
+                5.0,
+            ),
+            14.0,
+            "↑",
+            move |w| send(w, &s),
+        )
+    };
     w.rows
         .handlers
         .entry(send_button)
@@ -270,7 +341,9 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             ..Default::default()
         },
     );
-    stop(w, row, st);
+    if !st.single {
+        stop(w, row, st);
+    }
     taken(w, col, st);
     let s = st.clone();
     let note = w.bound_label(
@@ -279,6 +352,10 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         kit::text(12.0, kit::INK),
         move |w| w.get(s.composer.note),
     );
+    if st.single {
+        let said = st.composer.note;
+        single::collapse(w, note, move |w| w.get(said).is_empty());
+    }
     w.semantics(
         note,
         Semantics {
@@ -948,5 +1025,155 @@ mod tests {
         );
         assert_eq!(j.parts.len(), 1);
         assert_eq!(join(&back, &Draft::default()), back);
+    }
+}
+
+/// The composer's parts in a thread shown alone (Fiote's conversation, Fiote.md: Composer and
+/// Look): a field with a quiet edge and "Message…" until something is typed, + and Send as
+/// icons of at least 30 px, Send the one accent; nothing takes room while it is empty.
+pub(super) mod single {
+    use lince_content::reactive::RtExt;
+    use lince_content::rows::{NodeIdx, NodeKind};
+    use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
+    use lince_content::world::World;
+    use lince_controls::icon::{self, Icon};
+    use lince_controls::look;
+    use lince_controls::theme::Token;
+    use std::sync::Arc;
+
+    /// The name of **+**.
+    pub const ADD: &str = "Add to message";
+    /// Secondary ink: the Sand background thirteen fifteenths of the way to Ink (Fiote's).
+    const SECONDARY: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
+    /// A field's quiet edge at rest (Fiote's): the keyboard's focus ring is the accent.
+    const QUIET_EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
+    /// Under the pointer: a neutral tint, never the accent.
+    const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
+
+    /// The message field's look: a quiet hairline and the controls' roundness.
+    pub fn field_visual() -> Visual {
+        Visual {
+            fill: 0,
+            border: look::EDGE,
+            border_colour: QUIET_EDGE,
+            radius: look::RADIUS,
+            shadow: None,
+        }
+    }
+
+    /// Field `field`'s placeholder, `said` in secondary ink where its text starts while it is
+    /// empty: `holder` is the free box the field is the first child of; the words have its
+    /// padding and an unseen edge as wide as its own, and take no pointer.
+    pub fn placeholder(
+        w: &mut World,
+        holder: NodeIdx,
+        field: NodeIdx,
+        said: &str,
+        style: TextStyle,
+        pad: f32,
+    ) {
+        let said: Arc<str> = said.into();
+        let hint = w.bound_label(
+            holder,
+            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(pad).clip(),
+            TextStyle {
+                colour: SECONDARY,
+                ..style
+            },
+            move |w| {
+                if w.field_value(field).is_none_or(|(t, _)| t.is_empty()) {
+                    said.clone()
+                } else {
+                    Arc::from("")
+                }
+            },
+        );
+        w.set_visual(
+            hint,
+            Visual {
+                border: look::EDGE,
+                ..Visual::NONE
+            },
+        );
+    }
+
+    /// An icon button with no edge: `icon` 18 px in a 30 px square, named and tooltipped `name`.
+    pub fn icon(
+        w: &mut World,
+        parent: NodeIdx,
+        icon: Icon,
+        name: &str,
+        f: impl Fn(&mut World) + 'static,
+    ) -> NodeIdx {
+        let b = w.node(
+            parent,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .fixed(30.0, 30.0)
+                .align(Align::Centre, Align::Centre),
+            Visual::NONE,
+        );
+        icon::glyph(w, b, icon, 18.0, look::INK);
+        look::make_button(w, b, Some(name.into()), f);
+        look::tip(w, b, name, false);
+        look::hover_visual(
+            w,
+            b,
+            Visual::NONE,
+            Visual {
+                fill: HOVER,
+                radius: look::RADIUS,
+                ..Visual::NONE
+            },
+        );
+        b
+    }
+
+    /// Send: "↑" on the accent, a 30 px circle, the composer's one main button.
+    pub fn send(w: &mut World, parent: NodeIdx, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+        let b = w.node(
+            parent,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .fixed(30.0, 30.0)
+                .align(Align::Centre, Align::Centre),
+            Visual {
+                fill: look::ACCENT,
+                radius: 15.0,
+                ..Visual::NONE
+            },
+        );
+        w.label(
+            b,
+            LayoutStyle::default(),
+            TextStyle {
+                face: 0,
+                size: 18.0,
+                line_height: 1.0,
+                colour: look::SURFACE,
+            },
+            "↑",
+        );
+        look::make_button(w, b, Some("Send".into()), f);
+        look::tip(w, b, "Send · Enter", false);
+        b
+    }
+
+    /// Node `n` takes no room while `empty` says so.
+    pub fn collapse(w: &mut World, n: NodeIdx, empty: impl Fn(&mut World) -> bool + 'static) {
+        w.effect(move |w| {
+            let gone = empty(w);
+            w.untrack(|w| {
+                let l = LayoutStyle::default().w(Sizing::Fill(1.0));
+                w.set_layout(
+                    n,
+                    if gone {
+                        l.h(Sizing::Fixed(0.0)).clip()
+                    } else {
+                        l
+                    },
+                );
+            });
+        });
     }
 }

@@ -2,6 +2,7 @@
 //! voice action while that section is open. No binding carries a file grant, microphone,
 //! recipient or reply text.
 use super::*;
+use crate::session::settings::parts;
 use lince_content::reactive::ScopeId;
 use std::time::{Duration, Instant};
 
@@ -242,17 +243,12 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
     super::picks(panel, w);
     panel.sync_routing(w);
     let note = panel.voice_status;
-    look::status(w, body, "Voice permission status", move |w| w.get(note));
+    parts::status(w, body, "Voice permission status", note);
     caption(w, body, "Choose one action for Geist to review within 60 seconds. Listening uses the selected microphone and may send speech to the selected assistant at your provider’s rates. Playback uses the selected speaker.");
-    let buttons = look::wrap_row(w, body);
-    let cancel = slot.clone();
-    look::button(w, buttons, "Cancel voice permission", move |w| {
-        cancel.cancel(w);
-        w.set(cancel.panel.voice_status, "Voice permission cleared".into());
-    });
+    // Every choice is a secondary button: none of them is the page's main one.
     let choices = slot.clone();
     {
-        let row = look::wrap_row(w, body);
+        let row = parts::buttons(w, body);
         for (label, op) in [
             ("Allow one device scan", Operation::Devices),
             ("Allow one microphone check", Operation::Check),
@@ -267,7 +263,7 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
             ("Allow local speech admission", listen("Model")),
         ] {
             let endpoint = choices.clone();
-            look::button(w, row, label, move |w| {
+            parts::action(w, row, label, move |w| {
                 let p = &endpoint.panel;
                 let mut op = op.clone();
                 match &mut op {
@@ -284,6 +280,12 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
             });
         }
     }
+    let row = parts::buttons(w, body);
+    let cancel = slot.clone();
+    parts::action(w, row, "Cancel voice permission", move |w| {
+        cancel.cancel(w);
+        w.set(cancel.panel.voice_status, "Voice permission cleared".into());
+    });
     w.on_cleanup(move |w| {
         slot.cancel(w);
         slot.panel.leave_voice(w);

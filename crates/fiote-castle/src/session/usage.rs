@@ -1,10 +1,8 @@
-//! Account-private details of the displayed conversation.
+//! Account-private details of the displayed conversation: its instructions and what it used.
 use super::*;
 
-pub(super) fn details(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
-    if thread.is_empty() {
-        return;
-    }
+/// What the thread is doing now, in words: its task, an agent's activity, or a reply running.
+pub(super) fn doing(w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
     let task = array(&s["tasks"])
         .iter()
         .find(|t| text(t, "thread") == thread);
@@ -26,24 +24,66 @@ pub(super) fn details(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, th
     {
         caption(w, body, "Fiote is working…");
     }
+}
+
+/// **Instructions**: what this thread started with, ancestor first, and the context sent; once
+/// they changed, **Use the new instructions**.
+pub(super) fn instructions(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
     let prompt = &s["session"];
-    if text(prompt, "thread") == thread {
-        let expanded = w.signal(false);
-        look::button(w, body, "View instructions and context", move |w| {
-            let open = w.peek(expanded).unwrap_or(false);
-            w.set(expanded, !open);
-        });
-        let prompt = prompt.clone();
-        w.effect(move |w| {
-            if !w.get(expanded) {
+    if text(prompt, "thread") != thread {
+        caption(w, body, "Not reported");
+        return;
+    }
+    let sources = array(&prompt["sources"]);
+    let names: Vec<&str> = sources
+        .iter()
+        .map(|source| text(source, "title"))
+        .filter(|t| !t.is_empty())
+        .collect();
+    caption(
+        w,
+        body,
+        &if names.is_empty() {
+            "No instructions".to_owned()
+        } else {
+            names.join(" · ")
+        },
+    );
+    if prompt["changed"] == true {
+        caption(w, body, "The instructions changed since this thread began.");
+        p.send_button(
+            w,
+            body,
+            "Use the new instructions",
+            "RefreshInstructions",
+            p.fields(json!({"thread":thread})),
+        );
+    }
+    let expanded = w.signal(false);
+    let shown = plain(w, body, "Show instructions and context", move |w| {
+        let open = w.peek(expanded).unwrap_or(false);
+        w.set(expanded, !open);
+    });
+    let more = look::stack(w, body);
+    let prompt = prompt.clone();
+    w.effect(move |w| {
+        let open = w.get(expanded);
+        w.untrack(|w| {
+            w.semantics(
+                shown,
+                Semantics {
+                    role: Role::Button,
+                    name: Some("Show instructions and context".into()),
+                    expanded: Some(open),
+                    ..Default::default()
+                },
+            );
+            if !open {
                 return;
             }
-            if prompt["changed"] == true {
-                caption(w, body, "The pinned instructions have changed.");
-            }
             for source in array(&prompt["sources"]) {
-                look::label(w, body, look::BODY, look::INK, text(source, "title"));
-                caption(w, body, text(source, "body"));
+                look::label(w, more, look::BODY, look::INK, text(source, "title"));
+                caption(w, more, text(source, "body"));
             }
             let context = &prompt["context"];
             if !context.is_null() {
@@ -60,36 +100,27 @@ pub(super) fn details(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, th
                             .as_str()
                             .map(str::to_owned)
                             .unwrap_or_else(|| value.to_string());
-                        caption(w, body, &format!("{key} · {shown}"));
+                        caption(w, more, &format!("{key} · {shown}"));
                     }
                 }
             }
         });
-        p.send_button(
-            w,
-            body,
-            "Use the new instructions",
-            "RefreshInstructions",
-            p.fields(json!({"thread":thread})),
-        );
-    }
-    look::label(
-        w,
-        body,
-        look::BODY,
-        look::INK,
-        "Reported usage · private to this account",
-    );
+    });
+}
+
+/// **Use**: context used of its limit, tokens per reply, cost when reported; "Not reported" when
+/// it is unknown. Private to this account.
+pub(super) fn report(w: &mut World, body: NodeIdx, s: &Value) {
     let reports = array(&s["usage"]);
     if reports.is_empty() {
-        caption(w, body, "Usage and cost unavailable");
+        caption(w, body, "Not reported");
     }
     for r in reports.iter().rev().take(16) {
         let count = |key: &str| {
             r[key]
                 .as_u64()
                 .map(|n| n.to_string())
-                .unwrap_or_else(|| "unavailable".into())
+                .unwrap_or_else(|| "not reported".into())
         };
         let time = r["updated_ms"]
             .as_i64()
@@ -103,7 +134,7 @@ pub(super) fn details(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, th
         )];
         if !r["context_used"].is_null() || !r["context_capacity"].is_null() {
             lines.push(format!(
-                "Context · {} / {} tokens",
+                "Context · {} of {} tokens",
                 count("context_used"),
                 count("context_capacity")
             ));
@@ -129,8 +160,9 @@ pub(super) fn details(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, th
                 text(cost, "currency")
             )
         } else {
-            "Cost unavailable".into()
+            "Cost not reported".into()
         });
         caption(w, body, &lines.join("\n"));
     }
+    caption(w, body, "Private to this account.");
 }

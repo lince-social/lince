@@ -1,14 +1,15 @@
 //! The view owns capture, enrollment and playback runs. Receipts and validated transcripts
 //! are their only results in Content; PCM and local wake references stay in the Program.
 //! Settings → Voice ([`mount`]) sets devices, dictation, Hey Fiote and spoken replies; listening
-//! starts and stops in the conversation, never there.
+//! and dictating start and stop in the conversation (+ in a thread), never there.
 use super::settings::parts::{
-    Step, action, buttons, download, guard, line, note, section, status as status_line, switch,
-    words,
+    Choice, Choices, Chosen, Step, action, action_named, buttons, combo, download, field, guard,
+    line, live_words, note, only_when, picker_following, secret, section, status as status_line,
+    toggle, words_and_buttons,
 };
 use super::*;
-use lince_component_hosts::Dictation;
-use lince_content::{bus::MutationId, world::ShellEvent};
+use lince_content::{bus::MutationId, reactive::Memo, world::ShellEvent};
+use lince_media_components::speech as dictating;
 use serde::{Deserialize, Serialize};
 pub mod permission;
 pub const INPUT: &str = "fiote.input ";
@@ -62,6 +63,15 @@ pub(super) struct State {
     pub(super) recovery: Option<Value>,
     pub(super) recovered: Option<String>,
     pub(super) summary: Value,
+    /// The devices were listed since Voice opened: opening Microphone or Speaker lists them once.
+    scanned: bool,
+    /// Wake examples recorded and not saved.
+    examples: u8,
+    /// The run whose end changes that count: one more for a recording, none after Save or
+    /// Discard.
+    counting: Option<(MutationId, bool)>,
+    /// The next folder chosen for a model is dictation's local model, not the decision model.
+    speech_import: bool,
 }
 #[derive(Default)]
 pub(super) struct Jobs {
@@ -110,6 +120,12 @@ impl Panel {
     /// Leaving a page that records: a microphone check or a wake recording stops, a model
     /// operation stops, and examples not saved are discarded. A voice conversation goes on.
     pub(super) fn leave_voice(&self, w: &mut World) {
+        {
+            let mut st = self.voice.borrow_mut();
+            st.examples = 0;
+            st.counting = None;
+            st.scanned = false;
+        }
         let listening = self.jobs.listening.get();
         if self.jobs.input.get() != listening
             && let Some(id) = self.jobs.input.take()
@@ -139,6 +155,11 @@ impl Panel {
     fn queue_voice(self: &Rc<Self>, w: &mut World, op: Operation) -> Result<MutationId, String> {
         let listening = matches!(op, Operation::Listen { .. });
         let read = matches!(op, Operation::Read { .. });
+        let counts = match op {
+            Operation::Example => Some(true),
+            Operation::SaveExamples | Operation::Forget => Some(false),
+            _ => None,
+        };
         let slot = if read {
             &self.jobs.output
         } else {
@@ -165,6 +186,9 @@ impl Panel {
             self.jobs.listening.set(Some(id));
         }
         slot.set(Some(id));
+        if let Some(add) = counts {
+            self.voice.borrow_mut().counting = Some((id, add));
+        }
         self.track(w, id, if read { 1 } else { 0 });
         Ok(id)
     }
@@ -216,6 +240,25 @@ impl Panel {
                 return;
             }
             slot.set(None);
+            // Recorded examples, 0 of 3: one more after a recording, none after Save or Discard.
+            let counted = {
+                let mut st = p.voice.borrow_mut();
+                match st.counting {
+                    Some((run, add)) if run == id => {
+                        st.counting = None;
+                        Some(add)
+                    }
+                    _ => None,
+                }
+            };
+            if let Some(add) = counted
+                && matches!(state, RunState::Done(_))
+            {
+                let mut st = p.voice.borrow_mut();
+                st.examples = if add { st.examples.saturating_add(1).min(8) } else { 0 };
+                drop(st);
+                w.notify(p.voice_changed.id);
+            }
             match state {
                 RunState::Done(Some(r)) => {
                     if let Some(result) = r.get::<Feedback>() {
@@ -237,7 +280,10 @@ impl Panel {
                         }
                     } else if let Some(s) = r.get::<Arc<Value>>() {
                         p.voice.borrow_mut().summary = (**s).clone();
-                        w.set(p.voice_status, text(s, "detail").into());
+                        // Opening a page asks quietly: only what a person asked for is said.
+                        if kind != QUIET {
+                            w.set(p.voice_status, text(s, "detail").into());
+                        }
                         w.notify(p.voice_changed.id);
                     }
                 }
@@ -258,6 +304,16 @@ impl Panel {
         let id = w.run(Some(self.item), None, &format!("{SPEECH}{req}"));
         self.jobs.setup.set(Some(id));
         self.track(w, id, 2);
+    }
+    /// Asks what the speech models, the endpoint and the wake reference are, saying nothing
+    /// unless it fails: a page that opens asks this.
+    fn inspect(self: &Rc<Self>, w: &mut World) {
+        if self.jobs.setup.get().is_some() {
+            return;
+        }
+        let id = w.run(Some(self.item), None, &format!("{SPEECH}{}", json!("Inspect")));
+        self.jobs.setup.set(Some(id));
+        self.track(w, id, QUIET);
     }
     fn release_job(&self, w: &mut World, id: MutationId) {
         if self.jobs.listening.get() == Some(id) {
@@ -315,6 +371,9 @@ impl Panel {
         }
     }
 }
+
+/// A setup run that a page asked by itself: its answer updates the page and says nothing.
+const QUIET: u8 = 3;
 
 /// A model's state, as its download row says it, and what the row offers now.
 fn model_state(m: &Value) -> (Arc<str>, Step) {
@@ -384,6 +443,12 @@ pub(super) fn picks(p: &Rc<Panel>, w: &mut World) {
                     w,
                     json!({"Voice":{"request":{"Install":{"job":"","source":source}}}}),
                 ),
+                // Dictation's local model is a folder too: the page that asked says which.
+                Some(assistant::Pick::Decision)
+                    if std::mem::take(&mut panel.voice.borrow_mut().speech_import) =>
+                {
+                    panel.speech(w, json!({"InstallLocal":{"job":"","source":source}}))
+                }
                 Some(assistant::Pick::Decision) => {
                     panel.speech(w, json!({"InstallDecision":{"job":"","source":source}}))
                 }
@@ -395,85 +460,99 @@ pub(super) fn picks(p: &Rc<Panel>, w: &mut World) {
                 && !matches!(panel.entry.pick.get(), None | Some(assistant::Pick::Files)) =>
         {
             panel.entry.pick.take();
+            panel.voice.borrow_mut().speech_import = false;
             w.set(panel.voice_status, reason.to_string().into());
         }
         _ => (),
     }));
 }
 
-/// Settings → Voice: devices, dictation, Hey Fiote and spoken replies. Nothing here starts
-/// listening; leaving discards examples that were not saved.
-pub(super) fn mount(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+/// Settings → Voice: devices, dictation, Hey Fiote and spoken replies, under the page's `top`
+/// (its title and what it says). Nothing here starts listening or dictating; leaving discards
+/// examples that were not saved.
+pub(super) fn mount(p: &Rc<Panel>, w: &mut World, top: NodeIdx, body: NodeIdx) {
     guard(w, body);
-    status_line(w, body, "Voice status", p.voice_status);
+    status_line(w, top, "Voice status", p.voice_status);
     p.sync_routing(w);
     picks(p, w);
     devices(p, w, body);
     dictation(p, w, body);
     wake(p, w, body);
     replies(p, w, body);
-    if p.jobs.setup.get().is_none() {
-        p.speech(w, json!("Inspect"));
-    }
+    p.inspect(w);
     let panel = p.clone();
     w.on_cleanup(move |w| panel.leave_voice(w));
 }
 
+/// Microphone and Speaker: opening either lists the devices once, and its list fills in as they
+/// are found. Then the three-second check.
 fn devices(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Devices");
-    let lists = look::column(w, s, 8.);
-    let panel = p.clone();
-    w.effect(move |w| {
-        w.get(panel.voice_changed);
-        w.untrack(|w| {
-            let st = panel.voice.borrow().clone();
-            for (output, devices, selected) in [
-                (false, &st.inputs, &st.mic),
-                (true, &st.outputs, &st.speaker),
-            ] {
-                let name = if output { "Speaker" } else { "Microphone" };
-                let value = line(w, lists, name);
-                let list: Vec<Arc<str>> = std::iter::once(Arc::from("System default"))
-                    .chain(devices.iter().map(|s| Arc::from(s.as_str())))
-                    .collect();
-                let current = selected
-                    .as_ref()
-                    .and_then(|s| devices.iter().position(|n| n == s))
-                    .map_or(0, |i| i + 1);
-                let choices = list.clone();
-                let p = panel.clone();
-                lince_controls::dropdown::dropdown(
-                    w,
-                    value,
-                    lince_controls::dropdown::DropdownDef {
-                        name,
-                        placeholder: "System default",
-                    },
-                    move |_| choices.clone(),
-                    move |_| Some(current),
-                    move |w, i| {
-                        let mut st = p.voice.borrow_mut();
-                        let value = (i > 0)
-                            .then(|| list.get(i))
-                            .flatten()
-                            .map(ToString::to_string);
-                        if output {
-                            st.speaker = value;
-                        } else {
-                            st.mic = value;
-                        }
-                        drop(st);
-                        w.notify(p.voice_changed.id);
-                    },
-                );
-            }
-        });
-    });
+    for output in [false, true] {
+        let name = if output { "Speaker" } else { "Microphone" };
+        let value = line(w, s, name);
+        let choices: Choices = {
+            let panel = p.clone();
+            Rc::new(move |w: &mut World| {
+                let scan = {
+                    let mut st = panel.voice.borrow_mut();
+                    !std::mem::replace(&mut st.scanned, true)
+                };
+                if scan {
+                    panel.voice_job(w, Operation::Devices);
+                }
+                let st = panel.voice.borrow();
+                let (devices, selected) = if output {
+                    (&st.outputs, &st.speaker)
+                } else {
+                    (&st.inputs, &st.mic)
+                };
+                std::iter::once(Choice {
+                    key: String::new(),
+                    name: "System default".into(),
+                    detail: String::new(),
+                    current: selected.is_none(),
+                })
+                .chain(devices.iter().map(|d| Choice {
+                    key: d.clone(),
+                    name: d.clone(),
+                    detail: String::new(),
+                    current: selected.as_deref() == Some(d.as_str()),
+                }))
+                .collect()
+            })
+        };
+        let chosen: Chosen = {
+            let panel = p.clone();
+            Rc::new(move |w: &mut World, c: &Choice| {
+                let value = (!c.key.is_empty()).then(|| c.key.clone());
+                let mut st = panel.voice.borrow_mut();
+                if output {
+                    st.speaker = value;
+                } else {
+                    st.mic = value;
+                }
+                drop(st);
+                w.notify(panel.voice_changed.id);
+            })
+        };
+        let (panel, follow) = (p.clone(), p.clone());
+        picker_following(
+            w,
+            value,
+            name,
+            move |w| {
+                w.get(panel.voice_changed);
+                let st = panel.voice.borrow();
+                let selected = if output { &st.speaker } else { &st.mic };
+                Arc::from(selected.as_deref().unwrap_or("System default"))
+            },
+            choices,
+            chosen,
+            Rc::new(move |w: &mut World| w.get(follow.voice_changed)),
+        );
+    }
     let row = buttons(w, s);
-    let panel = p.clone();
-    action(w, row, "Choose audio devices", move |w| {
-        panel.voice_job(w, Operation::Devices)
-    });
     let panel = p.clone();
     action(w, row, "Check microphone (3 seconds)", move |w| {
         panel.voice_job(w, Operation::Check)
@@ -481,27 +560,205 @@ fn devices(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     note(w, s, "The check listens for three seconds and shows the level it heard.");
 }
 
-/// Dictation: on this computer or a saved endpoint, from the dictation control's settings.
-fn dictation(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
-    let s = section(w, body, "Dictation");
-    let Some(controls) = w.ext::<Dictation>() else {
-        note(w, s, "Dictation is not available on this computer.");
-        return;
-    };
-    note(
-        w,
-        s,
-        "Speech settings choose this computer or a saved endpoint. Dictated text goes into a thread's message.",
-    );
-    let insert: lince_component_hosts::InsertTranscript =
-        Rc::new(|_: &mut World, _: &str| -> Result<(), Arc<str>> {
-            Err(Arc::from(
-                "Dictated text goes into a thread's message: dictate from the conversation.",
-            ))
-        });
-    (controls.0)(w, p.item, s, insert);
+/// Asks the dictation service to run on this computer or on the saved endpoint, or to save the
+/// endpoint; says what it answered and asks for the page's state again.
+fn dictate_setting(p: &Rc<Panel>, w: &mut World, said: Signal<Arc<str>>, op: dictating::Operation) {
+    let id = lince_media_components::request(w, p.item, lince_media_components::Request::Speech(op));
+    w.set(said, "Saving…".into());
+    let panel = p.clone();
+    w.on_run_end(id, move |w, state| {
+        match state {
+            RunState::Failed(e) => w.set(said, e.clone()),
+            _ => {
+                let answer = state
+                    .reply()
+                    .and_then(|r| r.get::<dictating::Answer>())
+                    .map(|a| Arc::from(a.detail.as_str()));
+                w.set(said, answer.unwrap_or_else(|| "".into()));
+            }
+        }
+        w.forget_run(id);
+        panel.inspect(w);
+    });
 }
 
+/// Dictation: on this computer, with the chosen model's download row, or a saved endpoint, with
+/// its address, model, key and Allow cloud transcription. Dictating starts from + in a thread.
+fn dictation(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+    let s = section(w, body, "Dictation");
+    let panel = p.clone();
+    let summary = w.memo(move |w| {
+        w.get(panel.voice_changed);
+        panel.voice.borrow().summary.clone()
+    });
+    let endpoint = w.memo(move |w| w.read(summary)["mode"] == "Endpoint");
+    let said = w.signal(Arc::<str>::from(""));
+    let value = line(w, s, "Runs");
+    let panel = p.clone();
+    combo(
+        w,
+        value,
+        "Dictation runs",
+        "On this computer",
+        |_| vec!["On this computer".into(), "A saved endpoint".into()],
+        move |w| Some(usize::from(w.read(endpoint))),
+        move |w, i| dictate_setting(&panel, w, said, dictating::Operation::Mode(i == 1)),
+    );
+    // On this computer: which model, and its one download row; or the saved endpoint. Only the
+    // one in use is drawn.
+    let local = look::column(w, s, 8.);
+    only_when(w, local, move |w| !w.read(endpoint));
+    let panel = p.clone();
+    w.effect(move |w| {
+        if w.read(endpoint) {
+            return;
+        }
+        w.untrack(|w| on_this_computer(&panel, w, local, summary));
+    });
+    let remote = look::column(w, s, 8.);
+    only_when(w, remote, move |w| w.read(endpoint));
+    let panel = p.clone();
+    w.effect(move |w| {
+        if !w.read(endpoint) {
+            return;
+        }
+        w.untrack(|w| saved_endpoint(&panel, w, remote, summary, said));
+    });
+    status_line(w, s, "Dictation status", said);
+}
+
+/// Dictation on this computer: which model, and its one download row.
+fn on_this_computer(p: &Rc<Panel>, w: &mut World, local: NodeIdx, summary: Memo<Value>) {
+    let value = line(w, local, "Model");
+    const MODELS: [(&str, &str); 3] = [
+        ("Phonon", "Phonon-2"),
+        ("MoonshineTiny", "Moonshine Tiny"),
+        ("MoonshineSmall", "Moonshine Small"),
+    ];
+    let chosen = p.clone();
+    combo(
+        w,
+        value,
+        "Speech model",
+        MODELS[0].1,
+        |_| MODELS.iter().map(|(_, n)| Arc::from(*n)).collect(),
+        move |w| {
+            let now = w.read(summary);
+            Some(
+                MODELS
+                    .iter()
+                    .position(|(m, _)| now["local_selection"] == *m)
+                    .unwrap_or(0),
+            )
+        },
+        move |w, i| {
+            if let Some((model, _)) = MODELS.get(i) {
+                chosen.speech(w, json!({"SelectLocal":{"model":model}}));
+            }
+        },
+    );
+    let panel = p.clone();
+    let state = move |w: &mut World| row_state(&panel, w, "local");
+    let (get, import) = (p.clone(), p.clone());
+    download(
+        w,
+        value,
+        "Speech model",
+        state,
+        move |w, step| match step {
+            Step::Download => get.speech(w, json!({"InstallLocal":{"job":"","source":null}})),
+            Step::Cancel => get.stop_voice(w, &get.jobs.setup),
+            Step::Check => get.speech(w, json!("Inspect")),
+        },
+        move |w| {
+            import.voice.borrow_mut().speech_import = true;
+            import.pick(w, assistant::Pick::Decision)
+        },
+    );
+}
+
+/// Dictation with a saved endpoint: its address, model and key, and Allow cloud transcription,
+/// because audio leaves this computer.
+fn saved_endpoint(
+    p: &Rc<Panel>,
+    w: &mut World,
+    remote: NodeIdx,
+    summary: Memo<Value>,
+    said: Signal<Arc<str>>,
+) {
+    let saved = w.memo(move |w| w.read(summary)["endpoint"].clone());
+    let value = line(w, remote, "Address");
+    let url = field(w, value, "Transcription endpoint address", "", 2048);
+    let value = line(w, remote, "Model");
+    let model = field(w, value, "Transcription endpoint model", "", 256);
+    let value = line(w, remote, "Key");
+    let key = secret(w, value, "Transcription endpoint key");
+    let cloud = w.signal(false);
+    let keyed = w.signal(false);
+    // What is saved fills the form whenever it changes.
+    w.effect(move |w| {
+        let now = w.read(saved);
+        w.untrack(|w| {
+            w.set_field_text(url, text(&now, "url"));
+            w.set_field_text(model, text(&now, "model"));
+            w.set(cloud, now["allow_cloud"] == true);
+            w.set(keyed, now["requires_key"] == true);
+        });
+    });
+    toggle(
+        w,
+        remote,
+        "Allow cloud transcription",
+        move |w| w.get(cloud),
+        move |w| {
+            let now = w.peek(cloud).unwrap_or(false);
+            w.set(cloud, !now);
+        },
+    );
+    toggle(
+        w,
+        remote,
+        "Endpoint needs a key",
+        move |w| w.get(keyed),
+        move |w| {
+            let now = w.peek(keyed).unwrap_or(false);
+            w.set(keyed, !now);
+        },
+    );
+    let row = buttons(w, remote);
+    let panel = p.clone();
+    action(w, row, "Save endpoint", move |w| {
+        let settings = dictating::Endpoint {
+            url: look::field_text(w, url),
+            model: look::field_text(w, model),
+            allow_cloud: w.peek(cloud).unwrap_or(false),
+            requires_key: w.peek(keyed).unwrap_or(false),
+        };
+        let typed = look::field_text(w, key);
+        let token = if typed.is_empty() {
+            None
+        } else {
+            let Some(id) = w
+                .ext::<dictating::Credential>()
+                .and_then(|host| (host.0)(typed))
+            else {
+                w.set(said, "The key could not be kept. Try again.".into());
+                return;
+            };
+            w.set_field_text(key, "");
+            Some(id)
+        };
+        dictate_setting(&panel, w, said, dictating::Operation::Configure(settings, token));
+    });
+    note(
+        w,
+        remote,
+        "Leave the key empty to keep the saved one. Audio leaves this computer for the endpoint.",
+    );
+}
+
+/// Hey Fiote: recorded examples, 0 of 3, with Record, Save and Discard; a reference to import,
+/// check or clear; and what listening waits for.
 fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Hey Fiote");
     note(
@@ -509,44 +766,45 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         s,
         "Record three examples of you saying “Hey Fiote”, then save them.",
     );
-    let row = buttons(w, s);
-    for (label, op) in [
-        ("Record wake example (4 seconds)", Operation::Example),
-        ("Save wake examples", Operation::SaveExamples),
-        ("Discard wake examples", Operation::Forget),
+    let value = line(w, s, "Examples");
+    let row = words_and_buttons(w, value);
+    let panel = p.clone();
+    live_words(w, row, look::BODY, look::INK, move |w| {
+        w.get(panel.voice_changed);
+        let n = panel.voice.borrow().examples;
+        format!("Recorded examples · {n} of 3").into()
+    });
+    let acts = buttons(w, row);
+    for (label, name, op) in [
+        ("Record", "Record wake example", Operation::Example),
+        ("Save", "Save wake examples", Operation::SaveExamples),
+        ("Discard", "Discard wake examples", Operation::Forget),
     ] {
         let panel = p.clone();
-        action(w, row, label, move |w| panel.voice_job(w, op.clone()));
+        action_named(w, acts, label, name, move |w| {
+            panel.voice_job(w, op.clone())
+        });
     }
-    let row = buttons(w, s);
+    let value = line(w, s, "Reference");
+    let row = words_and_buttons(w, value);
     let panel = p.clone();
-    action(w, row, "Import wake reference", move |w| {
+    live_words(w, row, look::BODY, look::INK, move |w| {
+        w.get(panel.voice_changed);
+        let has = panel.voice.borrow().summary["has_wake_profile"] == true;
+        Arc::from(if has { "Set" } else { "None yet" })
+    });
+    let acts = buttons(w, row);
+    let panel = p.clone();
+    action_named(w, acts, "Import", "Import wake reference", move |w| {
         panel.pick(w, assistant::Pick::Wake(None))
     });
     let panel = p.clone();
-    action(w, row, "Check wake reference", move |w| {
+    action_named(w, acts, "Check", "Check wake reference", move |w| {
         panel.speech(w, json!("Inspect"))
     });
     let panel = p.clone();
-    action(w, row, "Clear wake reference", move |w| {
+    action_named(w, acts, "Clear", "Clear wake reference", move |w| {
         panel.speech(w, json!({"ConfigureWake":{"profile":null}}))
-    });
-    let shown = look::column(w, s, 4.);
-    let panel = p.clone();
-    w.effect(move |w| {
-        w.get(panel.voice_changed);
-        w.untrack(|w| {
-            let has = panel.voice.borrow().summary["has_wake_profile"] == true;
-            words(
-                w,
-                shown,
-                if has {
-                    "A wake reference is set."
-                } else {
-                    "No wake reference yet."
-                },
-            );
-        });
     });
     let value = line(w, s, "Listens for");
     let defaults = p.defaults;
@@ -555,13 +813,11 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         ("Wake", "The phrase “Hey Fiote”"),
         ("Model", "The local speech check"),
     ];
-    lince_controls::dropdown::dropdown(
+    combo(
         w,
         value,
-        lince_controls::dropdown::DropdownDef {
-            name: "Listens for",
-            placeholder: modes[0].1,
-        },
+        "Listens for",
+        modes[0].1,
         move |_| modes.iter().map(|(_, n)| Arc::from(*n)).collect(),
         move |w| {
             let now = w.get(defaults);
@@ -589,7 +845,7 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 fn replies(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Spoken replies");
     let (on, flip) = (p.clone(), p.clone());
-    switch(
+    toggle(
         w,
         s,
         "Read replies aloud",
@@ -605,7 +861,7 @@ fn replies(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         },
     );
     let (on, flip) = (p.clone(), p.clone());
-    switch(
+    toggle(
         w,
         s,
         "Mute spoken replies",
@@ -653,13 +909,11 @@ pub(super) fn decision(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     ];
     let panel = p.clone();
     let chosen = p.clone();
-    lince_controls::dropdown::dropdown(
+    combo(
         w,
         value,
-        lince_controls::dropdown::DropdownDef {
-            name: "Local model",
-            placeholder: models[0].1,
-        },
+        "Local model",
+        models[0].1,
         move |_| models.iter().map(|(_, n)| Arc::from(*n)).collect(),
         move |w| {
             w.get(panel.voice_changed);
@@ -690,12 +944,13 @@ pub(super) fn decision(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             Step::Cancel => get.stop_voice(w, &get.jobs.setup),
             Step::Check => get.speech(w, json!("Inspect")),
         },
-        move |w| import.pick(w, assistant::Pick::Decision),
+        move |w| {
+            import.voice.borrow_mut().speech_import = false;
+            import.pick(w, assistant::Pick::Decision)
+        },
     );
     status_line(w, value, "Local model status", p.voice_status);
-    if p.jobs.setup.get().is_none() {
-        p.speech(w, json!("Inspect"));
-    }
+    p.inspect(w);
     let panel = p.clone();
     w.on_cleanup(move |w| {
         if let Some(id) = panel.jobs.setup.take() {

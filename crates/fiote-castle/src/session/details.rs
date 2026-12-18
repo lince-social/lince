@@ -5,7 +5,7 @@ use super::*;
 use lince_content::style::Align;
 
 /// The parts of a thread's status this page shows: it draws again only when one changes.
-const SHOWN: [&str; 13] = [
+const SHOWN: [&str; 15] = [
     "record",
     "agent",
     "agent_session",
@@ -19,25 +19,21 @@ const SHOWN: [&str; 13] = [
     "participants",
     "fiotes",
     "settings",
+    "recipients",
+    "working_directory",
 ];
 
-/// The details page of the shown thread under `body`.
+/// The details page of the shown thread under `body`: five short sections (Fiote.md, Thread
+/// details). A thread no Fiote answers shows who answers and its use, and none of a Fiote's.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let page = scroll_page(w, body);
-    let top = w.node(
-        page,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(8.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
+    // The way back on its own line above the title, as on Settings' pages.
     let panel = p.clone();
-    plain(w, top, "← Conversation", move |w| {
+    let back = w.node(page, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    plain(w, back, "← Conversation", move |w| {
         panel.open_page(w, Page::Conversation)
     });
-    title(w, top, "Thread details");
+    title(w, page, "Thread details");
     let thread = p.thread.borrow().clone();
     if thread.is_empty() {
         caption(w, page, "No thread is open.");
@@ -65,7 +61,12 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         })
     });
     let accounts = p.accounts;
-    let content = look::stack(w, page);
+    let content = w.node(
+        page,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)).gap(24.),
+        Visual::NONE,
+    );
     let panel = p.clone();
     w.effect(move |w| {
         let Some(s) = w.read(shown) else {
@@ -73,20 +74,38 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         };
         let accounts = w.get(accounts);
         w.untrack(|w| {
+            let v = &s.visible;
+            let fiotes = answering(v);
             let part = section(w, content, "Who answers");
-            choices(&panel, w, part, &s.visible, &accounts, &thread);
-            if !s.visible["agent"].is_null() {
-                agent::session(&panel, w, part, &s.visible);
+            usage::doing(w, part, v, &thread);
+            if fiotes.is_empty() {
+                caption(
+                    w,
+                    part,
+                    "No Fiote answers in this thread. Choose one in To.",
+                );
+            } else {
+                choices(&panel, w, part, v, &accounts, &thread, &fiotes);
+                if !v["agent"].is_null() {
+                    agent::session(&panel, w, part, v);
+                }
+                let part = section(w, content, "Instructions");
+                usage::instructions(&panel, w, part, v, &thread);
             }
-            let part = section(w, content, "Instructions and use");
-            usage::details(&panel, w, part, &s.visible, &thread);
+            let part = section(w, content, "Use");
+            usage::report(w, part, v);
+            if fiotes.is_empty() {
+                return;
+            }
+            let part = section(w, content, "Folders");
+            folders(&panel, w, part, v);
             let part = section(w, content, "Outside access");
             outside(&panel, w, part, &s, &thread);
         });
     });
 }
 
-/// A titled part of the page.
+/// A section: its 16 px title over its rows.
 fn section(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
     let part = w.node(
         parent,
@@ -94,13 +113,105 @@ fn section(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
         LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.),
         Visual::NONE,
     );
-    w.label(
+    let n = w.label(
         part,
         LayoutStyle::default(),
         look::text(look::INPUT, look::INK),
         name,
     );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(name.into()),
+            ..Default::default()
+        },
+    );
     part
+}
+
+/// The Fiotes that answer in this thread: (record, name). Its participants that are Fiotes, its
+/// recipients that are, and those with a choice here; none when the thread has no Fiote (its
+/// status names no record).
+fn answering(s: &Value) -> Vec<(String, String)> {
+    // A thread no Fiote answers reports no record (InspectThread), whoever answered before.
+    let record = text(s, "record");
+    if record.is_empty() {
+        return Vec::new();
+    }
+    let known = |id: &str| -> Option<String> {
+        array(&s["fiotes"])
+            .iter()
+            .find(|f| text(f, "record") == id)
+            .map(|f| text(f, "title").to_owned())
+    };
+    let mut found: Vec<(String, Option<String>)> = Vec::new();
+    for v in array(&s["participants"]) {
+        if text(v, "kind") == "fiote" {
+            found.push((text(v, "id").to_owned(), Some(text(v, "name").to_owned())));
+        }
+    }
+    for r in array(&s["recipients"]) {
+        let id = text(r, "id");
+        if let Some(name) = known(id) {
+            found.push((id.to_owned(), Some(name)));
+        }
+    }
+    for c in array(&s["thread_choices"]) {
+        let id = text(c, "fiote");
+        found.push((id.to_owned(), known(id)));
+    }
+    if found.is_empty() {
+        found.push((record.to_owned(), known(record)));
+    }
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (id, name) in found {
+        if !id.is_empty() && !out.iter().any(|(x, _)| *x == id) {
+            let name = name.filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
+            out.push((id, name));
+        }
+    }
+    out
+}
+
+/// **Folders**: the working folder of the Fiote this thread belongs to, which its page changes,
+/// and the folders an agent program's session may read beside it.
+fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value) {
+    let wd = &s["working_directory"];
+    let effective = text(wd, "effective");
+    let source = text(wd, "source");
+    let said = match (effective.is_empty(), source.is_empty()) {
+        (true, _) => "No working folder".to_owned(),
+        (false, true) => format!("Working folder · {effective}"),
+        (false, false) => format!("Working folder · {effective} · from {source}"),
+    };
+    let line = w.node(
+        part,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .gap(8.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    words(
+        w,
+        line,
+        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        look::text(look::BODY, look::INK),
+        &said,
+    );
+    let record = text(s, "record").to_owned();
+    if !record.is_empty() {
+        let q = p.clone();
+        let n = plain(w, line, "Change folder", move |w| {
+            settings::open_fiote(&q, w, &record)
+        });
+        w.rows.handlers.entry(n).or_default().tooltip =
+            Some("On the Fiote's page: from its next reply, in every thread".into());
+    }
+    caption(w, part, text(wd, "error"));
+    agent::folders(p, w, part, s);
 }
 
 /// The models of account `id` among this computer's accounts.
@@ -139,37 +250,50 @@ fn models(accounts: &Value) -> Vec<Offer> {
     out
 }
 
-/// Each Fiote of the thread with its account, model and thinking here; choosing another model
-/// or thinking changes this thread from its next reply.
-fn choices(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, accounts: &Value, thread: &str) {
-    let chosen = array(&s["thread_choices"]);
-    if chosen.is_empty() {
-        caption(w, part, "Each Fiote here answers with its own model.");
-        return;
-    }
+/// Each Fiote that answers here with its model, thinking and speed in this thread (Fiote.md,
+/// Thread details: Who answers); choosing another model, thinking or speed changes this thread
+/// from its next reply, and **Use Fiote's settings again** goes back to the Fiote's own.
+fn choices(
+    p: &Rc<Panel>,
+    w: &mut World,
+    part: NodeIdx,
+    s: &Value,
+    accounts: &Value,
+    thread: &str,
+    fiotes: &[(String, String)],
+) {
     let body = operator_group(w, part);
-    for choice in chosen {
-        let fiote = text(choice, "fiote");
-        let name = array(&s["participants"])
+    for (fiote, name) in fiotes {
+        let (fiote, name) = (fiote.as_str(), name.as_str());
+        let choice = array(&s["thread_choices"])
             .iter()
-            .find(|v| text(v, "id") == fiote)
-            .map(|v| text(v, "name"))
-            .or_else(|| {
-                array(&s["fiotes"])
-                    .iter()
-                    .find(|f| text(f, "record") == fiote)
-                    .map(|f| text(f, "title"))
-            })
-            .unwrap_or(fiote);
+            .find(|c| text(c, "fiote") == fiote)
+            .cloned()
+            .unwrap_or_else(
+                || json!({"fiote":fiote,"account":"","model":"","reasoning":null,"fast":false}),
+            );
+        let choice = &choice;
         let model = text(choice, "model");
+        // Without a choice here, the model its own settings name, when the status says.
+        let own = array(&s["fiotes"])
+            .iter()
+            .find(|f| text(f, "record") == fiote)
+            .map(|f| text(&f["dashboard"], "model"))
+            .unwrap_or("");
+        let shown_model = match (model, own) {
+            ("", "") => "Its own model",
+            ("", own) => own,
+            (model, _) => model,
+        };
         let thinking = choice["reasoning"].as_str().unwrap_or("Automatic");
         let speed = if choice["fast"] == true {
-            " · Fast"
+            "Fast"
         } else {
-            ""
+            "Standard speed"
         };
-        let line = w.node(
-            body,
+        let one = look::column(w, body, 4.);
+        let top = w.node(
+            one,
             NodeKind::Box,
             LayoutStyle::row()
                 .w(Sizing::Fill(1.))
@@ -177,15 +301,38 @@ fn choices(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, accounts: &Va
                 .align(Align::Start, Align::Centre),
             Visual::NONE,
         );
-        faces::face(w, line, fiote, name, "", 0, true, 20.);
-        w.label(
-            line,
-            LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        faces::face(w, top, fiote, name, "", 0, true, 20.);
+        words(
+            w,
+            top,
+            LayoutStyle::default(),
             look::text(look::BODY, look::INK),
-            &format!(
-                "{name} · {} · {thinking}{speed}",
-                if model.is_empty() { "its model" } else { model }
-            ),
+            name,
+        );
+        let summary = format!("{shown_model} · {thinking} thinking · {speed}");
+        let said = w.label(
+            top,
+            LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+            look::text(look::SMALL, SECONDARY),
+            &summary,
+        );
+        w.semantics(
+            said,
+            Semantics {
+                role: Role::Label,
+                name: Some(format!("{name} answers with").into()),
+                value: Some(summary.clone().into()),
+                ..Default::default()
+            },
+        );
+        let line = w.node(
+            one,
+            NodeKind::Box,
+            LayoutStyle::wrap()
+                .w(Sizing::Fill(1.))
+                .gaps(8., 4.)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
         );
         // Back to what the Fiote's own settings say: an empty choice.
         if !model.is_empty() || !text(choice, "account").is_empty() {
@@ -210,7 +357,7 @@ fn choices(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, accounts: &Va
             .or_else(|| offered.iter().position(|o| o.model == model));
         let names: Vec<Arc<str>> = offered.iter().map(|o| Arc::from(o.name.as_str())).collect();
         let (q, thread_id, list) = (p.clone(), thread.to_owned(), offered.clone());
-        lince_controls::dropdown(
+        let combo = lince_controls::dropdown(
             w,
             line,
             lince_controls::DropdownDef {
@@ -244,6 +391,7 @@ fn choices(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, accounts: &Va
                 );
             },
         );
+        quiet_combo(w, combo);
         let now = current.and_then(|i| offered.get(i)).cloned();
         if let Some(offer) = now.as_ref().filter(|o| o.fast) {
             let on = choice["fast"] == true;
@@ -279,7 +427,7 @@ fn choices(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, accounts: &Va
             .and_then(|r| levels.iter().position(|l| l == r))
             .map_or(0, |i| i + 1);
         let (q, thread_id, base) = (p.clone(), thread.to_owned(), choice.clone());
-        lince_controls::dropdown(
+        let combo = lince_controls::dropdown(
             w,
             line,
             lince_controls::DropdownDef {
@@ -301,35 +449,52 @@ fn choices(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, accounts: &Va
                 );
             },
         );
+        quiet_combo(w, combo);
     }
 }
 
-/// The thread's outside access: open or close its tools for outside clients, and copy their
-/// connection or private token.
+/// **Outside access**: open a connection another app can use for this thread, copy it, copy its
+/// private token, close it; closing revokes the token. Open shows while it is closed, Close while
+/// it is open.
 pub(super) fn outside(p: &Rc<Panel>, w: &mut World, body: NodeIdx, data: &Status, thread: &str) {
-    for (label, cmd) in [
-        ("Open conversation tools", "OpenTools"),
-        ("Close conversation tools", "CloseTools"),
-    ] {
-        p.send_button(w, body, label, cmd, p.fields(json!({"thread":thread})));
-    }
-    if let Some(connection) = array(&data.visible["tool_connections"])
+    let connection = array(&data.visible["tool_connections"])
         .iter()
-        .find(|c| text(c, "thread") == thread)
-    {
-        caption(w, body, text(connection, "url"));
-        if let Some(token) = data.tokens.get(thread) {
-            let token = token.clone();
-            let url = text(connection, "url").to_owned();
-            let secret = token.clone();
-            p.operator_button(w, body, "Copy MCP connection", move |_, w| {
-                let config = json!({"type":"http","name":"lince","url":url,
-                    "headers":[{"name":"Authorization","value":format!("Bearer {secret}")}]});
-                w.copy_text(&config.to_string());
-            });
-            p.operator_button(w, body, "Copy private tool token", move |_, w| {
-                w.copy_text(&token)
-            });
-        }
+        .find(|c| text(c, "thread") == thread);
+    let Some(connection) = connection else {
+        caption(
+            w,
+            body,
+            "Closed. Another app can reach this thread once you open it.",
+        );
+        p.send_button(
+            w,
+            body,
+            "Open a connection for another app",
+            "OpenTools",
+            p.fields(json!({"thread":thread})),
+        );
+        return;
+    };
+    caption(w, body, &format!("Open · {}", text(connection, "url")));
+    let row = look::wrap_row(w, body);
+    if let Some(token) = data.tokens.get(thread) {
+        let token = token.clone();
+        let url = text(connection, "url").to_owned();
+        let secret = token.clone();
+        p.operator_button(w, row, "Copy connection", move |_, w| {
+            let config = json!({"type":"http","name":"lince","url":url,
+                "headers":[{"name":"Authorization","value":format!("Bearer {secret}")}]});
+            w.copy_text(&config.to_string());
+        });
+        p.operator_button(w, row, "Copy private token", move |_, w| {
+            w.copy_text(&token)
+        });
     }
+    p.send_button(
+        w,
+        row,
+        "Close the connection",
+        "CloseTools",
+        p.fields(json!({"thread":thread})),
+    );
 }

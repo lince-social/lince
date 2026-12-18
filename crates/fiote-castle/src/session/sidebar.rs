@@ -10,12 +10,12 @@ use lince_content::{
     text::{face_bits, keys::keysym},
     vocab::Mods,
 };
-use lince_controls::icon::{self, Icon};
+use lince_controls::icon::Icon;
 
 /// How many threads the sidebar asks for at once.
 const LIMIT: usize = 200;
-/// A thread row's height: two lines beside a 24 px face.
-const ROW_H: f32 = 52.;
+/// A thread row's height: two lines beside a 24 px face (Fiote.md, Parts: Row).
+const ROW_H: f32 = 44.;
 
 /// One line of the threads' list.
 #[derive(Clone, PartialEq)]
@@ -55,6 +55,12 @@ fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, s: &Value) {
     });
     let total = list["total"].as_u64().unwrap_or(rows.len() as u64) as usize;
     w.set(p.total, total);
+    let proteins: Vec<(String, String)> = array(&list["proteins"])
+        .iter()
+        .map(|v| (text(v, "id").to_owned(), text(v, "title").to_owned()))
+        .filter(|(id, _)| !id.is_empty())
+        .collect();
+    w.set(p.proteins, Rc::new(proteins));
     w.set(p.listed, true);
     let rows = Rc::new(rows);
     let now = w.peek(p.rows).unwrap_or_default();
@@ -201,14 +207,21 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     );
     let query = p.query;
     let initial = w.peek(query).unwrap_or_default().search;
+    let holder = holder(w, top);
+    let pad = [look::INPUT_PAD; 4];
     let search = look::input(
         w,
-        top,
-        LayoutStyle::default().w(Sizing::Fill(1.)).min_h(30.),
+        holder,
+        LayoutStyle {
+            padding: pad,
+            ..LayoutStyle::default().w(Sizing::Fill(1.)).min_h(30.)
+        },
         "Search",
         &initial,
         256,
     );
+    w.set_visual(search, field_look());
+    placeholder(w, holder, search, "Search", look::input_text(), pad);
     w.rows.handlers.entry(search).or_default().tooltip = Some("Search threads · Ctrl+F".into());
     p.search.set(search);
     if p.refocus.get() == Refocus::Search {
@@ -216,7 +229,7 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         w.set_focus(Some(search));
     }
     let panel = p.clone();
-    let new = icon::icon_button(w, top, Icon::Plus, "New thread", move |w| panel.open_new(w));
+    let new = icon_plain(w, top, Icon::Plus, "New thread", move |w| panel.open_new(w));
     w.rows.handlers.entry(new).or_default().tooltip = Some("New thread · Ctrl+N".into());
     w.effect(move |w| {
         let typed = w
@@ -249,12 +262,17 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
 fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
     let panel = p.clone();
     let arrival = arrival.clone();
+    let shown = p.shown(w);
     w.effect(move |w| {
         let query = Query {
             limit: LIMIT,
             offset: 0,
             ..w.get(panel.query)
         };
+        // Hidden, the list asks for nothing; shown again, it reads once more.
+        if !w.read(shown) {
+            return;
+        }
         let Ok(body) = serde_json::to_string(&query) else {
             return;
         };
@@ -449,7 +467,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         row,
         NodeKind::Box,
         LayoutStyle {
-            padding: [indent, 0., 0., 0.],
+            padding: [indent, 0., 8., 0.],
             ..LayoutStyle::row()
                 .w(Sizing::Fill(1.))
                 .h(Sizing::Fixed(ROW_H))
@@ -479,7 +497,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     } else {
         &others
     };
-    faces::stack(p, w, line, shown, 24., 14., SIDE);
+    let faces = faces::stack(p, w, line, shown, 24., 14., SIDE);
     let words = w.node(
         line,
         NodeKind::Box,
@@ -516,7 +534,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     let name = w.label(
         first,
         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-        look::text(look::BODY, if attention { look::INK } else { SECONDARY }),
+        look::text(look::BODY, look::INK),
         title,
     );
     if attention {
@@ -547,15 +565,18 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     look::make_button(w, line, Some(title.into()), move |w| {
         panel.open_thread(w, &source, &id);
     });
-    look::hover_visual(
-        w,
-        line,
-        Visual::NONE,
-        Visual {
-            fill: look::HOVER_TINT,
-            ..Visual::NONE
-        },
-    );
+    // Under the pointer the row takes a neutral tint, and the faces' ring takes it too.
+    w.on_hover(line, move |w, n, over| {
+        let ground = if over { HOVER } else { SIDE };
+        w.set_visual(
+            n,
+            Visual {
+                fill: if over { HOVER } else { 0 },
+                ..Visual::NONE
+            },
+        );
+        faces::reground(w, faces, ground);
+    });
     // Hover or focus shows the last message.
     let tip: Arc<str> = if r.preview.is_empty() {
         title.into()
@@ -610,7 +631,9 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     let (panel, id, stop) = (p.clone(), r.thread.clone(), nav.stop);
     w.effect(move |w| {
         w.get(panel.conversation);
-        let shown = w.get(panel.page) == Page::Conversation && *panel.thread.borrow() == id;
+        // The shown thread keeps its bar on its own details.
+        let shown = matches!(w.get(panel.page), Page::Conversation | Page::Details)
+            && *panel.thread.borrow() == id;
         let tab = w.read(stop) == id;
         w.untrack(|w| {
             w.rows.handlers.entry(line).or_default().focusable = tab;
@@ -678,6 +701,7 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
     );
     let query = p.query;
     let options = known.clone();
+    let proteins = p.proteins;
     w.effect(move |w| {
         if !w.get(open) {
             return;
@@ -722,8 +746,12 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                 });
             }
             for record in [true, false] {
+                // Record, Protein, then participant (Fiote.md, Sidebar).
+                if !record {
+                    protein(w, line, query, proteins);
+                }
                 let (choices, known, chosen) = (options.clone(), options.clone(), options.clone());
-                lince_controls::dropdown(
+                let combo = lince_controls::dropdown(
                     w,
                     line,
                     lince_controls::DropdownDef {
@@ -760,10 +788,12 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                         }
                     },
                 );
+                quiet_combo(w, combo);
             }
         });
     });
     let (total, names, loaded) = (p.total, known, p.listed);
+    let proteins = p.proteins;
     w.effect(move |w| {
         let q = w.get(query);
         let total = w.get(total);
@@ -778,6 +808,18 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
         let k = names.borrow();
         if let Some(r) = &q.record {
             active.push(k.0.get(r).cloned().unwrap_or_else(|| "One Record".into()));
+        }
+        if let Some(id) = &q.protein {
+            let named = w
+                .get(proteins)
+                .iter()
+                .find(|(x, _)| x == id)
+                .map(|(_, t)| t.clone());
+            active.push(
+                named
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or_else(|| "One Protein".into()),
+            );
         }
         if let Some(r) = &q.participant {
             active.push(k.1.get(r).cloned().unwrap_or_else(|| "One person".into()));
@@ -811,7 +853,7 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                         ..Default::default()
                     },
                 );
-                look::text_button(w, line, "Clear filter", move |w| {
+                plain(w, line, "Clear filter", move |w| {
                     let group = w.peek(query).unwrap_or_default().group;
                     w.set(
                         query,
@@ -977,7 +1019,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
 /// The button beside a page's title that opens the sidebar as a drawer.
 pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str) {
     let drawer = p.drawer;
-    let n = icon::icon_button(w, parent, Icon::Previous, name, move |w| {
+    let n = icon_plain(w, parent, Icon::Previous, name, move |w| {
         w.set(drawer, true)
     });
     p.drawer_button.set(n);
@@ -1012,4 +1054,45 @@ pub(super) fn drawer_bar(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &s
             .h(Sizing::Fill(1.)),
         Visual::NONE,
     )
+}
+
+/// The Protein filter: only threads whose source Record a Protein (an Area's selection) selects;
+/// its choices are the Proteins the list's answer names.
+fn protein(
+    w: &mut World,
+    line: NodeIdx,
+    query: Signal<Query>,
+    proteins: Signal<Rc<Vec<(String, String)>>>,
+) {
+    let combo = lince_controls::dropdown(
+        w,
+        line,
+        lince_controls::DropdownDef {
+            name: "Protein",
+            placeholder: "Any Protein",
+        },
+        move |w| {
+            std::iter::once(Arc::from("Any Protein"))
+                .chain(w.get(proteins).iter().map(|(_, t)| Arc::from(t.as_str())))
+                .collect()
+        },
+        move |w| {
+            let chosen = w.get(query).protein?;
+            w.get(proteins)
+                .iter()
+                .position(|(id, _)| *id == chosen)
+                .map(|i| i + 1)
+        },
+        move |w, i| {
+            let list = w.peek(proteins).unwrap_or_default();
+            let id = i
+                .checked_sub(1)
+                .and_then(|i| list.get(i))
+                .map(|(id, _)| id.clone());
+            let mut q = w.peek(query).unwrap_or_default();
+            q.protein = id;
+            w.set(query, q);
+        },
+    );
+    quiet_combo(w, combo);
 }

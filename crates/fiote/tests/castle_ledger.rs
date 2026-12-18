@@ -48,8 +48,8 @@ const LEDGER: &[(&str, Home)] = &[
     (
         "fiote.SessionReset",
         Control(
-            "Reset conversation choices to Fiote defaults",
-            "… → Thread details, for an agent program's session",
+            "Use Fiote's settings again",
+            "… → Thread details → Who answers, for an agent program's session",
         ),
     ),
     (
@@ -211,15 +211,15 @@ const LEDGER: &[(&str, Home)] = &[
     (
         "fiote.OpenTools",
         Control(
-            "Open conversation tools",
-            "… → Thread details → Outside access",
+            "Open a connection for another app",
+            "… → Thread details → Outside access, while it is closed",
         ),
     ),
     (
         "fiote.CloseTools",
         Control(
-            "Close conversation tools",
-            "… → Thread details → Outside access, and Revoke in Settings → Permissions",
+            "Close the connection",
+            "… → Thread details → Outside access, while it is open, and Revoke in Settings → Permissions",
         ),
     ),
     (
@@ -267,10 +267,7 @@ const LEDGER: &[(&str, Home)] = &[
     ),
     (
         "fiote.Configure",
-        Control(
-            "Save changes",
-            "Settings → Fiotes → a Fiote, and Connect in Connect a provider",
-        ),
+        Control("Save changes", "Settings → Fiotes → a Fiote"),
     ),
     (
         "fiote.Stop",
@@ -306,6 +303,13 @@ const LEDGER: &[(&str, Home)] = &[
         Control(
             "Use it",
             "Settings → Providers; Use for … from now on in New thread; Save changes on a Fiote",
+        ),
+    ),
+    (
+        "fiote.Connect",
+        Control(
+            "Connect endpoint",
+            "Settings → Providers → Add → Connect a provider: a service that takes a key, or More ways → Custom endpoint",
         ),
     ),
     (
@@ -359,7 +363,7 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.Picture",
         Control(
             "Change picture",
-            "Settings → Fiotes → a Fiote, beside its picture; Remove picture clears it",
+            "Settings → Fiotes → a Fiote → Who it is → Picture; Remove picture clears it",
         ),
     ),
     // Connection requests (`fiote::connection::Request`), sent inside `fiote.Connections`.
@@ -374,7 +378,7 @@ const LEDGER: &[(&str, Home)] = &[
         "connections.discover",
         Control(
             "Look again",
-            "Settings → Advanced → agent programs (Update it refreshes the registry)",
+            "Settings → Advanced → Agent programs, and Add → More ways (Update it refreshes the registry)",
         ),
     ),
     (
@@ -399,7 +403,7 @@ const LEDGER: &[(&str, Home)] = &[
         "connections.select",
         Control(
             "Replace key",
-            "Settings → Providers → an account → Advanced",
+            "Settings → Providers → an account with a key (Use it and Connect a provider save too)",
         ),
     ),
     (
@@ -462,22 +466,22 @@ const LEDGER: &[(&str, Home)] = &[
     (
         "speech.SelectMode",
         Control(
-            "Local English speech",
-            "Settings → Voice → Dictation → Speech settings (Saved endpoint too)",
+            "Dictation runs",
+            "Settings → Voice → Dictation: On this computer or A saved endpoint",
         ),
     ),
     (
         "speech.SelectLocal",
         Control(
-            "Moonshine Tiny",
-            "Settings → Voice → Dictation → Speech settings (the other local models too)",
+            "Speech model",
+            "Settings → Voice → Dictation, on this computer: Phonon-2, Moonshine Tiny or Small",
         ),
     ),
     (
         "speech.InstallLocal",
         Control(
-            "Download model",
-            "Settings → Voice → Dictation → Speech settings (Import model folder too)",
+            "Speech model",
+            "Settings → Voice → Dictation, on this computer: Download or Import on its download row",
         ),
     ),
     (
@@ -508,15 +512,15 @@ const LEDGER: &[(&str, Home)] = &[
     (
         "speech.ConfigureEndpoint",
         Control(
-            "Save transcription endpoint",
-            "Settings → Voice → Dictation → Speech settings",
+            "Save endpoint",
+            "Settings → Voice → Dictation, with a saved endpoint",
         ),
     ),
     (
         "speech.Inspect",
         Control(
             "Check wake reference",
-            "Settings → Voice → Hey Fiote (opening Voice and Speech settings asks too)",
+            "Settings → Voice → Hey Fiote (opening Voice or Threads asks too, quietly)",
         ),
     ),
     (

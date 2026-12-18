@@ -8,6 +8,7 @@ publish = false
 lince-component-hosts = { path = "../component-hosts" }
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
+lince-media-components = { path = "../media-components" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 chrono.workspace = true

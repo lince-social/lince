@@ -29,14 +29,18 @@ wait for field "Message" in "Fiote" focused
 settle 2
 expect label "New thread" in "Fiote" shown
 expect combo "In" in "Fiote" value "Organ redesign"
-expect button "Automatic" in "Fiote" checked
+expect button "To" in "Fiote" value "Automatic"
 expect field "Title" in "Record Castle" value "Organ redesign"
 
 # 2. Type → Enter. With no provider no Fiote answers, so the thread is for people: To without
 #    Automatic says so before sending.
-click button "Automatic" in "Fiote"
-wait for button "Automatic" in "Fiote" unchecked
-expect any "No Fiote will answer" in "Fiote" shown
+click button "To" in "Fiote"
+wait for button "Automatic" in "To" checked
+click button "Automatic" in "To"
+wait for button "Automatic" in "To" unchecked
+key Escape
+wait gone button "Automatic" in "To"
+expect button "To" in "Fiote" value "No Fiote will answer"
 click field "Message" in "Fiote"
 type "Where does adding a contact get confusing?"
 key Enter

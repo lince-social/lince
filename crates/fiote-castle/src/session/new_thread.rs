@@ -1,8 +1,10 @@
 //! New thread (Fiote.md, Pages): the caret is in the message and everything above it is filled
-//! in, so the path is + → type → Enter. **In** is the Record the Castle came from, else the
-//! Fiote's own threads; **To** starts with Automatic, then the Fiotes, each with its model and
-//! thinking for this thread. Enter creates the thread and sends the text once, as any message.
-//! Leaving creates nothing and keeps the draft.
+//! in, so the path is + → type → Enter. **In** is the Record the Castle came from, else a Fiote's
+//! own threads; one line per Fiote in To with its model and thinking for this thread, or "Lince
+//! picks who answers" in their place while Automatic is chosen; then To, with faces and names,
+//! which opens the picker; then the message, with + and Send under it, as in a conversation.
+//! Enter creates the thread and sends the text once, as any message. Leaving creates nothing and
+//! keeps the draft.
 use super::*;
 use lince_content::{
     bus::{FieldId, SubDemand, SubId},
@@ -12,6 +14,7 @@ use lince_content::{
     vocab::Mods,
     world::FieldBinding,
 };
+use lince_controls::icon::Icon;
 
 /// Keypad Enter.
 const KP_ENTER: u32 = 0xff8d;
@@ -106,6 +109,15 @@ fn fiotes(s: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Whether Fiote `id` can answer now, as the status says (`dashboard.ready`); `None` while it
+/// does not say.
+fn ready(s: &Value, id: &str) -> Option<bool> {
+    array(&s["fiotes"])
+        .iter()
+        .find(|f| text(f, "record") == id)
+        .and_then(|f| f["dashboard"]["ready"].as_bool())
+}
+
 /// The New thread page under `body`.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
     fill(p, w);
@@ -134,8 +146,16 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     w.part_key(fields, "geist-authority");
     within(p, w, fields);
     let changed = w.signal(());
-    to(p, w, fields, changed);
-    let rest = look::stack(w, page);
+    answers(p, w, page, changed);
+    // To directly above the message, as in a conversation's composer.
+    let composer = w.node(
+        page,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)).gap(4.),
+        Visual::NONE,
+    );
+    to_line(p, w, composer, changed);
+    let rest = look::stack(w, composer);
     let panel = p.clone();
     // Only Automatic on or off changes what is below: the message is never rebuilt while a
     // Fiote or a model is chosen.
@@ -152,17 +172,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         let local = w.read(local);
         w.untrack(|w| {
             if local {
-                look::label(
-                    w,
-                    rest,
-                    look::BODY,
-                    SECONDARY,
-                    "A local model picks who answers",
-                );
                 let private = operator_group(w, rest);
                 assistant::mount(&panel, w, private);
             } else {
-                choices(&panel, w, rest, changed);
                 message(&panel, w, rest);
             }
         });
@@ -182,7 +194,24 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         Visual::NONE,
     );
     look::label(w, line, look::SMALL, SECONDARY, "In");
-    let mut places: Vec<(Option<String>, String)> = vec![(None, "The Fiote's own threads".into())];
+    // Whose own threads: the Fiote this Castle is for, when the status names it.
+    let record = p.record.borrow().clone();
+    let own = p
+        .data
+        .borrow()
+        .as_ref()
+        .and_then(|s| {
+            array(&s.visible["fiotes"])
+                .iter()
+                .find(|f| !record.is_empty() && text(f, "record") == record)
+                .map(|f| text(f, "title").to_owned())
+        })
+        .filter(|t| !t.is_empty())
+        .map_or_else(
+            || "The Fiote's own threads".to_owned(),
+            |t| format!("{t}'s own threads"),
+        );
+    let mut places: Vec<(Option<String>, String)> = vec![(None, own)];
     let rows = w.peek(p.rows).unwrap_or_default();
     let origin = p.origin.borrow().clone();
     // The Record the Castle came from, by its title: from its threads' rows, else (a Record with
@@ -219,7 +248,7 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         places.iter().position(|(id, _)| *id == source).unwrap_or(0)
     };
     let picked = w.signal(at);
-    lince_controls::dropdown(
+    let combo = lince_controls::dropdown(
         w,
         line,
         lince_controls::DropdownDef {
@@ -244,6 +273,7 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             }
         },
     );
+    quiet_combo(w, combo);
 }
 
 /// Asks for Record `uid`'s title (its head) while the page lives: the subscription and the field.
@@ -275,101 +305,262 @@ fn head_text(w: &mut World, sub: SubId, head: FieldId) -> Option<Arc<str>> {
     (!title.trim().is_empty()).then_some(title)
 }
 
-/// **To**: Automatic first, then each Fiote; Automatic alone, or any Fiotes.
-fn to(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
+/// Who the new thread addresses: Automatic, or the Fiotes chosen (record, name), or nobody.
+fn addressed(p: &Panel, roster: &[(String, String)]) -> (bool, Vec<(String, String)>) {
+    let fresh = p.fresh.borrow();
+    let chosen = roster
+        .iter()
+        .filter(|(id, _)| !fresh.automatic && fresh.to.contains(id))
+        .cloned()
+        .collect();
+    (fresh.automatic, chosen)
+}
+
+/// **To**, directly above the message: who the first message addresses, with their faces and
+/// names. It opens the picker of who answers.
+fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     let line = w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle::wrap()
+        LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .gaps(6., 4.)
+            .gap(6.)
+            .min_h(30.)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
+    // Who answers is the person's own choice: the operator's.
+    w.part_key(line, "geist-authority");
     let panel = p.clone();
-    let roster = w.memo(move |w| {
-        w.get(panel.redraw);
-        let data = panel.data.borrow().clone();
-        data.map(|s| fiotes(&s.visible)).unwrap_or_default()
-    });
+    pressable(w, line, "To", move |w| picker(&panel, w, line, changed));
+    w.rows.handlers.entry(line).or_default().tooltip = Some("Choose who answers".into());
     let panel = p.clone();
     w.effect(move |w| {
-        let roster = w.read(roster);
         w.get(changed);
+        w.get(panel.redraw);
+        let data = panel.data.borrow().clone();
+        let roster = data.map(|s| fiotes(&s.visible)).unwrap_or_default();
         w.untrack(|w| {
+            let (automatic, chosen) = addressed(&panel, &roster);
             look::label(w, line, look::SMALL, SECONDARY, "To");
-            let automatic = panel.fresh.borrow().automatic;
-            let q = panel.clone();
-            chip(w, line, "Automatic", automatic, move |w| {
-                let mut fresh = q.fresh.borrow_mut();
-                fresh.automatic = !fresh.automatic;
-                fresh.to.clear();
-                drop(fresh);
-                w.notify(changed.id);
-            });
-            for (id, name) in roster {
-                let on = !automatic && panel.fresh.borrow().to.contains(&id);
-                let q = panel.clone();
-                chip(w, line, &name, on, move |w| {
-                    let mut fresh = q.fresh.borrow_mut();
-                    fresh.automatic = false;
-                    if let Some(i) = fresh.to.iter().position(|x| *x == id) {
-                        fresh.to.remove(i);
-                    } else {
-                        fresh.to.push(id.clone());
-                    }
-                    drop(fresh);
-                    w.notify(changed.id);
-                });
+            let people: Vec<Person> = chosen
+                .iter()
+                .map(|(id, name)| Person {
+                    id: id.clone(),
+                    name: name.clone(),
+                    kind: "fiote".into(),
+                    ..Person::default()
+                })
+                .collect();
+            if !people.is_empty() {
+                faces::stack(&panel, w, line, &people, 20., 14., look::SAND_FILL);
             }
-            let nobody = !automatic && panel.fresh.borrow().to.is_empty();
             let said = if automatic {
-                "Lince picks who answers"
-            } else if nobody {
-                "No Fiote will answer"
+                "Automatic".to_owned()
+            } else if chosen.is_empty() {
+                "No Fiote will answer".to_owned()
             } else {
-                ""
+                chosen
+                    .iter()
+                    .map(|(_, name)| name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             };
-            if !said.is_empty() {
-                look::label(w, line, look::SMALL, SECONDARY, said);
-            }
+            w.label(
+                line,
+                LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                look::text(look::SMALL, look::INK),
+                &said,
+            );
+            // The picker may be open while its choices change what To says.
+            let open = w.rows.semantics.get(&line).and_then(|s| s.expanded);
+            w.semantics(
+                line,
+                Semantics {
+                    role: Role::Button,
+                    name: Some("To".into()),
+                    value: Some(said.into()),
+                    expanded: Some(open.unwrap_or(false)),
+                    ..Default::default()
+                },
+            );
         });
     });
 }
 
-/// A choice that is on or off, its state in its look and its semantics.
-fn chip(w: &mut World, parent: NodeIdx, name: &str, on: bool, f: impl Fn(&mut World) + 'static) {
-    let rest = Visual {
-        fill: if on { look::faded(look::ACCENT, 72) } else { 0 },
-        radius: look::RADIUS,
-        ..Visual::NONE
+/// The picker of who answers the new thread: Automatic, then each Fiote, on or off; a Fiote that
+/// cannot answer says so. Automatic alone, or any Fiotes.
+fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
+    let panel = p.clone();
+    let count = p
+        .data
+        .borrow()
+        .as_ref()
+        .map_or(0, |s| fiotes(&s.visible).len());
+    let build = move |w: &mut World, root: NodeIdx, _: &Rc<dyn Fn(&mut World)>| {
+        let col = w.node(
+            root,
+            NodeKind::Scroll,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.))
+                .h(Sizing::Fill(1.))
+                .pad(4.)
+                .scroll_y(),
+            Visual::NONE,
+        );
+        let body = operator_group(w, col);
+        let p = panel.clone();
+        // The choice that had the keyboard keeps it when the choices are drawn again.
+        let again: Rc<RefCell<Option<String>>> = Rc::default();
+        let drawn: Rc<RefCell<Vec<(NodeIdx, String)>>> = Rc::default();
+        w.effect(move |w| {
+            w.get(changed);
+            w.get(p.redraw);
+            let data = p.data.borrow().clone();
+            let roster = data
+                .as_ref()
+                .map(|s| fiotes(&s.visible))
+                .unwrap_or_default();
+            let (again, drawn) = (again.clone(), drawn.clone());
+            w.untrack(|w| {
+                let wanted = again.borrow_mut().take();
+                let (keep, list) = (again.clone(), drawn.clone());
+                w.on_cleanup(move |w| {
+                    let focus = w.focus.map(|f| f.1);
+                    let mut list = list.borrow_mut();
+                    if let Some((_, key)) = list.iter().find(|(n, _)| Some(*n) == focus) {
+                        keep.replace(Some(key.clone()));
+                    }
+                    list.clear();
+                });
+                let (automatic, chosen) = addressed(&p, &roster);
+                let mut lines: Vec<(String, String, bool, &str)> = vec![(
+                    AUTOMATIC.to_owned(),
+                    "Automatic".to_owned(),
+                    automatic,
+                    "Lince picks who answers",
+                )];
+                for (id, name) in &roster {
+                    let on = chosen.iter().any(|(c, _)| c == id);
+                    let state = match data.as_ref().and_then(|s| ready(&s.visible, id)) {
+                        Some(false) => "Can't answer yet",
+                        _ => "",
+                    };
+                    lines.push((id.clone(), name.clone(), on, state));
+                }
+                for (id, name, on, state) in lines {
+                    let q = p.clone();
+                    let key = id.clone();
+                    let n = choice(w, body, &id, &name, on, state, move |w| {
+                        let mut fresh = q.fresh.borrow_mut();
+                        if key == AUTOMATIC {
+                            fresh.automatic = !fresh.automatic;
+                            fresh.to.clear();
+                        } else {
+                            fresh.automatic = false;
+                            if let Some(i) = fresh.to.iter().position(|x| *x == key) {
+                                fresh.to.remove(i);
+                            } else {
+                                fresh.to.push(key.clone());
+                            }
+                        }
+                        drop(fresh);
+                        w.notify(changed.id);
+                    });
+                    if wanted.as_deref() == Some(id.as_str()) {
+                        w.set_focus(Some(n));
+                    }
+                    drawn.borrow_mut().push((n, id));
+                }
+            });
+        });
+        col
     };
-    let n = w.label(
+    let expanded = move |w: &mut World, open: bool| {
+        if let Some(sem) = w.rows.semantics.get_mut(&anchor) {
+            sem.expanded = Some(open);
+            w.sem_dirty.insert(anchor);
+        }
+    };
+    let height = (10. + 34. * (count + 1) as f32).min(360.);
+    let popup = popover(
+        w,
+        anchor,
+        "To",
+        [320., height],
+        build,
+        Some(Rc::new(move |w: &mut World| expanded(w, false))),
+    );
+    expanded(w, popup.is_some());
+}
+
+/// One choice of the picker: a check while it is on, the face, the name and what it says; the
+/// whole line is the target.
+fn choice(
+    w: &mut World,
+    parent: NodeIdx,
+    id: &str,
+    name: &str,
+    on: bool,
+    state: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let line = w.node(
         parent,
-        look::button_layout(),
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .min_h(34.)
+            .pad_xy(6., 2.)
+            .gap(8.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let mark = w.node(
+        line,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(16., 16.)
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
+    if on {
+        lince_controls::icon::glyph(w, mark, Icon::Check, 16., look::INK);
+    }
+    if id == AUTOMATIC {
+        w.node(
+            line,
+            NodeKind::Box,
+            LayoutStyle::default().fixed(20., 20.),
+            Visual::NONE,
+        );
+    } else {
+        faces::face(w, line, id, name, "", 0, true, 20.);
+    }
+    w.label(
+        line,
+        LayoutStyle::default(),
         look::text(look::BODY, look::INK),
         name,
     );
-    w.set_visual(n, rest);
-    look::make_button(w, n, Some(name.into()), f);
-    look::hover_visual(
-        w,
-        n,
-        rest,
-        Visual {
-            fill: look::HOVER_TINT,
-            ..rest
-        },
+    w.label(
+        line,
+        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        look::text(look::SMALL, SECONDARY),
+        state,
     );
+    pressable(w, line, name, f);
     w.semantics(
-        n,
+        line,
         Semantics {
             role: Role::Button,
             name: Some(name.into()),
+            value: (!state.is_empty()).then(|| state.into()),
             checked: Some(on),
             ..Default::default()
         },
     );
+    line
 }
 
 /// Every model this computer's accounts offer: (account, model, its name).
@@ -392,88 +583,128 @@ fn offered(accounts: &Value) -> Vec<(String, String, String)> {
     out
 }
 
-/// One line per Fiote in To: its model and thinking in this thread, another model from the
-/// accounts, and "Use for {name} from now on" once one is chosen.
-fn choices(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
+/// Above To: one line per Fiote in To with its model and thinking in this thread, another model
+/// from the accounts, and "Use for {name} from now on" once one is chosen; a Fiote that cannot
+/// answer is marked with its repair. With Automatic, "Lince picks who answers" in their place
+/// (or "A local model picks who answers" when one decides).
+fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     let lines = look::stack(w, parent);
     w.part_key(lines, "geist-authority");
-    let (panel, accounts) = (p.clone(), p.accounts);
+    let (panel, accounts, defaults) = (p.clone(), p.accounts, p.defaults);
     w.effect(move |w| {
         let accounts = w.get(accounts);
         w.get(changed);
         w.get(panel.redraw);
+        let local = w.get(defaults)["automatic"] == "local";
         let data = panel.data.borrow().clone();
-        let roster = data.map(|s| fiotes(&s.visible)).unwrap_or_default();
+        let roster = data
+            .as_ref()
+            .map(|s| fiotes(&s.visible))
+            .unwrap_or_default();
         let fresh = panel.fresh.borrow().clone();
         let all = offered(&accounts);
+        let no_account = accounts.as_array().is_some_and(Vec::is_empty);
         w.untrack(|w| {
+            if fresh.automatic {
+                look::label(
+                    w,
+                    lines,
+                    look::BODY,
+                    SECONDARY,
+                    if local {
+                        "A local model picks who answers"
+                    } else {
+                        "Lince picks who answers"
+                    },
+                );
+                return;
+            }
             for id in &fresh.to {
                 let name = roster
                     .iter()
                     .find(|(r, _)| r == id)
                     .map_or(id.as_str(), |(_, n)| n.as_str())
                     .to_owned();
+                let one = look::column(w, lines, 4.);
                 let line = w.node(
-                    lines,
+                    one,
                     NodeKind::Box,
                     LayoutStyle::row()
                         .w(Sizing::Fill(1.))
                         .gap(8.)
+                        .min_h(30.)
                         .align(Align::Start, Align::Centre),
                     Visual::NONE,
                 );
                 faces::face(w, line, id, &name, "", 0, true, 20.);
+                words(
+                    w,
+                    line,
+                    LayoutStyle::default().min_w(96.),
+                    look::text(look::BODY, look::INK),
+                    &name,
+                );
                 let choice = fresh.choices.get(id);
                 let model = choice.map(|c| text(c, "model")).unwrap_or("");
                 let thinking = choice
                     .and_then(|c| c["reasoning"].as_str())
                     .unwrap_or("Automatic");
-                w.label(
-                    line,
-                    LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-                    look::text(look::BODY, look::INK),
-                    &format!(
-                        "{name} · {} · {thinking}",
-                        if model.is_empty() { "its model" } else { model }
-                    ),
+                let said = format!(
+                    "{} · {thinking}",
+                    if model.is_empty() { "its model" } else { model }
                 );
                 if all.is_empty() {
-                    continue;
+                    words(
+                        w,
+                        line,
+                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                        look::text(look::BODY, SECONDARY),
+                        &said,
+                    );
+                } else {
+                    let names: Vec<Arc<str>> =
+                        all.iter().map(|(.., n)| Arc::from(n.as_str())).collect();
+                    let at = choice.and_then(|c| {
+                        all.iter()
+                            .position(|(a, m, _)| text(c, "account") == a && text(c, "model") == m)
+                    });
+                    let (q, fiote, list) = (panel.clone(), id.clone(), all.clone());
+                    let combo = lince_controls::dropdown(
+                        w,
+                        line,
+                        lince_controls::DropdownDef {
+                            name: &format!("Model for {name}"),
+                            placeholder: "Its model",
+                        },
+                        move |_| names.clone(),
+                        move |_| at,
+                        move |w, i| {
+                            if let Some((account, model, _)) = list.get(i) {
+                                q.fresh.borrow_mut().choices.insert(
+                                    fiote.clone(),
+                                    json!({"fiote":fiote,"account":account,"model":model,
+                                        "reasoning":null,"fast":false}),
+                                );
+                                w.notify(changed.id);
+                            }
+                        },
+                    );
+                    quiet_combo(w, combo);
+                    words(
+                        w,
+                        line,
+                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                        look::text(look::SMALL, SECONDARY),
+                        &format!("{thinking} thinking"),
+                    );
                 }
-                let names: Vec<Arc<str>> =
-                    all.iter().map(|(.., n)| Arc::from(n.as_str())).collect();
-                let at = choice.and_then(|c| {
-                    all.iter()
-                        .position(|(a, m, _)| text(c, "account") == a && text(c, "model") == m)
-                });
-                let (q, fiote, list) = (panel.clone(), id.clone(), all.clone());
-                lince_controls::dropdown(
-                    w,
-                    line,
-                    lince_controls::DropdownDef {
-                        name: &format!("Model for {name}"),
-                        placeholder: "Its model",
-                    },
-                    move |_| names.clone(),
-                    move |_| at,
-                    move |w, i| {
-                        if let Some((account, model, _)) = list.get(i) {
-                            q.fresh.borrow_mut().choices.insert(
-                                fiote.clone(),
-                                json!({"fiote":fiote,"account":account,"model":model,
-                                    "reasoning":null,"fast":false}),
-                            );
-                            w.notify(changed.id);
-                        }
-                    },
-                );
                 if let Some(c) = choice.filter(|c| !text(c, "model").is_empty()) {
                     let (account, model) =
                         (text(c, "account").to_owned(), text(c, "model").to_owned());
                     let fiote = id.clone();
                     panel.operator_button(
                         w,
-                        line,
+                        one,
                         &format!("Use for {name} from now on"),
                         move |p, w| {
                             p.quiet(
@@ -493,24 +724,98 @@ fn choices(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                         },
                     );
                 }
+                // A Fiote that cannot answer is marked before sending, with its repair.
+                if data.as_ref().and_then(|s| ready(&s.visible, id)) == Some(false) {
+                    cannot_answer(&panel, w, one, id, &name, no_account);
+                }
             }
         });
     });
 }
 
-/// The message: Enter starts the thread and sends it; Shift+Enter is a new line.
-fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
-    let field = w.field(
+/// Fiote `id` cannot answer yet: what is missing and the one button that repairs it, Connect a
+/// provider when this computer has no account, else its own page, where its model is chosen.
+fn cannot_answer(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    id: &str,
+    name: &str,
+    no_account: bool,
+) {
+    let line = w.node(
         parent,
-        LayoutStyle::default()
+        NodeKind::Box,
+        LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .min_h(76.)
-            .pad(6.),
-        look::field_visual(),
-        look::text(look::INPUT, look::INK),
+            .gap(8.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let said = if no_account {
+        format!("{name} can't answer yet: no provider is connected.")
+    } else {
+        format!("{name} can't answer yet: it has no working model.")
+    };
+    let n = w.label(
+        line,
+        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        look::text(look::SMALL, look::DANGER),
+        &said,
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(format!("{name} can't answer").into()),
+            value: Some(said.into()),
+            ..Default::default()
+        },
+    );
+    let (q, record) = (p.clone(), id.to_owned());
+    let (label, repair): (&str, Rc<dyn Fn(&mut World)>) = if no_account {
+        (
+            "Connect a provider",
+            Rc::new(move |w: &mut World| settings::connect(&q, w)),
+        )
+    } else {
+        (
+            "Choose its model",
+            Rc::new(move |w: &mut World| settings::open_fiote(&q, w, &record)),
+        )
+    };
+    let b = plain(w, line, label, move |w| repair(w));
+    w.part_key(b, "geist-authority");
+    w.semantics(
+        b,
+        Semantics {
+            role: Role::Button,
+            name: Some(format!("{label} for {name}").into()),
+            ..Default::default()
+        },
+    );
+}
+
+/// The message, as in a conversation's composer: "Message…" until something is typed, then +
+/// and Send under it. Enter starts the thread and sends it; Shift+Enter is a new line.
+fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+    let holder = holder(w, parent);
+    let style = look::text(look::INPUT, look::INK);
+    let pad = [6.; 4];
+    let field = w.field(
+        holder,
+        LayoutStyle {
+            min: [0., 32.],
+            max: [f32::INFINITY, 160.],
+            padding: pad,
+            ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
+        },
+        field_look(),
+        style,
         FieldBinding::Local,
         true,
     );
+    placeholder(w, holder, field, "Message…", style, pad);
     w.semantics(
         field,
         Semantics {
@@ -548,7 +853,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    tools(p, w, row);
+    plus(p, w, row);
     w.node(
         row,
         NodeKind::Box,
@@ -556,7 +861,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         Visual::NONE,
     );
     let (panel, busy) = (p.clone(), sending);
-    look::button(w, row, "Send", move |w| send(&panel, w, field, &busy));
+    send_icon(w, row, "Send", move |w| send(&panel, w, field, &busy));
     let panel = p.clone();
     w.on_cleanup(move |w| {
         if let Some(text) = w.field_text(field) {
@@ -572,7 +877,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
 
 /// **+** under the message, as in a thread's composer: what can go with a message before its
 /// thread exists. Files, steps and questions join the thread's own composer once it starts.
-fn tools(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
+fn plus(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
     let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
     let expanded = move |w: &mut World, n: NodeIdx, open: bool| {
         if w.rows.is_live(n) {
@@ -580,7 +885,7 @@ fn tools(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
                 n,
                 Semantics {
                     role: Role::Button,
-                    name: Some("Message tools".into()),
+                    name: Some(ADD.into()),
                     expanded: Some(open),
                     ..Default::default()
                 },
@@ -588,7 +893,7 @@ fn tools(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
         }
     };
     let (panel, at) = (p.clone(), anchor.clone());
-    let plus = plain(w, row, "+", move |w| {
+    let plus = icon_plain(w, row, Icon::Plus, ADD, move |w| {
         let n = at.get();
         let p = panel.clone();
         let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {
@@ -601,7 +906,7 @@ fn tools(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
                     .pad(8.)
                     .gap(8.)
                     .clip(),
-                look::floating_visual(),
+                Visual::NONE,
             );
             // The microphone is the person's own.
             let c = close.clone();
@@ -621,7 +926,7 @@ fn tools(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
         let popup = popover(
             w,
             n,
-            "Message tools",
+            ADD,
             [280., 120.],
             build,
             Some(Rc::new(move |w: &mut World| expanded(w, n, false))),
@@ -630,8 +935,10 @@ fn tools(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
     });
     anchor.set(plus);
     expanded(w, plus, false);
-    w.rows.handlers.entry(plus).or_default().tooltip = Some("Message tools".into());
 }
+
+/// The name of **+** under a message.
+const ADD: &str = "Add to message";
 
 /// Creates the thread with its recipients and choices, then shows it; its first message goes
 /// from its composer, once.

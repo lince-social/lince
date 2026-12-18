@@ -2,13 +2,14 @@
 //! the person's defaults; the frame keeps them with the placement.
 use super::Panel;
 use super::fiotes::dashboard;
-use super::parts::{array, line, note, scroll, section, switch, text, title};
+use super::parts::{array, combo, line, note, only_when, scroll, section, text, title, toggle};
 use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
-use lince_controls::{dropdown, look};
+use lince_controls::look;
 use serde_json::{Value, json};
 use std::{rc::Rc, sync::Arc};
 
 /// One default: `key` takes one of `choices` (stored value, words), the first unless set.
+/// Returns the value's column, where what the choice opens goes.
 fn choice(
     p: &Rc<Panel>,
     w: &mut World,
@@ -16,18 +17,16 @@ fn choice(
     caption: &str,
     key: &'static str,
     choices: &'static [(&'static str, &'static str)],
-) {
+) -> NodeIdx {
     let value = line(w, parent, caption);
     let names: Vec<Arc<str>> = choices.iter().map(|(_, n)| Arc::from(*n)).collect();
     let defaults = p.defaults;
     let panel = p.clone();
-    dropdown::dropdown(
+    combo(
         w,
         value,
-        dropdown::DropdownDef {
-            name: caption,
-            placeholder: choices[0].1,
-        },
+        caption,
+        choices[0].1,
         move |_| names.clone(),
         move |w| {
             let now = w.get(defaults);
@@ -45,6 +44,7 @@ fn choice(
             }
         },
     );
+    value
 }
 
 fn set(w: &mut World, defaults: lince_content::reactive::Signal<Value>, key: &str, value: Value) {
@@ -69,7 +69,7 @@ fn fixed_list(p: &Rc<Panel>, w: &mut World, value: NodeIdx, all: Vec<(String, St
         };
         let (on, r) = (p.defaults, record.clone());
         let (flip, s) = (p.defaults, record);
-        switch(
+        toggle(
             w,
             value,
             &name,
@@ -96,7 +96,12 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let body = scroll(w, page);
     title(w, body, "Threads");
     let s = section(w, body, "New threads");
-    choice(
+    note(
+        w,
+        s,
+        "These fill in New thread. Open threads never change.",
+    );
+    let include = choice(
         p,
         w,
         s,
@@ -108,9 +113,11 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             ("nobody", "Nobody"),
         ],
     );
-    let fixed = look::column(w, s, 4.);
+    // A fixed list: its Fiotes under the choice, in the same value column.
+    let fixed = look::column(w, include, 0.);
     let defaults = p.defaults;
     let listed = w.memo(move |w| w.get(defaults)["include"] == "list");
+    only_when(w, fixed, move |w| w.read(listed));
     let panel = p.clone();
     w.effect(move |w| {
         if !w.read(listed) {
@@ -118,7 +125,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         }
         w.untrack(|w| {
             dashboard(&panel, w);
-            let value = line(w, fixed, "Fixed list");
+            let value = fixed;
             let list = panel.settings.list;
             // Only names and records: a Fiote starting a reply draws nothing again.
             let fiotes = w.memo(move |w| {
@@ -149,7 +156,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             ("last", "The last one I chose"),
         ],
     );
-    choice(
+    let automatic = choice(
         p,
         w,
         s,
@@ -160,8 +167,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             ("local", "A local model decides"),
         ],
     );
-    let local = look::column(w, s, 4.);
+    // A local model: which one, and its download, under the choice.
+    let local = look::column(w, automatic, 4.);
     let decides = w.memo(move |w| w.get(defaults)["automatic"] == "local");
+    only_when(w, local, move |w| w.read(decides));
     let panel = p.clone();
     w.effect(move |w| {
         if !w.read(decides) {
@@ -170,11 +179,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         w.untrack(|w| crate::session::voice::decision(&panel, w, local));
     });
     let s = section(w, body, "What others see");
-    let value = line(w, s, "Writing");
     let (on, off) = (p.defaults, p.defaults);
-    switch(
+    toggle(
         w,
-        value,
+        s,
         "Show others when I'm writing",
         move |w| w.get(on)["writing"] != false,
         move |w| {
@@ -184,7 +192,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     );
     note(
         w,
-        value,
+        s,
         "Others in a thread see that you are writing, never what.",
     );
 }

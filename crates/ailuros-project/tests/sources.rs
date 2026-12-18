@@ -181,6 +181,12 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         b"{\n  \"removals\": [],\n  \"schema\": \"ailuros.removals/1\"\n}\n".to_vec(),
     );
 
+    // The housing opening, exactly as the card publishes it.
+    valid.insert(
+        lince_ailuros_project::opening::PATH.to_owned(),
+        card(lince_ailuros_project::opening::PATH),
+    );
+
     // The firmware records of one folder, as Devices writes them.
     valid.insert(
         "firmware/head/installation.json".to_owned(),
@@ -307,7 +313,13 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
 
     // Broken samples: each family refuses one, naming the file.
-    let broken: [(&str, &[u8]); 24] = [
+    let broken: [(&str, &[u8]); 25] = [
+        (
+            "mechanical/opening.json",
+            b"{\"occurrence\": \"head-test\", \"frame\": \"board-top\", \"port\": \"sense\", \
+              \"opening_centre_x_mm\": 10, \"opening_width_mm\": 6, \"plug_width_mm\": 5, \
+              \"extra\": 1}",
+        ),
         (
             "assembly/removals.json",
             b"{\"schema\": \"ailuros.removals/1\", \"removals\": [], \"extra\": 1}",

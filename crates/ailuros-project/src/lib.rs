@@ -24,6 +24,7 @@
 //! | [`jobs`] | The injected computation seam and where a late reply lands |
 //! | [`ledger`] | The time-ordered service study (21) |
 //! | [`objects`] | [`objects::ObjectRef`] and resolution |
+//! | [`opening`] | `mechanical/opening.json`: the housing opening and plug widths (05) |
 //! | [`parts`] | Kept supplier parts: closure, fork, 3D and SPICE files under `electronics/parts/` (09) |
 //! | [`power`] | Supply and return path compilation (12) |
 //! | [`requirements`] | Requirements with units, conditions, tolerances, method and evidence, traced both ways (01) |
@@ -62,6 +63,7 @@ pub mod fmi;
 pub mod jobs;
 pub mod ledger;
 pub mod objects;
+pub mod opening;
 pub mod parts;
 pub mod power;
 pub mod release;

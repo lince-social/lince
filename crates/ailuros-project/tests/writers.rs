@@ -497,6 +497,14 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 bytes: b"{\n  \"removals\": [],\n  \"schema\": \"ailuros.removals/1\"\n}\n"
                     .to_vec(),
             },
+            // The housing opening, the example's file with its centre moved by one millimetre.
+            ("mechanical-opening", FamilyWriter::Native("source")) => Edit::Source {
+                path: "mechanical/opening.json".to_owned(),
+                bytes: b"{\n  \"occurrence\": \"head-test\",\n  \"frame\": \"board-top\",\n  \
+                    \"port\": \"sense\",\n  \"opening_centre_x_mm\": 11,\n  \
+                    \"opening_width_mm\": 6,\n  \"plug_width_mm\": 5\n}\n"
+                    .to_vec(),
+            },
             ("firmware-installation", FamilyWriter::Native("source")) => Edit::Source {
                 path: "firmware/head/installation.json".to_owned(),
                 bytes: FIRMWARE_INSTALLATION.as_bytes().to_vec(),
@@ -534,8 +542,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        23,
-        "twenty-three families have a writer: {written:?}"
+        24,
+        "twenty-four families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

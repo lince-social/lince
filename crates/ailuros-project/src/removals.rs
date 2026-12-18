@@ -324,7 +324,7 @@ fn bad(at: &str, why: String) -> Error {
 pub static FAMILY: Family = Family {
     id: "assembly-removals",
     directory: "assembly/",
-    extensions: &["removals.json"],
+    extensions: &["/removals.json"],
     role: Role::Source,
     operations: &["read", "save-removal"],
 };

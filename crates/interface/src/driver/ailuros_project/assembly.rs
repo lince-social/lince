@@ -35,9 +35,14 @@
 //!
 //! The bench envelope comes first; a board joins once 11 has made one, and the Board editor opens
 //! it here with [`open_beside_board`].
+//!
+//! Below it, **Connector clearance** ([`clearance`]) measures the board's plug against the housing
+//! opening in `mechanical/opening.json`, reading the plug's x from the PCB each time.
 
+mod clearance;
 mod model;
 mod picture;
+mod step;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -56,7 +61,7 @@ use lince_controls::look;
 use lince_scene::doc::Decimal;
 use lince_scene::ids::SlotId;
 
-use self::model::{Design, Member, Pick, Removal, Travel, WorldBox};
+use self::model::{Design, Member, Pick, PickMode, Removal, Travel, WorldBox};
 use self::picture::{Camera, H, Marks, W};
 use super::{Castle, Shared, apply_edit, caption, group, value};
 
@@ -145,6 +150,9 @@ struct State {
     steps: Vec<removals::Step>,
     /// The last removal, the turn and the travel it was checked at, and the mover at contact.
     removal: Option<(Removal, u64, Travel, Vec<WorldBox>)>,
+    /// How far the exploded view carries each occurrence out, millimetres; 0: not exploded. The
+    /// view's alone: the design, its solve and the STEP export never see it.
+    explode_mm: f64,
 }
 
 impl Default for State {
@@ -158,6 +166,7 @@ impl Default for State {
             drag_joint: false,
             steps: Vec::new(),
             removal: None,
+            explode_mm: 0.0,
         }
     }
 }
@@ -466,6 +475,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
 
     // Picks, mates and the joint's travel.
     let picks = look::wrap_row(w, section);
+    let pick_as = field(w, picks, "Pick as", "face", 60.);
     {
         let v = view.clone();
         let state = state.clone();
@@ -827,6 +837,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         let v = view.clone();
         let st = state.clone();
         let built = built.clone();
+        let pick_as = pick_as;
         let start: Rc<RefCell<Option<Press>>> = Rc::default();
         let dragged: ValueHandler = Rc::new(
             move |w: &mut World, _: NodeIdx, at: [f32; 2], phase: lince_wire::ValuePhase| {
@@ -918,16 +929,27 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                         };
                         let turn = w.get(shared.turn);
                         let found = built.now(&shared, turn);
-                        let (camera, travel) = {
+                        let (camera, travel, explode_mm) = {
                             let s = st.borrow();
-                            (*s.camera(), s.travel.clone())
+                            (*s.camera(), s.travel.clone(), s.explode_mm)
+                        };
+                        let mode = match PickMode::of(&look::field_text(w, pick_as)) {
+                            Ok(mode) => mode,
+                            Err(why) => return v.say(w, format!("Pick as: {why}")),
                         };
                         let scene = match scene_of(&shared.session.borrow(), &found, &travel) {
                             Ok(scene) => scene,
                             Err(why) => return v.say(w, why),
                         };
+                        // A pick in the exploded view takes the same block and face: its frame is
+                        // the occurrence's own, wherever the view draws it.
+                        let shown = if explode_mm > 0.0 {
+                            model::exploded(&scene.boxes, explode_mm)
+                        } else {
+                            scene.boxes.clone()
+                        };
                         let (from, dir) = camera.ray(p.at);
-                        match model::pick(&scene.boxes, from, dir) {
+                        match model::pick(&shown, from, dir, mode) {
                             Some(pick) => {
                                 let said = {
                                     let mut s = st.borrow_mut();
@@ -980,8 +1002,19 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                     match scene_of(&shared.session.borrow(), &found, &s.travel) {
                         Ok(scene) => {
                             s.fit(&scene.boxes, &scene.members);
-                            let marks = marks_of(&s, turn);
-                            picture::render(&scene.boxes, s.camera(), &marks)
+                            if s.explode_mm > 0.0 {
+                                // The removal's ghost and witnesses stand in the assembled
+                                // view; the exploded one shows the picks alone.
+                                let marks = Marks {
+                                    picked: marks_of(&s, turn).picked,
+                                    ..Marks::default()
+                                };
+                                let shown = model::exploded(&scene.boxes, s.explode_mm);
+                                picture::render(&shown, s.camera(), &marks)
+                            } else {
+                                let marks = marks_of(&s, turn);
+                                picture::render(&scene.boxes, s.camera(), &marks)
+                            }
                         }
                         Err(_) => picture::render(&[], s.camera(), &Marks::default()),
                     }
@@ -1026,6 +1059,212 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     line(w, "Removal", |s, _, _, turn| removal_status(s, turn));
     line(w, "Saved removals", |_, scene, session, _| saved_text(session, scene));
     line(w, "Assembly assumptions", |_, scene, _, _| assumptions_text(scene));
+    line(w, "Freedoms", |_, scene, session, _| {
+        model::freedoms(session.scene(), scene.placement).unwrap_or_else(|why| why)
+    });
+    line(w, "Solved poses", |_, scene, session, _| {
+        model::solved_text(session.scene(), scene.placement).unwrap_or_else(|why| why)
+    });
+    {
+        let v = view.clone();
+        value(w, section, "Assembly STEP", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("No project opened.");
+            };
+            let _ = w.get(shared.turn);
+            let session = shared.session.borrow();
+            Arc::from(step_text(&session, &shared.project.0))
+        });
+    }
+
+    nesting(w, section, view, state.clone(), bump);
+    export(w, section, view);
+    explode(w, section, view, state.clone(), bump);
+
+    clearance::controls(w, column, view);
+}
+
+/// `Make subassembly`: the typed occurrences become one rigid subassembly, as one guarded edit.
+fn nesting(
+    w: &mut World,
+    section: NodeIdx,
+    view: &Rc<Castle>,
+    state: Rc<RefCell<State>>,
+    bump: impl Fn(&mut World) + Copy + 'static,
+) {
+    let row = look::wrap_row(w, section);
+    let name = field(w, row, "Subassembly name", "", 120.);
+    let numbers = field(w, row, "Subassembly occurrences", "", 100.);
+    let v = view.clone();
+    look::button(w, row, "Make subassembly", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return v.say(w, "Open a project first.");
+        };
+        let typed = [name, numbers].map(|f| look::field_text(w, f));
+        let made = (|| {
+            let chosen = typed[1]
+                .split(',')
+                .filter(|t| !t.trim().is_empty())
+                .map(|t| number("Subassembly occurrences", t))
+                .collect::<Result<Vec<usize>, String>>()?;
+            let session = shared.session.borrow();
+            let doc = session.scene();
+            let placement = model::assembly(doc)?.ok_or("the project has no assembly yet")?;
+            model::make_subassembly(doc, placement, &typed[0], &chosen).map(|(ops, _)| (ops, chosen))
+        })();
+        let (ops, chosen) = match made {
+            Ok(made) => made,
+            Err(why) => return v.say(w, format!("Make subassembly: {why}")),
+        };
+        let before = w.peek(shared.turn);
+        apply_edit(w, &v, &shared, "Make subassembly", Edit::Scene(ops));
+        if w.peek(shared.turn) != before {
+            {
+                // The occurrences are numbered anew and the mates keyed anew.
+                let mut s = state.borrow_mut();
+                s.picks.clear();
+                s.travel.clear();
+                s.removal = None;
+            }
+            bump(w);
+            v.say(
+                w,
+                format!(
+                    "Made {}{} of occurrence(s) {}, as one guarded edit; place it again with Add \
+                     occurrence {}{}.",
+                    model::SUBASSEMBLY,
+                    typed[0].trim(),
+                    chosen
+                        .iter()
+                        .map(usize::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    model::SUBASSEMBLY,
+                    typed[0].trim()
+                ),
+            );
+        }
+    });
+}
+
+/// What `assembly/assembly.stp` holds and whether it is the definition's as it stands now.
+fn step_text(session: &Session, project: &str) -> String {
+    let doc = session.scene();
+    let Ok(Some(placement)) = model::assembly(doc) else {
+        return "No assembly yet, so no STEP placements.".to_owned();
+    };
+    let Some(held) = session.bytes_of(step::PATH) else {
+        return format!("{} is not derived yet: press Export assembly STEP.", step::PATH);
+    };
+    match step::write(doc, placement, project) {
+        Ok(now) if now.bytes == held => format!(
+            "{} · {} product(s), {} placed occurrence(s) · derived from {} · current",
+            step::PATH,
+            now.products,
+            now.occurrences,
+            lince_ailuros_project::scene::PATH
+        ),
+        Ok(_) => format!(
+            "{} · derived from {} · stale: the assembly changed since; press Export assembly STEP",
+            step::PATH,
+            lince_ailuros_project::scene::PATH
+        ),
+        Err(why) => format!("{} · the assembly cannot be written now: {why}", step::PATH),
+    }
+}
+
+/// `Export assembly STEP`: the placements derived from the definition, staged as
+/// `assembly/assembly.stp` with `assembly/scene.json` as its one input.
+fn export(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, section);
+    let v = view.clone();
+    look::button(w, row, "Export assembly STEP", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return v.say(w, "Open a project first.");
+        };
+        let staged = (|| {
+            let mut session = shared.session.borrow_mut();
+            let placement = model::assembly(session.scene())?
+                .ok_or("the project has no assembly yet")?;
+            let written = step::write(session.scene(), placement, &shared.project.0)?;
+            if session.bytes_of(step::PATH) == Some(written.bytes.as_slice()) {
+                return Err(format!("{} is already the assembly's as it stands", step::PATH));
+            }
+            session
+                .stage_derived(
+                    step::PATH,
+                    written.bytes.clone(),
+                    vec![lince_ailuros_project::scene::PATH.to_owned()],
+                    step::PRODUCER.to_owned(),
+                )
+                .map_err(|e| e.to_string())?;
+            Ok(written)
+        })();
+        match staged {
+            Err(why) => v.say(w, format!("Export assembly STEP: {why}")),
+            Ok(written) => {
+                shared.changed(w);
+                v.say(
+                    w,
+                    format!(
+                        "Derived {} from {}: {} product(s), {} placed occurrence(s), as STEP AP242.",
+                        step::PATH,
+                        lince_ailuros_project::scene::PATH,
+                        written.products,
+                        written.occurrences
+                    ),
+                );
+            }
+        }
+    });
+}
+
+/// `Explode view` and `Collapse view`: the view's exploded view, never the design's.
+fn explode(
+    w: &mut World,
+    section: NodeIdx,
+    view: &Rc<Castle>,
+    state: Rc<RefCell<State>>,
+    bump: impl Fn(&mut World) + Copy + 'static,
+) {
+    let row = look::wrap_row(w, section);
+    let by = field(w, row, "Explode", "20", 60.);
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, row, "Explode view", move |w| {
+            let typed = look::field_text(w, by);
+            let set = decimal("Explode", &typed).and_then(|d| {
+                let mm = d.to_f64();
+                if mm > 0.0 && mm <= 10_000.0 {
+                    Ok(mm)
+                } else {
+                    Err(format!("an exploded view carries each occurrence above 0 and at most 10000 mm, not {}", typed.trim()))
+                }
+            });
+            match set {
+                Err(why) => v.say(w, format!("Explode view: {why}")),
+                Ok(mm) => {
+                    state.borrow_mut().explode_mm = mm;
+                    bump(w);
+                    v.say(
+                        w,
+                        format!(
+                            "Exploded the view {} mm. The view only: the design, its solved \
+                             poses and the STEP export are unchanged.",
+                            model::mm(mm)
+                        ),
+                    );
+                }
+            }
+        });
+    }
+    let v = view.clone();
+    look::button(w, row, "Collapse view", move |w| {
+        state.borrow_mut().explode_mm = 0.0;
+        bump(w);
+        v.say(w, "The view is assembled again. The design is unchanged.");
+    });
 }
 
 /// One press on the view: where, the camera then, whether it moved, and the joint it drags.
@@ -1106,9 +1345,17 @@ fn status_text(s: &State, scene: &Scene) -> String {
         .map(|m| format!("occurrence {} ({})", m.number, m.design))
         .collect::<Vec<_>>()
         .join(", ");
+    let exploded = if s.explode_mm > 0.0 {
+        format!(
+            " · exploded {} mm, the view only",
+            model::mm(s.explode_mm)
+        )
+    } else {
+        String::new()
+    };
     format!(
         "{look} · {:.2} px per mm at physical scale, scale bar {} mm · {occurrences} · drag \
-         joint {}",
+         joint {}{exploded}",
         c.px_per_mm,
         model::mm(picture::scale_bar(c.px_per_mm)),
         if s.drag_joint { "on" } else { "off" }

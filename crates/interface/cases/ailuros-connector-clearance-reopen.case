@@ -1,0 +1,36 @@
+# Ailuros 05 · `connector_clearance`, second half: the revision `ailuros-connector-clearance.case`
+# saved, reopened in a clean installation of its own (`recipient`: a HOME and XDG folders holding
+# nothing but a fresh copy of the granted archive). The opening comes back from
+# `mechanical/opening.json` and J1's x from the PCB, so the right gap is recovered as +0.50 mm:
+# walls at 8 and 14 mm, plug 8.5 to 13.5 mm (worked by hand in the first half). The board did not
+# move again: J1 still stands at x = 11 mm and the board's occurrence where it was placed, and the
+# seven terminals are still on the copper they started on.
+case ailuros_connector_clearance_reopen
+after "ailuros_connector_clearance"
+tags interface ailuros
+timeout 90
+recipient
+data "ailuros-connector-clearance-reopen"
+grant read "ailuros-connector-clearance/Clearance.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-connector-clearance/Clearance.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Clearance.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Clearance · revision *"
+
+wait for group "Connector clearance" in "Ailuros Project"
+wait for label "Opening" in "Ailuros Project" value "mechanical/opening.json · occurrence head-test · frame board-top · port sense · opening centre x 11 mm, 6 mm wide · plug 5 mm wide"
+wait for label "Plug" in "Ailuros Project" value "J1 on electronics/divider.kicad_pcb at x 11 mm, read from the board now · footprint 9a510d2b-744a-40a6-aaeb-000000000100 bound to head-test/sense in assembly/bindings.json"
+wait for label "Right gap" in "Ailuros Project" number 0.5 within 0.001
+wait for label "Right gap" in "Ailuros Project" value "+0.500 mm · clear · right wall x 14 mm − plug right edge x 13.5 mm · J1 x 11 mm"
+wait for label "Left gap" in "Ailuros Project" value "+0.500 mm · clear · plug left edge x 8.5 mm − left wall x 8 mm · J1 x 11 mm"
+wait for label "Board placement" in "Ailuros Project" value "occurrence 1 (electronics/divider.kicad_pcb) at (0, 0, 2) mm, turned 0° about z"
+wait for label "Board terminals" in "Ailuros Project" value "electronics/divider.kicad_pcb: 7 pads · 3 connected group(s): J1.1 R1.1 on VIN | J1.2 R1.2 R2.1 on SENSE | J1.3 R2.2 on RET · 0 pad(s) alone"

@@ -1,0 +1,105 @@
+# Ailuros 05 · `connector_clearance` (`05-assembly.lingua`: "Move J1 and see the right gap change
+# from +0.50 to −0.50 mm. Change only the opening, reopen and recover +0.50 mm. Assert that the
+# board did not move again and the seven electrical terminals stayed connected."), first half,
+# through the installed controls alone. The reopen in a clean installation of its own is
+# `ailuros-connector-clearance-reopen.case`: one case is one process.
+#
+# The published divider example carries the opening and the board. Every number below is worked
+# by hand from the plan and the example's files, not read back from the view:
+#   - the opening is 6 mm wide at x = 10 mm: walls at x = 7 and 13 mm; the plug is 5 mm wide and
+#     centred on J1's origin, which `assembly/bindings.json` binds to head-test/sense;
+#   - J1 at (10, 5) mm: plug 7.5 to 12.5 mm, right gap 13 − 12.5 = +0.500 mm, left +0.500 mm;
+#   - J1 moved to (11, 5) mm: plug 8.5 to 13.5 mm, right gap 13 − 13.5 = −0.500 mm, left
+#     8.5 − 7 = +1.500 mm;
+#   - the opening moved to x = 11 mm: walls at 8 and 14 mm, right gap 14 − 13.5 = +0.500 mm;
+#   - the tracks VIN (10, 5)–(21, 5), SENSE (10, 7.54)–(16, 7.54) and RET (10, 10.08)–(30, 10.08)
+#     all leave J1 rightwards past the moved pads' centres, so the seven pads stay in the same
+#     three copper groups.
+case ailuros_connector_clearance
+tags interface ailuros
+timeout 120
+recipient
+data "ailuros-connector-clearance"
+grant create "ailuros-connector-clearance/Clearance.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Clearance"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Clearance*"
+
+# Initial fit: the opening from its file, J1's x from the PCB, +0.50 mm.
+wait for group "Connector clearance" in "Ailuros Project"
+wait for label "Opening" in "Ailuros Project" value "mechanical/opening.json · occurrence head-test · frame board-top · port sense · opening centre x 10 mm, 6 mm wide · plug 5 mm wide"
+wait for label "Plug" in "Ailuros Project" value "J1 on electronics/divider.kicad_pcb at x 10 mm, read from the board now · footprint 9a510d2b-744a-40a6-aaeb-000000000100 bound to head-test/sense in assembly/bindings.json"
+wait for label "Right gap" in "Ailuros Project" number 0.5 within 0.001
+wait for label "Right gap" in "Ailuros Project" value "+0.500 mm · clear · right wall x 13 mm − plug right edge x 12.5 mm · J1 x 10 mm"
+wait for label "Left gap" in "Ailuros Project" value "+0.500 mm · clear · plug left edge x 7.5 mm − left wall x 7 mm · J1 x 10 mm"
+wait for label "Board terminals" in "Ailuros Project" value "electronics/divider.kicad_pcb: 7 pads · 3 connected group(s): J1.1 R1.1 on VIN | J1.2 R1.2 R2.1 on SENSE | J1.3 R2.2 on RET · 0 pad(s) alone"
+
+# The board takes its place in the assembly, 2 mm up, so a later move of it would show.
+wait for label "Board placement" in "Ailuros Project" value "The project has no assembly yet: the board has no place in one."
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "electronics/divider.kicad_pcb"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, 2"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 1 (electronics/divider.kicad_pcb)*"
+wait for label "Board placement" in "Ailuros Project" value "occurrence 1 (electronics/divider.kicad_pcb) at (0, 0, 2) mm, turned 0° about z"
+
+# Move J1 right 1 mm with the Board editor's Move part: −0.50 mm, an interference. Only the board
+# is restaged, and every terminal stays on the copper it started on.
+click field "Part" in "Ailuros Project"
+key Ctrl+A
+type "J1"
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "11"
+click field "Move Y" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move J1 to (11, 5) mm · 1 source(s) restaged: electronics/divider.kicad_pcb · *applied as one guarded edit*"
+wait for label "Plug" in "Ailuros Project" value "J1 on electronics/divider.kicad_pcb at x 11 mm, read from the board now*"
+wait for label "Right gap" in "Ailuros Project" number -0.5 within 0.001
+wait for label "Right gap" in "Ailuros Project" value "−0.500 mm · interference · right wall x 13 mm − plug right edge x 13.5 mm · J1 x 11 mm"
+wait for label "Left gap" in "Ailuros Project" value "+1.500 mm · clear · plug left edge x 8.5 mm − left wall x 7 mm · J1 x 11 mm"
+wait for label "Board terminals" in "Ailuros Project" value "electronics/divider.kicad_pcb: 7 pads · 3 connected group(s): J1.1 R1.1 on VIN | J1.2 R1.2 R2.1 on SENSE | J1.3 R2.2 on RET · 0 pad(s) alone"
+
+# Change only the opening: its centre to 11 mm, one source restaged, +0.50 mm again. The board
+# keeps J1 where it was moved and its own place in the assembly.
+click field "Opening centre x" in "Ailuros Project"
+key Ctrl+A
+type "11"
+click button "Save opening" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save opening · 1 source(s) restaged: mechanical/opening.json · *applied as one guarded edit*"
+wait for label "Opening" in "Ailuros Project" value "mechanical/opening.json · occurrence head-test · frame board-top · port sense · opening centre x 11 mm, 6 mm wide · plug 5 mm wide"
+wait for label "Right gap" in "Ailuros Project" number 0.5 within 0.001
+wait for label "Right gap" in "Ailuros Project" value "+0.500 mm · clear · right wall x 14 mm − plug right edge x 13.5 mm · J1 x 11 mm"
+wait for label "Left gap" in "Ailuros Project" value "+0.500 mm · clear · plug left edge x 8.5 mm − left wall x 8 mm · J1 x 11 mm"
+wait for label "Plug" in "Ailuros Project" value "J1 on electronics/divider.kicad_pcb at x 11 mm, read from the board now*"
+wait for label "Board placement" in "Ailuros Project" value "occurrence 1 (electronics/divider.kicad_pcb) at (0, 0, 2) mm, turned 0° about z"
+
+# Pressing it again with nothing new typed changes nothing and says so.
+click field "Opening centre x" in "Ailuros Project"
+key Ctrl+A
+type "11"
+click button "Save opening" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save opening: the opening is unchanged*"
+
+# Save the revision for the reopen.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-connector-clearance"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-connector-clearance"
+click field "Name" in "File picker"
+type "Clearance.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Clearance · revision * · digest *"
+wait for label "Unpublished changes" in "Ailuros Project" number 0

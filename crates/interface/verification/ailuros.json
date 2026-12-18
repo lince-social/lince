@@ -1959,6 +1959,83 @@
      "evidence": "the drive report and the case journal"
     }
    ]
+  },
+  {
+   "item": "19-manufacturing.lingua#d53815a94733",
+   "record": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76",
+   "action": "Prepare handoff on the selected board, assembly or kit, presenting every section and a recipient preview",
+   "module": "crates/interface/src/driver/ailuros_project/delivery.rs",
+   "ui": "Workspace → Ailuros Project Castle → Project → Deliver, Prepare handoff; Delivery",
+   "capability": "manufacturing delivery and independent IPC-2581C readback",
+   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "claims": [
+    {
+     "claim": "The board delivery presents parts, materials, tolerances, inspection, readback and dependencies together and reads the accepted layout back",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back"
+      }
+     },
+     "positive": "3 placements, 3 plated component holes, 1 via, 3 groups and zero readback findings",
+     "failure": "no material and no recorded inspection block publication",
+     "expected": "(3, 3, 1, 3), 7 terminals in 3 islands, J1 top and R1, R2 bottom",
+     "independent": "the accepted .kicad_pcb reconstructed apart from the exported IPC-2581C bytes",
+     "units": "placements, holes, groups",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "A recorded observation holds its step and a source changed after preparation is named",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "an_observation_holds_its_step_and_a_later_edit_shows_the_source_changed"
+      }
+     },
+     "positive": "the continuity step holds its staged observation",
+     "failure": "the board edited after preparation blocks as changed",
+     "expected": "continuity no longer blocks; the board is named changed",
+     "independent": "the digests the delivery recorded at preparation",
+     "units": "none",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "The target follows the typed kind or the selection; a programmed unit needs its firmware",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "the_target_follows_the_typed_kind_or_the_selection"
+      }
+     },
+     "positive": "a selected pad delivers its board and a mechanical source the mount",
+     "failure": "an unknown kind is refused and a unit with no firmware blocks",
+     "expected": "release.firmware-artifact blocks",
+     "independent": "the example holds no firmware folder",
+     "units": "none",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Through Prepare handoff, every section and the preview are shown before anything is written",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_delivery"
+     },
+     "positive": "each Delivery line states its section",
+     "failure": "an unknown kind is refused by name",
+     "expected": "3 placements · 3 holes · 1 via · 3 groups · 0 findings",
+     "independent": "worked by hand from the example board",
+     "units": "none",
+     "tolerance": "exact",
+     "evidence": "the drive report and the case journal"
+    }
+   ],
+   "open": "materials wait on 06 line 6 (assign a material revision to a region); until then every region reads no material assigned and blocks release"
   }
  ]
 }

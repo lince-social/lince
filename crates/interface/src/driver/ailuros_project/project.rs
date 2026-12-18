@@ -445,12 +445,43 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
+        // What the manufacturing delivery is of (19): board, mount, kit or programmed-unit, or
+        // empty for the selection.
+        let column = look::column(w, row, 2.);
+        caption(w, column, "Deliver");
+        let deliver = look::input(
+            w,
+            column,
+            lince_content::style::LayoutStyle::default()
+                .w(lince_content::style::Sizing::Fixed(110.)),
+            "Deliver",
+            "",
+            40,
+        );
         let v = view.clone();
         look::button(w, row, "Prepare handoff", move |w| {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before preparing a handoff.");
             };
-            v.say(w, handoff(&shared));
+            let typed = look::field_text(w, deliver);
+            let said = handoff(&shared);
+            // The manufacturing delivery of the selection, prepared beside the recipient review
+            // and written nowhere.
+            let prepared = {
+                let session = shared.session.borrow();
+                let selected = shared.selected().map(|object| object.key);
+                super::delivery::prepare(&session, &typed, selected.as_ref())
+                    .map(|prepared| (super::delivery::summary(&session, &prepared), prepared))
+            };
+            let delivery = match prepared {
+                Ok((summary, prepared)) => {
+                    super::delivery::keep(&shared.project, prepared);
+                    summary
+                }
+                Err(why) => format!("No delivery prepared: {why}"),
+            };
+            shared.changed(w);
+            v.say(w, format!("{said} · {delivery}"));
         });
     }
     {

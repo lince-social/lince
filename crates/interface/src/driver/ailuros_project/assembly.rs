@@ -52,7 +52,7 @@
 //! opening in `mechanical/opening.json`, reading the plug's x from the PCB each time.
 
 mod clearance;
-mod model;
+pub(crate) mod model;
 mod picture;
 mod step;
 

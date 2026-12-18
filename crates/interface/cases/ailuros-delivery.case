@@ -1,0 +1,43 @@
+# Ailuros 19 · Prepare handoff on the selected board (`19-manufacturing.lingua`: "Present the parts
+# list, materials, tolerances, inspection steps, readback and unresolved dependencies together.
+# Offer a recipient preview before writing any delivery."). The published divider example, through
+# the installed controls alone. Worked by hand from the example's board: J1 on the front, R1 and R2
+# on the back, three plated component holes, one via, three connected groups; the housing opening is
+# 6 mm wide around a 5 mm plug. No material is assigned yet (06), and no inspection is recorded, so
+# publication is blocked while editing stays available. Nothing is written.
+case ailuros_delivery
+tags interface ailuros
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Delivery review"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Delivery review*"
+wait for label "Delivery target" in "Ailuros Project" value "No delivery prepared: press Prepare handoff."
+
+# With nothing selected and nothing typed, the project's one board is delivered.
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Delivery review* · Delivery prepared: board electronics/divider.kicad_pcb · * parts line(s) · 3 inspection step(s) · * reason(s) block publication"
+wait for label "Delivery target" in "Ailuros Project" value "board electronics/divider.kicad_pcb · revision * · * source(s) inspected"
+wait for label "Delivery parts" in "Ailuros Project" value "*Ailuros:J1_Test J1_Test ×1 (J1)*"
+wait for label "Delivery materials" in "Ailuros Project" value "electronics/divider.kicad_pcb: no material assigned"
+wait for label "Delivery tolerances" in "Ailuros Project" value "*mechanical/opening.json* nominal 5 mm within 0 mm to 6 mm"
+wait for label "Delivery inspection" in "Ailuros Project" value "continuity: * · no recorded observation | faces: *J1 top, R1 bottom, R2 bottom* | drills: *3 plated component hole(s), 1 via(s)*"
+wait for label "Delivery readback" in "Ailuros Project" value "3 placement(s) · 3 plated component hole(s) · 1 via(s) · 3 connected group(s) · 3 island(s) · 0 finding(s) · agrees with the accepted layout in one frame"
+wait for label "Delivery dependencies" in "Ailuros Project" value "none"
+wait for label "Delivery preview" in "Ailuros Project" value "1 file(s): release/divider.xml (derived, lince-ecad fabrication::export_ipc2581 revision C, mm)*nothing is written until the delivery is generated"
+wait for label "Delivery blocked" in "Ailuros Project" value "* reason(s) block publication; editing stays available: *electronics/divider.kicad_pcb: no material assigned*continuity has no recorded observation*"
+
+# A kind that is not a delivery is refused by name; the mount carries no board to read back.
+click field "Deliver" in "Ailuros Project"
+type "crate"
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "* · No delivery prepared: Deliver * is not a delivery*"
+click field "Deliver" in "Ailuros Project"
+key Ctrl+A
+type "mount"
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Delivery target" in "Ailuros Project" value "mount of project Delivery review · revision *"
+wait for label "Delivery readback" in "Ailuros Project" value "no board in this delivery"

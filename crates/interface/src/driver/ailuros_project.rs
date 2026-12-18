@@ -67,6 +67,7 @@ mod bench;
 mod board;
 pub(crate) mod circuit;
 mod connectors;
+mod delivery;
 mod detail;
 mod devices;
 mod drafts;
@@ -1931,6 +1932,7 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
     mounted(w, item, body, view);
     jobs::controls(w, body, view);
     project::controls(w, body, view);
+    delivery::controls(w, body, view);
     inspector::controls(w, body, view);
     editors(w, body, view);
     panels(w, body, view);

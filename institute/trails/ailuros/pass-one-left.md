@@ -2,42 +2,42 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 186. Open `[ ]`: 179. Validated `[x]`: 0.
+- Boxes: 365. Coded `[/]`: 206. Open `[ ]`: 159. Validated `[x]`: 0 (counted again after the third round of 20).
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
 
-- 17-simulation.lingua: 17 — lines 6,7,8,12,13,14,15,16,51,52,53,59,60,61,65,69,70
+- 17-simulation.lingua: 16 — lines 6,7,8,12,13,14,15,16,51,53,59,60,61,65,69,70
 - FMI.lingua: 12 — lines 8,9,10,31,32,33,37,38,39,40,41,42
 - 15-computing.lingua: 9 — lines 7,8,19,20,24,25,26,27,31
 - 18-control.lingua: 9 — lines 6,7,8,12,13,14,18,19,34
 - Openness.lingua: 9 — lines 77,78,79,80,84,85,86,87,88
-- Package.lingua: 9 — lines 143,144,145,146,152,153,154,155,174
-- 06-materials.lingua: 8 — lines 13,14,15,19,20,26,27,28
 - 07-structures.lingua: 8 — lines 6,7,8,12,13,14,15,16
 - 20-acceptance.lingua: 8 — lines 6,7,8,12,34,36,37,38
 - 21-endurance.lingua: 8 — lines 6,7,8,12,13,14,18,19
 - 22-logic.lingua: 8 — lines 6,7,8,68,69,70,71,72
-- Behavior.lingua: 8 — lines 18,21,39,64,65,66,93,96
 - 08-dynamics.lingua: 7 — lines 6,7,8,12,13,14,15
 - 23-silicon.lingua: 7 — lines 6,7,8,27,28,29,30
 - 19-manufacturing.lingua: 6 — lines 12,13,14,15,21,22
+- Behavior.lingua: 6 — lines 18,21,39,66,93,96
+- 06-materials.lingua: 5 — lines 13,14,15,19,20
 - 05-assembly.lingua: 4 — lines 14,15,19,20
-- 10-schematics.lingua: 4 — lines 42,43,47,48
-- 12-power.lingua: 4 — lines 15,23,27,28
 - 16-sensing.lingua: 4 — lines 15,21,22,23
-- Ailuros.lingua: 4 — lines 94,95,96,97
 - Commodity.lingua: 4 — lines 39,43,44,45
-- Fidelity.lingua: 4 — lines 37,38,39,47
-- 09-components.lingua: 3 — lines 45,52,56
-- Potentiometer.lingua: 3 — lines 59,61,72
+- Package.lingua: 4 — lines 153,154,155,174
+- 10-schematics.lingua: 3 — lines 42,47,48
+- 12-power.lingua: 3 — lines 15,27,28
+- Ailuros.lingua: 3 — lines 94,96,97
 - Verification.lingua: 3 — lines 6,57,58
+- 09-components.lingua: 2 — lines 52,56
 - Authoring.lingua: 2 — lines 73,99
-- Blink.lingua: 2 — lines 77,81
+- Potentiometer.lingua: 2 — lines 59,61
 - Workbench.lingua: 2 — lines 34,35
 - 02-interfaces.lingua: 1 — lines 42
 - 11-boards.lingua: 1 — lines 42
+- Blink.lingua: 1 — lines 77
 - Custom.lingua: 1 — lines 24
+- Fidelity.lingua: 1 — lines 39
 
 ## Written but not marked (commit carries "box stays open")
 
@@ -58,8 +58,8 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - **22 line 7**: vcd timescale, scopes, unknown widths, `logic`/`integer` kinds; hdl trace-vs-reference, larger limits, a programming claim; worker `tool/yosys.rs` plus registration and install; `icarus` `exit_code_violations`; interface `experiment/logic.rs`; `jobs.rs` Synthesize tool; `yosys` in `flake.nix`; a `logic-reference` CI job. `tests/ailuros_tools.rs` already lacks `cargo.test`.
 - **12 line 15**, then the rest of 12 and 15.
 - **16 line 15**, then 21–23 (`InputGate::focus_lost` is unwired), then 18 and 23.
-- **Behavior 39** (needs the typed control fix below), 64–66, 93, 96, then Potentiometer, Fidelity and Blink.
-- **Package** (next box: line 143) and **Openness**; `unpack.rs` `held()` should use `Manifest::dispatch` like the packed reader.
+- **Behavior 39** (needs the typed control fix below), 66, 93, 96, then Potentiometer 59 and 61, Fidelity 39 and Blink 77.
+- **Package** (next box: line 153) and **Openness**; `unpack.rs` `held()` should use `Manifest::dispatch` like the packed reader.
 
 ## Known defects in coded boxes
 
@@ -78,20 +78,23 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - Unverified syntax spots: let-chains in `tests/release.rs`, the `[char; 2]` pattern in `escape`, `super::super::super::shop_drawing` paths.
 - `Definition`, `Inputs`, `OccurrenceKey` must be `Send + Sync` for the knob's expansion closure.
 - Case coordinates guessed: the slider drag in `ailuros-bench-clock`, holes A10/A11 in `ailuros-bench-timing`.
+- Third round, unbuilt: let-chains in `power.rs` `Accounting::recheck` and `detail.rs` `detail_text`; `impl extract::Material` placed in `routing.rs`; `Run: Default`; serde derives on lamps' `Circuit`, `Fork` and `Comparison`; `ElectricalType` must be `Copy` and comparable in `erc.rs` (it derives both).
+- `Lamps::restore` is the power restore; the room checkpoint's constructor is `Lamps::from_checkpoint` (renamed to avoid the clash).
+- `library.rs` `Kept part changes` reads `Session::journal_sources()` on every turn; if that is slow on a large project, cache it per saved revision.
 
 ## Checked and left open on 2026-12-18 (code exists, not whole or not wired)
 
 - 12 line 15: the connector trial checks polarity, contact order, voltage windows and budgets; shared reference, isolation and backfeed through a signal pin need data the connector model lacks (a candidate's own source, isolation ratings).
-- 12 line 23 and Blink 81: the lamps' estimate would expire on a material change, but no material revision reaches the lamp's circuit (06 lines 27–28).
-- 06 line 26: the electrical property types in `pack.rs` exist; only tests use them until 06 line 27.
-- 06 line 27: `routing::extract` takes a `Material` and temperature, but no app path calls it.
-- 06 line 28: `material_to_light` computes the period by formula, not through the blinking lamp.
-- Blink 77, Package 145, Ailuros 95: the room (copies, behaviors, phases) is not saved; reopening shows no room, and the case keeps `open` lines for loose-part building and a new-process reopen.
-- Fidelity 38: demand and `replaceable` now run in the app for internal requests and hidden assertions only; devices, sensors and saved experiments are not consumers there.
-- Fidelity 47: no dependency resolver over connections, observers and studies in the app.
-- Package 152: the inspector shows the operating point, but `study::Change::Geometry { mechanical_only }` is not applied by any edit path.
+- 17 line 51: `motor::Stand` is now on the Castle (`Drive stand`), but the losses go to no 07 heat study and the rail warning leads to no waveform view.
+- Blink 77: the room is saved and resumed now, but the case still needs building the lamp from loose parts and a new-process reopen.
+- Fidelity 39: the LED's split of power into light and heat has no model, so heat cannot be counted once.
+- Workbench 34: needs the 3D scene shape and light output of the substitute.
 - Workbench 35: no As wired comparison of the substitute against the contact graph.
-- Behavior 39 and 93: see the known defect above; `model_isolation` lacks undo, reopen and replay.
+- Behavior 66: nested fixtures are not modeled.
+- Behavior 39 and 93: see the known defect above; `model_isolation` lacks undo, reopen and replay through the app.
+- Commodity 45: the board path is missing.
+- Potentiometer 59: needs the 3D knob gesture.
+- Package 155 and 20-acceptance lines 7–8: `acceptance.rs` exists, but no `requirements/` or `evidence/` format, Castle control or reopen uses it.
 - 19 line 21: the delivery has no paste or silkscreen layers.
 - Verification 6: `crates/interface/verification/ailuros.json` maps 46 of 365 items.
 - Openness 78: unclear what "preserve the two example entries as incomplete inventories" requires.

@@ -79,7 +79,7 @@ pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
 pub use history::{ReadOnly, restore_from};
 pub use implementations::Implementation;
 pub use kicad_capture::{Capture, Captured, CapturedKind, KICAD_DIRECTORY, LeftOut, MAX_LISTED};
-pub use reproduction::{Repeat, Reproduction, jobs_for};
+pub use reproduction::{Purchased, Repeat, Reproduction, jobs_for};
 pub use save::{
     Expectation, Handoff, OperationCheck, Prepared, Receipt, Recipient, Reconciled, SaveOutcome,
 };

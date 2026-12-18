@@ -199,3 +199,40 @@ fn each_change_of_a_kept_part_asks_only_for_its_own_checks() {
     dropped.remove(ArtifactKind::Simulation.name());
     assert_eq!(consequences(&base, &dropped)[0].0, Consequence::Predictions);
 }
+
+/// Openness line 87: a kept supplier part is named as purchased however editable the board, and
+/// as opaque when its pinned closure packs no simulation model; substituting the closure is
+/// checked again on the next reading.
+#[test]
+fn a_kept_part_is_named_purchased_and_opaque_without_its_model() {
+    let package = kept_led();
+    let closure_path = format!("{FOLDER}closure.json");
+    let (mut session, _) = Session::new_project("Lamp", Seed::Sheet).expect("a project");
+    assert!(session.purchased_parts().is_empty(), "a blank sheet buys nothing");
+
+    apply(
+        &mut session,
+        source(&closure_path, &package.save().expect("the closure saves")),
+    );
+    let parts = session.purchased_parts();
+    assert_eq!(parts.len(), 1, "{parts:?}");
+    assert_eq!((parts[0].library.as_str(), parts[0].key.as_str()), ("Diodes", "LED-RED-0603"));
+    assert_eq!(parts[0].revision, package.catalogue_revision);
+    assert_eq!(parts[0].opaque, None, "its SPICE model is kept");
+    assert!(parts[0].line().contains("purchased"), "{}", parts[0].line());
+
+    // The same part, substituted by a closure that packs no simulation model.
+    let mut unmodelled = package.clone();
+    unmodelled
+        .files
+        .retain(|file| file.kind != ArtifactKind::Simulation);
+    apply(
+        &mut session,
+        source(&closure_path, &unmodelled.save().expect("the closure saves")),
+    );
+    let parts = session.purchased_parts();
+    assert_eq!(parts.len(), 1);
+    let why = parts[0].opaque.as_deref().expect("it is opaque now");
+    assert!(why.contains("no simulation model"), "{why}");
+    assert!(parts[0].line().contains("purchased and opaque"), "{}", parts[0].line());
+}

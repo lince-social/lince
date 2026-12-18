@@ -283,4 +283,21 @@ fn the_report_says_what_repeated_what_needs_a_tool_and_what_is_a_binary() {
         }
     );
     assert_eq!(row(&session, "evidence/housing-mesh.txt").outcome, Repeat::UnknownTool);
+
+    // Openness line 87: only a repeat here, relying on no binary, is reproducible from source.
+    assert_eq!(row(&session, "evidence/housing-summary.txt").from_source(), Ok(()));
+    let mesh = row(&session, "evidence/housing-mesh.txt");
+    assert!(mesh.from_source().is_err(), "a binary nobody reran is never reproducible");
+    assert!(mesh.line().contains("not called reproducible from source"), "{}", mesh.line());
+    // A substituted input is checked again: the earlier repeat no longer counts.
+    session
+        .stage_source(
+            recipe,
+            b"{\n  \"schema\": \"ailuros.experiment/1\",\n  \"probes\": [\"lid\"]\n}\n".to_vec(),
+            Role::Source,
+        )
+        .expect("the substituted recipe stages");
+    let summary = row(&session, "evidence/housing-summary.txt");
+    assert_eq!(summary.outcome, Repeat::NotRepeated { job: "job.steady-heat" });
+    assert!(summary.from_source().is_err());
 }

@@ -250,6 +250,25 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         let _ = w.get(shared.turn);
         Arc::from(reproduction_text(&shared.session.borrow()).as_str())
     });
+    let v = view.clone();
+    look::status(w, section, "Purchased parts", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return Arc::from("no project opened");
+        };
+        let _ = w.get(shared.turn);
+        let parts = shared.session.borrow().purchased_parts();
+        if parts.is_empty() {
+            return Arc::from("no kept supplier part");
+        }
+        Arc::from(
+            parts
+                .iter()
+                .map(|part| part.line())
+                .collect::<Vec<_>>()
+                .join("\n")
+                .as_str(),
+        )
+    });
 }
 
 /// `Reproduction`: each archived result, whether it was repeated here from its disclosed inputs,

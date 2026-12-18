@@ -17,6 +17,16 @@
 //! whose source cannot be obtained or whose kind is a binary, found as the producer or by the
 //! exact bytes of an input. And every archived result stays **examinable**: its bytes are kept as
 //! they arrived, whatever the outcome.
+//!
+//! **Reproducible from source is earned** (Openness, "Require actual rebuild evidence before
+//! calling a path reproducible from source. Identify purchased or opaque parts even when the
+//! surrounding board design is fully editable. Recheck after each substitution"). A result is
+//! called reproducible from source only when it was repeated here from its disclosed inputs and
+//! relies on no binary ([`Reproduction::from_source`]); a recipe, a licence label or an earlier
+//! run is no rebuild. [`Session::purchased_parts`] names every kept supplier part however editable
+//! the board around it is, and calls it opaque when its pinned closure packs no simulation model
+//! or withholds a file. Both are computed from the sources staged now, so a substituted part or
+//! input is checked again on the next reading, and a repeat made before it no longer counts.
 
 use crate::jobs::{JobKind, KINDS};
 use crate::objects::ObjectRef;
@@ -60,6 +70,18 @@ pub struct Reproduction {
 }
 
 impl Reproduction {
+    /// Whether this result may be called reproducible from source here: repeated from its
+    /// disclosed inputs, relying on no binary. The reason when not.
+    pub fn from_source(&self) -> Result<(), String> {
+        if !matches!(self.outcome, Repeat::Repeated { .. }) {
+            return Err("no rebuild has been shown here from its disclosed inputs".to_owned());
+        }
+        if !self.binaries.is_empty() {
+            return Err(format!("it relies on the binary {}", self.binaries.join(", ")));
+        }
+        Ok(())
+    }
+
     /// The row in a builder's words.
     pub fn line(&self) -> String {
         let outcome = match &self.outcome {
@@ -78,12 +100,38 @@ impl Reproduction {
         } else {
             format!(" · depends on the binary {}", self.binaries.join(", "))
         };
+        let source = match self.from_source() {
+            Ok(()) => "reproducible from source".to_owned(),
+            Err(why) => format!("not called reproducible from source: {why}"),
+        };
         format!(
-            "{} ({}): {outcome}{binaries} · archived {} kept, examinable",
+            "{} ({}): {outcome}{binaries} · {source} · archived {} kept, examinable",
             self.path,
             self.producer,
             &self.archived[..self.archived.len().min(12)]
         )
+    }
+}
+
+/// A kept supplier part: bought, whatever the board around it ([`Session::purchased_parts`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Purchased {
+    pub library: String,
+    pub key: String,
+    /// The catalogue revision its closure is pinned at.
+    pub revision: String,
+    /// Why its behaviour cannot be inspected here, when it cannot.
+    pub opaque: Option<String>,
+}
+
+impl Purchased {
+    /// The part in a builder's words.
+    pub fn line(&self) -> String {
+        let what = match &self.opaque {
+            Some(why) => format!("purchased and opaque: {why}"),
+            None => "purchased; its simulation model is kept".to_owned(),
+        };
+        format!("{}:{} at {}: {what}", self.library, self.key, self.revision)
     }
 }
 
@@ -111,6 +159,60 @@ pub fn jobs_for(producer: &str) -> Vec<JobKind> {
 }
 
 impl Session {
+    /// Every kept supplier part, in folder order: purchased, and opaque when its pinned closure
+    /// packs no simulation model or withholds a file. A part kept with a fork is read through the
+    /// closure the fork pins.
+    pub fn purchased_parts(&self) -> Vec<Purchased> {
+        let mut found: std::collections::BTreeMap<(String, String), Purchased> =
+            std::collections::BTreeMap::new();
+        for (path, staged) in &self.staged {
+            let Ok(at) = crate::parts::place(path) else {
+                continue;
+            };
+            if !matches!(at.member, crate::parts::Member::Closure | crate::parts::Member::Fork) {
+                continue;
+            }
+            let slot = (at.library.to_owned(), at.key.to_owned());
+            // The fork pins what the part is now; a closure alone stands when there is no fork.
+            if at.member == crate::parts::Member::Closure && found.contains_key(&slot) {
+                continue;
+            }
+            let (revision, opaque) = match crate::parts::pinned(path, &staged.bytes) {
+                Err(why) => (
+                    "an unreadable revision".to_owned(),
+                    Some(format!("its kept state does not read: {why}")),
+                ),
+                Ok(package) => {
+                    let modelled = package
+                        .files
+                        .iter()
+                        .any(|f| f.kind == lince_ecad::catalogue::ArtifactKind::Simulation);
+                    let opaque = if !package.withheld.is_empty() {
+                        Some(format!("the supplier withheld {}", package.withheld.join(", ")))
+                    } else if !modelled {
+                        Some(
+                            "no simulation model is packed, so its behaviour is the supplier's"
+                                .to_owned(),
+                        )
+                    } else {
+                        None
+                    };
+                    (package.catalogue_revision, opaque)
+                }
+            };
+            found.insert(
+                slot,
+                Purchased {
+                    library: at.library.to_owned(),
+                    key: at.key.to_owned(),
+                    revision,
+                    opaque,
+                },
+            );
+        }
+        found.into_values().collect()
+    }
+
     /// What reproduces here, one row per archived result, in path order ([`Reproduction`]).
     pub fn reproduction(&self) -> Vec<Reproduction> {
         let inventory = self

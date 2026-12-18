@@ -1076,6 +1076,11 @@ enum Shown {
     Net,
     /// A lead in only one of the two sets: a filled warning circle with a heavy danger ring.
     Disagrees,
+    /// On the supply side of the traced round trip: a filled accent rounded square with a heavy
+    /// ink edge.
+    Supply,
+    /// On the return side of the traced round trip: a filled ink rounded square with a thin edge.
+    Return,
 }
 
 impl Shown {
@@ -1158,6 +1163,20 @@ impl Shown {
                 radius: size / 2.0,
                 shadow: None,
             },
+            Shown::Supply => Visual {
+                fill: look::ACCENT,
+                border_colour: look::INK,
+                border: 2.5,
+                radius: size / 4.0,
+                shadow: None,
+            },
+            Shown::Return => Visual {
+                fill: look::INK,
+                border_colour: look::INK,
+                border: 1.0,
+                radius: size / 4.0,
+                shadow: None,
+            },
         }
     }
 
@@ -1172,6 +1191,8 @@ impl Shown {
             Mark::Strip(_) => Shown::Strip,
             Mark::Net(_) => Shown::Net,
             Mark::Disagrees(_) => Shown::Disagrees,
+            Mark::Supply(_) => Shown::Supply,
+            Mark::Return(_) => Shown::Return,
         }
     }
 
@@ -1188,6 +1209,8 @@ impl Shown {
             Shown::Strip => "actual strip",
             Shown::Net => "intended net",
             Shown::Disagrees => "disagreement",
+            Shown::Supply => "supply side of the traced round trip",
+            Shown::Return => "return side of the traced round trip",
         }
     }
 }

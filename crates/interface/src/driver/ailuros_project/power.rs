@@ -74,10 +74,6 @@ fn traces(w: &mut World) -> Rc<Traces> {
 }
 
 /// Which side of a round trip a hole is on, for the protoboard's overlay.
-#[allow(
-    dead_code,
-    reason = "drawn by the Protoboard view's marks once Workbench merges them (routed)"
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Side {
     Supply,
@@ -86,10 +82,6 @@ pub(crate) enum Side {
 
 /// The holes of `project`'s traced round trip, with the side each is on and what the overlay
 /// says there: the contact, its resistance and its loss. Empty when nothing is traced.
-#[allow(
-    dead_code,
-    reason = "drawn by the Protoboard view's marks once Workbench merges them (routed)"
-)]
 pub(crate) fn overlay(w: &mut World, project: &ProjectId) -> BTreeMap<String, (Side, String)> {
     let traces = traces(w);
     let all = traces.0.borrow();

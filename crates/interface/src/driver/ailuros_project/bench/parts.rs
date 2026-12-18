@@ -42,6 +42,7 @@ use lince_content::text::keys::keysym;
 use lince_content::world::World;
 use lince_controls::look;
 
+use super::super::power::{self, Side};
 use super::libraries::{self, Candidate, Libraries, Query, Source};
 use super::seat::{self, Pose, Seat};
 use crate::driver::ailuros_project::{Castle, Shared, apply_edit, caption, group, value};
@@ -70,6 +71,10 @@ pub(crate) enum Mark {
     Net(String),
     /// A lead in only one of the two sets: the board and the sheet disagree here.
     Disagrees(String),
+    /// On the supply side of the traced round trip (12, Trace supply and return).
+    Supply(String),
+    /// On the return side of the traced round trip.
+    Return(String),
 }
 
 impl Mark {
@@ -81,9 +86,25 @@ impl Mark {
             | Mark::Boxed(text)
             | Mark::Strip(text)
             | Mark::Net(text)
-            | Mark::Disagrees(text) => text,
+            | Mark::Disagrees(text)
+            | Mark::Supply(text)
+            | Mark::Return(text) => text,
         }
     }
+}
+
+/// The traced round trip over the board ([`power::overlay`]): each hole marked with the side it
+/// is on and what the trace says there.
+pub(crate) fn power_marks(
+    overlay: BTreeMap<String, (Side, String)>,
+) -> impl Iterator<Item = (String, Mark)> {
+    overlay.into_iter().map(|(hole, (side, text))| {
+        let mark = match side {
+            Side::Supply => Mark::Supply(text),
+            Side::Return => Mark::Return(text),
+        };
+        (hole, mark)
+    })
 }
 
 /// What is staged: a library part to insert, or a part the sheet already draws to seat.
@@ -870,7 +891,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         });
     }
 
-    // The marks: the selected terminal's leads boxed, the staged leads over them.
+    // The marks: the traced round trip, the selected terminal's leads boxed, the staged leads
+    // over them.
     {
         let v = view.clone();
         let marks = overlay.marks;
@@ -881,8 +903,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                 return;
             };
             let _ = w.get(shared.turn);
-            let mut out = BTreeMap::new();
-            // The actual strip and the intended net first, so the terminal's own leads are boxed
+            // The traced round trip first, so what the builder selects or stages is drawn over
+            // it. A trace answers through the turn its button bumps.
+            let mut out: BTreeMap<String, Mark> =
+                power_marks(power::overlay(w, &shared.project)).collect();
+            // The actual strip and the intended net next, so the terminal's own leads are boxed
             // over them and a staged lead is drawn over both.
             if let Some(selected) = shared.selected()
                 && let Ok(Some(marked)) = super::marks::of(&shared.session.borrow(), &selected.key)
@@ -945,5 +970,90 @@ mod tests {
         assert_eq!(hole_at([13.0, 19.0], &holes).as_deref(), Some("A1"));
         assert_eq!(hole_at([13.0, 20.0], &holes), None);
         assert_eq!(hole_at([100.0, 100.0], &holes), None);
+    }
+
+    /// 12, "Overlay the round trip": a traced divider's supply holes and return holes are two
+    /// marks of their own. J1 supplies 5 V from A1 and takes the return at A6; W1 joins strip 1
+    /// to 3, W2 strip 5 to 6, and the load U1 sits across C3 and C5. The supply runs A1, B1, B3,
+    /// C3 and the return C5, B5, B6, A6.
+    #[test]
+    fn a_traced_divider_marks_its_supply_and_return_holes() {
+        use lince_ailuros_project::bench::{JumperDoc, LayoutDoc};
+        use lince_ailuros_project::power::record::{Pin, Stated};
+        use lince_ailuros_project::session::{Seed, Session};
+
+        let (mut session, _) =
+            Session::new_project("Divider", Seed::Experiment).expect("a project");
+        let mut layout = LayoutDoc::strips("power", 6, "ABCDE", 2_540_000).expect("a board");
+        for (id, part) in [(1, "W1"), (2, "W2")] {
+            let jumper = JumperDoc {
+                part: part.to_owned(),
+                bends: Vec::new(),
+                rgb: [200, 0, 0],
+            };
+            layout.define_jumper(id, jumper).expect("a jumper");
+        }
+        let source = lince_ailuros_package::Role::Source;
+        session
+            .stage_source("bench/layout.json", layout.write().expect("writes"), source)
+            .expect("staged");
+        session
+            .stage_source(
+                "bench/contacts.csv",
+                b"part,pin,socket\nJ1,1,A1\nJ1,2,A6\nW1,1,B1\nW1,2,B3\nU1,1,C3\nU1,2,C5\n\
+                  W2,1,B5\nW2,2,B6\n"
+                    .to_vec(),
+                source,
+            )
+            .expect("staged");
+        power::state_supply(&mut session, "J1.1", "J1.2", 5.0, "bench supply display")
+            .expect("supply");
+        for hole in ["A1", "B1", "B3", "C3", "C5", "B5", "B6", "A6"] {
+            power::set_contact(
+                &mut session,
+                hole,
+                0.0125,
+                Stated::Measured,
+                "four-wire meter",
+            )
+            .expect("contact");
+        }
+        let load = Pin {
+            part: "U1".to_owned(),
+            pin: "1".to_owned(),
+        };
+        power::state_load(&mut session, load, "U1.2", 2.0, Some(4.70), "trial limit")
+            .expect("load");
+        let traced = power::trace_in(&mut session, "U1").expect("traced");
+
+        // What `power::overlay` answers for this trace: each hole with its side.
+        let overlay: BTreeMap<String, (Side, String)> = traced
+            .route
+            .holes()
+            .into_iter()
+            .map(|(hole, supply, what)| {
+                let side = if supply { Side::Supply } else { Side::Return };
+                (hole, (side, what))
+            })
+            .collect();
+        let marks: BTreeMap<String, Mark> = power_marks(overlay).collect();
+        let supply: Vec<&str> = marks
+            .iter()
+            .filter(|(_, m)| matches!(m, Mark::Supply(_)))
+            .map(|(hole, _)| hole.as_str())
+            .collect();
+        let ret: Vec<&str> = marks
+            .iter()
+            .filter(|(_, m)| matches!(m, Mark::Return(_)))
+            .map(|(hole, _)| hole.as_str())
+            .collect();
+        assert_eq!(supply, ["A1", "B1", "B3", "C3"]);
+        assert_eq!(ret, ["A6", "B5", "B6", "C5"]);
+        assert_eq!(
+            marks.len(),
+            8,
+            "every hole of the round trip is marked once"
+        );
+        assert!(marks.values().all(|m| !m.text().is_empty()));
     }
 }

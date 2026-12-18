@@ -38,7 +38,7 @@ use std::fmt;
 use super::history::{
     Built, Error, Failure, FeatureId, FeatureKind, History, Parameter, Placement, Reference, Repair,
     RepairChoice, apply as apply_repair, describe as describe_failures, evaluate,
-    remove_reference, role,
+    remove_reference, role, valid_name,
 };
 use super::sketch::{self, Op};
 
@@ -101,11 +101,42 @@ pub enum Change {
         op: Op,
         suppress: Vec<usize>,
     },
+    /// A solid feature as a builder types it ([`parse_solid`]): a named datum, an extrusion or
+    /// revolution of a drawing, a Boolean of two bodies, a hole, round, chamfer, shell, pattern
+    /// or mirror on any body, a section, a sheet or a flange. Named `name` when one is given.
+    Feature {
+        kind: FeatureKind,
+        inputs: Vec<Reference>,
+        parameters: std::collections::BTreeMap<String, Parameter>,
+        name: Option<String>,
+    },
+    /// The name of a feature set or changed. References stay by identity.
+    Name { feature: FeatureId, name: String },
 }
 
 impl fmt::Display for Change {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Change::Feature {
+                kind,
+                inputs,
+                parameters,
+                name,
+            } => {
+                write!(f, "add a {}", kind.word())?;
+                if let Some(name) = name {
+                    write!(f, " named {name}")?;
+                }
+                if !inputs.is_empty() {
+                    let on: Vec<String> = inputs.iter().map(|r| r.to_string()).collect();
+                    write!(f, " on {}", on.join(", "))?;
+                }
+                for (key, p) in parameters {
+                    write!(f, " · {key} {}", shown(p))?;
+                }
+                Ok(())
+            }
+            Change::Name { feature, name } => write!(f, "name {feature} {name}"),
             Change::Plane { offset } => write!(
                 f,
                 "add a plane {} {} above the base",
@@ -281,6 +312,40 @@ pub fn new_part(name: &str) -> Result<History, Error> {
 pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
     let mut next = history.clone();
     match change {
+        Change::Feature {
+            kind,
+            inputs,
+            parameters,
+            name,
+        } => {
+            if !SOLID_KINDS.contains(kind) {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "a {} is added with its own control, not as a solid feature",
+                        kind.word()
+                    ),
+                });
+            }
+            for (key, value) in parameters {
+                unit_of(*kind, key, value)?;
+            }
+            if let Some(name) = name {
+                check_name(history, None, name)?;
+            }
+            let id = next.push(*kind, inputs.clone(), parameters.clone())?;
+            if let Some(name) = name {
+                next.names.insert(id, name.clone());
+            }
+        }
+        Change::Name { feature, name } => {
+            if history.feature(*feature).is_none() {
+                return Err(Error::Unknown {
+                    what: format!("{feature}"),
+                });
+            }
+            check_name(history, Some(*feature), name)?;
+            next.names.insert(*feature, name.clone());
+        }
         Change::Plane { offset } => {
             unit_of(FeatureKind::Plane, "offset_mm", offset)?;
             next.push(
@@ -495,7 +560,7 @@ pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
             let chosen = live(history, *plane).ok_or_else(|| Error::Unknown {
                 what: format!("plane {}", plane.0),
             })?;
-            if chosen.kind != FeatureKind::Plane {
+            if !matches!(chosen.kind, FeatureKind::Plane | FeatureKind::DatumPlane) {
                 return Err(Error::Refused {
                     reason: format!(
                         "{plane} is a {}, not a plane: choose one of the part's planes",
@@ -652,6 +717,21 @@ pub fn mounts(history: &History, built: &Built) -> Vec<Mount> {
             assembly_mm: built.assembly_mm(local),
         });
     }
+    // The holes of every other body, and of the plate once combined.
+    for (reference, diameter) in &built.drilled {
+        if out.iter().any(|m| m.reference == *reference) {
+            continue;
+        }
+        let Some(local) = built.anchor_mm(reference) else {
+            continue;
+        };
+        out.push(Mount {
+            reference: reference.clone(),
+            what: format!("hole Ø{} mm", number(*diameter)),
+            local_mm: local,
+            assembly_mm: built.assembly_mm(local),
+        });
+    }
     if let Some(placement) = &history.placement
         && let Some(local) = built.anchor_mm(&placement.datum)
     {
@@ -749,12 +829,13 @@ impl Preview {
             .collect()
     }
 
-    /// The body's volume after the change, mm³, when the candidate builds one.
+    /// The body's volume after the change, mm³, when the candidate is the plain plate, whose
+    /// closed form is known here. Any other part's volume is the kernel's to evaluate.
     pub fn volume_after_mm3(&self) -> Option<f64> {
         self.after
             .as_ref()
             .ok()
-            .filter(|b| b.has_body())
+            .filter(|b| b.has_body() && b.solid.volume_mm3 > 0.)
             .map(|b| b.solid.volume_mm3)
     }
 }
@@ -762,7 +843,12 @@ impl Preview {
 impl fmt::Display for Preview {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let volume = |b: Option<&Built>| match b.filter(|b| b.has_body()) {
-            Some(b) => format!("{} mm³", number(b.solid.volume_mm3)),
+            Some(b) if b.solid.volume_mm3 > 0. => format!("{} mm³", number(b.solid.volume_mm3)),
+            Some(b) => format!(
+                "{} body(ies) for the kernel ({} steps)",
+                b.bodies.len(),
+                b.program.steps.len()
+            ),
             None => "no body".to_owned(),
         };
         let mounts = if self.mounts.is_empty() {
@@ -897,6 +983,416 @@ impl Mount {
         self.reference == other.reference
             && self.what.starts_with("held") == other.what.starts_with("held")
     }
+}
+
+/// The kinds [`Change::Feature`] adds: every solid feature beyond the plate's own controls.
+pub const SOLID_KINDS: [FeatureKind; 16] = [
+    FeatureKind::DatumPlane,
+    FeatureKind::DatumAxis,
+    FeatureKind::Extrude,
+    FeatureKind::Revolve,
+    FeatureKind::Union,
+    FeatureKind::Subtract,
+    FeatureKind::Intersect,
+    FeatureKind::Hole,
+    FeatureKind::Fillet,
+    FeatureKind::Chamfer,
+    FeatureKind::Shell,
+    FeatureKind::Pattern,
+    FeatureKind::Mirror,
+    FeatureKind::Section,
+    FeatureKind::Sheet,
+    FeatureKind::Flange,
+];
+
+/// Refuses a malformed name, or one that already names another feature.
+fn check_name(history: &History, feature: Option<FeatureId>, name: &str) -> Result<(), Error> {
+    if !valid_name(name) {
+        return Err(Error::Refused {
+            reason: format!(
+                "a name is 1 to 32 lower-case letters, digits and dashes starting with a letter, \
+                 not {name:?}"
+            ),
+        });
+    }
+    if let Some(other) = history.named(name)
+        && Some(other) != feature
+    {
+        return Err(Error::Refused {
+            reason: format!("{name} already names {other}"),
+        });
+    }
+    Ok(())
+}
+
+/// The words of a solid command, read left to right.
+struct Words<'a> {
+    items: Vec<&'a str>,
+    at: usize,
+    command: &'a str,
+}
+
+impl<'a> Words<'a> {
+    fn refuse(&self, why: &str) -> Error {
+        Error::Refused {
+            reason: format!("{:?}: {why}. {}", self.command.trim(), SOLID_HELP),
+        }
+    }
+
+    fn next(&mut self, what: &str) -> Result<&'a str, Error> {
+        let word = self
+            .items
+            .get(self.at)
+            .copied()
+            .ok_or_else(|| self.refuse(&format!("{what} is missing")))?;
+        self.at += 1;
+        Ok(word)
+    }
+
+    /// A value in `unit`: `20`, `20mm`, `20 mm` or the name of a dimension.
+    fn value(&mut self, what: &str, unit: &str) -> Result<Parameter, Error> {
+        let word = self.next(what)?;
+        if self.items.get(self.at) == Some(&unit) {
+            self.at += 1;
+        }
+        Parameter::typed(word, unit)
+    }
+
+    /// `x,y` or `x,y,z` in millimetres.
+    fn coordinates(&mut self, what: &str, count: usize) -> Result<Vec<Parameter>, Error> {
+        let word = self.next(what)?;
+        let word = word.strip_suffix("mm").unwrap_or(word);
+        let parts: Vec<&str> = word.split(',').map(str::trim).collect();
+        if parts.len() != count {
+            let shape = if count == 3 { "x,y,z" } else { "x,y" };
+            return Err(self.refuse(&format!("{what} takes {count} coordinates {shape}")));
+        }
+        parts.iter().map(|p| Parameter::typed(p, "mm")).collect()
+    }
+
+    /// A feature by its number or its name.
+    fn feature(&mut self, history: &History, what: &str) -> Result<FeatureId, Error> {
+        let word = self.next(what)?;
+        feature_named(history, word)
+    }
+
+    /// A reference as the part shows it, its feature by number or by name: `7/face:top`,
+    /// `boss/edge:p3`.
+    fn reference(&mut self, history: &History, what: &str) -> Result<Reference, Error> {
+        let word = self.next(what)?;
+        let (feature, rest) = word
+            .split_once('/')
+            .ok_or_else(|| self.refuse(&format!("{what} is a reference such as 7/face:top")))?;
+        let id = feature_named(history, feature)?;
+        parse_reference(&format!("{}/{rest}", id.0))
+    }
+
+    /// The optional words after the fixed ones: each of `keys` at most once, with its value.
+    fn options(&mut self, keys: &[&str]) -> Result<Vec<(&'a str, &'a str)>, Error> {
+        let mut out: Vec<(&'a str, &'a str)> = Vec::new();
+        while self.at < self.items.len() {
+            let key = self.items[self.at];
+            if !keys.contains(&key) || out.iter().any(|(k, _)| *k == key) {
+                return Err(self.refuse(&format!(
+                    "{key:?} is not expected here; this command takes {}",
+                    keys.join(", ")
+                )));
+            }
+            self.at += 1;
+            let value = self.next(key)?;
+            // A unit typed apart from its number belongs to it.
+            let value = match self.items.get(self.at) {
+                Some(&unit) if ["mm", "deg"].contains(&unit) => {
+                    self.at += 1;
+                    value
+                }
+                _ => value,
+            };
+            out.push((key, value));
+        }
+        Ok(out)
+    }
+
+    fn done(&self) -> Result<(), Error> {
+        match self.items.get(self.at) {
+            None => Ok(()),
+            Some(extra) => Err(self.refuse(&format!("{extra:?} is not expected here"))),
+        }
+    }
+}
+
+/// How `Solid command` reads, for a refusal to show.
+pub const SOLID_HELP: &str = "Type one of: datum plane NAME [at x,y,z] [tilt DEG] [turn DEG] · \
+     datum axis NAME [at x,y,z] [tilt DEG] [turn DEG] · extrude DRAWING HEIGHT [scale S] [as NAME] \
+     · revolve DRAWING about AXIS|eN [DEG] [as NAME] · union|subtract|intersect BODY TOOL \
+     [as NAME] · drill FACE DIAMETER at x,y [depth MM] · round EDGE RADIUS · chamfer EDGE \
+     DISTANCE · shell FACE WALL · pattern HOLE COUNT SPACING [dir DEG] · mirror HOLE [PLANE_X] · \
+     section PLANE [OFFSET] [as NAME] · sheet PLANE thickness MM width MM length MM k K \
+     [as NAME] · flange SHEET length MM radius MM angle DEG · name FEATURE NAME";
+
+/// A feature by its number (`7`, `feature 7` is typed `7`) or by the name a builder gave it.
+pub fn feature_named(history: &History, word: &str) -> Result<FeatureId, Error> {
+    let word = word.trim();
+    if let Ok(n) = word.parse::<u32>() {
+        let id = FeatureId(n);
+        return history.feature(id).map(|_| id).ok_or_else(|| Error::Unknown {
+            what: format!("{id}"),
+        });
+    }
+    history.named(word).ok_or_else(|| Error::Unknown {
+        what: format!("feature named {word:?}"),
+    })
+}
+
+/// One solid feature as a builder types it into `Solid command` ([`SOLID_HELP`]): features and
+/// bodies by number or by name, references as the part shows them (`7/face:top`, a name in place
+/// of the number allowed), lengths in mm and angles in degrees unless a dimension's name drives
+/// them. Nothing is evaluated here; [`preview`] evaluates the change.
+pub fn parse_solid(history: &History, text: &str) -> Result<Change, Error> {
+    let mut w = Words {
+        items: text.split_whitespace().collect(),
+        at: 0,
+        command: text,
+    };
+    let verb = w.next("the command")?;
+    let mut parameters = std::collections::BTreeMap::new();
+    let mut put = |key: &str, value: Parameter| {
+        parameters.insert(key.to_owned(), value);
+    };
+    let (kind, inputs, name) = match verb {
+        "name" => {
+            let feature = w.feature(history, "the feature")?;
+            let name = w.next("the name")?.to_owned();
+            w.done()?;
+            return Ok(Change::Name { feature, name });
+        }
+        "datum" => {
+            let kind = match w.next("plane or axis")? {
+                "plane" => FeatureKind::DatumPlane,
+                "axis" => FeatureKind::DatumAxis,
+                other => {
+                    return Err(w.refuse(&format!("a datum is a plane or an axis, not {other:?}")));
+                }
+            };
+            let name = w.next("the datum's name")?.to_owned();
+            for (key, value) in w.options(&["at", "tilt", "turn"])? {
+                match key {
+                    "at" => {
+                        let mut at = Words {
+                            items: vec![value],
+                            at: 0,
+                            command: text,
+                        };
+                        let xyz = at.coordinates("at", 3)?;
+                        for (k, p) in ["x_mm", "y_mm", "z_mm"].into_iter().zip(xyz) {
+                            put(k, p);
+                        }
+                    }
+                    "tilt" => put("tilt_deg", Parameter::typed(value, "deg")?),
+                    _ => put("turn_deg", Parameter::typed(value, "deg")?),
+                }
+            }
+            (kind, Vec::new(), Some(name))
+        }
+        "extrude" => {
+            let drawing = w.feature(history, "the drawing")?;
+            put("height_mm", w.value("the height", "mm")?);
+            let mut name = None;
+            for (key, value) in w.options(&["scale", "as"])? {
+                match key {
+                    "scale" => put("top_scale", Parameter::typed(value, "1")?),
+                    _ => name = Some(value.to_owned()),
+                }
+            }
+            (
+                FeatureKind::Extrude,
+                vec![Reference::new(drawing, "face", "profile")],
+                name,
+            )
+        }
+        "revolve" => {
+            let drawing = w.feature(history, "the drawing")?;
+            if w.next("about")? != "about" {
+                return Err(w.refuse("a revolution is typed revolve DRAWING about AXIS"));
+            }
+            let axis = w.next("the axis")?;
+            let axis = if axis.starts_with('e') && axis[1..].parse::<usize>().is_ok() {
+                Reference::new(drawing, "edge", axis)
+            } else {
+                Reference::new(feature_named(history, axis)?, "axis", "base")
+            };
+            // An angle may follow before the options.
+            if let Some(word) = w.items.get(w.at).copied()
+                && word != "as"
+            {
+                put("angle_deg", w.value("the angle", "deg")?);
+            }
+            let mut name = None;
+            for (_, value) in w.options(&["as"])? {
+                name = Some(value.to_owned());
+            }
+            (
+                FeatureKind::Revolve,
+                vec![Reference::new(drawing, "face", "profile"), axis],
+                name,
+            )
+        }
+        "union" | "subtract" | "intersect" => {
+            let kind = match verb {
+                "union" => FeatureKind::Union,
+                "subtract" => FeatureKind::Subtract,
+                _ => FeatureKind::Intersect,
+            };
+            let target = w.feature(history, "the target body")?;
+            let tool = w.feature(history, "the tool body")?;
+            let mut name = None;
+            for (_, value) in w.options(&["as"])? {
+                name = Some(value.to_owned());
+            }
+            (
+                kind,
+                vec![
+                    Reference::new(target, "body", "solid"),
+                    Reference::new(tool, "body", "solid"),
+                ],
+                name,
+            )
+        }
+        "drill" => {
+            let face = w.reference(history, "the face")?;
+            put("diameter_mm", w.value("the diameter", "mm")?);
+            let mut placed = false;
+            for (key, value) in w.options(&["at", "depth"])? {
+                match key {
+                    "at" => {
+                        let mut at = Words {
+                            items: vec![value],
+                            at: 0,
+                            command: text,
+                        };
+                        let xy = at.coordinates("at", 2)?;
+                        for (k, p) in ["x_mm", "y_mm"].into_iter().zip(xy) {
+                            put(k, p);
+                        }
+                        placed = true;
+                    }
+                    _ => put("depth_mm", Parameter::typed(value, "mm")?),
+                }
+            }
+            if !placed {
+                return Err(w.refuse("a hole needs its centre: at x,y"));
+            }
+            (FeatureKind::Hole, vec![face], None)
+        }
+        "round" | "chamfer" => {
+            let edge = w.reference(history, "the edge")?;
+            let (kind, key) = match verb {
+                "round" => (FeatureKind::Fillet, "radius_mm"),
+                _ => (FeatureKind::Chamfer, "distance_mm"),
+            };
+            put(key, w.value("the size", "mm")?);
+            w.done()?;
+            (kind, vec![edge], None)
+        }
+        "shell" => {
+            let face = w.reference(history, "the open face")?;
+            put("thickness_mm", w.value("the wall", "mm")?);
+            w.done()?;
+            (FeatureKind::Shell, vec![face], None)
+        }
+        "pattern" => {
+            let hole = w.reference(history, "the hole")?;
+            put("count", w.value("the count", "1")?);
+            put("spacing_mm", w.value("the spacing", "mm")?);
+            for (_, value) in w.options(&["dir"])? {
+                put("direction_deg", Parameter::typed(value, "deg")?);
+            }
+            (FeatureKind::Pattern, vec![hole], None)
+        }
+        "mirror" => {
+            let hole = w.reference(history, "the hole")?;
+            if w.items.get(w.at).is_some() {
+                put("plane_x_mm", w.value("the plane", "mm")?);
+            }
+            w.done()?;
+            (FeatureKind::Mirror, vec![hole], None)
+        }
+        "section" => {
+            let plane = w.feature(history, "the plane")?;
+            if let Some(word) = w.items.get(w.at).copied()
+                && word != "as"
+            {
+                put("offset_mm", w.value("the offset", "mm")?);
+            }
+            let mut name = None;
+            for (_, value) in w.options(&["as"])? {
+                name = Some(value.to_owned());
+            }
+            (
+                FeatureKind::Section,
+                vec![Reference::new(plane, "plane", "base")],
+                name,
+            )
+        }
+        "sheet" => {
+            let plane = w.feature(history, "the plane")?;
+            let mut name = None;
+            for (key, value) in w.options(&["thickness", "width", "length", "k", "as"])? {
+                match key {
+                    "as" => name = Some(value.to_owned()),
+                    "k" => put("k_factor", Parameter::typed(value, "1")?),
+                    _ => put(&format!("{key}_mm"), Parameter::typed(value, "mm")?),
+                }
+            }
+            (
+                FeatureKind::Sheet,
+                vec![Reference::new(plane, "plane", "base")],
+                name,
+            )
+        }
+        "flange" => {
+            let sheet = w.feature(history, "the sheet")?;
+            for (key, value) in w.options(&["length", "radius", "angle"])? {
+                match key {
+                    "angle" => put("angle_deg", Parameter::typed(value, "deg")?),
+                    _ => put(&format!("{key}_mm"), Parameter::typed(value, "mm")?),
+                }
+            }
+            // The strip continues at its free end: the last flange added to it.
+            let mut end = sheet;
+            for _ in 0..history.features.len() {
+                let next = history.features.iter().find(|f| {
+                    !f.suppressed
+                        && f.kind == FeatureKind::Flange
+                        && f.inputs.contains(&Reference::new(end, "edge", "end"))
+                });
+                match next {
+                    Some(f) => end = f.id,
+                    None => break,
+                }
+            }
+            (
+                FeatureKind::Flange,
+                vec![Reference::new(end, "edge", "end")],
+                None,
+            )
+        }
+        other => return Err(w.refuse(&format!("{other:?} is not a solid command"))),
+    };
+    // A sheet's stock and a flange's bend have no defaults: each value is stated.
+    if matches!(kind, FeatureKind::Sheet | FeatureKind::Flange) {
+        for (key, _) in kind.parameters() {
+            if !parameters.contains_key(*key) {
+                return Err(w.refuse(&format!("a {} needs {key}", kind.word())));
+            }
+        }
+    }
+    Ok(Change::Feature {
+        kind,
+        inputs,
+        parameters,
+        name,
+    })
 }
 
 /// The live feature `id`, when it exists and is not suppressed.

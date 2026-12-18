@@ -87,6 +87,8 @@ use lince_world::cad::sketch;
 
 use super::{Castle, Shared, caption, group, object_row, value};
 
+mod solids;
+
 /// The package directory parts live in.
 const MECHANICAL: &str = "mechanical/";
 /// The section picture's size, the Dimensioned solid's.
@@ -107,7 +109,7 @@ struct Editor {
     /// The last kernel comparison's summary, or why it was refused.
     kernels: Signal<Arc<str>>,
     /// The comparison running now, so `Cancel kernel comparison` can stop it.
-    comparing: RefCell<Option<Cancel>>,
+    comparing: RefCell<Option<Arc<Cancel>>>,
 }
 
 /// A previewed change and the exact part bytes it was previewed against.
@@ -421,6 +423,19 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, format!("Sketch plane {typed:?} is not a feature number."));
             };
             match history.feature(id) {
+                // A named datum plane takes a drawing like the base and its offsets (04, "named
+                // datums"); `Constrain sketch` stays on the offset planes and says so.
+                Some(f) if f.kind == FeatureKind::DatumPlane && !f.suppressed => {
+                    e.plane.set(Some(id));
+                    e.bump(w);
+                    v.say(
+                        w,
+                        format!(
+                            "Datum plane {} chosen: the next drawing goes on it.",
+                            history.label(id)
+                        ),
+                    );
+                }
                 Some(f) if f.kind == FeatureKind::Plane && !f.suppressed => {
                     e.plane.set(Some(id));
                     e.bump(w);
@@ -864,6 +879,9 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Some(p) => match (&p.preview.after, p.preview.volume_after_mm3()) {
                 (Err(_), _) => "no solid: the previewed change fails".to_owned(),
                 (Ok(_), Some(volume)) => format!("{} mm³ if accepted", number(volume)),
+                (Ok(b), None) if b.has_body() => {
+                    "no closed form for this part: press Evaluate solids after accepting".to_owned()
+                }
                 (Ok(_), None) => "no body yet".to_owned(),
             },
         }
@@ -937,6 +955,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let e = editor.clone();
         look::status(w, section, "Kernel comparison", move |w| w.get(e.kernels));
     }
+
+    // Solids beyond the plate: datums, drawings extruded and revolved, Booleans, holes, rounds,
+    // shells, patterns, sections and sheet metal, evaluated by the released kernel.
+    solids::controls(w, section, view, &editor);
 }
 
 /// `Compare kernels`: the open part's plate and closed form, the STEP named in `Part STEP`, and
@@ -964,7 +986,7 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
         Err(why) => return refuse(w, format!("Refused: {why}.")),
     };
     let cancel = match Cancel::new() {
-        Ok(cancel) => cancel,
+        Ok(cancel) => Arc::new(cancel),
         Err(e) => return refuse(w, format!("Refused: no cancel handle ({e}).")),
     };
     *editor.comparing.borrow_mut() = Some(cancel.clone());
@@ -1095,6 +1117,12 @@ fn summary(comparison: &Comparison, plate: &Sketch, analytic: &Analytic) -> Stri
             }
         ));
     }
+    // The release rule over this comparison, beside the kernel Lince ships.
+    parts.push(format!(
+        "{} · released evaluator {}",
+        kernels::select(comparison),
+        kernels::RELEASED_DRIVER
+    ));
     parts.join(" | ")
 }
 
@@ -1776,11 +1804,15 @@ fn features_text(history: &History) -> String {
                 })
                 .collect::<Vec<_>>();
             let suppressed = if f.suppressed { " · suppressed" } else { "" };
+            let named = history
+                .names
+                .get(&f.id)
+                .map_or(String::new(), |n| format!(" {n}"));
             if parameters.is_empty() {
-                format!("{} {}{on}{suppressed}", f.id.0, f.kind.word())
+                format!("{} {}{named}{on}{suppressed}", f.id.0, f.kind.word())
             } else {
                 format!(
-                    "{} {}{on} · {}{suppressed}",
+                    "{} {}{named}{on} · {}{suppressed}",
                     f.id.0,
                     f.kind.word(),
                     parameters.join(" · ")

@@ -36,6 +36,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::sketch::{Analysis, Drawing, SNAP_MM};
+use super::solid::{self, Axis, BooleanOp, Frame, Program, Region, Segment, Step};
+use crate::sheet_metal::{Bend, Sheet, Stock};
+
 /// The versioned encoding of a feature history under `mechanical/`: the schema the project
 /// registers for its `mechanical-features` family, so a part this crate writes stays writable.
 pub const SCHEMA: &str = "ailuros.features/1";
@@ -248,9 +252,68 @@ pub enum FeatureKind {
     /// A constrained drawing of lines, arcs and circles on a plane ([`super::sketch`]), held in
     /// [`History::drawings`] under this feature's identity. No parameters of its own: its
     /// distances, radii and angles may name the part's dimensions. Fails while its constraints
-    /// conflict; publishes `edge:e1`, `edge:e2`, … for its curves.
+    /// conflict; publishes `edge:e1`, `edge:e2`, … for its curves, and `face:profile` for the
+    /// closed outline they make ([`super::solid::region_of`]), which an extrusion or a
+    /// revolution takes as its profile.
     Drawing,
+    /// A named datum plane through (`x_mm`, `y_mm`, `z_mm`), tilted `tilt_deg` about the part's x
+    /// axis and turned `turn_deg` about its z axis ([`super::solid::Frame::rotated`]); every
+    /// parameter is optional and 0 by default. Publishes `plane:base`.
+    DatumPlane,
+    /// A named datum axis through (`x_mm`, `y_mm`, `z_mm`) along the part's z axis tilted and
+    /// turned as a datum plane's normal is. Publishes `axis:base`.
+    DatumAxis,
+    /// A drawing's profile turned `angle_deg` (optional, 360 by default) about a datum axis lying
+    /// in the drawing's plane, or about one of the drawing's own lines (`edge:eN`). The profile
+    /// must lie on one side of the axis. Publishes `body:solid`, `face:side-eN` for each curve of
+    /// the profile and, below a full turn, `face:start` and `face:end`.
+    Revolve,
+    /// Two bodies (`body:solid` inputs, target then tool) made one. Both are consumed; publishes
+    /// `body:solid`.
+    Union,
+    /// The tool body taken from the target body; both consumed. Publishes `body:solid`.
+    Subtract,
+    /// What the two bodies share; both consumed. Publishes `body:solid`.
+    Intersect,
+    /// A section of every body by a plane, `offset_mm` (optional) along its normal. Publishes
+    /// `face:section`.
+    Section,
+    /// A sheet-metal strip on a plane: its stock (`thickness_mm`, `width_mm`, `k_factor`) and its
+    /// first flange `length_mm`, drawn in the plane from its origin along its x axis and extruded
+    /// across the width along its normal. Publishes `body:solid`, `face:flange-1` and
+    /// `edge:end`.
+    Sheet,
+    /// A bend and a flange added at a sheet's free end (`edge:end`): the bend's inside
+    /// `radius_mm` and `angle_deg` (positive turns towards the sheet's +y side), then a straight
+    /// `length_mm`. The folded strip and its flat pattern both follow from the sheet's stock and
+    /// its flanges ([`crate::sheet_metal::Sheet`]). Publishes `face:bend`, `face:flange` and
+    /// `edge:end`.
+    Flange,
 }
+
+/// Every kind a part may hold, in the order the editor lists them.
+pub const KINDS: [FeatureKind; 20] = [
+    FeatureKind::Plane,
+    FeatureKind::DatumPlane,
+    FeatureKind::DatumAxis,
+    FeatureKind::Sketch,
+    FeatureKind::Drawing,
+    FeatureKind::Extrude,
+    FeatureKind::Revolve,
+    FeatureKind::Union,
+    FeatureKind::Subtract,
+    FeatureKind::Intersect,
+    FeatureKind::Cut,
+    FeatureKind::Hole,
+    FeatureKind::Fillet,
+    FeatureKind::Chamfer,
+    FeatureKind::Shell,
+    FeatureKind::Pattern,
+    FeatureKind::Mirror,
+    FeatureKind::Section,
+    FeatureKind::Sheet,
+    FeatureKind::Flange,
+];
 
 impl FeatureKind {
     pub fn word(self) -> &'static str {
@@ -266,25 +329,20 @@ impl FeatureKind {
             Self::Pattern => "pattern",
             Self::Mirror => "mirror",
             Self::Drawing => "drawing",
+            Self::DatumPlane => "datum-plane",
+            Self::DatumAxis => "datum-axis",
+            Self::Revolve => "revolve",
+            Self::Union => "union",
+            Self::Subtract => "subtract",
+            Self::Intersect => "intersect",
+            Self::Section => "section",
+            Self::Sheet => "sheet",
+            Self::Flange => "flange",
         }
     }
 
     pub fn from_word(text: &str) -> Option<FeatureKind> {
-        [
-            Self::Plane,
-            Self::Sketch,
-            Self::Extrude,
-            Self::Cut,
-            Self::Hole,
-            Self::Fillet,
-            Self::Chamfer,
-            Self::Shell,
-            Self::Pattern,
-            Self::Mirror,
-            Self::Drawing,
-        ]
-        .into_iter()
-        .find(|k| k.word() == text)
+        KINDS.into_iter().find(|k| k.word() == text)
     }
 
     /// Every parameter this kind reads, with the one unit [`rebuild`] accepts for it, in the order
@@ -313,6 +371,23 @@ impl FeatureKind {
             Self::Pattern => &[("count", "1"), ("spacing_mm", "mm"), ("direction_deg", "deg")],
             Self::Mirror => &[("plane_x_mm", "mm")],
             Self::Drawing => &[],
+            Self::DatumPlane | Self::DatumAxis => &[
+                ("x_mm", "mm"),
+                ("y_mm", "mm"),
+                ("z_mm", "mm"),
+                ("tilt_deg", "deg"),
+                ("turn_deg", "deg"),
+            ],
+            Self::Revolve => &[("angle_deg", "deg")],
+            Self::Union | Self::Subtract | Self::Intersect => &[],
+            Self::Section => &[("offset_mm", "mm")],
+            Self::Sheet => &[
+                ("thickness_mm", "mm"),
+                ("width_mm", "mm"),
+                ("length_mm", "mm"),
+                ("k_factor", "1"),
+            ],
+            Self::Flange => &[("length_mm", "mm"), ("radius_mm", "mm"), ("angle_deg", "deg")],
         }
     }
 
@@ -365,6 +440,20 @@ pub struct History {
     pub removed: BTreeSet<Reference>,
     /// The geometry and constraints of each drawing feature, by its identity.
     pub drawings: BTreeMap<FeatureId, super::sketch::Drawing>,
+    /// The names a builder gave features: a datum, a body, a section or a sheet. A name is
+    /// lower-case letters, digits and dashes starting with a letter ([`valid_name`]), and names
+    /// one feature only. References stay by identity, so renaming moves nothing.
+    pub names: BTreeMap<FeatureId, String>,
+}
+
+/// Whether `name` may name a feature: 1 to 32 lower-case letters, digits and dashes, starting with
+/// a letter, so it can never be read as a feature number.
+pub fn valid_name(name: &str) -> bool {
+    name.len() <= 32
+        && name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 impl History {
@@ -412,6 +501,22 @@ impl History {
 
     pub fn feature(&self, id: FeatureId) -> Option<&Feature> {
         self.features.iter().find(|f| f.id == id)
+    }
+
+    /// The feature a builder named `name`.
+    pub fn named(&self, name: &str) -> Option<FeatureId> {
+        self.names
+            .iter()
+            .find(|(_, n)| n.as_str() == name)
+            .map(|(id, _)| *id)
+    }
+
+    /// A feature as a builder reads it: its name and number, or its number.
+    pub fn label(&self, id: FeatureId) -> String {
+        match self.names.get(&id) {
+            Some(name) => format!("{name} ({})", id.0),
+            None => format!("feature {}", id.0),
+        }
     }
 
     pub fn feature_mut(&mut self, id: FeatureId) -> Option<&mut Feature> {
@@ -478,6 +583,7 @@ impl History {
                 .iter()
                 .map(|(id, d)| (id.0, WireDrawing::of(d)))
                 .collect(),
+            names: self.names.iter().map(|(id, n)| (id.0, n.clone())).collect(),
         };
         serde_json::to_vec(&wire).unwrap_or_else(|_| Vec::new())
     }
@@ -593,6 +699,20 @@ pub fn from_json(bytes: &[u8]) -> Result<History, Error> {
             });
         }
         history.drawings.insert(id, d.drawing(id)?);
+    }
+    for (id, name) in &wire.names {
+        let id = FeatureId(*id);
+        if history.feature(id).is_none() {
+            return Err(Error::Decode {
+                reason: format!("the name {name:?} belongs to no feature ({id})"),
+            });
+        }
+        if !valid_name(name) || history.named(name).is_some() {
+            return Err(Error::Decode {
+                reason: format!("{id} has a malformed or repeated name {name:?}"),
+            });
+        }
+        history.names.insert(id, name.clone());
     }
     if let Some(p) = &wire.placement {
         history.placement = Some(Placement {
@@ -835,7 +955,9 @@ pub struct Bore {
     pub depth_mm: f64,
 }
 
-/// The evaluated solid in the part's own frame.
+/// The evaluated plain plate in the part's own frame: the closed form of a part that is one
+/// rectangular sketch extruded and finished by the plate's own features. Empty for any other part,
+/// whose geometry a kernel evaluates from [`Built::program`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Solid {
     /// `[[x0, x1], [y0, y1], [z0, z1]]`, millimetres: the body's bounding box.
@@ -863,6 +985,28 @@ pub struct Built {
     pub solid: Solid,
     /// Part frame to assembly frame, from [`History::placement`].
     pub offset_mm: [f64; 3],
+    /// Every plane a live feature publishes (datum planes, a body's flat caps, sections), with
+    /// its axes; a cap's normal points out of its body.
+    pub frames: BTreeMap<Reference, Frame>,
+    /// Every datum axis a live feature publishes.
+    pub axes: BTreeMap<Reference, Axis>,
+    /// The bodies the part holds after its last feature, by the feature that made each: several
+    /// when nothing combined them.
+    pub bodies: BTreeSet<FeatureId>,
+    /// The body each feature that made or changed a body belongs to, as it was made.
+    pub body_of: BTreeMap<FeatureId, FeatureId>,
+    /// Each consumed body and the Boolean that consumed it.
+    pub merged_into: BTreeMap<FeatureId, FeatureId>,
+    /// Every round hole drilled, with its diameter, mm: the plate's and any other body's.
+    pub drilled: BTreeMap<Reference, f64>,
+    /// Each sheet's stock, flanges and bends, by its sheet feature: the one statement its folded
+    /// body and its flat drawing both follow.
+    pub sheets: BTreeMap<FeatureId, Sheet>,
+    /// The section features, in order.
+    pub sections: Vec<FeatureId>,
+    /// Every live feature lowered into kernel-neutral geometry, in order: what a kernel
+    /// evaluates ([`super::solid::METHOD`]).
+    pub program: Program,
 }
 
 impl Built {
@@ -888,8 +1032,26 @@ impl Built {
 
     /// Whether the features built a body: `false` for a part in progress read by [`evaluate`].
     pub fn has_body(&self) -> bool {
-        self.solid.volume_mm3 > 0.
+        !self.bodies.is_empty()
     }
+
+    /// The body `feature` belongs to now: the body it made or changed, followed through every
+    /// Boolean that consumed it since.
+    pub fn current_body(&self, feature: FeatureId) -> Option<FeatureId> {
+        let mut body = *self.body_of.get(&feature)?;
+        for _ in 0..=self.merged_into.len() {
+            match self.merged_into.get(&body) {
+                Some(next) => body = *next,
+                None => return Some(body),
+            }
+        }
+        None
+    }
+}
+
+/// The key a body made by `id` carries in a [`Program`].
+pub fn body_key(id: FeatureId) -> String {
+    id.0.to_string()
 }
 
 /// A one-line description of a rebuild's failures, for a preview.
@@ -914,6 +1076,25 @@ pub fn describe(failures: &[Failure]) -> String {
 }
 
 struct Partial {
+    /// The plain plate's body while nothing has combined it with another: the features on it
+    /// keep their closed form.
+    plate: Option<FeatureId>,
+    /// The plane the rectangular sketch lies on.
+    sketch_frame: Frame,
+    /// Each drawing's plane, geometry and solution, for the profiles taken from it.
+    drawings: BTreeMap<FeatureId, (Frame, Drawing, Analysis)>,
+    /// Every round hole of any body, for its patterns and mirrors.
+    bores: BTreeMap<Reference, Drilled>,
+    /// Each sheet: its plane, its strip so far, the program step that holds its body, and the
+    /// feature whose `edge:end` is its free end.
+    sheets: BTreeMap<FeatureId, (Frame, Sheet, usize, FeatureId)>,
+    /// A point inside each edge a body publishes, for a kernel to find the edge by.
+    edge_points: BTreeMap<Reference, [f64; 3]>,
+    /// The program step that holds the plate's body, and the one that holds its pocket's tool.
+    plate_step: usize,
+    pocket_step: Option<usize>,
+    /// The finish on each of the plate's vertical edges, in [`VERTICAL`] order.
+    corners: [Option<(FeatureKind, f64)>; 4],
     /// The height of the plane the profile was sketched on: where an extrusion starts.
     profile_z: f64,
     profile: Option<[f64; 2]>,
@@ -948,6 +1129,15 @@ fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
     let mut failures: Vec<Failure> = Vec::new();
     let mut failed: BTreeSet<FeatureId> = BTreeSet::new();
     let mut state = Partial {
+        plate: None,
+        sketch_frame: Frame::BASE,
+        drawings: BTreeMap::new(),
+        bores: BTreeMap::new(),
+        sheets: BTreeMap::new(),
+        edge_points: BTreeMap::new(),
+        plate_step: 0,
+        pocket_step: None,
+        corners: [None; 4],
         profile_z: 0.,
         profile: None,
         extent: None,
@@ -1000,14 +1190,23 @@ fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
     if !failures.is_empty() {
         return Err(failures);
     }
+    if let Err(reason) = built.program.check() {
+        return Err(vec![Failure {
+            feature: *built.order.last().unwrap_or(&FeatureId(0)),
+            reason: format!("the part's solid program is malformed: {reason}"),
+            dependents: Vec::new(),
+        }]);
+    }
     // A removed face or edge is gone from the rebuilt part: a study or mate that still names it
     // sees an unresolved reference, never a silently reused neighbour.
     for reference in &history.removed {
         built.references.remove(reference);
         built.anchors.remove(reference);
     }
-    let has_body = state.extent.is_some();
-    match state.extent {
+    let has_body = !built.bodies.is_empty();
+    // The plate's closed form describes the part only while the plate is a body of its own.
+    let plate_alone = state.plate.is_some() && built.bodies.len() == 1;
+    match state.extent.filter(|_| plate_alone) {
         Some(extent) => {
             // The base footprint is what every feature was checked against; a widening taper
             // makes the top the larger section.
@@ -1023,7 +1222,7 @@ fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
                 taper: (state.taper != 1.).then_some(state.taper),
             };
         }
-        None if require_body => {
+        None if require_body && !has_body => {
             return Err(vec![Failure {
                 feature: FeatureId(0),
                 reason: "the history builds no body: sketch a profile and extrude it".into(),
@@ -1045,7 +1244,7 @@ fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
         };
         built.offset_mm = std::array::from_fn(|i| placement.at_mm[i] - anchor[i]);
     }
-    if has_body && (!built.solid.volume_mm3.is_finite() || built.solid.volume_mm3 <= 0.) {
+    if plate_alone && (!built.solid.volume_mm3.is_finite() || built.solid.volume_mm3 <= 0.) {
         return Err(vec![Failure {
             feature: *built.order.last().unwrap_or(&FeatureId(0)),
             reason: format!(
@@ -1056,6 +1255,19 @@ fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
         }]);
     }
     Ok(built)
+}
+
+/// The plate's vertical edges, counter-clockwise from its front left corner seen from above.
+const VERTICAL: [&str; 4] = ["left-front", "right-front", "right-back", "left-back"];
+
+/// A round hole of any body: its face's frame, its centre in that frame, its size.
+#[derive(Clone)]
+struct Drilled {
+    frame: Frame,
+    centre: [f64; 2],
+    diameter: f64,
+    /// `None` drills through.
+    depth: Option<f64>,
 }
 
 fn step(
@@ -1074,17 +1286,73 @@ fn step(
             return Err(format!("its input {input} is not published by any live feature"));
         }
     }
+    // A finish on a body other than the plain plate, or on the plate once a Boolean combined it,
+    // has no closed form here: it is checked and lowered for the kernel alone.
+    if matches!(
+        feature.kind,
+        FeatureKind::Hole
+            | FeatureKind::Cut
+            | FeatureKind::Fillet
+            | FeatureKind::Chamfer
+            | FeatureKind::Shell
+            | FeatureKind::Pattern
+            | FeatureKind::Mirror
+    ) {
+        let target = feature
+            .inputs
+            .first()
+            .ok_or_else(|| format!("a {} needs an input", feature.kind.word()))?;
+        if state.plate.is_none() || built.current_body(target.feature) != state.plate {
+            return general(history, state, feature, built);
+        }
+    }
     match feature.kind {
         FeatureKind::Plane => {
             let z = optional(history, feature, built, "offset_mm", "mm", 0.)?;
             emit(built, feature, "plane", "base", [0., 0., z]);
+            built
+                .frames
+                .insert(Reference::new(feature.id, "plane", "base"), Frame::at_height(z));
+            Ok(())
+        }
+        FeatureKind::DatumPlane | FeatureKind::DatumAxis => {
+            let at = [
+                optional(history, feature, built, "x_mm", "mm", 0.)?,
+                optional(history, feature, built, "y_mm", "mm", 0.)?,
+                optional(history, feature, built, "z_mm", "mm", 0.)?,
+            ];
+            let tilt = optional(history, feature, built, "tilt_deg", "deg", 0.)?;
+            let turn = optional(history, feature, built, "turn_deg", "deg", 0.)?;
+            let frame = Frame::rotated(at, tilt, turn);
+            frame.check()?;
+            if feature.kind == FeatureKind::DatumPlane {
+                emit(built, feature, "plane", "base", at);
+                built
+                    .frames
+                    .insert(Reference::new(feature.id, "plane", "base"), frame);
+            } else {
+                emit(built, feature, "axis", "base", at);
+                built.axes.insert(
+                    Reference::new(feature.id, "axis", "base"),
+                    Axis {
+                        origin: at,
+                        direction: frame.normal,
+                    },
+                );
+            }
             Ok(())
         }
         FeatureKind::Sketch => {
             let plane = one(feature, "plane")?;
-            let z = built
-                .anchor_mm(plane)
-                .ok_or_else(|| format!("its plane {plane} has no position"))?[2];
+            let frame = plane_frame(built, plane)?;
+            if !frame.horizontal() || frame.origin[0].abs() > 1e-12 || frame.origin[1].abs() > 1e-12
+            {
+                return Err(format!(
+                    "the rectangular sketch lies on a plane parallel to the base through the \
+                     part's axis, which {plane} is not: start a drawing on it instead"
+                ));
+            }
+            let z = frame.origin[2];
             let width = required(history, feature, built, "width_mm", "mm")?;
             let depth = required(history, feature, built, "depth_mm", "mm")?;
             if width <= 0. || depth <= 0. {
@@ -1092,6 +1360,7 @@ fn step(
             }
             state.profile_z = z;
             state.profile = Some([width, depth]);
+            state.sketch_frame = frame;
             let (hx, hy) = (width / 2., depth / 2.);
             emit(built, feature, "face", "profile", [0., 0., z]);
             emit(built, feature, "edge", "left", [-hx, 0., z]);
@@ -1105,9 +1374,19 @@ fn step(
             if profile.tag != "profile" {
                 return Err(format!("an extrusion needs a sketch profile, not {profile}"));
             }
+            if history.feature(profile.feature).map(|f| f.kind) == Some(FeatureKind::Drawing) {
+                return extrude_drawing(history, state, feature, built, profile);
+            }
             let [width, depth] = state
                 .profile
                 .ok_or("its profile was not evaluated")?;
+            if state.extent.is_some() {
+                return Err(
+                    "the rectangular sketch is extruded once: draw another profile for another \
+                     body"
+                        .into(),
+                );
+            }
             let height = required(history, feature, built, "height_mm", "mm")?;
             if height <= 0. {
                 return Err("the extrusion height must be positive".into());
@@ -1141,6 +1420,36 @@ fn step(
             emit(built, feature, "edge", "right-front", [hx, -hy, z0]);
             emit(built, feature, "edge", "right-back", [hx, hy, z0]);
             emit(built, feature, "body", "solid", [0., 0., mid]);
+            // The kernel's plate: the same prism or frustum, its caps with the part's own axes.
+            let half_way = (1. + top_scale) / 2.;
+            for (tag, corner) in VERTICAL.iter().zip([[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]) {
+                state.edge_points.insert(
+                    Reference::new(feature.id, "edge", tag),
+                    [corner[0] * half_way, corner[1] * half_way, mid],
+                );
+            }
+            built.frames.insert(
+                Reference::new(feature.id, "face", "top"),
+                Frame::at_height(z0 + height),
+            );
+            built.frames.insert(
+                Reference::new(feature.id, "face", "bottom"),
+                Frame {
+                    normal: [0., 0., -1.],
+                    ..Frame::at_height(z0)
+                },
+            );
+            state.plate = Some(feature.id);
+            built.bodies.insert(feature.id);
+            built.body_of.insert(feature.id, feature.id);
+            state.plate_step = built.program.steps.len();
+            built.program.steps.push(Step::Extrude {
+                body: body_key(feature.id),
+                frame: state.sketch_frame,
+                region: Region::rectangle(width, depth),
+                height_mm: height,
+                top_scale,
+            });
             Ok(())
         }
         FeatureKind::Hole => {
@@ -1160,7 +1469,8 @@ fn step(
                 ));
             }
             let reference = Reference::new(feature.id, "face", "bore");
-            drill(state, &reference, [x, y], diameter, depth, face.tag == "top")?;
+            let from_top = face.tag == "top";
+            drill(state, &reference, [x, y], diameter, depth, from_top)?;
             let mid = (extent[2][0] + extent[2][1]) / 2.;
             emit(built, feature, "face", "bore", [x, y, mid]);
             emit(
@@ -1170,6 +1480,9 @@ fn step(
                 "bore-mouth",
                 [x + diameter / 2. * state.taper, y, extent[2][1]],
             );
+            let depth = feature.parameters.contains_key("depth_mm").then_some(depth);
+            let cap = plane_frame(built, face)?;
+            lower_plate_hole(state, built, feature.id, &reference, cap, [x, y], diameter, depth);
             Ok(())
         }
         FeatureKind::Cut => {
@@ -1213,13 +1526,29 @@ fn step(
                 "cut",
                 [x, y, (extent[2][0] + extent[2][1]) / 2.],
             );
+            let plate = state.plate.ok_or("there is no plate to cut")?;
+            subtract_tool(
+                built,
+                plate,
+                format!("{}.tool", feature.id.0),
+                Frame::at_height(extent[2][0]),
+                Region::rectangle_at([x, y], width, depth),
+                height,
+                1.,
+            );
+            built.body_of.insert(feature.id, plate);
             Ok(())
         }
         FeatureKind::Fillet | FeatureKind::Chamfer => {
             let edge = one(feature, "edge")?;
-            const VERTICAL: [&str; 4] = ["left-front", "left-back", "right-front", "right-back"];
-            if !VERTICAL.contains(&edge.tag.as_str()) {
+            let Some(corner) = VERTICAL.iter().position(|t| *t == edge.tag) else {
                 return Err(format!("only a vertical edge takes a finish, not {edge}"));
+            };
+            if let Some((kind, _)) = state.corners[corner] {
+                return Err(format!(
+                    "the edge {edge} already carries a {}: edit its size instead",
+                    kind.word()
+                ));
             }
             let extent = state.extent.ok_or("there is no body to finish")?;
             let side = (extent[0][1] - extent[0][0]).min(extent[1][1] - extent[1][0]);
@@ -1250,10 +1579,15 @@ fn step(
             };
             state.volume += inner - outer;
             state.finishes.push((feature.kind, size));
+            state.corners[corner] = Some((feature.kind, size));
             let anchor = built
                 .anchor_mm(edge)
                 .ok_or_else(|| format!("the edge {edge} has no position"))?;
             emit(built, feature, "face", tag, anchor);
+            reshape_plate(state, built);
+            if let Some(plate) = state.plate {
+                built.body_of.insert(feature.id, plate);
+            }
             Ok(())
         }
         FeatureKind::Shell => {
@@ -1312,13 +1646,27 @@ fn step(
                 "floor",
                 [0., 0., extent[2][0] + thickness],
             );
+            // The kernel's pocket: the inner section, offset by the wall and following the taper,
+            // taken from the floor to the top.
+            let plate = state.plate.ok_or("there is no plate to shell")?;
+            let floor = extent[2][0] + thickness;
+            state.pocket_step = Some(built.program.steps.len());
+            subtract_tool(
+                built,
+                plate,
+                format!("{}.pocket", feature.id.0),
+                Frame::at_height(floor),
+                Region::rectangle(ix, iy),
+                extent[2][1] - floor,
+                1.,
+            );
+            reshape_plate(state, built);
+            built.body_of.insert(feature.id, plate);
             Ok(())
         }
         FeatureKind::Drawing => {
             let plane = one(feature, "plane")?;
-            let z = built
-                .anchor_mm(plane)
-                .ok_or_else(|| format!("its plane {plane} has no position"))?[2];
+            let frame = plane_frame(built, plane)?;
             let drawing = history
                 .drawings
                 .get(&feature.id)
@@ -1347,9 +1695,19 @@ fn step(
                 }
             }
             for i in 0..drawing.curves.len() {
-                let [x, y] = drawing.anchor(i, &analysis);
-                emit(built, feature, "edge", &format!("e{}", i + 1), [x, y, z]);
+                let at = frame.point(drawing.anchor(i, &analysis));
+                emit(built, feature, "edge", &format!("e{}", i + 1), at);
             }
+            // Its profile: where an extrusion or a revolution takes it. An outline that does not
+            // close is published all the same, and refused by name where it is used.
+            if !drawing.curves.is_empty() {
+                let centre = solid::region_of(&drawing, &analysis, None)
+                    .map_or([0., 0.], |r| r.centroid());
+                emit(built, feature, "face", "profile", frame.point(centre));
+            }
+            state
+                .drawings
+                .insert(feature.id, (frame, drawing, analysis));
             Ok(())
         }
         FeatureKind::Pattern | FeatureKind::Mirror => {
@@ -1364,6 +1722,11 @@ fn step(
             if state.taper != 1. {
                 return Err("a tapered body takes no pattern or mirror of holes".into());
             }
+            let drilled = state
+                .bores
+                .get(face)
+                .cloned()
+                .ok_or_else(|| format!("{face} was not lowered"))?;
             // A copy starts on the same face as its source.
             let from_top = state.hole_spans[at][1] >= extent[2][1];
             let mid = (extent[2][0] + extent[2][1]) / 2.;
@@ -1383,6 +1746,16 @@ fn step(
                     from_top,
                 )?;
                 emit(built, feature, "face", "bore-mirror", [x, source.centre_mm[1], mid]);
+                lower_plate_hole(
+                    state,
+                    built,
+                    feature.id,
+                    &reference,
+                    drilled.frame,
+                    [x, source.centre_mm[1]],
+                    source.diameter_mm,
+                    drilled.depth,
+                );
                 return Ok(());
             }
             let count = required(history, feature, built, "count", "1")?;
@@ -1412,10 +1785,833 @@ fn step(
                     from_top,
                 )?;
                 emit(built, feature, "face", &tag, [centre[0], centre[1], mid]);
+                lower_plate_hole(
+                    state,
+                    built,
+                    feature.id,
+                    &reference,
+                    drilled.frame,
+                    centre,
+                    source.diameter_mm,
+                    drilled.depth,
+                );
             }
             Ok(())
         }
+        FeatureKind::Revolve => revolve(history, state, feature, built),
+        FeatureKind::Union => combine(state, feature, built, BooleanOp::Union),
+        FeatureKind::Subtract => combine(state, feature, built, BooleanOp::Subtract),
+        FeatureKind::Intersect => combine(state, feature, built, BooleanOp::Intersect),
+        FeatureKind::Section => {
+            let plane = one(feature, "plane")?;
+            let frame = plane_frame(built, plane)?;
+            let offset = optional(history, feature, built, "offset_mm", "mm", 0.)?;
+            let cut = frame.offset(offset);
+            emit(built, feature, "face", "section", cut.origin);
+            built
+                .frames
+                .insert(Reference::new(feature.id, "face", "section"), cut);
+            built.program.sections.push(solid::SectionPlane {
+                section: body_key(feature.id),
+                origin: cut.origin,
+                normal: cut.normal,
+            });
+            built.sections.push(feature.id);
+            Ok(())
+        }
+        FeatureKind::Sheet => {
+            let plane = one(feature, "plane")?;
+            let frame = plane_frame(built, plane)?;
+            let thickness = required(history, feature, built, "thickness_mm", "mm")?;
+            let width = required(history, feature, built, "width_mm", "mm")?;
+            let length = required(history, feature, built, "length_mm", "mm")?;
+            let k = required(history, feature, built, "k_factor", "1")?;
+            let sheet = Sheet {
+                stock: Stock {
+                    thickness,
+                    width,
+                    k,
+                },
+                flanges: vec![length],
+                bends: Vec::new(),
+            };
+            let region = sheet.folded()?;
+            let index = built.program.steps.len();
+            built.program.steps.push(Step::Extrude {
+                body: body_key(feature.id),
+                frame,
+                region: region.clone(),
+                height_mm: width,
+                top_scale: 1.,
+            });
+            built.bodies.insert(feature.id);
+            built.body_of.insert(feature.id, feature.id);
+            let lift = |p: [f64; 2]| along(frame.point(p), frame.normal, width / 2.);
+            emit(built, feature, "body", "solid", lift(region.centroid()));
+            emit(
+                built,
+                feature,
+                "face",
+                "flange-1",
+                lift(region.outer.segments[0].midpoint()),
+            );
+            emit(built, feature, "edge", "end", lift(end_of(&sheet, &region)));
+            state
+                .sheets
+                .insert(feature.id, (frame, sheet.clone(), index, feature.id));
+            built.sheets.insert(feature.id, sheet);
+            Ok(())
+        }
+        FeatureKind::Flange => {
+            let end = one(feature, "edge")?;
+            if end.tag != "end" {
+                return Err(format!("a flange continues a sheet's free end, not {end}"));
+            }
+            let sheet_id = built
+                .body_of
+                .get(&end.feature)
+                .copied()
+                .filter(|s| state.sheets.contains_key(s))
+                .ok_or_else(|| format!("{end} is not the free end of a sheet"))?;
+            let (frame, mut sheet, index, last) = state.sheets[&sheet_id].clone();
+            if last != end.feature {
+                return Err(format!(
+                    "the sheet's free end is {}/edge:end, not {end}",
+                    last.0
+                ));
+            }
+            if let Some(by) = built.merged_into.get(&sheet_id) {
+                return Err(format!(
+                    "the sheet was already combined by {by}: add its flanges before combining it"
+                ));
+            }
+            let length = required(history, feature, built, "length_mm", "mm")?;
+            let radius = required(history, feature, built, "radius_mm", "mm")?;
+            let angle = required(history, feature, built, "angle_deg", "deg")?;
+            sheet.bends.push(Bend {
+                inside_radius: radius,
+                angle_deg: angle,
+            });
+            sheet.flanges.push(length);
+            let region = sheet.folded()?;
+            let width = sheet.stock.width;
+            built.program.steps[index] = Step::Extrude {
+                body: body_key(sheet_id),
+                frame,
+                region: region.clone(),
+                height_mm: width,
+                top_scale: 1.,
+            };
+            let lift = |p: [f64; 2]| along(frame.point(p), frame.normal, width / 2.);
+            let bends = sheet.bends.len();
+            let segments = &region.outer.segments;
+            emit(built, feature, "face", "bend", lift(segments[2 * bends - 1].midpoint()));
+            emit(built, feature, "face", "flange", lift(segments[2 * bends].midpoint()));
+            emit(built, feature, "edge", "end", lift(end_of(&sheet, &region)));
+            built.body_of.insert(feature.id, sheet_id);
+            state
+                .sheets
+                .insert(sheet_id, (frame, sheet.clone(), index, feature.id));
+            built.sheets.insert(sheet_id, sheet);
+            Ok(())
+        }
     }
+}
+
+/// The plane `reference` publishes, with its axes.
+fn plane_frame(built: &Built, reference: &Reference) -> Result<Frame, String> {
+    built
+        .frames
+        .get(reference)
+        .copied()
+        .ok_or_else(|| format!("{reference} is not a flat face or plane with a position"))
+}
+
+/// `p` moved `distance` along the unit `direction`.
+fn along(p: [f64; 3], direction: [f64; 3], distance: f64) -> [f64; 3] {
+    std::array::from_fn(|i| p[i] + distance * direction[i])
+}
+
+/// `p` turned `angle_rad` by the right-hand rule about the axis through `origin` along the unit
+/// `axis` (Rodrigues).
+fn rotate(p: [f64; 3], origin: [f64; 3], axis: [f64; 3], angle_rad: f64) -> [f64; 3] {
+    let v = solid::sub3(p, origin);
+    let turned = turn(v, axis, angle_rad);
+    std::array::from_fn(|i| origin[i] + turned[i])
+}
+
+/// The direction `v` turned `angle_rad` by the right-hand rule about the unit `axis`.
+fn turn(v: [f64; 3], axis: [f64; 3], angle_rad: f64) -> [f64; 3] {
+    let (sin, cos) = angle_rad.sin_cos();
+    let kxv = solid::cross3(axis, v);
+    let kv = solid::dot3(axis, v);
+    std::array::from_fn(|i| v[i] * cos + kxv[i] * sin + axis[i] * kv * (1. - cos))
+}
+
+/// The middle of a folded strip's free end, in its plane: the end cap of [`Sheet::folded`].
+fn end_of(sheet: &Sheet, region: &Region) -> [f64; 2] {
+    let cap = sheet.flanges.len() + sheet.bends.len();
+    region
+        .outer
+        .segments
+        .get(cap)
+        .map_or([0., 0.], Segment::midpoint)
+}
+
+/// A tool body made on `frame` and taken from `body` at once: the plate's openings and pocket.
+fn subtract_tool(
+    built: &mut Built,
+    body: FeatureId,
+    tool: String,
+    frame: Frame,
+    region: Region,
+    height: f64,
+    top_scale: f64,
+) {
+    built.program.steps.push(Step::Extrude {
+        body: tool.clone(),
+        frame,
+        region,
+        height_mm: height,
+        top_scale,
+    });
+    built.program.steps.push(Step::Boolean {
+        body: body_key(body),
+        operation: BooleanOp::Subtract,
+        target: body_key(body),
+        tool,
+    });
+}
+
+/// A hole of the plain plate, for the kernel: a drilled cylinder on a prism; on a tapered plate,
+/// whose holes widen with its taper, a cone taken from it over the hole's span.
+#[allow(clippy::too_many_arguments)]
+fn lower_plate_hole(
+    state: &mut Partial,
+    built: &mut Built,
+    feature: FeatureId,
+    reference: &Reference,
+    cap: Frame,
+    centre: [f64; 2],
+    diameter: f64,
+    depth: Option<f64>,
+) {
+    let Some(plate) = state.plate else {
+        return;
+    };
+    built.drilled.insert(reference.clone(), diameter);
+    built.body_of.insert(feature, plate);
+    let drilled = Drilled {
+        frame: cap,
+        centre,
+        diameter,
+        depth,
+    };
+    state.bores.insert(reference.clone(), drilled.clone());
+    match (state.taper == 1., state.hole_spans.last().copied(), state.extent) {
+        (false, Some(span), Some(extent)) => {
+            let (z0, z1) = (extent[2][0], extent[2][1]);
+            let f = |z: f64| 1. + (state.taper - 1.) * (z - z0) / (z1 - z0);
+            let circle = Region {
+                outer: solid::Loop {
+                    segments: vec![Segment::Arc {
+                        centre: [0., 0.],
+                        radius: diameter / 2. * f(span[0]),
+                        start_rad: 0.,
+                        sweep_rad: std::f64::consts::TAU,
+                    }],
+                },
+                holes: Vec::new(),
+            };
+            subtract_tool(
+                built,
+                plate,
+                format!("{}.{}", feature.0, reference.tag),
+                Frame::at_height(span[0]),
+                circle,
+                span[1] - span[0],
+                f(span[1]) / f(span[0]),
+            );
+        }
+        _ => built.program.steps.push(Step::Hole {
+            body: body_key(plate),
+            origin: drilled.frame.point(centre),
+            direction: drilled.frame.normal.map(|v| -v),
+            diameter_mm: diameter,
+            depth_mm: depth,
+        }),
+    }
+}
+
+/// Rewrites the plate's lowered body and pocket after a finish: the rectangle with each finished
+/// corner rounded or chamfered, and the pocket's section offset by the wall with each corner the
+/// finish offset by the wall (a round of `r − t`, a chamfer whose legs shorten by `t (2 − √2)`),
+/// both following the taper, so the kernel's plate is the closed form's.
+fn reshape_plate(state: &Partial, built: &mut Built) {
+    let (Some(plate), Some(extent)) = (state.plate, state.extent) else {
+        return;
+    };
+    let half = [extent[0][1], extent[1][1]];
+    let height = extent[2][1] - extent[2][0];
+    let outer = finished_rectangle(half, state.corners.map(|c| c.map(|(k, s)| (k, s, s))));
+    if let Some(Step::Extrude { region, .. }) = built.program.steps.get_mut(state.plate_step) {
+        *region = outer;
+    }
+    if let (Some(index), Some(t)) = (state.pocket_step, state.shell) {
+        let inset = state.corners.map(|c| {
+            c.map(|(kind, size)| match kind {
+                FeatureKind::Fillet => (kind, size - t, size - t),
+                _ => (kind, size - t * (2. - std::f64::consts::SQRT_2), size),
+            })
+        });
+        let floor = extent[2][0] + t;
+        let f = |z: f64| 1. + (state.taper - 1.) * (z - extent[2][0]) / height;
+        let pocket = finished_rectangle([half[0] - t, half[1] - t], inset).scaled(f(floor));
+        if let Some(Step::Extrude {
+            region, top_scale, ..
+        }) = built.program.steps.get_mut(index)
+        {
+            *region = pocket;
+            *top_scale = f(extent[2][1]) / f(floor);
+        }
+    }
+}
+
+/// A rectangle of half sizes `half` centred on the origin, each corner (in [`VERTICAL`] order)
+/// rounded or chamfered by its finish's leg (a corner whose leg is not positive stays sharp).
+/// Each corner carries its kind, its leg, and the finish's own size.
+fn finished_rectangle(half: [f64; 2], corners: [Option<(FeatureKind, f64, f64)>; 4]) -> Region {
+    let points = [
+        [-half[0], -half[1]],
+        [half[0], -half[1]],
+        [half[0], half[1]],
+        [-half[0], half[1]],
+    ];
+    // The direction of the edge leaving each corner, counter-clockwise.
+    let leaving = [[1., 0.], [0., 1.], [-1., 0.], [0., -1.]];
+    let leg = |i: usize| corners[i].map_or(0., |(_, l, _)| l.max(0.));
+    let mut segments = Vec::new();
+    for i in 0..4 {
+        let (a, b) = (leaving[(i + 3) % 4], leaving[i]);
+        let c = points[i];
+        let s = leg(i);
+        let p_in = [c[0] - a[0] * s, c[1] - a[1] * s];
+        let p_out = [c[0] + b[0] * s, c[1] + b[1] * s];
+        // The straight run from the previous corner's end to this corner's start.
+        let prev = points[(i + 3) % 4];
+        let sp = leg((i + 3) % 4);
+        let from = [prev[0] + a[0] * sp, prev[1] + a[1] * sp];
+        if (p_in[0] - from[0]).hypot(p_in[1] - from[1]) > 1e-12 {
+            segments.push(Segment::Line { from, to: p_in });
+        }
+        if s > 0. {
+            match corners[i].map(|(k, _, _)| k) {
+                Some(FeatureKind::Fillet) => {
+                    let centre = [p_in[0] + b[0] * s, p_in[1] + b[1] * s];
+                    segments.push(Segment::Arc {
+                        centre,
+                        radius: s,
+                        start_rad: (p_in[1] - centre[1]).atan2(p_in[0] - centre[0]),
+                        sweep_rad: std::f64::consts::FRAC_PI_2,
+                    });
+                }
+                _ => segments.push(Segment::Line {
+                    from: p_in,
+                    to: p_out,
+                }),
+            }
+        }
+    }
+    Region {
+        outer: solid::Loop { segments },
+        holes: Vec::new(),
+    }
+}
+
+/// A drawing's profile extruded: a body of its own.
+fn extrude_drawing(
+    history: &History,
+    state: &mut Partial,
+    feature: &Feature,
+    built: &mut Built,
+    profile: &Reference,
+) -> Result<(), String> {
+    let (frame, drawing, analysis) = state
+        .drawings
+        .get(&profile.feature)
+        .cloned()
+        .ok_or("its drawing was not evaluated")?;
+    let region = solid::region_of(&drawing, &analysis, None)
+        .map_err(|e| format!("its profile {profile}: {e}"))?;
+    let height = required(history, feature, built, "height_mm", "mm")?;
+    if height <= 0. {
+        return Err("the extrusion height must be positive".into());
+    }
+    let top_scale = optional(history, feature, built, "top_scale", "1", 1.)?;
+    if !(0.1..=10.).contains(&top_scale) {
+        return Err(format!("top_scale {top_scale} is outside 0.1 to 10"));
+    }
+    let n = frame.normal;
+    let scaled = |p: [f64; 2], f: f64| [p[0] * f, p[1] * f];
+    let half_way = (1. + top_scale) / 2.;
+    let centre = region.centroid();
+    emit(
+        built,
+        feature,
+        "body",
+        "solid",
+        along(frame.point(scaled(centre, half_way)), n, height / 2.),
+    );
+    emit(built, feature, "face", "bottom", frame.point(centre));
+    let top = frame.offset(height);
+    emit(built, feature, "face", "top", top.point(scaled(centre, top_scale)));
+    built.frames.insert(
+        Reference::new(feature.id, "face", "bottom"),
+        Frame {
+            normal: n.map(|v| -v),
+            ..frame
+        },
+    );
+    built
+        .frames
+        .insert(Reference::new(feature.id, "face", "top"), top);
+    for k in 0..drawing.curves.len() {
+        let a = drawing.anchor(k, &analysis);
+        let side = along(frame.point(scaled(a, half_way)), n, height / 2.);
+        emit(built, feature, "face", &format!("side-e{}", k + 1), side);
+        for (tag, at) in [
+            (format!("bottom-e{}", k + 1), frame.point(a)),
+            (format!("top-e{}", k + 1), top.point(scaled(a, top_scale))),
+        ] {
+            emit(built, feature, "edge", &tag, at);
+            state
+                .edge_points
+                .insert(Reference::new(feature.id, "edge", &tag), at);
+        }
+    }
+    let mut corners = std::collections::BTreeSet::new();
+    for curve in &drawing.curves {
+        match *curve {
+            super::sketch::Curve::Line { a, b } => {
+                corners.insert(a);
+                corners.insert(b);
+            }
+            super::sketch::Curve::Arc { start, end, .. } => {
+                corners.insert(start);
+                corners.insert(end);
+            }
+            super::sketch::Curve::Circle { .. } => {}
+        }
+    }
+    for p in corners {
+        let tag = format!("p{}", p + 1);
+        let at = along(
+            frame.point(scaled(analysis.points[p], half_way)),
+            n,
+            height / 2.,
+        );
+        emit(built, feature, "edge", &tag, at);
+        state
+            .edge_points
+            .insert(Reference::new(feature.id, "edge", &tag), at);
+    }
+    built.bodies.insert(feature.id);
+    built.body_of.insert(feature.id, feature.id);
+    built.program.steps.push(Step::Extrude {
+        body: body_key(feature.id),
+        frame,
+        region,
+        height_mm: height,
+        top_scale,
+    });
+    Ok(())
+}
+
+/// A drawing's profile turned about an axis in its plane: a body of its own.
+fn revolve(
+    history: &History,
+    state: &mut Partial,
+    feature: &Feature,
+    built: &mut Built,
+) -> Result<(), String> {
+    let profile = one(feature, "face")?;
+    if profile.tag != "profile"
+        || history.feature(profile.feature).map(|f| f.kind) != Some(FeatureKind::Drawing)
+    {
+        return Err(format!("a revolution turns a drawing's profile, not {profile}"));
+    }
+    let (frame, drawing, analysis) = state
+        .drawings
+        .get(&profile.feature)
+        .cloned()
+        .ok_or("its drawing was not evaluated")?;
+    let axes: Vec<&Reference> = feature
+        .inputs
+        .iter()
+        .filter(|r| r.role == "axis" || r.role == "edge")
+        .collect();
+    let [axis] = axes.as_slice() else {
+        return Err(
+            "a revolution needs one axis: a datum axis, or a line of the profile's drawing".into(),
+        );
+    };
+    let (origin, direction, leave_out) = if axis.role == "axis" {
+        let a = built
+            .axes
+            .get(*axis)
+            .ok_or_else(|| format!("{axis} has no position"))?;
+        let o = frame.local(a.origin);
+        let d = frame.local_direction(a.direction);
+        if o[2].abs() > SNAP_MM || d[2].abs() > 1e-9 {
+            return Err(format!(
+                "the axis {axis} does not lie in the plane of the drawing {}",
+                profile.feature
+            ));
+        }
+        let length = d[0].hypot(d[1]);
+        ([o[0], o[1]], [d[0] / length, d[1] / length], None)
+    } else {
+        let k = axis
+            .tag
+            .strip_prefix('e')
+            .and_then(|n| n.parse::<usize>().ok())
+            .filter(|n| *n >= 1)
+            .map(|n| n - 1);
+        let line = match (axis.feature == profile.feature, k.and_then(|k| drawing.curves.get(k))) {
+            (true, Some(super::sketch::Curve::Line { a, b })) => (*a, *b),
+            _ => {
+                return Err(format!(
+                    "the axis {axis} is not a line of the profile's own drawing"
+                ));
+            }
+        };
+        let (pa, pb) = (analysis.points[line.0], analysis.points[line.1]);
+        let length = (pb[0] - pa[0]).hypot(pb[1] - pa[1]);
+        if length <= SNAP_MM {
+            return Err(format!("the axis {axis} has no length"));
+        }
+        (
+            pa,
+            [(pb[0] - pa[0]) / length, (pb[1] - pa[1]) / length],
+            k,
+        )
+    };
+    // A centreline drawn beside the outline is left out of it; an outline closed along the axis
+    // keeps the line.
+    let region = match leave_out {
+        Some(k) => solid::region_of(&drawing, &analysis, Some(k))
+            .or_else(|_| solid::region_of(&drawing, &analysis, None)),
+        None => solid::region_of(&drawing, &analysis, None),
+    }
+    .map_err(|e| format!("its profile {profile}: {e}"))?;
+    let angle = optional(history, feature, built, "angle_deg", "deg", 360.)?;
+    if !(angle > 0. && angle <= 360.) {
+        return Err(format!("a revolution turns above 0 and at most 360°, not {angle}°"));
+    }
+    let [low, high] = region.distance_range(origin, direction);
+    if low < -SNAP_MM && high > SNAP_MM {
+        return Err("the profile crosses the axis of revolution: draw it on one side".into());
+    }
+    // A profile on the axis' left starts moving along the frame's normal.
+    let side = if high > SNAP_MM { 1. } else { -1. };
+    let axis3 = frame.point(origin);
+    let along_axis: [f64; 3] =
+        std::array::from_fn(|i| direction[0] * frame.x[i] + direction[1] * frame.y[i]);
+    let theta = angle.to_radians();
+    let centre = frame.point(region.centroid());
+    emit(
+        built,
+        feature,
+        "body",
+        "solid",
+        rotate(centre, axis3, along_axis, theta / 2.),
+    );
+    for k in 0..drawing.curves.len() {
+        let on_axis = axis.role == "edge" && leave_out == Some(k);
+        if on_axis {
+            continue;
+        }
+        let a = frame.point(drawing.anchor(k, &analysis));
+        emit(
+            built,
+            feature,
+            "face",
+            &format!("side-e{}", k + 1),
+            rotate(a, axis3, along_axis, theta / 2.),
+        );
+    }
+    if angle < 360. {
+        emit(built, feature, "face", "start", centre);
+        built.frames.insert(
+            Reference::new(feature.id, "face", "start"),
+            Frame {
+                normal: frame.normal.map(|v| -side * v),
+                ..frame
+            },
+        );
+        emit(
+            built,
+            feature,
+            "face",
+            "end",
+            rotate(centre, axis3, along_axis, theta),
+        );
+        built.frames.insert(
+            Reference::new(feature.id, "face", "end"),
+            Frame {
+                origin: rotate(frame.origin, axis3, along_axis, theta),
+                x: turn(frame.x, along_axis, theta),
+                y: turn(frame.y, along_axis, theta),
+                normal: turn(frame.normal.map(|v| side * v), along_axis, theta),
+            },
+        );
+    }
+    built.bodies.insert(feature.id);
+    built.body_of.insert(feature.id, feature.id);
+    built.program.steps.push(Step::Revolve {
+        body: body_key(feature.id),
+        frame,
+        region,
+        axis_origin: origin,
+        axis_direction: direction,
+        angle_deg: angle,
+    });
+    Ok(())
+}
+
+/// A Boolean of two live bodies, target then tool: both consumed, one body made.
+fn combine(
+    state: &mut Partial,
+    feature: &Feature,
+    built: &mut Built,
+    operation: BooleanOp,
+) -> Result<(), String> {
+    let [target, tool] = feature.inputs.as_slice() else {
+        return Err(format!(
+            "a {} takes two bodies, the target then the tool",
+            feature.kind.word()
+        ));
+    };
+    if target.role != "body" || tool.role != "body" {
+        return Err(format!(
+            "a {} takes two bodies (`body:solid`), not {target} and {tool}",
+            feature.kind.word()
+        ));
+    }
+    if target.feature == tool.feature {
+        return Err(format!("{target} cannot be combined with itself"));
+    }
+    for body in [target, tool] {
+        if !built.bodies.contains(&body.feature) {
+            return Err(match built.current_body(body.feature) {
+                Some(now) if now != body.feature => format!(
+                    "{body} was already combined into {}: use {}/body:solid",
+                    now, now.0
+                ),
+                _ => format!("{body} is not a body of the part"),
+            });
+        }
+    }
+    let middle = match (built.anchor_mm(target), built.anchor_mm(tool)) {
+        (Some(a), Some(b)) => std::array::from_fn(|i| (a[i] + b[i]) / 2.),
+        _ => [0.; 3],
+    };
+    for body in [target, tool] {
+        built.bodies.remove(&body.feature);
+        built.merged_into.insert(body.feature, feature.id);
+        if state.plate == Some(body.feature) {
+            state.plate = None;
+        }
+    }
+    built.bodies.insert(feature.id);
+    built.body_of.insert(feature.id, feature.id);
+    emit(built, feature, "body", "solid", middle);
+    built.program.steps.push(Step::Boolean {
+        body: body_key(feature.id),
+        operation,
+        target: body_key(target.feature),
+        tool: body_key(tool.feature),
+    });
+    Ok(())
+}
+
+/// A finish of a body that has no closed form here (any body but the uncombined plain plate):
+/// checked, lowered for the kernel and published, each on the body its input belongs to now.
+fn general(
+    history: &History,
+    state: &mut Partial,
+    feature: &Feature,
+    built: &mut Built,
+) -> Result<(), String> {
+    let target = feature
+        .inputs
+        .first()
+        .ok_or_else(|| format!("a {} needs an input", feature.kind.word()))?;
+    let body = built
+        .current_body(target.feature)
+        .ok_or_else(|| format!("{target} belongs to no body"))?;
+    match feature.kind {
+        FeatureKind::Hole => {
+            let face = one(feature, "face")?;
+            let frame = plane_frame(built, face)?;
+            let diameter = required(history, feature, built, "diameter_mm", "mm")?;
+            let x = required(history, feature, built, "x_mm", "mm")?;
+            let y = required(history, feature, built, "y_mm", "mm")?;
+            let depth = match feature.parameters.contains_key("depth_mm") {
+                true => Some(required(history, feature, built, "depth_mm", "mm")?),
+                false => None,
+            };
+            if diameter <= 0. || depth.is_some_and(|d| d <= 0.) {
+                return Err("a hole needs a positive diameter and depth".into());
+            }
+            let reference = Reference::new(feature.id, "face", "bore");
+            let hole = Drilled {
+                frame,
+                centre: [x, y],
+                diameter,
+                depth,
+            };
+            drill_general(state, built, feature, body, &reference, hole);
+            Ok(())
+        }
+        FeatureKind::Cut => Err(
+            "a rectangular opening cuts the plain plate only: on another body, draw the opening, \
+             extrude it and subtract it"
+                .into(),
+        ),
+        FeatureKind::Fillet | FeatureKind::Chamfer => {
+            let edge = one(feature, "edge")?;
+            let point = state
+                .edge_points
+                .get(edge)
+                .copied()
+                .or_else(|| built.anchor_mm(edge))
+                .ok_or_else(|| format!("the edge {edge} has no position"))?;
+            let (name, tag) = match feature.kind {
+                FeatureKind::Fillet => ("radius_mm", "fillet"),
+                _ => ("distance_mm", "chamfer"),
+            };
+            let size = required(history, feature, built, name, "mm")?;
+            if size <= 0. {
+                return Err(format!("{name} must be positive"));
+            }
+            built.program.steps.push(match feature.kind {
+                FeatureKind::Fillet => Step::Fillet {
+                    body: body_key(body),
+                    edge_point: point,
+                    radius_mm: size,
+                },
+                _ => Step::Chamfer {
+                    body: body_key(body),
+                    edge_point: point,
+                    distance_mm: size,
+                },
+            });
+            emit(built, feature, "face", tag, point);
+            built.body_of.insert(feature.id, body);
+            Ok(())
+        }
+        FeatureKind::Shell => {
+            let face = one(feature, "face")?;
+            let frame = plane_frame(built, face)?;
+            let point = built
+                .anchor_mm(face)
+                .ok_or_else(|| format!("the face {face} has no position"))?;
+            let thickness = required(history, feature, built, "thickness_mm", "mm")?;
+            if thickness <= 0. {
+                return Err("the wall must be positive".into());
+            }
+            built.program.steps.push(Step::Shell {
+                body: body_key(body),
+                face_point: point,
+                face_normal: frame.normal,
+                thickness_mm: thickness,
+            });
+            emit(built, feature, "face", "wall", point);
+            built.body_of.insert(feature.id, body);
+            Ok(())
+        }
+        FeatureKind::Pattern | FeatureKind::Mirror => {
+            let face = one(feature, "face")?;
+            let source = state
+                .bores
+                .get(face)
+                .cloned()
+                .ok_or_else(|| format!("{face} is not a hole this history drilled"))?;
+            if feature.kind == FeatureKind::Mirror {
+                let plane = optional(history, feature, built, "plane_x_mm", "mm", 0.)?;
+                let x = 2. * plane - source.centre[0];
+                if (x - source.centre[0]).abs() < f64::EPSILON {
+                    return Err("the mirror plane passes through the hole".into());
+                }
+                let reference = Reference::new(feature.id, "face", "bore-mirror");
+                let copy = Drilled {
+                    centre: [x, source.centre[1]],
+                    ..source
+                };
+                drill_general(state, built, feature, body, &reference, copy);
+                return Ok(());
+            }
+            let count = required(history, feature, built, "count", "1")?;
+            let spacing = required(history, feature, built, "spacing_mm", "mm")?;
+            let direction = optional(history, feature, built, "direction_deg", "deg", 0.)?;
+            if !(2. ..=f64::from(MAX_COPIES)).contains(&count) || count.fract() != 0. {
+                return Err(format!("a pattern places 2 to {MAX_COPIES} copies, not {count}"));
+            }
+            if spacing <= 0. {
+                return Err("the pattern spacing must be positive".into());
+            }
+            let (sin, cos) = direction.to_radians().sin_cos();
+            for k in 1..count as u32 {
+                let step = f64::from(k) * spacing;
+                let copy = Drilled {
+                    centre: [
+                        source.centre[0] + step * cos,
+                        source.centre[1] + step * sin,
+                    ],
+                    ..source.clone()
+                };
+                let reference = Reference::new(feature.id, "face", &format!("bore-{k}"));
+                drill_general(state, built, feature, body, &reference, copy);
+            }
+            Ok(())
+        }
+        other => Err(format!("a {} is no finish of a body", other.word())),
+    }
+}
+
+/// A round hole of a body with no closed form here: lowered as drilled from its face, published
+/// at its mouth, and kept for its patterns and mirrors.
+fn drill_general(
+    state: &mut Partial,
+    built: &mut Built,
+    feature: &Feature,
+    body: FeatureId,
+    reference: &Reference,
+    hole: Drilled,
+) {
+    let origin = hole.frame.point(hole.centre);
+    let direction = hole.frame.normal.map(|v| -v);
+    built.program.steps.push(Step::Hole {
+        body: body_key(body),
+        origin,
+        direction,
+        diameter_mm: hole.diameter,
+        depth_mm: hole.depth,
+    });
+    emit(built, feature, "face", &reference.tag, origin);
+    if reference.tag == "bore" {
+        emit(
+            built,
+            feature,
+            "edge",
+            "bore-mouth",
+            hole.frame.point([hole.centre[0] + hole.diameter / 2., hole.centre[1]]),
+        );
+    }
+    built.drilled.insert(reference.clone(), hole.diameter);
+    built.body_of.insert(feature.id, body);
+    state.bores.insert(reference.clone(), hole);
 }
 
 fn drill(
@@ -1802,6 +2998,9 @@ struct WireHistory {
     /// Absent when the part has no drawing, so a part without one keeps its bytes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     drawings: BTreeMap<u32, WireDrawing>,
+    /// Absent when no feature is named, so a part without names keeps its bytes.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    names: BTreeMap<u32, String>,
 }
 
 #[derive(Serialize, Deserialize)]

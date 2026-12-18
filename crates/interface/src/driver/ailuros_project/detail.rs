@@ -157,6 +157,30 @@ fn remove_consumer(consumers: &mut Vec<Consumer>, id: &str, what: &str, index: u
     }
 }
 
+/// The resolver's name for copy `index`.
+fn copy_object(index: usize) -> String {
+    format!("copy {}", index + 1)
+}
+
+/// What copy `index`'s consumers require, resolved through its dependencies (Fidelity line 47):
+/// its supply current is read from the hall's power rail, so a request for current reaches the
+/// rail as well; one owner holds the copy's electrical domain.
+fn resolve(consumers: &[Consumer], index: usize) -> Result<fidelity::Resolved, String> {
+    let object = copy_object(index);
+    let prefix = format!("{object} ");
+    let tagged: Vec<(String, Consumer)> = consumers
+        .iter()
+        .filter(|c| c.id().starts_with(&prefix))
+        .map(|c| (object.clone(), c.clone()))
+        .collect();
+    let mut deps = fidelity::Dependencies::default();
+    deps.reads.insert(
+        (object.clone(), "current".to_owned()),
+        vec![("hall-power".to_owned(), "voltage".to_owned())],
+    );
+    fidelity::resolve_demand(&tagged, &deps).map_err(|e| e.to_string())
+}
+
 /// Whether copy `index` may go back to the timed light: everything its active consumers still
 /// request crosses the substitute's boundary. Refused naming each missing output and who asks.
 fn may_return(consumers: &[Consumer], index: usize, equivalent: bool) -> Result<(), String> {
@@ -172,11 +196,24 @@ fn may_return(consumers: &[Consumer], index: usize, equivalent: bool) -> Result<
         (TIMED_LIGHT, "the timed light")
     };
     let (timed, _) = fidelity::Policy::read(substitute.as_bytes()).map_err(|e| e.to_string())?;
-    fidelity::replaceable(&timed, &fidelity::demand(&own)).map_err(|missing| {
-        let askers: Vec<&str> = own
+    // Resolved afresh on every request: what the copy's consumers need, followed through what
+    // producing it reads, with who needs each output.
+    let resolved = resolve(&own, index)?;
+    let object = copy_object(index);
+    let demand = resolved.required.get(&object).cloned().unwrap_or_default();
+    fidelity::replaceable(&timed, &demand).map_err(|missing| {
+        let askers: Vec<String> = missing
             .iter()
-            .filter(|c| c.active() && c.outputs().iter().any(|o| missing.contains(o)))
-            .map(Consumer::id)
+            .flat_map(|o| {
+                resolved
+                    .consumers_of
+                    .get(&(object.clone(), o.clone()))
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
             .collect();
         format!(
             "{name} does not supply {} across its boundary, still requested by {}",
@@ -916,6 +953,17 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
             .collect();
         let mut each: Vec<String> = each.into_iter().map(str::to_owned).collect();
         each.extend(requests);
+        // The reverse index, resolved now: each output the entered copy owes and who needs it.
+        if let Some(index) = detail.entered.get()
+            && let Ok(resolved) = resolve(&detail.consumers.borrow(), index)
+        {
+            for ((object, output), askers) in &resolved.consumers_of {
+                each.push(format!(
+                    "{object} {output} ← {}",
+                    askers.iter().cloned().collect::<Vec<_>>().join(", ")
+                ));
+            }
+        }
         if each.is_empty() {
             "nobody".to_owned()
         } else {
@@ -1055,6 +1103,14 @@ mod tests {
         });
         let held = may_return(&consumers, 0, false).unwrap_err();
         assert!(held.contains("copy 1 experiment drain"), "{held}");
+        // Fidelity line 47: the request for current reaches the rail it is read from.
+        let resolved = resolve(&consumers, 0).unwrap();
+        assert!(resolved.required["hall-power"].contains("voltage"));
+        assert!(
+            resolved.consumers_of[&("hall-power".to_owned(), "voltage".to_owned())]
+                .contains("copy 1 experiment drain")
+        );
+        assert!(!resolved.required.contains_key("copy 2"), "another copy owes nothing");
         assert!(held.contains("current") && held.contains("odd"), "{held}");
     }
 }

@@ -662,3 +662,61 @@ fn nested_detail() {
         "and both are still offered to the resolver when a builder enters the assembly"
     );
 }
+
+/// Fidelity line 47: demand is resolved through what producing an output reads, until stable; a
+/// coupled group is required as one unit; the reverse index names who needs each output; owners
+/// in conflict are refused before dispatch; and two copies of one definition share nothing.
+#[test]
+fn demand_resolves_through_dependencies_coupled_groups_and_a_reverse_index() {
+    use lince_ailuros_project::fidelity::{Consumer, Dependencies, resolve_demand};
+    let need = |o: &str, x: &str| (o.to_owned(), x.to_owned());
+    let mut deps = Dependencies::default();
+    // The battery study's current at the lamp is read from the supply rail, which reads the
+    // regulator's output; the lamp and its trigger form one coupled terminal group.
+    deps.reads.insert(need("lamp-01", "current"), vec![need("rail", "voltage")]);
+    deps.reads.insert(need("rail", "voltage"), vec![need("regulator", "output")]);
+    deps.groups.push(BTreeSet::from(["lamp-01".to_owned(), "trigger-01".to_owned()]));
+    let consumers = vec![
+        (
+            "lamp-01".to_owned(),
+            Consumer::Device {
+                id: "battery study".into(),
+                outputs: vec!["current".into()],
+            },
+        ),
+        (
+            "lamp-02".to_owned(),
+            Consumer::Sensor {
+                id: "hall sensor".into(),
+                offscreen: true,
+                outputs: vec!["light".into()],
+            },
+        ),
+        (
+            "lamp-02".to_owned(),
+            Consumer::Meter {
+                id: "closed meter".into(),
+                closed: true,
+                outputs: vec!["current".into()],
+            },
+        ),
+    ];
+    let resolved = resolve_demand(&consumers, &deps).unwrap();
+    assert!(resolved.required["regulator"].contains("output"), "traversed until stable");
+    assert!(resolved.required["trigger-01"].contains("current"), "the group is one unit");
+    assert_eq!(resolved.required["lamp-02"], BTreeSet::from(["light".to_owned()]));
+    assert_eq!(
+        resolved.consumers_of[&need("regulator", "output")],
+        BTreeSet::from(["battery study".to_owned()])
+    );
+    assert!(resolved.rounds >= 3);
+    // Copies of one definition are separate objects: nothing required of one reaches the other.
+    assert!(!resolved.required["lamp-02"].contains("current"));
+
+    deps.owners.insert(
+        ("lamp-01".into(), "electrical".into()),
+        BTreeSet::from(["timed-light".to_owned(), "detailed-circuit".to_owned()]),
+    );
+    let refused = resolve_demand(&consumers, &deps).unwrap_err().to_string();
+    assert!(refused.contains("conflicting owners") && refused.contains("lamp-01"), "{refused}");
+}

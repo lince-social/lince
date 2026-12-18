@@ -532,6 +532,111 @@ pub fn demand(consumers: &[Consumer]) -> BTreeSet<String> {
         .collect()
 }
 
+/// One output of one object: `(object, output)`.
+pub type Need = (String, String);
+
+/// What the run's objects depend on, for [`resolve_demand`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Dependencies {
+    /// To produce an output an object reads these outputs of others (or of itself).
+    pub reads: BTreeMap<Need, Vec<Need>>,
+    /// Coupled terminal groups: every object of one group resolves as one unit, so an output
+    /// required of one member is required of the group.
+    pub groups: Vec<BTreeSet<String>>,
+    /// Who claims to own each object's domain for this run: `(object, domain)` to owners.
+    pub owners: BTreeMap<(String, String), BTreeSet<String>>,
+}
+
+/// What [`resolve_demand`] settled.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Resolved {
+    /// Every object's required outputs, after following dependencies to a fixed point.
+    pub required: BTreeMap<String, BTreeSet<String>>,
+    /// The reverse index: each required output to the consumers that need it, directly or
+    /// through what reads it.
+    pub consumers_of: BTreeMap<Need, BTreeSet<String>>,
+    /// Rounds the traversal took to become stable.
+    pub rounds: usize,
+}
+
+/// Resolves required inputs and outputs (Fidelity, "Resolve required inputs and outputs when a
+/// connection, observer, study, policy or validity condition changes"): each active consumer's
+/// requests on `object`, then what producing each requires of others, traversed until nothing
+/// new is required; a coupled group required as one unit. Conflicting owners are refused before
+/// anything is dispatched, naming each. Call it again on every such change: it keeps nothing.
+pub fn resolve_demand(
+    consumers: &[(String, Consumer)],
+    deps: &Dependencies,
+) -> Result<Resolved, Error> {
+    let conflicts: Vec<String> = deps
+        .owners
+        .iter()
+        .filter(|(_, owners)| owners.len() > 1)
+        .map(|((object, domain), owners)| {
+            format!(
+                "{object} {domain}: {}",
+                owners.iter().cloned().collect::<Vec<_>>().join(" and ")
+            )
+        })
+        .collect();
+    if !conflicts.is_empty() {
+        return Err(Error::Refused(format!(
+            "conflicting owners, refused before dispatch: {}",
+            conflicts.join("; ")
+        )));
+    }
+    let group_of = |object: &str| -> Option<&BTreeSet<String>> {
+        deps.groups.iter().find(|g| g.contains(object))
+    };
+    let mut out = Resolved::default();
+    // The work list: (object, output, who needs it).
+    let mut pending: Vec<(String, String, String)> = consumers
+        .iter()
+        .filter(|(_, c)| c.active())
+        .flat_map(|(object, c)| {
+            c.outputs()
+                .iter()
+                .map(|o| (object.clone(), o.clone(), c.id().to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    while !pending.is_empty() {
+        out.rounds += 1;
+        let mut next = Vec::new();
+        for (object, output, asker) in pending {
+            // A coupled group is one unit: the output is required of every member.
+            let members: Vec<String> = match group_of(&object) {
+                Some(g) => g.iter().cloned().collect(),
+                None => vec![object.clone()],
+            };
+            for member in members {
+                let fresh = out
+                    .required
+                    .entry(member.clone())
+                    .or_default()
+                    .insert(output.clone());
+                let askers = out
+                    .consumers_of
+                    .entry((member.clone(), output.clone()))
+                    .or_default();
+                let new_asker = askers.insert(asker.clone());
+                if fresh || new_asker {
+                    for (o, x) in deps
+                        .reads
+                        .get(&(member.clone(), output.clone()))
+                        .into_iter()
+                        .flatten()
+                    {
+                        next.push((o.clone(), x.clone(), asker.clone()));
+                    }
+                }
+            }
+        }
+        pending = next;
+    }
+    Ok(out)
+}
+
 /// Whether a substitute may replace a subtree: it must supply everything crossing the boundary
 /// that the run requires. The error names the missing outputs, which are **unavailable**, not
 /// zero: a room may need only light, while a connected battery study also needs a load.

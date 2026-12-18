@@ -831,6 +831,7 @@ fn edit_impact() {
                     model: "timing-strip".to_owned(),
                     model_revision: "2".to_owned(),
                     file: "experiments/timing.json".to_owned(),
+                    digest: "5f0e0b3a9c4d2e1f00112233445566778899aabbccddeeff0011223344556677".to_owned(),
                     ports: BTreeMap::new(),
                     overrides: BTreeMap::new(),
                 };
@@ -2286,6 +2287,7 @@ fn two_model_links_in_one_batch_both_survive_and_one_undo_removes_both() {
             model: model.to_owned(),
             model_revision: "1".to_owned(),
             file: format!("experiments/{model}.json"),
+            digest: "5f0e0b3a9c4d2e1f00112233445566778899aabbccddeeff0011223344556677".to_owned(),
             ports: BTreeMap::new(),
             overrides: BTreeMap::new(),
         },
@@ -2321,6 +2323,72 @@ fn two_model_links_in_one_batch_both_survive_and_one_undo_removes_both() {
         before,
         "one undo takes both links back"
     );
+}
+
+/// Behavior, "Use the manifest digest to pin the file": a model selection pins its file by the
+/// SHA-256 of the bytes, and after a save and a reopen from the archive alone the selection keeps
+/// that digest, which equals the digest the package manifest records for the member. A selection
+/// that pins nothing is refused before anything is written.
+#[test]
+fn a_reopened_model_selection_keeps_the_digest_the_manifest_records() {
+    use lince_ailuros_project::session::sha256_hex;
+    use lince_ailuros_project::sources::{ModelSelection, read_model_selections};
+
+    const MODEL: &str = "experiments/resistor-1000-ohm.json";
+    const PATH: &str = "assembly/model-selections.json";
+    let destinations = tempdir().expect("a scratch directory");
+    let path = destinations.path().join("Head.ailuros");
+    let (mut session, _) = Session::new_project("Head", Seed::Assembly).expect("a blank project");
+    let bytes = json("ailuros.behavior/1", "resistor");
+    session
+        .stage_source(MODEL, bytes.clone(), Role::Source)
+        .expect("the model stages");
+    let selection = |digest: String| ModelSelection {
+        occurrence: "r1-place".to_owned(),
+        variant: "R_TH".to_owned(),
+        interface_revision: "1".to_owned(),
+        model: "resistor-1000-ohm".to_owned(),
+        model_revision: "1".to_owned(),
+        file: MODEL.to_owned(),
+        digest,
+        ports: BTreeMap::new(),
+        overrides: BTreeMap::new(),
+    };
+    let unpinned = session.preview(&Edit::Model {
+        occurrence: "r1-place".to_owned(),
+        selection: selection(String::new()),
+    });
+    assert!(unpinned.is_err(), "a selection with no digest is refused");
+    assert_eq!(session.bytes_of(PATH).and_then(|b| read_model_selections(b).ok()).map(|s| s.len()).unwrap_or(0), 0);
+
+    let pinned = sha256_hex(&bytes);
+    let preview = session
+        .preview(&Edit::Model {
+            occurrence: "r1-place".to_owned(),
+            selection: selection(pinned.clone()),
+        })
+        .expect("the pinned selection previews");
+    session.apply(preview).expect("it applies");
+    session
+        .save_revision(&path, Expectation::absent())
+        .expect("the revision saves");
+    drop(session);
+
+    let mut archive = Archive::open_path(&path).expect("the archive opens");
+    let listed = Session::inspect(&mut archive, Limits::DEFAULT).expect("it inspects");
+    let recorded = listed
+        .files
+        .iter()
+        .find(|file| file.path == MODEL)
+        .map(|file| file.digest.clone())
+        .expect("the manifest lists the model");
+    let mut archive = Archive::open_path(&path).expect("the archive opens again");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    let read = read_model_selections(reopened.bytes_of(PATH).expect("the selections"))
+        .expect("they read");
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0].digest, pinned, "the reopened selection keeps its digest");
+    assert_eq!(read[0].digest, recorded, "the same digest the manifest records");
 }
 
 /// 01-project: changes on disk are detected against the opened base before export, and an

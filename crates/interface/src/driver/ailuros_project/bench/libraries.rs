@@ -30,7 +30,8 @@ use lince_ailuros_project::bench::parse_quantity;
 use lince_ailuros_project::session::Session;
 use lince_ecad::catalogue::{Capability, Package};
 use lince_ecad::kicad::component::{
-    LIBRARY as KEPT_LIBRARY, LimitKind, MODEL_PINS_PROPERTY, MODEL_PROPERTY, footprint_of,
+    LIBRARY as KEPT_LIBRARY, LimitKind, MODEL_DIGEST_PROPERTY, MODEL_PINS_PROPERTY, MODEL_PROPERTY,
+    footprint_of,
     local_part, terminal_line,
 };
 use lince_ecad::kicad::library_table::{LibraryTable, TableKind};
@@ -74,6 +75,9 @@ pub(crate) struct Linked {
     pub(crate) revision: String,
     /// The revision of the interface the model was written for: `1` of `resistor/1`.
     pub(crate) interface_revision: String,
+    /// The SHA-256 of the model file's bytes the symbol pins (`Ailuros Model Digest`), checked
+    /// against the file: what a placement's selection pins.
+    pub(crate) digest: String,
 }
 
 /// A simulation the project can run for a part: what model, and which analyses it declares.
@@ -190,11 +194,13 @@ fn prefix_of(reference: &str) -> Option<String> {
     (!prefix.is_empty()).then_some(prefix)
 }
 
-/// The behavior model a symbol links (`Ailuros Model` = `<file>#<revision>`), read from the
-/// project and checked: the model it offers, or why it offers none.
+/// The behavior model a symbol links (`Ailuros Model` = `<file>#<revision>`, pinned by `digest`),
+/// read from the project and checked: the model it offers, or why it offers none. A file edited
+/// since the link pinned it, or a link that pins nothing, offers none.
 fn linked_model(
     session: &Session,
     link: &str,
+    digest: Option<&str>,
 ) -> Result<(Model, Option<Stated>, String, Linked), String> {
     let (file, revision) = link
         .rsplit_once('#')
@@ -202,14 +208,19 @@ fn linked_model(
     let bytes = session
         .bytes_of(file)
         .ok_or_else(|| format!("the linked model {file} is not in this project"))?;
-    let definition = behavior::parse(bytes)
-        .map_err(|e| format!("the linked model {file} does not read: {e}"))?;
+    let definition = behavior::parse(bytes).map_err(|e| {
+        format!(
+            "the linked model {}",
+            crate::driver::experiment::model::refused(file, bytes, &e)
+        )
+    })?;
     if definition.revision != revision {
         return Err(format!(
             "the link selects revision {revision} of {file}, which holds revision {}",
             definition.revision
         ));
     }
+    crate::driver::experiment::model::pinned(file, digest, bytes)?;
     definition
         .check(&behavior::Limits::default())
         .map_err(|e| format!("the linked model {file} is refused: {e}"))?;
@@ -238,6 +249,7 @@ fn linked_model(
         model: definition.id.clone(),
         revision: definition.revision.clone(),
         interface_revision: interface_revision.to_owned(),
+        digest: digest.unwrap_or_default().trim().to_owned(),
     };
     let family = family.to_owned();
     Ok((
@@ -302,7 +314,7 @@ fn from_symbol(
         .unwrap_or_default();
     let (mut models, mut gaps, mut linked) = (Vec::new(), Vec::new(), None);
     match stated(symbol, MODEL_PROPERTY) {
-        Some(link) => match linked_model(session, link) {
+        Some(link) => match linked_model(session, link, stated(symbol, MODEL_DIGEST_PROPERTY)) {
             Ok((model, ohms, family, link)) => {
                 models.push(model);
                 values.extend(ohms);
@@ -804,9 +816,11 @@ mod tests {
             "provenance": {"origin": "authored in New component → Behavior",
                            "validation": "analytic only"},
         });
+        let model = serde_json::to_vec_pretty(&document).expect("writes");
+        let digest = lince_ailuros_project::session::sha256_hex(&model);
         let edit = Edit::Source {
             path: "experiments/resistor-1000-ohm.json".to_owned(),
-            bytes: serde_json::to_vec_pretty(&document).expect("writes"),
+            bytes: model,
         };
         let preview = session.preview(&edit).expect("it previews");
         session.apply(preview).expect("it applies");
@@ -824,7 +838,8 @@ mod tests {
             &format!(
                 "{anchor}\n      (property \"{MODEL_PROPERTY}\" \
                  \"experiments/resistor-1000-ohm.json#1\" (at 0 0 0) (effects (hide yes)))\n      \
-                 (property \"{MODEL_PINS_PROPERTY}\" \"1=A,2=B\" (at 0 0 0) (effects (hide yes)))"
+                 (property \"{MODEL_PINS_PROPERTY}\" \"1=A,2=B\" (at 0 0 0) (effects (hide yes)))\n      \
+                 (property \"{MODEL_DIGEST_PROPERTY}\" \"{digest}\" (at 0 0 0) (effects (hide yes)))"
             ),
         );
         files.insert("Ailuros.kicad_sym".to_owned(), linked.clone().into_bytes());
@@ -844,6 +859,7 @@ mod tests {
                 model: "resistor-1000-ohm".to_owned(),
                 revision: "1".to_owned(),
                 interface_revision: "1".to_owned(),
+                digest: digest.clone(),
             })
         );
         assert_eq!(

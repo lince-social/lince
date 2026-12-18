@@ -682,6 +682,10 @@ pub struct ComponentDraft {
 pub const MODEL_PROPERTY: &str = "Ailuros Model";
 /// The symbol property the variant's own terminal map is saved under: `1=VIN,2=SENSE,3=RET`.
 pub const MODEL_PINS_PROPERTY: &str = "Ailuros Model Pins";
+/// The symbol property pinning the linked model file's exact bytes: their lowercase hexadecimal
+/// SHA-256, the digest the package manifest records for the same member. A file edited while it
+/// keeps its revision no longer matches it.
+pub const MODEL_DIGEST_PROPERTY: &str = "Ailuros Model Digest";
 /// The symbol property naming the package contacts left unconnected by design: `4,6`.
 pub const UNUSED_PROPERTY: &str = "Ailuros Unused Pads";
 /// The most units a drawn symbol is split into.
@@ -761,6 +765,10 @@ pub struct ModelLink {
     pub file: String,
     /// The exact model revision selected. A newer revision does not replace it.
     pub revision: String,
+    /// The lowercase hexadecimal SHA-256 of the model file's bytes when it was linked, the digest
+    /// the package manifest records for that member: it pins the file, so an edit that keeps the
+    /// revision is caught. Empty only on a link read from a component written before the pin.
+    pub digest: String,
     /// Symbol pin number and model port, in pin-number order.
     pub ports: Vec<(String, String)>,
 }
@@ -1909,6 +1917,13 @@ impl ComponentDraft {
                 value: model.map_text(),
                 hidden: true,
             });
+            if !model.digest.is_empty() {
+                properties.push(DraftProperty {
+                    key: MODEL_DIGEST_PROPERTY.to_string(),
+                    value: model.digest.clone(),
+                    hidden: true,
+                });
+            }
         }
         let unused: Vec<&str> = self
             .pads

@@ -613,6 +613,7 @@ fn linked_selection(candidate: &Candidate, occurrence: &str) -> Option<Edit> {
             model: link.model.clone(),
             model_revision: link.revision.clone(),
             file: link.file.clone(),
+            digest: link.digest.clone(),
             ports,
             overrides: BTreeMap::new(),
         },
@@ -1391,11 +1392,13 @@ pub(crate) mod tests {
             "provenance": {"origin": "authored in New component → Behavior",
                            "validation": "analytic only"},
         });
+        let model = serde_json::to_vec_pretty(&document).expect("writes");
+        let digest = lince_ailuros_project::session::sha256_hex(&model);
         apply(
             &mut session,
             &Edit::Source {
                 path: MODEL.to_owned(),
-                bytes: serde_json::to_vec_pretty(&document).expect("writes"),
+                bytes: model,
             },
         );
 
@@ -1414,6 +1417,7 @@ pub(crate) mod tests {
         resistor.link_model(Some(ModelLink {
             file: MODEL.to_owned(),
             revision: "1".to_owned(),
+            digest,
             ports: vec![
                 ("1".to_owned(), "A".to_owned()),
                 ("2".to_owned(), "B".to_owned()),
@@ -1607,6 +1611,8 @@ pub(crate) mod tests {
 
         // The resistors' selections, as insertion writes them; none for the header.
         let one = |set: BTreeSet<String>| set.into_iter().next().expect("one occurrence");
+        let pinned =
+            lince_ailuros_project::session::sha256_hex(session.bytes_of(MODEL).expect("the model"));
         let selection = |occurrence: String| ModelSelection {
             occurrence,
             variant: "R_TH".to_owned(),
@@ -1614,6 +1620,7 @@ pub(crate) mod tests {
             model: "resistor-1000-ohm".to_owned(),
             model_revision: "1".to_owned(),
             file: MODEL.to_owned(),
+            digest: pinned.clone(),
             ports: BTreeMap::from([
                 ("A".to_owned(), "1".to_owned()),
                 ("B".to_owned(), "2".to_owned()),

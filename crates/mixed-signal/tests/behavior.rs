@@ -4,7 +4,7 @@
 use lince_mixed_signal::behavior::{
     Analysis, ControlSpec, Definition, Dimension, Error, Expansion, Initial, Inputs, Limits,
     OccurrenceKey, Origin, Setting, Supplied, Table, admit, aggregate_check, aggregate_check_with,
-    parse, parse_with,
+    inspect, inspect_with, parse, parse_with,
 };
 use lince_mixed_signal::dialect::{EVALUATOR, NATIVE_DIALECT, Profile, SPICE_DIALECT};
 use lince_network_solver::{Element, ElementId, Model, Node};
@@ -1149,6 +1149,78 @@ fn the_three_source_profiles_stay_distinct() {
     assert_eq!(
         admit("ailuros.behavior/1", "fmi/2.0"),
         Err(Error::UnsupportedEvaluator("fmi/2.0".into()))
+    );
+}
+
+/// Behavior, "Preserve unsupported versions for inspection": a document naming an
+/// evaluator this installation does not run, or a later schema version with a field
+/// this reader has never seen, is still refused by `parse`, and its header reads
+/// back exactly as written for the builder to inspect. Only bytes that are not a
+/// JSON object, or more bytes than the cap, have no header.
+#[test]
+fn an_unsupported_version_is_refused_and_still_inspectable() {
+    let foreign = LINEAR_TRACK.replace("lince-network-solver/0.1.0", "ngspice/42");
+    assert_eq!(
+        parse(foreign.as_bytes()),
+        Err(Error::UnsupportedEvaluator("ngspice/42".into()))
+    );
+    let header = inspect(foreign.as_bytes()).expect("the header reads");
+    assert_eq!(header.schema.as_deref(), Some("ailuros.behavior/1"));
+    assert_eq!(header.id.as_deref(), Some("linear-track"));
+    assert_eq!(header.revision.as_deref(), Some("1"));
+    assert_eq!(header.interface.as_deref(), Some("track/1"));
+    assert_eq!(header.evaluator.as_deref(), Some("ngspice/42"));
+    assert_eq!(
+        header.admitted(),
+        Err(Error::UnsupportedEvaluator("ngspice/42".into()))
+    );
+    assert_eq!(
+        header.to_string(),
+        "schema ailuros.behavior/1, model linear-track revision 1, interface track/1, \
+         evaluator ngspice/42"
+    );
+
+    // A later version: another schema and a field version 1 does not know.
+    let later = LINEAR_TRACK
+        .replace("ailuros.behavior/1", "ailuros.behavior/2")
+        .replace(
+            "\"revision\": \"1\",",
+            "\"revision\": \"4\", \"wear\": {\"cycles\": 10000},",
+        );
+    assert!(later.contains("\"wear\""), "the later field is in the document");
+    assert!(matches!(parse(later.as_bytes()), Err(Error::Schema(_))));
+    let header = inspect(later.as_bytes()).expect("the later header reads");
+    assert_eq!(header.schema.as_deref(), Some("ailuros.behavior/2"));
+    assert_eq!(header.revision.as_deref(), Some("4"));
+    assert_eq!(header.evaluator.as_deref(), Some(EVALUATOR));
+    assert!(matches!(header.admitted(), Err(Error::Schema(_))));
+
+    // The admitted document's header agrees with what parse reads.
+    let header = inspect(LINEAR_TRACK.as_bytes()).expect("reads");
+    assert_eq!(header.admitted(), Ok(()));
+    assert_eq!(header.id.as_deref(), Some(track().id.as_str()));
+
+    // A missing field is said as missing, never guessed.
+    let bare = inspect(br#"{"schema":"ailuros.behavior/9"}"#).expect("reads");
+    assert_eq!(bare.id, None);
+    assert!(bare.to_string().contains("model not stated revision not stated"));
+
+    // Only what is not a JSON object, or is over the cap, has no header.
+    assert!(matches!(inspect(b"not json"), Err(Error::Schema(_))));
+    assert!(matches!(inspect(b"[1, 2]"), Err(Error::Schema(_))));
+    assert_eq!(
+        inspect_with(
+            LINEAR_TRACK.as_bytes(),
+            &Limits {
+                document_bytes: 64,
+                ..Limits::default()
+            }
+        ),
+        Err(Error::Budget {
+            budget: "document bytes",
+            limit: 64,
+            found: LINEAR_TRACK.len(),
+        })
     );
 }
 

@@ -554,15 +554,23 @@ mod tests {
         text
     }
 
-    /// The divider with R2 replaced by a part linking `link` through `map`, and `models` as the
-    /// project's model files.
-    fn linked_r2(link: &str, map: &str, models: BTreeMap<String, Vec<u8>>) -> Sheet {
+    /// The divider with R2 replaced by a part linking `link` through `map` and pinning `digest`
+    /// (none when empty), and `models` as the project's model files.
+    fn linked_r2(link: &str, map: &str, digest: &str, models: BTreeMap<String, Vec<u8>>) -> Sheet {
+        let pin = if digest.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "(property \"Ailuros Model Digest\" \"{digest}\" (at 106.68 58.42 0) (effects \
+                 (hide yes))) "
+            )
+        };
         let text = divider().replace(
             R2_VALUE,
             &format!(
                 "(property \"Ailuros Model\" \"{link}\" (at 106.68 58.42 0) (effects (hide yes))) \
                  (property \"Ailuros Model Pins\" \"{map}\" (at 106.68 58.42 0) (effects (hide \
-                 yes))) {R2_VALUE}"
+                 yes))) {pin}{R2_VALUE}"
             ),
         );
         Sheet::parse(SHEET, text.as_bytes())
@@ -580,6 +588,7 @@ mod tests {
             panic!("the LED starts");
         };
         let link = format!("{}#{}", led.file, led.definition.revision);
+        let digest = lince_ailuros_project::session::sha256_hex(&led.bytes);
         let models = BTreeMap::from([(led.file.clone(), led.bytes.clone())]);
 
         // Which of R2's pins is on SENSE decides the anode.
@@ -590,7 +599,7 @@ mod tests {
         let r2_1 = c.node(&plain.resolve("R2.1").expect("R2.1")).expect("a node");
         let map = if r2_1 == sense { "1=A,2=K" } else { "2=A,1=K" };
 
-        let sheet = linked_r2(&link, map, models.clone());
+        let sheet = linked_r2(&link, map, &digest, models.clone());
         let ret = sheet.resolve("RET").expect("RET");
         let c = Checked::of(&sheet, &ret).expect("it compiles");
         assert!(c.unsupported.is_empty(), "{:?}", c.unsupported);
@@ -643,7 +652,7 @@ mod tests {
         assert!((0.0029..0.0032).contains(&amps), "{amps} A");
         assert!(!trigger::lit(amps), "about 3 mA leaves the indicator dark");
 
-        let swapped = linked_r2(&link, "1=K,2=A", models);
+        let swapped = linked_r2(&link, "1=K,2=A", &digest, models);
         let c = Checked::of(&swapped, &swapped.resolve("RET").expect("RET")).expect("compiles");
         let said = c
             .unsupported
@@ -653,7 +662,7 @@ mod tests {
             .expect("R2 is said");
         assert!(said.contains("port 0 is \"A\""), "{said}");
 
-        let absent = linked_r2(&link, map, BTreeMap::new());
+        let absent = linked_r2(&link, map, &digest, BTreeMap::new());
         let c = Checked::of(&absent, &absent.resolve("RET").expect("RET")).expect("compiles");
         let said = c
             .unsupported
@@ -662,5 +671,79 @@ mod tests {
             .map(|u| u.kind.clone())
             .expect("R2 is said");
         assert!(said.contains("is not in this project"), "{said}");
+    }
+
+    /// Behavior, "Use the manifest digest to pin the file": the starting LED's link pins the
+    /// model's bytes by their SHA-256, worked out here with `sha2` apart from the editor. The
+    /// file edited by hand while it keeps revision 1 still reads and checks, but R2 is refused at
+    /// the link by digest and is not solved from the edited bytes; a link that pins nothing is
+    /// refused too. The unedited file links.
+    #[test]
+    fn a_model_edited_without_a_new_revision_is_refused_by_its_digest_at_link() {
+        use sha2::{Digest as _, Sha256};
+        let hex = |bytes: &[u8]| -> String {
+            Sha256::digest(bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect()
+        };
+        let Ok(Started::Part {
+            draft,
+            model: Some(led),
+        }) = start("LED")
+        else {
+            panic!("the LED starts");
+        };
+        let linked = draft.model.clone().expect("the LED links its model");
+        assert_eq!(linked.digest, hex(&led.bytes), "the link pins the file's own bytes");
+        assert_eq!(linked.digest.len(), 64);
+
+        let link = format!("{}#{}", led.file, led.definition.revision);
+        let plain = Sheet::parse(SHEET, divider().as_bytes()).expect("the divider reads");
+        let c = Checked::of(&plain, &plain.resolve("RET").expect("RET")).expect("it compiles");
+        let sense = c.node(&plain.resolve("SENSE").expect("SENSE")).expect("a node");
+        let r2_1 = c.node(&plain.resolve("R2.1").expect("R2.1")).expect("a node");
+        let map = if r2_1 == sense { "1=A,2=K" } else { "2=A,1=K" };
+        let said_at_r2 = |sheet: &Sheet| {
+            let c = Checked::of(sheet, &sheet.resolve("RET").expect("RET")).expect("compiles");
+            c.unsupported
+                .iter()
+                .find(|u| u.part == "R2")
+                .map(|u| u.kind.clone())
+        };
+
+        let original = BTreeMap::from([(led.file.clone(), led.bytes.clone())]);
+        let sheet = linked_r2(&link, map, &linked.digest, original.clone());
+        assert_eq!(said_at_r2(&sheet), None, "the pinned bytes link");
+
+        // Edited by hand, revision 1 kept: still a model the reader admits.
+        let edited = String::from_utf8(led.bytes.clone())
+            .expect("text")
+            .replace("authored in New component → Behavior", "edited by hand")
+            .into_bytes();
+        assert_ne!(edited, led.bytes, "the edit changed the bytes");
+        let reread = behavior::parse(&edited).expect("the edited model still reads");
+        assert_eq!(reread.revision, led.definition.revision, "and keeps its revision");
+        let sheet = linked_r2(
+            &link,
+            map,
+            &linked.digest,
+            BTreeMap::from([(led.file.clone(), edited.clone())]),
+        );
+        let said = said_at_r2(&sheet).expect("R2 is refused");
+        assert!(
+            said.contains(&format!(
+                "pins {} at digest {}, and the file now holds digest {}",
+                led.file,
+                linked.digest,
+                hex(&edited)
+            )),
+            "{said}"
+        );
+        assert!(said.contains("changed without a new revision"), "{said}");
+
+        let unpinned = linked_r2(&link, map, "", original);
+        let said = said_at_r2(&unpinned).expect("R2 is refused");
+        assert!(said.contains("pins no digest"), "{said}");
     }
 }

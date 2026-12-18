@@ -26,7 +26,8 @@ use lince_network_solver::Model;
 use lince_network_solver::RegulatorLaw;
 use lince_network_solver::devices::{Bipolar, Polarity, Thermistor};
 
-use lince_ecad::kicad::component::{MODEL_PINS_PROPERTY, MODEL_PROPERTY};
+use lince_ailuros_project::session::sha256_hex;
+use lince_ecad::kicad::component::{MODEL_DIGEST_PROPERTY, MODEL_PINS_PROPERTY, MODEL_PROPERTY};
 use lince_mixed_signal::behavior::{self, Definition};
 
 use super::circuit::{Declared, declared, value};
@@ -84,9 +85,11 @@ pub enum Modelled {
 /// `None` when the part links none or is left out of simulation ([`modelled`] then decides).
 ///
 /// A link that names no revision or another revision, a file the project does not hold, a model
-/// the reader or its checks refuse, a map naming a pin the part does not have, or ports in another
-/// order than the model declares, is [`Modelled::Missing`] with the reason: nothing else stands in
-/// for the model the part chose. A model with a trigger is linked like any other: its drive is
+/// the reader or its checks refuse, a part that pins no digest (`Ailuros Model Digest`) or pins
+/// other bytes than the file now holds, a map naming a pin the part does not have, or ports in
+/// another order than the model declares, is [`Modelled::Missing`] with the reason: nothing else
+/// stands in for the model the part chose. A model the reader refuses is said with the header it
+/// states ([`refused`]), so an unsupported version stays inspectable. A model with a trigger is linked like any other: its drive is
 /// lowered with the part ([`super::checked::Checked::triggers`]) and switched by the run that
 /// attaches it.
 pub fn linked(
@@ -120,13 +123,16 @@ pub fn linked(
     };
     let definition = match behavior::parse(bytes) {
         Ok(definition) => definition,
-        Err(e) => return missing(format!("{file} does not read: {e}")),
+        Err(e) => return missing(refused(file, bytes, &e)),
     };
     if definition.revision != revision {
         return missing(format!(
             "the link selects revision {revision}, and {file} holds revision {}",
             definition.revision
         ));
+    }
+    if let Err(why) = pinned(file, field(MODEL_DIGEST_PROPERTY), bytes) {
+        return missing(why);
     }
     if let Err(e) = definition.check(&behavior::Limits::default()) {
         return missing(format!("{file} is refused: {e}"));
@@ -161,6 +167,35 @@ pub fn linked(
         ends,
         supplied,
     })
+}
+
+/// Whether `bytes`, the model file `file` holds now, are the bytes a link pinned by `digest`
+/// (lowercase hexadecimal SHA-256, the package manifest's digest of the member). A link that pins
+/// nothing, or pins other bytes, is refused by name: an edit that keeps the revision is not the
+/// model that was chosen.
+pub fn pinned(file: &str, digest: Option<&str>, bytes: &[u8]) -> Result<(), String> {
+    let held = sha256_hex(bytes);
+    match digest.map(str::trim).filter(|d| !d.is_empty()) {
+        None => Err(format!(
+            "the link pins no digest of {file}; link the model again with Behavior so its bytes \
+             are pinned"
+        )),
+        Some(pinned) if pinned == held => Ok(()),
+        Some(pinned) => Err(format!(
+            "the link pins {file} at digest {pinned}, and the file now holds digest {held}: it \
+             was changed without a new revision, so it is not the model that was chosen"
+        )),
+    }
+}
+
+/// A model file the reader refuses, said with the header it states when it has one: `<file> does
+/// not read: <why>; it is kept for inspection: schema …, model … revision …, interface …,
+/// evaluator …`.
+pub fn refused(file: &str, bytes: &[u8], why: &behavior::Error) -> String {
+    match behavior::inspect(bytes) {
+        Ok(header) => format!("{file} does not read: {why}; it is kept for inspection: {header}"),
+        Err(_) => format!("{file} does not read: {why}"),
+    }
 }
 
 /// What a placed part declares. `fields` holds its properties (the library's beneath the

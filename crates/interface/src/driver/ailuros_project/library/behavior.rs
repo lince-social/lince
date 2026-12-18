@@ -53,6 +53,7 @@ pub(crate) use import::controls as import_controls;
 pub(crate) use origin::controls as origin_controls;
 pub(crate) use starting::controls as starting_controls;
 
+use lince_ailuros_project::session::sha256_hex;
 use lince_ecad::kicad::component::{ComponentDraft, ModelLink};
 use lince_mixed_signal::behavior::{self, Definition, Limits};
 use lince_mixed_signal::trigger::{self, Input};
@@ -453,7 +454,9 @@ pub(crate) fn read_back(id: &str, document: &serde_json::Value) -> Result<Author
 
 /// Link `authored` to the variant `draft` draws through the variant's own terminal map `map`
 /// (`pin=port,…`): every drawn pin onto one port, and the ports in pin-number order exactly the
-/// model's declared order. A swapped wiper or a missing pin is refused by name.
+/// model's declared order. A swapped wiper or a missing pin is refused by name. The link pins the
+/// model file by the SHA-256 of its bytes, the digest the package manifest records for the same
+/// member, so a file edited while it keeps its revision is refused wherever the link is read.
 pub(crate) fn link(
     authored: &Authored,
     draft: &ComponentDraft,
@@ -468,8 +471,63 @@ pub(crate) fn link(
     Ok(ModelLink {
         file: authored.file.clone(),
         revision: authored.definition.revision.clone(),
+        digest: sha256_hex(&authored.bytes),
         ports,
     })
+}
+
+/// Every behavior model the project keeps that this installation refuses, each with the header
+/// it states: an unsupported schema version or evaluator is preserved, never rewritten, and shown
+/// here for inspection. A document under `experiments/` whose schema is not a behavior schema is
+/// another reader's and is left out.
+pub(crate) fn kept_for_inspection<'a>(
+    files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+) -> Vec<String> {
+    files
+        .into_iter()
+        .filter(|(path, _)| path.starts_with("experiments/") && path.ends_with(".json"))
+        .filter_map(|(path, bytes)| {
+            let header = behavior::inspect(bytes).ok()?;
+            let schema = header.schema.as_deref().unwrap_or_default();
+            if !schema.starts_with("ailuros.behavior/") {
+                return None;
+            }
+            let why = match behavior::parse(bytes) {
+                Ok(definition) => definition.check(&Limits::default()).err()?,
+                Err(why) => why,
+            };
+            Some(format!(
+                "{path}: {header}; refused: {why}; kept unchanged for inspection, run by no study"
+            ))
+        })
+        .collect()
+}
+
+/// The `Kept models` status of the behavior controls: [`kept_for_inspection`] over the project.
+pub(crate) fn inspection_controls(
+    w: &mut lince_content::world::World,
+    section: lince_content::rows::NodeIdx,
+    view: &std::rc::Rc<super::super::Castle>,
+) {
+    let v = view.clone();
+    lince_controls::look::status(w, section, "Kept models", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return std::sync::Arc::from("no project opened");
+        };
+        let _ = w.get(shared.turn);
+        let session = shared.session.borrow();
+        let kept = kept_for_inspection(
+            session
+                .sources()
+                .iter()
+                .map(|(path, staged)| (path.as_str(), staged.bytes.as_slice())),
+        );
+        std::sync::Arc::from(if kept.is_empty() {
+            "every behavior model in the project is supported".to_owned()
+        } else {
+            kept.join(" · ")
+        })
+    });
 }
 
 /// What the generated model exposes, for the builder to inspect before publishing.
@@ -641,6 +699,32 @@ mod tests {
         assert!(unit.contains("in ohms"), "{unit}");
         let evaluator = author(Family::Resistor, "1 kΩ", "ngspice/42").expect_err("evaluator");
         assert!(evaluator.contains("ngspice/42"), "{evaluator}");
+    }
+
+    /// Behavior, "Preserve unsupported versions for inspection", in the behavior controls: a
+    /// project file naming an evaluator this installation does not run is listed with the header
+    /// it states, its bytes untouched; a supported model and another reader's document are not.
+    #[test]
+    fn an_unsupported_model_is_kept_and_shown_with_its_header() {
+        let pot = author(Family::Potentiometer, "10 kΩ", behavior::EVALUATORS[0]).expect("pot");
+        let foreign = String::from_utf8(pot.bytes.clone())
+            .expect("text")
+            .replace(behavior::EVALUATORS[0], "ngspice/42")
+            .into_bytes();
+        let recipe = br#"{"schema":"ailuros.experiment/1","probes":[]}"#.to_vec();
+        let files = [
+            ("experiments/linear-track-10000-ohm.json", pot.bytes.as_slice()),
+            ("experiments/foreign.json", foreign.as_slice()),
+            ("experiments/probe.json", recipe.as_slice()),
+        ];
+        let kept = kept_for_inspection(files);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(
+            kept[0],
+            "experiments/foreign.json: schema ailuros.behavior/1, model linear-track-10000-ohm \
+             revision 1, interface track/1, evaluator ngspice/42; refused: unsupported evaluator \
+             \"ngspice/42\"; kept unchanged for inspection, run by no study"
+        );
     }
 
     /// The variable resistor with a wiper, from Potentiometer.lingua: a 10 kΩ track at 25% splits

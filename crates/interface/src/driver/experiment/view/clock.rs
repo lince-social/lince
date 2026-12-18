@@ -1777,6 +1777,8 @@ mod tests {
         });
         const SHEET: &str = "electronics/divider.kicad_sch";
         const R2: &str = r#"(property "Footprint" "Ailuros:R_Test" (at 101.6 57.15 0) (hide yes))"#;
+        let model = serde_json::to_vec_pretty(&document).expect("writes");
+        let digest = lince_ailuros_project::session::sha256_hex(&model);
         let sheet = String::from_utf8(session.bytes_of(SHEET).expect("the sheet").to_vec())
             .expect("text");
         assert_eq!(sheet.matches(R2).count(), 1, "R2's footprint property, once");
@@ -1785,7 +1787,8 @@ mod tests {
             &format!(
                 "{R2}\n    (property \"Ailuros Model\" \"experiments/trimmer.json#1\" (at 101.6 \
                  57.15 0) (hide yes))\n    (property \"Ailuros Model Pins\" \"1=A,2=B\" (at \
-                 101.6 57.15 0) (hide yes))"
+                 101.6 57.15 0) (hide yes))\n    (property \"Ailuros Model Digest\" \"{digest}\" \
+                 (at 101.6 57.15 0) (hide yes))"
             ),
         );
         edit(
@@ -1793,7 +1796,7 @@ mod tests {
             Edit::Batch(vec![
                 Edit::Source {
                     path: "experiments/trimmer.json".to_owned(),
-                    bytes: serde_json::to_vec_pretty(&document).expect("writes"),
+                    bytes: model,
                 },
                 Edit::Source {
                     path: SHEET.to_owned(),

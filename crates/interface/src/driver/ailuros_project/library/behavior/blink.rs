@@ -59,6 +59,11 @@ fn link(model: &Authored) -> String {
     format!("{}#{}", model.file, model.definition.revision)
 }
 
+/// The digest a part linking `model` pins: the SHA-256 of the model file's bytes.
+fn digest(model: &Authored) -> String {
+    lince_ailuros_project::session::sha256_hex(&model.bytes)
+}
+
 fn uuid(n: u32) -> String {
     format!("00000000-0000-4000-8000-{n:012x}")
 }
@@ -194,6 +199,7 @@ fn lamp() -> Session {
             &[
                 ("Ailuros Model", link(&led)),
                 ("Ailuros Model Pins", "1=A,2=K".to_owned()),
+                ("Ailuros Model Digest", digest(&led)),
             ],
         ),
         place(
@@ -209,6 +215,7 @@ fn lamp() -> Session {
             &[
                 ("Ailuros Model", link(&trigger)),
                 ("Ailuros Model Pins", "1=VCC,2=RET,3=SENSE,4=Q".to_owned()),
+                ("Ailuros Model Digest", digest(&trigger)),
             ],
         ),
     ]

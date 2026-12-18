@@ -1375,6 +1375,11 @@ pub struct ModelSelection {
     pub model_revision: String,
     /// The project-relative file the model is defined in.
     pub file: String,
+    /// The lowercase hexadecimal SHA-256 of `file`'s bytes when the model was selected, the
+    /// digest the package manifest records for that member. It pins the file: an edit that keeps
+    /// the revision no longer matches, and the selection is refused rather than silently used.
+    #[serde(default)]
+    pub digest: String,
     /// Model port -> occurrence port, resolved through the bindings.
     #[serde(default)]
     pub ports: BTreeMap<String, String>,
@@ -1390,8 +1395,8 @@ struct ModelSelectionsDocument {
     selections: Vec<ModelSelection>,
 }
 
-/// Read `assembly/model-selections.json`, refusing an unknown schema version, an empty identity
-/// and a repeated occurrence.
+/// Read `assembly/model-selections.json`, refusing an unknown schema version, an empty identity,
+/// a digest that is not 64 lowercase hexadecimal characters and a repeated occurrence.
 ///
 /// A repeated occurrence is a conflicting association, not a later override: version 1 resolves by
 /// the occurrence and port pair and rejects duplicates.
@@ -1425,6 +1430,18 @@ pub fn read_model_selections(bytes: &[u8]) -> Result<Vec<ModelSelection>, Error>
                     "a model selection leaves {field} empty; a display name cannot identify a model"
                 )));
             }
+        }
+        let digest = &selection.digest;
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err(Error::Refused(format!(
+                "occurrence {} pins {} by digest {digest:?}, not 64 lowercase hexadecimal \
+                 characters of SHA-256; without the digest the file is not pinned",
+                selection.occurrence, selection.file
+            )));
         }
         if !seen.insert(selection.occurrence.as_str()) {
             return Err(Error::Refused(format!(

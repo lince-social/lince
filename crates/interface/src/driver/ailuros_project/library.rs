@@ -1453,6 +1453,7 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             (None, _) => "no draft · press New component to start one".to_owned(),
         })
     });
+    behavior::inspection_controls(w, section, view);
     behavior::starting_controls(w, section, view);
     behavior::origin_controls(w, section, view, [family_field, value_field, evaluator_field]);
     behavior::import_controls(w, section, view, terminals_field, evaluator_field);

@@ -170,6 +170,7 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
                 model: "divider-connector".to_owned(),
                 model_revision: "1".to_owned(),
                 file: "experiments/j1.json".to_owned(),
+                digest: "5f0e0b3a9c4d2e1f00112233445566778899aabbccddeeff0011223344556677".to_owned(),
                 ports: BTreeMap::from([("p2".to_owned(), "J1.2".to_owned())]),
                 overrides: BTreeMap::new(),
             },

@@ -26,7 +26,8 @@ use lince_controls::look;
 use lince_ecad::kicad::Identities;
 use lince_ecad::kicad::component::{
     BODY_POSE_PROPERTY, BodyPose, ComponentDraft, DrawnPin, LEADS_PROPERTY, LIBRARY, LibraryFiles,
-    LimitKind, MODEL_PINS_PROPERTY, MODEL_PROPERTY, ModelLink, Outline, PIN_PITCH, PinSide,
+    LimitKind, MODEL_DIGEST_PROPERTY, MODEL_PINS_PROPERTY, MODEL_PROPERTY, ModelLink, Outline,
+    PIN_PITCH, PinSide,
     REMOVAL_PROPERTY, SOLID_PROPERTY, SketchedPad, SolidKind, UNUSED_PROPERTY, footprint_of,
     parse_leads, solid_kind,
 };
@@ -320,9 +321,12 @@ pub(crate) fn local_copy(
             .ok_or_else(|| format!("{name}'s {MODEL_PROPERTY} {selected:?} is not file#revision"))?;
         let map = stated(MODEL_PINS_PROPERTY).unwrap_or_default();
         let ports = draft.variant_ports(&map)?;
+        // The copy keeps the digest the original pinned; a part linked before the pin copies
+        // with none, and the bench refuses it until Behavior links it again.
         draft.link_model(Some(ModelLink {
             file: file.to_owned(),
             revision: revision.to_owned(),
+            digest: stated(MODEL_DIGEST_PROPERTY).unwrap_or_default(),
             ports,
         }));
     }
@@ -688,6 +692,7 @@ mod tests {
         leaded.link_model(Some(ModelLink {
             file: "experiments/resistor-1000-ohm.json".to_owned(),
             revision: "1".to_owned(),
+            digest: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_owned(),
             ports: vec![("1".into(), "A".into()), ("2".into(), "B".into())],
         }));
 

@@ -371,6 +371,7 @@ mod tests {
         draft.link_model(Some(ModelLink {
             file: "experiments/resistor-1000-ohm.json".to_owned(),
             revision: "1".to_owned(),
+            digest: String::new(),
             ports: vec![("1".to_owned(), "A".to_owned()), ("2".to_owned(), "B".to_owned())],
         }));
         let ports = || -> Option<Result<Vec<String>, String>> {

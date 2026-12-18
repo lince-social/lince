@@ -1148,8 +1148,12 @@ fn definition(session: &Session, selection: &ModelSelection) -> Result<Definitio
     let bytes = session
         .bytes_of(&selection.file)
         .ok_or_else(|| format!("its file {} is not in this project", selection.file))?;
-    let definition = behavior::parse(bytes)
-        .map_err(|e| format!("its file {} does not read: {e}", selection.file))?;
+    let definition = behavior::parse(bytes).map_err(|e| {
+        format!(
+            "its file {}",
+            super::super::model::refused(&selection.file, bytes, &e)
+        )
+    })?;
     if definition.id != selection.model {
         return Err(format!(
             "{} holds model {}, not {}",
@@ -1162,6 +1166,7 @@ fn definition(session: &Session, selection: &ModelSelection) -> Result<Definitio
             selection.model_revision, selection.file, definition.revision
         ));
     }
+    super::super::model::pinned(&selection.file, Some(&selection.digest), bytes)?;
     let interface = definition
         .interface
         .split_once('/')
@@ -1714,9 +1719,11 @@ pub(crate) mod tests {
             "limits": {"value": "2000 ohm", "temperature": "unmodeled"},
             "provenance": {"origin": "a test", "validation": "analytic only"},
         });
+        let bytes = serde_json::to_vec_pretty(&document).expect("writes");
+        let digest = lince_ailuros_project::session::sha256_hex(&bytes);
         let mut edits = vec![Edit::Source {
             path: "experiments/resistor-2000-ohm.json".to_owned(),
-            bytes: serde_json::to_vec_pretty(&document).expect("writes"),
+            bytes,
         }];
         for pin in ["1", "2"] {
             edits.push(Edit::Binding(Change::Define {
@@ -1742,6 +1749,7 @@ pub(crate) mod tests {
                 model: "resistor-2000-ohm".to_owned(),
                 model_revision: revision.to_owned(),
                 file: "experiments/resistor-2000-ohm.json".to_owned(),
+                digest,
                 ports: BTreeMap::from([
                     ("A".to_owned(), "1".to_owned()),
                     ("B".to_owned(), "2".to_owned()),
@@ -1774,6 +1782,39 @@ pub(crate) mod tests {
             );
             assert!(live.read.contains_key("experiments/resistor-2000-ohm.json"));
         }
+    }
+
+    /// Behavior, "Use the manifest digest to pin the file", at the bench: R2's model file
+    /// rewritten to 3 kΩ while it keeps revision 1 no longer matches the digest the selection
+    /// pinned, so R2 is refused by digest and nothing is solved from the edited bytes (5 V × 3k / 4k
+    /// = 3.75 V would be the edited model's reading, 10/3 V the pinned one's).
+    #[test]
+    fn a_model_edited_without_a_new_revision_is_refused_by_digest_at_the_bench() {
+        let mut session = divider();
+        select_r2(&mut session, "1");
+        let file = "experiments/resistor-2000-ohm.json";
+        let held = String::from_utf8(session.bytes_of(file).expect("the model").to_vec())
+            .expect("text");
+        let edited = held.replace("2000.0", "3000.0");
+        assert_ne!(edited, held, "the value was edited");
+        assert!(edited.contains("\"revision\": \"1\""), "the revision is kept");
+        apply(
+            &mut session,
+            Edit::Source {
+                path: file.to_owned(),
+                bytes: edited.into_bytes(),
+            },
+        );
+        let mut live = Live::build(&session, Which::AsDrawn, &values()).expect("compiles");
+        assert!(live.models.is_empty(), "{:?}", live.models);
+        let findings = live.findings().join("\n");
+        assert!(
+            findings.contains("R2") && findings.contains("changed without a new revision"),
+            "{findings}"
+        );
+        let observed = sense(&live, &session);
+        live.observe(observed, None).expect("observed");
+        assert!(live.meter().expect("a meter").is_err(), "not solved from the edited bytes");
     }
 
     #[test]

@@ -16,7 +16,8 @@ use lince_ecad::Role;
 use lince_ecad::kicad::Identities;
 use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::component::{
-    ComponentDraft, LibraryFiles, MODEL_PINS_PROPERTY, ModelLink, UNUSED_PROPERTY, local_part,
+    ComponentDraft, LibraryFiles, MODEL_DIGEST_PROPERTY, MODEL_PINS_PROPERTY, ModelLink,
+    UNUSED_PROPERTY, local_part,
     local_terminal, symbol_terminals,
 };
 use lince_ecad::kicad::edit::{self, Change, Edit, Target};
@@ -77,10 +78,14 @@ fn drawn_u() -> ComponentDraft {
     u.link_model(Some(ModelLink {
         file: "experiments/u-test.json".to_owned(),
         revision: "1".to_owned(),
+        digest: U_TEST_DIGEST.to_owned(),
         ports,
     }));
     u
 }
+
+/// The pin a link carries for `experiments/u-test.json`: what the property holds, verbatim.
+const U_TEST_DIGEST: &str = "5f0e0b3a9c4d2e1f00112233445566778899aabbccddeeff0011223344556677";
 
 const LINES: [&str; 4] = [
     "IN input, unit 1: pin 1 → pad 1 · also SDA bidirectional · model port A",
@@ -239,6 +244,11 @@ fn the_map_is_written_as_kicad_reads_it_and_read_back_from_the_library_alone() {
     assert_eq!(
         symbol.property(MODEL_PINS_PROPERTY).map(|p| p.value.as_str()),
         Some("1=A,2=Y,3=G")
+    );
+    // The link's digest pins the model file's bytes beside its revision.
+    assert_eq!(
+        symbol.property(MODEL_DIGEST_PROPERTY).map(|p| p.value.as_str()),
+        Some(U_TEST_DIGEST)
     );
     // Read back from the symbol alone, the terminals are the drawn ones.
     assert_eq!(ok(symbol_terminals(symbol, "Ailuros.kicad_sym")), u.terminals());

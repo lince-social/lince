@@ -459,6 +459,7 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     model: "divider-connector".to_owned(),
                     model_revision: "1".to_owned(),
                     file: "experiments/j1.json".to_owned(),
+                    digest: "5f0e0b3a9c4d2e1f00112233445566778899aabbccddeeff0011223344556677".to_owned(),
                     ports: BTreeMap::from([("p2".to_owned(), "sense".to_owned())]),
                     overrides: BTreeMap::new(),
                 },

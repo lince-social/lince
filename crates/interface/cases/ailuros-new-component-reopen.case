@@ -22,6 +22,11 @@ wait gone group "File picker"
 wait for label "Project revision" in "Ailuros Project" value "Divider · revision *"
 wait for label "Project library" in "Ailuros Project" value "Ailuros.kicad_sym: symbol J1_Test (3 pins) · Ailuros.pretty/J1_Test.kicad_mod: footprint J1_Test (3 pads)"
 
+# local_part (09): reopened with no supplier library, the editor reads J1 back from the project's
+# own files as a board would use it. Numbering, sizes and drills are the ones sketched: a square
+# first pad and two round pads, 1.8 mm lands, 1 mm drills.
+wait for label "Library parts" in "Ailuros Project" value "J1_Test: pin 1 → pad 1: rect 1.8 × 1.8 mm, drill 1 mm; pin 2 → pad 2: circle 1.8 mm, drill 1 mm; pin 3 → pad 3: circle 1.8 mm, drill 1 mm"
+
 # The accepted name is taken: a second part of the same name is opened but would be refused, and
 # the editor says so before anything is drawn.
 click button "New component" in "Ailuros Project"

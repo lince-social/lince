@@ -18,15 +18,19 @@
 //! builder's fields, keeps the draft between presses and shows what the model says.
 //!
 //! A family, an orderable variant and a model revision change independently, so this editor keeps
-//! them apart: `Behavior` chooses an evaluator or composes supported elements and exposes the
-//! parameters, switches, controls and curves; `Save draft` keeps the work private; `Publish
-//! revision` makes it citable.
+//! them apart: `Behavior` writes the family's `ailuros.behavior/1` model for the typed `Model
+//! value` (a resistor value, or the variable resistor with a wiper) and links this variant to it
+//! through the variant's own `Terminal map`, checked against the model's port order
+//! ([`behavior`]); `Save draft` keeps the work private; `Publish revision` writes the model as
+//! `experiments/<id>.json`, once: a second package of the same value selects the same file, and
+//! `Accept library edit` names the published model and the map on the symbol.
 //!
 //! **An unsupported model is refused by name, and placement survives it.** A swapped wiper pin, a
 //! dimension mismatch, a division by zero, an unknown evaluator, an over-budget graph or a missing
 //! dependency names the failing object and field, keeps the previous revision, and leaves the part
 //! placeable: a refused model never becomes zero resistance, zero load or a passed check.
 
+mod behavior;
 mod draw;
 
 use std::cell::RefCell;
@@ -34,9 +38,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::session::Edit;
-use lince_ailuros_project::sources::ModelSelection;
 use lince_content::image::ImageFit;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -46,20 +48,12 @@ use lince_controls::look;
 use lince_ecad::kicad::Identities;
 use lince_ecad::kicad::component::{
     ComponentDraft, LibraryFiles, LimitKind, PinSide, SOLID_PROPERTY, SheetPreview, SolidKind,
-    library_contents, solid_kind,
+    library_contents, local_parts, solid_kind, terminal_line,
 };
 use lince_world::cad::history as features;
 use lince_ecad::kicad::nm_to_mm;
 
 use super::{Castle, Shared, caption, group};
-
-/// The evaluators this installation can express a behavior with.
-const EVALUATORS: [&str; 4] = [
-    "resistive-track",
-    "linear-two-terminal",
-    "timed-state",
-    "diode-exponential",
-];
 
 /// Where the KiCad project of a package lives: the codec addresses its files below this.
 const ELECTRONICS: &str = "electronics/";
@@ -70,10 +64,8 @@ pub(crate) struct Library {
     component: RefCell<Option<ComponentDraft>>,
     /// The draft exactly as it was last placed on a new sheet, with what the sheet read back.
     previewed: RefCell<Option<(ComponentDraft, SheetPreview)>>,
-    /// The chosen evaluator and the parameters it exposes.
-    model: RefCell<Option<String>>,
-    /// The published revisions, newest last.
-    published: RefCell<Vec<String>>,
+    /// The behavior last written and checked for the component being drawn.
+    model: RefCell<Option<behavior::Authored>>,
     /// Why the last model was refused, when one was.
     refused: RefCell<Option<String>>,
 }
@@ -84,7 +76,6 @@ impl Library {
             component: RefCell::default(),
             previewed: RefCell::default(),
             model: RefCell::default(),
-            published: RefCell::default(),
             refused: RefCell::default(),
         }
     }
@@ -154,6 +145,31 @@ fn kicad_files(shared: &Shared) -> BTreeMap<String, Vec<u8>> {
                 .map(|name| (name.to_owned(), staged.bytes.clone()))
         })
         .collect()
+}
+
+/// Every part of the project's own library as a board would use it, read from the project's
+/// files alone: each terminal's pin, pad, land and drill, or the finding that keeps the part off
+/// a board (a pad with no pin, named with its line).
+fn parts_text(files: &BTreeMap<String, Vec<u8>>) -> String {
+    let parts = local_parts(files);
+    if parts.is_empty() {
+        return "no library part yet".to_owned();
+    }
+    parts
+        .into_iter()
+        .map(|(name, part)| match part {
+            Ok(part) => format!(
+                "{name}: {}",
+                part.terminals
+                    .values()
+                    .map(terminal_line)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ),
+            Err(why) => why,
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// Where 04 says the STEP export of its parts comes from: until that box lands, a linked part is
@@ -261,6 +277,7 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     );
                     *shared.work.library.component.borrow_mut() = Some(draft);
                     shared.work.library.previewed.borrow_mut().take();
+                    shared.work.library.model.borrow_mut().take();
                     shared.work.library.refused.borrow_mut().take();
                     shared.changed(w);
                     v.say(w, said);
@@ -607,6 +624,19 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     ),
                 );
             }
+            if let Some(link) = &draft.model
+                && shared.session.borrow().bytes_of(&link.file).is_none()
+            {
+                return v.say(
+                    w,
+                    format!(
+                        "Not accepted: {} selects the model {}, which is not published yet. \
+                         Press Publish revision first, so the library never names a model the \
+                         project does not hold.",
+                        draft.name, link.file
+                    ),
+                );
+            }
             let files = match library_files(&shared) {
                 Ok(files) => files,
                 Err(why) => return v.say(w, format!("Not accepted: {why}")),
@@ -757,6 +787,16 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             })
         });
     }
+    {
+        let v = view.clone();
+        look::status(w, section, "Library parts", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(parts_text(&kicad_files(&shared)))
+        });
+    }
     drawings(w, section, view);
 }
 
@@ -822,35 +862,20 @@ fn drawings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// `Behavior`, `Save draft` and `Publish revision` for the component being drawn.
+/// `Behavior`, `Save draft` and `Publish revision` for the component being drawn: a real
+/// `ailuros.behavior/1` model written and checked by [`behavior`], linked to this variant through
+/// the variant's own terminal map, and published as `experiments/<id>.json`.
 fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
-    caption(w, row, "Component family");
-    let family_field = look::input(
+    let family_field = field(w, row, "Component family", "Linear potentiometer", 150.);
+    let value_field = field(w, row, "Model value", "10 kΩ", 90.);
+    let terminals_field = field(w, row, "Terminal map", "1=VIN,2=SENSE,3=RET", 170.);
+    let evaluator_field = field(
         w,
         row,
-        LayoutStyle::default().w(Sizing::Fixed(150.)),
-        "Component family",
-        "Linear potentiometer",
-        128,
-    );
-    caption(w, row, "Terminal map");
-    let terminals_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(170.)),
-        "Terminal map",
-        "1=A,2=W,3=B",
-        128,
-    );
-    caption(w, row, "Evaluator");
-    let evaluator_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(170.)),
         "Evaluator",
-        EVALUATORS[0],
-        64,
+        lince_mixed_signal::behavior::EVALUATORS[0],
+        170.,
     );
     let tools = look::wrap_row(w, section);
     {
@@ -860,43 +885,51 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let library = &shared.work.library;
-            if library.component.borrow().is_none() {
+            let Some(draft) = library.component.borrow().clone() else {
                 return v.say(
                     w,
                     "Press New component first: a behavior belongs to a component.",
                 );
+            };
+            let family = look::field_text(w, family_field);
+            let value = look::field_text(w, value_field);
+            let evaluator = look::field_text(w, evaluator_field);
+            let map = look::field_text(w, terminals_field);
+            let authored = behavior::Family::parse(&family)
+                .and_then(|family| behavior::author(family, &value, &evaluator))
+                .and_then(|authored| {
+                    let link = behavior::link(&authored, &draft, &map)?;
+                    Ok((authored, link))
+                });
+            match authored {
+                Ok((authored, link)) => {
+                    let said = format!(
+                        "{} · {} selects it through its terminal map {}. Nothing is published \
+                         until Publish revision.",
+                        behavior::describe(&authored),
+                        draft.name,
+                        link.map_text()
+                    );
+                    if let Some(open) = library.component.borrow_mut().as_mut() {
+                        open.link_model(Some(link));
+                    }
+                    *library.model.borrow_mut() = Some(authored);
+                    library.refused.borrow_mut().take();
+                    shared.changed(w);
+                    v.say(w, said);
+                }
+                Err(why) => {
+                    // Refused by name; the previous model and the draft's link stay as they were.
+                    let why = format!(
+                        "Refused: {why}. The previous model revision and the component's link are \
+                         kept; an unavailable model is never read as zero resistance, zero load \
+                         or a passed check."
+                    );
+                    *library.refused.borrow_mut() = Some(why.clone());
+                    shared.changed(w);
+                    v.say(w, why);
+                }
             }
-            let chosen = look::field_text(w, evaluator_field);
-            if !EVALUATORS.contains(&chosen.as_str()) {
-                // Refused by name, the previous revision kept, placement still usable.
-                let why = format!(
-                    "Refused: {chosen} is not an evaluator this installation can express. The \
-                     failing field is Evaluator. The previous model revision is kept and the part \
-                     remains placeable; an unavailable model is never read as zero resistance, \
-                     zero load or a passed check. Supported: {}.",
-                    EVALUATORS.join(", ")
-                );
-                *library.refused.borrow_mut() = Some(why.clone());
-                shared.changed(w);
-                return v.say(w, why);
-            }
-            let track = look::field_text(w, terminals_field);
-            let model = format!(
-                "{chosen} · parameters: track resistance, wiper resistance, taper · switches: \
-                 none · controls: Control position (0.01–0.99) · curves: resistance against \
-                 travel · terminals {track} · valid conditions: direct current, the declared \
-                 package limit · supported analyses: operating point and transient"
-            );
-            *library.model.borrow_mut() = Some(model.clone());
-            library.refused.borrow_mut().take();
-            shared.changed(w);
-            v.say(
-                w,
-                format!(
-                    "{model}. The generated model is inspectable here and its response is plotted \
-                     against travel; nothing is published until Publish revision."
-                ),
-            );
         });
     }
     {
@@ -928,76 +961,54 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let library = &shared.work.library;
-            let (Some(draft), Some(model)) = (
-                library.component.borrow().clone(),
-                library.model.borrow().clone(),
-            ) else {
-                return v.say(
-                    w,
-                    "A published revision needs both the component and its behavior. Press New \
-                     component, then Behavior.",
-                );
-            };
             if let Some(why) = library.refused.borrow().clone() {
                 return v.say(
                     w,
                     format!("Nothing is published while a model is refused. {why}"),
                 );
             }
-            let number = library.published.borrow().len() + 1;
-            let revision = format!("revision {number} · {} · {model}", draft.name);
-            let family = look::field_text(w, family_field);
-            let chosen = look::field_text(w, evaluator_field);
-            let occurrence = if family.is_empty() {
-                "library".to_owned()
-            } else {
-                family.replace(' ', "-").to_ascii_lowercase()
+            let Some(authored) = library.model.borrow().clone() else {
+                return v.say(
+                    w,
+                    "A published revision needs a behavior. Press New component, then Behavior.",
+                );
             };
-            let file = format!("materials/library-{occurrence}.json");
-            // Publishing records the exact model revision this occurrence selects. A newer
-            // revision never replaces it: `Session::preview` names every use it makes stale and
-            // `apply` publishes the selection as one guarded journal edit.
-            let selection = ModelSelection {
-                occurrence: occurrence.clone(),
-                variant: if family.is_empty() {
-                    "unnamed variant".to_owned()
-                } else {
-                    family
-                },
-                interface_revision: "track/1".to_owned(),
-                model: chosen.clone(),
-                model_revision: format!("{number}"),
-                file,
-                ports: look::field_text(w, terminals_field)
-                    .split(',')
-                    .filter_map(|pair| pair.split_once('='))
-                    .map(|(pin, terminal)| (terminal.trim().to_owned(), pin.trim().to_owned()))
-                    .collect(),
-                overrides: BTreeMap::new(),
-            };
-            library.published.borrow_mut().push(revision.clone());
-            // The published model revision is a source of this project, selectable like any other.
-            let object = ObjectRef::new(
-                shared.project.clone(),
-                Vec::new(),
-                Discipline::Materials,
-                ObjectKey::Source {
-                    path: selection.file.clone(),
-                },
-            );
-            if let Ok(object) = object {
-                shared.select(w, Some(object));
+            let present = shared
+                .session
+                .borrow()
+                .bytes_of(&authored.file)
+                .map(<[u8]>::to_vec);
+            match present {
+                Some(bytes) if bytes == authored.bytes => v.say(
+                    w,
+                    format!(
+                        "{} is already published, byte for byte: this variant selects the same \
+                         model revision {}.",
+                        authored.file, authored.definition.revision
+                    ),
+                ),
+                Some(_) => v.say(
+                    w,
+                    format!(
+                        "Not published: {} already holds a different model under the same \
+                         identity. A published revision is never rewritten in place.",
+                        authored.file
+                    ),
+                ),
+                None => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!(
+                        "Publish {} revision {}",
+                        authored.definition.id, authored.definition.revision
+                    ),
+                    Edit::Source {
+                        path: authored.file.clone(),
+                        bytes: authored.bytes.clone(),
+                    },
+                ),
             }
-            super::apply_edit(
-                w,
-                &v,
-                &shared,
-                &format!("Publish {revision}"),
-                Edit::Model {
-                    occurrence,
-                    selection,
-                },
-            );
         });
     }
     let v = view.clone();
@@ -1010,19 +1021,32 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         if let Some(why) = library.refused.borrow().clone() {
             return Arc::from(why);
         }
-        let draft = library.component.borrow().as_ref().map(|d| d.name.clone());
+        let draft = library.component.borrow().clone();
         let model = library.model.borrow().clone();
-        let published = library.published.borrow().len();
         Arc::from(match (draft, model) {
             (Some(draft), Some(model)) => {
-                format!("{draft} · {model} · {published} published revision(s)")
+                let published = shared
+                    .session
+                    .borrow()
+                    .bytes_of(&model.file)
+                    .is_some_and(|bytes| bytes == model.bytes.as_slice());
+                format!(
+                    "{} · {} · {} · {}",
+                    draft.name,
+                    behavior::describe(&model),
+                    match &draft.model {
+                        Some(link) => format!("terminal map {}", link.map_text()),
+                        None => "not linked".to_owned(),
+                    },
+                    if published {
+                        format!("published as {}", model.file)
+                    } else {
+                        "not yet published".to_owned()
+                    }
+                )
             }
-            (Some(draft), None) => {
-                format!("{draft} · no evaluator chosen · {published} published revision(s)")
-            }
-            (None, _) => format!(
-                "no draft · {published} published revision(s) · press New component to start one"
-            ),
+            (Some(draft), None) => format!("{} · no behavior yet · press Behavior", draft.name),
+            (None, _) => "no draft · press New component to start one".to_owned(),
         })
     });
 }
@@ -1030,7 +1054,64 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lince_ailuros_package::Limits;
+    use lince_ailuros_package::read::Archive;
+    use lince_ailuros_project::session::Session;
     use lince_world::cad::edit as part_edit;
+
+    /// `local_part` in the editor: the Divider package reopened from its archive alone lists J1
+    /// with its square first pad and two round pads, sizes and drills, and R_Test with its
+    /// surface lands. A pad then added to J1 with no pin is the finding the editor shows, with
+    /// the pad's line, in place of the part.
+    #[test]
+    fn the_library_lists_each_parts_pads_and_drills_and_its_open_contacts() {
+        let archive = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        );
+        let mut archive = Archive::open_path(std::path::Path::new(archive)).expect("opens");
+        let session = Session::open(&mut archive, Limits::DEFAULT)
+            .expect("the archive opens as a project")
+            .0;
+        let mut files: BTreeMap<String, Vec<u8>> = session
+            .sources()
+            .iter()
+            .filter_map(|(path, staged)| {
+                path.strip_prefix(ELECTRONICS)
+                    .map(|name| (name.to_owned(), staged.bytes.clone()))
+            })
+            .collect();
+        assert_eq!(
+            parts_text(&files),
+            "J1_Test: pin 1 → pad 1: rect 1.8 × 1.8 mm, drill 1 mm; \
+             pin 2 → pad 2: circle 1.8 mm, drill 1 mm; \
+             pin 3 → pad 3: circle 1.8 mm, drill 1 mm · \
+             R_Test: pin 1 → pad 1: rect 1.2 × 1.2 mm, surface land; \
+             pin 2 → pad 2: rect 1.2 × 1.2 mm, surface land"
+        );
+
+        let footprint = "Ailuros.pretty/J1_Test.kicad_mod";
+        let mut text = String::from_utf8(files[footprint].clone()).expect("UTF-8");
+        let close = text.trim_end().rfind(')').expect("the footprint closes");
+        text.insert_str(
+            close,
+            "\n  (pad \"4\" thru_hole circle (at 0 7.62) (size 1.8 1.8) (drill 1) (layers \"*.Cu\" \"*.Mask\"))",
+        );
+        let line = text
+            .lines()
+            .position(|l| l.contains("(pad \"4\""))
+            .expect("pad 4 is written")
+            + 1;
+        files.insert(footprint.to_owned(), text.into_bytes());
+        let shown = parts_text(&files);
+        assert!(
+            shown.starts_with(&format!(
+                "J1_Test cannot be placed on a board: pad 4 at line {line} column 3 of {footprint} \
+                 has no symbol pin · R_Test: "
+            )),
+            "{shown}"
+        );
+    }
 
     /// `Link solid` offers a 04 part whose features build a body, refuses one still in progress by
     /// name, offers a STEP file as it is, and passes over a `mechanical/` file that is no part.

@@ -443,6 +443,48 @@ pub struct ComponentDraft {
     /// A solid of the project linked as the package's 3D body: a `mechanical/` STEP member or a
     /// 04 part's feature history ([`SolidKind`]).
     pub solid: Option<String>,
+    /// The behavior model this variant selects, with the variant's own terminal map onto its
+    /// ports.
+    pub model: Option<ModelLink>,
+}
+
+/// The symbol property a component's behavior model is saved under: `file#revision`.
+pub const MODEL_PROPERTY: &str = "Ailuros Model";
+/// The symbol property the variant's own terminal map is saved under: `1=VIN,2=SENSE,3=RET`.
+pub const MODEL_PINS_PROPERTY: &str = "Ailuros Model Pins";
+
+/// The behavior model a variant selects. The terminal map is the variant's, written on the
+/// component, not read from the model: it is what the model's declared port order is checked
+/// against.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelLink {
+    /// The project member holding the `ailuros.behavior/1` model, `experiments/<id>.json`.
+    pub file: String,
+    /// The exact model revision selected. A newer revision does not replace it.
+    pub revision: String,
+    /// Symbol pin number and model port, in pin-number order.
+    pub ports: Vec<(String, String)>,
+}
+impl ModelLink {
+    /// The terminal map as it is written: `1=VIN,2=SENSE,3=RET`.
+    pub fn map_text(&self) -> String {
+        self.ports
+            .iter()
+            .map(|(pin, port)| format!("{pin}={port}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+}
+
+/// Pin numbers in the order a package counts them: numerically where they are numbers, then by
+/// text (`1, 2, 10, A1`).
+fn pin_order(a: &str, b: &str) -> std::cmp::Ordering {
+    match (a.parse::<u64>(), b.parse::<u64>()) {
+        (Ok(x), Ok(y)) => x.cmp(&y),
+        (Ok(_), Err(_)) => std::cmp::Ordering::Less,
+        (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
+        (Err(_), Err(_)) => a.cmp(b),
+    }
 }
 
 /// The symbol property a linked solid is saved under, so the library keeps the link after reopen
@@ -538,6 +580,7 @@ impl ComponentDraft {
             outline: None,
             limits: Vec::new(),
             solid: None,
+            model: None,
         })
     }
 
@@ -813,6 +856,54 @@ impl ComponentDraft {
         Ok(kind)
     }
 
+    /// The variant's terminal map `pin=port,…` read against the drawn pins, in pin-number order.
+    /// Every drawn pin is mapped once, onto a port no other pin takes; a pin that is not drawn,
+    /// an empty side or a malformed pair is refused by name.
+    pub fn variant_ports(&self, map: &str) -> Result<Vec<(String, String)>> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for pair in map.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            let (pin, port) = pair
+                .split_once('=')
+                .map(|(a, b)| (a.trim(), b.trim()))
+                .filter(|(a, b)| !a.is_empty() && !b.is_empty())
+                .ok_or_else(|| {
+                    format!("terminal map entry {pair:?} is not written pin=port, such as 1=VIN")
+                })?;
+            if !self.pins.iter().any(|p| p.number == pin) {
+                return Err(format!(
+                    "terminal map names pin {pin}, which {} does not draw",
+                    self.name
+                ));
+            }
+            if out.iter().any(|(p, _)| p == pin) {
+                return Err(format!("terminal map names pin {pin} twice"));
+            }
+            if let Some((other, _)) = out.iter().find(|(_, q)| q == port) {
+                return Err(format!(
+                    "terminal map puts pins {other} and {pin} on the same port {port}"
+                ));
+            }
+            out.push((pin.to_string(), port.to_string()));
+        }
+        if let Some(open) = self
+            .pins
+            .iter()
+            .find(|p| !out.iter().any(|(pin, _)| *pin == p.number))
+        {
+            return Err(format!(
+                "pin {} is drawn but the terminal map names no port for it",
+                open.number
+            ));
+        }
+        out.sort_by(|(a, _), (b, _)| pin_order(a, b));
+        Ok(out)
+    }
+
+    /// Select a behavior model for this variant, or none.
+    pub fn link_model(&mut self, link: Option<ModelLink>) {
+        self.model = link;
+    }
+
     /// Map `pin` onto `pad`: the pin takes the pad's number, which is how KiCad joins them. One
     /// pin per pad.
     pub fn map(&mut self, pin: &str, pad: &str) -> Result<String> {
@@ -884,6 +975,18 @@ impl ComponentDraft {
             properties.push(DraftProperty {
                 key: SOLID_PROPERTY.to_string(),
                 value: solid.clone(),
+                hidden: true,
+            });
+        }
+        if let Some(model) = &self.model {
+            properties.push(DraftProperty {
+                key: MODEL_PROPERTY.to_string(),
+                value: format!("{}#{}", model.file, model.revision),
+                hidden: true,
+            });
+            properties.push(DraftProperty {
+                key: MODEL_PINS_PROPERTY.to_string(),
+                value: model.map_text(),
                 hidden: true,
             });
         }
@@ -1082,6 +1185,14 @@ impl ComponentDraft {
                 }
             }
             Err(why) => out.push(format!("the terminal map cannot be read: {why}")),
+        }
+        if let Some(model) = &self.model
+            && let Err(why) = self.variant_ports(&model.map_text())
+        {
+            out.push(format!(
+                "the behavior model {} no longer fits the drawn pins: {why}; press Behavior again",
+                model.file
+            ));
         }
         if out.is_empty()
             && let Err(why) = library::import(&manifest, &symbol, &footprint)
@@ -1298,4 +1409,195 @@ pub fn library_contents(files: &BTreeMap<String, Vec<u8>>) -> Vec<(String, Strin
         }
     }
     out
+}
+
+/// The project library `nickname` names in the project's own `kind` table, as a path inside the
+/// project. A nickname the table does not hold is refused: a supplier or global library is never
+/// consulted, so a part reads the same with none installed.
+fn own_library(
+    files: &BTreeMap<String, Vec<u8>>,
+    kind: TableKind,
+    nickname: &str,
+) -> Result<String> {
+    let what = match kind {
+        TableKind::Symbol => "symbol",
+        TableKind::Footprint => "footprint",
+    };
+    let bytes = files
+        .get(kind.file())
+        .ok_or_else(|| format!("the project has no {}", kind.file()))?;
+    let table = LibraryTable::parse(kind.file(), bytes)?;
+    let entry = table.entry(nickname).ok_or_else(|| {
+        format!(
+            "{what} library {nickname:?} is not in the project's {}; only the project's own \
+             libraries are read",
+            kind.file()
+        )
+    })?;
+    let path = table.resolve(entry, Path::new(""))?;
+    path.to_str()
+        .map(str::to_string)
+        .ok_or_else(|| format!("{}: the {nickname} library path is not UTF-8", kind.file()))
+}
+
+/// `Nickname:Name` split in two, refused when it names no library.
+fn split_id(lib_id: &str) -> Result<(&str, &str)> {
+    lib_id
+        .split_once(':')
+        .ok_or_else(|| format!("{lib_id:?} names no library"))
+}
+
+fn utf8<'a>(files: &'a BTreeMap<String, Vec<u8>>, name: &str) -> Result<&'a str> {
+    let bytes = files
+        .get(name)
+        .ok_or_else(|| format!("the project has no {name}"))?;
+    std::str::from_utf8(bytes).map_err(|e| format!("{name}: not UTF-8 ({e})"))
+}
+
+/// One part of the project's own library as a board uses it: the symbol `lib_id` and the
+/// footprint `footprint` (both `Nickname:Name`), read from the project's files alone, each pin
+/// joined to the pad of its number as KiCad joins them, and imported by the bounded reader.
+///
+/// Every contact must be accounted for first. A pad no pin lands on, or a pin with no pad, is
+/// refused with the object and its line in its own file, so the part never reaches a board with
+/// an open contact.
+pub fn local_part(
+    files: &BTreeMap<String, Vec<u8>>,
+    lib_id: &str,
+    footprint: &str,
+) -> Result<crate::Part> {
+    let (symbol_nickname, symbol_name) = split_id(lib_id)?;
+    let (footprint_nickname, footprint_name) = split_id(footprint)?;
+    let symbol_file = own_library(files, TableKind::Symbol, symbol_nickname)?;
+    let footprint_dir = own_library(files, TableKind::Footprint, footprint_nickname)?;
+    let footprint_file = format!("{footprint_dir}/{footprint_name}.kicad_mod");
+    let symbol_text = utf8(files, &symbol_file)?;
+    let footprint_text = utf8(files, &footprint_file)?;
+    let library = SymbolLibrary::parse(&symbol_file, symbol_text.as_bytes())?;
+    let symbol = library
+        .symbol(symbol_name)
+        .ok_or_else(|| format!("{symbol_file} has no symbol {symbol_name}"))?;
+    let mut mappings = Vec::new();
+    let mut seen = BTreeSet::new();
+    for pin in &symbol.pins {
+        if !seen.insert(pin.number.as_str()) {
+            continue;
+        }
+        if !PIN_TYPES.iter().any(|(e, _)| *e == pin.electrical) {
+            return Err(format!(
+                "{lib_id} pin {}: its pin type takes no terminal role",
+                pin.number
+            ));
+        }
+        mappings.push(Mapping::one_to_one(
+            mappings.len() as u64 + 1,
+            &pin.number,
+            &pin.number,
+            role_of(pin.electrical),
+            true,
+            None,
+        ));
+    }
+    let manifest = Manifest {
+        library: lib_id.to_string(),
+        revision: "project".to_string(),
+        symbol: symbol_name.to_string(),
+        footprint: footprint_name.to_string(),
+        license: "project".to_string(),
+        mappings,
+    };
+    let open = library::unmapped(&manifest, symbol_text, footprint_text)?;
+    if !open.is_empty() {
+        let findings: Vec<String> = open
+            .iter()
+            .map(|f| match f.what {
+                "package contact" => format!(
+                    "pad {} at {} of {footprint_file} has no symbol pin",
+                    f.name, f.at
+                ),
+                "mapped package contact absent from the library" => format!(
+                    "pin {} of {symbol_name} in {symbol_file} lands on no pad: {footprint_file} \
+                     has no pad {}",
+                    f.name, f.name
+                ),
+                other => format!("{other} {} at {}", f.name, f.at),
+            })
+            .collect();
+        return Err(format!(
+            "{symbol_name} cannot be placed on a board: {}",
+            findings.join("; ")
+        ));
+    }
+    library::import(&manifest, symbol_text, footprint_text)
+        .map_err(|why| format!("{symbol_name} cannot be placed on a board: {why}"))
+}
+
+/// Every symbol of the project's own library, checked as [`local_part`] checks it: the footprint
+/// its `Footprint` property names, else the footprint of its own name, the convention
+/// **New component** writes. Listed by symbol name, each with its part or its refusal. Empty
+/// when the project has no symbol table.
+pub fn local_parts(files: &BTreeMap<String, Vec<u8>>) -> Vec<(String, Result<crate::Part>)> {
+    let Some(bytes) = files.get(TableKind::Symbol.file()) else {
+        return Vec::new();
+    };
+    let table = match LibraryTable::parse(TableKind::Symbol.file(), bytes) {
+        Ok(table) => table,
+        Err(why) => return vec![(TableKind::Symbol.file().to_string(), Err(why))],
+    };
+    let mut out = Vec::new();
+    for entry in table.entries() {
+        let Ok(symbol_file) = own_library(files, TableKind::Symbol, &entry.name) else {
+            continue;
+        };
+        let Some(bytes) = files.get(&symbol_file) else {
+            continue;
+        };
+        let library = match SymbolLibrary::parse(&symbol_file, bytes) {
+            Ok(library) => library,
+            Err(why) => {
+                out.push((symbol_file, Err(why)));
+                continue;
+            }
+        };
+        for symbol in library.symbols() {
+            let lib_id = format!("{}:{}", entry.name, symbol.name);
+            let footprint = symbol
+                .property("Footprint")
+                .map(|p| p.value.clone())
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| lib_id.clone());
+            out.push((symbol.name.clone(), local_part(files, &lib_id, &footprint)));
+        }
+    }
+    out
+}
+
+/// One terminal as the editor shows it: `pin 1 → pad 1: rect 1.8 × 1.8 mm, drill 1 mm`.
+pub fn terminal_line(t: &crate::Terminal) -> String {
+    let land = match t.land() {
+        crate::Land::Circle { diameter } => format!("circle {} mm", nm_to_mm(diameter)),
+        crate::Land::Rect { size } => {
+            format!("rect {} × {} mm", nm_to_mm(size[0]), nm_to_mm(size[1]))
+        }
+        crate::Land::Oval { size } => {
+            format!("oval {} × {} mm", nm_to_mm(size[0]), nm_to_mm(size[1]))
+        }
+        crate::Land::RoundRect { size, .. } => {
+            format!("roundrect {} × {} mm", nm_to_mm(size[0]), nm_to_mm(size[1]))
+        }
+        crate::Land::Polygon { outline } => format!("polygon of {} corners", outline.len()),
+    };
+    let hole = match t.hole() {
+        crate::Hole::None => "surface land".to_string(),
+        crate::Hole::Round { diameter } => format!("drill {} mm", nm_to_mm(diameter)),
+        crate::Hole::Slot { size, .. } => {
+            format!("slot {} × {} mm", nm_to_mm(size[0]), nm_to_mm(size[1]))
+        }
+    };
+    let who = if t.unused {
+        "unused".to_string()
+    } else {
+        format!("pin {}", t.pin)
+    };
+    format!("{who} → pad {}: {land}, {hole}", t.pads().join("+"))
 }

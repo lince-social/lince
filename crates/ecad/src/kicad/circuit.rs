@@ -19,14 +19,10 @@
 //!
 //! Nothing here edits anything. Sheet edits go through [`crate::kicad::edit`], the KiCad writer.
 
-use crate::kicad::component::{PIN_TYPES, role_of};
-use crate::kicad::library_table::LibraryTable;
+use crate::kicad::component::local_part;
 use crate::kicad::sheet::{PinId, SheetFile, SheetGraph, flatten};
-use crate::kicad::symbol::SymbolLibrary;
-use crate::library::{self, Manifest, Mapping};
 use crate::{Board, Design, Document, Id, Instance, MAX_COORD, Module, Net, Part, Pin, Result};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 /// The most sheet files one project is read with.
 pub const MAX_SHEETS: usize = 256;
@@ -276,44 +272,16 @@ struct Occurrence {
 }
 
 impl ProjectSheet {
-    /// Project the sheet as a [`Document`] named `id`, reading each symbol's pins from the
-    /// project's own symbol library and its pads from the footprint its `Footprint` property
-    /// names, both through the project's library tables. A pin maps to the pad of its number, as
-    /// KiCad joins them; a symbol with no footprint, a library the tables do not name or a pin
-    /// with no pad is refused by name, never projected partly.
+    /// Project the sheet as a [`Document`] named `id`, each part read by [`local_part`] from the
+    /// project's own library: the symbol's pins and the pads of the footprint its `Footprint`
+    /// property names, a pin joined to the pad of its number as KiCad joins them. A symbol with
+    /// no footprint, a library the tables do not name, or an open pin or pad is refused by name
+    /// and line, never projected partly.
     ///
     /// The board pose is the sheet position until a board is bound: this projection states the
     /// circuit, not a layout. A sub-sheet port is a terminal of the sheet graph but of no part, so
     /// it stays out of the parts and is kept by the nets it joins.
     pub fn project(&self, files: &BTreeMap<String, Vec<u8>>, id: Id) -> Result<Projection> {
-        let table = |file: &str| -> Result<Option<LibraryTable>> {
-            files.get(file).map(|b| LibraryTable::parse(file, b)).transpose()
-        };
-        let symbol_table = table("sym-lib-table")?;
-        let footprint_table = table("fp-lib-table")?;
-        let library_path = |table: &Option<LibraryTable>,
-                            what: &str,
-                            lib_id: &str|
-         -> Result<(String, String)> {
-            let (nickname, name) = lib_id
-                .split_once(':')
-                .ok_or_else(|| format!("{what} {lib_id:?} names no library"))?;
-            let table = table
-                .as_ref()
-                .ok_or_else(|| format!("the project has no {what} library table"))?;
-            let entry = table.entry(nickname).ok_or_else(|| {
-                format!("{what} library {nickname:?} is not in the project's table")
-            })?;
-            let path = table.resolve(entry, Path::new(""))?;
-            Ok((path.to_string_lossy().into_owned(), name.to_string()))
-        };
-        fn text<'a>(files: &'a BTreeMap<String, Vec<u8>>, name: &str) -> Result<&'a str> {
-            let bytes = files
-                .get(name)
-                .ok_or_else(|| format!("the project has no {name}"))?;
-            std::str::from_utf8(bytes).map_err(|e| format!("{name}: not UTF-8 ({e})"))
-        }
-
         // Every occurrence, by sheet instance path and reference: the units of one part are one.
         let mut occurrences: BTreeMap<(String, String), Occurrence> = BTreeMap::new();
         let every = self
@@ -333,9 +301,13 @@ impl ProjectSheet {
                 .flat_map(|f| f.symbols())
                 .find(|s| s.uuid == pin.symbol)
                 .ok_or_else(|| format!("{reference}: its symbol is not in the sheet"))?;
-            let footprint = symbol.footprint.clone().filter(|f| !f.is_empty()).ok_or_else(|| {
-                format!("{reference} has no footprint, so it cannot be projected")
-            })?;
+            let footprint = symbol
+                .footprint
+                .clone()
+                .filter(|f| !f.is_empty())
+                .ok_or_else(|| {
+                    format!("{reference} has no footprint, so it cannot be projected")
+                })?;
             let occurrence = occurrences
                 .entry((pin.path.clone(), reference.clone()))
                 .or_insert_with(|| Occurrence {
@@ -346,61 +318,19 @@ impl ProjectSheet {
                     pins: BTreeMap::new(),
                 });
             if occurrence.lib_id != symbol.lib_id || occurrence.footprint != footprint {
-                return Err(format!(
-                    "{reference}: its units name different symbols or footprints"
-                ));
+                return Err(format!("{reference}: its units name different symbols or footprints"));
             }
             occurrence.pins.insert(pin.number.clone(), pin.clone());
         }
 
-        // One part per symbol and footprint, imported by the bounded importer.
+        // One part per symbol and footprint, read from the project's own library alone.
         let mut parts: BTreeMap<(String, String), (Id, Part)> = BTreeMap::new();
         for o in occurrences.values() {
             let key = (o.lib_id.clone(), o.footprint.clone());
             if parts.contains_key(&key) {
                 continue;
             }
-            let (symbol_file, symbol_name) = library_path(&symbol_table, "symbol", &o.lib_id)?;
-            let (footprint_dir, footprint_name) =
-                library_path(&footprint_table, "footprint", &o.footprint)?;
-            let footprint_file = format!("{footprint_dir}/{footprint_name}.kicad_mod");
-            let symbol_text = text(files, &symbol_file)?;
-            let library = SymbolLibrary::parse(&symbol_file, symbol_text.as_bytes())?;
-            let symbol = library
-                .symbols()
-                .iter()
-                .find(|s| s.name == symbol_name)
-                .ok_or_else(|| format!("{symbol_file} has no symbol {symbol_name}"))?;
-            let mut mappings = Vec::new();
-            let mut seen = BTreeSet::new();
-            for p in &symbol.pins {
-                if !seen.insert(p.number.clone()) {
-                    continue;
-                }
-                if !PIN_TYPES.iter().any(|(e, _)| *e == p.electrical) {
-                    return Err(format!(
-                        "{} pin {}: its pin type takes no importer role",
-                        o.lib_id, p.number
-                    ));
-                }
-                mappings.push(Mapping::one_to_one(
-                    mappings.len() as Id + 1,
-                    &p.number,
-                    &p.number,
-                    role_of(p.electrical),
-                    true,
-                    None,
-                ));
-            }
-            let manifest = Manifest {
-                library: o.lib_id.clone(),
-                revision: "sheet".into(),
-                symbol: symbol_name.clone(),
-                footprint: footprint_name.clone(),
-                license: "project".into(),
-                mappings,
-            };
-            let part = library::import(&manifest, symbol_text, text(files, &footprint_file)?)
+            let part = local_part(files, &o.lib_id, &o.footprint)
                 .map_err(|why| format!("{}: {why}", o.reference))?;
             let id = parts.len() as Id + 1;
             parts.insert(key, (id, part));
@@ -445,7 +375,8 @@ impl ProjectSheet {
             }
         }
         for (index, group) in self.graph.groups.iter().enumerate() {
-            let members: BTreeSet<Pin> = group.iter().filter_map(|p| pins.get(p).copied()).collect();
+            let members: BTreeSet<Pin> =
+                group.iter().filter_map(|p| pins.get(p).copied()).collect();
             if members.is_empty() {
                 continue;
             }

@@ -263,5 +263,40 @@ fn a_symbol_with_no_reachable_footprint_is_refused_by_name() {
     files.remove("fp-lib-table");
     let sheet = ProjectSheet::read(&files).unwrap_or_else(|why| panic!("{why}"));
     let err = sheet.project(&files, 1).expect_err("no footprint table");
-    assert!(err.contains("footprint library table"), "{err}");
+    assert_eq!(err, "J1: the project has no fp-lib-table");
+}
+
+/// Board use, 09 `local_part`: a contact added to the project's J1 footprint with no pin keeps
+/// the whole circuit from projecting onto a board, and the refusal names the occurrence, the pad
+/// and its line. Removing the contact again projects as before.
+#[test]
+fn an_unmapped_contact_keeps_the_part_off_the_board() {
+    let mut files = electronics();
+    let footprint = "Ailuros.pretty/J1_Test.kicad_mod";
+    let original = files[footprint].clone();
+    let mut text = String::from_utf8(original.clone()).expect("UTF-8");
+    let close = text.trim_end().rfind(')').expect("the footprint closes");
+    text.insert_str(
+        close,
+        "\n  (pad \"4\" thru_hole circle (at 0 7.62) (size 1.8 1.8) (drill 1) (layers \"*.Cu\" \"*.Mask\"))",
+    );
+    let line = text
+        .lines()
+        .position(|l| l.contains("(pad \"4\""))
+        .expect("pad 4 is written")
+        + 1;
+    files.insert(footprint.to_string(), text.into_bytes());
+    let sheet = ProjectSheet::read(&files).unwrap_or_else(|why| panic!("{why}"));
+    let refused = sheet.project(&files, 1).expect_err("an open contact");
+    assert_eq!(
+        refused,
+        format!(
+            "J1: J1_Test cannot be placed on a board: pad 4 at line {line} column 3 of \
+             {footprint} has no symbol pin"
+        )
+    );
+
+    files.insert(footprint.to_string(), original);
+    let sheet = ProjectSheet::read(&files).unwrap_or_else(|why| panic!("{why}"));
+    assert!(sheet.project(&files, 1).is_ok(), "the mapped J1 projects again");
 }

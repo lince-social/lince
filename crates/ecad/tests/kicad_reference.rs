@@ -935,10 +935,33 @@ fn names(list: &[String], layer: &str) -> bool {
     })
 }
 
-/// `local_part`'s J1, read back by KiCad itself. The footprint bytes Lince imports are placed,
-/// unchanged, at (20, 10) mm on an empty board, and KiCad's own Gerber, drill and IPC-D-356 for
-/// it must state every pad number at the centre, with the shape, size, layer set and drill that
-/// `library::import` gave the terminal.
+/// J1 as `local_part` authors it in **New component**: three passive pins, a square first pad
+/// and two round pads on 2.54 mm, 1.8 mm lands and 1 mm drills on a measured body. The
+/// footprint text is the one the editor accepts into the project library.
+fn authored_j1() -> String {
+    use lince_ecad::kicad::component::ComponentDraft;
+    let mut j1 = ComponentDraft::new("J1_Test", "J").expect("a plain name and prefix");
+    j1.draw_body("5.08", "10.16").expect("room for three left pins");
+    for (number, name) in [("1", "VIN"), ("2", "SENSE"), ("3", "RET")] {
+        j1.add_pin(number, name, "passive", "left").expect("a pin");
+    }
+    j1.add_pad("1", "thru_hole", "rect", "0", "0", "1.8", "1.8", "1")
+        .expect("square first pad");
+    for (number, y) in [("2", "2.54"), ("3", "5.08")] {
+        j1.add_pad(number, "thru_hole", "circle", "0", y, "1.8", "1.8", "1")
+            .expect("round pad");
+    }
+    j1.measure_outline("2.54", "7.62", "0", "2.54")
+        .expect("the measured body");
+    assert_eq!(j1.findings(), Vec::<String>::new(), "the draft is accepted");
+    j1.footprint_text()
+}
+
+/// `local_part`'s J1, read back by KiCad itself. The footprint J1 is authored as in **New
+/// component** is placed, unchanged, at (20, 10) mm on an empty board, and KiCad's own Gerber,
+/// drill and IPC-D-356 for it must state every pad number at the centre, with the shape, size,
+/// layer set and drill that `library::import` gave the terminal. The authored terminals are
+/// first checked against the Record's own `J1_Test.kicad_mod`, line for line.
 #[test]
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn j1_reads_back_in_kicad_as_lince_imports_it() {
@@ -957,10 +980,19 @@ fn j1_reads_back_in_kicad_as_lince_imports_it() {
             })
             .collect(),
     };
-    let part = import(&manifest, J1_SYMBOL, J1_FOOTPRINT).expect("J1 imports");
+    let authored = authored_j1();
+    let part = import(&manifest, J1_SYMBOL, &authored).expect("the authored J1 imports");
     assert_eq!(part.terminals.len(), 3);
+    let record = import(&manifest, J1_SYMBOL, J1_FOOTPRINT).expect("the Record's J1 imports");
+    let lines = |p: &lince_ecad::Part| {
+        p.terminals
+            .values()
+            .map(lince_ecad::kicad::component::terminal_line)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines(&part), lines(&record), "the authored J1 is the Record's");
 
-    let placed = J1_FOOTPRINT
+    let placed = authored
         .replacen(
             "(footprint \"J1_Test\"",
             "(footprint \"Ailuros:J1_Test\" (at 20 10)",

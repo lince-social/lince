@@ -43,11 +43,12 @@ fn manifest(symbol: &str, footprint: &str, pads: &[(Id, &str, &str)]) -> Manifes
     }
 }
 
-/// `local_part`: author J1 with its square first pad and two round pads, verify numbering, sizes,
-/// drills and layer sets, require a precise finding for an unmapped contact, and reopen the
-/// design without the supplier library.
+/// The Record's J1 through the bounded reader: its square first pad and two round pads as typed
+/// lands, drills and layer sets, a precise finding for an unmapped contact, and the design
+/// reopened with no catalogue. `local_part` itself authors J1 in **New component**
+/// (`ailuros_new_component.rs`).
 #[test]
-fn local_part() {
+fn records_j1_imports_with_typed_pads() {
     let full = manifest("J1_Test", "J1_Test", &[(1, "1", "1"), (2, "2", "2"), (3, "3", "3")]);
     assert_eq!(
         unmapped(&full, J1_SYMBOL, J1_FOOTPRINT).unwrap(),

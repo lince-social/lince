@@ -8,7 +8,10 @@
 //! (`fixtures/J1_Test.kicad_sym`) read through the independent bounded library reader, and pin
 //! anchors worked out by hand from KiCad's symbol frame.
 use lince_ecad::kicad::Identities;
-use lince_ecad::kicad::component::{ComponentDraft, LibraryFiles, LimitKind, library_contents};
+use lince_ecad::kicad::component::{
+    ComponentDraft, LibraryFiles, LimitKind, library_contents, local_parts, terminal_line,
+};
+use lince_ecad::kicad::component::local_part as board_part;
 use lince_ecad::kicad::edit;
 use lince_ecad::kicad::footprint::FootprintFile;
 use lince_ecad::kicad::library_table::{LibraryTable, TableKind};
@@ -390,4 +393,107 @@ fn the_first_component_of_a_project_without_a_circuit_creates_its_library() {
     };
     let err = edit::apply(&mut redirected, &[register]).expect_err("no redirection");
     assert!(err.contains("refusing to redirect"), "{err}");
+}
+
+/// `local_part` (Verification, 09): J1 authored in **New component** with its square first pad
+/// and two round pads, accepted into a blank project, and reopened from the project's own bytes
+/// with no supplier library. Numbering, sizes and drills are read back as the editor lists them
+/// and compared with the Record's own `J1_Test.kicad_mod` through the bounded reader. KiCad's
+/// independent read of the same footprint is `kicad_reference::j1_reads_back_in_kicad_as_lince_imports_it`.
+/// A contact introduced afterwards with no pin keeps the part off any board, with a finding that
+/// names the pad and its line.
+#[test]
+fn local_part() {
+    let mut j1 = ComponentDraft::new("J1_Test", "J").expect("a plain name and prefix");
+    j1.draw_body("5.08", "10.16").expect("room for three left pins");
+    for (number, name) in [("1", "VIN"), ("2", "SENSE"), ("3", "RET")] {
+        j1.add_pin(number, name, "passive", "left").expect("a pin");
+    }
+    sketch_pads(&mut j1);
+    j1.measure_outline("2.54", "7.62", "0", "2.54")
+        .expect("the measured body");
+    assert_eq!(j1.findings(), Vec::<String>::new());
+
+    let mut project = blank_project();
+    let files = LibraryFiles::resolve(
+        Some(project["sym-lib-table"].bytes()),
+        Some(project["fp-lib-table"].bytes()),
+    )
+    .expect("the blank tables register Ailuros");
+    let edits = j1
+        .edits(&files, &mut Identities::seeded("local-part"))
+        .expect("no finding stands");
+    edit::apply(&mut project, &edits).expect("the library edit stages");
+
+    // Reopen: nothing but the project's own bytes. No supplier library exists anywhere.
+    let mut reopened: BTreeMap<String, Vec<u8>> = project
+        .iter()
+        .map(|(name, source)| (name.clone(), source.bytes().to_vec()))
+        .collect();
+    let expected = [
+        "pin 1 → pad 1: rect 1.8 × 1.8 mm, drill 1 mm",
+        "pin 2 → pad 2: circle 1.8 mm, drill 1 mm",
+        "pin 3 → pad 3: circle 1.8 mm, drill 1 mm",
+    ];
+    let listed = local_parts(&reopened);
+    assert_eq!(listed.len(), 1, "the blank project's library holds J1 alone");
+    let (name, part) = &listed[0];
+    assert_eq!(name, "J1_Test");
+    let part = part.as_ref().unwrap_or_else(|why| panic!("{why}"));
+    let lines: Vec<String> = part.terminals.values().map(terminal_line).collect();
+    assert_eq!(lines, expected);
+
+    // The same numbering, sizes and drills from the Record's footprint, read apart from the
+    // editor through the bounded reader.
+    let manifest = Manifest {
+        library: "Ailuros".into(),
+        revision: "1".into(),
+        symbol: "J1_Test".into(),
+        footprint: "J1_Test".into(),
+        license: "CC-BY-4.0".into(),
+        mappings: (1..=3)
+            .map(|n| {
+                let n_text = n.to_string();
+                Mapping::one_to_one(n, &n_text, &n_text, Role::Passive, true, None)
+            })
+            .collect(),
+    };
+    let record = import(&manifest, J1_SYMBOL, J1_FOOTPRINT).expect("the Record's J1 imports");
+    let record_lines: Vec<String> = record.terminals.values().map(terminal_line).collect();
+    assert_eq!(record_lines, expected);
+    assert_eq!(part.terminals[&3].offset, [0, mm("5.08")]);
+
+    // Only the project's own libraries are read: a supplier nickname is refused, not looked for.
+    let supplier = board_part(&reopened, "Supplier:J1_Test", "Supplier:J1_Test")
+        .expect_err("no supplier library is consulted");
+    assert!(
+        supplier.contains("only the project's own libraries are read"),
+        "{supplier}"
+    );
+
+    // An unmapped contact: pad 4 added to the accepted footprint, as an edit in KiCad would.
+    let footprint = "Ailuros.pretty/J1_Test.kicad_mod";
+    let mut text = String::from_utf8(reopened[footprint].clone()).expect("UTF-8");
+    let close = text.trim_end().rfind(')').expect("the footprint closes");
+    text.insert_str(
+        close,
+        "\n  (pad \"4\" thru_hole circle (at 0 7.62) (size 1.8 1.8) (drill 1) (layers \"*.Cu\" \"*.Mask\"))",
+    );
+    let line = text
+        .lines()
+        .position(|l| l.contains("(pad \"4\""))
+        .expect("pad 4 is written")
+        + 1;
+    reopened.insert(footprint.to_string(), text.into_bytes());
+    let refused = board_part(&reopened, "Ailuros:J1_Test", "Ailuros:J1_Test")
+        .expect_err("an open contact never reaches a board");
+    assert_eq!(
+        refused,
+        format!(
+            "J1_Test cannot be placed on a board: pad 4 at line {line} column 3 of {footprint} \
+             has no symbol pin"
+        )
+    );
+    let listed = local_parts(&reopened);
+    assert_eq!(listed[0].1.as_ref().err(), Some(&refused), "the editor lists the same finding");
 }

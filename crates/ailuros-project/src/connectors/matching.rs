@@ -67,6 +67,18 @@ pub enum Rule {
     Window,
 }
 
+/// The quantities only a powered-down swap judges: what a candidate drives from its own source,
+/// what a host contact tolerates while its side is off, and what it withstands.
+pub const SWAP_QUANTITIES: [&str; 3] = ["source", "unpowered", "isolation"];
+
+/// A contact's limit of `quantity`, with the most it states in its unit's base.
+fn stated<'a>(c: &'a Contact, quantity: &str) -> Option<(&'a Limit, Decimal, String)> {
+    c.limits
+        .iter()
+        .find(|l| l.quantity == quantity)
+        .and_then(|l| based(l).map(|b| (l, b.highest(), b.unit.to_owned())))
+}
+
 /// The rule that compares `quantity`, if one does.
 pub fn rule(quantity: &str) -> Option<Rule> {
     match quantity {
@@ -535,6 +547,121 @@ pub(super) fn compare_connectors(
             ),
         );
     }
+    // What a powered-down swap must also rule out (12, "Check each proposed powered-down swap
+    // against polarity, shared reference, voltage ranges, current budgets, isolation and startup
+    // order. Identify backfeeding through a signal pin and competing sources"). A candidate that
+    // drives a contact from its own source states `source` there; a host states `unpowered`, the
+    // most a contact tolerates while its own side is off, and `isolation`, the most it withstands.
+    let mut own_source = false;
+    for (h, c) in &pairs {
+        let Some((drives, volts, unit)) = stated(c, "source") else {
+            continue;
+        };
+        own_source = true;
+        let at = (Some(h.number), Some(c.number));
+        if h.role == Role::Supply && c.role == Role::Supply {
+            push(
+                format!("competing sources on contact {}", h.number),
+                Verdict::Violated,
+                physical,
+                at.0,
+                at.1,
+                format!(
+                    "the host supplies {} and the candidate drives it too ({drives}): two sources \
+                     on one rail",
+                    h.port
+                ),
+            );
+        } else if matches!(c.role, Role::SignalOut | Role::Gpio | Role::StreamOut) {
+            let what = format!("backfeed on contact {}", h.number);
+            match stated(h, "unpowered") {
+                Some((tolerates, most, host_unit)) if host_unit == unit => {
+                    let fits = compare(volts, most) != Ordering::Greater;
+                    push(
+                        what,
+                        if fits { Verdict::Met } else { Verdict::Violated },
+                        physical,
+                        at.0,
+                        at.1,
+                        format!(
+                            "the candidate drives {} at {drives} while the host may be off, which \
+                             tolerates {tolerates}{}",
+                            c.port,
+                            if fits { "" } else { ": it would power the host through the pin" }
+                        ),
+                    );
+                }
+                _ => push(
+                    what,
+                    Verdict::Unverified,
+                    physical,
+                    at.0,
+                    at.1,
+                    format!(
+                        "the candidate drives {} from its own source ({drives}); the host states \
+                         no unpowered limit there in {unit}, so backfeed is unknown",
+                        c.port
+                    ),
+                ),
+            }
+        }
+    }
+    if own_source {
+        // A candidate with its own source shares the host's reference, or every signal floats.
+        let shared = pairs
+            .iter()
+            .find(|(h, c)| h.role == Role::Return && c.role == Role::Return);
+        push(
+            "shared reference".to_owned(),
+            if shared.is_some() {
+                Verdict::Met
+            } else {
+                Verdict::Violated
+            },
+            physical,
+            shared.map(|(h, _)| h.number),
+            shared.map(|(_, c)| c.number),
+            match shared {
+                Some((h, c)) => format!(
+                    "host {} and candidate {} share one reference",
+                    h.port, c.port
+                ),
+                None => "the candidate brings its own source and shares no return with the host"
+                    .to_owned(),
+            },
+        );
+    }
+    for (h, c) in &pairs {
+        let Some((withstands, most, unit)) = stated(h, "isolation") else {
+            continue;
+        };
+        let what = format!("isolation on contact {}", h.number);
+        let at = (Some(h.number), Some(c.number));
+        match stated(c, "source") {
+            Some((applies, volts, their)) if their == unit => {
+                let fits = compare(volts, most) != Ordering::Greater;
+                push(
+                    what,
+                    if fits { Verdict::Met } else { Verdict::Violated },
+                    physical,
+                    at.0,
+                    at.1,
+                    format!("the host withstands {withstands}; the candidate applies {applies}"),
+                );
+            }
+            _ => push(
+                what,
+                Verdict::Unverified,
+                physical,
+                at.0,
+                at.1,
+                format!(
+                    "the host withstands {withstands}; the candidate states no source it applies \
+                     there in {unit}"
+                ),
+            ),
+        }
+    }
     // The limits and protocol of every contact pair that mates.
     for (h, c) in pairs.iter().filter(|(h, c)| h.role.takes(c.role)) {
         let at = (Some(h.number), Some(c.number));
@@ -552,7 +679,8 @@ pub(super) fn compare_connectors(
                 ),
             );
         }
-        for need in &c.limits {
+        // The swap's own quantities were judged above.
+        for need in c.limits.iter().filter(|l| !SWAP_QUANTITIES.contains(&l.quantity.as_str())) {
             let what = format!("{} on contact {}", need.quantity, h.number);
             let layer = layer_of(&need.quantity);
             let Some(offer) = h.limits.iter().find(|l| l.quantity == need.quantity) else {
@@ -1320,4 +1448,95 @@ pub(super) fn budgets_with(
         });
     }
     out
+}
+
+#[cfg(test)]
+mod swap {
+    use super::*;
+    use crate::connectors::{Frame, Gender, Mechanics, parse_contacts};
+
+    fn side(gender: Gender, contacts: &str) -> Connector {
+        let zero = Exact(Decimal {
+            mantissa: 0,
+            scale: 0,
+        });
+        Connector {
+            design: RevisionId::generate(),
+            name: "J1".to_owned(),
+            gender,
+            keyed: true,
+            frame: Frame {
+                origin: [zero; 3],
+                turn: [zero; 3],
+            },
+            contacts: parse_contacts(
+                contacts,
+                &Evidence {
+                    source: "synthetic".to_owned(),
+                    revision: 1,
+                },
+            )
+            .expect("the contacts read"),
+            mechanics: Mechanics::default(),
+            terms: Terms::default(),
+        }
+    }
+
+    fn verdict(conditions: &[Condition], what: &str) -> Option<Verdict> {
+        conditions.iter().find(|c| c.what == what).map(|c| c.verdict)
+    }
+
+    /// 12 line 15: a self-powered candidate is checked for backfeed through a signal pin, a
+    /// competing source on the rail, a shared reference and the host's isolation; a compatible
+    /// plug alone establishes none of them.
+    #[test]
+    fn a_powered_down_swap_finds_backfeed_competing_sources_reference_and_isolation() {
+        let host = side(
+            Gender::Socket,
+            "1 V5 supply current=1 A range=0..1 isolation=12 V range=0..12; 2 GND return; \
+             3 EN signal-in unpowered=0.3 V range=0..0.3",
+        );
+        let at = (SlotId::generate(), SlotId::generate());
+        let try_with = |contacts: &str| {
+            compare_connectors(at.0, &host, at.1, &side(Gender::Plug, contacts))
+        };
+
+        // A plain candidate: no source of its own, so no swap hazard is raised.
+        let plain = try_with("1 V5 supply current=0.2 A range=0..0.2; 2 GND return; 3 EN signal-out");
+        assert_eq!(verdict(&plain, "shared reference"), None);
+        assert_eq!(verdict(&plain, "backfeed on contact 3"), None);
+        assert_eq!(
+            verdict(&plain, "isolation on contact 1"),
+            Some(Verdict::Unverified),
+            "the host's isolation is never assumed met"
+        );
+
+        // It drives EN at 3.3 V while the host may be off, which tolerates 0.3 V.
+        let backfeeds = try_with(
+            "1 V5 supply current=0.2 A range=0..0.2; 2 GND return; \
+             3 EN signal-out source=3.3 V range=0..3.3",
+        );
+        assert_eq!(verdict(&backfeeds, "backfeed on contact 3"), Some(Verdict::Violated));
+        assert_eq!(verdict(&backfeeds, "shared reference"), Some(Verdict::Met));
+        assert_eq!(verdict(&backfeeds, "source on contact 3"), None, "judged once, above");
+
+        // It drives the 5 V rail itself, and at 24 V over the host's 12 V isolation.
+        let competes = try_with(
+            "1 V5 supply current=0.2 A range=0..0.2 source=24 V range=0..24; 2 GND return; \
+             3 EN signal-out",
+        );
+        assert_eq!(
+            verdict(&competes, "competing sources on contact 1"),
+            Some(Verdict::Violated)
+        );
+        assert_eq!(verdict(&competes, "isolation on contact 1"), Some(Verdict::Violated));
+
+        // Its own source and no shared return: every signal floats.
+        let floats = try_with(
+            "1 V5 supply current=0.2 A range=0..0.2; 2 GND unused; \
+             3 EN signal-out source=0.2 V range=0..0.2",
+        );
+        assert_eq!(verdict(&floats, "shared reference"), Some(Verdict::Violated));
+        assert_eq!(verdict(&floats, "backfeed on contact 3"), Some(Verdict::Met));
+    }
 }

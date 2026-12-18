@@ -2128,6 +2128,82 @@
      "evidence": "the drive report and the case journal"
     }
    ]
+  },
+  {
+   "item": "19-manufacturing.lingua#1acfa3c9ede6",
+   "record": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76",
+   "action": "Produce dimensioned views, tolerances, material callouts, inspection points, cut lists and process-specific geometry from the accepted parts, and the assembly sheet",
+   "module": "crates/interface/src/driver/ailuros_project/delivery/drawing.rs",
+   "ui": "Workspace → Ailuros Project Castle → Project → Deliver, Tolerance class, Prepare handoff; Delivery → Delivery drawing; Part → New part, Constrain sketch, Extrude, Cut hole, Add chamfer, Accept change",
+   "capability": "dimensioned drawings of 04 parts under ISO 2768-1 general tolerances",
+   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "claims": [
+    {
+     "claim": "A part made through the Part group's changes is drawn with every dimension toleranced, drawn between its endpoints, inspected, called out and cut from its stock",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "dimensioned_views_from_the_accepted_parts"
+      }
+     },
+     "positive": "80 × 40 × 8 mm carrier with a 6 mm hole at (20, 10) and a 2 mm chamfer: seven dimensions, steel at revision 1, a drill table, seven inspection points, stock 80 × 40 × 8 mm",
+     "failure": "the example's parametric plate is no feature history and blocks release by name; a class that is none is refused",
+     "expected": "80 ±0.3, 40 ±0.3, 8 ±0.2, ⌀6 ±0.1, 20 ±0.2, 10 ±0.2, 2 ±0.2 mm under ISO 2768-m; 80 ±0.8 mm under ISO 2768-c",
+     "independent": "ISO 2768-1 Tables 1 and 2 and the dimensions typed into the part",
+     "units": "mm",
+     "tolerance": "1e-9 mm",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "The general tolerance classes follow ISO 2768-1 Tables 1, 2 and 3 at the edges of their ranges and refuse what a class does not cover",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "general_tolerances_follow_iso_2768_1"
+      }
+     },
+     "positive": "every tabulated deviation at each range edge",
+     "failure": "below 0.5 mm, past 4000 mm, class v below 3 mm and class f past 2000 mm are refused",
+     "expected": "the published ISO 2768-1 values",
+     "independent": "ISO 2768-1:1989 Tables 1, 2 and 3",
+     "units": "mm, degrees",
+     "tolerance": "1e-12",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "A sheet-metal part is drawn flat with its blank, bend line and allowance from its own stock and flanges",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "a_sheet_part_is_drawn_flat_with_its_bend_lines"
+      }
+     },
+     "positive": "blank 54.523893 × 20 × 2 mm, bend line at 32.261947 mm, 90° ±0°30′",
+     "failure": "a dimension the class does not cover blocks release by name",
+     "expected": "allowance (2 + 0.44 × 2) × π/2 = 4.523893 mm",
+     "independent": "the bend allowance worked by hand",
+     "units": "mm, degrees",
+     "tolerance": "1e-6 mm",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Through Prepare handoff, the Delivery drawing line shows the new part's toleranced views and cut list, a class changes its limits and a class that is none is refused",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_delivery"
+     },
+     "positive": "general tolerances ISO 2768-m · mechanical/carrier.json: views front, plan · 3 dimension(s)",
+     "failure": "the parametric plate blocks release by name; Tolerance class h7 is refused",
+     "expected": "80 mm within 79.7 to 80.3 mm, then 79.2 to 80.8 mm under class c",
+     "independent": "ISO 2768-1 Table 1 worked by hand",
+     "units": "mm",
+     "tolerance": "exact",
+     "evidence": "the drive report and the case journal"
+    }
+   ]
   }
  ]
 }

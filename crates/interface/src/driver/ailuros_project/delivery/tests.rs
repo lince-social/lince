@@ -20,7 +20,7 @@ const BOARD: &str = "electronics/divider.kicad_pcb";
 #[test]
 fn the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back() {
     let session = example();
-    let prepared = prepare(&session, "", None).expect("the one board is delivered");
+    let prepared = prepare(&session, "", None, "m").expect("the one board is delivered");
     assert_eq!(prepared.target, format!("board {BOARD}"));
     assert_eq!(prepared.delivery.kind, DeliveryKind::Board);
     assert_eq!(prepared.delivery.revision, revision(&session));
@@ -106,6 +106,7 @@ fn the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back(
             "Delivery inspection",
             "Delivery readback",
             "Delivery dependencies",
+            "Delivery drawing",
             "Delivery preview",
             "Delivery blocked",
         ]
@@ -119,7 +120,7 @@ fn the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back(
 #[test]
 fn an_observation_holds_its_step_and_a_later_edit_shows_the_source_changed() {
     let mut session = example();
-    let prepared = prepare(&session, "board", None).expect("prepared");
+    let prepared = prepare(&session, "board", None, "m").expect("prepared");
     assert!(prepared.delivery.inspection[0].evidence.is_none());
     let said = inspection::record(&mut session, &prepared, "continuity", "3, 0")
         .expect("an observation records");
@@ -180,14 +181,14 @@ fn the_target_follows_the_typed_kind_or_the_selection() {
     let why = target(&session, "crate", None).expect_err("not a delivery");
     assert!(why.contains("is not a delivery"), "{why}");
 
-    let unit = prepare(&session, "programmed-unit", None).expect("prepared");
+    let unit = prepare(&session, "programmed-unit", None, "m").expect("prepared");
     assert!(unit.delivery.firmware.is_none());
     assert!(
         blocking(&session, &unit)
             .iter()
             .any(|r| r.starts_with("release.firmware-artifact has no recorded observation")),
     );
-    let mount = prepare(&session, "mount", None).expect("prepared");
+    let mount = prepare(&session, "mount", None, "m").expect("prepared");
     assert!(mount.delivery.readback.is_none());
     assert_eq!(lines(&session, &mount)[5].1, "no board in this delivery");
 }
@@ -203,7 +204,7 @@ fn a_mount_lists_each_part_with_the_material_06_assigned_it() {
 
     const PLATE: &str = "mechanical/plate.json";
     let mut session = example();
-    let mount = prepare(&session, "mount", None).expect("the mount is prepared");
+    let mount = prepare(&session, "mount", None, "m").expect("the mount is prepared");
     assert_eq!(mount.materials, vec![(PLATE.to_owned(), None)]);
     assert_eq!(lines(&session, &mount)[2].1, format!("{PLATE}: no material assigned"));
     assert!(
@@ -246,7 +247,7 @@ fn a_mount_lists_each_part_with_the_material_06_assigned_it() {
         .expect("the assignment previews");
     session.apply(preview).expect("the assignment applies");
 
-    let mount = prepare(&session, "mount", None).expect("prepared again");
+    let mount = prepare(&session, "mount", None, "m").expect("prepared again");
     let (region, found) = &mount.materials[0];
     assert_eq!(region, PLATE);
     let found = found.as_ref().expect("the plate has its material");
@@ -348,7 +349,7 @@ fn workshop_delivery() {
     };
 
     // Review: Prepare handoff on the board, read back from its own IPC-2581C bytes.
-    let prepared = prepare(&session, "board", None).expect("the board delivery");
+    let prepared = prepare(&session, "board", None, "m").expect("the board delivery");
     keep(&project, prepared.clone());
     let observed = prepared.delivery.readback.clone().expect("read back");
     let summaries = |r: &ReadbackResult| (r.placements, r.component_holes, r.vias, r.groups);
@@ -466,7 +467,7 @@ fn workshop_delivery() {
     };
 
     // The same delivery again is refused: it is already the accepted one.
-    keep(&project, prepare(&session, "board", None).expect("reviewed again"));
+    keep(&project, prepare(&session, "board", None, "m").expect("reviewed again"));
     let again = accepted::publish(&mut session, &project).expect_err("already accepted");
     assert!(again.contains("already the accepted one"), "{again}");
 
@@ -499,11 +500,11 @@ fn workshop_delivery() {
     assert!(accepted::showing(&project));
     let shown = accepted::lines(&session, &first);
     assert!(shown[0].1.starts_with("accepted "), "{}", shown[0].1);
-    assert!(shown[8].1.starts_with("published: the recipient holds this delivery"));
+    assert!(shown[9].1.starts_with("published: the recipient holds this delivery"));
 
     // Change the source after review: Undo the flip, review again, then turn R2 where it stands.
     session.undo().expect("the flip is undone");
-    keep(&project, prepare(&session, "board", None).expect("reviewed again"));
+    keep(&project, prepare(&session, "board", None, "m").expect("reviewed again"));
     let turned = pose_part(
         &board(&session),
         "divider.kicad_pcb",
@@ -536,7 +537,7 @@ fn the_accepted_delivery_is_saved_reopened_and_restored() {
 
     let mut session = example();
     let project = session.project().clone();
-    let prepared = prepare(&session, "board", None).expect("prepared");
+    let prepared = prepare(&session, "board", None, "m").expect("prepared");
     keep(&project, prepared.clone());
     inspect(&mut session, &prepared);
     let record = accepted::accept(&mut session, &prepared, "2026-12-18T12:00:00Z")
@@ -564,4 +565,357 @@ fn the_accepted_delivery_is_saved_reopened_and_restored() {
     let restored = accepted::restore(&reopened, reopened.project()).expect("restored");
     assert!(restored.contains("1 file(s) intact under release/"), "{restored}");
     assert!(restored.contains("its sources are unchanged since"), "{restored}");
+}
+
+/// Stage `history` as the part `path`, as `New part` and `Accept change` publish it.
+fn stage_part(session: &mut Session, path: &str, history: &lince_world::cad::history::History) {
+    use lince_ailuros_project::session::Edit;
+    session.install_writer(Discipline::Mechanical, super::super::part::writer);
+    let preview = session
+        .preview(&Edit::Part {
+            path: path.to_owned(),
+            features: history.to_json(),
+        })
+        .expect("the part previews");
+    session.apply(preview).expect("the part is published");
+}
+
+/// Assign steel@1 to `region` through the material library, as `Accept material` publishes it.
+fn assign_steel(session: &mut Session, region: &str) {
+    use lince_ailuros_project::session::Edit;
+    use lince_specimen::properties::library::{self as materials, Assigned, Change, Library};
+    use lince_specimen::properties::material::{MaterialRevision, Property, Source};
+    let mut steel = MaterialRevision::new("steel", "1").expect("an identity");
+    steel
+        .accept(
+            Property::new(
+                "density",
+                "kg/m3",
+                7850.,
+                20.,
+                (200., 400.),
+                Source::Supplier {
+                    reference: "datasheet S235".into(),
+                },
+                "1",
+            )
+            .expect("a whole value"),
+        )
+        .expect("accepted");
+    let mut library =
+        Library::read_or_empty(session.bytes_of(materials::PATH)).expect("the library reads");
+    library.apply(&Change::Start(steel)).expect("started");
+    library
+        .apply(&Change::Assign {
+            region: region.into(),
+            assigned: Assigned::parse("steel@1").expect("an identity"),
+        })
+        .expect("assigned");
+    let preview = session
+        .preview(&Edit::Source {
+            path: materials::PATH.into(),
+            bytes: library.write(),
+        })
+        .expect("the assignment previews");
+    session.apply(preview).expect("the assignment applies");
+}
+
+/// 19, "Produce dimensioned views, sections, tolerances, material and finish callouts, inspection
+/// points, cut lists and process-specific geometry from the accepted parts." A carrier made
+/// through the Part group's changes (an 80 × 40 mm sketch, 8 mm extruded, a 6 mm hole at (20, 10)
+/// on the top face, a 2 mm chamfer on the left-front edge) and assigned steel@1 is drawn by the
+/// mount's delivery. Every limit is worked by hand from ISO 2768-1 class m: Table 1 gives ±0.3 mm
+/// over 30–120 mm, ±0.2 mm over 6–30 mm and ±0.1 mm over 3–6 mm; Table 2 gives ±0.2 mm for a
+/// 0.5–3 mm chamfer height. Class c gives ±0.8 mm to the 80 mm width. Each length spans its
+/// nominal between its endpoints, from the dimensions typed. The example's parametric plate is no
+/// feature history and blocks release by name.
+#[test]
+fn dimensioned_views_from_the_accepted_parts() {
+    use lince_world::cad::edit::{self as part_edit, Change};
+    use lince_world::cad::history::Parameter;
+
+    const CARRIER: &str = "mechanical/carrier.json";
+    let mm = |v: f64| Parameter::of(v, "mm").expect("a length");
+    let mut part = part_edit::new_part("carrier").expect("a new part");
+    let plane = part.features[0].id;
+    for change in [
+        Change::Sketch {
+            plane,
+            width: mm(80.),
+            depth: mm(40.),
+        },
+        Change::Extrude { height: mm(8.) },
+        Change::Hole {
+            face: "top".into(),
+            diameter: mm(6.),
+            x: mm(20.),
+            y: mm(10.),
+        },
+        Change::Chamfer {
+            edge: "left-front".into(),
+            distance: mm(2.),
+        },
+    ] {
+        part = part_edit::propose(&part, &change).expect("a change the part takes");
+    }
+    let mut session = example();
+    stage_part(&mut session, CARRIER, &part);
+    assign_steel(&mut session, CARRIER);
+
+    let mount = prepare(&session, "mount", None, "m").expect("the mount is prepared");
+    let drawings = &mount.drawings;
+    assert_eq!(drawings.class, drawing::Class::Medium);
+    let sheet = drawings
+        .sheets
+        .iter()
+        .find(|s| s.part == CARRIER)
+        .expect("the carrier is drawn");
+    assert_eq!(sheet.drawing.sheet, "carrier");
+    assert_eq!(sheet.drawing.views, vec!["front", "plan", "section A-A"]);
+
+    // (label, view, nominal, low, high, endpoints), by hand.
+    type Want = (&'static str, &'static str, f64, f64, f64, Option<[f64; 4]>);
+    let want: [Want; 7] = [
+        ("feature 2 sketch depth", "plan", 40., 39.7, 40.3, Some([40., -20., 40., 20.])),
+        ("feature 2 sketch width", "plan", 80., 79.7, 80.3, Some([-40., -20., 40., -20.])),
+        ("feature 3 extrude height", "front", 8., 7.8, 8.2, Some([40., 0., 40., 8.])),
+        ("feature 4 hole diameter", "plan", 6., 5.9, 6.1, Some([17., 10., 23., 10.])),
+        ("feature 4 hole x", "plan", 20., 19.8, 20.2, Some([0., 10., 20., 10.])),
+        ("feature 4 hole y", "plan", 10., 9.8, 10.2, Some([20., 0., 20., 10.])),
+        ("feature 5 chamfer distance", "plan", 2., 1.8, 2.2, None),
+    ];
+    assert_eq!(sheet.lengths.len(), want.len(), "{:#?}", sheet.lengths);
+    for (label, view, nominal, low, high, endpoints) in want {
+        let l = sheet
+            .lengths
+            .iter()
+            .find(|l| l.label == label)
+            .unwrap_or_else(|| panic!("{label} is dimensioned: {:#?}", sheet.lengths));
+        assert_eq!(l.view, view, "{label}");
+        assert_eq!(l.note.nominal.unit, "mm", "{label}");
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(close(l.note.nominal.value, nominal), "{label}: {:?}", l.note);
+        assert!(close(l.note.limits.0.value, low), "{label}: {:?}", l.note);
+        assert!(close(l.note.limits.1.value, high), "{label}: {:?}", l.note);
+        assert_eq!(l.endpoints, endpoints, "{label}");
+        assert_eq!(l.note.feature.path(), Some(CARRIER));
+    }
+    assert_eq!(sheet.drawing.dimensions.len(), 7);
+
+    // The callouts, the drill table, an inspection point per dimension and the cut list.
+    let notes = &sheet.drawing.notes;
+    assert!(notes.contains(&"general tolerances ISO 2768-m unless stated".to_owned()));
+    assert!(notes.contains(&"material: steel at revision 1 (06)".to_owned()), "{notes:#?}");
+    assert!(
+        notes.contains(&"drill table: ⌀6 at (20, 10) on 3/face:top, through".to_owned()),
+        "{notes:#?}"
+    );
+    assert_eq!(
+        notes.iter().filter(|n| n.starts_with("inspection point ")).count(),
+        7
+    );
+    assert!(
+        notes.iter().any(|n| n.starts_with("inspection point ")
+            && n.contains("feature 4 hole diameter 6 mm within 5.9 mm to 6.1 mm on plan, by pin gauge")),
+        "{notes:#?}"
+    );
+    assert_eq!(
+        sheet.cut,
+        format!("{CARRIER} ×1: steel at revision 1 · stock 80 × 40 × 8 mm (its extent)")
+    );
+
+    // The section is shown with every other, and the example's plate blocks release by name.
+    let said = lines(&session, &mount);
+    let (name, text) = &said[7];
+    assert_eq!(*name, "Delivery drawing");
+    assert!(text.starts_with("general tolerances ISO 2768-m · "), "{text}");
+    assert!(
+        text.contains("feature 2 sketch width 80 mm within 79.7 mm to 80.3 mm on plan (-40, -20)–(40, -20)"),
+        "{text}"
+    );
+    assert!(text.contains(&format!("cut list: {}", sheet.cut)), "{text}");
+    let reasons = blocking(&session, &mount);
+    assert!(
+        reasons.iter().any(|r| r.starts_with(
+            "drawing: mechanical/plate.json: no drawing: it is not a part's feature history (04)"
+        )),
+        "{reasons:?}"
+    );
+    assert!(!reasons.iter().any(|r| r.contains(CARRIER)), "{reasons:?}");
+
+    // Another class is another set of limits; a class that is none is refused by name.
+    let coarse = prepare(&session, "mount", None, "ISO 2768-c").expect("class c");
+    let width = coarse
+        .drawings
+        .sheets
+        .iter()
+        .find(|s| s.part == CARRIER)
+        .and_then(|s| s.lengths.iter().find(|l| l.label == "feature 2 sketch width"))
+        .expect("the width");
+    assert_eq!((width.note.limits.0.value, width.note.limits.1.value), (79.2, 80.8));
+    let why = prepare(&session, "mount", None, "h7").expect_err("no ISO 2768-1 class");
+    assert!(why.contains("is no ISO 2768-1 class"), "{why}");
+
+    // A bare board carries no part: its drawings are its fabrication files.
+    let board = prepare(&session, "board", None, "m").expect("the board");
+    assert!(board.drawings.sheets.is_empty());
+    assert_eq!(
+        drawing::text(&board.drawings),
+        "no 04 part in this delivery: a board's drawings are its fabrication files"
+    );
+}
+
+/// ISO 2768-1, read against its published tables: Table 1 (linear), Table 2 (radii and chamfer
+/// heights) and Table 3 (angles by the shorter leg), at the edges of their ranges, and each
+/// dimension a class gives no tolerance to refused.
+#[test]
+fn general_tolerances_follow_iso_2768_1() {
+    use drawing::Class::{Coarse, Fine, Medium, VeryCoarse};
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-12;
+    for (class, nominal, deviation) in [
+        (Fine, 0.5, 0.05),
+        (Fine, 3., 0.05),
+        (Fine, 30., 0.1),
+        (Fine, 30.01, 0.15),
+        (Fine, 2000., 0.5),
+        (Medium, 6., 0.1),
+        (Medium, 6.5, 0.2),
+        (Medium, 120., 0.3),
+        (Medium, 400., 0.5),
+        (Medium, 1000., 0.8),
+        (Medium, 4000., 2.),
+        (Coarse, 3., 0.2),
+        (Coarse, 4., 0.3),
+        (Coarse, 400.5, 2.),
+        (VeryCoarse, 6., 0.5),
+        (VeryCoarse, 30., 1.),
+        (VeryCoarse, 2000., 6.),
+    ] {
+        let got = class.linear(nominal).expect("a covered length");
+        assert!(close(got, deviation), "{class:?} {nominal}: {got}");
+    }
+    assert!(Medium.linear(0.4).is_err(), "below 0.5 mm");
+    assert!(Medium.linear(4000.5).is_err(), "past 4000 mm");
+    assert!(VeryCoarse.linear(2.).is_err(), "v has no 0.5–3 mm row");
+    assert!(Fine.linear(2500.).is_err(), "f has no 2000–4000 mm row");
+
+    for (class, nominal, deviation) in [
+        (Fine, 3., 0.2),
+        (Medium, 6., 0.5),
+        (Medium, 6.5, 1.),
+        (Coarse, 1., 0.4),
+        (VeryCoarse, 5., 1.),
+        (VeryCoarse, 10., 2.),
+    ] {
+        let got = class.radius(nominal).expect("a covered radius");
+        assert!(close(got, deviation), "{class:?} R{nominal}: {got}");
+    }
+    assert!(Medium.radius(0.3).is_err());
+
+    // Degrees: 1° = 60′.
+    for (class, leg, minutes) in [
+        (Medium, Some(10.), 60.),
+        (Medium, Some(20.), 30.),
+        (Medium, Some(120.), 20.),
+        (Medium, Some(400.), 10.),
+        (Medium, Some(401.), 5.),
+        (Coarse, Some(5.), 90.),
+        (Coarse, Some(50.), 60.),
+        (VeryCoarse, Some(100.), 60.),
+        (VeryCoarse, None, 20.),
+    ] {
+        let got = class.angular(leg);
+        assert!(close(got, minutes / 60.), "{class:?} {leg:?}: {got}");
+    }
+}
+
+/// A sheet-metal part is drawn flat: its blank and bend line from its own stock and flanges.
+/// Worked by hand: 2 mm stock 20 mm wide, K 0.44, a 30 mm flange, then a 90° bend about a 2 mm
+/// inside radius and a 20 mm flange. The bend allowance is (2 + 0.44 × 2) × π/2 = 4.523893 mm,
+/// so the blank is 30 + 20 + 4.523893 = 54.523893 mm long and the bend line sits at
+/// 30 + 4.523893 / 2 = 32.261947 mm. ISO 2768-m: the blank ±0.3 mm, the 90° bend, whose shorter
+/// leg is 20 mm, ±0°30′.
+#[test]
+fn a_sheet_part_is_drawn_flat_with_its_bend_lines() {
+    use lince_world::cad::history::{FeatureKind, History, Parameter, Reference};
+    use std::collections::BTreeMap;
+
+    const BRACKET: &str = "mechanical/bracket.json";
+    let p = |v: f64, unit: &str| Parameter::of(v, unit).expect("a value");
+    let mut part = History {
+        name: Some("bracket".into()),
+        ..History::default()
+    };
+    let plane = part
+        .push(FeatureKind::Plane, Vec::new(), BTreeMap::new())
+        .expect("the base plane");
+    let sheet = part
+        .push(
+            FeatureKind::Sheet,
+            vec![Reference::new(plane, "plane", "base")],
+            BTreeMap::from([
+                ("thickness_mm".into(), p(2., "mm")),
+                ("width_mm".into(), p(20., "mm")),
+                ("length_mm".into(), p(30., "mm")),
+                ("k_factor".into(), p(0.44, "1")),
+            ]),
+        )
+        .expect("the sheet");
+    part.push(
+        FeatureKind::Flange,
+        vec![Reference::new(sheet, "edge", "end")],
+        BTreeMap::from([
+            ("length_mm".into(), p(20., "mm")),
+            ("radius_mm".into(), p(2., "mm")),
+            ("angle_deg".into(), p(90., "deg")),
+        ]),
+    )
+    .expect("the flange");
+    let mut session = example();
+    stage_part(&mut session, BRACKET, &part);
+    assign_steel(&mut session, BRACKET);
+
+    let mount = prepare(&session, "mount", None, "m").expect("the mount");
+    let drawn = mount
+        .drawings
+        .sheets
+        .iter()
+        .find(|s| s.part == BRACKET)
+        .expect("the bracket is drawn");
+    let allowance = (2. + 0.44 * 2.) * std::f64::consts::FRAC_PI_2;
+    let blank = 50. + allowance;
+    let station = 30. + allowance / 2.;
+    let find = |label: &str| {
+        drawn
+            .lengths
+            .iter()
+            .find(|l| l.label == label)
+            .unwrap_or_else(|| panic!("{label}: {:#?}", drawn.lengths))
+    };
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    let length = find("feature 2 sheet flat blank length");
+    assert_eq!(length.view, "flat pattern");
+    assert!(close(length.note.nominal.value, blank), "{:?}", length.note);
+    assert!(close(length.note.limits.1.value - length.note.nominal.value, 0.3));
+    let width = find("feature 2 sheet width");
+    assert_eq!(width.view, "flat pattern");
+    let [x0, y0, x1, y1] = width.endpoints.expect("drawn across the blank's far edge");
+    assert!(close(x0, blank) && close(y0, 0.) && close(x1, blank) && close(y1, 20.));
+    let bend = find("feature 2 sheet bend line 1");
+    assert!(close(bend.note.nominal.value, station), "{:?}", bend.note);
+    let angle = find("feature 3 flange angle");
+    assert_eq!(angle.note.nominal.unit, "°");
+    assert!(close(angle.note.limits.0.value, 89.5) && close(angle.note.limits.1.value, 90.5));
+    let radius = find("feature 3 flange radius");
+    assert!(close(radius.note.limits.1.value, 2.2), "Table 2: ±0.2 mm");
+    assert!(
+        drawn.drawing.notes.iter().any(|n| n.contains("flat pattern: blank 54.523893 × 20 × 2 mm")
+            && n.contains("bend 1 at 32.261947 mm, 90° about inside radius 2 mm, allowance 4.523893 mm")),
+        "{:#?}",
+        drawn.drawing.notes
+    );
+    assert_eq!(
+        drawn.cut,
+        format!("{BRACKET} ×1: steel at revision 1 · stock 54.523893 × 20 × 2 mm (flat blank)")
+    );
 }

@@ -458,19 +458,32 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             "",
             40,
         );
+        // The ISO 2768-1 general tolerance class the delivery's drawings carry (19).
+        let column = look::column(w, row, 2.);
+        caption(w, column, "Tolerance class");
+        let class = look::input(
+            w,
+            column,
+            lince_content::style::LayoutStyle::default()
+                .w(lince_content::style::Sizing::Fixed(50.)),
+            "Tolerance class",
+            "m",
+            16,
+        );
         let v = view.clone();
         look::button(w, row, "Prepare handoff", move |w| {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before preparing a handoff.");
             };
             let typed = look::field_text(w, deliver);
+            let class = look::field_text(w, class);
             let said = handoff(&shared);
             // The manufacturing delivery of the selection, prepared beside the recipient review
             // and written nowhere.
             let prepared = {
                 let session = shared.session.borrow();
                 let selected = shared.selected().map(|object| object.key);
-                super::delivery::prepare(&session, &typed, selected.as_ref())
+                super::delivery::prepare(&session, &typed, selected.as_ref(), &class)
                     .map(|prepared| (super::delivery::summary(&session, &prepared), prepared))
             };
             let delivery = match prepared {

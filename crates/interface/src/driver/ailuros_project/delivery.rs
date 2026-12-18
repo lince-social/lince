@@ -27,6 +27,9 @@
 //!   while that observation meets its acceptance on the reviewed sources ([`inspection`]); until
 //!   then it blocks publication, and editing stays available.
 //! - **Dependencies.** The verified review's release blocks for the revision.
+//! - **Drawings.** Each part's dimensioned sheet from its accepted feature history, under the
+//!   ISO 2768-1 class typed in `Tolerance class`, and the assembly's ([`drawing`]). A part that
+//!   cannot be drawn, toleranced or measured for its stock blocks release by name.
 //!
 //! Preparing writes nothing: the prepared delivery is kept in this process ([`keep`]) and its
 //! status lines re-read the project each turn, so a source changed after preparation shows as
@@ -65,6 +68,7 @@ use lince_scene::ids::SlotId;
 use super::{Castle, caption, group, value};
 
 pub(crate) mod accepted;
+pub(crate) mod drawing;
 pub(crate) mod inspection;
 
 const ELECTRONICS: &str = "electronics/";
@@ -94,6 +98,8 @@ pub(crate) struct Prepared {
     pub(crate) references: BTreeMap<String, String>,
     /// What each inspection step's observation is judged against, from the accepted layout.
     pub(crate) expected: inspection::Expected,
+    /// The dimensioned drawings of the accepted parts and of the assembly ([`drawing`]).
+    pub(crate) drawings: drawing::Drawings,
 }
 
 thread_local! {
@@ -447,13 +453,16 @@ fn faces_now(session: &Session, sources: &[SourceCheck]) -> BTreeMap<String, Sid
     faces
 }
 
-/// Build the delivery of `typed` (or of the selection) from the project as it stands. Nothing is
+/// Build the delivery of `typed` (or of the selection) from the project as it stands, its parts
+/// drawn under the ISO 2768-1 general tolerance `class` (`f`, `m`, `c` or `v`). Nothing is
 /// written.
 pub(crate) fn prepare(
     session: &Session,
     typed: &str,
     selected: Option<&ObjectKey>,
+    class: &str,
 ) -> Result<Prepared, String> {
+    let class = drawing::Class::parse(class)?;
     let (kind, board) = target(session, typed, selected)?;
     let project = session.project().clone();
     let at = revision(session);
@@ -677,6 +686,34 @@ pub(crate) fn prepare(
         ));
     }
 
+    // The dimensioned drawings of every part, from the accepted histories, and of the assembly.
+    let mut quantities: BTreeMap<String, usize> = BTreeMap::new();
+    for (_, design) in &members {
+        *quantities.entry(design.clone()).or_default() += 1;
+    }
+    let mut drawings = drawing::draw(session, &materials, &quantities, class);
+    for sheet in &drawings.sheets {
+        if let Some(record) = lince_world::cad::exchange::part_of(&sheet.part)
+            .map(lince_world::cad::exchange::record_path)
+            .filter(|path| session.bytes_of(path).is_some())
+        {
+            inspected.insert(record);
+        }
+    }
+    if kind != DeliveryKind::Board
+        && let Some((slot, _)) = assembly(doc)
+    {
+        drawings.assembly = Some(drawing::assembly(session, &delivery, slot));
+        for path in [
+            lince_ailuros_project::connectors::PATH,
+            lince_ailuros_project::removals::PATH,
+        ] {
+            if session.bytes_of(path).is_some() {
+                inspected.insert(path.to_owned());
+            }
+        }
+    }
+
     // A programmed unit carries its firmware and the record of its installation (14).
     if kind == DeliveryKind::ProgrammedUnit {
         delivery.firmware = firmware(session, &project)?;
@@ -722,6 +759,7 @@ pub(crate) fn prepare(
         materials,
         references,
         expected,
+        drawings,
     })
 }
 
@@ -819,8 +857,28 @@ pub(crate) fn blocking(session: &Session, prepared: &Prepared) -> Vec<String> {
             reasons.push(format!("{region}: no material assigned"));
         }
     }
+    // A board needing what its selected fabrication process cannot make (11) is explained here,
+    // before release, read from the board as the project holds it now.
+    for check in &prepared.delivery.sources {
+        let path = check.path.as_str();
+        if let Some(bytes) = path
+            .ends_with(".kicad_pcb")
+            .then(|| session.bytes_of(path))
+            .flatten()
+            && let Ok(board) = BoardFile::parse(path.rsplit('/').next().unwrap_or(path), bytes)
+        {
+            reasons.extend(super::board::release_blocks(session, &board, path));
+        }
+    }
     reasons.extend(prepared.findings.iter().map(|f| format!("readback: {}", f.text)));
     reasons.extend(prepared.unread.iter().map(|why| format!("readback: {why}")));
+    reasons.extend(
+        prepared
+            .drawings
+            .unresolved
+            .iter()
+            .map(|why| format!("drawing: {why}")),
+    );
     // An observation that is recorded and does not hold says why, beside its missing check.
     for step in delivery.inspection.iter().filter(|s| s.evidence.is_none()) {
         if let Err(why) = inspection::held(
@@ -988,6 +1046,7 @@ pub(crate) fn lines(session: &Session, prepared: &Prepared) -> Vec<(&'static str
         ("Delivery inspection", none(inspection)),
         ("Delivery readback", readback),
         ("Delivery dependencies", none(unresolved)),
+        ("Delivery drawing", drawing::text(&prepared.drawings)),
         ("Delivery preview", preview_text),
         ("Delivery blocked", blocked),
     ]
@@ -1007,7 +1066,7 @@ pub(crate) fn summary(session: &Session, prepared: &Prepared) -> String {
 }
 
 /// The section names of the Delivery group, in the order [`lines`] states them.
-pub(crate) const SECTIONS: [&str; 9] = [
+pub(crate) const SECTIONS: [&str; 10] = [
     "Delivery target",
     "Delivery parts",
     "Delivery materials",
@@ -1015,6 +1074,7 @@ pub(crate) const SECTIONS: [&str; 9] = [
     "Delivery inspection",
     "Delivery readback",
     "Delivery dependencies",
+    "Delivery drawing",
     "Delivery preview",
     "Delivery blocked",
 ];

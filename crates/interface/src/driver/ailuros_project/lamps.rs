@@ -225,6 +225,18 @@ struct Lamp {
     /// Whether its timer runs as the terminal equivalent: the same light, and the supply current
     /// at its terminals as a load, in place of its internal elements.
     equivalent: bool,
+    /// The approved choice when this machine runs another model (a room resumed without a
+    /// solver): kept, so the next save still carries what was approved.
+    approved: Option<Approved>,
+}
+
+/// The model a copy's approved choice names (Package, "Save the approved choice separately from
+/// the effective model on a particular machine").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Approved {
+    Detailed,
+    Timed,
 }
 
 /// A copy's own timing part (Blink, "Change the design"): R1 typed in Commodity or resolved from
@@ -463,6 +475,10 @@ pub(crate) struct CopyState {
     /// Whether its timer ran as the terminal equivalent.
     #[serde(default)]
     pub(crate) equivalent: bool,
+    /// The approved choice, apart from [`CopyState::model`], the model that ran on the machine
+    /// that saved it.
+    #[serde(default)]
+    pub(crate) approved: Option<Approved>,
 }
 
 /// A copy's model and phase when saved.
@@ -564,6 +580,13 @@ impl Lamps {
                 overridden: *overridden,
                 assumed: lamp.assumed,
                 equivalent: lamp.equivalent,
+                approved: lamp.approved.or(match (&lamp.behavior, *overridden, timed) {
+                    (Behavior::Detailed { .. }, true, _) => Some(Approved::Detailed),
+                    (Behavior::Timed { .. }, true, _) => Some(Approved::Timed),
+                    (Behavior::Unpowered | Behavior::Stopped, true, _) => None,
+                    (_, false, true) => Some(Approved::Timed),
+                    (_, false, false) => Some(Approved::Detailed),
+                }),
             });
         }
         Ok(RoomCheckpoint {
@@ -611,7 +634,7 @@ impl Lamps {
     /// Without a `solver` a copy saved in detail comes back on its timed light, its phase carried
     /// from its capacitor; inspection and the timed run stay available, and a request for an
     /// internal reading is denied.
-    pub(crate) fn restore(
+    pub(crate) fn from_checkpoint(
         circuit: Circuit,
         checkpoint: &RoomCheckpoint,
         t0: u64,
@@ -651,7 +674,19 @@ impl Lamps {
                 other => other.clone(),
             };
             let c = fork.as_ref().map_or(circuit, |f| f.circuit);
-            let behavior = match &copy.model {
+            // Saved timed on a machine without a solver but approved in detail: here, where the
+            // circuit can run, it comes back in detail from its phase.
+            let saved = match (&copy.model, copy.approved) {
+                (SavedModel::Timed { remaining_ns }, Some(Approved::Detailed)) if solver => {
+                    let elapsed = (c.half_ns() - *remaining_ns as f64).max(0.0);
+                    SavedModel::Detailed {
+                        sense_v: c.voltage_after(elapsed, copy.on),
+                        high: copy.on,
+                    }
+                }
+                (model, _) => model.clone(),
+            };
+            let behavior = match &saved {
                 SavedModel::Detailed { .. } if !solver => Behavior::Stopped,
                 SavedModel::Detailed { sense_v, high } => {
                     let (group, trigger) = c.group(*sense_v, *high, 13 + index as u64)?;
@@ -683,6 +718,8 @@ impl Lamps {
                 previous: None,
                 assumed: copy.assumed,
                 equivalent: copy.equivalent,
+                approved: (!solver && copy.approved == Some(Approved::Detailed))
+                    .then_some(Approved::Detailed),
             });
             if lamps.inputs(index) != copy.inputs {
                 return Err(format!(
@@ -692,7 +729,7 @@ impl Lamps {
                     lamps.inputs(index)
                 ));
             }
-            let model = match &copy.model {
+            let model = match &saved {
                 SavedModel::Detailed { sense_v, high } if !solver => {
                     let remaining = c.remaining_ns(*sense_v, *high);
                     lamps.arm(index, t0.saturating_add(remaining.round() as u64));
@@ -1395,6 +1432,7 @@ impl Lamps {
             previous: None,
             assumed: false,
             equivalent: false,
+            approved: None,
         });
         self.mark(index, now, Model::Detailed);
         Ok(index)
@@ -1505,6 +1543,7 @@ impl Lamps {
             previous: None,
             assumed: false,
             equivalent: false,
+            approved: None,
         });
         self.arm(index, now.saturating_add(self.half_ns));
         self.mark(index, now, Model::Timed);
@@ -2800,7 +2839,7 @@ pub(crate) fn resume_room(w: &mut World, shared: &Rc<Shared>, solver: bool) -> R
     };
     let t0 = now(shared);
     let circuit = shared.work.lamps.borrow().circuit;
-    let lamps = Lamps::restore(circuit, &checkpoint, t0, solver, &resolve)?;
+    let lamps = Lamps::from_checkpoint(circuit, &checkpoint, t0, solver, &resolve)?;
     *shared.work.lamps.borrow_mut() = lamps;
     {
         let mut room = shared.work.room.borrow_mut();
@@ -3497,7 +3536,7 @@ mod tests {
         assert!(RoomCheckpoint::read(br#"{"schema":"other"}"#).is_err());
 
         let t0 = 7_000 * MS;
-        let mut back = Lamps::restore(Circuit::BLINK, &read, t0, true, &no_strip).unwrap();
+        let mut back = Lamps::from_checkpoint(Circuit::BLINK, &read, t0, true, &no_strip).unwrap();
         assert_eq!(back.solvers(), 1);
         let before = back.total_edges();
         back.advance(t0 + 240 * MS).unwrap();
@@ -3528,7 +3567,7 @@ mod tests {
 
         let same = |f: &Fork| strip_fork(&library, &f.revision, f.strip.unwrap(), Circuit::BLINK);
         let t0 = 3_000 * MS;
-        let mut back = Lamps::restore(Circuit::BLINK, &saved, t0, false, &same).unwrap();
+        let mut back = Lamps::from_checkpoint(Circuit::BLINK, &saved, t0, false, &same).unwrap();
         assert_eq!(back.solvers(), 0, "no circuit is solved");
         assert!(!back.solver());
         let denied = back.detail(detailed, t0).unwrap_err();
@@ -3544,11 +3583,11 @@ mod tests {
         let mut changed = lince_specimen::properties::library::Library::default();
         strip_revision(&mut changed, "B", 13.862_943_611_2);
         let other = |f: &Fork| strip_fork(&changed, &f.revision, f.strip.unwrap(), Circuit::BLINK);
-        let rejected = Lamps::restore(Circuit::BLINK, &saved, t0, true, &other).unwrap_err();
+        let rejected = Lamps::from_checkpoint(Circuit::BLINK, &saved, t0, true, &other).unwrap_err();
         assert!(rejected.contains("rejected"), "{rejected}");
         let empty = lince_specimen::properties::library::Library::default();
         let gone = |f: &Fork| strip_fork(&empty, &f.revision, f.strip.unwrap(), Circuit::BLINK);
-        assert!(Lamps::restore(Circuit::BLINK, &saved, t0, true, &gone).is_err());
+        assert!(Lamps::from_checkpoint(Circuit::BLINK, &saved, t0, true, &gone).is_err());
     }
 
     /// Ailuros line 95: 256 timed copies saved and reopened; one circuit is examined in detail
@@ -3563,7 +3602,7 @@ mod tests {
         let saved = lamps.checkpoint(1_300 * MS, None, true, &placements(256)).unwrap();
         let read = RoomCheckpoint::read(&saved.write()).unwrap();
         let t0 = 50_000 * MS;
-        let mut back = Lamps::restore(Circuit::BLINK, &read, t0, true, &no_strip).unwrap();
+        let mut back = Lamps::from_checkpoint(Circuit::BLINK, &read, t0, true, &no_strip).unwrap();
         assert_eq!((back.len(), back.solvers(), back.live_timers()), (256, 0, 256));
         back.detail(7, t0 + 10 * MS).unwrap();
         assert_eq!(back.solvers(), 1, "only the examined copy solves");
@@ -3732,5 +3771,43 @@ mod tests {
         assert!(lamps.supply_amps(copy).is_none(), "the timed light promises no current");
         assert!(lamps.accounting().electrical_loads().is_empty());
         assert_eq!(lamps.accounting().counted().len(), 1);
+    }
+
+    /// Package line 143: the approved choice is saved apart from the model that ran. A copy
+    /// approved in detail, resumed where no solver exists, runs timed there and is saved again
+    /// still approved in detail; resumed where the solver exists it comes back in detail at its
+    /// phase. A child's own selection — the copy's forked timing part — survives the room's timer,
+    /// and every copy is named by its placement, nothing else.
+    #[test]
+    fn the_approved_choice_survives_a_machine_that_runs_another_model() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let copy = lamps.add(0).unwrap();
+        let forked = lamps.add_timed(0);
+        let doubled = typed_fork("144269.504 Ω", Circuit::BLINK).unwrap();
+        lamps.fork(forked, 100 * MS, doubled).unwrap();
+        // The room is pinned to its timer; copy 1 holds its own override in detail.
+        let first = lamps.checkpoint(1_250 * MS, None, true, &placements(2)).unwrap();
+        assert_eq!(first.copies[copy].approved, Some(Approved::Detailed));
+        assert_eq!(first.copies[forked].approved, Some(Approved::Timed));
+        assert_eq!(first.copies[1].placement, "placement 1");
+
+        let mut elsewhere =
+            Lamps::from_checkpoint(Circuit::BLINK, &first, 2_000 * MS, false, &no_strip).unwrap();
+        assert_eq!(elsewhere.solvers(), 0);
+        let second = elsewhere
+            .checkpoint(2_100 * MS, None, true, &placements(2))
+            .unwrap();
+        assert!(matches!(second.copies[copy].model, SavedModel::Timed { .. }));
+        assert_eq!(second.copies[copy].approved, Some(Approved::Detailed), "kept, not replaced");
+        assert!(second.copies[forked].fork.is_some(), "the child's selection survives");
+
+        let mut home =
+            Lamps::from_checkpoint(Circuit::BLINK, &second, 9_000 * MS, true, &no_strip).unwrap();
+        assert_eq!(home.solvers(), 1, "back in detail where the circuit can run");
+        assert_eq!(home.half_of(forked), 1_000 * MS);
+        // Saved at 2.1 s of a run whose edge fell at 2.25 s: the next crossing 150 ms on.
+        home.advance(9_000 * MS + 160 * MS).unwrap();
+        let crossed = home.lamps[copy].trace[0];
+        close(crossed as f64, (9_000 + 150) as f64 * MS as f64, 2.0 * MS as f64);
     }
 }

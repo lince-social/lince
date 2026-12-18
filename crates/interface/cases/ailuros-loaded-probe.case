@@ -70,6 +70,9 @@ wait for label "Experiment notice" in "Ailuros Project" value "equivalent compar
 expect label "Equivalent comparison" in "Ailuros Project" number 2.5 within 0.001
 expect label "Equivalent comparison" in "Ailuros Project" value "*held-out 2000 Ω load 2.000000 / 2.000000 V, 1.000000 / 1.000000 mA through it · 3 internal elements unloaded, 2 solved in their place · at open circuit the original's battery delivers 2.500000 mA and the substitute's own source * mA · the substitute agrees with the original within 1 mV and 1 µA and reacts to connecting and removing the meter"
 
+# What it covers and costs: J1.2 to J1.3, DC alone, and no saving claimed for two resistors.
+expect label "Equivalent coverage" in "Ailuros Project" value "covers J1.2 (SENSE) to J1.3 (RET) · study types dc only · *no frequency, transient, noise or temperature coverage · work per solve: original 3 unknowns, 3 elements, * bytes, substitute 3 unknowns, 2 elements, * so it stands as a correctness check"
+
 # The battery's current at open circuit: only the original holds it, so the request selects it.
 click button "Request battery current" in "Ailuros Project"
 wait for label "Experiment notice" in "Ailuros Project" value "battery current 2.500000 mA at open circuit, from the original circuit · the output-only equivalent supplies only the terminal voltage and current*"

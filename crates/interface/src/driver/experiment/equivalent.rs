@@ -20,7 +20,7 @@
 //! into the edited circuit ([`still_current`]).
 
 use lince_ailuros_project::session::Session;
-use lince_network_solver::equivalent::{self, Output, Thevenin};
+use lince_network_solver::equivalent::{self, Measured, Output, Thevenin};
 use lince_network_solver::transition::Fidelity;
 use lince_network_solver::{Element, ElementId, Error, Group, Model, Node, groups};
 use std::collections::BTreeSet;
@@ -69,6 +69,8 @@ pub struct Comparison {
     pub open_source_amps: f64,
     /// What the substitute's own source delivers at open circuit, A: nothing.
     pub substitute_source_amps: f64,
+    /// One solve of each, measured from the solver before any saving is claimed.
+    pub measured: Measured,
     /// The sheet the comparison was taken from.
     pub sheet_digest: String,
 }
@@ -123,6 +125,54 @@ impl Comparison {
             ));
         }
         out
+    }
+
+    /// What the substitution covers and what it costs, in one line: its two terminals, the study
+    /// types it was established for (DC alone), the conditions it was taken under, and the work
+    /// of one solve of each model. A saving is claimed only where the solver measured one; a
+    /// two-resistor divider is a correctness test and says so.
+    pub fn coverage_line(&self) -> String {
+        let covers = &self.thevenin.covers;
+        let work = |w: &lince_network_solver::equivalent::Work| {
+            format!(
+                "{} unknowns, {} elements, {} bytes",
+                w.unknowns, w.elements, w.retained_bytes
+            )
+        };
+        let m = &self.measured;
+        let saving = match m.saving() {
+            Some(s) => format!(
+                "measured saving per solve: {} unknowns, {} elements, {} bytes",
+                s.unknowns, s.elements, s.retained_bytes
+            ),
+            None => "no saving claimed: the substitute does not solve fewer unknowns, elements \
+                     and bytes alike, so it stands as a correctness check"
+                .to_owned(),
+        };
+        format!(
+            "covers {} to {} · study types {} only · {} · work per solve: original {}, \
+             substitute {}; taking it cost one solve of {} · {saving}",
+            self.observed,
+            self.reference,
+            covers.analyses.join(", "),
+            covers.conditions,
+            work(&m.original),
+            work(&m.substitute),
+            work(&m.switch),
+        )
+    }
+
+    /// Whether the substitution answers a study of type `analysis`: only those it was
+    /// established for. Anything else is refused rather than answered from it.
+    pub fn covers(&self, analysis: &str) -> Result<(), String> {
+        if self.thevenin.covers.analyses.iter().any(|a| *a == analysis) {
+            Ok(())
+        } else {
+            Err(format!(
+                "the equivalent covers {} only; a {analysis} study needs the original circuit",
+                self.thevenin.covers.analyses.join(", ")
+            ))
+        }
     }
 
     /// The comparison in one line, the open voltage first.
@@ -270,6 +320,8 @@ pub fn compare(
         .find(|e| matches!(e.model, Model::Voltage { .. }))
         .ok_or("the substitute holds no source of its own")?;
     let substitute_source_amps = -substitute.amps(own_source.id).map_err(solver)?;
+    // Work is read from both as they stand, before any probe or load is attached.
+    let measured = Measured::of(&original, &substitute);
 
     Ok(Comparison {
         observed: circuit.observed_name.clone(),
@@ -283,6 +335,7 @@ pub fn compare(
         kept: substitute.elements().len(),
         open_source_amps,
         substitute_source_amps,
+        measured,
         sheet_digest: circuit.sheet_digest,
     })
 }
@@ -499,5 +552,62 @@ mod tests {
         close(again.thevenin.ohms, 2000. / 3., 1e-6, "new Thévenin resistance");
         close(again.open_source_amps, 5. / 3000., AMP_TOLERANCE, "new battery current");
         assert!(still_current(&session, &id, &again).is_ok());
+    }
+
+    /// 13, "Expose which terminals, operating conditions and study types the substitution
+    /// covers…": on the published divider the equivalent names J1.2 and J1.3, DC alone, and the
+    /// conditions it was taken under; a transient request is refused. Counted by hand, one solve
+    /// of the original is VIN, SENSE and the battery's branch current (3 unknowns) over R1, R2 and
+    /// the battery (3 elements); the substitute is its own internal node, SENSE and its source's
+    /// current (3) over a source and a resistor (2). The unknowns did not shrink, so no saving is
+    /// claimed, and taking it cost one solve of the original's size.
+    #[test]
+    fn divider_equivalent_states_its_coverage_and_measures_work() {
+        let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("the archive");
+        let mut session = Session::open(&mut archive, Limits::DEFAULT)
+            .expect("the archive opens as a project")
+            .0;
+        let (id, _) = new_experiment(&mut session, "J1.2", None).expect("typed J1.2");
+        let sheet = Sheet::of(&session).expect("the root sheet");
+        let mut setup = selected::open(&session, &id).expect("the recipe");
+        setup.reference = Some(sheet.resolve("RET").expect("RET"));
+        setup.source = Some(SourceSpec {
+            plus: sheet.resolve("VIN").expect("VIN"),
+            volts: 5.,
+        });
+        save(&mut session, &setup).expect("the recipe stages");
+        let c = compare(&session, &id, 1000., 2000.).expect("the comparison");
+
+        let covers = &c.thevenin.covers;
+        assert_eq!(covers.terminals.len(), 2);
+        assert_eq!(covers.terminals[1], 0, "the reference is node 0");
+        assert_eq!(covers.analyses, ["dc"]);
+        assert!(!covers.small_signal, "two resistors need no operating point");
+        assert!(covers.conditions.contains("linear resistive interior"));
+        assert!(
+            covers
+                .conditions
+                .contains("no frequency, transient, noise or temperature coverage")
+        );
+        assert!(c.covers("dc").is_ok());
+        assert!(c.covers("transient").is_err());
+        assert!(c.covers("noise").is_err());
+
+        let m = c.measured;
+        assert_eq!((m.original.unknowns, m.original.elements), (3, 3));
+        assert_eq!((m.substitute.unknowns, m.substitute.elements), (3, 2));
+        assert_eq!(m.switch, m.original, "one solve of the original's size");
+        assert_eq!(m.saving(), None);
+        // Still a correct substitute: the correctness checks pass where no saving does.
+        assert!(c.departures().is_empty(), "{:?}", c.departures());
+
+        let line = c.coverage_line();
+        assert!(
+            line.starts_with("covers J1.2 (SENSE) to J1.3 (RET) · study types dc only · "),
+            "{line}"
+        );
+        assert!(line.contains("original 3 unknowns, 3 elements, "), "{line}");
+        assert!(line.contains("substitute 3 unknowns, 2 elements, "), "{line}");
+        assert!(line.ends_with("so it stands as a correctness check"), "{line}");
     }
 }

@@ -1534,8 +1534,8 @@ pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> Referen
 /// terminal`, `Reference terminal`, `Source terminal`, `Source volts`, `Meter input resistance`,
 /// `Part`, `Part value`, `Equivalent meter`, `Held-out load` and `Lamp copy`; the labels `Experiment setup`, `Checked circuit`, `Physical
 /// parasitics`, `Reference availability`, `Reference result` and `Experiment notice`; and the
-/// values `Experiment reading`, `Equivalent comparison` and one `Trace` per signal of each kept
-/// trace ([`signals`]).
+/// values `Experiment reading`, `Equivalent comparison`, `Equivalent coverage` and one `Trace`
+/// per signal of each kept trace ([`signals`]).
 ///
 /// `runner` composes the installation's job runner (the Castle's Tools); the reference run is
 /// dispatched through it and nowhere else.
@@ -2034,6 +2034,17 @@ pub(crate) fn view(
                     "{} · stale: the sheet changed since it was taken",
                     c.line()
                 ),
+            })
+        });
+    }
+    {
+        // What the substitution covers and what it costs, beside the comparison.
+        let (shared, compared) = (shared.clone(), compared.clone());
+        crate::driver::ailuros_project::value(w, body, "Equivalent coverage", move |w| {
+            let _ = w.get(shared.turn);
+            Arc::from(match &*compared.borrow() {
+                None => "not compared · press Compare equivalent".to_owned(),
+                Some(c) => c.coverage_line(),
             })
         });
     }

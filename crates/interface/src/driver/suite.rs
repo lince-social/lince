@@ -581,6 +581,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-solid-evaluator.case"),
     ),
     (
+        "ailuros-solid-features.case",
+        include_str!("../../cases/ailuros-solid-features.case"),
+    ),
+    (
         "ailuros-assembly.case",
         include_str!("../../cases/ailuros-assembly.case"),
     ),
@@ -722,7 +726,7 @@ const AILUROS_FAST: &str = "ailuros";
 /// The tag of the longer phase journeys, which are not.
 const AILUROS_JOURNEY: &str = "ailuros-journey";
 
-fn bundled() -> Result<Vec<Case>, String> {
+pub(crate) fn bundled() -> Result<Vec<Case>, String> {
     let all: Vec<Case> = BUNDLED
         .iter()
         .map(|(name, source)| case::parse(&format!("cases/{name}"), source))
@@ -789,6 +793,16 @@ pub fn select(
     );
     let rules = requirements::tie(&requirements::declared()?, &interface)?;
     if selection == AILUROS {
+        // Every checklist item of the Ailuros pages in scope is mapped to its claims and tests
+        // (`Verification.lingua`); an unmapped item or a stale mapping stops the selection.
+        let names: std::collections::BTreeSet<String> =
+            all.iter().map(|c| c.name.clone()).collect();
+        super::verification::embedded(&names).map_err(|problems| {
+            format!(
+                "The Ailuros verification record does not match the trail:\n{}",
+                problems.join("\n")
+            )
+        })?;
         // The tie above covered the whole fast suite; what runs is the mandatory case, then the
         // Ailuros fast cases, then the journeys — each exactly once, in the bundled order.
         let mut chosen: Vec<Case> = vec![mandatory.clone()];
@@ -806,6 +820,19 @@ pub fn select(
         .filter(|c| c.name == requirements::MANDATORY || selection == "all" || tagged(c, selection))
         .collect();
     Ok((chosen, rules))
+}
+
+/// The verification record's summary for the [`AILUROS`] selection, which has checked it already.
+fn verification_summary(suite: Option<&str>) -> Option<serde_json::Value> {
+    suite?
+        .split(',')
+        .any(|s| s.trim() == AILUROS)
+        .then_some(())?;
+    let names: std::collections::BTreeSet<String> =
+        bundled().ok()?.into_iter().map(|c| c.name).collect();
+    super::verification::embedded(&names)
+        .ok()
+        .map(|record| super::verification::summary(&record))
 }
 
 /// What a reader of the report needs besides the cases: how to run the ones that need a build or a
@@ -1625,7 +1652,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let open = notes(&cases);
         let _ = std::fs::remove_dir_all(root);
         return Ok((
-            json!({ "cases": listed, "requirements": requirements::report(&rules, &[]), "notes": open }),
+            json!({ "cases": listed, "requirements": requirements::report(&rules, &[]), "notes": open, "verification": verification_summary(o.suite.as_deref()) }),
             true,
         ));
     }
@@ -1846,6 +1873,9 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         // owners' event and job counts; never one of the ten Workspace workflows.
         "workloads": super::ailuros_project::workload::gathered(&results),
         "instrumentation": if o.instrumented { "on" } else { "off" },
+        // The Ailuros verification record: each checklist item's claims and how each is checked,
+        // a planned test and a trial named as such.
+        "verification": verification_summary(o.suite.as_deref()),
         // How to run what needs its own build or limit, and what this run did not measure.
         "notes": notes(&cases),
         "ms": started.elapsed().as_secs_f64() * 1e3,

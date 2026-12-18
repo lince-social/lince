@@ -574,6 +574,7 @@ fn a_fresh_symbol_gets_a_fresh_uuid_and_an_existing_one_keeps_its_own() {
             orientation_mdeg: 180_000,
             length: mm("2.54"),
         }],
+        properties: Vec::new(),
     };
 
     let first = library

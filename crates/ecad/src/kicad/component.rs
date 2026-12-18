@@ -1,0 +1,1300 @@
+//! A new component drawn in the project library (09, **New component**).
+//!
+//! A builder draws the symbol body, adds numbered pins on its four sides, sketches the pads of
+//! the package on a measured outline, enters the package limits with their units, maps every
+//! pin to the pad it lands on, may link a solid the project already carries, and previews the
+//! symbol placed on a new sheet. Only then is the library edit accepted, and it is one KiCad
+//! change set ([`ComponentDraft::edits`]): the symbol joins the project's `Ailuros.kicad_sym`,
+//! the footprint becomes `Ailuros.pretty/<name>.kicad_mod`, and a project that has no library
+//! table yet gets one registering the `Ailuros` nickname. Nothing is written while the draft is
+//! drawn.
+//!
+//! **The terminal map is KiCad's own.** A symbol pin reaches the package contact whose pad number
+//! equals its pin number; that is the pin map KiCad, the board and [`crate::library`] read, so
+//! nothing beside the two library files has to travel with the part. [`ComponentDraft::map`] draws
+//! a pin onto a pad by giving the pin that pad's number, one pin per pad. A pin or a pad left
+//! without a partner is a finding with its location in the authored text
+//! ([`crate::library::unmapped`]), and a draft with any finding is refused before it can reach the
+//! library: a part with a dangling contact never leaves the editor.
+//!
+//! **Every number is exact.** Lengths are typed in millimetres and read by
+//! [`crate::kicad::mm_to_nm`], which refuses anything finer than a nanometre rather than rounding
+//! it. The body is a whole number of 2.54 mm pin pitches, so every pin's connection point lands on
+//! KiCad's 1.27 mm connection grid and a wire drawn to it cannot miss. A limit is refused without
+//! its unit, and in any unit but its own.
+//!
+//! **The preview is read back, not drawn from the draft.** [`ComponentDraft::preview`] embeds the
+//! symbol in a new sheet, places it through the same codec a sheet edit uses, reopens the bytes
+//! and reports the pin anchors, the body and the connected groups the sheet reader finds. Two pins
+//! the sheet would join are reported as a short before the library is touched.
+use crate::catalogue::{Unit, format_value, parse_value};
+use crate::kicad::edit::{self, Change, Edit, Target};
+use crate::kicad::footprint::{FootprintFile, PadKind, PadShape};
+use crate::kicad::library_table::{LibraryTable, TableKind};
+use crate::kicad::sexpr::{Source, write};
+use crate::kicad::sheet::{SheetFile, Transform};
+use crate::kicad::symbol::{
+    DraftProperty, ElectricalType, PinDraft, SymbolDraft, SymbolLibrary, definition_node,
+};
+use crate::kicad::{FOOTPRINT_VERSION, GENERATOR, Identities, SHEET_VERSION, mm_to_nm, nm_to_mm};
+use crate::library::{self, Manifest, Mapping};
+use crate::{MAX_COORD, Point, Result, Role};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path};
+
+/// The project library nickname every new component joins.
+pub const LIBRARY: &str = "Ailuros";
+/// The distance between neighbouring pins on a side of the body, and the unit the body is drawn
+/// in: 2.54 mm.
+pub const PIN_PITCH: i64 = 2_540_000;
+/// The length of every drawn pin: 2.54 mm.
+pub const PIN_LENGTH: i64 = 2_540_000;
+/// The most pins one drawn symbol carries.
+pub const MAX_DRAWN_PINS: usize = 256;
+/// The most pads one sketched package carries.
+pub const MAX_SKETCHED_PADS: usize = 256;
+/// The longest component name, pin or pad number and pin name, in characters.
+const NAME_CHARS: usize = 64;
+/// Where the preview places the symbol on its new sheet: (50.8, 50.8) mm, on the grid.
+pub const PREVIEW_AT: Point = [50_800_000, 50_800_000];
+
+/// The side of the body a pin leaves from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PinSide {
+    /// Left edge, pins counted from the top.
+    Left,
+    /// Right edge, pins counted from the top.
+    Right,
+    /// Top edge, pins counted from the left.
+    Top,
+    /// Bottom edge, pins counted from the left.
+    Bottom,
+}
+impl PinSide {
+    /// The four sides.
+    pub const ALL: [PinSide; 4] = [Self::Left, Self::Right, Self::Top, Self::Bottom];
+    /// How a builder writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+        }
+    }
+    /// Read a side as a builder writes it, in any case.
+    pub fn parse(text: &str) -> Result<Self> {
+        let wanted = text.trim().to_ascii_lowercase();
+        Self::ALL
+            .into_iter()
+            .find(|side| side.name() == wanted)
+            .ok_or_else(|| {
+                format!("pin side {text:?} is not one of left, right, top or bottom")
+            })
+    }
+    /// KiCad's pin angle: the direction from the connection point into the body, in symbol
+    /// coordinates where y grows upwards.
+    pub fn orientation_mdeg(self) -> i32 {
+        match self {
+            Self::Left => 0,
+            Self::Right => 180_000,
+            Self::Top => 270_000,
+            Self::Bottom => 90_000,
+        }
+    }
+}
+
+/// The pin roles a terminal can carry today, and the terminal role each one becomes. A KiCad pin
+/// type outside these five has no terminal role in [`crate::library::import`] yet, so it is
+/// refused by name instead of being imported as something else.
+pub const PIN_TYPES: [(ElectricalType, Role); 5] = [
+    (ElectricalType::Passive, Role::Passive),
+    (ElectricalType::Input, Role::Input),
+    (ElectricalType::Output, Role::Output),
+    (ElectricalType::PowerIn, Role::Supply),
+    (ElectricalType::PowerOut, Role::PowerSource),
+];
+
+/// Read a pin type as KiCad spells it, refusing one with no terminal role.
+pub fn pin_type(text: &str) -> Result<ElectricalType> {
+    let electrical = ElectricalType::parse(text.trim(), "pin type")?;
+    if PIN_TYPES.iter().any(|(e, _)| *e == electrical) {
+        Ok(electrical)
+    } else {
+        Err(format!(
+            "pin type {} has no terminal role in this library yet; use one of {}",
+            electrical.name(),
+            PIN_TYPES
+                .iter()
+                .map(|(e, _)| e.name())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
+    }
+}
+
+fn role_of(electrical: ElectricalType) -> Role {
+    PIN_TYPES
+        .iter()
+        .find(|(e, _)| *e == electrical)
+        .map_or(Role::Passive, |(_, role)| role.clone())
+}
+
+/// One drawn pin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrawnPin {
+    /// Pin number: the pad it lands on.
+    pub number: String,
+    /// Pin name, `~` when unnamed.
+    pub name: String,
+    /// Electrical role.
+    pub electrical: ElectricalType,
+    /// The side it leaves from.
+    pub side: PinSide,
+    /// Its place on that side, from the top or from the left, starting at zero.
+    pub slot: usize,
+}
+impl DrawnPin {
+    /// The connection point in symbol nanometres (y up) for a body of `body` centred on the
+    /// origin: one pin length outside the edge, one pitch per slot from the corner.
+    pub fn connection(&self, body: Point) -> Point {
+        let [hw, hh] = [body[0] / 2, body[1] / 2];
+        let along = (self.slot as i64 + 1) * PIN_PITCH;
+        match self.side {
+            PinSide::Left => [-hw - PIN_LENGTH, hh - along],
+            PinSide::Right => [hw + PIN_LENGTH, hh - along],
+            PinSide::Top => [-hw + along, hh + PIN_LENGTH],
+            PinSide::Bottom => [-hw + along, -hh - PIN_LENGTH],
+        }
+    }
+}
+
+/// One sketched pad, in footprint nanometres with y down and the origin at the anchor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SketchedPad {
+    /// Pad number, which the pin landing on it carries.
+    pub number: String,
+    /// Plated through hole or surface land.
+    pub kind: PadKind,
+    /// Land shape.
+    pub shape: PadShape,
+    /// Centre.
+    pub at: Point,
+    /// Width and height of the land.
+    pub size: Point,
+    /// Drill diameter of a through hole.
+    pub drill: Option<i64>,
+}
+impl SketchedPad {
+    /// The layers KiCad writes for this kind: every copper and mask layer for a through hole, the
+    /// front copper, mask and paste for a surface land.
+    pub fn layers(&self) -> &'static [&'static str] {
+        match self.kind {
+            PadKind::Smd => &["F.Cu", "F.Mask", "F.Paste"],
+            _ => &["*.Cu", "*.Mask"],
+        }
+    }
+    /// The land's corners: `[min, max]`.
+    pub fn extent(&self) -> [Point; 2] {
+        let [hw, hh] = [self.size[0] / 2, self.size[1] / 2];
+        [
+            [self.at[0] - hw, self.at[1] - hh],
+            [self.at[0] + hw, self.at[1] + hh],
+        ]
+    }
+}
+
+/// The measured outline of the package body, in footprint nanometres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Outline {
+    /// Width and height as measured.
+    pub size: Point,
+    /// Where the body's centre sits relative to the footprint anchor.
+    pub centre: Point,
+}
+impl Outline {
+    /// The body's corners: `[min, max]`.
+    pub fn extent(&self) -> [Point; 2] {
+        let [hw, hh] = [self.size[0] / 2, self.size[1] / 2];
+        [
+            [self.centre[0] - hw, self.centre[1] - hh],
+            [self.centre[0] + hw, self.centre[1] + hh],
+        ]
+    }
+}
+
+/// What a package limit bounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LimitKind {
+    /// Dissipated power, in watts.
+    Power,
+    /// Voltage across the package, in volts.
+    Voltage,
+    /// Current through a contact, in amperes.
+    Current,
+    /// Highest operating temperature, in degrees Celsius.
+    Temperature,
+}
+impl LimitKind {
+    /// The four limits.
+    pub const ALL: [LimitKind; 4] = [Self::Power, Self::Voltage, Self::Current, Self::Temperature];
+    /// How a builder reads it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Power => "power",
+            Self::Voltage => "voltage",
+            Self::Current => "current",
+            Self::Temperature => "maximum temperature",
+        }
+    }
+    /// The symbol property it is saved under.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Power => "Limit Power",
+            Self::Voltage => "Limit Voltage",
+            Self::Current => "Limit Current",
+            Self::Temperature => "Limit Temperature",
+        }
+    }
+    fn unit(self) -> Option<Unit> {
+        match self {
+            Self::Power => Some(Unit::Watt),
+            Self::Voltage => Some(Unit::Volt),
+            Self::Current => Some(Unit::Ampere),
+            Self::Temperature => None,
+        }
+    }
+}
+
+/// One package limit: its value in the coherent SI unit and the text it is saved as.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Limit {
+    /// What it bounds.
+    pub kind: LimitKind,
+    /// Watts, volts, amperes or degrees Celsius.
+    pub value: f64,
+    /// The value with its unit, as saved: `250 mW`, `85 °C`.
+    pub text: String,
+}
+
+/// Read a limit with its unit. A bare number, another unit, a non-positive electrical limit or a
+/// temperature below absolute zero is refused.
+pub fn parse_limit(kind: LimitKind, text: &str) -> Result<Limit> {
+    let t = text.trim();
+    match kind.unit() {
+        Some(unit) => {
+            if !t.ends_with(unit.symbol()) {
+                return Err(format!(
+                    "the {} limit {t:?} needs its unit, {}: for example 250 m{}",
+                    kind.name(),
+                    unit.symbol(),
+                    unit.symbol()
+                ));
+            }
+            let value = parse_value(t, unit)
+                .map_err(|why| format!("the {} limit was not read: {why}", kind.name()))?;
+            if value <= 0.0 {
+                return Err(format!(
+                    "the {} limit {t:?} must be above zero",
+                    kind.name()
+                ));
+            }
+            Ok(Limit {
+                kind,
+                value,
+                text: format_value(value, unit),
+            })
+        }
+        None => {
+            let number = t
+                .strip_suffix("°C")
+                .or_else(|| t.strip_suffix('C'))
+                .map(str::trim)
+                .ok_or_else(|| {
+                    format!(
+                        "the {} limit {t:?} needs its unit, °C: for example 85 °C",
+                        kind.name()
+                    )
+                })?;
+            let value: f64 = number
+                .parse()
+                .map_err(|_| format!("the {} limit {t:?} is not a number", kind.name()))?;
+            if !value.is_finite() || value < -273.15 {
+                return Err(format!(
+                    "the {} limit {t:?} lies below absolute zero",
+                    kind.name()
+                ));
+            }
+            Ok(Limit {
+                kind,
+                value,
+                text: format!("{number} °C"),
+            })
+        }
+    }
+}
+
+/// One link of the terminal map: a pin and the pad it lands on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    /// Pin number, which is the pad number.
+    pub pin: String,
+    /// Pin name.
+    pub name: String,
+    /// The pad.
+    pub pad: String,
+}
+
+/// The terminal map as drawn: every link, and every pin and pad left without a partner.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TerminalMap {
+    /// Pins that land on a pad.
+    pub links: Vec<Link>,
+    /// Pin numbers that name no pad.
+    pub open_pins: Vec<String>,
+    /// Pad numbers no pin names.
+    pub open_pads: Vec<String>,
+}
+
+/// Where a project keeps its library, project-relative inside the KiCad project directory, and
+/// which tables still have to register the nickname.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LibraryFiles {
+    /// The symbol library, `Ailuros.kicad_sym` unless the table resolves the nickname elsewhere.
+    pub symbols: String,
+    /// The footprint folder, `Ailuros.pretty` unless the table resolves the nickname elsewhere.
+    pub footprints: String,
+    /// Whether `sym-lib-table` is missing or lacks the nickname.
+    pub register_symbols: bool,
+    /// Whether `fp-lib-table` is missing or lacks the nickname.
+    pub register_footprints: bool,
+}
+impl LibraryFiles {
+    /// Resolve the nickname through the project's own tables, when it has them.
+    pub fn resolve(sym_table: Option<&[u8]>, fp_table: Option<&[u8]>) -> Result<Self> {
+        let one = |kind: TableKind, bytes: Option<&[u8]>| -> Result<(String, bool)> {
+            let fallback = kind
+                .ailuros_uri()
+                .trim_start_matches("${KIPRJMOD}/")
+                .to_string();
+            let Some(bytes) = bytes else {
+                return Ok((fallback, true));
+            };
+            let table = LibraryTable::parse(kind.file(), bytes)?;
+            let Some(entry) = table.entry(LIBRARY) else {
+                return Ok((fallback, true));
+            };
+            let path = table.resolve(entry, Path::new(""))?;
+            let mut parts = Vec::new();
+            for component in path.components() {
+                match component {
+                    Component::Normal(part) => parts.push(part.to_str().ok_or_else(|| {
+                        format!("{}: the {LIBRARY} library path is not UTF-8", kind.file())
+                    })?),
+                    Component::CurDir => {}
+                    _ => {
+                        return Err(format!(
+                            "{}: the {LIBRARY} library does not resolve inside the project",
+                            kind.file()
+                        ));
+                    }
+                }
+            }
+            Ok((parts.join("/"), false))
+        };
+        let (symbols, register_symbols) = one(TableKind::Symbol, sym_table)?;
+        let (footprints, register_footprints) = one(TableKind::Footprint, fp_table)?;
+        if !symbols.ends_with(".kicad_sym") {
+            return Err(format!(
+                "sym-lib-table resolves {LIBRARY} to {symbols:?}, which is not a .kicad_sym library"
+            ));
+        }
+        Ok(Self {
+            symbols,
+            footprints,
+            register_symbols,
+            register_footprints,
+        })
+    }
+    /// The footprint file a component of this name is saved as.
+    pub fn footprint_file(&self, name: &str) -> String {
+        format!("{}/{name}.kicad_mod", self.footprints)
+    }
+}
+
+/// The new component, as drawn so far.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ComponentDraft {
+    /// Symbol and footprint name.
+    pub name: String,
+    /// Reference prefix, for example `J`.
+    pub reference: String,
+    /// Body width and height, whole pin pitches.
+    pub body: Point,
+    /// Drawn pins, in the order they were added.
+    pub pins: Vec<DrawnPin>,
+    /// Sketched pads, in the order they were added.
+    pub pads: Vec<SketchedPad>,
+    /// The measured package outline.
+    pub outline: Option<Outline>,
+    /// Package limits, at most one of each kind.
+    pub limits: Vec<Limit>,
+    /// A solid of the project linked as the package's 3D body: a `mechanical/` STEP member or a
+    /// 04 part's feature history ([`SolidKind`]).
+    pub solid: Option<String>,
+}
+
+/// The symbol property a linked solid is saved under, so the library keeps the link after reopen
+/// whatever the solid is.
+pub const SOLID_PROPERTY: &str = "Ailuros Solid";
+
+/// What a linked solid is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SolidKind {
+    /// A STEP file, `mechanical/*.step` or `*.stp`: KiCad reads it as the footprint's 3D model.
+    Step,
+    /// A 04 part, `mechanical/<name>.json`: its feature history (`ailuros.features/1`). KiCad
+    /// cannot read it, so the footprint names no 3D model for it: the measured outline stays the
+    /// body KiCad shows until 04 exports accepted solids as STEP.
+    Part,
+}
+
+/// What `path` would be as a linked solid: a STEP file or a 04 part directly under
+/// `mechanical/`, a name with no empty, `.` or `..` segment and no quote or backslash. `None` for
+/// anything else. Whether a `.json` member really is a feature history is the caller's to read.
+pub fn solid_kind(path: &str) -> Option<SolidKind> {
+    let rest = path.strip_prefix("mechanical/")?;
+    if rest.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+        || path.contains(['"', '\\'])
+    {
+        return None;
+    }
+    let lower = rest.to_ascii_lowercase();
+    if lower.ends_with(".step") || lower.ends_with(".stp") {
+        Some(SolidKind::Step)
+    } else if lower.ends_with(".json") && !rest.contains('/') {
+        Some(SolidKind::Part)
+    } else {
+        None
+    }
+}
+
+fn plain(what: &str, text: &str) -> Result<String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Err(format!("the {what} is empty"));
+    }
+    if t.chars().count() > NAME_CHARS {
+        return Err(format!("the {what} {t:?} is longer than {NAME_CHARS} characters"));
+    }
+    if let Some(bad) = t
+        .chars()
+        .find(|c| c.is_control() || matches!(c, '"' | '\\' | ':' | '/' | '(' | ')'))
+    {
+        return Err(format!(
+            "the {what} {t:?} contains {bad:?}, which a KiCad library name cannot carry"
+        ));
+    }
+    Ok(t.to_string())
+}
+
+/// Where `needle` first stands in `text`, as a one-based line and column.
+fn site(text: &str, needle: &str) -> String {
+    match text.find(needle) {
+        None => "an unlocated position".to_string(),
+        Some(at) => {
+            let line = text[..at].matches('\n').count() + 1;
+            let column = at - text[..at].rfind('\n').map_or(0, |n| n + 1) + 1;
+            format!("line {line} column {column}")
+        }
+    }
+}
+
+fn length(what: &str, text: &str) -> Result<i64> {
+    let t = text.trim().trim_end_matches("mm").trim();
+    mm_to_nm(t, what)
+}
+
+impl ComponentDraft {
+    /// A new component with a 5.08 × 5.08 mm body, no pins, no pads, no outline and no limits.
+    pub fn new(name: &str, reference: &str) -> Result<Self> {
+        let name = plain("component name", name)?;
+        let reference = reference.trim();
+        if reference.is_empty()
+            || reference.len() > 8
+            || !reference.chars().all(|c| c.is_ascii_alphabetic())
+        {
+            return Err(format!(
+                "the reference prefix {reference:?} must be one to eight letters, such as J, R or U"
+            ));
+        }
+        Ok(Self {
+            name,
+            reference: reference.to_string(),
+            body: [2 * PIN_PITCH, 2 * PIN_PITCH],
+            pins: Vec::new(),
+            pads: Vec::new(),
+            outline: None,
+            limits: Vec::new(),
+            solid: None,
+        })
+    }
+
+    /// How many pins a side of a body this size holds.
+    pub fn capacity(body: Point, side: PinSide) -> usize {
+        let edge = match side {
+            PinSide::Left | PinSide::Right => body[1],
+            PinSide::Top | PinSide::Bottom => body[0],
+        };
+        usize::try_from(edge / PIN_PITCH - 1).unwrap_or(0)
+    }
+
+    /// Draw the body `width` × `height` mm. Both are whole pin pitches of 2.54 mm, so every
+    /// pin lands on KiCad's connection grid, and the body still holds every pin already drawn.
+    pub fn draw_body(&mut self, width: &str, height: &str) -> Result<()> {
+        let body = [length("body width", width)?, length("body height", height)?];
+        for (what, value) in [("width", body[0]), ("height", body[1])] {
+            if value < 2 * PIN_PITCH || value % PIN_PITCH != 0 || value > MAX_COORD / 4 {
+                return Err(format!(
+                    "the body {what} {} mm is not a whole number of 2.54 mm pin pitches of at least \
+                     5.08 mm; a pin off that grid could not be reached by a wire",
+                    nm_to_mm(value)
+                ));
+            }
+        }
+        for side in PinSide::ALL {
+            let used = self
+                .pins
+                .iter()
+                .filter(|p| p.side == side)
+                .map(|p| p.slot + 1)
+                .max()
+                .unwrap_or(0);
+            if used > Self::capacity(body, side) {
+                return Err(format!(
+                    "a body of {} × {} mm holds {} pin(s) on its {} side, and {used} are drawn there",
+                    nm_to_mm(body[0]),
+                    nm_to_mm(body[1]),
+                    Self::capacity(body, side),
+                    side.name()
+                ));
+            }
+        }
+        self.body = body;
+        Ok(())
+    }
+
+    /// Add a pin on `side`, in the first free place along it.
+    pub fn add_pin(&mut self, number: &str, name: &str, kind: &str, side: &str) -> Result<()> {
+        let number = plain("pin number", number)?;
+        let name = if name.trim().is_empty() {
+            "~".to_string()
+        } else {
+            plain("pin name", name)?
+        };
+        let electrical = pin_type(kind)?;
+        let side = PinSide::parse(side)?;
+        if self.pins.iter().any(|p| p.number == number) {
+            return Err(format!(
+                "pin {number} is already drawn; every pin has a number of its own"
+            ));
+        }
+        if self.pins.len() >= MAX_DRAWN_PINS {
+            return Err(format!("a drawn symbol holds at most {MAX_DRAWN_PINS} pins"));
+        }
+        let taken: BTreeSet<usize> = self
+            .pins
+            .iter()
+            .filter(|p| p.side == side)
+            .map(|p| p.slot)
+            .collect();
+        let slot = (0..).find(|s| !taken.contains(s)).unwrap_or(0);
+        if slot >= Self::capacity(self.body, side) {
+            return Err(format!(
+                "the {} side of a {} × {} mm body holds {} pin(s); draw a larger body first",
+                side.name(),
+                nm_to_mm(self.body[0]),
+                nm_to_mm(self.body[1]),
+                Self::capacity(self.body, side)
+            ));
+        }
+        self.pins.push(DrawnPin {
+            number,
+            name,
+            electrical,
+            side,
+            slot,
+        });
+        Ok(())
+    }
+
+    /// Remove a pin by number.
+    pub fn remove_pin(&mut self, number: &str) -> Result<()> {
+        let before = self.pins.len();
+        self.pins.retain(|p| p.number != number.trim());
+        if self.pins.len() == before {
+            return Err(format!("no pin {} is drawn", number.trim()));
+        }
+        Ok(())
+    }
+
+    /// Sketch a pad. `kind` is `thru_hole` or `smd`; `shape` is `rect`, `circle`, `oval` or
+    /// `roundrect`; lengths are millimetres. A through hole needs a drill smaller than its land,
+    /// a surface land takes none, a circle has one diameter, and no two lands may touch.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one argument per field of the pad row a builder fills in, read as typed"
+    )]
+    pub fn add_pad(
+        &mut self,
+        number: &str,
+        kind: &str,
+        shape: &str,
+        x: &str,
+        y: &str,
+        width: &str,
+        height: &str,
+        drill: &str,
+    ) -> Result<()> {
+        let number = plain("pad number", number)?;
+        if self.pads.iter().any(|p| p.number == number) {
+            return Err(format!(
+                "pad {number} is already sketched; every pad has a number of its own"
+            ));
+        }
+        if self.pads.len() >= MAX_SKETCHED_PADS {
+            return Err(format!(
+                "a sketched package holds at most {MAX_SKETCHED_PADS} pads"
+            ));
+        }
+        let kind = match kind.trim() {
+            "thru_hole" => PadKind::ThruHole,
+            "smd" => PadKind::Smd,
+            other => {
+                return Err(format!(
+                    "pad kind {other:?} is not drawn here; use thru_hole or smd"
+                ));
+            }
+        };
+        let shape = match shape.trim() {
+            "rect" => PadShape::Rect,
+            "circle" => PadShape::Circle,
+            "oval" => PadShape::Oval,
+            "roundrect" => PadShape::RoundRect {
+                ratio: Some("0.25".to_string()),
+            },
+            other => {
+                return Err(format!(
+                    "pad shape {other:?} is not drawn here; use rect, circle, oval or roundrect"
+                ));
+            }
+        };
+        let at = [length("pad x", x)?, length("pad y", y)?];
+        let size = [length("pad width", width)?, length("pad height", height)?];
+        if size.iter().any(|v| *v <= 0) {
+            return Err(format!("pad {number} needs a land wider and taller than zero"));
+        }
+        if matches!(shape, PadShape::Circle) && size[0] != size[1] {
+            return Err(format!(
+                "pad {number} is a circle, which has one diameter, not {} × {} mm",
+                nm_to_mm(size[0]),
+                nm_to_mm(size[1])
+            ));
+        }
+        let drill = match (kind, drill.trim()) {
+            (PadKind::Smd, "") => None,
+            (PadKind::Smd, _) => {
+                return Err(format!(
+                    "pad {number} is a surface land, which takes no drill"
+                ));
+            }
+            (_, "") => {
+                return Err(format!(
+                    "pad {number} is a through hole and needs its drill diameter"
+                ));
+            }
+            (_, text) => {
+                let d = length("pad drill", text)?;
+                if d <= 0 || d >= size[0].min(size[1]) {
+                    return Err(format!(
+                        "pad {number}: a {} mm drill leaves no copper ring on a {} × {} mm land",
+                        nm_to_mm(d),
+                        nm_to_mm(size[0]),
+                        nm_to_mm(size[1])
+                    ));
+                }
+                Some(d)
+            }
+        };
+        let pad = SketchedPad {
+            number,
+            kind,
+            shape,
+            at,
+            size,
+            drill,
+        };
+        let [lo, hi] = pad.extent();
+        if [lo, hi]
+            .iter()
+            .flatten()
+            .any(|v| v.abs() > MAX_COORD / 4)
+        {
+            return Err(format!("pad {} lies outside the drawable frame", pad.number));
+        }
+        if let Some(other) = self.pads.iter().find(|o| {
+            let [olo, ohi] = o.extent();
+            lo[0] <= ohi[0] && olo[0] <= hi[0] && lo[1] <= ohi[1] && olo[1] <= hi[1]
+        }) {
+            return Err(format!(
+                "pad {} would touch pad {}: their copper would join two contacts",
+                pad.number, other.number
+            ));
+        }
+        self.pads.push(pad);
+        Ok(())
+    }
+
+    /// Remove a pad by number.
+    pub fn remove_pad(&mut self, number: &str) -> Result<()> {
+        let before = self.pads.len();
+        self.pads.retain(|p| p.number != number.trim());
+        if self.pads.len() == before {
+            return Err(format!("no pad {} is sketched", number.trim()));
+        }
+        Ok(())
+    }
+
+    /// Record the body as measured: `width` × `height` mm with its centre at (`x`, `y`) mm from
+    /// the footprint anchor.
+    pub fn measure_outline(&mut self, width: &str, height: &str, x: &str, y: &str) -> Result<()> {
+        let size = [
+            length("outline width", width)?,
+            length("outline height", height)?,
+        ];
+        if size.iter().any(|v| *v <= 0) {
+            return Err("a measured outline is wider and taller than zero".to_string());
+        }
+        let centre = [length("outline x", x)?, length("outline y", y)?];
+        let outline = Outline { size, centre };
+        if outline
+            .extent()
+            .iter()
+            .flatten()
+            .any(|v| v.abs() > MAX_COORD / 4)
+        {
+            return Err("the measured outline lies outside the drawable frame".to_string());
+        }
+        self.outline = Some(outline);
+        Ok(())
+    }
+
+    /// Enter one package limit, replacing an earlier one of the same kind.
+    pub fn set_limit(&mut self, kind: LimitKind, text: &str) -> Result<()> {
+        let limit = parse_limit(kind, text)?;
+        self.limits.retain(|l| l.kind != kind);
+        self.limits.push(limit);
+        self.limits.sort_by_key(|l| l.kind);
+        Ok(())
+    }
+
+    /// Link a solid the project carries as the package's 3D body: a STEP file, or a 04 part
+    /// (`mechanical/<name>.json`). Returns what it is.
+    pub fn link_solid(&mut self, path: &str) -> Result<SolidKind> {
+        let path = path.trim();
+        let kind = solid_kind(path).ok_or_else(|| {
+            format!(
+                "{path:?} is neither a STEP solid under mechanical/ nor a 04 part \
+                 mechanical/<name>.json in this project"
+            )
+        })?;
+        self.solid = Some(path.to_string());
+        Ok(kind)
+    }
+
+    /// Map `pin` onto `pad`: the pin takes the pad's number, which is how KiCad joins them. One
+    /// pin per pad.
+    pub fn map(&mut self, pin: &str, pad: &str) -> Result<String> {
+        let (pin, pad) = (pin.trim(), pad.trim());
+        if !self.pads.iter().any(|p| p.number == pad) {
+            return Err(format!("no pad {pad} is sketched"));
+        }
+        let index = self
+            .pins
+            .iter()
+            .position(|p| p.number == pin)
+            .ok_or_else(|| format!("no pin {pin} is drawn"))?;
+        if pin == pad {
+            return Ok(format!("pin {pin} already lands on pad {pad}"));
+        }
+        if let Some(other) = self.pins.iter().find(|p| p.number == pad) {
+            return Err(format!(
+                "pad {pad} already carries pin {} {}; one pin lands on one pad",
+                other.number, other.name
+            ));
+        }
+        self.pins[index].number = pad.to_string();
+        Ok(format!(
+            "pin {} now lands on pad {pad} and is numbered {pad}",
+            self.pins[index].name
+        ))
+    }
+
+    /// The terminal map as drawn.
+    pub fn terminal_map(&self) -> TerminalMap {
+        let pads: BTreeSet<&str> = self.pads.iter().map(|p| p.number.as_str()).collect();
+        let pins: BTreeSet<&str> = self.pins.iter().map(|p| p.number.as_str()).collect();
+        let mut map = TerminalMap::default();
+        for pin in &self.pins {
+            if pads.contains(pin.number.as_str()) {
+                map.links.push(Link {
+                    pin: pin.number.clone(),
+                    name: pin.name.clone(),
+                    pad: pin.number.clone(),
+                });
+            } else {
+                map.open_pins.push(pin.number.clone());
+            }
+        }
+        for pad in &self.pads {
+            if !pins.contains(pad.number.as_str()) {
+                map.open_pads.push(pad.number.clone());
+            }
+        }
+        map
+    }
+
+    /// The symbol as the library will hold it.
+    pub fn symbol_draft(&self) -> SymbolDraft {
+        let [hw, hh] = [self.body[0] / 2, self.body[1] / 2];
+        let mut properties = vec![DraftProperty {
+            key: "Footprint".to_string(),
+            value: format!("{LIBRARY}:{}", self.name),
+            hidden: true,
+        }];
+        for limit in &self.limits {
+            properties.push(DraftProperty {
+                key: limit.kind.key().to_string(),
+                value: limit.text.clone(),
+                hidden: true,
+            });
+        }
+        if let Some(solid) = &self.solid {
+            properties.push(DraftProperty {
+                key: SOLID_PROPERTY.to_string(),
+                value: solid.clone(),
+                hidden: true,
+            });
+        }
+        SymbolDraft {
+            name: self.name.clone(),
+            reference: self.reference.clone(),
+            value: self.name.clone(),
+            body: Some(([-hw, hh], [hw, -hh])),
+            hide_pin_names: false,
+            hide_pin_numbers: false,
+            pins: self
+                .pins
+                .iter()
+                .map(|p| PinDraft {
+                    number: p.number.clone(),
+                    name: p.name.clone(),
+                    electrical: p.electrical,
+                    at: p.connection(self.body),
+                    orientation_mdeg: p.side.orientation_mdeg(),
+                    length: PIN_LENGTH,
+                })
+                .collect(),
+            properties,
+        }
+    }
+
+    /// The footprint as `Ailuros.pretty/<name>.kicad_mod` will hold it, in the layout of the
+    /// Record's `J1_Test`: the measured outline on the fabrication layer and its measurement in
+    /// the description, then one pad per line pair.
+    pub fn footprint_text(&self) -> String {
+        let mm = nm_to_mm;
+        let mut top = self.pads.iter().map(|p| p.at[1]).min().unwrap_or(0);
+        let mut bottom = self.pads.iter().map(|p| p.at[1]).max().unwrap_or(0);
+        if let Some(outline) = &self.outline {
+            let [lo, hi] = outline.extent();
+            top = top.min(lo[1]);
+            bottom = bottom.max(hi[1]);
+        }
+        let through = self.pads.iter().any(|p| p.kind == PadKind::ThruHole);
+        let mut out = format!(
+            "(footprint \"{name}\"\n  (version {FOOTPRINT_VERSION})\n  (generator \"{GENERATOR}\")\n  (layer \"F.Cu\")\n",
+            name = self.name
+        );
+        if let Some(outline) = &self.outline {
+            out.push_str(&format!(
+                "  (descr \"Measured outline {} x {} mm\")\n",
+                mm(outline.size[0]),
+                mm(outline.size[1])
+            ));
+        }
+        out.push_str(&format!(
+            "  (property \"Reference\" \"REF**\" (at 0 {} 0) (layer \"F.SilkS\")\n    (effects (font (size 1 1) (thickness 0.15))))\n",
+            mm(top - 2_000_000)
+        ));
+        out.push_str(&format!(
+            "  (property \"Value\" \"{}\" (at 0 {} 0) (layer \"F.Fab\")\n    (effects (font (size 1 1) (thickness 0.15))))\n",
+            self.name,
+            mm(bottom + 2_000_000)
+        ));
+        out.push_str(if through {
+            "  (attr through_hole)\n"
+        } else {
+            "  (attr smd)\n"
+        });
+        if let Some(outline) = &self.outline {
+            let [lo, hi] = outline.extent();
+            out.push_str(&format!(
+                "  (fp_rect (start {} {}) (end {} {})\n    (stroke (width 0.1) (type default)) (fill no) (layer \"F.Fab\"))\n",
+                mm(lo[0]),
+                mm(lo[1]),
+                mm(hi[0]),
+                mm(hi[1])
+            ));
+        }
+        for pad in &self.pads {
+            let layers = pad
+                .layers()
+                .iter()
+                .map(|l| format!("\"{l}\""))
+                .collect::<Vec<_>>()
+                .join(" ");
+            out.push_str(&format!(
+                "  (pad \"{}\" {} {} (at {} {}) (size {} {})\n    ",
+                pad.number,
+                pad.kind.name(),
+                pad.shape.name(),
+                mm(pad.at[0]),
+                mm(pad.at[1]),
+                mm(pad.size[0]),
+                mm(pad.size[1])
+            ));
+            if let Some(drill) = pad.drill {
+                out.push_str(&format!("(drill {}) ", mm(drill)));
+            }
+            out.push_str(&format!("(layers {layers})"));
+            if let PadShape::RoundRect { ratio: Some(ratio) } = &pad.shape {
+                out.push_str(&format!(" (roundrect_rratio {ratio})"));
+            }
+            out.push_str(")\n");
+        }
+        // Only a STEP solid becomes KiCad's 3D model; a 04 part is named on the symbol alone.
+        if let Some(solid) = &self.solid
+            && solid_kind(solid) == Some(SolidKind::Step)
+        {
+            out.push_str(&format!(
+                "  (model \"${{KIPRJMOD}}/../{solid}\"\n    (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))\n"
+            ));
+        }
+        // Close the footprint on the last line, as the Record writes it.
+        let trimmed = out.trim_end_matches('\n').to_string();
+        format!("{trimmed})\n")
+    }
+
+    /// The symbol alone in a library of its own: what [`crate::library`] reads to check the part.
+    fn symbol_text(&self) -> Result<String> {
+        let mut library = SymbolLibrary::blank(&format!("{LIBRARY}.kicad_sym"))?;
+        let mut ids = Identities::seeded(&self.name);
+        library.add_symbol(&self.symbol_draft(), &mut ids)?;
+        String::from_utf8(library.bytes().to_vec()).map_err(|e| e.to_string())
+    }
+
+    /// The explicit terminal map the library reader checks: one terminal per drawn pin, joined to
+    /// the pad of its number, with the role its pin type carries.
+    pub fn manifest(&self) -> Manifest {
+        Manifest {
+            library: LIBRARY.to_string(),
+            revision: "draft".to_string(),
+            symbol: self.name.clone(),
+            footprint: self.name.clone(),
+            license: "project".to_string(),
+            mappings: self
+                .pins
+                .iter()
+                .enumerate()
+                .map(|(i, pin)| {
+                    Mapping::one_to_one(
+                        i as u64 + 1,
+                        &pin.number,
+                        &pin.number,
+                        role_of(pin.electrical),
+                        true,
+                        None,
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    /// Everything that keeps this draft out of the library, each finding with its object and,
+    /// for a pin or pad without a partner, its line in the authored text. Empty when the part can
+    /// be accepted.
+    pub fn findings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.pins.is_empty() {
+            out.push("the symbol has no pins: add one with Add pin".to_string());
+        }
+        if self.pads.is_empty() {
+            out.push("the package has no pads: sketch one with Add pad".to_string());
+        }
+        if self.outline.is_none() {
+            out.push(
+                "the package body is not measured: enter its measured outline before its pads \
+                 are trusted to fit"
+                    .to_string(),
+            );
+        }
+        if self.pins.is_empty() || self.pads.is_empty() {
+            return out;
+        }
+        let footprint = self.footprint_text();
+        let symbol = match self.symbol_text() {
+            Ok(text) => text,
+            Err(why) => {
+                out.push(format!("the symbol cannot be written: {why}"));
+                return out;
+            }
+        };
+        let manifest = self.manifest();
+        match library::unmapped(&manifest, &symbol, &footprint) {
+            Ok(open) => {
+                for finding in open {
+                    out.push(match finding.what {
+                        "package contact" => format!(
+                            "pad {} at {} of the footprint has no pin: map a pin onto it",
+                            finding.name, finding.at
+                        ),
+                        "mapped package contact absent from the library" => format!(
+                            "pin {} at {} of the symbol lands on no pad: pad {} is not sketched, \
+                             so map the pin onto a pad",
+                            finding.name,
+                            site(&symbol, &format!("(number \"{}\"", finding.name)),
+                            finding.name
+                        ),
+                        other => format!("{other} {} at {}", finding.name, finding.at),
+                    });
+                }
+            }
+            Err(why) => out.push(format!("the terminal map cannot be read: {why}")),
+        }
+        if out.is_empty()
+            && let Err(why) = library::import(&manifest, &symbol, &footprint)
+        {
+            out.push(format!("the library reader refuses the part: {why}"));
+        }
+        out
+    }
+
+    /// The one change set that accepts this component into the project library at `files`.
+    /// Refused while any finding stands.
+    pub fn edits(&self, files: &LibraryFiles, ids: &mut Identities) -> Result<Vec<Edit>> {
+        let findings = self.findings();
+        if !findings.is_empty() {
+            return Err(format!(
+                "{} is not accepted: {}",
+                self.name,
+                findings.join("; ")
+            ));
+        }
+        let mut edits = vec![
+            Edit {
+                file: files.symbols.clone(),
+                target: Target::Root,
+                change: Change::AddLibrarySymbol {
+                    draft: self.symbol_draft(),
+                    uuid: ids.next(),
+                },
+            },
+            Edit {
+                file: files.footprint_file(&self.name),
+                target: Target::Root,
+                change: Change::AddLibraryFootprint {
+                    text: self.footprint_text(),
+                },
+            },
+        ];
+        for (needed, kind) in [
+            (files.register_symbols, TableKind::Symbol),
+            (files.register_footprints, TableKind::Footprint),
+        ] {
+            if needed {
+                edits.push(Edit {
+                    file: kind.file().to_string(),
+                    target: Target::Root,
+                    change: Change::RegisterLibrary { kind },
+                });
+            }
+        }
+        Ok(edits)
+    }
+
+    /// Place the symbol on a new sheet of `project` and read it back.
+    pub fn preview(&self, project: &str) -> Result<SheetPreview> {
+        if self.pins.is_empty() {
+            return Err(format!(
+                "{} has no pins yet, so a sheet would have nothing to connect",
+                self.name
+            ));
+        }
+        let mut ids = Identities::seeded(&format!("{project}/{}/preview", self.name));
+        let lib_id = format!("{LIBRARY}:{}", self.name);
+        let mut embedded = self.symbol_draft();
+        embedded.name = lib_id.clone();
+        let file = "preview.kicad_sch".to_string();
+        let text = format!(
+            "(kicad_sch (version {SHEET_VERSION}) (generator \"{GENERATOR}\")\n  (uuid \"{}\") (paper \"A4\")\n  (lib_symbols\n    {})\n  (sheet_instances (path \"/\" (page \"1\"))))\n",
+            ids.next(),
+            write(&definition_node(&embedded, None))
+        );
+        let mut files = BTreeMap::from([(file.clone(), Source::parse(&file, text.as_bytes())?)]);
+        let reference = format!("{}1", self.reference);
+        let staged = edit::apply(
+            &mut files,
+            &[Edit {
+                file: file.clone(),
+                target: Target::Root,
+                change: Change::AddSymbol {
+                    lib_id: lib_id.clone(),
+                    reference: reference.clone(),
+                    value: self.name.clone(),
+                    at: PREVIEW_AT,
+                    rotation_mdeg: 0,
+                    unit: 1,
+                    uuid: ids.next(),
+                },
+            }],
+        )?;
+        let bytes = staged
+            .bytes
+            .get(&file)
+            .ok_or_else(|| format!("{file}: the preview placed nothing"))?;
+        let sheet = SheetFile::parse(&file, bytes)?;
+        let instance = sheet
+            .symbol_by_reference(&reference)
+            .ok_or_else(|| format!("{file}: {reference} is missing after reopen"))?;
+        let definition = sheet
+            .lib_symbols()
+            .iter()
+            .find(|s| s.name == instance.lib_id)
+            .ok_or_else(|| format!("{file}: {lib_id} is not embedded after reopen"))?;
+        let transform = Transform::of(instance.rotation_mdeg, instance.mirror.as_deref(), &file)?;
+        let place = |p: Point| {
+            let local = transform.apply(p);
+            [instance.at[0] + local[0], instance.at[1] + local[1]]
+        };
+        let body = definition
+            .graphics
+            .iter()
+            .filter_map(|g| match g {
+                crate::kicad::symbol::Graphic::Rectangle { start, end } => {
+                    Some([place(*start), place(*end)])
+                }
+                _ => None,
+            })
+            .collect();
+        let pads: BTreeSet<&str> = self.pads.iter().map(|p| p.number.as_str()).collect();
+        let pins = sheet
+            .pin_anchors(instance)?
+            .into_iter()
+            .map(|(number, anchor, electrical)| PreviewPin {
+                name: definition
+                    .pin(&number)
+                    .map_or_else(|| "~".to_string(), |p| p.name.clone()),
+                pad: pads.contains(number.as_str()).then(|| number.clone()),
+                number,
+                anchor,
+                electrical,
+            })
+            .collect();
+        let graph = sheet.graph()?;
+        let shorted = graph
+            .groups
+            .iter()
+            .filter(|g| g.len() > 1)
+            .map(|g| g.iter().map(|p| p.number.clone()).collect())
+            .collect();
+        Ok(SheetPreview {
+            lib_id,
+            reference,
+            at: instance.at,
+            pins,
+            body,
+            shorted,
+            sheet: bytes.clone(),
+        })
+    }
+}
+
+/// One pin of the previewed placement, as the sheet reader found it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreviewPin {
+    /// Pin number.
+    pub number: String,
+    /// Pin name.
+    pub name: String,
+    /// Electrical role.
+    pub electrical: ElectricalType,
+    /// Where a wire must touch it, in sheet nanometres (y down).
+    pub anchor: Point,
+    /// The pad it lands on, when one is sketched.
+    pub pad: Option<String>,
+}
+
+/// The symbol placed on a new sheet and read back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SheetPreview {
+    /// `Ailuros:<name>`.
+    pub lib_id: String,
+    /// The reference it was placed as.
+    pub reference: String,
+    /// Its anchor on the sheet.
+    pub at: Point,
+    /// Every pin the sheet reader resolves, in file order.
+    pub pins: Vec<PreviewPin>,
+    /// The body rectangles, in sheet nanometres.
+    pub body: Vec<[Point; 2]>,
+    /// Pin numbers the sheet would join with no wire: a short in the drawing.
+    pub shorted: Vec<Vec<String>>,
+    /// The new sheet's bytes.
+    pub sheet: Vec<u8>,
+}
+
+/// Every symbol and footprint a project's KiCad files hold, for the library listing: the file and
+/// a line naming the symbol with its pin count or the footprint with its pad count. A file that
+/// does not parse is listed with its refusal.
+pub fn library_contents(files: &BTreeMap<String, Vec<u8>>) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (name, bytes) in files {
+        if name.ends_with(".kicad_sym") {
+            match SymbolLibrary::parse(name, bytes) {
+                Ok(library) => {
+                    for symbol in library.symbols() {
+                        out.push((
+                            name.clone(),
+                            format!("symbol {} ({} pins)", symbol.name, symbol.pins.len()),
+                        ));
+                    }
+                }
+                Err(why) => out.push((name.clone(), format!("unreadable: {why}"))),
+            }
+        } else if name.ends_with(".kicad_mod") {
+            match FootprintFile::parse(name, bytes) {
+                Ok(file) => out.push((
+                    name.clone(),
+                    format!(
+                        "footprint {} ({} pads)",
+                        file.footprint().name,
+                        file.footprint().pads.len()
+                    ),
+                )),
+                Err(why) => out.push((name.clone(), format!("unreadable: {why}"))),
+            }
+        }
+    }
+    out
+}

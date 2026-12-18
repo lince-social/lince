@@ -21,14 +21,14 @@
 //! field that opens its own line is refused rather than reflowed, and why every way of adding
 //! the back-side `(justify mirror)` marker is reversed by the way of removing it.
 use crate::kicad::board::BoardFile;
-use crate::kicad::footprint::{Pad, pad_node};
-use crate::kicad::library_table::LibraryTable;
+use crate::kicad::footprint::{FootprintFile, Pad, pad_node};
+use crate::kicad::library_table::{LibraryEntry, LibraryTable, MAX_ENTRIES, TableKind};
 use crate::kicad::sexpr::{Atom, Node, Rewrite, Source, Span, write};
 use crate::kicad::sheet::{
     LabelKind, PlacedSymbol, SheetFile, junction_node, label_node, quarter_turn, symbol_node,
     wire_node,
 };
-use crate::kicad::symbol::SymbolLibrary;
+use crate::kicad::symbol::{SymbolDraft, SymbolLibrary, definition_node};
 use crate::kicad::{Side, is_uuid, mdeg_to_deg, mm_to_nm, nm_to_mm};
 use crate::{Point, Result};
 use std::collections::{BTreeMap, BTreeSet};
@@ -270,6 +270,28 @@ pub enum Change {
         /// Net name.
         net: String,
     },
+    /// Author a new symbol in a project symbol library, addressed at the file root. A library
+    /// the change set names but the project does not carry yet is created empty first, so the
+    /// first component of a project that has no circuit still lands in `Ailuros.kicad_sym`.
+    AddLibrarySymbol {
+        /// What to draw: name, pins, body and properties.
+        draft: SymbolDraft,
+        /// Fresh identity.
+        uuid: String,
+    },
+    /// Author a new footprint as its own `.kicad_mod`, addressed at the file root. The file must
+    /// not exist yet: an existing footprint keeps its identity, and writing over it would not.
+    AddLibraryFootprint {
+        /// The complete `.kicad_mod` text. Its footprint name is the file's stem.
+        text: String,
+    },
+    /// Register the `Ailuros` nickname in a project library table, addressed at the file root.
+    /// A table the project does not carry yet is created holding that nickname alone; one that
+    /// already resolves the nickname elsewhere is refused rather than redirected.
+    RegisterLibrary {
+        /// Which of the two tables.
+        kind: TableKind,
+    },
 }
 impl Change {
     /// A pure flip of a placement onto `side`: the anchor stays where it is and the placement
@@ -293,7 +315,8 @@ impl Change {
             | Self::AddJunction { uuid, .. }
             | Self::AddSegment { uuid, .. }
             | Self::AddVia { uuid, .. }
-            | Self::AddFootprint { uuid, .. } => Some(uuid),
+            | Self::AddFootprint { uuid, .. }
+            | Self::AddLibrarySymbol { uuid, .. } => Some(uuid),
             _ => None,
         }
     }
@@ -319,7 +342,21 @@ impl Change {
             Self::AddVia { .. } => "add via",
             Self::RemoveVia => "remove via",
             Self::SetPadNet { .. } => "set pad net",
+            Self::AddLibrarySymbol { .. } => "author symbol",
+            Self::AddLibraryFootprint { .. } => "author footprint",
+            Self::RegisterLibrary { .. } => "register library nickname",
         }
+    }
+
+    /// Whether this change may name a file the project does not carry yet, which it then creates:
+    /// a project library, one footprint of it or a library table.
+    pub fn creates(&self) -> bool {
+        matches!(
+            self,
+            Self::AddLibrarySymbol { .. }
+                | Self::AddLibraryFootprint { .. }
+                | Self::RegisterLibrary { .. }
+        )
     }
 }
 
@@ -547,7 +584,7 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
     // UUID and neither would see the other.
     let mut minted: BTreeSet<(&str, &str)> = BTreeSet::new();
     for edit in edits {
-        if !files.contains_key(&edit.file) {
+        if !files.contains_key(&edit.file) && !edit.change.creates() {
             return Err(format!(
                 "{}: the change set names a file that is not open",
                 edit.file
@@ -566,11 +603,18 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
 
     let mut staged: BTreeMap<String, Source> = BTreeMap::new();
     for (name, group) in &per_file {
-        let source = files
-            .get(name)
-            .ok_or_else(|| format!("{name}: file disappeared while staging"))?;
+        // A file the project does not carry yet starts from what its creating edits need; the
+        // footprint's own text is the whole file, so its edit plans nothing further.
+        let (opened, is_new) = match files.get(name) {
+            Some(source) => (source.clone(), false),
+            None => (created(name, group)?, true),
+        };
+        let source = &opened;
         let mut rewrites = Vec::new();
         for edit in group {
+            if is_new && matches!(edit.change, Change::AddLibraryFootprint { .. }) {
+                continue;
+            }
             match supported(source, &edit.target) {
                 Support::Writable => {}
                 Support::ReadOnly { reason, at } => {
@@ -627,6 +671,9 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
             }
             "kicad_symbol_lib" => {
                 SymbolLibrary::parse(name, source.bytes())?;
+            }
+            "footprint" => {
+                FootprintFile::parse(name, source.bytes())?;
             }
             "sym_lib_table" | "fp_lib_table" => {
                 LibraryTable::parse(name, source.bytes())?;
@@ -1522,6 +1569,75 @@ fn plan(source: &Source, edit: &Edit) -> Result<Vec<Rewrite>> {
                 node: Node::list("footprint", items),
             }])
         }
+        (Change::AddLibrarySymbol { draft, uuid }, None) => {
+            if source.kind() != "kicad_symbol_lib" {
+                return Err(format!(
+                    "{}: a symbol is authored in a .kicad_sym library, not in {:?}",
+                    source.file(),
+                    source.kind()
+                ));
+            }
+            let library = SymbolLibrary::parse(source.file(), source.bytes())?;
+            library.check_draft(draft)?;
+            fresh(source, uuid, "symbol")?;
+            Ok(vec![Rewrite::Append {
+                parent: 0,
+                node: definition_node(draft, Some(uuid)),
+            }])
+        }
+        (Change::AddLibraryFootprint { .. }, None) => Err(format!(
+            "{}: this footprint already exists; writing over it would change its identity, so a new \
+             footprint needs a name of its own",
+            source.file()
+        )),
+        (Change::RegisterLibrary { kind }, None) => {
+            if source.kind() != kind.head() {
+                return Err(format!(
+                    "{}: the {} nickname is registered in a {}, not in {:?}",
+                    source.file(),
+                    LibraryEntry::ailuros(*kind).name,
+                    kind.file(),
+                    source.kind()
+                ));
+            }
+            let table = LibraryTable::parse(source.file(), source.bytes())?;
+            let entry = LibraryEntry::ailuros(*kind);
+            match table.entry(&entry.name) {
+                Some(existing) if existing.uri == entry.uri && existing.kind == entry.kind => {
+                    Ok(Vec::new())
+                }
+                Some(existing) => Err(format!(
+                    "{}: nickname {:?} already resolves to {:?}; refusing to redirect it to {:?}",
+                    source.file(),
+                    entry.name,
+                    existing.uri,
+                    entry.uri
+                )),
+                None if !table.writable() => Err(format!(
+                    "{}: table version {} is newer than this codec; it stays read-only",
+                    source.file(),
+                    table.version()
+                )),
+                None if table.entries().len() >= MAX_ENTRIES => Err(format!(
+                    "{}: nickname limit {MAX_ENTRIES} reached",
+                    source.file()
+                )),
+                None => Ok(vec![Rewrite::Append {
+                    parent: 0,
+                    node: entry.node(),
+                }]),
+            }
+        }
+        (
+            change @ (Change::AddLibrarySymbol { .. }
+            | Change::AddLibraryFootprint { .. }
+            | Change::RegisterLibrary { .. }),
+            Some(node),
+        ) => Err(format!(
+            "{}: {} addresses the file root, not one object in it",
+            at(node),
+            change.operation()
+        )),
         // Every change has an arm above for a target that was found, and each of those checks
         // the node it was given and refuses a target of the wrong kind by name itself, so the
         // only case left is a target the file does not contain at all.
@@ -2162,6 +2278,62 @@ fn side_prefix(side: Side) -> &'static str {
     }
 }
 
+/// The source a file the change set creates starts from. Only a creating change may name a file
+/// the project does not carry, and every edit of that file must agree on what it is: symbols
+/// added to a new library, one footprint as its own file, or the `Ailuros` nickname in a new
+/// table.
+fn created(name: &str, group: &[&Edit]) -> Result<Source> {
+    let refuse = |why: &str| format!("{name}: the change set names a file that is not open; {why}");
+    let stem = name.rsplit('/').next().unwrap_or(name);
+    let Some(first) = group.first() else {
+        return Err(refuse("nothing would create it"));
+    };
+    match &first.change {
+        Change::AddLibrarySymbol { .. } => {
+            if !name.ends_with(".kicad_sym")
+                || !group
+                    .iter()
+                    .all(|e| matches!(e.change, Change::AddLibrarySymbol { .. }))
+            {
+                return Err(refuse("only symbols may create a .kicad_sym library"));
+            }
+            Ok(SymbolLibrary::blank(name)?.source().clone())
+        }
+        Change::AddLibraryFootprint { text } => {
+            if group.len() != 1 || !name.ends_with(".kicad_mod") {
+                return Err(refuse("one footprint creates one .kicad_mod and nothing else"));
+            }
+            let file = FootprintFile::parse(name, text.as_bytes())?;
+            let wanted = stem.trim_end_matches(".kicad_mod");
+            if file.footprint().name != wanted {
+                return Err(format!(
+                    "{name}: the footprint is named {:?}, and KiCad finds a library footprint by its \
+                     file name {wanted:?}",
+                    file.footprint().name
+                ));
+            }
+            if !file.writable() {
+                return Err(format!(
+                    "{name}: the authored footprint declares a version newer than this codec"
+                ));
+            }
+            Ok(file.source().clone())
+        }
+        Change::RegisterLibrary { kind } => {
+            if stem != kind.file() || !group.iter().all(|e| e.change == first.change) {
+                let why = format!(
+                    "only the {} nickname may create {}",
+                    LibraryEntry::ailuros(*kind).name,
+                    kind.file()
+                );
+                return Err(refuse(why.as_str()));
+            }
+            Source::parse(name, LibraryTable::blank(*kind).bytes())
+        }
+        _ => Err(refuse("only a library, a footprint or a library table is created")),
+    }
+}
+
 fn fresh(source: &Source, uuid: &str, construct: &str) -> Result<()> {
     if !is_uuid(uuid) {
         return Err(format!(
@@ -2289,6 +2461,95 @@ fn verify(
                 note(
                     mismatches,
                     format!("{key}: pad net is {found:?} after reopen, not {net:?}"),
+                );
+            }
+        }
+        Change::AddLibrarySymbol { draft, uuid } => {
+            let library = SymbolLibrary::parse(source.file(), source.bytes())?;
+            let Some(symbol) = library.symbol(&draft.name) else {
+                note(
+                    mismatches,
+                    format!("{key}: symbol {:?} is missing after reopen", draft.name),
+                );
+                return Ok(());
+            };
+            if symbol.uuid.as_deref() != Some(uuid.as_str()) {
+                note(
+                    mismatches,
+                    format!("{key}: symbol {:?} lost its identity on reopen", draft.name),
+                );
+            }
+            let found: Vec<(&str, &str, &str, Point, i32, i64)> = symbol
+                .pins
+                .iter()
+                .map(|p| {
+                    (
+                        p.number.as_str(),
+                        p.name.as_str(),
+                        p.electrical.name(),
+                        p.at,
+                        p.orientation_mdeg,
+                        p.length,
+                    )
+                })
+                .collect();
+            let wanted: Vec<(&str, &str, &str, Point, i32, i64)> = draft
+                .pins
+                .iter()
+                .map(|p| {
+                    (
+                        p.number.as_str(),
+                        p.name.as_str(),
+                        p.electrical.name(),
+                        p.at,
+                        p.orientation_mdeg.rem_euclid(360_000),
+                        p.length,
+                    )
+                })
+                .collect();
+            if found != wanted {
+                note(
+                    mismatches,
+                    format!("{key}: the pins of {:?} differ after reopen", draft.name),
+                );
+            }
+            for property in &draft.properties {
+                let read = symbol.property(&property.key);
+                if read.map(|p| (p.value.as_str(), p.hidden))
+                    != Some((property.value.as_str(), property.hidden))
+                {
+                    note(
+                        mismatches,
+                        format!(
+                            "{key}: property {:?} of {:?} differs after reopen",
+                            property.key, draft.name
+                        ),
+                    );
+                }
+            }
+        }
+        Change::AddLibraryFootprint { text } => {
+            if source.bytes() != text.as_bytes() {
+                note(
+                    mismatches,
+                    format!("{key}: the footprint's bytes differ from the authored text"),
+                );
+            }
+        }
+        Change::RegisterLibrary { kind } => {
+            let table = LibraryTable::parse(source.file(), source.bytes())?;
+            let entry = LibraryEntry::ailuros(*kind);
+            if table.kind() != *kind
+                || table.entry(&entry.name).map(|e| e.uri.as_str()) != Some(entry.uri.as_str())
+            {
+                note(
+                    mismatches,
+                    format!(
+                        "{key}: {} does not resolve {} to {} after reopen",
+                        kind.file(),
+                        entry.name,
+                        entry.uri
+                    ),
                 );
             }
         }

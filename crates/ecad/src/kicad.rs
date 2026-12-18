@@ -17,10 +17,13 @@
 //! `.kicad_sch` sheets in [`sheet`], the optional `.kicad_pcb` in [`board`], the
 //! optional `.kicad_dru` custom rules in [`rules`], the `sym-lib-table` and
 //! `fp-lib-table` in [`library_table`], and the `.kicad_sym` and `.kicad_mod`
-//! libraries in [`symbol`] and [`footprint`]. [`project::ProjectFile::companions`]
+//! libraries in [`symbol`] and [`footprint`]. [`component`] draws a new part into those
+//! libraries. [`project::ProjectFile::companions`]
 //! lists them by relative path and marks `.kicad_prl`, recovery files and caches
 //! as excluded.
 pub mod board;
+pub mod circuit;
+pub mod component;
 pub mod edit;
 pub mod footprint;
 pub mod layout;

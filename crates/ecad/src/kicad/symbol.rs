@@ -498,7 +498,7 @@ pub fn read_flag(source: &Source, index: usize, head: &str) -> bool {
 }
 
 /// A symbol to author.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolDraft {
     /// Symbol name, without a library nickname.
     pub name: String,
@@ -514,9 +514,22 @@ pub struct SymbolDraft {
     pub hide_pin_numbers: bool,
     /// Pins to draw.
     pub pins: Vec<PinDraft>,
+    /// Further properties after `Reference` and `Value`, in order: the footprint a symbol names,
+    /// a package limit. Each is written hidden when `hidden` is set.
+    pub properties: Vec<DraftProperty>,
+}
+/// One further property of an authored symbol.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DraftProperty {
+    /// Property key, for example `Footprint`.
+    pub key: String,
+    /// Property value, for example `Ailuros:J1_Test`.
+    pub value: String,
+    /// Whether the property is hidden on the sheet.
+    pub hidden: bool,
 }
 /// A pin to author.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinDraft {
     /// Pin number.
     pub number: String,
@@ -664,6 +677,23 @@ impl SymbolLibrary {
     /// replace an existing symbol, so an existing symbol always keeps its own
     /// identity.
     pub fn add_symbol(&mut self, draft: &SymbolDraft, ids: &mut Identities) -> Result<String> {
+        self.check_draft(draft)?;
+        let uuid = ids.next();
+        self.source.rewrite(&[Rewrite::Append {
+            parent: 0,
+            node: definition_node(draft, Some(&uuid)),
+        }])?;
+        let file = self.source.file().to_string();
+        let bytes = self.source.bytes().to_vec();
+        *self = Self::parse(&file, &bytes)?;
+        Ok(uuid)
+    }
+
+    /// Refuse a draft this library cannot take: a read-only file, an empty or taken name, too
+    /// many symbols or pins, an empty or repeated pin number, or a property key that is empty or
+    /// repeats one the symbol already writes. [`SymbolLibrary::add_symbol`] and the staged library
+    /// edit of [`crate::kicad::edit`] both ask this first.
+    pub fn check_draft(&self, draft: &SymbolDraft) -> Result<()> {
         if !self.writable {
             return Err(format!(
                 "{}: library version {} is newer than this codec; it stays read-only",
@@ -706,19 +736,27 @@ impl SymbolLibrary {
                 ));
             }
         }
-        let uuid = ids.next();
-        self.source.rewrite(&[Rewrite::Append {
-            parent: 0,
-            node: draft_node(draft, &uuid),
-        }])?;
-        let file = self.source.file().to_string();
-        let bytes = self.source.bytes().to_vec();
-        *self = Self::parse(&file, &bytes)?;
-        Ok(uuid)
+        let mut keys: std::collections::BTreeSet<&str> =
+            ["Reference", "Value"].into_iter().collect();
+        for property in &draft.properties {
+            if property.key.trim().is_empty() || !keys.insert(property.key.as_str()) {
+                return Err(format!(
+                    "{}: symbol {:?} has an empty or repeated property {:?}",
+                    self.source.file(),
+                    draft.name,
+                    property.key
+                ));
+            }
+        }
+        Ok(())
     }
 }
 
-fn draft_node(draft: &SymbolDraft, uuid: &str) -> Node {
+/// The `(symbol ...)` definition of a draft. In a `.kicad_sym` it carries `uuid` and the plain
+/// name; inside a sheet's `lib_symbols` KiCad names it `Nickname:Name` and gives it no identity of
+/// its own. Either way the nested unit is named from the part after the nickname, `Name_1_1`,
+/// which is how KiCad names it in both places.
+pub fn definition_node(draft: &SymbolDraft, uuid: Option<&str>) -> Node {
     let num = |value: i64| Node::Atom(Atom::number(nm_to_mm(value)));
     let effects = Node::list(
         "effects",
@@ -734,6 +772,18 @@ fn draft_node(draft: &SymbolDraft, uuid: &str) -> Node {
                 Node::Atom(Atom::string(key)),
                 Node::Atom(Atom::string(value)),
                 Node::list("at", vec![num(0), num(y), Node::Atom(Atom::number("0"))]),
+                effects.clone(),
+            ],
+        )
+    };
+    let hidden_property = |key: &str, value: &str| {
+        Node::list(
+            "property",
+            vec![
+                Node::Atom(Atom::string(key)),
+                Node::Atom(Atom::string(value)),
+                Node::list("at", vec![num(0), num(0), Node::Atom(Atom::number("0"))]),
+                Node::list("hide", vec![Node::Atom(Atom::symbol("yes"))]),
                 effects.clone(),
             ],
         )
@@ -756,10 +806,23 @@ fn draft_node(draft: &SymbolDraft, uuid: &str) -> Node {
         "on_board",
         vec![Node::Atom(Atom::symbol("yes"))],
     ));
-    items.push(Node::list("uuid", vec![Node::Atom(Atom::string(uuid))]));
+    if let Some(uuid) = uuid {
+        items.push(Node::list("uuid", vec![Node::Atom(Atom::string(uuid))]));
+    }
     items.push(property("Reference", &draft.reference, 2_540_000));
     items.push(property("Value", &draft.value, -2_540_000));
-    let mut unit = vec![Node::Atom(Atom::string(format!("{}_1_1", draft.name)))];
+    for extra in &draft.properties {
+        items.push(if extra.hidden {
+            hidden_property(&extra.key, &extra.value)
+        } else {
+            property(&extra.key, &extra.value, 0)
+        });
+    }
+    let short = draft
+        .name
+        .split_once(':')
+        .map_or(draft.name.as_str(), |(_, name)| name);
+    let mut unit = vec![Node::Atom(Atom::string(format!("{short}_1_1")))];
     if let Some((start, end)) = draft.body {
         unit.push(Node::list(
             "rectangle",

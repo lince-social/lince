@@ -19,6 +19,9 @@ use lince_ailuros_project::sources::{FamilyWriter, ModelSelection, Registry, Sup
 use lince_ailuros_project::{Error, dependencies};
 use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::edit::{Change, Edit as KicadEdit, Target};
+use lince_ecad::kicad::footprint::FootprintFile;
+use lince_ecad::kicad::library_table::{LibraryTable, TableKind};
+use lince_ecad::kicad::symbol::{ElectricalType, PinDraft, SymbolDraft, SymbolLibrary};
 use lince_ecad::kicad::sheet::SheetFile;
 use tempfile::tempdir;
 
@@ -51,6 +54,18 @@ fn json_writer(
     text.push('\n');
     Ok(BTreeMap::from([(path, text.into_bytes())]))
 }
+
+/// A new two-pad footprint, named as its file is, so KiCad finds it in `Ailuros.pretty`.
+const C_TEST_FOOTPRINT: &str = r#"(footprint "C_Test" (version 20260206) (generator "lince")
+  (layer "F.Cu")
+  (property "Reference" "REF**" (at 0 2 0) (layer "F.SilkS")
+    (effects (font (size 1 1) (thickness 0.15))))
+  (property "Value" "C_Test" (at 0 -4.54 0) (layer "F.Fab")
+    (effects (font (size 1 1) (thickness 0.15))))
+  (attr smd)
+  (pad "1" smd rect (at 0 0) (size 1.2 1.2) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "2" smd rect (at 0 -2.54) (size 1.2 1.2) (layers "F.Cu" "F.Paste" "F.Mask")))
+"#;
 
 fn json(schema: &str, list: &str) -> Vec<u8> {
     format!("{{\n  \"schema\": \"{schema}\",\n  \"{list}\": []\n}}\n").into_bytes()
@@ -159,17 +174,7 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     for family in registry.families() {
         let Ok(writer) = session.writer_of(family.id) else {
             let refused = session.writer_of(family.id).unwrap_err();
-            assert!(
-                matches!(
-                    family.id,
-                    "kicad-project"
-                        | "kicad-symbol-library"
-                        | "kicad-footprint"
-                        | "kicad-library-table"
-                ),
-                "{}: {refused:?}",
-                family.id
-            );
+            assert_eq!(family.id, "kicad-project", "{refused:?}");
             continue;
         };
         let edit = match (family.id, writer) {
@@ -192,6 +197,51 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     },
                 })
             }
+            // New component: a symbol, a footprint file and the nickname, through the same codec.
+            ("kicad-symbol-library", FamilyWriter::Native("sheet")) => Edit::Sheet(KicadEdit {
+                file: "Ailuros.kicad_sym".to_owned(),
+                target: Target::Root,
+                change: Change::AddLibrarySymbol {
+                    draft: SymbolDraft {
+                        name: "C_Test".to_owned(),
+                        reference: "C".to_owned(),
+                        value: "100n".to_owned(),
+                        body: None,
+                        hide_pin_names: true,
+                        hide_pin_numbers: false,
+                        pins: ["1", "2"]
+                            .into_iter()
+                            .zip([0, -2_540_000])
+                            .map(|(number, y)| PinDraft {
+                                number: number.to_owned(),
+                                name: "~".to_owned(),
+                                electrical: ElectricalType::Passive,
+                                at: [0, y],
+                                orientation_mdeg: 90_000,
+                                length: 1_270_000,
+                            })
+                            .collect(),
+                        properties: Vec::new(),
+                    },
+                    uuid: "9a510d2b-744a-40a6-aaeb-000000000900".to_owned(),
+                },
+            }),
+            ("kicad-footprint", FamilyWriter::Native("sheet")) => Edit::Sheet(KicadEdit {
+                file: "Ailuros.pretty/C_Test.kicad_mod".to_owned(),
+                target: Target::Root,
+                change: Change::AddLibraryFootprint {
+                    text: C_TEST_FOOTPRINT.to_owned(),
+                },
+            }),
+            // The card's table already resolves the nickname to the project library: registering
+            // it again is admitted and leaves the table as it was.
+            ("kicad-library-table", FamilyWriter::Native("sheet")) => Edit::Sheet(KicadEdit {
+                file: "fp-lib-table".to_owned(),
+                target: Target::Root,
+                change: Change::RegisterLibrary {
+                    kind: TableKind::Footprint,
+                },
+            }),
             ("kicad-board", FamilyWriter::Native("sheet")) => Edit::Sheet(KicadEdit {
                 file: "divider.kicad_pcb".to_owned(),
                 target: Target::Placement {
@@ -203,6 +253,20 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     side: lince_ecad::kicad::Side::Front,
                 },
             }),
+            ("assembly-scene", FamilyWriter::Native("scene")) => {
+                Edit::Scene(vec![lince_scene::doc::DocOp::Define {
+                    key: lince_scene::ids::RevisionId::generate(),
+                    definition: lince_scene::doc::Definition {
+                        part: lince_scene::ids::ObjectId::generate(),
+                        name: "Divider plate".into(),
+                        kind: lince_scene::doc::DefinitionKind::Part,
+                        source: None,
+                        requires: Vec::new(),
+                        local_only: false,
+                        slots: BTreeMap::new(),
+                    },
+                }])
+            }
             ("assembly-model-selections", FamilyWriter::Native("model")) => Edit::Model {
                 occurrence: "head-test".to_owned(),
                 selection: ModelSelection {
@@ -282,11 +346,11 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        11,
-        "eleven families have a writer: {written:?}"
+        15,
+        "fifteen families have a writer: {written:?}"
     );
 
-    // A family with no writer is refused for writing by name, even by an installed writer.
+    // A native family's file is refused by name to an installed writer that is not its own.
     let refused = session.preview(&Edit::Material {
         region: ObjectRef::source(&project, "electronics/Ailuros.pretty/R_Test.kicad_mod")
             .expect("complete"),
@@ -360,6 +424,21 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
             .rows()
             .iter()
             .any(|row| row.part == "R3" && row.socket == "E9")
+    );
+    let library = SymbolLibrary::parse("Ailuros.kicad_sym", &read("electronics/Ailuros.kicad_sym"))
+        .expect("the library parses");
+    assert!(library.symbol("C_Test").is_some(), "the new symbol travelled");
+    let footprint = FootprintFile::parse(
+        "Ailuros.pretty/C_Test.kicad_mod",
+        &read("electronics/Ailuros.pretty/C_Test.kicad_mod"),
+    )
+    .expect("the new footprint parses");
+    assert_eq!(footprint.footprint().name, "C_Test");
+    let table = LibraryTable::parse("fp-lib-table", &read("electronics/fp-lib-table"))
+        .expect("the table parses");
+    assert_eq!(
+        table.entry("Ailuros").map(|e| e.uri.as_str()),
+        Some("${KIPRJMOD}/Ailuros.pretty")
     );
     let layout = LayoutDoc::read(&read("bench/layout.json")).expect("the layout reads");
     assert!(layout.holes.contains_key("E9"));

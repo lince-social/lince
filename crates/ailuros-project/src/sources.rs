@@ -146,15 +146,21 @@ impl fmt::Display for FamilyWriter {
 
 /// The writer registered for a family, or `None` for a family nothing in this build writes.
 ///
-/// KiCad sheets and boards are written by the ECAD edit codec; the model selections, the
-/// dependency inventory and its decisions by this crate's own readers and writers. The project
-/// file, symbol libraries, footprints and library tables are read, validated and resolved but not
-/// edited here: footprints are authored in the library editor, and the others have no supported
-/// edit yet, so they are preserved exactly.
+/// KiCad sheets, boards, project symbol libraries, footprints and library tables are written by
+/// the ECAD edit codec, which authors a new symbol, a new footprint file and the `Ailuros`
+/// nickname in one checked change set (`New component`); the model selections, the dependency
+/// inventory and its decisions by this crate's own readers and writers. The project file is
+/// read, validated and resolved but not edited here: it has no supported edit yet, so it is
+/// preserved exactly.
 pub fn family_writer(family: &str) -> Option<FamilyWriter> {
     match family {
-        "kicad-sheet" | "kicad-board" => Some(FamilyWriter::Native("sheet")),
+        "kicad-sheet"
+        | "kicad-board"
+        | "kicad-symbol-library"
+        | "kicad-footprint"
+        | "kicad-library-table" => Some(FamilyWriter::Native("sheet")),
         "assembly-model-selections" => Some(FamilyWriter::Native("model")),
+        "assembly-scene" => Some(FamilyWriter::Native("scene")),
         "dependency-inventory" | "requirement-decisions" => {
             Some(FamilyWriter::Native("dependency"))
         }
@@ -199,6 +205,7 @@ impl Registry {
             &[crate::bindings::SCHEMA, EARLIER_BINDINGS_SCHEMA],
         )));
         registry.register(Box::new(ModelSelections));
+        registry.register(Box::new(SceneSource));
         registry.register(Box::new(Json(&EXPERIMENT_RECIPE, &[])));
         registry.register(Box::new(Json(
             &DEPENDENCY_INVENTORY,
@@ -340,7 +347,7 @@ pub static KICAD_SYMBOL_LIBRARY: Family = Family {
     directory: "electronics/",
     extensions: &[".kicad_sym"],
     role: Role::Source,
-    operations: &["read", "add-symbol", "set-pin", "set-property"],
+    operations: &["read", "add-symbol", "author-symbol", "set-pin", "set-property"],
 };
 
 /// A local footprint.
@@ -349,7 +356,7 @@ pub static KICAD_FOOTPRINT: Family = Family {
     directory: "electronics/",
     extensions: &[".kicad_mod"],
     role: Role::Source,
-    operations: &["read", "set-pad", "set-property"],
+    operations: &["read", "author-footprint", "set-pad", "set-property"],
 };
 
 /// The project-local symbol and footprint library tables.
@@ -358,7 +365,12 @@ pub static KICAD_LIBRARY_TABLE: Family = Family {
     directory: "electronics/",
     extensions: &["sym-lib-table", "fp-lib-table"],
     role: Role::Source,
-    operations: &["read", "add-entry", "remove-entry"],
+    operations: &[
+        "read",
+        "add-entry",
+        "remove-entry",
+        "register-library-nickname",
+    ],
 };
 
 /// The protoboard layout: board identity, hole positions, conductive groups and jumper bends.
@@ -395,6 +407,24 @@ pub static ASSEMBLY_MODEL_SELECTIONS: Family = Family {
     extensions: &["model-selections.json"],
     role: Role::Source,
     operations: &["read", "select-model", "set-override", "set-port"],
+};
+
+/// The scene design: definitions, placements in this configuration and the physical units
+/// installed at them, as `ailuros.scene/1` ([`crate::scene`]).
+pub static ASSEMBLY_SCENE: Family = Family {
+    id: "assembly-scene",
+    directory: "assembly/",
+    extensions: &["scene.json"],
+    role: Role::Source,
+    operations: &[
+        "read",
+        "define",
+        "place",
+        "install-unit",
+        "remove-unit",
+        "calibrate-installation",
+        "record-wear",
+    ],
 };
 
 /// An experiment recipe: topology, stimuli, probes, solver settings and tolerances.
@@ -1027,6 +1057,64 @@ impl SourceHandler for ModelSelections {
 
     fn support(&self, bytes: &[u8]) -> Support {
         match read_model_selections(bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// `assembly/scene.json`, read through [`crate::scene`]: writable only when it reads whole as
+/// version 1, so a newer or broken scene is preserved exactly and never half rewritten.
+struct SceneSource;
+
+impl SourceHandler for SceneSource {
+    fn family(&self) -> &'static Family {
+        &ASSEMBLY_SCENE
+    }
+
+    fn validate(&self, _path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::scene::read(bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(
+            project.clone(),
+            Vec::new(),
+            Discipline::Assembly,
+            key.clone(),
+        )?;
+        let document = crate::scene::read(bytes)?;
+        let found = match key {
+            ObjectKey::Definition(revision) => document.definitions.contains_key(revision),
+            ObjectKey::Placement(slot) => document.placements.contains_key(slot),
+            ObjectKey::Unit { serial } => !document.history_of(serial).is_empty(),
+            _ => {
+                return Err(Error::Unsupported {
+                    what: key.kind().to_owned(),
+                    reason: "the scene resolves definitions, placements and physical units only"
+                        .to_owned(),
+                });
+            }
+        };
+        if !found {
+            return Err(Error::Unresolved(object));
+        }
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::scene::read(bytes) {
             Ok(_) => Support::Writable,
             Err(error) => Support::read_only(error.to_string()),
         }

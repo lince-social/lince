@@ -1393,7 +1393,7 @@ fn inspected_only(bytes: &[u8], name: &str) -> Result<Read, String> {
     let inspected = {
         let mut archive = Archive::from_bytes(bytes.to_vec()).map_err(|e| e.to_string())?;
         Session::inspect(&mut archive, limits)
-            .map_err(|e| format!("{name} was refused before opening: {e}"))?
+            .map_err(|e| format!("{name} was refused before opening: {e}{}", kept_unread(bytes, version)))?
     };
     let contents = project::contents_of(&inspected);
     let inventory = {
@@ -1408,6 +1408,24 @@ fn inspected_only(bytes: &[u8], name: &str) -> Result<Read, String> {
         inventory,
         inspected,
     })
+}
+
+/// What stays inspectable of an archive whose declared version this reader does not open: the
+/// archive is kept exactly as it is, never converted, and its members are listed by name. Empty
+/// for a version this reader opens, whose refusal has another reason.
+fn kept_unread(bytes: &[u8], version: u64) -> String {
+    use lince_ailuros_package::read::Source as _;
+    if version == lince_ailuros_package::manifest::VERSION {
+        return String::new();
+    }
+    let members = Archive::from_bytes(bytes.to_vec())
+        .and_then(|archive| archive.members())
+        .unwrap_or_default();
+    format!(
+        " · version {version} is kept as it is, unconverted; its {} member(s) stay listed: {}",
+        members.len(),
+        members.join(", ")
+    )
 }
 
 /// The project in `bytes` opened into a session, after [`inspected_only`] has read it: the one
@@ -2935,6 +2953,18 @@ mod tests {
             .expect("the first save");
         assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
         std::fs::read(&path).expect("the saved archive")
+    }
+
+    /// An archive declaring a version this reader does not open is refused with its members
+    /// listed and kept unconverted (Package, "Unrecognized versions stay available for
+    /// inspection"); a version this reader opens adds nothing to its own refusal.
+    #[test]
+    fn an_unopened_version_keeps_its_members_listed() {
+        let bytes = saved("Later");
+        assert_eq!(kept_unread(&bytes, lince_ailuros_package::manifest::VERSION), "");
+        let said = kept_unread(&bytes, 2);
+        assert!(said.contains("version 2 is kept as it is, unconverted"), "{said}");
+        assert!(said.contains(lince_ailuros_package::MANIFEST_NAME), "{said}");
     }
 
     /// **Open example** opens the embedded published divider as a copy with an identity of its own,

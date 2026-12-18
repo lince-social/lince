@@ -594,6 +594,10 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
 pub(crate) struct Panel {
     /// The preview image, which a bound USB camera's session paints too.
     pub(crate) key: ImageKey,
+    /// The preview's node, where `Calibrate sensor` marks a reference point (Ailuros 16). Every
+    /// session paints the whole frame scaled into it, so a press at a fraction of its width and
+    /// height is that fraction of the frame's.
+    pub(crate) preview: NodeIdx,
     blank: Vec<u8>,
     pub(crate) status: Signal<Arc<str>>,
     pub(crate) seen: Signal<Option<Seen>>,
@@ -649,6 +653,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx) -> Option<Panel> {
     );
     Some(Panel {
         key,
+        preview,
         blank,
         status,
         seen,

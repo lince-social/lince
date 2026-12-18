@@ -31,6 +31,7 @@
 //! with its bounds, sequence and validity interval, beside temperature, airflow and inertial
 //! readings on the same path ([`Feeds::observe`], Ailuros 16).
 
+pub mod calibrate;
 pub mod decode;
 pub mod fixture;
 pub mod ingress;

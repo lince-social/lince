@@ -69,6 +69,11 @@
 //! and decides each row against the placement's unit, session and the bench consumer's freshness
 //! ([`lince_av::feed::recording::rehearse`]); every row is handed to the replay consumer, whose
 //! action type is uninhabited. A replay is never saved and never shown as a measurement.
+//!
+//! **Calibrate sensor** (Ailuros 16, [`calibrate`]) stands under the live preview: on a camera
+//! bound here it takes the placement's mounting frame from the assembly scene, captures reference
+//! points from the feed and shows the clock uncertainty, freshness and pose error next to it, with
+//! its own local stop.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -93,6 +98,7 @@ use tokio::sync::mpsc;
 use super::{Castle, Shared, caption, describe, row_button};
 use crate::driver::camera_feeds::live;
 
+mod calibrate;
 mod from_karma;
 mod heads;
 mod observed;
@@ -822,6 +828,8 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     devices_list(w, section, view);
     answers(w, section, view, &panel, observation);
     *panel.borrow_mut() = live::panel(w, section).map(Rc::new);
+    // Calibrate sensor (16) stands right under the preview, next to the feed.
+    calibrate::controls(w, section, view, &panel, observation);
     // Closing this view ends its live session: the camera is released and its views revoked.
     let item = view.item;
     w.on_cleanup(move |w| {

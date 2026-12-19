@@ -1033,6 +1033,23 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
+    // The selected assembly as one coupled experiment (17): its keyed devices and mated contacts,
+    // compiled into solver nodes, with an open return or a signal cycle refused by name.
+    {
+        let row = look::wrap_row(w, section);
+        let v = view.clone();
+        look::button(w, row, "Assembly experiment", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let built = shared.session.borrow().assembly_experiment();
+            match built {
+                Ok(experiment) => v.say(w, format!("Assembly experiment: {}", experiment.text())),
+                Err(why) => v.say(w, format!("Assembly experiment not built: {why}")),
+            }
+        });
+    }
+
     // The supply.
     let row = look::wrap_row(w, section);
     let plus = field(w, row, "Supply lead", "J1.1", 70.);

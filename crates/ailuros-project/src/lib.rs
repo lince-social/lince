@@ -29,6 +29,7 @@
 //! | [`objects`] | [`objects::ObjectRef`] and resolution |
 //! | [`opening`] | `mechanical/opening.json`: the housing opening and plug widths (05) |
 //! | [`parts`] | Kept supplier parts: closure, fork, 3D and SPICE files under `electronics/parts/` (09) |
+//! | [`assembly_experiment`] | The selected assembly's keyed devices and mated contacts as one coupled experiment, compiled (17) |
 //! | [`port_bench`] | Keyed occurrences on a `lince_kernel::ports` bench; mated connectors checked contact by contact (02) |
 //! | [`power`] | Supply and return path compilation (12) |
 //! | [`requirements`] | Requirements with units, conditions, tolerances, method and evidence, traced both ways (01) |
@@ -58,6 +59,7 @@ pub mod acceptance;
 pub mod bench;
 pub mod bench_devices;
 pub mod cables;
+pub mod assembly_experiment;
 pub mod bindings;
 pub mod check;
 pub mod connectors;

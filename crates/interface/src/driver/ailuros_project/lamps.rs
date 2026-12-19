@@ -2846,6 +2846,7 @@ pub(crate) fn resume_room(w: &mut World, shared: &Rc<Shared>, solver: bool) -> R
         room.definition = definition;
         room.timed = checkpoint.timed;
         room.state.clear();
+        room.retired.clear();
         for (placement, copy) in placements.iter().zip(&checkpoint.copies) {
             if let lince_ailuros_project::objects::ObjectKey::Placement(slot) = &placement.key {
                 room.state
@@ -2899,6 +2900,7 @@ pub(crate) fn reset_room(w: &mut World, shared: &Rc<Shared>) -> Result<String, S
         let mut room = shared.work.room.borrow_mut();
         room.timed = timed;
         room.state.clear();
+        room.retired.clear();
         for placement in &placements {
             if let lince_ailuros_project::objects::ObjectKey::Placement(slot) = &placement.key {
                 room.state.insert(slot.to_string(), (0, false));
@@ -2945,6 +2947,98 @@ pub(crate) fn fit_trace(
             fit.validated_on
         )
     })
+}
+
+/// After `Undo` or `Redo`: the room follows the scene its copies are placed in (Behavior,
+/// `model_isolation`).
+///
+/// Undo takes back the newest placement edit, so the copies whose placements no longer resolve
+/// are the newest ones: their lamps go, with their timers and counted loads, and their placements
+/// are kept for Redo. Redo puts those placements back, and each returns as a new copy from
+/// `now` on the room's behavior: the state it had was released with it and is not invented. A
+/// copy whose placement is gone from inside the room (deleted by another edit, not undone) is
+/// stopped and named, never renumbered. Every other copy keeps its own parameters, phase and
+/// stored state exactly as they were.
+pub(crate) fn follow(
+    room: &mut super::Room,
+    lamps: &mut Lamps,
+    holds: &dyn Fn(&lince_ailuros_project::objects::ObjectRef) -> bool,
+    now: u64,
+) -> Result<Vec<String>, String> {
+    use lince_ailuros_project::objects::ObjectKey;
+    let mut said = Vec::new();
+    let mut keep = room.placements.len().min(lamps.len());
+    while keep > 0 && !holds(&room.placements[keep - 1]) {
+        keep -= 1;
+    }
+    if keep < room.placements.len() {
+        let gone: Vec<_> = room.placements.drain(keep..).collect();
+        lamps.retire_from(keep);
+        for placement in gone.iter().rev() {
+            if let ObjectKey::Placement(slot) = &placement.key {
+                room.state.remove(&slot.to_string());
+            }
+            room.retired.push(placement.clone());
+        }
+        said.push(format!(
+            "{} copy(ies) left with their placements; every other copy keeps its state",
+            gone.len()
+        ));
+    }
+    let mut back = 0;
+    while room.retired.last().is_some_and(|placement| holds(placement)) {
+        lamps.place_at(now, room.timed)?;
+        let placement = room.retired.pop().expect("the last retired placement holds");
+        if let ObjectKey::Placement(slot) = &placement.key {
+            room.state.insert(slot.to_string(), (0, false));
+        }
+        room.placements.push(placement);
+        back += 1;
+    }
+    if back > 0 {
+        said.push(format!(
+            "{back} copy(ies) placed again, each starting now on {}: the state they had was \
+             released when they left",
+            if room.timed { "the timed light" } else { "its circuit" }
+        ));
+    }
+    for (index, placement) in room.placements.iter().enumerate() {
+        // An unpowered copy holds nothing to release; a stopped one was released already.
+        if !holds(placement)
+            && lamps.stopped(index) == Some(false)
+            && lamps.powered(index) == Some(true)
+        {
+            lamps.stop(index, now)?;
+            said.push(format!(
+                "copy {} is stopped: its placement {} is no longer in the design",
+                index + 1,
+                placement.label()
+            ));
+        }
+    }
+    Ok(said)
+}
+
+/// [`follow`] over the session's scene now, then the room runs on. Answers what changed, if
+/// anything did.
+pub(crate) fn follow_scene(w: &mut World, shared: &Rc<Shared>) -> Option<String> {
+    let at = now(shared);
+    let said = {
+        let session = shared.session.borrow();
+        let holds = |placement: &lince_ailuros_project::objects::ObjectRef| {
+            session.resolve(placement).is_ok()
+        };
+        let mut room = shared.work.room.borrow_mut();
+        let mut lamps = shared.work.lamps.borrow_mut();
+        follow(&mut room, &mut lamps, &holds, at)
+    };
+    let said = match said {
+        Ok(said) if said.is_empty() => return None,
+        Ok(said) => said.join(" · "),
+        Err(why) => format!("the room could not follow the design: {why}"),
+    };
+    run(w, shared);
+    Some(said)
 }
 
 /// The copy the one selection names, by its place in the room.
@@ -3809,5 +3903,106 @@ mod tests {
         home.advance(9_000 * MS + 160 * MS).unwrap();
         let crossed = home.lamps[copy].trace[0];
         close(crossed as f64, (9_000 + 150) as f64 * MS as f64, 2.0 * MS as f64);
+    }
+
+    /// Behavior line 93, `model_isolation`: two copies of one definition, each lamp's circuit
+    /// built on the same private node names in a group of its own. Only copy 1 is driven — its
+    /// own timing part, undone by Keep old revision, then forked again. Copy 2 keeps its
+    /// parameters and its capacitor's stored charge through a session Undo and Redo of a later
+    /// placement, a reopen from the saved bytes and a replay of its own trace.
+    #[test]
+    fn driving_one_copy_leaves_the_other_through_undo_reopen_and_replay() {
+        use std::cell::RefCell;
+        use std::collections::BTreeSet;
+
+        use lince_ailuros_project::ProjectId;
+        use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
+        use lince_scene::ids::SlotId;
+
+        let placement = || {
+            ObjectRef::new(
+                ProjectId("room".to_owned()),
+                Vec::new(),
+                Discipline::Assembly,
+                ObjectKey::Placement(SlotId::generate()),
+            )
+            .unwrap()
+        };
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let mut room = super::super::Room::default();
+        let (one, two) = (lamps.add(0).unwrap(), lamps.add(0).unwrap());
+        room.placements = vec![placement(), placement()];
+        lamps.advance(300 * MS).unwrap();
+        let charge = lamps.sense(two).expect("copy 2 is solved in detail");
+        let half = lamps.half_of(two);
+        assert_eq!(lamps.half_of(one), half, "one definition, one timing part");
+
+        // Drive copy 1 alone.
+        let own = typed_fork("144269.504 Ω", Circuit::BLINK).unwrap();
+        lamps.fork(one, 300 * MS, own.clone()).unwrap();
+        assert_ne!(lamps.half_of(one), half);
+        assert_eq!(lamps.half_of(two), half);
+        assert_eq!(lamps.sense(two), Some(charge), "the same node names, another group");
+        // Its undo: Keep old revision puts copy 1 back; copy 2 never moved.
+        lamps.keep_old(one, 300 * MS).unwrap();
+        assert_eq!(lamps.half_of(one), half);
+        assert_eq!(lamps.sense(two), Some(charge));
+        lamps.fork(one, 300 * MS, own).unwrap();
+
+        // A third copy is placed, then the session's Undo takes its placement back and Redo
+        // returns it: the room follows, and the first two copies are untouched.
+        let present: RefCell<BTreeSet<String>> = RefCell::new(BTreeSet::new());
+        let third = placement();
+        lamps.add_timed(300 * MS);
+        room.placements.push(third.clone());
+        for p in &room.placements {
+            present.borrow_mut().insert(p.to_text());
+        }
+        let holds = |p: &ObjectRef| present.borrow().contains(&p.to_text());
+        assert!(follow(&mut room, &mut lamps, &holds, 300 * MS).unwrap().is_empty());
+        present.borrow_mut().remove(&third.to_text());
+        let undone = follow(&mut room, &mut lamps, &holds, 300 * MS).unwrap();
+        assert!(undone[0].starts_with("1 copy(ies) left"), "{undone:?}");
+        assert_eq!((lamps.len(), room.placements.len()), (2, 2));
+        assert_eq!(room.retired, vec![third.clone()]);
+        assert_eq!(lamps.sense(two), Some(charge));
+        assert_ne!(lamps.half_of(one), lamps.half_of(two));
+        present.borrow_mut().insert(third.to_text());
+        let redone = follow(&mut room, &mut lamps, &holds, 300 * MS).unwrap();
+        assert!(redone[0].starts_with("1 copy(ies) placed again"), "{redone:?}");
+        assert_eq!(room.placements.last(), Some(&third));
+        assert!(room.retired.is_empty());
+        assert_eq!(lamps.sense(two), Some(charge));
+        assert_eq!(lamps.half_of(two), half);
+
+        // Reopen from the saved bytes: copy 2 comes back with its own charge and timing part.
+        let saved = lamps
+            .checkpoint(300 * MS, Some("definition".into()), false, &placements(3))
+            .unwrap();
+        let read = RoomCheckpoint::read(&saved.write()).unwrap();
+        let t0 = 5_000 * MS;
+        let mut back = Lamps::from_checkpoint(Circuit::BLINK, &read, t0, true, &no_strip).unwrap();
+        close(back.sense(two).expect("still in detail"), charge, 1e-6);
+        assert_eq!(back.half_of(two), half);
+        assert_ne!(back.half_of(one), half, "copy 1 keeps its own timing part");
+
+        // Replay copy 2's own trace: its recorded interval, and copy 1's part stays its own.
+        back.time(two, t0).unwrap();
+        back.advance(t0 + 1_800 * MS).unwrap();
+        assert!(back.replay(two, true).unwrap() >= 1);
+        let due = back.due(two).expect("copy 2 is armed");
+        let last = *back.lamps[two].trace.last().expect("copy 2 changed");
+        back.advance(due).unwrap();
+        assert_eq!(*back.lamps[two].trace.last().unwrap() - last, half);
+        assert_eq!(back.half_of(two), half);
+        assert_ne!(back.half_of(one), half);
+
+        // A placement deleted from inside the room stops its copy by name, never renumbering.
+        present.borrow_mut().remove(&room.placements[1].to_text());
+        let said = follow(&mut room, &mut lamps, &holds, 300 * MS).unwrap();
+        assert!(said[0].starts_with("copy 2 is stopped"), "{said:?}");
+        assert_eq!(lamps.len(), 3);
+        assert_eq!(lamps.stopped(two), Some(true));
+        assert_eq!(lamps.stopped(one), Some(false));
     }
 }

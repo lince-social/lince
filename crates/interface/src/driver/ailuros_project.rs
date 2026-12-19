@@ -237,6 +237,9 @@ pub(crate) struct Room {
     /// Whether the room's behavior is pinned to the timed light (`Use simpler behavior`): a copy
     /// placed from then on starts timed, and one entered in detail holds an override of its own.
     pub(crate) timed: bool,
+    /// The placements Undo took back, newest last, for Redo to place again
+    /// ([`lamps::follow`]). A new placement edit discards them, as it discards Redo.
+    pub(crate) retired: Vec<ObjectRef>,
 }
 
 /// Places `count` more copies of the current definition, sharing it and keeping private state.
@@ -277,6 +280,7 @@ pub(crate) fn duplicate(w: &mut World, shared: &Rc<Shared>, count: u64) -> Strin
     {
         let mut room = shared.work.room.borrow_mut();
         room.definition = Some(definition);
+        room.retired.clear();
         for placement in placed {
             if let ObjectKey::Placement(slot) = &placement.key {
                 room.state.insert(slot.to_string(), (0, false));
@@ -2357,11 +2361,16 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             };
             match done {
                 Ok(applied) => {
+                    // The room's copies follow their placements back and forth.
+                    let room = lamps::follow_scene(w, &shared)
+                        .map(|said| format!(" · room: {said}"))
+                        .unwrap_or_default();
                     shared.changed(w);
                     v.say(
                         w,
                         format!(
-                            "{label} · generation {} · {} object(s) changed · {} result(s) stale",
+                            "{label} · generation {} · {} object(s) changed · {} result(s) \
+                             stale{room}",
                             applied.generation.0,
                             applied.changed.len(),
                             applied.stale.len()

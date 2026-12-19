@@ -90,7 +90,7 @@ For a real trial include measured supply, loading, temperature and instrument un
 ### Regression checks
 
 - [/] Verify `diode_curve` against `I = Is × (exp(V / Vt) − 1)` with a synthetic saturation current of 1 nA and thermal voltage of 25 mV. Apply −0.10, 0 and +0.10 V at the anode relative to the cathode. Compare signed current within 1 pA and reverse the orientation. Keep optical output, reverse breakdown and self-heating outside this claim.
-- [ ] Verify `model_isolation` by placing two instances with the same private node names. Drive only one. Confirm the second retains its own parameters and stored state after undo, reopen and replay.
+- [/] Verify `model_isolation` by placing two instances with the same private node names. Drive only one. Confirm the second retains its own parameters and stored state after undo, reopen and replay.
 - [/] Verify `model_refusal` with a swapped wiper pin, dimension mismatch, division by zero, unsupported evaluator, over-budget graph and missing dependency. Name the failing object and field, keep the previous revision and allow unrelated work.
 - [/] Verify `family_update` by changing a track curve upstream while retaining a local package correction. Preview affected uses, reject one update and adopt another. Recompute only the studies whose inputs changed.
 - [ ] For each required physical claim, record the chosen variant, instrument, load, conditions, calibration, uncertainty and tolerance before checking held-out measurements. Preserve disagreements. Review ownership and reproducibility again under [Custom](Custom.lingua) before adopting a supplier's model.

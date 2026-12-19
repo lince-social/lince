@@ -2,7 +2,7 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 220. Open `[ ]`: 145. Validated `[x]`: 0 (counted again after the fourth round of 2).
+- Boxes: 365. Coded `[/]`: 221. Open `[ ]`: 144. Validated `[x]`: 0 (counted again after the fifth round of 2, which coded 1).
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
@@ -17,8 +17,8 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - 22-logic.lingua: 8 — lines 6,7,8,68,69,70,71,72
 - 08-dynamics.lingua: 7 — lines 6,7,8,12,13,14,15
 - 23-silicon.lingua: 7 — lines 6,7,8,27,28,29,30
-- 19-manufacturing.lingua: 6 — lines 12,13,14,15,21,22
 - 06-materials.lingua: 5 — lines 13,14,15,19,20
+- 19-manufacturing.lingua: 5 — lines 12,13,14,15,21
 - Behavior.lingua: 5 — lines 18,39,66,93,96
 - 05-assembly.lingua: 4 — lines 14,15,19,20
 - Commodity.lingua: 4 — lines 39,43,44,45
@@ -87,6 +87,7 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - Openness 88 made `Review::adoptable` block an operation whose every serving item is unobtainable (source `unavailable`, `none` or empty), absent from the package and unproven; check existing adoption tests still pass.
 - 16 line 23: the Castle's `Hand input` status now revokes a grant when its mapping stops holding (a side effect in a status closure, once per turn); Stage `host_session(false)` cancels a hand-held move instead of releasing it.
 - `session/reproduction.rs` matches a producer to jobs by word prefix (`ngspice-45` → `job.ngspice`) plus a small tool table; a producer naming no job is `UnknownTool`. Check the Divider study's row and the native heat repeat in `tests/reproduction.rs`.
+- 19 line 22: the board export's and drawings' `Basis` text is written by hand beside the exporter; check it still matches `lince_ecad::fabrication` (millimetres, y reversed, source origin). A delivery output built anywhere else must call `based_on` or it blocks as unbound.
 - `library.rs` `Kept part changes` reads `Session::journal_sources()` on every turn; if that is slow on a large project, cache it per saved revision.
 
 ## Checked and left open on 2026-12-18 (code exists, not whole or not wired)
@@ -120,6 +121,7 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - 21 line 8: the ledger is tested; "no inherited permissions" after a unit exchange needs a link from scene unit slots to bench binding placements, which does not exist.
 - Authoring 99: 9 of its 17 named tests are missing (bridge_from_blank, bench_source, divider_tolerance, bench_scope, bench_limits, detail_transfer, detail_budget, blink_drift, drive_rail), and it covers every named test in 01–23.
 - 16 line 22: hand motions use Stage hit testing and cancellation, and the trace names causes, but there is no visible hand pointer (Hover is dropped) and no Stage drawing for one.
-- 19 line 22: no approved exceptions, and outputs are not bound to units, origins or process assumptions; the manifest member has no place for them.
 - 05 line 15: no harness routing (clamps, slack, bend radius, strain relief, swept loop).
 - 18 lines 12–19 and 34: each needs the controller or pose estimator, which does not exist.
+- Behavior 93: lamps keep their own nodes, parameters and state across reopen and replay, but nothing undoes a copy's fork, and session Undo does not reconcile the room's lamps with its placements.
+- Openness 77: no candidate collection; projects hold no Cargo files and no reviewed job runs `cargo metadata`.

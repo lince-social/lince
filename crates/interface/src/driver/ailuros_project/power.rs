@@ -1670,10 +1670,31 @@ pub(crate) fn drive_stand_text(
         ),
         (Availability::Unavailable, None) => "unavailable".to_owned(),
     };
+    // One second of the steady stand over the drive, its loop and the stand (17): nothing is
+    // stored, the shaft's work is absorbed by the stand, and the loop and winding are losses.
+    let energy = {
+        use lince_ailuros_project::coupled::{Budget, Term};
+        Budget {
+            boundary: "the drive, its supply loop and the stand".to_owned(),
+            interval_s: (0., 1.),
+            supplied: vec![Term::new("source", r.source_watts, 0.)],
+            stored_change: Vec::new(),
+            work: vec![Term::new("shaft, absorbed by the stand", r.mechanical_watts, 0.)],
+            losses: vec![
+                Term::new("loop", r.loop_watts, 0.),
+                Term::new("winding", r.winding_watts, 0.),
+            ],
+            into_thermal: Vec::new(),
+            thermal_inputs: Vec::new(),
+            numerical_tolerance_j: 1e-6,
+        }
+        .check()
+        .map_or_else(|why| format!("not balanced: {why}"), |checked| checked.text())
+    };
     Ok(format!(
         "{radians_per_s} rad/s · back EMF {:.4} V · {:.5} A · rail {:.5} V · loop {loop_ohms} Ω \
          ({basis}) {:.4} W · winding {:.4} W · shaft {:.4} W · source {:.4} W · residual {:.6} W \
-         · observer {observer}",
+         · energy over 1 s, steady: {energy} · observer {observer}",
         r.back_emf_v,
         r.amps,
         r.rail_volts,
@@ -1774,6 +1795,8 @@ mod tests {
         let before = drive_stand_text(50., None, None).unwrap();
         assert!(before.contains("2.00000 A") && before.contains("rail 4.60000 V"), "{before}");
         assert!(before.contains("observer unavailable"), "{before}");
+        // 17 line 16: the steady second balances over the drive, its loop and the stand.
+        assert!(before.contains("closes within the numerical tolerance"), "{before}");
         let after = drive_stand_text(50., None, Some(0.10)).unwrap();
         assert!(after.contains(&format!("{:.5} A", 4. / 1.90)), "{after}");
         assert!(after.contains("rail 4.78947 V"), "{after}");

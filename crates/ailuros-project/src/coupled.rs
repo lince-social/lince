@@ -993,6 +993,177 @@ pub fn balance(
     })
 }
 
+/// One term of an energy budget, joules, with its one-sigma uncertainty.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Term {
+    pub name: String,
+    pub joules: f64,
+    pub uncertainty_j: f64,
+}
+
+impl Term {
+    pub fn new(name: &str, joules: f64, uncertainty_j: f64) -> Term {
+        Term {
+            name: name.to_owned(),
+            joules,
+            uncertainty_j,
+        }
+    }
+}
+
+/// Energy over one boundary and one interval (17, "Compare supplied energy with stored energy
+/// changes, useful mechanical work and losses over the same boundary and interval. Avoid
+/// counting electrical losses a second time when they enter the thermal model. Inspect residuals
+/// beside numerical tolerances and measurement uncertainty.").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Budget {
+    /// What the boundary encloses, in a builder's words.
+    pub boundary: String,
+    /// The interval, seconds from the run's origin.
+    pub interval_s: (f64, f64),
+    pub supplied: Vec<Term>,
+    /// Changes of stored energy inside the boundary: charge, kinetic, thermal.
+    pub stored_change: Vec<Term>,
+    /// Useful mechanical work done across the boundary.
+    pub work: Vec<Term>,
+    pub losses: Vec<Term>,
+    /// The losses whose heat enters the thermal model, by name: inside the boundary they are
+    /// already in its stored change and its own losses, so they are not counted again.
+    pub into_thermal: Vec<String>,
+    /// The heat inputs the thermal model was given, by name.
+    pub thermal_inputs: Vec<String>,
+    /// The solver's own tolerance on the residual, joules.
+    pub numerical_tolerance_j: f64,
+}
+
+/// How a budget's residual closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Closure {
+    /// Within the numerical tolerance.
+    Numerical,
+    /// Beyond the numerical tolerance, within twice the combined measurement uncertainty: the
+    /// numbers do not contradict each other, and they do not confirm each other either.
+    WithinUncertainty,
+    /// Beyond both: energy is unaccounted for.
+    Open,
+}
+
+/// A budget checked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Checked {
+    /// supplied − stored change − work − counted losses.
+    pub residual_j: f64,
+    pub numerical_tolerance_j: f64,
+    /// The combined one-sigma uncertainty of every counted term.
+    pub uncertainty_j: f64,
+    pub closure: Closure,
+    /// The losses not counted again because their heat entered the thermal model.
+    pub carried: Vec<String>,
+}
+
+impl Budget {
+    /// The residual beside the numerical tolerance and the measurement uncertainty. Refused, by
+    /// name, when a loss is counted as a loss and also given to the thermal model as heat, when a
+    /// loss said to enter the thermal model is not among its heat inputs, or when a number is not
+    /// finite or the interval is empty.
+    pub fn check(&self) -> Result<Checked, String> {
+        let (from, to) = self.interval_s;
+        if !(from.is_finite() && to.is_finite() && to > from) {
+            return Err(format!("{}: {from}–{to} s is no interval", self.boundary));
+        }
+        let all = self
+            .supplied
+            .iter()
+            .chain(&self.stored_change)
+            .chain(&self.work)
+            .chain(&self.losses);
+        for term in all {
+            if !term.joules.is_finite() || !term.uncertainty_j.is_finite() || term.uncertainty_j < 0. {
+                return Err(format!("{}: {} is not a finite energy", self.boundary, term.name));
+            }
+        }
+        if !self.numerical_tolerance_j.is_finite() || self.numerical_tolerance_j < 0. {
+            return Err(format!("{}: the numerical tolerance is not finite", self.boundary));
+        }
+        for loss in &self.losses {
+            let given = self.thermal_inputs.contains(&loss.name);
+            let carried = self.into_thermal.contains(&loss.name);
+            if given && !carried {
+                return Err(format!(
+                    "{}: {} is counted as a loss and given to the thermal model as heat: it \
+                     would be counted twice; say that it enters the thermal model",
+                    self.boundary, loss.name
+                ));
+            }
+            if carried && !given {
+                return Err(format!(
+                    "{}: {} is said to enter the thermal model, which was not given it as heat",
+                    self.boundary, loss.name
+                ));
+            }
+        }
+        let sum = |terms: &[Term], counted: &dyn Fn(&Term) -> bool| -> f64 {
+            terms.iter().filter(|t| counted(t)).map(|t| t.joules).sum()
+        };
+        let every = |_: &Term| true;
+        let counted_loss = |t: &Term| !self.into_thermal.contains(&t.name);
+        let residual_j = sum(&self.supplied, &every)
+            - sum(&self.stored_change, &every)
+            - sum(&self.work, &every)
+            - sum(&self.losses, &counted_loss);
+        let uncertainty_j = self
+            .supplied
+            .iter()
+            .chain(&self.stored_change)
+            .chain(&self.work)
+            .chain(self.losses.iter().filter(|t| counted_loss(t)))
+            .map(|t| t.uncertainty_j * t.uncertainty_j)
+            .sum::<f64>()
+            .sqrt();
+        let closure = if residual_j.abs() <= self.numerical_tolerance_j {
+            Closure::Numerical
+        } else if residual_j.abs() <= 2. * uncertainty_j {
+            Closure::WithinUncertainty
+        } else {
+            Closure::Open
+        };
+        Ok(Checked {
+            residual_j,
+            numerical_tolerance_j: self.numerical_tolerance_j,
+            uncertainty_j,
+            closure,
+            carried: self
+                .losses
+                .iter()
+                .filter(|t| !counted_loss(t))
+                .map(|t| t.name.clone())
+                .collect(),
+        })
+    }
+}
+
+impl Checked {
+    /// The verdict in a builder's words.
+    pub fn text(&self) -> String {
+        let verdict = match self.closure {
+            Closure::Numerical => "closes within the numerical tolerance",
+            Closure::WithinUncertainty => {
+                "closes within twice the measurement uncertainty only, not the numerical tolerance"
+            }
+            Closure::Open => "does not close: energy is unaccounted for",
+        };
+        let carried = if self.carried.is_empty() {
+            String::new()
+        } else {
+            format!(" · not counted again, in the thermal model: {}", self.carried.join(", "))
+        };
+        format!(
+            "residual {:.6} J beside tolerance {:.6} J and uncertainty {:.6} J: {verdict}{carried}",
+            self.residual_j, self.numerical_tolerance_j, self.uncertainty_j
+        )
+    }
+}
+
 /// How samples between stated instants are read in an exported trace.
 pub type Interpolation = crate::study::Interpolation;
 

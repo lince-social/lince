@@ -2,12 +2,12 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 225. Open `[ ]`: 140. Validated `[x]`: 0 (counted again after the seventh round of 2, which coded 2).
+- Boxes: 365. Coded `[/]`: 227. Open `[ ]`: 138. Validated `[x]`: 0 (counted again after the eighth round of 2, which coded 2).
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
 
-- 17-simulation.lingua: 15 — lines 6,7,8,12,13,14,15,16,51,53,60,61,65,69,70
+- 17-simulation.lingua: 13 — lines 6,7,8,13,14,15,51,53,60,61,65,69,70
 - FMI.lingua: 12 — lines 8,9,10,31,32,33,37,38,39,40,41,42
 - 15-computing.lingua: 9 — lines 7,8,19,20,24,25,26,27,31
 - 18-control.lingua: 9 — lines 6,7,8,12,13,14,18,19,34
@@ -92,6 +92,8 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - 06 line 14: `materials/library.json` gains an optional `friction` list (absent when empty, so older documents stay byte-identical). A revision with a property whose name starts with `friction` is now refused on Start and Revise. `Test conditions` keeps a hand-entered value's conditions as its `OriginalValue`.
 - 06 line 13: `library::property_of` now refuses a specimen-sourced value for a region unless a measured `<name>.coupon` in the same revision agrees within twice the combined uncertainty; check that 07, 08 and 12 callers say why. `predict::elastic` takes cubic grains only (Castle `Crystal constants`).
 - 06 line 15: `evidence/materials/<name>.fit.json` is read by `coupons::Fit` (schema `lince.coupon-fit/1`); coupon metadata gains optional `conditioning` and `calibration`. The fit's acceptance rule (half band plus twice the fitted variation) is a choice to review.
+- 17 line 12: `Session::assembly_experiment` marks a terminal required when a connector of its device carries it with role `return`; signal contacts become direct (0 ns) edges. Only the Castle's `Assembly experiment` compiles it; nothing launches it on the master yet (17 line 7 stays open for that).
+- 17 line 16: `coupled::Budget` is reported by the Castle's `Drive stand` (steady, nothing stored, zero uncertainties). The older `coupled::balance` is unchanged and still used by the acceptance test.
 - `library.rs` `Kept part changes` reads `Session::journal_sources()` on every turn; if that is slow on a large project, cache it per saved revision.
 
 ## Checked and left open on 2026-12-18 (code exists, not whole or not wired)
@@ -127,3 +129,4 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - 05 line 15: no harness routing (clamps, slack, bend radius, strain relief, swept loop).
 - 18 lines 12–19 and 34: each needs the controller or pose estimator, which does not exist.
 - Openness 77: no candidate collection; projects hold no Cargo files and no reviewed job runs `cargo metadata`.
+- 17 line 7: the compiler, adapters and clock authority exist, but `Compiled::launch` has no caller in the app; it needs 17 line 6's Coupled experiment.

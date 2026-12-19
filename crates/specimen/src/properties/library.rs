@@ -32,6 +32,12 @@
 //!   asked for, and states the property asked for at the operating point on a basis at least as
 //!   strong as the weakest one accepted ([`Basis`]: measured, then estimated, then assumed). Every
 //!   other revision is listed with the first reason it was passed over.
+//! - **Friction belongs to a pair** (06, "Treat friction as a property of a pair under specified
+//!   conditions"). A [`Friction`] record names two revisions the document holds, its static and
+//!   kinetic coefficients with their uncertainty, the conditions they were found under (surfaces,
+//!   lubrication, speed, pressure) and the temperatures they hold over. [`Library::friction`]
+//!   answers for the pair in either order and never from one material: a revision that states a
+//!   `friction` property of its own is refused ([`Change::Start`], [`Change::Revise`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -85,6 +91,80 @@ impl Assigned {
     }
 }
 
+/// Friction between two material revisions under the conditions it was found in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Friction {
+    pub first: Assigned,
+    pub second: Assigned,
+    /// The static coefficient, dimensionless.
+    pub static_mu: f64,
+    /// The kinetic coefficient, dimensionless; never above the static one.
+    pub kinetic_mu: f64,
+    /// The one-sigma uncertainty of both coefficients.
+    pub uncertainty: f64,
+    /// What the coefficients were found under: surfaces, lubrication, sliding speed, pressure.
+    pub conditions: String,
+    /// The temperatures they hold over, K.
+    pub valid_k: (f64, f64),
+    /// The supplier's reference, the measurement, or why the values are assumed.
+    pub evidence: String,
+}
+
+impl Friction {
+    /// Whether this record is of the pair `a`, `b`, in either order.
+    pub fn of(&self, a: &Assigned, b: &Assigned) -> bool {
+        (self.first == *a && self.second == *b) || (self.first == *b && self.second == *a)
+    }
+
+    /// The record in a builder's words.
+    pub fn text(&self) -> String {
+        format!(
+            "{} on {}: static {} and kinetic {} (± {}) under {}, {}–{} K, from {}",
+            self.first.identity(),
+            self.second.identity(),
+            self.static_mu,
+            self.kinetic_mu,
+            self.uncertainty,
+            self.conditions,
+            self.valid_k.0,
+            self.valid_k.1,
+            self.evidence
+        )
+    }
+
+    /// Refuses a record missing its conditions or evidence, or whose numbers cannot be friction.
+    fn check(&self) -> Result<()> {
+        let pair = format!("{} on {}", self.first.identity(), self.second.identity());
+        if self.conditions.trim().is_empty() {
+            return Err(format!(
+                "{pair}: friction holds only under stated conditions (surfaces, lubrication, \
+                 speed, pressure)"
+            ));
+        }
+        if self.evidence.trim().is_empty() {
+            return Err(format!(
+                "{pair}: name the friction's evidence, or why it is assumed"
+            ));
+        }
+        let numbers = [self.static_mu, self.kinetic_mu, self.uncertainty];
+        if numbers.iter().any(|v| !v.is_finite() || *v < 0.) {
+            return Err(format!("{pair}: coefficients and uncertainty are finite and not negative"));
+        }
+        if self.kinetic_mu > self.static_mu {
+            return Err(format!(
+                "{pair}: the kinetic coefficient {} exceeds the static {}",
+                self.kinetic_mu, self.static_mu
+            ));
+        }
+        let (low, high) = self.valid_k;
+        if !(low.is_finite() && high.is_finite() && low > 0. && low < high) {
+            return Err(format!("{pair}: the valid range {low}–{high} K is no range above 0 K"));
+        }
+        Ok(())
+    }
+}
+
 /// A change to the document.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
@@ -96,6 +176,9 @@ pub enum Change {
     Assign { region: String, assigned: Assigned },
     /// A region's assignment removed.
     Unassign { region: String },
+    /// Friction recorded for a pair of revisions the document holds. A record is never
+    /// rewritten: other conditions make another record.
+    Friction(Friction),
 }
 
 impl std::fmt::Display for Change {
@@ -117,6 +200,12 @@ impl std::fmt::Display for Change {
                 write!(f, "assign {} to {region}", assigned.identity())
             }
             Change::Unassign { region } => write!(f, "remove the material of {region}"),
+            Change::Friction(friction) => write!(
+                f,
+                "record friction of {} on {}",
+                friction.first.identity(),
+                friction.second.identity()
+            ),
         }
     }
 }
@@ -128,6 +217,8 @@ pub struct Library {
     pub materials: BTreeMap<String, Vec<MaterialRevision>>,
     /// Each region's assigned revision.
     pub assignments: BTreeMap<String, Assigned>,
+    /// Friction of pairs of revisions, in the order recorded.
+    pub friction: Vec<Friction>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -136,6 +227,9 @@ struct Wire {
     schema: String,
     materials: BTreeMap<String, Vec<serde_json::Value>>,
     assignments: BTreeMap<String, Assigned>,
+    /// Absent from a document with none, so one written before friction reads and writes the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    friction: Vec<Friction>,
 }
 
 /// Whether `id` may name a material: 1 to 64 lower-case letters, digits and dashes, not starting
@@ -218,7 +312,71 @@ impl Library {
             }
             library.assignments.insert(region, assigned);
         }
+        for friction in wire.friction {
+            library
+                .add_friction(&friction)
+                .map_err(|why| format!("{PATH}: {why}"))?;
+        }
         Ok(library)
+    }
+
+    /// Records `friction`, checked: both revisions held, its conditions, evidence and numbers
+    /// stated, and no record of the same pair under the same conditions already.
+    fn add_friction(&mut self, friction: &Friction) -> Result<()> {
+        friction.check()?;
+        for side in [&friction.first, &friction.second] {
+            if self.revision(side).is_none() {
+                return Err(format!(
+                    "friction names {}, which the document does not hold",
+                    side.identity()
+                ));
+            }
+        }
+        if self.friction.iter().any(|f| {
+            f.of(&friction.first, &friction.second)
+                && f.conditions.trim() == friction.conditions.trim()
+        }) {
+            return Err(format!(
+                "friction of {} on {} under {} is already recorded: a record is never \
+                 rewritten, so state the conditions that differ",
+                friction.first.identity(),
+                friction.second.identity(),
+                friction.conditions.trim()
+            ));
+        }
+        self.friction.push(friction.clone());
+        Ok(())
+    }
+
+    /// The friction recorded for the pair `a`, `b`, in either order, that holds at `at_k`; or why
+    /// there is none. One material alone never answers: friction is a property of the pair.
+    pub fn friction(&self, a: &Assigned, b: &Assigned, at_k: f64) -> Result<Vec<&Friction>> {
+        let pair: Vec<&Friction> = self.friction.iter().filter(|f| f.of(a, b)).collect();
+        if pair.is_empty() {
+            return Err(format!(
+                "no friction is recorded for {} on {}: friction is a property of the pair under \
+                 stated conditions, never of either material alone",
+                a.identity(),
+                b.identity()
+            ));
+        }
+        let holding: Vec<&Friction> = pair
+            .iter()
+            .copied()
+            .filter(|f| at_k >= f.valid_k.0 && at_k <= f.valid_k.1)
+            .collect();
+        if holding.is_empty() {
+            return Err(format!(
+                "{at_k} K is outside every recorded range for {} on {}: {}",
+                a.identity(),
+                b.identity(),
+                pair.iter()
+                    .map(|f| format!("{}–{} K under {}", f.valid_k.0, f.valid_k.1, f.conditions))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ));
+        }
+        Ok(holding)
     }
 
     /// The document's bytes: pretty JSON with a closing newline.
@@ -237,6 +395,7 @@ impl Library {
                 })
                 .collect(),
             assignments: self.assignments.clone(),
+            friction: self.friction.clone(),
         };
         let mut out = serde_json::to_vec_pretty(&wire).unwrap_or_default();
         out.push(b'\n');
@@ -358,6 +517,7 @@ impl Library {
                     return Err(format!("{region} has no material to remove"));
                 }
             }
+            Change::Friction(friction) => self.add_friction(friction)?,
         }
         Ok(())
     }
@@ -373,6 +533,13 @@ fn check_revision(m: &MaterialRevision) -> Result<()> {
         ));
     }
     for (name, p) in &m.properties {
+        if name.trim().to_ascii_lowercase().starts_with("friction") {
+            return Err(format!(
+                "{}: {name} is not a property of one material; record friction for the pair \
+                 under its conditions",
+                m.identity()
+            ));
+        }
         p.validate()?;
         check_source(name, &p.source)?;
         if p.revision != m.revision {
@@ -1158,4 +1325,95 @@ mod tests {
         assert_ne!(broken, text);
         assert!(Library::read(broken.as_bytes()).is_err());
     }
+
+    /// 06, "Treat friction as a property of a pair under specified conditions": a record names two
+    /// held revisions and its conditions, answers in either order inside its range, is never
+    /// rewritten, and one material may not state friction of its own.
+    #[test]
+    fn friction_belongs_to_a_pair_under_its_conditions() {
+        let mut library = Library::default();
+        library.apply(&Change::Start(steel())).expect("steel starts");
+        library
+            .apply(&Change::Start(coupon_material()))
+            .expect("the polymer starts");
+        let before = library.write();
+        assert!(!String::from_utf8_lossy(&before).contains("friction"));
+        assert_eq!(Library::read(&before).expect("reads"), library);
+
+        let steel = Assigned::parse("steel@1").unwrap();
+        let polymer = Assigned::parse("coupon-polymer@1").unwrap();
+        let dry = Friction {
+            first: polymer.clone(),
+            second: steel.clone(),
+            static_mu: 0.35,
+            kinetic_mu: 0.28,
+            uncertainty: 0.03,
+            conditions: "dry, Ra 0.8 µm steel, 0.1 m/s, 1 MPa".into(),
+            valid_k: (283.15, 313.15),
+            evidence: "evidence/materials/pin-on-disc.csv".into(),
+        };
+        let none = library.friction(&steel, &polymer, 293.15).expect_err("none yet");
+        assert!(none.contains("never of either material alone"), "{none}");
+        library.apply(&Change::Friction(dry.clone())).expect("recorded");
+        // Either order, inside the range.
+        assert_eq!(library.friction(&steel, &polymer, 293.15).unwrap(), vec![&dry]);
+        assert_eq!(library.friction(&polymer, &steel, 293.15).unwrap(), vec![&dry]);
+        let hot = library.friction(&steel, &polymer, 350.).expect_err("outside");
+        assert!(hot.contains("outside every recorded range"), "{hot}");
+        // Never rewritten; other conditions are another record.
+        let again = library.apply(&Change::Friction(Friction {
+            static_mu: 0.4,
+            first: steel.clone(),
+            second: polymer.clone(),
+            ..dry.clone()
+        }));
+        assert!(again.expect_err("same pair, same conditions").contains("never rewritten"));
+        let oiled = Friction {
+            static_mu: 0.12,
+            kinetic_mu: 0.09,
+            conditions: "ISO VG 32 oil film, 0.1 m/s, 1 MPa".into(),
+            ..dry.clone()
+        };
+        library.apply(&Change::Friction(oiled.clone())).expect("other conditions");
+        assert_eq!(library.friction(&steel, &polymer, 300.).unwrap().len(), 2);
+        // Refusals: numbers that cannot be friction, no conditions, an unheld revision.
+        for bad in [
+            Friction { kinetic_mu: 0.5, conditions: "a".into(), ..dry.clone() },
+            Friction { static_mu: f64::NAN, conditions: "b".into(), ..dry.clone() },
+            Friction { conditions: " ".into(), ..dry.clone() },
+            Friction { evidence: String::new(), conditions: "c".into(), ..dry.clone() },
+            Friction {
+                second: Assigned::parse("steel@9").unwrap(),
+                conditions: "d".into(),
+                ..dry.clone()
+            },
+        ] {
+            assert!(library.apply(&Change::Friction(bad)).is_err());
+        }
+        assert_eq!(library.friction.len(), 2, "a refusal leaves the document as it was");
+        // Saved and read back whole.
+        let after = library.write();
+        assert_eq!(Library::read(&after).expect("reads"), library);
+        assert_eq!(Library::read(&after).unwrap().write(), after, "byte-identical");
+
+        // One material alone never states friction.
+        let mut alone = MaterialRevision::new("pom", "1").unwrap();
+        alone
+            .accept(
+                entered(
+                    "friction_coefficient",
+                    0.2,
+                    "1",
+                    Some(0.02),
+                    (280., 320.),
+                    Source::Supplier { reference: "datasheet".into() },
+                    "1",
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let refused = library.apply(&Change::Start(alone)).expect_err("friction of one");
+        assert!(refused.contains("record friction for the pair"), "{refused}");
+    }
 }
+

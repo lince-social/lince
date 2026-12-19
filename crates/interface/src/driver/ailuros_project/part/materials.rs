@@ -73,6 +73,23 @@
 //! operating temperature and pressure, then `Select materials`: `Material selection` lists every
 //! revision kept and every one passed over with why ([`library::select`]).
 //!
+//! **Curves, directions and pairs** (06, "Support density, stiffness, strength, thermal
+//! expansion, heat capacity, thermal conductivity, electrical conductivity or resistivity and
+//! dielectric properties with units, test conditions, uncertainty and valid ranges. Store curves
+//! and direction-dependent values where needed. Treat friction as a property of a pair under
+//! specified conditions."). Any of those is entered by name with `Add property`; `Test conditions`
+//! (the method, specimen preparation, rate, humidity), when stated, stays with the value as its
+//! original, exactly as typed, and `Material draft` shows it. `Property axis`
+//! (`x,y,z`, or empty for isotropic) declares the axis the value was measured along; a
+//! perpendicular value is entered as `<name>.transverse`. `Property curve` (`293.15: 2.1e9;
+//! 353.15: 1.6e9`, kelvin or °C each, then the value in `Property unit`) stores the value against
+//! temperature, answered inside its points and never beyond them. `Friction pair`
+//! (`pa12@1 + steel@2`), `Static friction`, `Kinetic friction`, `Friction uncertainty`, `Friction
+//! conditions` (surfaces, lubrication, speed, pressure) and `Friction evidence`, over `Valid
+//! from`–`Valid to`, then `Add friction`: the pair's record, never rewritten, in one guarded edit.
+//! `Query friction` answers for the pair at the operating temperature, in either order, with the
+//! conditions of each record; one material alone never answers ([`Library::friction`]).
+//!
 //! **Read by delivery.** [`material_of`] is the one reading of a region's assignment.
 
 use std::cell::RefCell;
@@ -91,10 +108,10 @@ use lince_controls::look;
 use lince_laboratory::material_import;
 use lince_specimen::properties::grade::{self, Grade, Orientation};
 use lince_specimen::properties::library::{
-    self, Assigned, Change, Library, PropertyOf, Selection,
+    self, Assigned, Change, Friction, Library, PropertyOf, Selection,
 };
 use lince_specimen::properties::material::{
-    Basis, Imported, MaterialRevision, OperatingPoint, Source, Standing,
+    Basis, Imported, MaterialRevision, OperatingPoint, OriginalValue, Relation, Source, Standing,
 };
 use lince_specimen::properties::pack::Pack;
 use lince_world::cad::history as cad;
@@ -229,6 +246,48 @@ fn direction(text: &str) -> Result<Option<[f64; 3]>, String> {
 }
 
 /// A temperature as typed: kelvin (`293.15`, `293.15 K`) or Celsius (`20 °C`, `20 C`).
+/// `Friction pair`: two revisions, `<material>@<revision> + <material>@<revision>`.
+fn pair(text: &str) -> Result<(Assigned, Assigned), String> {
+    let (a, b) = text
+        .split_once('+')
+        .ok_or_else(|| format!("{text:?} names no pair: write pa12@1 + steel@1"))?;
+    Ok((Assigned::parse(a)?, Assigned::parse(b)?))
+}
+
+/// `Property curve`: `T: value` points separated by `;`, each temperature in kelvin or °C, each
+/// value in `unit`, increasing in temperature and inside the property's valid range `valid_k`.
+fn curve_of(text: &str, unit: &str, valid_k: (f64, f64)) -> Result<Relation, String> {
+    let mut points = Vec::new();
+    for point in text.split(';').map(str::trim).filter(|p| !p.is_empty()) {
+        let (at, value) = point
+            .split_once(':')
+            .ok_or_else(|| format!("curve point {point:?} is not `temperature: value`"))?;
+        let at_k = kelvin(at)?;
+        let value: f64 = value
+            .trim()
+            .parse()
+            .map_err(|_| format!("curve point {point:?}: {:?} is no number", value.trim()))?;
+        if !value.is_finite() {
+            return Err(format!("curve point {point:?} is not finite"));
+        }
+        if at_k < valid_k.0 || at_k > valid_k.1 {
+            return Err(format!(
+                "curve point {point:?} lies outside the property's valid {}–{} K",
+                valid_k.0, valid_k.1
+            ));
+        }
+        if points.last().is_some_and(|[last, _]: &[f64; 2]| at_k <= *last) {
+            return Err(format!("curve point {point:?} does not rise in temperature"));
+        }
+        points.push([at_k, value]);
+    }
+    Ok(Relation::Table {
+        input_unit: "K".to_owned(),
+        output_unit: unit.trim().to_owned(),
+        points,
+    })
+}
+
 fn kelvin(text: &str) -> Result<f64, String> {
     let t = text.trim();
     let (number, celsius) = if let Some(n) = t.strip_suffix("°C").or_else(|| t.strip_suffix('C'))
@@ -428,6 +487,12 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     );
     caption(w, row, "Value basis");
     let basis_field = field(w, row, "Value basis", "", 80.);
+    caption(w, row, "Test conditions");
+    let conditions_typed = wide(w, row, "Test conditions", 200.);
+    caption(w, row, "Property axis");
+    let axis_field = field(w, row, "Property axis", "", 80.);
+    caption(w, row, "Property curve");
+    let curve_field = wide(w, row, "Property curve", 220.);
     {
         let (v, m) = (view.clone(), m.clone());
         look::button(w, row, "Add property", move |w| {
@@ -442,6 +507,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             let (from, to) = (text(w, from_field), text(w, to_field));
             let (kind, evidence) = (text(w, source_field), text(w, evidence_field));
             let basis = text(w, basis_field);
+            let (axis, curve) = (text(w, axis_field), text(w, curve_field));
+            let conditions = text(w, conditions_typed);
+            let typed_value = value.clone();
             let entered = (|| -> Result<MaterialRevision, String> {
                 let mut draft = match m.draft.borrow().clone() {
                     Some(d) if d.id == id && d.revision == revision => d,
@@ -478,7 +546,41 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     "" => p,
                     typed => p.resting_on(Basis::parse(typed)?)?,
                 };
-                draft.accept(p)?;
+                // Read before anything is accepted, so a bad axis or curve enters nothing.
+                let axis = direction(&axis)?;
+                let curve = match curve.trim() {
+                    "" => None,
+                    typed => Some(curve_of(typed, &unit, valid_k)?),
+                };
+                // Stated test conditions are kept with the value as its original, exactly as
+                // typed; without them the value has none, and nothing of an earlier entry stays.
+                match conditions.trim() {
+                    "" => draft.accept(p)?,
+                    stated => draft.accept_imported(&Imported {
+                        si: p,
+                        original: OriginalValue {
+                            text: typed_value.trim().to_owned(),
+                            unit: unit.trim().to_owned(),
+                            preparation: stated.to_owned(),
+                            orientation: axis,
+                            limits: format!("valid {} to {}", from.trim(), to.trim()),
+                        },
+                    })?,
+                }
+                // Entered again without an axis or a curve, the value is isotropic and constant:
+                // nothing of an earlier entry lingers.
+                match axis {
+                    Some(axis) => draft.direct(name.trim(), axis)?,
+                    None => {
+                        draft.directions.remove(name.trim());
+                    }
+                }
+                match curve {
+                    Some(curve) => draft.relate(name.trim(), curve)?,
+                    None => {
+                        draft.relations.remove(name.trim());
+                    }
+                }
                 Ok(draft)
             })();
             match entered {
@@ -806,6 +908,82 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         let m = m.clone();
         look::status(w, section, "Property answer", move |w| w.get(m.answer));
     }
+
+    // Friction: a property of a pair of revisions under stated conditions, never of one.
+    let friction_answer = w.signal(Arc::<str>::from("no friction asked"));
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Friction pair");
+    let pair_field = field(w, row, "Friction pair", "pa12@1 + steel@1", 150.);
+    caption(w, row, "Static friction");
+    let static_field = field(w, row, "Static friction", "", 60.);
+    caption(w, row, "Kinetic friction");
+    let kinetic_field = field(w, row, "Kinetic friction", "", 60.);
+    caption(w, row, "Friction uncertainty");
+    let mu_uncertainty_field = field(w, row, "Friction uncertainty", "", 60.);
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Friction conditions");
+    let conditions_field = wide(w, row, "Friction conditions", 260.);
+    caption(w, row, "Friction evidence");
+    let friction_evidence_field = wide(w, row, "Friction evidence", 220.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Add friction", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let made = (|| -> Result<Friction, String> {
+                let (first, second) = pair(&text(w, pair_field))?;
+                let number = |what: &str, typed: String| -> Result<f64, String> {
+                    typed
+                        .trim()
+                        .parse::<f64>()
+                        .map_err(|_| format!("{what}: {typed:?} is no number"))
+                };
+                Ok(Friction {
+                    first,
+                    second,
+                    static_mu: number("Static friction", text(w, static_field))?,
+                    kinetic_mu: number("Kinetic friction", text(w, kinetic_field))?,
+                    uncertainty: number("Friction uncertainty", text(w, mu_uncertainty_field))?,
+                    conditions: text(w, conditions_field).trim().to_owned(),
+                    valid_k: (kelvin(&text(w, from_field))?, kelvin(&text(w, to_field))?),
+                    evidence: text(w, friction_evidence_field).trim().to_owned(),
+                })
+            })();
+            match made {
+                Ok(friction) => {
+                    let what = format!("Record friction: {}", friction.text());
+                    if publish(w, &v, &shared, &what, &Change::Friction(friction)) {
+                        v.say(w, format!("{what}. Undo takes it back."));
+                    }
+                }
+                Err(why) => v.say(w, format!("Refused: {why}. Nothing changed.")),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Query friction", move |w| {
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let asked = (|| -> Result<String, String> {
+                let shared = v.shared(w).ok_or("open or start a project first")?;
+                let (first, second) = pair(&text(w, pair_field))?;
+                let at_k = kelvin(&text(w, at_field))?;
+                let session = shared.session.borrow();
+                let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+                let found = library.friction(&first, &second, at_k)?;
+                Ok(found
+                    .iter()
+                    .map(|f| f.text())
+                    .collect::<Vec<_>>()
+                    .join(" | "))
+            })();
+            let said = asked.unwrap_or_else(|why| format!("Unavailable: {why}."));
+            w.set(friction_answer, Arc::from(said.as_str()));
+        });
+    }
+    look::status(w, section, "Friction answer", move |w| w.get(friction_answer));
 
     // Select among the project's revisions by grade, lot, use and the basis of a property, at
     // the operating temperature and pressure above.
@@ -1638,5 +1816,54 @@ fn accept(w: &mut World, view: &Rc<Castle>, m: &Rc<Materials>) {
     if publish(w, view, &shared, &what, &change) {
         m.pending.borrow_mut().take();
         w.set(m.effect, Arc::from("no material previewed"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_specimen::properties::material::query;
+
+    /// 06, "Store curves and direction-dependent values where needed": what `Property curve` and
+    /// `Property axis` enter is answered inside the curve, along the axis, and nowhere else.
+    #[test]
+    fn a_typed_curve_and_axis_answer_inside_their_points_and_along_their_axis() {
+        let valid = (273.15, 373.15);
+        let curve = curve_of("20 °C: 2.1e9; 80 °C: 1.5e9", "Pa", valid).expect("a curve");
+        let Relation::Table { input_unit, output_unit, points } = &curve else {
+            panic!("a table, got {curve:?}");
+        };
+        assert_eq!((input_unit.as_str(), output_unit.as_str()), ("K", "Pa"));
+        assert_eq!(points.len(), 2);
+        assert!((points[0][0] - 293.15).abs() < 1e-9 && points[0][1] == 2.1e9);
+        assert!((points[1][0] - 353.15).abs() < 1e-9 && points[1][1] == 1.5e9);
+        for bad in ["20 °C 2.1e9", "20 °C: x", "80 °C: 1; 20 °C: 2", "120 °C: 1"] {
+            assert!(curve_of(bad, "Pa", valid).is_err(), "{bad}");
+        }
+        assert!(pair("pa12@1 + steel@2").is_ok());
+        assert!(pair("pa12@1").is_err());
+
+        let mut m = MaterialRevision::new("pa12-printed", "1").unwrap();
+        m.accept(
+            library::entered(
+                "stiffness",
+                1.8e9,
+                "Pa",
+                Some(5e7),
+                valid,
+                Source::Supplier {
+                    reference: "datasheet PA12 2025".into(),
+                },
+                "1",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        m.relate("stiffness", curve).unwrap();
+        m.direct("stiffness", direction("1,0,0").unwrap().unwrap()).unwrap();
+        let mid = query(&m, "stiffness", Some([1., 0., 0.]), 323.15);
+        assert!((mid.value().expect("inside the curve") - 1.8e9).abs() < 1.);
+        assert!(query(&m, "stiffness", Some([1., 0., 0.]), 363.15).value().is_none());
+        assert!(query(&m, "stiffness", Some([0., 1., 0.]), 323.15).value().is_none());
     }
 }

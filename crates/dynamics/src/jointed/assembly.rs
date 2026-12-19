@@ -301,6 +301,148 @@ fn holder(paths: &[SlotPath], path: &[SlotId]) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
+/// One potential contact, in the solved assembly frame. A conservative candidate
+/// remains available to a study but cannot be interpreted as a measured penetration.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ContactPair {
+    pub paths: [SlotPath; 2],
+    pub features: [String; 2],
+    pub points_m: [[f64; 3]; 2],
+    pub gap_m: f64,
+    pub bound_m: f64,
+    pub envelope: bool,
+}
+
+/// The geometric input to a study, before choosing masses or a floor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kinematics {
+    pub paths: Vec<SlotPath>,
+    pub constraints: Vec<ConstraintSpec>,
+    pub contacts: Vec<ContactPair>,
+}
+
+pub fn kinematics(
+    doc: &Document,
+    placement: SlotId,
+    poses: &BTreeMap<SlotId, Pose>,
+    contacts: Vec<ContactPair>,
+) -> Result<Kinematics, AssemblyError> {
+    if !doc.placements.contains_key(&placement) {
+        return Err(AssemblyError::Missing(placement.to_string()));
+    }
+    let paths: Vec<_> = poses.keys().map(|k| vec![*k]).collect();
+    for c in &contacts {
+        for path in &c.paths {
+            if holder(&paths, path).is_none()
+                || doc
+                    .resolve(&Occurrence {
+                        placement,
+                        path: path.clone(),
+                    })
+                    .is_err()
+            {
+                return Err(AssemblyError::Missing(path_text(path)));
+            }
+        }
+    }
+    let constraints = mate_constraints(
+        doc,
+        placement,
+        &paths,
+        0,
+        &Frame::common("assembly"),
+        |path| {
+            let Some((root, tail)) = path.split_first() else {
+                return Err(AssemblyError::Missing(path_text(path)));
+            };
+            let mut pose = *poses
+                .get(root)
+                .ok_or_else(|| AssemblyError::Missing(path_text(path)))?;
+            let mut prefix = vec![*root];
+            for child in tail {
+                prefix.push(*child);
+                let nested = doc
+                    .resolve(&Occurrence {
+                        placement,
+                        path: prefix.clone(),
+                    })
+                    .map_err(|_| AssemblyError::Missing(path_text(path)))?;
+                pose = pose.compose(&nested.own);
+            }
+            Ok(pose)
+        },
+    )?;
+    Ok(Kinematics {
+        paths,
+        constraints,
+        contacts,
+    })
+}
+
+fn mate_constraints(
+    doc: &Document,
+    placement: SlotId,
+    paths: &[SlotPath],
+    offset: usize,
+    reference: &Frame,
+    resolve: impl Fn(&SlotPath) -> Result<Pose, AssemblyError>,
+) -> Result<Vec<ConstraintSpec>, AssemblyError> {
+    let mut constraints = Vec::new();
+    let mates = &doc.placements[&placement].mates;
+    for (i, mate) in mates.iter().enumerate() {
+        let mut ends = [0usize; 2];
+        let mut anchors = Vec::with_capacity(2);
+        for (k, side) in [&mate.a, &mate.b].into_iter().enumerate() {
+            let body = holder(paths, &side.path).ok_or_else(|| AssemblyError::Massless {
+                source: Source::Mate(i),
+                occurrence: side.path.clone(),
+            })?;
+            ends[k] = body + offset;
+            let at = resolve(&side.path)?.compose(&side.frame.pose);
+            anchors.push(into_reference(
+                side.frame.name.as_ref(),
+                &frame_of(String::new(), &at),
+                reference,
+            ));
+        }
+        if ends[0] == ends[1] {
+            return Err(AssemblyError::WithinOneBody { mate: i });
+        }
+        let kind = match mate.kind {
+            SceneMate::Fixed | SceneMate::Keyed => MateKind::Fixed,
+            SceneMate::Revolute => MateKind::Revolute,
+            SceneMate::Prismatic => MateKind::Prismatic,
+            SceneMate::Cylindrical => MateKind::Cylindrical,
+            SceneMate::Planar => MateKind::Planar,
+            SceneMate::Spherical => MateKind::Spherical,
+        };
+        // The document states a revolute mate's travel in degrees and a slide's in metres; the
+        // study reads radians and metres. A kind that travels along no coordinate states none.
+        let limits = mate.kind.travels().then(|| {
+            let scale = if mate.kind == SceneMate::Revolute {
+                std::f64::consts::PI / 180.0
+            } else {
+                1.0
+            };
+            (
+                mate.limits.lower.to_f64() * scale,
+                mate.limits.upper.to_f64() * scale,
+            )
+        });
+        let anchor_b = anchors.pop().expect("two sides");
+        let anchor_a = anchors.pop().expect("two sides");
+        constraints.push(ConstraintSpec {
+            a: ends[0],
+            b: ends[1],
+            kind,
+            anchor_a,
+            anchor_b,
+            limits,
+        });
+    }
+    Ok(constraints)
+}
+
 /// The motion study of the assembly placed at `placement`, in `reference`.
 ///
 /// Each occurrence the mass table names becomes a body, posed where the document resolves it,
@@ -359,61 +501,8 @@ pub fn from_assembly(
     }
     let transformed = study::to_frame(&mut bodies, reference)?;
 
-    let mut constraints = Vec::new();
-    let mut sources = Vec::new();
-    let mates = &doc.placements[&placement].mates;
-    for (i, mate) in mates.iter().enumerate() {
-        let mut ends = [0usize; 2];
-        let mut anchors = Vec::with_capacity(2);
-        for (k, side) in [&mate.a, &mate.b].into_iter().enumerate() {
-            let body = holder(&paths, &side.path).ok_or_else(|| AssemblyError::Massless {
-                source: Source::Mate(i),
-                occurrence: side.path.clone(),
-            })?;
-            ends[k] = body + offset;
-            let at = resolve(&side.path)?.compose(&side.frame.pose);
-            anchors.push(into_reference(
-                side.frame.name.as_ref(),
-                &frame_of(String::new(), &at),
-                reference,
-            ));
-        }
-        if ends[0] == ends[1] {
-            return Err(AssemblyError::WithinOneBody { mate: i });
-        }
-        let kind = match mate.kind {
-            SceneMate::Fixed | SceneMate::Keyed => MateKind::Fixed,
-            SceneMate::Revolute => MateKind::Revolute,
-            SceneMate::Prismatic => MateKind::Prismatic,
-            SceneMate::Cylindrical => MateKind::Cylindrical,
-            SceneMate::Planar => MateKind::Planar,
-            SceneMate::Spherical => MateKind::Spherical,
-        };
-        // The document states a revolute mate's travel in degrees and a slide's in metres; the
-        // study reads radians and metres. A kind that travels along no coordinate states none.
-        let limits = mate.kind.travels().then(|| {
-            let scale = if mate.kind == SceneMate::Revolute {
-                std::f64::consts::PI / 180.0
-            } else {
-                1.0
-            };
-            (
-                mate.limits.lower.to_f64() * scale,
-                mate.limits.upper.to_f64() * scale,
-            )
-        });
-        let anchor_b = anchors.pop().expect("two sides");
-        let anchor_a = anchors.pop().expect("two sides");
-        constraints.push(ConstraintSpec {
-            a: ends[0],
-            b: ends[1],
-            kind,
-            anchor_a,
-            anchor_b,
-            limits,
-        });
-        sources.push(Source::Mate(i));
-    }
+    let mut constraints = mate_constraints(doc, placement, &paths, offset, reference, &resolve)?;
+    let mut sources: Vec<_> = (0..constraints.len()).map(Source::Mate).collect();
     for (i, contact) in floor.iter().enumerate() {
         let body = holder(&paths, &contact.occurrence).ok_or_else(|| AssemblyError::Massless {
             source: Source::Floor(i),

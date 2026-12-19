@@ -26,20 +26,66 @@ use lince_laboratory::bracket::{
 use lince_worker::child::{Method, main_with};
 use std::{error::Error, process::ExitCode};
 
+mod exchange;
+mod solids;
+
 fn main() -> ExitCode {
-    main_with(&[Method {
-        name: METHOD,
-        run: |step, args| {
-            // The CAD worker gets one core. Keep parallel iterators on that same thread
-            // instead of letting the kernel create one thread per logical CPU.
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(1)
-                .use_current_thread()
-                .build_global()
-                .map_err(|e| e.to_string())?;
-            adapter_method(&mut Brepkit::default(), step, args)
+    main_with(&[
+        Method {
+            name: METHOD,
+            run: |step, args| {
+                one_core()?;
+                adapter_method(&mut Brepkit::default(), step, args)
+            },
         },
-    }])
+        // Lince's released solid evaluator (Ailuros 04): a part's solid program, evaluated and
+        // measured in this confined worker.
+        Method {
+            name: lince_laboratory::bracket::solids::METHOD,
+            run: |program, parameters| {
+                one_core()?;
+                lince_laboratory::bracket::solids::solids_method(
+                    &mut solids::Brepkit::default(),
+                    program,
+                    parameters,
+                )
+            },
+        },
+        // Exchange (Ailuros 04): a STEP file read as a foreign solid, and a part written as AP242
+        // and as a 3MF build, each read back in this confined worker.
+        Method {
+            name: lince_laboratory::bracket::solids::IMPORT_METHOD,
+            run: |step, request| {
+                one_core()?;
+                lince_laboratory::bracket::solids::import_method(
+                    &mut solids::Brepkit::default(),
+                    step,
+                    request,
+                )
+            },
+        },
+        Method {
+            name: lince_laboratory::bracket::solids::EXPORT_METHOD,
+            run: |request, parameters| {
+                one_core()?;
+                lince_laboratory::bracket::solids::export_method(
+                    &mut solids::Brepkit::default(),
+                    request,
+                    parameters,
+                )
+            },
+        },
+    ])
+}
+
+/// The CAD worker gets one core. Keep parallel iterators on that same thread instead of letting
+/// the kernel create one thread per logical CPU.
+fn one_core() -> Result<(), String> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .use_current_thread()
+        .build_global()
+        .map_err(|e| e.to_string())
 }
 
 const TOL: f64 = Tolerance::new().linear;
@@ -227,6 +273,9 @@ impl Brepkit {
                     return Ok(result(ResultKind::Refused("No STEP solids".into()), ""));
                 }
                 let mut repairs = 0;
+                // The read-back solid's volume, with the same two-deflection and area × tolerance
+                // estimate as the bored plate: what the STEP readback is qualified on.
+                let (mut volume, mut coarse, mut area) = (0_f64, 0_f64, 0_f64);
                 for &body in &bodies {
                     let report = heal::heal_solid(&mut input, body, TOL)?;
                     repairs += report.vertices_merged
@@ -236,8 +285,18 @@ impl Brepkit {
                         + report.small_faces_removed
                         + report.duplicate_faces_removed;
                     validated(&input, body)?;
+                    volume += measure::solid_volume(&mut input, body, 0.001)?;
+                    coarse += measure::solid_volume(&mut input, body, 0.01)?;
+                    area += measure::solid_surface_area(&mut input, body, 0.001)?;
                 }
-                answer.detail = format!("{} imported solids · {repairs} repairs", bodies.len());
+                if !volume.is_finite() || volume <= 0. || !coarse.is_finite() || !area.is_finite() {
+                    return Err("Invalid read-back volume".into());
+                }
+                answer.mass = Some((volume, (volume - coarse).abs() + TOL * area));
+                answer.detail = format!(
+                    "{} imported solids · {repairs} repairs · {volume} mm³ read back",
+                    bodies.len()
+                );
                 return Ok(answer);
             }
             Operation::Loft => {

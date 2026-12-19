@@ -8,28 +8,9 @@ use lince_ecad::{
 
 /// The Record's `Ailuros.pretty/J1_Test.kicad_mod`: pad 1 is a square, pads 2 and 3 are round,
 /// all three are plated through holes on `*.Cu` and `*.Mask`.
-const J1_FOOTPRINT: &str = r#"(footprint "J1_Test"
-  (version 20260206)
-  (generator "lince")
-  (layer "F.Cu")
-  (property "Reference" "REF**" (at 0 -2 0) (layer "F.SilkS")
-    (effects (font (size 1 1) (thickness 0.15))))
-  (property "Value" "J1_Test" (at 0 7.08 0) (layer "F.Fab")
-    (effects (font (size 1 1) (thickness 0.15))))
-  (attr through_hole)
-  (pad "1" thru_hole rect (at 0 0) (size 1.8 1.8)
-    (drill 1) (layers "*.Cu" "*.Mask"))
-  (pad "2" thru_hole circle (at 0 2.54) (size 1.8 1.8)
-    (drill 1) (layers "*.Cu" "*.Mask"))
-  (pad "3" thru_hole circle (at 0 5.08) (size 1.8 1.8)
-    (drill 1) (layers "*.Cu" "*.Mask")))"#;
+const J1_FOOTPRINT: &str = include_str!("fixtures/J1_Test.kicad_mod");
 
-const J1_SYMBOL: &str = r#"(kicad_symbol_lib (version 20260206) (generator "lince")
-  (symbol "J1_Test"
-    (symbol "J1_Test_1_1"
-      (pin passive line (at 0 0 0) (length 2.54) (name "VIN") (number "1"))
-      (pin passive line (at 0 2.54 0) (length 2.54) (name "SENSE") (number "2"))
-      (pin passive line (at 0 5.08 0) (length 2.54) (name "RET") (number "3")))))"#;
+const J1_SYMBOL: &str = include_str!("fixtures/J1_Test.kicad_sym");
 
 /// `Ailuros:R_Test`: two square 1.2 mm surface pads on a 2.54 mm pitch, anchored at pad 1.
 const R_FOOTPRINT: &str = r#"(footprint "R_Test"
@@ -62,11 +43,12 @@ fn manifest(symbol: &str, footprint: &str, pads: &[(Id, &str, &str)]) -> Manifes
     }
 }
 
-/// `local_part`: author J1 with its square first pad and two round pads, verify numbering, sizes,
-/// drills and layer sets, require a precise finding for an unmapped contact, and reopen the
-/// design without the supplier library.
+/// The Record's J1 through the bounded reader: its square first pad and two round pads as typed
+/// lands, drills and layer sets, a precise finding for an unmapped contact, and the design
+/// reopened with no catalogue. `local_part` itself authors J1 in **New component**
+/// (`ailuros_new_component.rs`).
 #[test]
-fn local_part() {
+fn records_j1_imports_with_typed_pads() {
     let full = manifest("J1_Test", "J1_Test", &[(1, "1", "1"), (2, "2", "2"), (3, "3", "3")]);
     assert_eq!(
         unmapped(&full, J1_SYMBOL, J1_FOOTPRINT).unwrap(),
@@ -180,6 +162,25 @@ fn r_test_surface_lands() {
     let drilled = R_FOOTPRINT.replace("(size 1.2 1.2) (layers \"F.Cu\"", "(size 1.2 1.2) (drill 1) (layers \"F.Cu\"");
     let err = import(&m, R_SYMBOL, &drilled).expect_err("a surface land takes no drill");
     assert!(err.contains("surface land takes no drill"), "{err}");
+    // A chamfered corner is refused at its pad, before it could be read as a plain square.
+    let chamfered = R_FOOTPRINT.replacen(
+        "(size 1.2 1.2) (layers",
+        "(size 1.2 1.2) (chamfer_ratio 0.2) (chamfer top_left) (layers",
+        1,
+    );
+    let err = import(&m, R_SYMBOL, &chamfered).expect_err("a chamfer is not read");
+    assert!(
+        err.starts_with("pad 1 at line 6 column ")
+            && err.ends_with(": chamfered corners are not read; refusing before a lossy edit"),
+        "{err}"
+    );
+    // The same field naming no corner cuts nothing and is read.
+    let plain = R_FOOTPRINT.replacen(
+        "(size 1.2 1.2) (layers",
+        "(size 1.2 1.2) (chamfer_ratio 0.2) (layers",
+        1,
+    );
+    assert!(import(&m, R_SYMBOL, &plain).is_ok());
 }
 
 /// The schema-1 reader keeps working: B43 loads, validates and gives the same five nets and the
@@ -880,5 +881,322 @@ fn the_accepted_card_exports_byte_identically() {
     assert_ne!(
         after["netlist.d356"], plain["netlist.d356"],
         "only the IPC record, which states the rotation in a field of its own, records the turn"
+    );
+}
+
+/// `U_Test`: a symbol split into a signal unit and a ground unit, on a package with a repeated
+/// ground, an exposed thermal pad and a contact left unconnected by design.
+const U_SYMBOL: &str = r#"(kicad_symbol_lib (version 20260206) (generator "lince")
+  (symbol "U_Test"
+    (symbol "U_Test_1_1"
+      (pin input line (at 0 0 0) (length 2.54) (name "IN") (number "1"))
+      (pin output line (at 0 2.54 0) (length 2.54) (name "OUT") (number "2")))
+    (symbol "U_Test_2_1"
+      (pin power_in line (at 0 0 0) (length 2.54) (name "GND") (number "3"))
+      (pin power_in line (at 0 2.54 0) (length 2.54) (name "GND") (number "5")))))"#;
+
+const U_FOOTPRINT: &str = r#"(footprint "U_Test"
+  (version 20260206)
+  (generator "lince")
+  (layer "F.Cu")
+  (attr smd)
+  (pad "1" smd rect (at -1.5 -1) (size 0.6 0.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "2" smd rect (at -1.5 1) (size 0.6 0.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "3" smd rect (at 1.5 1) (size 0.6 0.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "4" smd rect (at 1.5 0) (size 0.6 0.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "5" smd rect (at 1.5 -1) (size 0.6 0.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "EP" smd rect (at 0 0) (size 1.6 2) (layers "F.Cu" "F.Mask")))"#;
+
+fn association(terminal: Id, pins: &[&str], pads: &[&str], role: Role, unit: u8) -> Mapping {
+    Mapping {
+        terminal,
+        pins: pins.iter().map(|p| p.to_string()).collect(),
+        pads: pads.iter().map(|p| p.to_string()).collect(),
+        role,
+        required: true,
+        model_pin: None,
+        unused: false,
+        unit: Some(unit),
+    }
+}
+
+/// Terminal associations that are not one-to-one: a split symbol, a repeated ground, an exposed
+/// thermal pad on that ground and a contact intentionally left unused. Each is explicit in the
+/// manifest, survives a save and reopen, and nothing is inferred from a matching number.
+#[test]
+fn split_units_repeated_grounds_an_exposed_pad_and_an_unused_contact() {
+    let unused = Mapping {
+        terminal: 4,
+        pins: Vec::new(),
+        pads: vec!["4".into()],
+        role: Role::Passive,
+        required: true,
+        model_pin: None,
+        unused: true,
+        unit: None,
+    };
+    let full = Manifest {
+        library: "Ailuros".into(),
+        revision: "1".into(),
+        symbol: "U_Test".into(),
+        footprint: "U_Test".into(),
+        license: "CC-BY-4.0".into(),
+        mappings: vec![
+            association(1, &["1"], &["1"], Role::Input, 1),
+            association(2, &["2"], &["2"], Role::Output, 1),
+            association(3, &["3", "5"], &["3", "5", "EP"], Role::Supply, 2),
+            unused.clone(),
+        ],
+    };
+    assert_eq!(unmapped(&full, U_SYMBOL, U_FOOTPRINT).unwrap(), vec![]);
+    let part = import(&full, U_SYMBOL, U_FOOTPRINT).expect("U_Test imports");
+    assert_eq!(part.terminals.len(), 4, "four functions, not six contacts");
+
+    // The split symbol: each terminal keeps the unit it is drawn in.
+    assert_eq!(part.terminals[&1].unit, Some(1));
+    assert_eq!(part.terminals[&3].unit, Some(2));
+    // One ground function on two symbol pins and three package contacts, the exposed pad
+    // among them with its own land.
+    let ground = &part.terminals[&3];
+    assert_eq!(ground.symbol_pins(), ["3", "5"]);
+    assert_eq!(ground.pads(), ["3", "5", "EP"]);
+    let contacts = ground.contacts();
+    assert_eq!(contacts[0].offset, [1_500_000, 1_000_000]);
+    assert_eq!(contacts[1].offset, [1_500_000, -1_000_000]);
+    let exposed = contacts[2];
+    assert_eq!(exposed.pad, "EP");
+    assert_eq!(exposed.offset, [0, 0]);
+    assert_eq!(
+        *exposed.land,
+        Land::Rect {
+            size: [1_600_000, 2_000_000]
+        }
+    );
+    assert!(
+        exposed.layers.paste.is_empty(),
+        "the exposed pad states no paste"
+    );
+    // The unused contact has a terminal, no symbol pin, and no check asks for it.
+    let open = &part.terminals[&4];
+    assert!(open.unused && !open.required);
+    assert!(open.symbol_pins().is_empty());
+    assert_eq!(open.pads(), ["4"]);
+
+    // Every association is explicit: leaving the exposed pad out is a finding at its line, not
+    // a guess from a matching name.
+    let mut partial = full.clone();
+    partial.mappings[2].pads.pop();
+    let findings = unmapped(&partial, U_SYMBOL, U_FOOTPRINT).unwrap();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        (findings[0].what, findings[0].name.as_str()),
+        ("package contact", "EP")
+    );
+    assert!(findings[0].at.starts_with("line "), "{}", findings[0].at);
+    // A ground pin is not an input, whichever unit draws it.
+    let mut wrong = full.clone();
+    wrong.mappings[2].role = Role::Input;
+    let err = import(&wrong, U_SYMBOL, U_FOOTPRINT).expect_err("an incompatible role");
+    assert!(
+        err.contains("symbol pin 3") && err.contains("incompatible pin role"),
+        "{err}"
+    );
+    // A stated unit is checked against the unit the symbol draws the pin in: GND is drawn in
+    // unit 2 (`U_Test_2_1`), so a manifest placing it in unit 1 is refused at the pin.
+    let mut misplaced = full.clone();
+    misplaced.mappings[2].unit = Some(1);
+    let err = import(&misplaced, U_SYMBOL, U_FOOTPRINT).expect_err("a pin in another unit");
+    assert!(
+        err.contains("symbol pin 3") && err.contains("drawn in unit 2, not in unit 1"),
+        "{err}"
+    );
+    // And a contact that is neither mapped nor marked unused keeps the part off the board.
+    let mut silent = full.clone();
+    silent.mappings[3].unused = false;
+    let err = import(&silent, U_SYMBOL, U_FOOTPRINT).expect_err("a contact with no pin");
+    assert!(err.contains("mark it unused"), "{err}");
+
+    // Saved and reopened with no library, the associations stand.
+    let mut design = divider_board().unwrap().design().clone();
+    design.parts.insert(9, part.clone());
+    let doc = Document::new(78, design).expect("the part validates");
+    let reopened = Document::reopen(&doc.save().unwrap()).expect("reopens");
+    let stored = &reopened.design().parts[&9];
+    for id in [1, 2, 3, 4] {
+        let (a, b) = (&stored.terminals[&id], &part.terminals[&id]);
+        assert_eq!(a.symbol_pins(), b.symbol_pins(), "terminal {id} pins");
+        assert_eq!(a.pads(), b.pads(), "terminal {id} contacts");
+        assert_eq!(a.unit, b.unit, "terminal {id} unit");
+        assert_eq!(a.unused, b.unused, "terminal {id} unused");
+    }
+    assert_eq!(stored.terminals[&3].extra, part.terminals[&3].extra);
+}
+
+/// A `roundrect` pad keeps its real size and the corner radius KiCad derives from its ratio, the
+/// ratio times the short side, with KiCad's 0.25 where none is stated. A ratio past one half
+/// describes no rounded rectangle and is refused at its pad's line.
+#[test]
+fn a_rounded_rectangle_keeps_its_size_and_corner_radius() {
+    let rounded = R_FOOTPRINT
+        .replace(
+            r#"(pad "1" smd rect (at 0 0) (size 1.2 1.2)"#,
+            r#"(pad "1" smd roundrect (at 0 0) (size 1.2 0.8) (roundrect_rratio 0.1)"#,
+        )
+        .replace(
+            r#"(pad "2" smd rect (at 2.54 0) (size 1.2 1.2)"#,
+            r#"(pad "2" smd roundrect (at 2.54 0) (size 0.6 1.2)"#,
+        );
+    let full = manifest("R_Test", "R_Test", &[(1, "1", "1"), (2, "2", "2")]);
+    let part = import(&full, R_SYMBOL, &rounded).expect("rounded lands import");
+    assert_eq!(
+        part.terminals[&1].land(),
+        Land::RoundRect {
+            size: [1_200_000, 800_000],
+            radius: 80_000
+        },
+        "0.1 of the 0.8 mm side"
+    );
+    assert_eq!(
+        part.terminals[&2].land(),
+        Land::RoundRect {
+            size: [600_000, 1_200_000],
+            radius: 150_000
+        },
+        "KiCad's default 0.25 of the 0.6 mm side"
+    );
+    assert_eq!(
+        part.terminals[&2].diameter(),
+        600_000,
+        "its inscribed width"
+    );
+
+    let flat = rounded.replace("(roundrect_rratio 0.1)", "(roundrect_rratio 0.6)");
+    let err = import(&full, R_SYMBOL, &flat).expect_err("no rounded rectangle has that ratio");
+    assert!(
+        err.contains("pad 1 at line ") && err.contains("corner ratio"),
+        "{err}"
+    );
+}
+
+/// `U_Test` with its four functions, as the split-unit test above states them.
+fn u_manifest() -> Manifest {
+    Manifest {
+        library: "Ailuros".into(),
+        revision: "1".into(),
+        symbol: "U_Test".into(),
+        footprint: "U_Test".into(),
+        license: "CC-BY-4.0".into(),
+        mappings: vec![
+            association(1, &["1"], &["1"], Role::Input, 1),
+            association(2, &["2"], &["2"], Role::Output, 1),
+            association(3, &["3", "5"], &["3", "5", "EP"], Role::Supply, 2),
+            Mapping {
+                terminal: 4,
+                pins: Vec::new(),
+                pads: vec!["4".into()],
+                role: Role::Passive,
+                required: true,
+                model_pin: None,
+                unused: true,
+                unit: None,
+            },
+        ],
+    }
+}
+
+/// Every package contact of a terminal is copper to the checks and to picking, not only its
+/// first pad. U1 stands unturned at (20, 18) mm, so each land's board centre is its footprint
+/// offset added to that: EP at (20, 18), pad 5 at (21.5, 17), pad 4 at (21.5, 18).
+#[test]
+fn every_contact_of_a_terminal_is_checked_and_picked() {
+    use lince_ecad::rules::{Limits, Object, Rule, check};
+    let part = import(&u_manifest(), U_SYMBOL, U_FOOTPRINT).expect("U_Test imports");
+    let mut design = divider_board().unwrap().design().clone();
+    design.parts.insert(9, part);
+    let first = design.instances[&1].clone();
+    let mut u1 = Instance::placed(
+        9,
+        first.module,
+        "U1".into(),
+        [first.schematic_at[0], first.schematic_at[1] + 20_000_000],
+        [20_000_000, 18_000_000],
+    );
+    u1.migrate();
+    design.instances.insert(9, u1);
+    let ground = Pin {
+        instance: 9,
+        terminal: 3,
+    };
+    let top = |at: Point| View::Board { at, side: Side::Top };
+
+    // The exposed pad and the repeated ground both pick the ground terminal; the unused contact
+    // picks its own; the back face has none of these surface lands.
+    assert_eq!(pick(&design, &top([20_000_000, 18_000_000]), 0), Some(ground));
+    assert_eq!(pick(&design, &top([21_500_000, 17_000_000]), 0), Some(ground));
+    assert_eq!(
+        pick(&design, &top([21_500_000, 18_000_000]), 0),
+        Some(Pin {
+            instance: 9,
+            terminal: 4
+        })
+    );
+    assert_eq!(
+        pick(
+            &design,
+            &View::Board {
+                at: [20_000_000, 18_000_000],
+                side: Side::Bottom
+            },
+            0
+        ),
+        None
+    );
+
+    let limits = Limits {
+        clearance: 200_000,
+        min_width: 200_000,
+        min_drill: 250_000,
+        min_ring: 100_000,
+        edge: 300_000,
+    };
+    let mut doc = Document::new(78, design).expect("the card with U1 validates");
+    // The contacts of one terminal are never a short or a clearance against each other, and the
+    // nearest foreign lands stand 0.4 mm off the exposed pad, outside the 0.2 mm clearance.
+    let quiet = check(&doc, limits, &[]).expect("checked");
+    assert!(
+        !quiet.findings.iter().any(|f| {
+            matches!(f.rule, Rule::Short | Rule::Clearance)
+                && f.objects.iter().any(|o| matches!(o, Object::Pin(p) if p.instance == 9))
+        }),
+        "{:?}",
+        quiet.findings
+    );
+
+    // A track of another net across the exposed pad alone is a short on the ground terminal:
+    // the first pad is 1.5 mm away, so only the exposed pad's own copper can find it.
+    let revision = doc.revision();
+    doc.edit(revision, |d| {
+        d.board.copper.insert(
+            50,
+            Copper::new(
+                1,
+                [19_600_000, 18_000_000],
+                Shape::Track {
+                    end: [20_400_000, 18_000_000],
+                    width: 250_000,
+                    side: Side::Top,
+                },
+            ),
+        );
+        Ok(())
+    })
+    .expect("a track across the exposed pad");
+    let report = check(&doc, limits, &[]).expect("checked");
+    assert!(
+        report.findings.iter().any(|f| f.rule == Rule::Short
+            && f.objects.contains(&Object::Pin(ground))
+            && f.objects.contains(&Object::Copper(50))),
+        "{:?}",
+        report.findings
     );
 }

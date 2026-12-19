@@ -934,6 +934,27 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
     add(w, vec![n])
 }
 
+/// [`add_item`] for a native kind placed under another title, so a second placement of the same
+/// kind is told apart by name (the driver's background room for a mixed measurement).
+pub fn add_item_titled(w: &mut World, kind: &str, title: &str) -> bool {
+    let Some(e) = KINDS.iter().find(|e| e.kind == kind) else {
+        return false;
+    };
+    let n = NewItem {
+        placement: adding::new_placement(
+            Content::Native {
+                kind: Text::from(e.kind),
+            },
+            [0.0, 0.0],
+            e.size,
+            title,
+        ),
+        area: None,
+        settings: starting_settings(e.kind),
+    };
+    add(w, vec![n])
+}
+
 /// Adds `items` at the centre of the view through the Stage thread; Content declares each once it
 /// is placed.
 pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {

@@ -39,6 +39,9 @@ use lince_ailuros_package::dependencies::{Inventory, Item};
 use crate::objects::{ObjectKey, ObjectRef};
 use crate::{Error, RevisionId};
 
+/// The schema `requirements/decisions.json` carries.
+pub const DECISIONS_SCHEMA: &str = "ailuros.decisions/1";
+
 /// How far the design has got, which decides what blocks adoption.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Phase {
@@ -120,6 +123,23 @@ impl ObligationKind {
         }
     }
 
+    /// The kind an [`ObligationKind::id`] names.
+    pub fn from_id(id: &str) -> Option<ObligationKind> {
+        [
+            ObligationKind::RetainNotice,
+            ObligationKind::ShareSource,
+            ObligationKind::Attribution,
+            ObligationKind::FieldOfUse,
+            ObligationKind::Royalty,
+            ObligationKind::Approval,
+            ObligationKind::Subscription,
+            ObligationKind::Account,
+            ObligationKind::Unknown,
+        ]
+        .into_iter()
+        .find(|kind| kind.id() == id)
+    }
+
     /// Whether this obligation blocks adoption from [`Phase::Custom`] onward.
     ///
     /// The five control obligations do, and so does [`ObligationKind::Unknown`]: paying for
@@ -141,7 +161,9 @@ impl ObligationKind {
     pub fn travels(self) -> bool {
         matches!(
             self,
-            ObligationKind::RetainNotice | ObligationKind::ShareSource | ObligationKind::Attribution
+            ObligationKind::RetainNotice
+                | ObligationKind::ShareSource
+                | ObligationKind::Attribution
         )
     }
 
@@ -152,7 +174,9 @@ impl ObligationKind {
             ObligationKind::Royalty => "a royalty is owed on the design",
             ObligationKind::Approval => "an outside party must permit the operation",
             ObligationKind::Subscription => "the operation needs a paid subscription",
-            ObligationKind::Account => "the operation needs a vendor account, key or licence server",
+            ObligationKind::Account => {
+                "the operation needs a vendor account, key or licence server"
+            }
             ObligationKind::Unknown => "the terms have not been established",
             ObligationKind::RetainNotice => "a copyright notice must travel with the copied files",
             ObligationKind::ShareSource => "the corresponding source must be offered",
@@ -244,14 +268,24 @@ pub struct Blocked {
     pub operation: String,
     /// Why, in a builder's words.
     pub reason: String,
+    /// The terms the item is offered under, as declared: shown beside the operation before
+    /// anyone adopts it, so the cost of keeping it is read where the decision is made.
+    pub terms: String,
     /// How to remove it, substitute a different part or run the missing comparison.
     pub replacement: Option<String>,
 }
 
 impl fmt::Display for Blocked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {} ({})", self.operation, self.reason, self.item)?;
-        if let Some(replacement) = &self.replacement {
+        let Blocked {
+            item,
+            operation,
+            reason,
+            terms,
+            replacement,
+        } = self;
+        write!(f, "{operation}: {reason} ({item}, terms: {terms})")?;
+        if let Some(replacement) = replacement {
             write!(f, "; replacement: {replacement}")?;
         }
         Ok(())
@@ -379,10 +413,7 @@ impl Review {
     pub fn from_inventory(inv: &Inventory) -> Review {
         let mut review = Review::new();
         for item in &inv.items {
-            let at = item
-                .sha256
-                .clone()
-                .unwrap_or_else(|| item.revision.clone());
+            let at = item.sha256.clone().unwrap_or_else(|| item.revision.clone());
             let entry = Entry {
                 included: item.included,
                 obtainable: !matches!(
@@ -438,6 +469,127 @@ impl Review {
         self.decisions.get(item)
     }
 
+    /// The licence or agreement `item` is declared under, to show beside the operations it
+    /// affects and the replacement path a [`Blocked`] names.
+    pub fn terms(&self, item: &str) -> Option<&str> {
+        self.entry_of(item).map(|entry| entry.license.as_str())
+    }
+
+    /// The version or digest the decision on `item` was recorded against.
+    pub fn recorded_at(&self, item: &str) -> Option<&str> {
+        self.recorded_at.get(item).map(String::as_str)
+    }
+
+    /// `requirements/decisions.json`: every recorded decision, with its obligations, its evidence
+    /// and the version or digest it was recorded against, so a decision taken on an earlier
+    /// revision of an item still reads as one after the project is reopened.
+    ///
+    /// Evidence travels as the text form of each [`ObjectRef`], a durable identity and never a
+    /// path, so the document carries no machine-local information.
+    pub fn decisions_document(&self) -> Result<Vec<u8>, Error> {
+        let mut entries = Vec::new();
+        for (item, decision) in &self.decisions {
+            let obligations: Vec<serde_json::Value> = decision
+                .obligations
+                .iter()
+                .map(|obligation| {
+                    serde_json::json!({
+                        "kind": obligation.kind.id(),
+                        "covers": obligation.covers,
+                        "text": obligation.text,
+                    })
+                })
+                .collect();
+            entries.push(serde_json::json!({
+                "item": decision.item,
+                "at": self.recorded_at.get(item),
+                "accepted": decision.accepted,
+                "recorded_by": decision.recorded_by,
+                "obligations": obligations,
+                "evidence": decision
+                    .evidence
+                    .iter()
+                    .map(ObjectRef::to_string)
+                    .collect::<Vec<_>>(),
+            }));
+        }
+        let document = serde_json::json!({
+            "schema": DECISIONS_SCHEMA,
+            "decisions": entries,
+        });
+        let mut text = serde_json::to_string_pretty(&document)
+            .map_err(|error| Error::Io(error.to_string()))?;
+        text.push('\n');
+        Ok(text.into_bytes())
+    }
+
+    /// Restore the decisions a [`Review::decisions_document`] holds onto a review built from the
+    /// same revision's inventory.
+    ///
+    /// Each decision goes through [`Review::record`], so one that names an item the inventory no
+    /// longer declares, or carries a local path, is refused by name. The version it was recorded
+    /// against is kept as written: a decision on an earlier revision of the item stays one to
+    /// revisit. Nothing is restored unless every decision is.
+    pub fn restore_decisions(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        let refused = |why: String| Error::Refused(format!("requirements/decisions.json: {why}"));
+        let document: serde_json::Value =
+            serde_json::from_slice(bytes).map_err(|e| refused(e.to_string()))?;
+        if document["schema"] != DECISIONS_SCHEMA {
+            return Err(refused(format!("the schema is not {DECISIONS_SCHEMA}")));
+        }
+        let entries = document["decisions"]
+            .as_array()
+            .ok_or_else(|| refused("no decisions list".to_owned()))?;
+        let text = |entry: &serde_json::Value, field: &str| -> Result<String, Error> {
+            entry[field]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| refused(format!("a decision has no {field}")))
+        };
+        let mut restored = self.clone();
+        for entry in entries {
+            let item = text(entry, "item")?;
+            let mut obligations = Vec::new();
+            for obligation in entry["obligations"].as_array().into_iter().flatten() {
+                let id = text(obligation, "kind")?;
+                let kind = ObligationKind::from_id(&id)
+                    .ok_or_else(|| refused(format!("{item}: no obligation kind {id}")))?;
+                let covers: Vec<String> = obligation["covers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|one| one.as_str().map(str::to_owned))
+                    .collect();
+                obligations.push(Obligation {
+                    kind,
+                    covers,
+                    text: text(obligation, "text")?,
+                });
+            }
+            let mut evidence = Vec::new();
+            for one in entry["evidence"].as_array().into_iter().flatten() {
+                let one = one
+                    .as_str()
+                    .ok_or_else(|| refused(format!("{item}: evidence is not a reference")))?;
+                evidence.push(ObjectRef::from_text(one)?);
+            }
+            restored.record(Decision {
+                item: item.clone(),
+                obligations,
+                accepted: entry["accepted"]
+                    .as_bool()
+                    .ok_or_else(|| refused(format!("{item}: accepted is not a boolean")))?,
+                recorded_by: text(entry, "recorded_by")?,
+                evidence,
+            })?;
+            if let Some(at) = entry["at"].as_str() {
+                restored.recorded_at.insert(item, at.to_owned());
+            }
+        }
+        *self = restored;
+        Ok(())
+    }
+
     /// Three independent decisions, never one: permission to include a payload, availability of a
     /// tool, and proof that an independent procedure works.
     ///
@@ -449,17 +601,16 @@ impl Review {
         };
         let decision = self.decisions.get(item);
         let current = self.recorded_at.get(item) == self.at.get(item);
-        let included = match decision {
-            Some(decision) if current && decision.accepted && decision.covers(Use::Incorporate) => {
-                if entry.included {
-                    Tri::Yes
-                } else {
-                    Tri::No
+        let included =
+            match decision {
+                Some(decision)
+                    if current && decision.accepted && decision.covers(Use::Incorporate) =>
+                {
+                    if entry.included { Tri::Yes } else { Tri::No }
                 }
-            }
-            Some(decision) if current && !decision.accepted => Tri::No,
-            _ => Tri::Unknown,
-        };
+                Some(decision) if current && !decision.accepted => Tri::No,
+                _ => Tri::Unknown,
+            };
         let available = match decision {
             _ if !entry.obtainable => Tri::No,
             Some(decision) if current && decision.accepted && decision.covers(Use::Run) => Tri::Yes,
@@ -478,6 +629,39 @@ impl Review {
             available,
             independent,
         }
+    }
+
+    /// The item declared at exactly these bytes, whatever its decision: which item a payload
+    /// belongs to, so a recipient copy can withhold it by content.
+    pub fn item_at(&self, sha256: &str) -> Option<&str> {
+        self.at
+            .iter()
+            .find(|(_, at)| at.as_str() == sha256)
+            .map(|(item, _)| item.as_str())
+    }
+
+    /// The item whose recorded decision permits including a payload with these exact bytes.
+    ///
+    /// A payload is authorized only by content: an item declared at this SHA-256 whose current
+    /// decision accepts incorporating it and whose bytes travel ([`ItemStatus::included`] is
+    /// [`Tri::Yes`]). A name, a licence label or a decision for other bytes authorizes nothing.
+    pub fn authorizes_payload(&self, sha256: &str) -> Option<&str> {
+        self.at
+            .iter()
+            .find(|(item, at)| at.as_str() == sha256 && self.status(item).included == Tri::Yes)
+            .map(|(item, _)| item.as_str())
+    }
+
+    /// This review with each decision's evidence narrowed to the references `holds` accepts.
+    ///
+    /// A reference is not a result: what adoption and release may count is evidence that exists
+    /// and still passes now, which only the session holding the project can say.
+    pub fn with_evidence_that(&self, holds: impl Fn(&ObjectRef) -> bool) -> Review {
+        let mut review = self.clone();
+        for decision in review.decisions.values_mut() {
+            decision.evidence.retain(|evidence| holds(evidence));
+        }
+        review
     }
 
     /// Check adoption before applying a Custom choice.
@@ -533,10 +717,56 @@ impl Review {
                     item: key.item.clone(),
                     operation: key.operation.clone(),
                     reason,
+                    terms: entry.license.clone(),
                     replacement: entry
                         .alternative
                         .clone()
                         .or_else(|| entry.reason.clone().map(|why| format!("recorded: {why}"))),
+                });
+            }
+        }
+        // Acceptance is withheld when the last way to perform an operation is gone (Openness,
+        // "Withhold acceptance if the last way to verify, fabricate or repair the design
+        // disappears"). A way is an item serving the operation that can still be obtained,
+        // travels inside the package, or whose current decision cites an independent procedure
+        // that passed. Each item responsible is named beside the operation.
+        let mut ways: BTreeMap<&str, Vec<(&Key, &Entry, bool)>> = BTreeMap::new();
+        for (key, entry) in &self.entries {
+            if key.which != Use::Run {
+                continue;
+            }
+            let current = self.recorded_at.get(&key.item) == Some(&key.at);
+            let proven = self.decisions.get(&key.item).is_some_and(|decision| {
+                current && decision.accepted && !decision.evidence.is_empty()
+            });
+            ways.entry(key.operation.as_str()).or_default().push((
+                key,
+                entry,
+                entry.obtainable || entry.included || proven,
+            ));
+        }
+        for (operation, serving) in ways {
+            if serving.iter().any(|(_, _, way)| *way) {
+                continue;
+            }
+            for (key, entry, _) in serving {
+                if blocked
+                    .iter()
+                    .any(|one| one.item == key.item && one.operation == operation)
+                {
+                    continue;
+                }
+                blocked.push(Blocked {
+                    item: key.item.clone(),
+                    operation: operation.to_owned(),
+                    reason: format!(
+                        "the last way to {operation} is gone: {} can no longer be obtained, does \
+                         not travel with the project, and no independent procedure has passed \
+                         without it",
+                        key.item
+                    ),
+                    terms: entry.license.clone(),
+                    replacement: entry.alternative.clone(),
                 });
             }
         }
@@ -569,6 +799,7 @@ impl Review {
                         "revision {revision} ships {item} at {at} but the decision was recorded at \
                          {recorded}; revisit it before releasing"
                     ),
+                    terms: self.terms(item).unwrap_or("undeclared").to_owned(),
                     replacement: self
                         .entry_of(item)
                         .and_then(|entry| entry.alternative.clone()),
@@ -721,7 +952,11 @@ impl Review {
                 self.entries.extend(added.entries);
                 self.at.extend(added.at);
                 // A changed version or digest revisits the decision; an unchanged one does not.
-                Ok(if moved { self.invalidate(&id) } else { Vec::new() })
+                Ok(if moved {
+                    self.invalidate(&id)
+                } else {
+                    Vec::new()
+                })
             }
             Change::Remove { item } => {
                 let invalidated = self.invalidate(&item);

@@ -6,10 +6,16 @@
 //! thermal value can never be mistaken for an electrical one. For a uniform isotropic conductor at
 //! DC, [`resistivity_ohm_m`] gives ρ = 1/σ and [`resistance_ohm`] gives R = ρL/A; an insulator, a
 //! tensor or a frequency-dependent response needs a model of its own and is refused here.
+//!
+//! A pack may also state, per material, the [`Grade`] and lot its rows were supplied as
+//! (`grades`), and per row whether the value was `measured` on that lot or is an `estimated`
+//! typical value (`basis`; absent, an estimate). Both are optional, so a pack written before them
+//! reads and saves exactly as before.
 use super::elastic::Stiffness;
+use super::grade::Grade;
 use crate::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +34,10 @@ pub struct Candidate {
     /// which is why such a row cannot be imported as an accepted property (Ailuros 06).
     #[serde(default)]
     pub uncertainty: Option<f64>,
+    /// `measured` when the supplier measured this value on the lot, `estimated` for a typical
+    /// value; absent, an estimate. A supplier's row is never an assumption.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basis: Option<String>,
     pub kelvin: [f64; 2],
     pub pressure_pa: [f64; 2],
     pub value: Property,
@@ -136,6 +146,9 @@ pub struct Pack {
     schema: u16,
     pub revision: String,
     entries: Vec<Candidate>,
+    /// The grade and lot each material's rows were supplied as, by material.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    grades: BTreeMap<String, Grade>,
 }
 #[derive(Debug)]
 pub enum Resolution<'a> {
@@ -182,11 +195,31 @@ impl Pack {
                     return Err("invalid applicability interval".into());
                 }
             }
+            if let Some(basis) = &c.basis
+                && !["measured", "estimated"].contains(&basis.as_str())
+            {
+                return Err(format!(
+                    "{}: a supplier's row is measured or estimated, not {basis}",
+                    c.id
+                ));
+            }
+        }
+        for (material, grade) in &p.grades {
+            if !p.entries.iter().any(|c| &c.material == material) {
+                return Err(format!("the pack states a grade for {material}, which has no row"));
+            }
+            grade
+                .validate()
+                .map_err(|why| format!("the grade of {material}: {why}"))?;
         }
         Ok(p)
     }
     pub fn inspect(&self) -> &[Candidate] {
         &self.entries
+    }
+    /// The grade and lot `material`'s rows were supplied as, when the pack states one.
+    pub fn grade(&self, material: &str) -> Option<&Grade> {
+        self.grades.get(material)
     }
     pub fn resolve(&self, material: &str, kind: Kind, t: f64, p: f64) -> Resolution<'_> {
         let mut ok = Vec::new();

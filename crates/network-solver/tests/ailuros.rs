@@ -712,3 +712,71 @@ fn coupled_replay_keeps_both_pulse_edges_and_the_energy_balance() {
     );
     assert_eq!(g.get_state(), after);
 }
+
+/// Where a caller chooses to end its requests never moves the solver's steps: one request, frames
+/// of 1 ms, frames of an awkward 16 666 667 ns and frames of 7 ns past a millisecond all reach
+/// the same checkpoint, bit for bit, and a reading taken at a frame's end is the one a single
+/// request to that instant gives.
+#[test]
+fn request_boundaries_never_move_the_solver_steps() {
+    const END: u64 = 40_000_000;
+    let mut single = rc();
+    single.advance_to(END).unwrap();
+    for frame in [1_000_000_u64, 16_666_667, 1_000_007] {
+        let mut framed = rc();
+        let mut steps = 0;
+        while framed.time_ns() < END {
+            let to = (framed.time_ns() + frame).min(END);
+            steps += framed.advance_to(to).unwrap().steps;
+            // The same instant asked for in one request reads the same value.
+            let mut direct = rc();
+            direct.advance_to(to).unwrap();
+            assert_eq!(
+                framed.volts(SENSE).unwrap().to_bits(),
+                direct.volts(SENSE).unwrap().to_bits(),
+                "{frame} ns frames at {to} ns"
+            );
+        }
+        assert_eq!(framed.get_state(), single.get_state(), "{frame} ns frames");
+        assert_eq!(framed.fingerprint(), single.fingerprint());
+        assert!(steps > 0);
+    }
+    // The answer itself is the RC charge, 5·(1 − exp(−t/τ)) with τ = 1 ms.
+    close(
+        single.volts(SENSE).unwrap(),
+        5. * (1. - (-40_f64).exp()),
+        1e-6,
+    );
+
+    // A crossing is located on the solver's own steps, so it is the same nanosecond whether it
+    // is asked for in one proposal or found by frames of any size.
+    let watch = [Monitor::rising(SENSE, 2.5)];
+    let mut whole = rc();
+    let at = whole.advance_edges(END, &watch).unwrap().reached_ns;
+    close(at as f64, 693_147.18, 1_000.);
+    for frame in [1_000_u64, 33_333, 250_007] {
+        let mut framed = rc();
+        let found = loop {
+            let to = framed.time_ns() + frame;
+            let advance = framed.advance_edges(to, &watch).unwrap();
+            if advance.crossing.is_some() {
+                break advance.reached_ns;
+            }
+        };
+        assert_eq!(found, at, "{frame} ns frames");
+        assert_eq!(framed.get_state(), whole.get_state());
+    }
+
+    // An input change is a real breakpoint: edited at a frame's end, the step restarts there.
+    let mut edited = rc();
+    edited.advance_to(500_000).unwrap();
+    edited
+        .edit(edited.revision(), SUPPLY, Model::Voltage { volts: 0. })
+        .unwrap();
+    let held = edited.volts(SENSE).unwrap();
+    edited.advance_to(600_000).unwrap();
+    assert!(
+        edited.volts(SENSE).unwrap() < held,
+        "discharging after the edit"
+    );
+}

@@ -179,6 +179,18 @@ impl Validity {
     pub fn holds(&self, lo: u64, hi: u64) -> bool {
         self.from_ns <= lo && hi <= self.to_ns && self.from_ns <= self.to_ns
     }
+
+    /// The window a capture is admissible in for a consumer whose freshness limit is
+    /// `limit_ns`: from the earliest the capture can have happened, for the whole bound on
+    /// either side and the limit after it. The rule [`super::Feeds::observe`] gives a frame, for
+    /// any capture: a capture with no bound gets a window with no end, and is still refused by
+    /// [`admit`] for having none.
+    pub fn for_capture(captured: &Capture, limit_ns: u64) -> Validity {
+        Validity::spanning(
+            captured.earliest_ns(),
+            captured.error_ns.saturating_mul(2).saturating_add(limit_ns),
+        )
+    }
 }
 
 /// Whether a consumer may use an observation, and when it may not, why.
@@ -301,6 +313,9 @@ pub enum Reading {
     Airflow(f64),
     /// Three accelerations (m/s²) then three rates (rad/s), in the sensor's frame.
     Inertial([f64; 6]),
+    /// A decimal with no physical unit, as a head sends it before any correction gives it one:
+    /// the ESP32-C3 head's raw ADC counts.
+    Counts(f64),
 }
 
 impl Reading {
@@ -311,6 +326,7 @@ impl Reading {
             Reading::Temperature(_) => "K",
             Reading::Airflow(_) => "m³/s",
             Reading::Inertial(_) => "m/s², rad/s",
+            Reading::Counts(_) => "counts",
         }
     }
 
@@ -418,6 +434,11 @@ impl Admission {
     ) -> Usable {
         if self.generation != generation(self.scope) {
             return Usable::Revoked;
+        }
+        // Missing bounds are named as such before anything is compared: a capture with none is
+        // on no clock this consumer can order, so it is neither recorded nor called a reset.
+        if let Some(why) = obs.captured.unbounded_because() {
+            return Usable::Unbounded(why);
         }
         if let Some(stored) = self.recorded.get(&obs.sequence).copied() {
             // The repeat keeps the capture recorded the first time.
@@ -654,25 +675,60 @@ impl LensCalibration {
 }
 
 /// A mounting pose, which stays with the observed installation: the frame from 05, not the
-/// camera. `transform` is camera-to-base, row-major, metres; `checked_against` holds the
-/// independent reference points it was verified at after the last exchange.
+/// camera. `transform` is camera-to-base, row-major, metres; `checked_against` holds the surveyed
+/// base-frame positions of the independent reference points it was last verified at, and
+/// `worst_m` the largest distance one of them landed from its survey.
 ///
 /// **No spatial observation is supplied until the new camera-to-base pose is verified**:
-/// [`supplies_spatial`](MountPose::supplies_spatial) is false while `checked_against` is empty.
+/// [`supplies_spatial`](MountPose::supplies_spatial) is false until [`verify`](MountPose::verify)
+/// has carried at least three non-collinear observed points through the transform onto their
+/// surveyed positions within tolerance.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MountPose {
     pub installation: String,
     pub transform: [[f64; 4]; 4],
     pub checked_against: Vec<[f64; 3]>,
+    pub worst_m: Option<f64>,
+}
+
+/// One independent reference point: where it was surveyed in the base frame and where the camera
+/// observed it, in the camera frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReferencePoint {
+    pub base: [f64; 3],
+    pub observed: [f64; 3],
+}
+
+fn minus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn norm(a: [f64; 3]) -> f64 {
+    (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 impl MountPose {
+    /// Reference points a verification needs: three non-collinear points fix all six degrees of
+    /// freedom of a rigid pose.
+    pub const MIN_POINTS: usize = 3;
+    /// The least area, in square metres, three points must span to count as non-collinear.
+    pub const MIN_SPAN_M2: f64 = 1e-6;
+
     /// A pose that has not been checked yet: it supplies no spatial observation.
     pub fn unchecked(installation: &str, transform: [[f64; 4]; 4]) -> MountPose {
         MountPose {
             installation: installation.into(),
             transform,
             checked_against: Vec::new(),
+            worst_m: None,
         }
     }
 
@@ -681,20 +737,84 @@ impl MountPose {
         self.installation == installation
     }
 
-    /// Whether spatial observations may be supplied through this pose. False until independent
-    /// reference points have been checked against it.
+    /// Whether spatial observations may be supplied through this pose. False until the pose has
+    /// been verified at independent reference points.
     pub fn supplies_spatial(&self) -> bool {
-        !self.checked_against.is_empty()
+        self.checked_against.len() >= Self::MIN_POINTS && self.worst_m.is_some()
     }
 
-    /// Records a checked reference point.
-    pub fn checked_at(&mut self, point: [f64; 3]) {
-        self.checked_against.push(point);
+    /// Carries `point`, in the camera frame, into the base frame.
+    pub fn to_base(&self, point: [f64; 3]) -> [f64; 3] {
+        let t = &self.transform;
+        std::array::from_fn(|row| {
+            t[row][0] * point[0] + t[row][1] * point[1] + t[row][2] * point[2] + t[row][3]
+        })
+    }
+
+    /// Verifies the camera-to-base pose at independent reference points. The transform must be
+    /// rigid, the points at least [`MIN_POINTS`](Self::MIN_POINTS) and not collinear, and every
+    /// observed point carried through the transform must land within `tolerance_m` of its
+    /// survey. A failed verification leaves the pose unverified and names the point that failed.
+    pub fn verify(&mut self, points: &[ReferencePoint], tolerance_m: f64) -> Result<f64, String> {
+        self.invalidate();
+        if !tolerance_m.is_finite() || tolerance_m <= 0.0 {
+            return Err("A pose check needs a positive tolerance".into());
+        }
+        let t = &self.transform;
+        if t[3] != [0.0, 0.0, 0.0, 1.0] || t.iter().flatten().any(|value| !value.is_finite()) {
+            return Err("The camera-to-base pose is not a rigid transform".into());
+        }
+        for a in 0..3 {
+            for b in 0..3 {
+                let dot: f64 = (0..3).map(|k| t[k][a] * t[k][b]).sum();
+                if (dot - if a == b { 1.0 } else { 0.0 }).abs() > 1e-6 {
+                    return Err("The camera-to-base pose is not a rigid transform".into());
+                }
+            }
+        }
+        if points.len() < Self::MIN_POINTS {
+            return Err(format!(
+                "A pose check needs at least {} independent reference points; {} were measured",
+                Self::MIN_POINTS,
+                points.len()
+            ));
+        }
+        let spans = points.iter().enumerate().any(|(i, a)| {
+            points.iter().enumerate().skip(i + 1).any(|(j, b)| {
+                points.iter().skip(j + 1).any(|c| {
+                    norm(cross(minus(b.base, a.base), minus(c.base, a.base))) / 2.0
+                        > Self::MIN_SPAN_M2
+                })
+            })
+        });
+        if !spans {
+            return Err(
+                "The reference points are collinear, so they cannot fix the rotation about their line"
+                    .into(),
+            );
+        }
+        let mut worst: f64 = 0.0;
+        for (index, point) in points.iter().enumerate() {
+            let miss = norm(minus(self.to_base(point.observed), point.base));
+            if !miss.is_finite() || miss > tolerance_m {
+                return Err(format!(
+                    "Reference point {} lands {:.1} mm from its surveyed position; the limit is {:.1} mm",
+                    index + 1,
+                    miss * 1000.0,
+                    tolerance_m * 1000.0
+                ));
+            }
+            worst = worst.max(miss);
+        }
+        self.checked_against = points.iter().map(|point| point.base).collect();
+        self.worst_m = Some(worst);
+        Ok(worst)
     }
 
     /// Drops every check: the pose must be verified again before spatial observations resume.
     pub fn invalidate(&mut self) {
         self.checked_against.clear();
+        self.worst_m = None;
     }
 }
 
@@ -810,8 +930,9 @@ pub struct Requirement {
     pub max_age_ns: u64,
     /// The origin the consumer takes. A live consumer takes [`Origin::Live`] alone.
     pub origin: Origin,
-    /// The highest sequence accepted so far. A sequence at or below it is a duplicate.
-    pub last_sequence: u64,
+    /// The highest sequence accepted so far, `None` before the first. A sequence at or below it
+    /// is a duplicate.
+    pub last_sequence: Option<u64>,
     /// When the consumer is asking, on the receiver's monotonic clock.
     pub now_ns: u64,
 }
@@ -851,7 +972,10 @@ impl Verdict {
 /// Identity first, then timing: a reading from the wrong unit or an unbound session is refused
 /// on identity alone, so a stale reading from the wrong unit is still reported as the wrong
 /// unit. The freshness test is the midpoint-free one of [`admit`].
-pub fn verdict(obs: &Observation<Reading>, need: &Requirement) -> Verdict {
+///
+/// Only the observation's identity and timing are read, never its value, so a recorded row with no
+/// payload ([`super::recording`]) is decided by the same rule as a live frame.
+pub fn verdict<T>(obs: &Observation<T>, need: &Requirement) -> Verdict {
     let found = obs.sensor.unit.clone().unwrap_or_default();
     if found != need.unit {
         return Verdict::WrongUnit {
@@ -870,7 +994,7 @@ pub fn verdict(obs: &Observation<Reading>, need: &Requirement) -> Verdict {
             origin: obs.origin.clone(),
         };
     }
-    if obs.sequence <= need.last_sequence {
+    if need.last_sequence.is_some_and(|last| obs.sequence <= last) {
         return Verdict::Duplicate;
     }
     match admit(&obs.captured, need.now_ns, &obs.validity, need.max_age_ns) {
@@ -881,7 +1005,7 @@ pub fn verdict(obs: &Observation<Reading>, need: &Requirement) -> Verdict {
 }
 
 /// Whether an observation meets a requirement. Exactly [`Verdict::Accept`], nothing else.
-pub fn qualifies(obs: &Observation<Reading>, need: &Requirement) -> bool {
+pub fn qualifies<T>(obs: &Observation<T>, need: &Requirement) -> bool {
     matches!(verdict(obs, need), Verdict::Accept)
 }
 
@@ -928,7 +1052,7 @@ impl Consumer for ReplayConsumer {
 
 impl ReplayConsumer {
     /// Takes one replayed observation and records what it reached: nothing.
-    pub fn accept(&self, obs: &Observation<Reading>) -> Replayed {
+    pub fn accept<T>(&self, obs: &Observation<T>) -> Replayed {
         Replayed {
             sequence: obs.sequence,
             consumers_reached: consumers_reached(obs.origin.clone()),

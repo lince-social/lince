@@ -1896,3 +1896,82 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
         Some(&longer)
     );
 }
+
+/// Stage 02's placement key on the one store: given by one op (tag 47) to one placement, read
+/// back from the log after a crash and from a snapshot's chunks in its own leaf column (25), and
+/// refused for a second placement; taking it away gives the plain revision back.
+#[test]
+fn a_placement_key_survives_a_crash_and_a_snapshot() {
+    let (plain, ids) = doc::bracket_assembly();
+    let revision = tree::Tree::of(&plain).revision(&plain);
+    let (mut store, disk, chunks) = create(plain.clone());
+    let name = DocOp::Key {
+        slot: ids.first,
+        from: None,
+        to: Some(Text::from("head-test")),
+    };
+    assert_eq!(crate::codec::encode(&name)[0], 47);
+    store
+        .accept(&Edit {
+            request: Text::from("name"),
+            actor: None,
+            ops: vec![name],
+        })
+        .expect("named");
+    let expected = store.document().clone();
+    assert_eq!(
+        expected.placements[&ids.first].key.as_deref(),
+        Some("head-test")
+    );
+
+    // A second placement cannot take the same key: the store is unchanged.
+    assert!(
+        store
+            .accept(&Edit {
+                request: Text::from("twice"),
+                actor: None,
+                ops: vec![DocOp::Key {
+                    slot: ids.second,
+                    from: None,
+                    to: Some(Text::from("head-test")),
+                }],
+            })
+            .is_err()
+    );
+    assert_eq!(store.document(), &expected);
+
+    // The log reads it back after a crash.
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, _) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert_eq!(store.document(), &expected);
+
+    // So do a snapshot's chunks, with the key in its own column after stage 005c's ten.
+    store.snapshot().expect("snapshot");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (mut store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document(), &expected);
+    assert_eq!(
+        placement_columns(store.document()),
+        (1..=10).chain([25]).collect::<Vec<u8>>()
+    );
+
+    // Taking it away is the plain document, byte for byte.
+    store
+        .accept(&Edit {
+            request: Text::from("unname"),
+            actor: None,
+            ops: vec![DocOp::Key {
+                slot: ids.first,
+                from: Some(Text::from("head-test")),
+                to: None,
+            }],
+        })
+        .expect("unnamed");
+    assert_eq!(store.document(), &plain);
+    assert_eq!(store.revision(), revision);
+}

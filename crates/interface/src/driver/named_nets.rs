@@ -32,7 +32,6 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros_project::ProjectId;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
@@ -70,7 +69,39 @@ fn mm(p: Point) -> String {
     format!("({:.3}, {:.3}) mm", p[0] as f64 / 1e6, p[1] as f64 / 1e6)
 }
 
-/// The divider's sheet and bench bound together.
+/// The open session's own sheet and bench, bound for the Castle's reading: the sheet's projection
+/// as the document, and the prototype the bench states over it
+/// ([`crate::driver::ailuros_project::circuit::bound`], cached by project and session turn). A
+/// project with no bench, or one that does not bind, still reads As drawn, and says why the other
+/// two readings are unavailable. Nothing built in stands in for the builder's design: that
+/// is [`divider_bound`], test and bench input only.
+pub(crate) fn session_bound(
+    project: &str,
+    turn: u64,
+    session: &lince_ailuros_project::session::Session,
+) -> Result<Bound, String> {
+    let circuit = crate::driver::ailuros_project::circuit::bound(project, turn, session);
+    let circuit = match &*circuit {
+        Ok(circuit) => circuit,
+        Err(why) => return Err(format!("the project's sheet does not read: {why}")),
+    };
+    let projection = circuit
+        .projection
+        .as_ref()
+        .map_err(|why| format!("the project's sheet does not project: {why}"))?;
+    let document = projection.document.clone();
+    Ok(match &circuit.prototype {
+        Some(Ok((prototype, _))) => Bound::new(document, prototype.clone()),
+        Some(Err(why)) => Bound::sheet_only(
+            document,
+            format!("the project's bench does not bind to its sheet: {why}"),
+        ),
+        None => Bound::sheet_only(document, "the project has no bench yet".to_owned()),
+    })
+}
+
+/// The divider's sheet and bench bound together: the Named nets bench's input and the unit
+/// tests', never a Castle reading.
 pub fn divider_bound() -> Result<Bound, String> {
     let document = fixture::divider()?;
     let prototype = fixture::divider_bench(&document)?;
@@ -351,6 +382,22 @@ pub fn bench() -> (String, Vec<String>) {
     (status, out)
 }
 
+/// `Terminal groups` of the session's own design, as the selected implementation reads it.
+fn groups_text(
+    project: &str,
+    turn: u64,
+    session: &lince_ailuros_project::session::Session,
+    which: Which,
+) -> String {
+    match session_bound(project, turn, session) {
+        Ok(bound) => match bound.partition(which) {
+            Ok(p) => format!("{} · {}", p.source, p.text(bound.document.design())),
+            Err(why) => format!("{which} is unavailable: {why}"),
+        },
+        Err(why) => format!("unavailable: {why}"),
+    }
+}
+
 /// The Sheet/Protoboard reading, mountable in the Ailuros Project Castle.
 ///
 /// It exposes the control names of the Castle contract that belong to selection and comparison:
@@ -358,53 +405,50 @@ pub fn bench() -> (String, Vec<String>) {
 /// `Terminal groups` and `Check findings`. Which implementation `Terminal groups` reports is read
 /// from `which`, the signal the `As drawn` / `As wired` / `As routed` buttons set, so that only
 /// one component owns those three buttons.
-pub fn view(
+///
+/// **The builder's design.** Both read the open session's own sheet and bench as they stand at
+/// its current turn ([`session_bound`]): an edit of either changes them at the next turn. The
+/// built-in divider is never shown here.
+///
+/// **One selection.** `Compare wiring` selects the compared contact for the whole session
+/// (`Shared::select`), so the bench drawings ring it and the sheet's tools act on it; a contact
+/// selected anywhere else (a finding, the Inspector, another view) is compared and shown here.
+pub(crate) fn view(
     w: &mut World,
     item: ItemId,
     parent: NodeIdx,
-    project: ProjectId,
+    shared: Rc<crate::driver::ailuros_project::Shared>,
     which: Signal<Which>,
 ) -> NodeIdx {
+    let project = shared.project.clone();
     let body = look::column(w, parent, look::CASTLE_GAP);
     let selected = w.signal(Arc::<str>::from("no terminal selected"));
     let groups = w.signal(Arc::<str>::from("no implementation resolved"));
     let findings = w.signal(Arc::<str>::from("not compared"));
-    let bound = Rc::new(divider_bound());
 
-    // The groups of the selected implementation, recomputed when the implementation changes.
-    let shown = bound.clone();
+    // The groups of the selected implementation of the session's own design, recomputed when the
+    // implementation changes or the session moves.
+    let sh = shared.clone();
     w.effect(move |w| {
         let which = w.get(which);
-        let text = match &*shown {
-            Ok(bound) => match bound.partition(which) {
-                Ok(p) => format!("{} · {}", p.source, p.text(bound.document.design())),
-                Err(why) => format!("{which} is unavailable: {why}"),
-            },
-            Err(why) => format!("the divider did not build: {why}"),
-        };
+        let turn = w.get(sh.turn);
+        let text = groups_text(&sh.project.0, turn, &sh.session.borrow(), which);
         w.set(groups, Arc::from(text));
     });
 
-    if !w.is_inert(item) {
-        let row = look::row(w, body, 4.);
-        let contact = look::input(
-            w,
-            row,
-            LayoutStyle::default().w(Sizing::Fixed(90.)),
-            "Contact",
-            "A2",
-            32,
-        );
-        let picked = bound.clone();
-        look::button(w, row, "Compare wiring", move |w| {
-            let hole = look::field_text(w, contact);
-            let bound = match &*picked {
+    // The comparison at one contact of the session's own design: what `Selected object` and
+    // `Check findings` say of it.
+    let sh = shared.clone();
+    let compare = Rc::new(move |w: &mut World, hole: &str| {
+        let hole = hole.to_owned();
+        {
+            let turn = w.peek(sh.turn).unwrap_or_default();
+            let built = session_bound(&sh.project.0, turn, &sh.session.borrow());
+            let bound = match &built {
                 Ok(bound) => bound,
                 Err(why) => {
-                    w.set(
-                        selected,
-                        Arc::from(format!("the divider did not build: {why}")),
-                    );
+                    w.set(selected, Arc::from(format!("unavailable: {why}")));
+                    w.set(findings, Arc::from(format!("unavailable: {why}")));
                     return;
                 }
             };
@@ -437,11 +481,52 @@ pub fn view(
                     w.set(findings, Arc::from("no terminal at that contact"));
                 }
             }
+        }
+    });
+
+    // A contact selected anywhere in the session is compared here, once per contact and session
+    // turn: an edit of the sheet or the bench compares it again.
+    {
+        let (follow, sh) = (compare.clone(), shared.clone());
+        let last = Rc::new(std::cell::RefCell::new((String::new(), u64::MAX)));
+        w.effect(move |w| {
+            let turn = w.get(sh.turn);
+            let hole = match sh.selected().map(|object| object.key) {
+                Some(lince_ailuros_project::objects::ObjectKey::Contact { hole }) => hole,
+                _ => return,
+            };
+            let now = (hole, turn);
+            if *last.borrow() == now {
+                return;
+            }
+            last.borrow_mut().clone_from(&now);
+            w.untrack(|w| follow(w, &now.0));
         });
     }
-    look::status(w, body, "Selected object", move |w| w.get(selected));
-    look::status(w, body, "Terminal groups", move |w| w.get(groups));
-    look::status(w, body, "Check findings", move |w| w.get(findings));
+
+    if !w.is_inert(item) {
+        let row = look::row(w, body, 4.);
+        let contact = look::input(
+            w,
+            row,
+            LayoutStyle::default().w(Sizing::Fixed(90.)),
+            "Contact",
+            "A2",
+            32,
+        );
+        let (go, sh) = (compare.clone(), shared.clone());
+        look::button(w, row, "Compare wiring", move |w| {
+            let hole = look::field_text(w, contact);
+            go(w, &hole);
+            // The compared contact is the session's one selection.
+            sh.select(w, Some(graph::contact_ref(&sh.project, &hole)));
+        });
+    }
+    // Selectable text: each takes the focus and copies with Ctrl+C, readable without the drawing.
+    use crate::driver::ailuros_project::value;
+    value(w, body, "Selected object", move |w| w.get(selected));
+    value(w, body, "Terminal groups", move |w| w.get(groups));
+    value(w, body, "Check findings", move |w| w.get(findings));
     body
 }
 
@@ -611,7 +696,7 @@ mod tests {
 
         // The Custom card is routed, so the third graph exists and comes from copper alone.
         let document = fixture::divider_board().expect("the card builds");
-        let prototype = fixture::divider_bench(&document).expect("the bench rebinds");
+        let prototype = fixture::unseated(&document);
         let board = Bound::new(document, prototype);
         let routed = board.routed().expect("the routed partition resolves");
         assert!(!routed.groups.is_empty());
@@ -633,5 +718,54 @@ mod tests {
             bound.intended().groups,
             bound.partitions().expect("the reader runs").intended
         );
+    }
+
+    /// The Castle reads the session's own design, not the built-in divider: the published
+    /// divider opened as a builder opens it reads its sheet's groups, and a wire removed from that
+    /// sheet by a guarded edit changes them at the next turn.
+    #[test]
+    fn an_edited_session_design_changes_the_groups() {
+        use lince_ailuros_package::Limits;
+        use lince_ailuros_package::read::Archive;
+        use lince_ailuros_project::session::{Edit, Session};
+        use lince_ecad::kicad::edit::{Change, Edit as Kicad, Target};
+        use lince_ecad::kicad::sexpr::Source;
+
+        const ARCHIVE: &str = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        );
+        let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
+        let mut session = Session::open(&mut archive, Limits::DEFAULT)
+            .expect("the archive opens as a project")
+            .0;
+        let project = "an-edited-session-design";
+        let before = groups_text(project, 1, &session, Which::AsDrawn);
+        assert!(!before.starts_with("unavailable"), "{before}");
+
+        let (path, bytes) = session
+            .sources()
+            .iter()
+            .find(|(p, _)| p.starts_with("electronics/") && p.ends_with(".kicad_sch"))
+            .map(|(p, staged)| (p.clone(), staged.bytes.clone()))
+            .expect("the divider has a sheet");
+        let name = path.trim_start_matches("electronics/").to_owned();
+        let source = Source::parse(&name, &bytes).expect("the sheet parses");
+        let wire = source
+            .find(&["kicad_sch", "wire"])
+            .into_iter()
+            .find_map(|index| source.uuid(index).map(str::to_owned))
+            .expect("the sheet has a wire");
+        let edit = Edit::Sheet(Kicad {
+            file: name,
+            target: Target::Wire { uuid: wire },
+            change: Change::RemoveWire,
+        });
+        let preview = session.preview(&edit).expect("it previews");
+        session.apply(preview).expect("it applies");
+
+        let after = groups_text(project, 2, &session, Which::AsDrawn);
+        assert!(!after.starts_with("unavailable"), "{after}");
+        assert_ne!(before, after, "the removed wire splits a group");
     }
 }

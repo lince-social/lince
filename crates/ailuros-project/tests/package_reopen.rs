@@ -105,7 +105,7 @@ fn checkpoint_of(bytes: &[u8]) -> Checkpoint {
 }
 
 /// A compiled run of this revision, carrying the digests the snapshot itself holds. Only the two
-/// digests and the one clock authority matter to [`Compiled::admits`]; nothing here executes.
+/// digests matter to [`Compiled::admits`]; nothing here executes.
 fn compiled_at(model_hash: &str, assembly_hash: &str) -> Compiled {
     Compiled {
         revision: 1,
@@ -113,7 +113,6 @@ fn compiled_at(model_hash: &str, assembly_hash: &str) -> Compiled {
         order: vec![DeviceId(LAMP)],
         writers: BTreeMap::new(),
         inertia_owners: BTreeMap::new(),
-        clock: DeviceId(LAMP),
         model_hash: model_hash.to_string(),
         assembly_hash: assembly_hash.to_string(),
         edges: 0,

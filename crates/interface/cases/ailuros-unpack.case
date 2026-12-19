@@ -1,0 +1,42 @@
+# Ailuros 01 · unpacked working folders, first of two (`01-project.lingua` line 36): a saved
+# revision unpacked into an empty folder the builder grants, at the same logical paths, so KiCad,
+# Cargo and other tools keep working on it. `ailuros-unpack-reopen.case` opens that folder in a
+# process of its own, edits, saves and unpacks again over it.
+case ailuros_unpack
+tags interface ailuros
+timeout 90
+data "ailuros-unpack"
+folder "ailuros-unpack-work"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Head"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
+
+# Save once through the picker: the revision to unpack.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-unpack"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-unpack"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+
+# Unpack the current revision into the empty folder: nothing is expected there.
+click button "History" in "Ailuros Project"
+click button "Unpack current revision to folder…" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-unpack-work"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-unpack-work"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Unpacked revision * into * · it held no project"

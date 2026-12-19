@@ -19,7 +19,7 @@
 //! cancellation, that no queued job starts after one, and — on a kernel that can hold it, loudly
 //! skipped where it cannot — that one whole dispatch really goes through the confining shim.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -27,11 +27,12 @@ use std::time::Duration;
 
 use lince_worker::closure::{Closure, Excess, Limitsx, admit, unbundle};
 use lince_worker::launcher::{
-    CANCELLATION_BUDGET, Cause, Counters, Ending, MAX_CAPTURE, MAX_INPUTS,
+    CANCELLATION_BUDGET, Cause, Counters, Ending, MAX_CAPTURE, MAX_INPUTS, ToolRequest,
 };
 use lince_worker::protocol::JobResult;
 use lince_worker::seccomp::{self, Sockets};
 use lince_worker::tool::cargo;
+use lince_worker::tool::elf;
 use lince_worker::tool::kicad::{self, ReadLimits};
 use lince_worker::tool::ngspice::{self, Command};
 use lince_worker::tool::openroad;
@@ -39,13 +40,14 @@ use lince_worker::tool::profile::{Profile, SelfTest, native, native_for};
 use lince_worker::tool::{
     self, Adapter, Arg, Invocation, Outcome2, Refused, Staged, adapters, declared_readable,
     interpret, isolation, preflight, preflight_invocation, prepare, prepare_tree,
+    prepare_tree_within,
 };
 use lince_worker::limits::Interfaces;
 use lince_worker::tool::espflash;
 use lince_worker::tool::esptool;
 use lince_worker::{
-    Budget, Cancel, ContentDir, Enforcement, Hold, Input, Launcher, Limits, MIB, Outcome,
-    Requirement, SealedBlob, Staging, ToolReport,
+    Budget, Cancel, ContentDir, Discard, Enforcement, Hold, Input, Job, Launcher, Limits, MIB,
+    Outcome, Requirement, SealedBlob, Staging, TOOL_COMMAND, ToolJob, ToolReport,
 };
 
 // ---------------------------------------------------------------------------- fixtures
@@ -1402,8 +1404,8 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
         .collect();
     assert_eq!(
         declaring,
-        ["cargo.build"],
-        "exactly one registered adapter compiles a program and then runs it"
+        ["cargo.build", "cargo.test"],
+        "exactly the two Cargo jobs compile a program and then run it"
     );
     assert_eq!(tool::RUNS_WHAT_IT_WRITES.to_vec(), declaring);
     // The Tools view carries it beside the rights, so a reader of the capability list sees it.
@@ -1558,6 +1560,176 @@ fn a_real_dispatch_goes_through_the_confining_shim_or_says_why_it_could_not() {
         }
         other => panic!("a real dispatch ended oddly: {}", other.words()),
     }
+}
+
+// ------------------------------------------------- a program's own loader and libraries
+
+/// What the host's own dynamic loader maps to start `program`: every path of its
+/// `LD_TRACE_LOADED_OBJECTS` listing (what `ldd` prints), canonical. The loader is asked, not the
+/// worker, so this is the reference the worker's reading of the ELF is held to.
+fn mapped_by_the_loader(program: &Path) -> BTreeSet<PathBuf> {
+    let out = std::process::Command::new(program)
+        .env_clear()
+        .env("LD_TRACE_LOADED_OBJECTS", "1")
+        .output()
+        .expect("the loader lists what it maps");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let listing = String::from_utf8(out.stdout).expect("a text listing");
+    assert!(!listing.contains("not found"), "{listing}");
+    listing
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let path = line.split_once("=>").map_or(line, |(_, after)| after.trim());
+            let path = path.split(" (").next()?;
+            path.starts_with('/')
+                .then(|| fs::canonicalize(path).expect("a mapped file"))
+        })
+        .collect()
+}
+
+/// A program whose loader and libraries live outside [`tool::LOADER`] — every program a Nix store
+/// holds, and this crate's own shim when it is built in the project's shell — starts under the
+/// confinement because the files its own ELF names are granted, one file each, and nothing beside
+/// them. The same request without them does not start at all: the kernel refuses the exec.
+#[test]
+fn a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names() {
+    let test = "a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names";
+    let scratch = tempfile::tempdir().expect("scratch");
+    let image = tool::adapter("espflash.save-image").expect("registered");
+    // A stand-in that really is a program, linked where the build linked it: the shim itself,
+    // under the name the adapter expects. Run as a tool it finds no channel, says so and exits
+    // 64, which only a program that started and reached its own `main` can do.
+    let bin = scratch.path().join("bin");
+    fs::create_dir_all(&bin).expect("bin");
+    let program = bin.join("espflash");
+    fs::copy(shim(), &program).expect("the stand-in");
+
+    // What the worker reads from the ELF is exactly what the host's loader maps.
+    let loaded = elf::loaded_by(&program).expect("the shim is a dynamically linked ELF");
+    assert_eq!(
+        loaded.iter().cloned().collect::<BTreeSet<_>>(),
+        mapped_by_the_loader(&program),
+        "the files read from the ELF are the files the loader maps"
+    );
+    // The grant is those files less what the declared set already holds. Each is one file: no
+    // folder, so no sibling of the same store path and nothing else under `/nix/store`.
+    let derived = tool::loaded_readable(image, &program);
+    let declared: Vec<PathBuf> = tool::readable_here(image)
+        .iter()
+        .filter_map(|path| fs::canonicalize(path).ok())
+        .collect();
+    for path in &loaded {
+        let covered = declared.iter().any(|dir| path.starts_with(dir));
+        assert_eq!(derived.contains(path), !covered, "{}", path.display());
+    }
+    for path in &derived {
+        assert!(path.is_file(), "{} is one file, not a folder", path.display());
+        assert!(loaded.contains(path), "{} was not named", path.display());
+    }
+    let interpreter = loaded.first().expect("a dynamically linked program names its loader");
+    if interpreter.starts_with("/nix/store") {
+        assert_eq!(derived.first(), Some(interpreter), "the store loader is granted");
+        let store_path: PathBuf = interpreter.components().take(4).collect();
+        assert!(
+            !derived.contains(&store_path) && !derived.iter().any(|p| p.is_dir()),
+            "the grant is files inside {}, never the folder",
+            store_path.display()
+        );
+    }
+
+    // The real dispatch: the adapter's own invocation, through the confining shim.
+    let mut profile = Profile::empty();
+    profile
+        .select("espflash.save-image", program.clone())
+        .expect("selected");
+    assert!(
+        profile
+            .retest("espflash.save-image", Some("3.3.0".into()))
+            .is_some()
+    );
+    let provider = profile.provider("espflash.save-image").expect("provider");
+    let budget = Budget::new(image.limits.memory, image.limits.cores);
+    let whole = budget.free();
+    let cancel = Cancel::new().expect("a cancel");
+    let root = scratch.path().join("store");
+    let mut store = ContentDir::new(&root).expect("store");
+    let inv = prepared(scratch.path(), image)
+        .provided_by(provider)
+        .confined_by(shim());
+    let outcome = tool::run(inv, &budget, &cancel, &mut store);
+    assert_eq!(budget.free(), whole, "the lease came back");
+    match &outcome {
+        Outcome2::Unavailable(why) => return skip(test, why),
+        Outcome2::Stopped(limit) => return skip(test, &limit.words()),
+        // The stand-in's own number and its own words: it started.
+        Outcome2::Failed(why) => {
+            assert!(why.contains("espflash exited 64"), "{why}");
+            assert!(why.contains("started without its channel"), "{why}");
+        }
+        other => panic!("the stand-in did not start: {}", other.words()),
+    }
+    assert!(store_contents(&root).is_empty(), "nothing was adopted");
+
+    if derived.is_empty() {
+        eprintln!(
+            "{test}: this build's loader {} is under the declared set, so nothing is derived and \
+             there is no difference to show",
+            interpreter.display()
+        );
+        return;
+    }
+    // The same request with and without the derived files: only they make the difference.
+    let request = |readable: Vec<PathBuf>| ToolRequest {
+        name: "loaded".into(),
+        job: Job::Tool(ToolJob {
+            program: program.clone(),
+            argv: Vec::new(),
+            work: PathBuf::from("/nonexistent/replaced-by-the-launcher"),
+            stdout: image.stdout.into(),
+            stderr: image.stderr.into(),
+            env: Vec::new(),
+        }),
+        inputs: Vec::new(),
+        limits: image.limits,
+        readable,
+        requirement: image.requirement,
+        outputs: Vec::new(),
+        staging_env: Vec::new(),
+        runs_what_it_writes: false,
+        needs_network: false,
+        produces: None,
+    };
+    let launcher = Launcher::new(
+        shim(),
+        vec![TOOL_COMMAND.into()],
+        scratch.path().join("workers"),
+    )
+    .with_shim(shim());
+    let run = |readable: Vec<PathBuf>| {
+        let lease = budget.reserve(&image.limits).expect("a lease");
+        launcher.run_tool(request(readable), lease, &cancel, &mut Discard)
+    };
+    let without = run(tool::readable_here(image));
+    match &without.outcome {
+        Outcome::Completed(JobResult::Failed(why)) | Outcome::Failed(why) => {
+            assert!(why.contains("did not start"), "{why}");
+        }
+        other => panic!("without its loader the program must not start: {other:?}"),
+    }
+    let mut readable = tool::readable_here(image);
+    readable.extend(derived.iter().cloned());
+    let with = run(readable);
+    assert!(
+        matches!(with.outcome, Outcome::Completed(JobResult::Tool { status: 64, .. })),
+        "{:?}",
+        with.outcome
+    );
+    assert_eq!(budget.free(), whole, "both leases came back");
 }
 
 // ------------------------------------------------- the IPC-2581 delivery
@@ -1890,7 +2062,7 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
         .collect();
     assert_eq!(
         staging,
-        ["cargo.build", "cargo.vendor"],
+        ["cargo.build", "cargo.test", "cargo.vendor"],
         "the registered adapters handed a whole project"
     );
     assert_eq!(tool::STAGES_A_TREE.to_vec(), staging);
@@ -1947,6 +2119,31 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
         prepare_tree(build, &forged, choices(), None, scratch.path()),
         Err(Refused::Argument { .. })
     ));
+    // A builder's whole project is one tree input: forty sources pass the default bound, which
+    // counts as many files as a flat set has handles, and travel within a project's own bound.
+    let mut large = project();
+    for n in 0..40 {
+        large
+            .add_at(&format!("src/m{n}.rs"), b"pub fn f() {}\n".to_vec())
+            .expect("a module");
+    }
+    assert!(matches!(
+        prepare_tree(build, &large, choices(), None, scratch.path()),
+        Err(Refused::Argument { .. })
+    ));
+    let whole = Limitsx {
+        max_files: 256,
+        ..Limitsx::DEFAULT
+    };
+    let staged = prepare_tree_within(build, &large, choices(), None, scratch.path(), &whole)
+        .expect("the whole project travels as one tree");
+    assert!(staged.only_fixed_parts(), "no caller string reaches argv");
+    let tight = Limitsx {
+        max_files: 40,
+        ..Limitsx::DEFAULT
+    };
+    assert!(prepare_tree_within(build, &large, choices(), None, scratch.path(), &tight).is_err());
+
     // Only an adapter that declares a tree may be prepared with one.
     let netlist = tool::adapter("kicad.sch.netlist").expect("registered");
     assert!(prepare_tree(netlist, &project(), BTreeMap::new(), None, scratch.path()).is_err());
@@ -2142,7 +2339,11 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
         .filter(|adapter| adapter.runs_what_it_writes())
         .map(|adapter| adapter.id)
         .collect();
-    assert_eq!(compiling, ["cargo.build"], "exactly one runs what it writes");
+    assert_eq!(
+        compiling,
+        ["cargo.build", "cargo.test"],
+        "exactly the two Cargo jobs run what they write"
+    );
     // The two grants are never held together: a fetch compiles nothing, a build has no network.
     for adapter in adapters() {
         assert!(
@@ -2751,10 +2952,10 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
     assert!(source.contains(line), "the script reads /etc/os-release");
     let scratch = tempfile::tempdir().expect("scratch");
     let ids: Vec<&str> = adapters().iter().map(|a| a.id).collect();
-    assert_eq!(ids.len(), 13);
+    assert_eq!(ids.len(), 14);
     // Every registered capability is in the script: no carve-out is left.
     let listed_ids: Vec<&str> = ids.clone();
-    assert_eq!(listed_ids.len(), 13);
+    assert_eq!(listed_ids.len(), 14);
 
     for system in ["arch", "nixos"] {
         let release = scratch.path().join(format!("os-release-{system}"));
@@ -2858,4 +3059,79 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
             "{why}"
         );
     }
+}
+
+/// Ailuros 14, host tests apart from every other result: `cargo.test` is one reviewed invocation
+/// of fixed words. It is handed the project as a tree, resolves only from the declared vendored
+/// registry (it writes that configuration itself), runs offline, compiles and runs only the
+/// package's own library tests on a host triple, and reads each test's name and verdict from the
+/// harness's report. A bare-metal target is refused, a report without its summary is refused as
+/// unfinished, and the report is bounded.
+#[test]
+fn cargo_test_runs_only_the_projects_own_tests_offline_and_reads_each_verdict() {
+    let test = tool::adapter("cargo.test").expect("registered");
+    assert!(test.stages_a_tree() && test.runs_what_it_writes());
+    assert!(!test.needs_network(), "a test job has no network");
+    assert_eq!(test.outputs, [cargo::TEST_REPORT]);
+    assert_eq!(test.max_output_bytes, cargo::MAX_TEST_REPORT);
+
+    let scratch = tempfile::tempdir().expect("scratch");
+    let vendored = scratch.path().join("vendored");
+    fs::create_dir_all(&vendored).expect("a vendored folder");
+    let mut tree = Closure::new();
+    for (path, text) in [
+        (cargo::MANIFEST, "[package]\nname = \"head\"\nedition = \"2024\"\n"),
+        (cargo::LOCKFILE, "version = 4\n"),
+        (cargo::TOOLCHAIN_FILE, "[toolchain]\nchannel = \"1.93.0\"\n"),
+        (cargo::PROJECT_CONFIG, "[net]\noffline = true\n"),
+        ("src/lib.rs", "#[test]\nfn one() {}\n"),
+    ] {
+        tree.add_at(path, text.as_bytes().to_vec()).expect("a member");
+    }
+    let host = BTreeMap::from([("target", "x86_64-unknown-linux-gnu")]);
+    let prepared = prepare_tree(test, &tree, host, Some(vendored.as_path()), scratch.path())
+        .expect("a prepared test job");
+    assert!(prepared.only_fixed_parts(), "no caller string reaches argv");
+    let words: Vec<String> = prepared
+        .argv()
+        .iter()
+        .map(|w| w.to_string_lossy().into_owned())
+        .collect();
+    for fixed in [
+        "test",
+        "--locked",
+        "--offline",
+        "--lib",
+        "--no-fail-fast",
+        "--test-threads=1",
+    ] {
+        assert!(words.iter().any(|w| w == fixed), "{fixed} in {words:?}");
+    }
+    // A bare-metal target is never a host the binary could run on.
+    let bare = BTreeMap::from([("target", "riscv32imc-unknown-none-elf")]);
+    assert!(prepare_tree(test, &tree, bare, Some(vendored.as_path()), scratch.path()).is_err());
+
+    let report = b"running 3 tests\n\
+                   test control::tests::stops ... ok\n\
+                   test driver::tests::the_same_logic_runs_on_a_recorded_board ... FAILED\n\
+                   test sample::tests::slow ... ignored\n\
+                   \n\
+                   test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured\n";
+    assert_eq!(
+        cargo::test_results(report),
+        [
+            ("control::tests::stops".to_owned(), true),
+            (
+                "driver::tests::the_same_logic_runs_on_a_recorded_board".to_owned(),
+                false
+            ),
+        ]
+    );
+    assert!((test.validate)(cargo::TEST_REPORT, report).is_ok());
+    let lines = (test.diagnose)(cargo::TEST_REPORT, report);
+    assert!(lines.iter().any(|l| l.ends_with("recorded_board: failed")), "{lines:?}");
+    // A compile error leaves no summary: refused, never read as a pass.
+    let broken = b"error[E0425]: cannot find value `x`\n";
+    assert!((test.validate)(cargo::TEST_REPORT, broken).is_err());
+    assert!(cargo::test_results(broken).is_empty());
 }

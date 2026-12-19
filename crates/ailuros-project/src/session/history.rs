@@ -200,11 +200,19 @@ impl Session {
         } else if self.history.contains(revision) {
             return Err(Error::Unavailable {
                 capability: "history.local-revision",
-                reason: format!(
-                    "{revision} is an earlier snapshot of this project and is not inside the one \
-                     that is open; an archive carries one snapshot, so export it explicitly to \
-                     read it"
-                ),
+                reason: if self.saved.contains_key(&revision.0) {
+                    format!(
+                        "{revision} is an earlier snapshot of this project and is not inside the \
+                         one that is open; an archive carries one snapshot, so export it \
+                         explicitly (Export revision) and open that file to read it"
+                    )
+                } else {
+                    format!(
+                        "{revision} is an earlier snapshot of this project and is not inside the \
+                         one that is open; an archive carries one snapshot, so export it \
+                         explicitly to read it"
+                    )
+                },
             });
         } else {
             return Err(Error::Refused(format!(
@@ -226,7 +234,20 @@ impl Session {
     /// Copies the design and the evidence that supports it. Copies no physical unit, no
     /// installation interval and no authority: a fork creates no physical stock, and its
     /// [`Session::origin`] records exactly which revision it came from.
+    ///
+    /// The fork lives in a scratch home it owns and removes when it drops; [`Session::fork_in`]
+    /// keeps it in a home of the caller's choosing.
     pub fn fork(&self, name: &str) -> Result<Session, Error> {
+        let mut fork = self.fork_in(&super::scratch_home(name)?, name)?;
+        fork.owns_home = true;
+        Ok(fork)
+    }
+
+    /// [`Session::fork`], kept in `home`: a persistent draft home this session does not remove.
+    ///
+    /// Its `draft.json` names the source project and revision, so [`Session::recover_in`] brings
+    /// the fork back with its link to where it came from.
+    pub fn fork_in(&self, home: &std::path::Path, name: &str) -> Result<Session, Error> {
         if name.trim().is_empty() {
             return Err(Error::Refused("a fork needs a name".to_owned()));
         }
@@ -239,16 +260,41 @@ impl Session {
             .exported
             .clone()
             .unwrap_or_else(|| super::revision_of(&self.project, &self.entry, &self.staged));
-        let home = super::scratch_home(name)?;
-        let mut fork = Session::empty(ProjectId(name.to_owned()), name, &home, self.limits)?;
-        fork.owns_home = true;
+        // The design travels; its physical units do not: no installation, no earlier interval and
+        // no wear reading is copied, and the fork's scene source says exactly that. A newer scene
+        // this build only preserves is copied as it is, and nothing of it was read.
+        let design = crate::scene::without_units(self.store.document());
+        let scene = match self.staged.get(crate::scene::PATH) {
+            Some(staged) if self.registry.support(crate::scene::PATH, &staged.bytes).writable() => {
+                Some(crate::scene::write(&design)?)
+            }
+            _ => None,
+        };
+        let mut fork = Session::empty(
+            ProjectId(name.to_owned()),
+            name,
+            home,
+            self.limits,
+            design,
+        )?;
         for (path, staged) in &self.staged {
+            // The observation log belongs to the original installations, like their intervals.
+            if path == crate::service::PATH {
+                continue;
+            }
             fork.put_staged(path, staged.clone());
         }
+        if let Some(bytes) = scene {
+            let role = fork.registry.role_of(crate::scene::PATH);
+            fork.put_staged(crate::scene::PATH, Staged::new(bytes, role));
+        }
         fork.entry = self.entry.clone();
+        fork.origin = Some((self.project.clone(), origin_revision));
+        // The fork's journal starts from the design and exactly the sources it was given.
+        fork.journal_staged("fork")?;
+        fork.write_state()?;
         fork.review = fork.rebuild_review();
         fork.capabilities = self.capabilities.clone();
-        fork.origin = Some((self.project.clone(), origin_revision));
         Ok(fork)
     }
 
@@ -288,12 +334,16 @@ fn path_of(staged: &BTreeMap<String, Staged>, key: &ObjectKey) -> Option<String>
         ObjectKey::SheetPin { .. } => first("electronics/", ".kicad_sch"),
         ObjectKey::BoardPad { board, .. } => Some(board.clone()),
         ObjectKey::Contact { .. } => first("bench/", "contacts.csv"),
+        ObjectKey::Conductor { .. } => first("bench/", "layout.json"),
+        ObjectKey::Copper { board, .. } => Some(board.clone()),
         ObjectKey::Port { .. } => first("assembly/", "model-selections.json")
             .or_else(|| first("assembly/", "bindings.json")),
         ObjectKey::Experiment { .. } | ObjectKey::Result { .. } => first("experiments/", ".json"),
         ObjectKey::Dependency { .. } => first("requirements/", "dependencies.json"),
         ObjectKey::Criterion { .. } => first("requirements/", ".json"),
-        ObjectKey::Unit { .. } => first("assembly/", ".json"),
-        ObjectKey::Definition(_) | ObjectKey::Placement(_) => None,
+        // The design revisions, placements and physical units of a revision live in its scene.
+        ObjectKey::Unit { .. } | ObjectKey::Definition(_) | ObjectKey::Placement(_) => {
+            first("assembly/", "scene.json")
+        }
     }
 }

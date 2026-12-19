@@ -36,6 +36,9 @@ pub struct Found {
     /// Ancestor viewports live in their own spaces. Stage owns the scroll offsets.
     pub viewports: Vec<(u32, [f32; 4])>,
     pub focused: bool,
+    /// It has the keyboard and its focus ring is drawn: the focus came by keyboard, or the
+    /// control shows its ring whenever focused (the encoder's own rule).
+    pub ringed: bool,
     pub checked: Option<bool>,
     pub expanded: Option<bool>,
     pub selected: Option<bool>,
@@ -103,6 +106,8 @@ fn control(w: &World, n: NodeIdx) -> Option<Found> {
         rect,
         viewports,
         focused: w.focus == Some((item, n)),
+        ringed: w.focus == Some((item, n))
+            && (w.focus_by_keyboard || w.rows.handlers.get(&n).is_some_and(|h| h.focus_ring)),
         checked: s.checked,
         expanded: s.expanded,
         selected: s.selected,
@@ -130,6 +135,8 @@ fn group(w: &World, item: u32) -> Option<Found> {
         rect,
         viewports: Vec::new(),
         focused: w.focus.is_some_and(|f| f.0 == item),
+        // A group is no control: the ring is drawn on the control inside it that has the focus.
+        ringed: false,
         checked: None,
         expanded: None,
         selected: None,

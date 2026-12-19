@@ -13,10 +13,11 @@ data "ailuros-openness"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
-click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Release"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Release*"
 click button "Add" in "Ailuros Project"
 wait for button "Add experiment" in "Ailuros Project"
 click button "Add experiment" in "Ailuros Project"
@@ -44,7 +45,7 @@ wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
 # Substitute a tested local model and record the review.
 click button "Tools" in "Ailuros Project"
 wait for group "Tools" in "Ailuros Project"
-click button "Select local installation" in "Ailuros Project"
+click button "Clear local installation" in "Ailuros Project"
 click button "Verify provider" in "Ailuros Project"
 wait for label "Tool availability" in "Ailuros Project" other ""
 click button "Run self-test" in "Ailuros Project"
@@ -70,8 +71,16 @@ wait for label "What did it predict?" in "Ailuros Project" other ""
 # Change the model's revision: the decision that used it needs renewed evidence, and only that
 # decision. The previous revision and its evidence stay intact.
 click button "Inspector" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "D2"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" value "*D2*"
 click field "Component value" in "Ailuros Project"
-type "2"
+key Ctrl+A
+type "2 kΩ"
+key Enter
+key Enter
 click button "Check" in "Ailuros Project"
 wait for label "Check findings" in "Ailuros Project" other ""
 wait for label "Dependencies" in "Ailuros Project" other ""

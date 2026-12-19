@@ -3,11 +3,13 @@
 # names the process that opened it last, so a second window of the same process fails the step
 # (`driver/run.rs`, `Run::relaunch`).
 #
-# Then the Custom half of the row: the board added from the accepted sheet, J1 moved, the opening
-# repaired, and a second save whose archive and retained bench map are checked independently.
+# Then the Custom half of the row: the board added from the accepted sheet, the housing opening
+# typed around J1, J1 moved into an interference and the opening repaired, and a second save whose
+# archive, opening and retained bench map are checked independently.
 case ailuros_project_reopen
+after "ailuros_project_round_trip"
 tags interface ailuros
-timeout 60
+timeout 120
 data "ailuros-round-trip"
 grant write "ailuros-round-trip/Head.ailuros"
 
@@ -17,7 +19,14 @@ relaunch
 place "Ailuros Project"
 wait for group "Ailuros Project"
 click button "Open" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-round-trip/Head.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Head.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
 
 # Select J1.2 by its socket and verify the three terminal sets and the ideal reading.
@@ -35,13 +44,66 @@ click button "Add board from sheet" in "Ailuros Project"
 wait for label "Check findings" in "Ailuros Project" other ""
 wait for label "Terminal groups" in "Ailuros Project" number 3
 
-# Move J1: the placement, the copper checks and the mating clearance change; the sheet terminals,
-# the prototype contacts and the ideal sheet result do not.
-click field "Contact" in "Ailuros Project"
-type "A3"
-click button "Check" in "Ailuros Project"
-wait for label "Check findings" in "Ailuros Project" other ""
-# Repair the opening, then check again: the finding is answered, not hidden.
+# The housing opening J1's plug passes through. J1 is set at x 10 mm with the Board editor's Move
+# part, then the opening is typed around it: centre 10 mm, 6 mm wide, a 5 mm plug, on J1's port 1.
+# J1 is named by its reference; Save opening stores the bindings occurrence key that reference
+# resolves to, never the label. Worked by hand: walls at 7 and 13 mm, plug 7.5 to 12.5 mm, so each
+# gap is +0.500 mm.
+wait for label "Plug" in "Ailuros Project" value "This project has no mechanical/opening.json yet*"
+click field "Part" in "Ailuros Project"
+key Ctrl+A
+type "J1"
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "Move Y" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move J1 to (10, 5) mm · *applied as one guarded edit*"
+click field "Opening centre x" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "Opening width" in "Ailuros Project"
+key Ctrl+A
+type "6"
+click field "Plug width" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click field "Opening occurrence" in "Ailuros Project"
+key Ctrl+A
+type "J1"
+click field "Opening frame" in "Ailuros Project"
+key Ctrl+A
+type "board-top"
+click field "Opening port" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Save opening" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save opening · 1 source(s) restaged: mechanical/opening.json · *applied as one guarded edit*"
+wait for label "Plug" in "Ailuros Project" value "J1 on electronics/* at x 10 mm, read from the board now · *"
+wait for label "Right gap" in "Ailuros Project" number 0.5 within 0.001
+wait for label "Left gap" in "Ailuros Project" number 0.5 within 0.001
+
+# Move J1 right 1 mm: plug 8.5 to 13.5 mm, right gap 13 − 13.5 = −0.500 mm, an interference.
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "11"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move J1 to (11, 5) mm · *applied as one guarded edit*"
+wait for label "Right gap" in "Ailuros Project" number -0.5 within 0.001
+wait for label "Right gap" in "Ailuros Project" value "−0.500 mm · interference · *"
+
+# Repair the opening: only its centre, to 11 mm, so the right wall stands at 14 mm, +0.500 mm
+# again, with J1 left where it was moved.
+click field "Opening centre x" in "Ailuros Project"
+key Ctrl+A
+type "11"
+click button "Save opening" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save opening · 1 source(s) restaged: mechanical/opening.json · *applied as one guarded edit*"
+wait for label "Right gap" in "Ailuros Project" number 0.5 within 0.001
+wait for label "Right gap" in "Ailuros Project" value "+0.500 mm · clear · right wall x 14 mm − plug right edge x 13.5 mm · J1 x 11 mm"
+wait for label "Plug" in "Ailuros Project" value "J1 on electronics/* at x 11 mm, read from the board now · *"
 click button "Check" in "Ailuros Project"
 wait for label "Check findings" in "Ailuros Project" other ""
 click button "As drawn" in "Ailuros Project"
@@ -53,9 +115,12 @@ wait for label "Terminal groups" in "Ailuros Project" number 3
 # independently of the session that wrote them.
 click button "Save revision" in "Ailuros Project"
 wait committed "Save receipt"
-wait for label "Save receipt" in "Ailuros Project" other ""
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
 click button "Project" in "Ailuros Project"
 wait for group "Project contents" in "Ailuros Project"
 wait for label "Project contents" in "Ailuros Project" value "*bench*"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
+# And by the driver's own reader, which shares nothing with the app's package code.
+archive "ailuros-round-trip/Head.ailuros" holds "bench/contacts.csv" value "*J1*"
+archive "ailuros-round-trip/Head.ailuros" holds "mechanical/opening.json" value "*board-top*"
 tree

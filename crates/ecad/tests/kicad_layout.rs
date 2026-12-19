@@ -122,6 +122,11 @@ fn every_land_of_a_board_file_sits_where_kicad_delivers_it() {
     land_is(&d, "E1", "1", [30., 20.], [2., 1.], 60.);
     land_is(&d, "M1", "1", [34., 16.], [1., 2.], 0.);
     land_is(&d, "M1", "2", [32.5, 18.5], [2., 1.], 345.);
+    // Lands off the origin of a footprint at 30°, on each face.
+    land_is(&d, "P1", "1", [14., 10.], [2., 1.], 30.);
+    land_is(&d, "P1", "2", [16.598_076, 8.5], [2., 1.], 60.);
+    land_is(&d, "Q1", "1", [5., 20.], [2., 1.], 30.);
+    land_is(&d, "Q1", "2", [7.665_064, 19.616_025], [2., 1.], 75.);
     for (reference, back) in [("A1", false), ("D1", false), ("C1", true), ("M1", true)] {
         let i = d.instances.values().find(|i| i.label == reference).unwrap();
         assert_eq!(

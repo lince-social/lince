@@ -626,6 +626,36 @@ impl Terminal {
     pub fn pads(&self) -> Vec<&str> {
         self.contacts().into_iter().map(|c| c.pad).collect()
     }
+    /// Every package contact of this terminal with its geometry resolved, the first one from the
+    /// terminal itself through [`Terminal::land`], [`Terminal::hole`] and [`Terminal::layers`]
+    /// (so a schema-1 terminal not yet migrated still answers with its legacy size). A repeated
+    /// ground, an exposed pad or any further contact is copper of its own: every check, pick and
+    /// delivery walks this list rather than the first contact alone.
+    pub fn resolved_contacts(&self) -> Vec<Contact> {
+        let mut all = vec![Contact {
+            pad: self.pad.clone(),
+            offset: self.offset,
+            land: self.land(),
+            hole: self.hole(),
+            layers: self.layers(),
+            rotation_mdeg: self.rotation_mdeg,
+        }];
+        all.extend(self.extra.iter().cloned());
+        all
+    }
+}
+impl Contact {
+    /// This contact as the geometry readers take it.
+    pub fn view(&self) -> ContactRef<'_> {
+        ContactRef {
+            pad: &self.pad,
+            offset: self.offset,
+            land: &self.land,
+            hole: &self.hole,
+            layers: &self.layers,
+            rotation_mdeg: self.rotation_mdeg,
+        }
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Part {
@@ -1237,6 +1267,24 @@ pub(crate) fn contact_at(i: &Instance, offset: Point) -> Option<Point> {
 pub(crate) fn pad_at(i: &Instance, t: &Terminal) -> Option<Point> {
     contact_at(i, t.offset)
 }
+/// The face one contact's copper reaches: the other one when its package is mirrored.
+pub(crate) fn contact_side(i: &Instance, c: &Contact) -> Side {
+    let side = c.layers.side();
+    if i.mirrored { side.flipped() } else { side }
+}
+/// The real board polygon of one contact under `i`'s placement transform.
+pub(crate) fn contact_land_outline(i: &Instance, c: &Contact) -> Vec<Point> {
+    contact_outline(i, &c.view(), &c.land)
+}
+/// The centre of one contact's hole on the board: its land's centre for a round hole, the placed
+/// centre of a slot. `None` where the contact has no hole or leaves the board frame.
+pub(crate) fn contact_hole_at(i: &Instance, c: &Contact) -> Option<Point> {
+    match c.hole {
+        Hole::None => None,
+        Hole::Round { .. } => contact_at(i, c.offset),
+        Hole::Slot { .. } => contact_slot(i, c).map(|s| s.centre),
+    }
+}
 /// The face a terminal's copper reaches: the other one when its package is mirrored.
 pub(crate) fn pad_side(i: &Instance, t: &Terminal) -> Side {
     let side = t.layers().side();
@@ -1301,14 +1349,18 @@ fn sin_cos(mdeg: i32) -> (f64, f64) {
 /// package's reflection across its x axis where it is mirrored, then the placement's turn. That
 /// composes to one reflection and one turn of `rotation_mdeg ± land` (minus on the back).
 pub(crate) fn placed_slot(i: &Instance, t: &Terminal) -> Option<PlacedSlot> {
-    let Hole::Slot { size, offset } = t.hole() else {
+    contact_slot(i, t.resolved_contacts().first()?)
+}
+/// The slot of one contact under `i`'s placement, as [`placed_slot`] states it for the first.
+pub(crate) fn contact_slot(i: &Instance, c: &Contact) -> Option<PlacedSlot> {
+    let Hole::Slot { size, offset } = c.hole else {
         return None;
     };
-    let pad = pad_at(i, t)?;
+    let pad = contact_at(i, c.offset)?;
     let turn = if i.mirrored {
-        i.rotation_mdeg - t.rotation_mdeg
+        i.rotation_mdeg - c.rotation_mdeg
     } else {
-        i.rotation_mdeg + t.rotation_mdeg
+        i.rotation_mdeg + c.rotation_mdeg
     };
     let (s, c) = sin_cos(turn);
     let place = |[x, y]: [f64; 2]| {

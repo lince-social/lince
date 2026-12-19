@@ -45,6 +45,8 @@
 //! endpoints still finds a contact in between. A placement that tilts the extrusion axis is not
 //! representable ([`Transform::from_matrix`] refuses it) rather than approximated.
 
+pub mod spatial;
+
 use std::f64::consts::FRAC_PI_2;
 
 use crate::exact_finish::{Edge, Solid};
@@ -926,9 +928,13 @@ fn events(a: &Placed, b: &Placed, delta: [f64; 3]) -> Vec<f64> {
 ///
 /// `path` holds the moving body's successive placements; `b` stands still. Between two poses of
 /// the same turn the straight translation is solved, not sampled, so previewing only the endpoints
-/// still finds a contact in between; a segment that also turns is checked at its endpoints and
-/// refined nowhere, and its minimum is therefore an upper bound. An empty path is the body at
-/// rest.
+/// still finds a contact in between. A segment that also turns is checked at its endpoints, and
+/// the bound is carried through the motion between them: no point of the body moves farther from
+/// either endpoint than the segment's lever, its travel plus its reach times its turn, so the gap
+/// in between is at least `(g₀ + g₁ − lever) / 2` where that is below both endpoint gaps. The
+/// minimum's bound is widened until its interval reaches the lowest gap any segment admits, so a
+/// turning segment that might touch in between reads as needing refinement, never as clear. An
+/// empty path is the body at rest.
 pub fn along_path(a: &Body, b: &Body, path: &[Transform], tolerance_mm: f64) -> PathResult {
     let rest = Placed::of(a);
     let other = Placed::of(b);
@@ -941,6 +947,8 @@ pub fn along_path(a: &Body, b: &Body, path: &[Transform], tolerance_mm: f64) -> 
     }
     let poses: Vec<Placed> = path.iter().map(|t| rest.moved(t)).collect();
     let mut minimum: Option<Clearance> = None;
+    // The lowest gap any pose or segment admits: the minimum's interval reaches down to it.
+    let mut floor = f64::INFINITY;
     let mut first: Option<(usize, Clearance)> = None;
     let mut travel_mm = None;
     let mut travelled = 0.0_f64;
@@ -950,6 +958,8 @@ pub fn along_path(a: &Body, b: &Body, path: &[Transform], tolerance_mm: f64) -> 
             travel_mm = Some(travelled);
             first = Some((i, here.clone()));
         }
+        floor = floor.min(here.gap_mm - here.bound_mm);
+        let (here_gap, here_bound) = (here.gap_mm, here.bound_mm);
         keep_least(&mut minimum, here);
         let (Some(next), Some(next_pose)) = (path.get(i + 1), poses.get(i + 1)) else {
             continue;
@@ -968,7 +978,9 @@ pub fn along_path(a: &Body, b: &Body, path: &[Transform], tolerance_mm: f64) -> 
                     delta[1] * t,
                     delta[2] * t,
                 ]));
-                keep_least(&mut minimum, clearance(&at, &other));
+                let c = clearance(&at, &other);
+                floor = floor.min(c.gap_mm - c.bound_mm);
+                keep_least(&mut minimum, c);
             }
             if first.is_none()
                 && let Some((enter, _)) = sweep(pose, &other, delta, tolerance_mm)
@@ -983,11 +995,22 @@ pub fn along_path(a: &Body, b: &Body, path: &[Transform], tolerance_mm: f64) -> 
                 first = Some((i, clearance(&at, &other)));
             }
         } else {
-            keep_least(&mut minimum, clearance(next_pose, &other));
+            let there = clearance(next_pose, &other);
+            // No point moves farther than the lever from either end of the segment.
+            let lever = length + rest.reach_mm * (next.yaw_rad - path[i].yaw_rad).abs();
+            let between = (here_gap + there.gap_mm - lever) / 2.0;
+            let bound = here_bound.max(there.bound_mm);
+            floor = floor
+                .min(there.gap_mm - there.bound_mm)
+                .min(between - bound);
+            keep_least(&mut minimum, there);
         }
         travelled += length;
     }
-    let minimum = minimum.unwrap_or_else(|| clearance(&rest, &other));
+    let mut minimum = minimum.unwrap_or_else(|| clearance(&rest, &other));
+    if floor.is_finite() {
+        minimum.bound_mm = minimum.bound_mm.max(minimum.gap_mm - floor);
+    }
     PathResult {
         first_collision: first,
         minimum,

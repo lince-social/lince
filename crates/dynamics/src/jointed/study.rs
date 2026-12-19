@@ -355,8 +355,13 @@ pub enum Error {
     Unsupported { kind: MateKind, why: &'static str },
     /// A saved study of another schema.
     Schema { found: String },
-    /// A saved study whose units are not the ones written here.
-    Units { field: &'static str, found: String },
+    /// A saved study whose units are not the ones written here: the unit the file holds and
+    /// the one this version writes.
+    Units {
+        field: &'static str,
+        found: String,
+        expected: String,
+    },
     Malformed(String),
     /// A study could not be read or written.
     Io(String),
@@ -393,7 +398,11 @@ impl fmt::Display for Error {
             }
             Error::Unsupported { kind, why } => write!(f, "a {} mate: {why}", kind.name()),
             Error::Schema { found } => write!(f, "expected schema {SCHEMA}, found {found}"),
-            Error::Units { field, found } => write!(f, "{field} is not in {found}"),
+            Error::Units {
+                field,
+                found,
+                expected,
+            } => write!(f, "{field} is in {found}, not in {expected}"),
             Error::Malformed(why) | Error::Io(why) => f.write_str(why),
         }
     }
@@ -646,7 +655,8 @@ impl StudySettings {
             if found != expected {
                 return Err(Error::Units {
                     field,
-                    found: expected.clone(),
+                    found: found.clone(),
+                    expected: expected.clone(),
                 });
             }
         }

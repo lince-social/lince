@@ -24,6 +24,40 @@
 //! question about startup, an interrupted cycle, peak demand or a shared rail needs a model that
 //! can answer it and gets [`crate::Error::Unavailable`] instead. **Zero consumption is never
 //! implied by a missing power output.**
+//!
+//! **A bench is traced from its own record** ([`route`]). `bench/power.json` ([`record`]) states
+//! the supply, each contact's resistance and each load's demand; the layout and the contact table
+//! decide the path; on a routed board the board's nets do ([`board`]), cables first and then
+//! the layer and via data of 11. Each traced path is kept as a derived member ([`saved`]) that
+//! 13 can select as an experiment's parasitics. An experiment keeps its timing limits and source
+//! schedule beside its recipe ([`schedule`]).
+//!
+//! **Every supply and return is accounted for** ([`account`]): from an external supply or a
+//! removable battery through converters, connectors and conductors to each load, with usable
+//! energy, conversion losses, idle draw, startup peaks, temperature dependence and limits, each
+//! with its evidence, and every unknown limit kept visible.
+//!
+//! **A board's copper is a path calculation** ([`copper`]): its nets extracted into elements,
+//! branches split before solving, on the board's copper thickness, material and temperature; a
+//! path between two pads selected and solved; an estimated path standing for its net until it is
+//! replaced with the extracted elements. The account keeps its network ([`network`]): each loss
+//! where it is for 07, each element between its nodes for 13.
+//!
+//! **The designer's timeline is solved on that network** ([`timeline`]): boot, sensing,
+//! communication, motion, idle and shutdown, each load in its state and the parts that start
+//! together at their peaks, over the declared load and capacity ranges with a fresh and a
+//! degraded pack; the peak current, the minimum rail, the energy per task, the runtime and the
+//! assumptions that dominate them.
+
+pub mod account;
+pub mod board;
+pub mod copper;
+pub mod network;
+pub mod record;
+pub mod route;
+pub mod saved;
+pub mod schedule;
+pub mod timeline;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -245,80 +279,107 @@ impl PathGraph {
     }
 
     /// One element per modelled segment, plus the source and each load.
-    ///
-    /// Nodes: 0 is the return reference, 1 the source's positive terminal, and each supply
-    /// segment takes the next node, so a branch is a separate element rather than a lump.
     pub fn elements(&self) -> Result<Vec<lince_network_solver::Element>, Error> {
+        self.circuit().map(|circuit| circuit.elements)
+    }
+
+    /// The loop as a circuit, with the nodes and element ids a trace reads back.
+    ///
+    /// Nodes: 0 is the source's negative terminal and the reference, 1 its positive terminal.
+    /// Each supply segment takes the next node, so a branch is a separate element rather than a
+    /// lump; every load sits between the end of the supply and the start of the return; each
+    /// return segment walks back to the reference. Supply, load and return are in series.
+    fn circuit(&self) -> Result<Circuit, Error> {
+        use lince_network_solver::{Element, ElementId, Model, Node};
         if self.returns.is_empty() {
             return Err(Error::Refused(
                 "the path has no return; a supply that never comes back is not a circuit"
                     .to_string(),
             ));
         }
-        let mut elements = vec![lince_network_solver::Element {
+        if self.consumers.is_empty() {
+            return Err(Error::Refused("the path has no load".to_string()));
+        }
+        let mut elements = vec![Element {
             id: 1,
             a: 1,
             b: 0,
-            model: lince_network_solver::Model::Voltage {
+            model: Model::Voltage {
                 volts: self.source_volts,
             },
         }];
-        let mut id: lince_network_solver::ElementId = 1;
-        let mut node: lince_network_solver::Node = 1;
-        let mut resistor = |elements: &mut Vec<lince_network_solver::Element>,
-                            segment: &Segment,
-                            a: lince_network_solver::Node,
-                            b: lince_network_solver::Node|
-         -> Result<(), Error> {
-            if !(segment.ohms.is_finite() && segment.ohms > 0.0) {
-                return Err(Error::Refused(format!(
-                    "{} Ω is not a usable segment resistance",
-                    segment.ohms
-                )));
-            }
-            id += 1;
-            elements.push(lince_network_solver::Element {
-                id,
-                a,
-                b,
-                model: lince_network_solver::Model::Resistor { ohms: segment.ohms },
-            });
-            Ok(())
-        };
+        let mut segments: Vec<ElementId> = Vec::new();
+        let mut resistor =
+            |elements: &mut Vec<Element>, at: &ObjectRef, a: Node, b: Node| -> Result<(), Error> {
+                let segment = self
+                    .segments
+                    .get(at)
+                    .ok_or_else(|| Error::Unresolved(at.clone()))?;
+                if !(segment.ohms.is_finite() && segment.ohms > 0.0) {
+                    return Err(Error::Refused(format!(
+                        "{} Ω is not a usable segment resistance",
+                        segment.ohms
+                    )));
+                }
+                let id = elements.len() as ElementId + 1;
+                segments.push(id);
+                elements.push(Element {
+                    id,
+                    a,
+                    b,
+                    model: Model::Resistor { ohms: segment.ohms },
+                });
+                Ok(())
+            };
+        let mut node: Node = 1;
         for at in &self.supply {
-            let segment = self
-                .segments
-                .get(at)
-                .ok_or_else(|| Error::Unresolved(at.clone()))?;
-            resistor(&mut elements, segment, node, node + 1)?;
+            resistor(&mut elements, at, node, node + 1)?;
             node += 1;
         }
-        // The load sits at the end of the supply chain; the return walks back to the reference.
-        let load_node = node;
+        let high = node;
+        let low = node + 1;
+        let mut next = low;
         let last = self.returns.len() - 1;
         for (index, at) in self.returns.iter().enumerate() {
-            let segment = self
-                .segments
-                .get(at)
-                .ok_or_else(|| Error::Unresolved(at.clone()))?;
-            let next = if index == last { 0 } else { node + 1 };
-            resistor(&mut elements, segment, node, next)?;
-            node = next;
+            let to = if index == last { 0 } else { next + 1 };
+            resistor(&mut elements, at, next, to)?;
+            next = to;
         }
-        let mut consumer_id = elements.len() as lince_network_solver::ElementId + 1;
         for consumer in self.consumers.values() {
-            elements.push(lince_network_solver::Element {
-                id: consumer_id,
-                a: load_node,
-                b: 0,
-                model: lince_network_solver::Model::Current {
+            if !(consumer.amps.is_finite() && consumer.amps >= 0.0) {
+                return Err(Error::Refused(format!(
+                    "{} A is not a usable load current",
+                    consumer.amps
+                )));
+            }
+            let id = elements.len() as ElementId + 1;
+            // The load draws its current out of the supply end and into the return end.
+            elements.push(Element {
+                id,
+                a: high,
+                b: low,
+                model: Model::Current {
                     amps: consumer.amps,
                 },
             });
-            consumer_id += 1;
         }
-        Ok(elements)
+        Ok(Circuit {
+            elements,
+            source: 1,
+            segments,
+            high,
+            low,
+        })
     }
+}
+
+/// A loop as the network solver takes it, with what a trace reads back.
+struct Circuit {
+    elements: Vec<lince_network_solver::Element>,
+    source: lince_network_solver::ElementId,
+    segments: Vec<lince_network_solver::ElementId>,
+    high: lince_network_solver::Node,
+    low: lince_network_solver::Node,
 }
 
 /// The worst rail margin on a path.
@@ -360,7 +421,9 @@ pub struct Trip {
 pub enum Round {
     Complete(Trip),
     /// The round trip does not close. No fresh verdict follows from this.
-    Incomplete { missing: ObjectRef },
+    Incomplete {
+        missing: ObjectRef,
+    },
 }
 
 /// Follow the supply out and the return back from one load.
@@ -375,17 +438,46 @@ pub fn trace(from: &ObjectRef, graph: &PathGraph) -> Round {
         };
     }
     let collect = |side: &[ObjectRef]| -> Option<Vec<Segment>> {
-        side.iter().map(|at| graph.segments.get(at).cloned()).collect()
+        side.iter()
+            .map(|at| graph.segments.get(at).cloned())
+            .collect()
     };
     let (Some(supply), Some(returns)) = (collect(&graph.supply), collect(&graph.returns)) else {
         return Round::Incomplete {
             missing: from.clone(),
         };
     };
+    // The loop is solved by the network solver, one resistance per modelled segment: the load
+    // voltage, the delivered current and the loss are its readings, not a formula restated here.
+    let Ok(circuit) = graph.circuit() else {
+        return Round::Incomplete {
+            missing: from.clone(),
+        };
+    };
+    let solved = lince_network_solver::groups(1, 1, &circuit.elements, &[0])
+        .ok()
+        .and_then(|mut groups| (groups.len() == 1).then(|| groups.remove(0)));
+    let Some(solved) = solved else {
+        return Round::Incomplete {
+            missing: from.clone(),
+        };
+    };
+    let reading = || -> Result<(f64, f64, f64), lince_network_solver::Error> {
+        let load_volts = solved.volts(circuit.high)? - solved.volts(circuit.low)?;
+        // A solver branch current is defined into the source's positive terminal.
+        let current_a = -solved.amps(circuit.source)?;
+        let mut loop_watts = 0.0;
+        for id in &circuit.segments {
+            loop_watts += solved.watts(*id)?;
+        }
+        Ok((load_volts, current_a, loop_watts))
+    };
+    let Ok((load_volts, current_a, loop_watts)) = reading() else {
+        return Round::Incomplete {
+            missing: from.clone(),
+        };
+    };
     let loop_ohms: f64 = supply.iter().chain(&returns).map(|s| s.ohms).sum();
-    let current_a: f64 = graph.consumers.values().map(|c| c.amps).sum();
-    let load_volts = graph.source_volts - current_a * loop_ohms;
-    let loop_watts = current_a * current_a * loop_ohms;
     let worst_margin = graph
         .consumers
         .values()
@@ -467,172 +559,6 @@ impl Path {
             },
             (None, None) => check::Status::Unrun,
         }
-    }
-}
-
-/// What a phase of operation is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum PhaseKind {
-    Boot,
-    Sensing,
-    Communication,
-    Motion,
-    Idle,
-    Shutdown,
-}
-
-/// One interval of the operating timeline.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Phase {
-    pub kind: PhaseKind,
-    pub name: String,
-    pub seconds: f64,
-    /// Its demand, amperes.
-    pub amps: f64,
-    /// The rail voltage it sees, volts.
-    pub rail_v: f64,
-    /// `true` when this phase can begin at the same instant as every other so marked, so their
-    /// demands add rather than alternate.
-    pub simultaneous_start: bool,
-    /// The assumptions this phase's numbers rest on.
-    pub assumptions: Vec<String>,
-}
-
-/// Which phase set each result, and the assumptions behind it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Drivers {
-    pub peak: Option<String>,
-    pub min_rail: Option<String>,
-    pub energy: Option<String>,
-    /// Phase name to its assumptions.
-    pub assumptions: BTreeMap<String, Vec<String>>,
-}
-
-/// What a timeline costs.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Budget {
-    /// The greatest instantaneous demand, amperes, including simultaneous starts.
-    pub peak_a: f64,
-    /// The least rail voltage any phase sees, volts.
-    pub min_rail_v: f64,
-    /// The energy the whole timeline costs, joules.
-    pub energy_j: f64,
-    /// How long the timeline covers, seconds: the duration the energy was taken over.
-    pub seconds: f64,
-    /// Estimated runtime, seconds. `None` until a usable capacity is stated: an unknown capacity
-    /// stays visible rather than becoming an optimistic number.
-    pub runtime_s: Option<f64>,
-    /// Which phase set each result, so [`Budget::dominant`] can name their assumptions.
-    pub drivers: Drivers,
-}
-
-impl Budget {
-    /// The assumptions that dominate the result: those of the phase that set the peak, the one
-    /// that set the minimum rail and the one that contributed the most energy, in that order,
-    /// each named once.
-    pub fn dominant(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for phase in [
-            &self.drivers.peak,
-            &self.drivers.min_rail,
-            &self.drivers.energy,
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if let Some(assumptions) = self.drivers.assumptions.get(phase) {
-                for assumption in assumptions {
-                    if !out.contains(assumption) {
-                        out.push(assumption.clone());
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    /// The same budget with a runtime from a stated usable capacity.
-    ///
-    /// `degraded_fraction` is how much of the pack's energy a worn or cold cell no longer
-    /// delivers: 0.0 is a new pack, 0.2 a pack down to four fifths.
-    pub fn with_capacity(mut self, usable_j: f64, degraded_fraction: f64) -> Budget {
-        let usable = usable_j * (1.0 - degraded_fraction.clamp(0.0, 1.0));
-        let average_w = if self.energy_j > 0.0 && self.seconds > 0.0 {
-            self.energy_j / self.seconds
-        } else {
-            0.0
-        };
-        self.runtime_s = (average_w > 0.0 && usable > 0.0).then_some(usable / average_w);
-        self
-    }
-}
-
-/// The peak, minimum rail, energy and dominating assumptions of an operating timeline.
-///
-/// Phases marked `simultaneous_start` are taken to overlap, so their demands **add**; the peak is
-/// the greater of that sum and the largest single demand. The runtime stays `None` until a
-/// capacity is stated ([`Budget::with_capacity`]).
-pub fn timeline(phases: &[Phase]) -> Budget {
-    let mut drivers = Drivers::default();
-    for phase in phases {
-        drivers
-            .assumptions
-            .insert(phase.name.clone(), phase.assumptions.clone());
-    }
-    let simultaneous: f64 = phases
-        .iter()
-        .filter(|p| p.simultaneous_start)
-        .map(|p| p.amps)
-        .sum();
-    let largest = phases
-        .iter()
-        .max_by(|a, b| a.amps.total_cmp(&b.amps))
-        .map(|p| (p.amps, p.name.clone()));
-    let (peak_a, peak_name) = match largest {
-        Some((amps, _)) if simultaneous > amps => {
-            // The peak belongs to the overlap, so it is recorded under the combined name with
-            // every assumption that made the overlap possible.
-            let name = phases
-                .iter()
-                .filter(|p| p.simultaneous_start)
-                .map(|p| p.name.clone())
-                .collect::<Vec<_>>()
-                .join(" + ");
-            let combined: Vec<String> = phases
-                .iter()
-                .filter(|p| p.simultaneous_start)
-                .flat_map(|p| p.assumptions.clone())
-                .collect();
-            drivers.assumptions.insert(name.clone(), combined);
-            (simultaneous, name)
-        }
-        Some((amps, name)) => (amps, name),
-        None => (0.0, String::new()),
-    };
-    drivers.peak = (!peak_name.is_empty()).then_some(peak_name);
-    let lowest = phases
-        .iter()
-        .min_by(|a, b| a.rail_v.total_cmp(&b.rail_v))
-        .map(|p| (p.rail_v, p.name.clone()));
-    let min_rail_v = lowest.as_ref().map_or(0.0, |(v, _)| *v);
-    drivers.min_rail = lowest.map(|(_, name)| name);
-    let energy_j: f64 = phases
-        .iter()
-        .map(|p| p.rail_v * p.amps * p.seconds)
-        .sum();
-    drivers.energy = phases
-        .iter()
-        .max_by(|a, b| {
-            (a.rail_v * a.amps * a.seconds).total_cmp(&(b.rail_v * b.amps * b.seconds))
-        })
-        .map(|p| p.name.clone());
-    Budget {
-        peak_a,
-        min_rail_v,
-        energy_j,
-        seconds: phases.iter().map(|p| p.seconds).sum(),
-        runtime_s: None,
-        drivers,
     }
 }
 
@@ -733,8 +659,7 @@ pub fn lamp_energy(
     low_v: f64,
     high_v: f64,
 ) -> Quantity {
-    let per_cycle =
-        supply_v * led_amps * on_seconds + capacitance_f * (high_v - low_v) * supply_v;
+    let per_cycle = supply_v * led_amps * on_seconds + capacitance_f * (high_v - low_v) * supply_v;
     let joules = f64::from(cycles) * per_cycle;
     Quantity {
         value: joules,
@@ -789,6 +714,27 @@ pub struct Adopted {
 pub struct Accounting {
     counted: BTreeMap<String, Quantity>,
     electrical_loads: BTreeSet<String>,
+    /// What each counted estimate was checked against, when it says.
+    bases: BTreeMap<String, Basis>,
+    /// Estimates a changed input expired, with why, until a rechecked one replaces them.
+    expired: BTreeMap<String, String>,
+    /// The material revision the accounting currently stands at, once one is stated.
+    material: Option<RevisionId>,
+    /// Objects whose estimate one changed input expired, with the revision a recheck must stand
+    /// at ([`Accounting::expire`]). Nothing is counted for them until [`Accounting::recheck`].
+    pending: BTreeMap<String, RevisionId>,
+}
+
+/// What an interval estimate was checked against before it was used: the material revision of
+/// the parts that set its timing, and the period and charging contribution that check found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Basis {
+    /// The material revision the timing parts stood at.
+    pub material: RevisionId,
+    /// The checked period, seconds.
+    pub period_s: f64,
+    /// The checked charging contribution per cycle at the source, joules.
+    pub charge_j: f64,
 }
 
 impl Accounting {
@@ -837,6 +783,137 @@ impl Accounting {
         })
     }
 
+    /// Let an interval model take over `object`'s accounting with the check it rests on.
+    ///
+    /// As [`Accounting::adopt_interval`], and the estimate remembers its [`Basis`]. After a
+    /// material change has expired an earlier estimate, only one rechecked against the current
+    /// material revision may take its place.
+    pub fn adopt_interval_on(
+        &mut self,
+        object: &str,
+        energy: Quantity,
+        basis: Basis,
+    ) -> Result<Adopted, Error> {
+        if let Some(current) = &self.material
+            && current != &basis.material
+        {
+            return Err(Error::Refused(format!(
+                "{object}'s estimate was checked against material {} but the project stands at \
+                 {}; recheck its period, charging contribution and applicable range first",
+                basis.material.0, current.0
+            )));
+        }
+        if !(basis.period_s.is_finite() && basis.period_s > 0.0 && basis.charge_j.is_finite()) {
+            return Err(Error::Refused(format!(
+                "{object}: a checked period and charging contribution are required"
+            )));
+        }
+        let adopted = self.adopt_interval(object, energy)?;
+        self.material = Some(basis.material.clone());
+        self.bases.insert(object.to_string(), basis);
+        self.expired.remove(object);
+        Ok(adopted)
+    }
+
+    /// The interval model gives `object` back: its counted estimate leaves the accounting, with
+    /// any basis or expiry, and, when `electrical`, its detailed load returns, as when a lamp
+    /// goes back into detail. Without `electrical` nothing of it is counted, as when its supply
+    /// is cut. Returns the estimate that left.
+    pub fn release(&mut self, object: &str, electrical: bool) -> Option<Quantity> {
+        let left = self.counted.remove(object);
+        self.bases.remove(object);
+        // An estimate waiting for its recheck stays expired: going into detail and back does not
+        // check it.
+        if !self.pending.contains_key(object) {
+            self.expired.remove(object);
+        }
+        if electrical {
+            self.electrical_loads.insert(object.to_string());
+        } else {
+            self.electrical_loads.remove(object);
+        }
+        left
+    }
+
+    /// One object's input changed to `to` (its own timing part forked, its strip's material
+    /// revised): its estimate leaves the count and stays unavailable with `reason`, however the
+    /// lamp looks, until [`Accounting::recheck`] adopts one checked against `to`. Every other
+    /// object keeps its estimate. Returns whether an estimate was counted.
+    pub fn expire(&mut self, object: &str, to: &RevisionId, reason: String) -> bool {
+        let had = self.counted.remove(object).is_some();
+        self.bases.remove(object);
+        self.expired.insert(object.to_string(), reason);
+        self.pending.insert(object.to_string(), to.clone());
+        had
+    }
+
+    /// The revision an expired object's recheck must stand at, while it waits for one.
+    pub fn awaiting(&self, object: &str) -> Option<&RevisionId> {
+        self.pending.get(object)
+    }
+
+    /// A rechecked estimate for an object [`Accounting::expire`] expired: checked against the
+    /// revision it expired to, with a positive period and a finite charging contribution.
+    pub fn recheck(
+        &mut self,
+        object: &str,
+        energy: Quantity,
+        basis: Basis,
+    ) -> Result<Adopted, Error> {
+        if let Some(want) = self.pending.get(object)
+            && want != &basis.material
+        {
+            return Err(Error::Refused(format!(
+                "{object}'s estimate must be checked against {}, not {}",
+                want.0, basis.material.0
+            )));
+        }
+        if !(basis.period_s.is_finite() && basis.period_s > 0.0 && basis.charge_j.is_finite()) {
+            return Err(Error::Refused(format!(
+                "{object}: a checked period and charging contribution are required"
+            )));
+        }
+        self.pending.remove(object);
+        self.expired.remove(object);
+        self.counted.remove(object);
+        let adopted = self.adopt_interval(object, energy)?;
+        self.bases.insert(object.to_string(), basis);
+        Ok(adopted)
+    }
+
+    /// The check an estimate rests on, when it was adopted with one.
+    pub fn basis(&self, object: &str) -> Option<&Basis> {
+        self.bases.get(object)
+    }
+
+    /// The material changed: every estimate checked against another revision expires, however
+    /// the lamp looks, and stays unavailable until a rechecked estimate replaces it. Returns the
+    /// expired objects. The detailed loads the estimates replaced do not come back: their energy
+    /// is unknown, not zero, until it is counted again.
+    pub fn material_changed(&mut self, to: &RevisionId) -> Vec<String> {
+        let stale: Vec<String> = self
+            .bases
+            .iter()
+            .filter(|(_, basis)| &basis.material != to)
+            .map(|(object, _)| object.clone())
+            .collect();
+        for object in &stale {
+            let basis = self.bases.remove(object).expect("listed above");
+            self.counted.remove(object);
+            self.expired.insert(
+                object.clone(),
+                format!(
+                    "{object}'s estimate rested on material {} with a {} s period; the material \
+                     is now {}, so recheck its period, charging contribution and applicable \
+                     range before using a new estimate",
+                    basis.material.0, basis.period_s, to.0
+                ),
+            );
+        }
+        self.material = Some(to.clone());
+        stale
+    }
+
     /// Answer a question about `object` from what the interval model established.
     ///
     /// Only [`Question::CycleEnergy`] is answerable from whole cycles at a validated supply. The
@@ -844,13 +921,21 @@ impl Accounting {
     /// unavailable: a missing power output never means zero consumption.
     pub fn ask(&self, object: &str, question: Question) -> Result<Quantity, Error> {
         match question {
-            Question::CycleEnergy => self.counted.get(object).cloned().ok_or(Error::Unavailable {
-                capability: Question::CycleEnergy.capability(),
-                reason: format!(
-                    "no accepted power model has been integrated over {object}'s intervals; its \
-                     consumption is unknown, not zero"
-                ),
-            }),
+            Question::CycleEnergy => {
+                if let Some(reason) = self.expired.get(object) {
+                    return Err(Error::Unavailable {
+                        capability: Question::CycleEnergy.capability(),
+                        reason: reason.clone(),
+                    });
+                }
+                self.counted.get(object).cloned().ok_or(Error::Unavailable {
+                    capability: Question::CycleEnergy.capability(),
+                    reason: format!(
+                        "no accepted power model has been integrated over {object}'s intervals; \
+                         its consumption is unknown, not zero"
+                    ),
+                })
+            }
             other => Err(Error::Unavailable {
                 capability: other.capability(),
                 reason: format!(

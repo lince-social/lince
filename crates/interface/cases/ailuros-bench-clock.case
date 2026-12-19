@@ -1,0 +1,161 @@
+# Workbench, "Schedule controls on the common simulation clock. Log accepted time, microstep,
+# source, occurrence and value. For each pointer gesture record the applied samples and keep one
+# undoable design change if the builder chooses to adopt the final setting. Keep a momentary input
+# in the experiment. Pause on structural edits, preview the changed topology and resume only with
+# a valid state transfer or an explicit reset."
+#
+# The published divider on the offered board As wired, an ideal meter on J1.2 (SENSE). Every
+# reading is the divider rule by hand, SENSE = V × R2 / (R1 + R2):
+#
+# - The supply's setpoint typed as 3 V on the clock: 3 × 1k / 2k = 1.5 V. A momentary press holds
+#   it at 0 V for 300 ms and its release, scheduled on the clock, brings 1.5 V back; the
+#   experiment's setting stays 3 V and the journal holds both edges.
+# - A pointer gesture drags R2's knob to its lowest, 0.01 × 1 kΩ = 10 Ω: 3 × 10 / 1010 = 0.0297 V.
+#   Adopt setting writes it to the sheet as one edit; Undo brings R2's 1 kΩ, and 1.5 V, back.
+# - R1's second lead moved from B6 to B3 is a structural edit: the run pauses with a preview and
+#   refuses controls. Every group keeps its nets, so Transfer state resumes it with the 3 V kept:
+#   SENSE on R2 alone reads 0 V and R1 alone draws 3 V / 1 kΩ = 3 mA.
+# - Undo, then W2 removed: a net appears, no state maps onto it, Transfer state is refused, and
+#   Reset bench run starts a fresh run from the design's 5 V: SENSE follows VIN through R1, 5 V.
+#
+# Choosing As wired is another circuit, not an edit: it starts a fresh run of its own.
+case ailuros_bench_clock
+tags interface ailuros
+timeout 150
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Clocked divider"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Clocked divider*"
+wait for label "Sheet groups" in "Ailuros Project" value "*SENSE: J1.2, R1.2, R2.1*"
+
+# The offered board under the example's contact table, and W1 and W2 placed again as jumpers.
+wait for group "Wires" in "Ailuros Project"
+click button "Use offered board" in "Ailuros Project"
+wait for button "Hole A1" in "Ailuros Project"
+click button "Hole C2" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lifted. Undo seats the lead again."
+click button "Hole C6" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+click button "Hole C3" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+click button "Hole C7" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lifted. Undo seats the lead again."
+click button "Hole C2" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+click button "Hole C6" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · W1: C2 → C6 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+click button "Hole C3" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+click button "Hole C7" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · W2: C3 → C7 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+
+# As wired, an ideal meter on J1.2: 2.500 V. The circuit is on the clock and running.
+click button "As wired" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Bench run" in "Ailuros Project" value "running · run * at *"
+wait for label "Controlled" in "Ailuros Project" value "Supply setpoint · now 5 V · design 5 V"
+
+# The supply's setpoint typed: shown first, then applied on the clock and journalled.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "3 V"
+key Enter
+wait for label "Control result" in "Ailuros Project" value "Control setting · Supply setpoint: 3 V is * · shown, not applied*"
+key Enter
+wait for label "Control result" in "Ailuros Project" value "Supply setpoint set to 3 V at * s · µ0 · typed entry"
+wait for label "Meter reading" in "Ailuros Project" number 1.5 within 0.001
+wait for label "Control journal" in "Ailuros Project" value "* s · µ0 · typed entry · Supply setpoint · gesture * = 3 V*"
+
+# A momentary press: 0 V for 300 ms, then released on the clock to the 3 V the experiment holds.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "0 V"
+click field "Press duration" in "Ailuros Project"
+key Ctrl+A
+type "300 ms"
+click button "Momentary press" in "Ailuros Project"
+wait for label "Control result" in "Ailuros Project" value "Momentary press · Supply setpoint held at 0 V from * s · µ0, released on the clock at * s · µ0; it stays in the experiment, never in the design"
+wait for label "Control journal" in "Ailuros Project" value "* · momentary press · Supply setpoint · momentary release = 3 V*"
+wait for label "Meter reading" in "Ailuros Project" number 1.5 within 0.001
+wait for label "Controlled" in "Ailuros Project" value "Supply setpoint · now 3 V · design 5 V"
+# A momentary input is never a design change.
+click button "Adopt setting" in "Ailuros Project"
+wait for label "Control result" in "Ailuros Project" value "Adopt setting · Supply setpoint is the experiment's own*"
+
+# R2's knob: chosen through its lead in D7, then the meter back on J1.2.
+click button "Hole D7" in "Ailuros Project"
+click button "Choose control" in "Ailuros Project"
+wait for label "Controlled" in "Ailuros Project" value "R2 resistance · now 1000 Ω · design 1000 Ω"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.5 within 0.001
+
+# One pointer gesture, sampled at 120 Hz from the knob's middle to past its start, where it
+# stops at 0.01 × 1 kΩ = 10 Ω. Every sample is applied on the clock and recorded.
+drag slider "Bench control" in "Ailuros Project" to 20 6 to -40 6 over 0.5
+wait for label "Last gesture" in "Ailuros Project" value "gesture * · R2 resistance · released · * sample(s) applied: * · final 10 Ω stays in the experiment*"
+wait for label "Meter reading" in "Ailuros Project" number 0.0297 within 0.0005
+wait for label "Control journal" in "Ailuros Project" value "* · pointer · R2 resistance · gesture * = 10 Ω*"
+
+# Adopted: one sheet edit. The run goes on; Undo reverts the whole gesture's change.
+click button "Adopt setting" in "Ailuros Project"
+wait for label "Control result" in "Ailuros Project" value "Adopt setting · R2 is now * on the sheet (10 Ω): gesture *'s final setting as one design change · Undo reverts it"
+wait for label "Bench run" in "Ailuros Project" value "running · run * at *"
+wait for label "Controlled" in "Ailuros Project" value "R2 resistance · now 10 Ω · design 10 Ω"
+click button "Adopt setting" in "Ailuros Project"
+wait for label "Control result" in "Ailuros Project" value "Adopt setting · Gesture * is already one design change*"
+click button "Undo" in "Ailuros Project"
+wait for label "Controlled" in "Ailuros Project" value "R2 resistance · now 1000 Ω · design 1000 Ω"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.5 within 0.001
+
+# A structural edit: R1.2 from B6 to B3. The run pauses, previews it and takes no control.
+click button "Hole B6" in "Ailuros Project"
+click button "Pick up lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "R1 lead 2 picked up from B6.*"
+click button "Hole B3" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · R1 end 2: B6 → B3 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Bench run" in "Ailuros Project" value "paused on a structural edit at * · *R1 reconnected: *Transfer state is valid*"
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Control result" in "Ailuros Project" value "The run is paused on a structural edit; no control is accepted*"
+
+# Every group kept its nets: the state transfers, the 3 V is kept, the run resumes.
+click button "Transfer state" in "Ailuros Project"
+wait for label "Control result" in "Ailuros Project" value "Transfer state · state transferred at * · resumed · Supply setpoint kept at 3 V*"
+wait for label "Bench run" in "Ailuros Project" value "running · run * at *"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 0 within 0.001
+wait for label "Supply current" in "Ailuros Project" number -0.003 within 0.00001
+
+# Undo and W2 removed: a net appears, so no state maps onto the new topology. Only a reset
+# resumes, from the design's 5 V.
+click button "Undo" in "Ailuros Project"
+wait for label "Bench run" in "Ailuros Project" value "paused on a structural edit at *"
+click button "Hole C3" in "Ailuros Project"
+click button "Remove wire" in "Ailuros Project"
+wait for label "Bench run" in "Ailuros Project" value "paused on a structural edit at *Transfer state is not valid*"
+click button "Transfer state" in "Ailuros Project"
+wait for label "Control result" in "Ailuros Project" value "Transfer state · No valid state transfer*"
+click button "Reset bench run" in "Ailuros Project"
+wait for label "Bench run" in "Ailuros Project" value "running · run * at * · last: reset · run * starts the As wired circuit from its initial state*"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 5 within 0.001
+wait for label "Control journal" in "Ailuros Project" value "*earlier runs*run * · * · experiment · Supply setpoint · kept across the revision = 3 V*"

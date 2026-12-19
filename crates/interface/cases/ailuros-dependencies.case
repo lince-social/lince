@@ -1,0 +1,83 @@
+# Ailuros 01 · a required check that depends on a subscription (`01-project.lingua` line 38):
+# before adoption in Custom its terms and replacement path stand beside the operation it affects.
+# The draft stays editable and saves, but adoption is blocked and names the missing independent
+# test. The native comparison of the implementations with the sheet runs here, its current
+# result is cited as the decision's evidence, the verified review holds it, and adoption passes.
+case ailuros_dependencies
+tags interface ailuros
+timeout 120
+data "ailuros-dependencies"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Divider review"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Divider review*"
+
+# The subscription service the copper check would depend on.
+click button "Dependencies" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "no dependency declared*"
+click field "Dependency id" in "Ailuros Project"
+type "vendor-erc"
+click field "Dependency terms" in "Ailuros Project"
+type "proprietary"
+click field "Redistribution" in "Ailuros Project"
+type "prohibited"
+click field "Dependency version" in "Ailuros Project"
+type "1"
+click field "Affects" in "Ailuros Project"
+type "compare the copper with the sheet"
+click field "Alternative" in "Ailuros Project"
+type "native implementation comparison"
+click field "Obtained from" in "Ailuros Project"
+type "https://example.invalid/erc"
+click button "Declare dependency" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "vendor-erc · terms proprietary · affects compare the copper with the sheet · * · no decision recorded · blocked: *replacement: native implementation comparison*"
+
+# A decision with no author is refused.
+click field "Obligation" in "Ailuros Project"
+type "subscription"
+click field "Obligation covers" in "Ailuros Project"
+type "electronics"
+click field "Obligation text" in "Ailuros Project"
+type "the check only runs while the vendor subscription is active"
+click button "Accept dependency" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*names no author*"
+
+# Accepted with its subscription: adoption stays blocked and names the missing independent test.
+click field "Decided by" in "Ailuros Project"
+type "builder"
+click button "Accept dependency" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "*accepted by builder · obligations subscription · evidence 0 of 0 holding · blocked: compare the copper with the sheet: the operation needs a paid subscription and no independent procedure has been shown to pass without it*"
+
+# Citing with nothing current is refused, by name.
+click button "Cite as evidence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Cite as evidence was refused: *"
+
+# The draft saves; adoption is blocked.
+click button "Project" in "Ailuros Project"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-dependencies"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-dependencies"
+click field "Name" in "File picker"
+type "Review.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "Saved with adoption blocked*subscription*"
+
+# The native alternative runs here, and its current result is cited.
+click button "Dependencies" in "Ailuros Project"
+click button "Run native check" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Native check current: every implementation agrees with the sheet · result *"
+click button "Cite as evidence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Cited * for vendor-erc · the verified review holds it: the result is current · adoption in Custom is not blocked"
+wait for label "Dependency review" in "Ailuros Project" value "*evidence 1 of 1 holding · not blocking adoption*"
+
+# Adoption passes on the next save.
+click button "Project" in "Ailuros Project"
+click button "Save revision" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Divider review · revision * · digest *"

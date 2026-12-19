@@ -1,0 +1,140 @@
+# Verification `independent_handoff` (`Verification.lingua`): one release goes through Dependencies
+# and Prepare handoff for a recipient with no optional service, no local library and no access
+# token, and every required operation is checked. A second copy withholds the required dependency:
+# the affected operation is named, adoption is blocked, and editing and saving stay available. The
+# previous release still opens in a new process with its decision, and blocks nothing.
+case ailuros_independent_handoff
+tags interface ailuros
+timeout 150
+data "ailuros-independent-handoff"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Handoff review"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Handoff review*"
+
+# The dependency the recipient's operation needs, reviewed and accepted with the notice it carries.
+click button "Dependencies" in "Ailuros Project"
+click field "Dependency id" in "Ailuros Project"
+type "ngspice"
+click field "Dependency terms" in "Ailuros Project"
+type "BSD-3-Clause"
+click field "Redistribution" in "Ailuros Project"
+type "permitted"
+click field "Dependency version" in "Ailuros Project"
+type "44"
+click field "Affects" in "Ailuros Project"
+type "repeat the divider comparison"
+click field "Alternative" in "Ailuros Project"
+type "the bundled native probe"
+click field "Obtained from" in "Ailuros Project"
+type "https://example.invalid/ngspice"
+click button "Declare dependency" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "ngspice · terms BSD-3-Clause*"
+click field "Obligation" in "Ailuros Project"
+type "attribution"
+click field "Obligation covers" in "Ailuros Project"
+type "evidence/divider-comparison.csv"
+click field "Obligation text" in "Ailuros Project"
+type "credit the upstream simulator in the comparison record"
+click field "Decided by" in "Ailuros Project"
+type "builder"
+click button "Accept dependency" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "*accepted by builder*"
+
+# The release, saved through its grant.
+click button "Check" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Checked * source(s)*"
+click button "Project" in "Ailuros Project"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-independent-handoff"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-independent-handoff"
+click field "Name" in "File picker"
+type "Release.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "*project Handoff review*"
+
+# The recipient has no optional service, no local library and no token; every required operation,
+# the one the dependency affects among them, is checked, and nothing is blocked.
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Handoff review at revision * · 0 blocked operation(s): none · operations checked: *repeat the divider comparison unrun*"
+
+# A second copy withholds the required dependency.
+click button "Fork" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Forked to project Handoff review fork, linked to the source revision.*"
+click button "Dependencies" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "*accepted by builder*"
+click field "Dependency id" in "Ailuros Project"
+key Ctrl+A
+type "ngspice"
+click button "Withhold dependency" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Withheld ngspice: its decision is dropped · 1 operation(s) blocked: repeat the divider comparison: no decision*editing and saving stay available*"
+wait for label "Dependency review" in "Ailuros Project" value "*no decision recorded*"
+click button "Project" in "Ailuros Project"
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Handoff review fork at revision * · * blocked operation(s): repeat the divider comparison: no decision*operations checked: *repeat the divider comparison blocked*"
+
+# Editing stays available while adoption is blocked. Switching panels rebuilt the fields, so each
+# is typed again.
+click button "Dependencies" in "Ailuros Project"
+click field "Dependency id" in "Ailuros Project"
+key Ctrl+A
+type "probe-lib"
+click field "Dependency terms" in "Ailuros Project"
+key Ctrl+A
+type "MIT"
+click field "Redistribution" in "Ailuros Project"
+key Ctrl+A
+type "permitted"
+click field "Dependency version" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Affects" in "Ailuros Project"
+key Ctrl+A
+type "probe the divider"
+click field "Obtained from" in "Ailuros Project"
+key Ctrl+A
+type "https://example.invalid/probe"
+click button "Declare dependency" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Declare dependency · * applied as one guarded edit at generation *"
+wait for label "Dependency review" in "Ailuros Project" value "*probe-lib · terms MIT*"
+
+# Saving stays possible, and reports the block apart from the bytes it wrote.
+click button "Project" in "Ailuros Project"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-independent-handoff"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-independent-handoff"
+click field "Name" in "File picker"
+type "Copy.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "Saved with adoption blocked · digest * · * blocked item(s): *repeat the divider comparison: no decision*Editing and saving stay available; the draft is intact."
+
+# The previous release stays usable: a new process opens it alone, with its decision.
+relaunch
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-independent-handoff/Release.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Release.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Handoff review · revision *"
+click button "Dependencies" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "*ngspice*accepted by builder*"
+click button "Project" in "Ailuros Project"
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Handoff review at revision * · 0 blocked operation(s): none · operations checked: *repeat the divider comparison unrun*"

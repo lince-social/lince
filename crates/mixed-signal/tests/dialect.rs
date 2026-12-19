@@ -119,10 +119,9 @@ fn divider_sub_matches_the_table_and_refuses_a_permuted_pin_order_and_the_deck()
 
     // The host instantiates VIN, SENSE and RET on nodes 1, 2 and 0, takes node 0 as reference
     // and adds the 5 V source between 1 and 0; for the loaded run, a 1 kΩ meter from 2 to 0.
-    for (meter, sense_volts, source_amps) in [
-        (false, 2.5, -2.5e-3),
-        (true, 5. / 3., -10. / 3. * 1e-3),
-    ] {
+    for (meter, sense_volts, source_amps) in
+        [(false, 2.5, -2.5e-3), (true, 5. / 3., -10. / 3. * 1e-3)]
+    {
         let mut circuit = model.instantiate(&[1, 2, 0], 3, 10).unwrap();
         circuit.push(Element {
             id: 1,
@@ -142,8 +141,14 @@ fn divider_sub_matches_the_table_and_refuses_a_permuted_pin_order_and_the_deck()
         assert_eq!(solved.len(), 1);
         let sense = solved[0].volts(2).unwrap();
         let current = solved[0].amps(1).unwrap();
-        assert!((sense - sense_volts).abs() <= 1e-3, "{sense} V, meter {meter}");
-        assert!((current - source_amps).abs() <= 1e-6, "{current} A, meter {meter}");
+        assert!(
+            (sense - sense_volts).abs() <= 1e-3,
+            "{sense} V, meter {meter}"
+        );
+        assert!(
+            (current - source_amps).abs() <= 1e-6,
+            "{current} A, meter {meter}"
+        );
     }
 
     // The complete deck is outside the passive dialect: its source and control section are not
@@ -160,7 +165,10 @@ fn the_passive_importer_is_bounded() {
         format!(".subckt wide a b\n{cards}.ends\n")
     };
     let at_limit = body(256);
-    assert_eq!(divider(&at_limit, &pins).unwrap().device_names().count(), 256);
+    assert_eq!(
+        divider(&at_limit, &pins).unwrap().device_names().count(),
+        256
+    );
     let past = body(257);
     let why = divider(&past, &pins).expect_err("257 devices");
     assert!(why.contains("excessive device"), "{why}");
@@ -168,7 +176,10 @@ fn the_passive_importer_is_bounded() {
     // 64 terminals are admitted; 65 are refused.
     let header = |count: usize| {
         let names: Vec<String> = (0..count).map(|i| format!("p{i}")).collect();
-        (format!(".subckt many {}\nR1 p0 p1 1k\n.ends\n", names.join(" ")), names)
+        (
+            format!(".subckt many {}\nR1 p0 p1 1k\n.ends\n", names.join(" ")),
+            names,
+        )
     };
     let (text, names) = header(64);
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -178,7 +189,11 @@ fn the_passive_importer_is_bounded() {
     assert!(divider(&text, &refs).is_err());
 
     // Past 128 KiB, outside ASCII, or without provenance: refused before any card is read.
-    let padded = format!("{}{}", "* padding\n".repeat(128 * 1024 / 10 + 1), DIVIDER_SUB);
+    let padded = format!(
+        "{}{}",
+        "* padding\n".repeat(128 * 1024 / 10 + 1),
+        DIVIDER_SUB
+    );
     assert!(padded.len() > 128 * 1024);
     assert!(divider(&padded, &["VIN", "SENSE", "RET"]).is_err());
     let foreign = DIVIDER_SUB.replace("R2 SENSE RET 1k", "R2 SENSE RET 1kΩ");

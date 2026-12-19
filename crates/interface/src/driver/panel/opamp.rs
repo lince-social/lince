@@ -1,7 +1,11 @@
 //! Import the licensed 113 model into a revision-pinned external worker and compare DC outputs.
+//!
+//! The op amp is `Amplifiers`/`OPA2-DIP8` at revision 2 of the newest parts library a person
+//! opened in Ailuros Project that holds it ([`crate::driver::parts::copies`]); Lince ships no
+//! sample library, so with none opened the reference says what to open.
 use lince_ecad::{
     Document, Pin,
-    catalogue::{self, ArtifactKind, Catalogue, fixture},
+    catalogue::{self, ArtifactKind},
     prototype::{Command, Jumper, Prototype, Seat, Tip, demo_document},
 };
 use lince_laboratory::{
@@ -23,20 +27,28 @@ const DRIVES: [(&str, &str, f64); 6] = [
     ("perf.A2", "bb.J1", 5.),
 ];
 
+/// The op amp of the newest opened library that holds it.
+async fn opened_opamp() -> Result<catalogue::Package, String> {
+    for copy in crate::driver::parts::copies().iter().rev() {
+        let mut library = copy.open().await?;
+        let fetched = library.fetch("Amplifiers", "OPA2-DIP8").await;
+        library.close().await?;
+        if let Ok(fetched) = fetched {
+            return Ok(fetched.package());
+        }
+    }
+    Err(format!(
+        "no opened parts library holds Amplifiers OPA2-DIP8: {}",
+        crate::driver::parts::NONE_OPENED
+    ))
+}
+
 pub(super) fn load() -> Result<(Document, Prototype), String> {
-    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
-    let package = rt.block_on(async {
-        let path = fixture::build(scratch.path()).await?;
-        let mut catalogue =
-            Catalogue::open(&path, fixture::profile()?, fixture::roots(scratch.path())).await?;
-        let fetched = catalogue.fetch("Amplifiers", "OPA2-DIP8").await?;
-        catalogue.close().await?;
-        Ok::<_, String>(fetched.package())
-    })?;
+    let package = rt.block_on(opened_opamp())?;
     if package.entry.revision.as_deref() != Some("2")
         || package
             .file(ArtifactKind::Simulation)

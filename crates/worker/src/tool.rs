@@ -80,7 +80,9 @@
 //! - **what the tool may open is declared, by path.** [`Adapter::runtime`] names the dynamic
 //!   loader, the library directories, the data files and the helper programs one reviewed
 //!   invocation opens; the shim grants read **and execute** over exactly those, and over nothing
-//!   else. The program itself the shim adds. An under-declared `runtime` shows up as the tool
+//!   else. The program itself the shim adds, and with it the files its own ELF names to start
+//!   it — its interpreter and shared objects, one file each ([`loaded_readable`]), which is how a
+//!   program from a Nix store starts at all. An under-declared `runtime` shows up as the tool
 //!   failing to start, which is the safe direction: the kernel refuses instead of this module
 //!   guessing;
 //! - **a directory is writable and executable only where a capability declares it.** Staging is
@@ -175,6 +177,7 @@ use crate::protocol::{Job, JobResult, Output, ToolJob};
 use crate::staging::{self, Adopt, Adopted};
 
 pub mod cargo;
+pub mod elf;
 pub mod espflash;
 pub mod esptool;
 pub mod icarus;
@@ -320,32 +323,33 @@ impl fmt::Debug for Adapter {
 /// therefore ask the shim for a staging tree that is writable **and** executable
 /// ([`Access::ReadWriteExecute`](crate::landlock::Access::ReadWriteExecute)).
 ///
-/// This is the whole declaration, in one place, with one entry: a compiler is a code-execution
-/// tool by definition, and `cargo.build` is the only reviewed capability that is one. Every other
+/// This is the whole declaration, in one place, with two entries: a compiler is a code-execution
+/// tool by definition, and `cargo.build` and `cargo.test` are the only reviewed capabilities that
+/// are one (`cargo.test` also runs the test binary it compiled). Every other
 /// adapter answers `false` and can never obtain the grant — nor can a registered
 /// [`Method`](crate::child::Method), which takes a different path entirely.
 ///
 /// It is a list here rather than a field on each adapter because every other adapter would carry
 /// the same `false`, and a reviewer checking "which tools may run what they write" should read one
-/// short list instead of ten declarations. A test asserts the list holds exactly `cargo.build`,
+/// short list instead of ten declarations. A test asserts the list holds exactly these two,
 /// and [`profile::Capability`] carries the answer into the Tools view beside the tool's rights.
-pub const RUNS_WHAT_IT_WRITES: [&str; 1] = [cargo::BUILD.id];
+pub const RUNS_WHAT_IT_WRITES: [&str; 2] = [cargo::BUILD.id, cargo::TEST.id];
 
 /// The capabilities whose tool reads a **project tree** rather than named input handles. Their
 /// closure is staged into the invocation's own input folder with its paths intact
 /// ([`Closure::stage_into`]), and the adapter's [`Arg::Input`] for the tree names the member that
-/// is its entry point — the `Cargo.toml` that `--manifest-path` points at, for both entries here.
+/// is its entry point — the `Cargo.toml` that `--manifest-path` points at, for every entry here.
 ///
 /// Both Cargo steps need one for the same reason: Cargo parses a manifest's declared targets, so
 /// a project handed over without the `src/` beside its `Cargo.toml` is not a project it can
 /// resolve. A fetch reads the manifest with its lockfile and sources; a build reads the same tree
-/// with the vendored directory a fetch left.
+/// with the vendored directory a fetch left, and so does a host test run.
 ///
 /// It is a list here rather than a field on each adapter for the same reason as
 /// [`RUNS_WHAT_IT_WRITES`]: the other adapters would each carry the same `false`, and a reviewer
 /// asking "which tools are handed a whole project?" should read one short list. A test asserts
-/// the list holds exactly the two Cargo steps.
-pub const STAGES_A_TREE: [&str; 2] = [cargo::BUILD.id, cargo::VENDOR.id];
+/// the list holds exactly the three Cargo steps.
+pub const STAGES_A_TREE: [&str; 3] = [cargo::BUILD.id, cargo::TEST.id, cargo::VENDOR.id];
 
 /// The capabilities whose tool must reach the network. Only a dependency fetch does; every other
 /// job runs with no interfaces at all. Declared here, granted only to the capability named, and
@@ -400,13 +404,21 @@ pub const PRODUCES_A_DIRECTORY: [(&str, &str); 2] = [
 ///
 /// The member's bytes come from a fixed template in the adapter's own file, never from caller
 /// text, and the caller's tree may not hold that path: an adapter's own member is the adapter's.
-/// Today there is one — the Cargo configuration that replaces `crates-io` with the vendored
-/// registry a confined, offline build must resolve its locked dependencies from.
-pub const WRITES_ITS_OWN: [(&str, &str, &str); 1] = [(
-    cargo::BUILD.id,
-    cargo::VENDORED_CONFIG,
-    cargo::NEEDS_A_VENDORED_REGISTRY,
-)];
+/// Today it is one member for two adapters — the Cargo configuration that replaces `crates-io`
+/// with the vendored registry a confined, offline build or test run must resolve its locked
+/// dependencies from.
+pub const WRITES_ITS_OWN: [(&str, &str, &str); 2] = [
+    (
+        cargo::BUILD.id,
+        cargo::VENDORED_CONFIG,
+        cargo::NEEDS_A_VENDORED_REGISTRY,
+    ),
+    (
+        cargo::TEST.id,
+        cargo::VENDORED_CONFIG,
+        cargo::NEEDS_A_VENDORED_REGISTRY,
+    ),
+];
 
 impl Adapter {
     /// The declared outputs this adapter may leave, as plain names.
@@ -477,7 +489,7 @@ impl Adapter {
 /// `CARGO_NET_OFFLINE`, because fetching is the whole point of it.
 pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)] {
     match adapter.id {
-        id if id == cargo::BUILD.id => cargo::ENVIRONMENT,
+        id if id == cargo::BUILD.id || id == cargo::TEST.id => cargo::ENVIRONMENT,
         id if id == cargo::VENDOR.id => cargo::VENDOR_ENVIRONMENT,
         _ => &[],
     }
@@ -494,7 +506,7 @@ pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)]
 /// how the image step gets the empty home folder espflash will not start without.
 pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)] {
     match adapter.id {
-        id if id == cargo::BUILD.id => cargo::STAGING_ENVIRONMENT,
+        id if id == cargo::BUILD.id || id == cargo::TEST.id => cargo::STAGING_ENVIRONMENT,
         id if id == cargo::VENDOR.id => cargo::VENDOR_STAGING_ENVIRONMENT,
         id if id == espflash::SAVE_IMAGE.id => espflash::STAGING_ENVIRONMENT,
         _ => &[],
@@ -529,6 +541,33 @@ pub fn readable_here(adapter: &Adapter) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The files the selected `program`'s own ELF names to start it that [`readable_here`] does not
+/// already cover: its interpreter and the shared objects its loader resolves
+/// ([`elf::loaded_by`]), each one file, granted read **and execute** beside the declared set.
+///
+/// This is what lets a program from a Nix store start under the confinement: its loader and
+/// libraries live in `/nix/store/<hash>-…/lib`, which no reviewed declaration names and none
+/// should, because a store path differs on every machine. The grant is the exact files the
+/// program's own headers name and nothing around them — no folder, no other file of the same
+/// store path, nothing that is not an ELF shared object of the program's own machine. For a
+/// program built against the host's C library every such file is already under [`LOADER`], so
+/// this answers nothing and the grant is unchanged.
+///
+/// A program that is not a 64-bit little-endian ELF (a script) or whose headers cannot be read
+/// gets nothing derived: that narrows the grant and never widens it, and a program that needed
+/// more fails to start.
+pub fn loaded_readable(adapter: &Adapter, program: &Path) -> Vec<PathBuf> {
+    let covered: Vec<PathBuf> = readable_here(adapter)
+        .into_iter()
+        .filter_map(|path| fs::canonicalize(path).ok())
+        .collect();
+    elf::loaded_by(program)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|path| !covered.iter().any(|declared| path.starts_with(declared)))
+        .collect()
+}
+
 /// The [`Adapter::unsupported`] of an invocation this confinement can carry out as it stands.
 pub fn supported(_inv: &Invocation) -> Option<String> {
     None
@@ -544,7 +583,7 @@ pub fn supported(_inv: &Invocation) -> Option<String> {
 /// `staging: executable` line the [`Enforcement`] carries.
 pub fn declared_facts(inv: &Invocation) -> Vec<String> {
     let mut facts = Vec::new();
-    if inv.adapter.id == cargo::BUILD.id
+    if (inv.adapter.id == cargo::BUILD.id || inv.adapter.id == cargo::TEST.id)
         && let Some(what) = cargo::build_script(inv)
     {
         facts.push(format!(
@@ -699,7 +738,7 @@ impl Outcome2 {
 }
 
 /// The explicit registry. Registering a job is explicit; nothing else can run.
-static ADAPTERS: [Adapter; 13] = [
+static ADAPTERS: [Adapter; 14] = [
     kicad::ERC,
     kicad::NETLIST,
     kicad::DRC,
@@ -710,6 +749,7 @@ static ADAPTERS: [Adapter; 13] = [
     openroad::FLOW,
     openroad::TIMING,
     cargo::BUILD,
+    cargo::TEST,
     cargo::VENDOR,
     esptool::ELF2IMAGE,
     espflash::SAVE_IMAGE,
@@ -993,6 +1033,21 @@ pub fn prepare_tree(
     reads: Option<&Path>,
     scratch: &Path,
 ) -> Result<Invocation, Refused> {
+    prepare_tree_within(adapter, tree, choices, reads, scratch, &Limitsx::DEFAULT)
+}
+
+/// [`prepare_tree`] for a caller that stages a whole project: the tree is bounded by `limits`
+/// ([`Closure::check_tree`]) instead of the default, which counts as many files as a flat set has
+/// handles. A tree takes no handle, so [`MAX_INPUTS`] never bounds it; the bytes, the size of one
+/// member and the path length still do.
+pub fn prepare_tree_within(
+    adapter: &'static Adapter,
+    tree: &Closure,
+    choices: BTreeMap<&'static str, &str>,
+    reads: Option<&Path>,
+    scratch: &Path,
+    limits: &Limitsx,
+) -> Result<Invocation, Refused> {
     if !adapter.stages_a_tree() {
         return Err(Refused::Argument {
             name: "tree".into(),
@@ -1022,7 +1077,7 @@ pub fn prepare_tree(
         name: "tree".into(),
         value: e.words(),
     };
-    tree.stage_into(&made.input_dir, &Limitsx::DEFAULT)
+    tree.stage_into(&made.input_dir, limits)
         .map_err(refuse_tree)?;
     if let Some((member, _)) = own
         && let Some(directory) = reads
@@ -1178,7 +1233,7 @@ fn argv_of(
 /// with the one declared read-only directory filled in. The caller chose the directory; the words
 /// around it are this layer's, and neither reaches `argv`.
 fn own_member(adapter: &'static Adapter, directory: &Path) -> Result<Vec<u8>, String> {
-    if adapter.id == cargo::BUILD.id {
+    if adapter.id == cargo::BUILD.id || adapter.id == cargo::TEST.id {
         return cargo::vendored_config(directory).map(String::into_bytes);
     }
     Err(format!("{} writes no member of its own", adapter.id))
@@ -1557,6 +1612,17 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
         // Nothing has been started: the refusal happens before the program exists.
         return Outcome2::Unavailable(refused.words());
     }
+    // Icarus starts its own helpers from its installation's helper directory, which differs per
+    // distribution and per store path: it is found beside the selected program and granted, or
+    // the run is refused here, before a lease and before anything starts.
+    let icarus_helpers = if adapter.id == icarus::COMPILE.id || adapter.id == icarus::SIMULATE.id {
+        match icarus::helpers(&program) {
+            Ok(helpers) => Some(helpers),
+            Err(why) => return Outcome2::Unavailable(why),
+        }
+    } else {
+        None
+    };
     let lease = match budget.reserve(&adapter.limits) {
         Ok(lease) => lease,
         Err(saturated) => return Outcome2::Unavailable(saturated.to_string()),
@@ -1568,6 +1634,18 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     // writes them by relative name in the staging folder the launcher makes, which is the one
     // folder it may write.
     let mut readable = readable_here(adapter);
+    // The selected program's own interpreter and shared objects, read from its ELF, where the
+    // declared set does not already hold them: a program from a Nix store starts with these.
+    for path in loaded_readable(adapter, &program) {
+        if !readable.contains(&path) {
+            readable.push(path);
+        }
+    }
+    if let Some(helpers) = icarus_helpers
+        && !readable.contains(&helpers)
+    {
+        readable.push(helpers);
+    }
     readable.push(inv.input_dir.clone());
     // The declared read-only directory, granted read **and execute** like every other readable
     // path and never written: a vendored registry a confined, offline build resolves from.
@@ -1584,7 +1662,9 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     // Both Cargo steps ask the selected `cargo`'s own `rustc` (a build compiles with it, a fetch
     // asks it `-vV` before it reads the lockfile), never whichever one `PATH` finds: that program
     // and its toolchain's `lib/` are granted, and `RUSTC` names it. See `cargo::toolchain`.
-    if (adapter.id == cargo::BUILD.id || adapter.id == cargo::VENDOR.id)
+    if (adapter.id == cargo::BUILD.id
+        || adapter.id == cargo::TEST.id
+        || adapter.id == cargo::VENDOR.id)
         && let Some(own) = cargo::toolchain(&program)
     {
         for path in [&own.rustc, &own.lib] {

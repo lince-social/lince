@@ -75,9 +75,15 @@ pub enum Job {
         input: u32,
         parameters: Vec<u8>,
     },
-    /// A reviewed external program, `exec`'d by the shim once it has confined itself. Last in
-    /// this enum on purpose: every variant above keeps the tag it has always had.
+    /// A reviewed external program, `exec`'d by the shim once it has confined itself. Every
+    /// variant above keeps the tag it has always had.
     Tool(ToolJob),
+    /// An FMI 3 Co-Simulation session ([`crate::fmi`]): the worker unpacks and loads the FMU of
+    /// input `archive` and then answers one [`crate::fmi::Call`] per frame with one
+    /// [`crate::fmi::Answer`], instead of running once. Started only by
+    /// [`Launcher::open_fmi`](crate::launcher::Launcher::open_fmi). Last on purpose, after
+    /// [`Job::Tool`], so every earlier tag is unchanged.
+    Fmi(crate::fmi::Open),
 }
 
 /// What the shim is told to exec. Every string here was built by a reviewed

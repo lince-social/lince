@@ -508,8 +508,11 @@ impl Kinds {
             // A harness (stage 05) is the placement's own content, read and written as a
             // support is.
             Field::Harness(_) => Kinds::SUPPORT,
-            // Which physical unit is fitted is evidence about real hardware, of its own kind.
-            Field::Installation(_) => Kinds::INSTALLATION,
+            // Which physical unit is fitted is evidence about real hardware, of its own kind; so
+            // is the history of the units that stood there and their wear.
+            Field::Installation(_) | Field::Service(_) => Kinds::INSTALLATION,
+            // A placement's local key (stage 02) names it for other editors, as its Record does.
+            Field::Key(_) => Kinds::RECORD,
         }
     }
 }
@@ -576,6 +579,7 @@ impl Grant {
 fn strip(placement: &mut Placement, read: Kinds) {
     if !read.has(Kinds::RECORD) {
         placement.record = None;
+        placement.key = None;
     }
     if !read.has(Kinds::OVERRIDE) {
         placement.overrides.clear();
@@ -585,6 +589,7 @@ fn strip(placement: &mut Placement, read: Kinds) {
     }
     if !read.has(Kinds::INSTALLATION) {
         placement.installation = None;
+        placement.service = lince_scene::doc::mount::Service::default();
     }
 }
 
@@ -646,8 +651,12 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Mate { .. } => readable(Kinds::PARENT),
         // Editing a harness (stage 05): sent where support edits are.
         DocOp::Harness { .. } => readable(Kinds::SUPPORT),
-        // Fitting a physical unit (stage 01): sent only where installations are read.
-        DocOp::Install { .. } => readable(Kinds::INSTALLATION),
+        // Fitting a physical unit, and keeping the history of the units that stood there
+        // (stage 01): sent only where installations are read.
+        DocOp::Install { .. } | DocOp::Service { .. } => readable(Kinds::INSTALLATION),
+        // Naming a placement (stage 02): sent where Record bindings are, the other name other
+        // editors bind it by.
+        DocOp::Key { .. } => readable(Kinds::RECORD),
     }
 }
 

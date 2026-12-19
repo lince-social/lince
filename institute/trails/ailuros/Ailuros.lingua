@@ -3,28 +3,27 @@ Start with a computer on a desk, a removable camera and a handful of parts. Draw
 
 The longer ambition in [Lince](../Lince.lingua) and [Workspace](../Lince.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ) is to make physical form as changeable as software. A useful test of progress is how much work survives when we change the hardware. Can we change a wire into a copper track, a purchased carrier into our own board, or eventually an electrical link into an optical one while keeping the rest of the machine useful?
 
-## Four phases
+## Three phases
 
 | Phase | What we want to learn or build | What we can decide now |
 | --- | --- | --- |
-| I · [Commodity](Commodity.lingua) | Learn by wiring purchased parts on a protoboard. Make a removable head work on a real computer. | The first circuit, Rust firmware, RISC-V controller, project format and repeatable bench checks. |
-| II · [Custom](Custom.lingua) | Design our own PCB, mount and moving computer. Make the parts interchangeable and repairable. | The interfaces to carry forward and what a custom part should improve. Explore our own compute hardware when useful. |
-| III · [Photonics](24-photonics.lingua) | Discover which electrical functions would work better with light. | A direction for research. Keep useful electronics as long as they serve us. |
-| IV · [Dynamicware](25-scale.lingua) | Explore a machine whose physical form and capabilities can change together. | The experience we want. The material, scale and means of reconfiguration are open. |
+| I · [Commodity](Commodity.lingua) and [Custom](Custom.lingua) | Learn by wiring purchased parts on a protoboard. Make a removable head work on a real computer. Then design our own PCB, mount and moving computer. Make the parts interchangeable and repairable. | The first circuit, Rust firmware, RISC-V controller, project format and repeatable bench checks. The interfaces to carry forward and what a custom part should improve. Explore our own compute hardware when useful. |
+| II · [Photonics](24-photonics.lingua) | Discover which electrical functions would work better with light. | A direction for research. Keep useful electronics as long as they serve us. |
+| III · [Dynamicware](25-scale.lingua) | Explore a machine whose physical form and capabilities can change together. | The experience we want. The material, scale and means of reconfiguration are open. |
 
-Follow the phase pages in order. The two-digit numbers are stable references to engineering work, so a change of phase never renumbers a part or breaks a link. Checklists describe work on Lince as well as work on Ailuros. A working bench experiment can precede the editor that will eventually automate it. The last two phases carry no implementation obligations for the first two.
+Commodity and Custom were two phases and are now one. Lince gets the tools for both together, the way [delivery](Delivery.lingua) fixes. Their two pages still describe one builder's journey from a protoboard to a board of our own. The two-digit numbers are stable references to engineering work, so no change renumbers a part or breaks a link. Every checkbox in these pages is a feature of Lince. A check that needs real hardware or a second person is listed in [trials](Trials.lingua) and carries no checkbox. The last two phases carry no implementation obligations for the first.
 
 ## Build it inside Lince
 
-Use [Ailuros Project in Workspace](Authoring.lingua) as the front door for Commodity and Custom. A builder must be able to start from a blank project, make the editable sources, run checks, save, reopen and prepare a handoff through Lince. Lince can call a qualified tool behind a button. The builder should never have to switch to a second editor, type a command or assemble the archive by hand to finish either phase.
+Use [Ailuros Project in Workspace](Authoring.lingua) as the front door for Commodity and Custom. A builder must be able to start from a blank project, make the editable sources, run checks, save, reopen and prepare a handoff through Lince. Lince can call a qualified tool behind a button. The builder should never have to switch to a second editor, type a command or assemble the archive by hand to finish it.
 
-Follow the delivery order in [Commodity](Commodity.lingua) and [Custom](Custom.lingua). Each numbered stage through 23 identifies the Rust work, the control that exposes it and a test. Implement a complete usable operation at a time. A library function, a static viewer or a successful run of a prepared example leaves authoring unfinished.
+Follow [delivery](Delivery.lingua) for the order of work. Each numbered stage through 23 identifies the Rust work, the control that exposes it and a test. Implement a complete usable operation at a time. A library function, a static viewer or a successful run of a prepared example leaves authoring unfinished.
 
 ## How to implement and verify a change
 
-Start with the next operation on the [Commodity](Commodity.lingua) or [Custom](Custom.lingua) page. Use the numbered Record for the engineering question, editable inputs and expected result. Use [Authoring](Authoring.lingua) for the Rust boundary and the route through Workspace. Before writing the feature, choose its [tests and independent check](Verification.lingua) and fix its [workload and cost limits](Performance.lingua). Run the same operation from the installed interface and on a second design. A reader, a calculation, an editable tool and a physically qualified design are separate achievements. Report each at its demonstrated level.
+Take the next unmarked checkbox you own, as [delivery](Delivery.lingua) orders them. Use the numbered Record for the engineering question, editable inputs and expected result. Use [Authoring](Authoring.lingua) for the Rust boundary and the route through Workspace. Write its [tests and independent check](Verification.lingua) with the feature and fix its [workload and cost limits](Performance.lingua). In the second pass run the same operation from the installed interface and on a second design. A reader, a calculation, an editable tool and a physically qualified design are separate achievements. Report each at its demonstrated level.
 
-Keep one example growing through the phases. Follow J1.2 from an intended connection to a socket, a loaded reading, a board pad and a clash with the enclosure. Keep a second example for behavior over time. Change a material, see the resistance and blink period change, then run a room of lights without solving their circuits. Use both examples to catch regressions. Require the same operations on an unfamiliar design before calling the feature general.
+Keep one example growing through the whole build. Follow J1.2 from an intended connection to a socket, a loaded reading, a board pad and a clash with the enclosure. Keep a second example for behavior over time. Change a material, see the resistance and blink period change, then run a room of lights without solving their circuits. Use both examples to catch regressions. Require the same operations on an unfamiliar design before calling the feature general.
 
 ## A native circuit bench
 
@@ -90,12 +89,12 @@ The [plate](04-solids.lingua), [passive circuit](13-circuits.lingua) and [digita
 
 ## What counts as finished
 
-Use the [verification record](Verification.lingua) to account for every applicable check and [measure the cost](Performance.lingua) on the build being proposed. Keep the original feature, its failure cases and any missing evidence visible when a smaller milestone ships.
+The first four statements are checkboxes like any other. Each is proven by a journey through the installed app. The last two need other people and real hardware, so they carry no checkbox and wait in [trials](Trials.lingua). Use the [verification record](Verification.lingua) to account for every applicable check and [measure the cost](Performance.lingua) on the build being proposed.
 
-- [ ] **Author it.** Start from a blank project or someone else's part. Exercise the installed controls, save, reopen, undo and repeat with a second design. A fixed Laboratory example establishes only its own scope.
-- [ ] **Use it at another scale.** Run the [room test](Blink.lingua) with 256 copies. Show which model each uses, what it costs and which questions it can answer. Save, reopen and examine one circuit without waking the rest.
+- [/] **Author it.** Start from a blank project or someone else's part. Exercise the installed controls, save, reopen, undo and repeat with a second design. A fixed Laboratory example establishes only its own scope.
+- [/] **Use it at another scale.** Run the [room test](Blink.lingua) with 256 copies. Show which model each uses, what it costs and which questions it can answer. Save, reopen and examine one circuit without waking the rest.
 - [ ] **Change it.** Follow one edit through the affected cutout, cable, copper, firmware and tests. Keep older evidence attached to its inputs. Interrupt an edit and recover the last accepted revision.
 - [ ] **Check it.** Keep requirements, predictions, measurements and decisions independently inspectable. Report uncertainty and missing evidence. A successful simulation leaves physical validation open.
-- [ ] **Keep building independently.** From Custom onward, have another builder change the design and repeat the required checks without the optional suppliers, tools or accounts. Trace each claim to [evidence for that revision](Openness.lingua).
-- [ ] **Keep using it.** Hand the project to another builder. Replace a unit with the power off, identify it, check its capabilities and recover the working session. Keep real actions separate from replay and undo. Use [20](20-acceptance.lingua) for the moving machine and [Geist](../../../crates/cell/GEIST.md#review-a-private-engineering-change) for delegated work.
+- **Keep building independently.** From Custom onward, have another builder change the design and repeat the required checks without the optional suppliers, tools or accounts. Trace each claim to [evidence for that revision](Openness.lingua).
+- **Keep using it.** Hand the project to another builder. Replace a unit with the power off, identify it, check its capabilities and recover the working session. Keep real actions separate from replay and undo. Use [20](20-acceptance.lingua) for the moving machine and [Geist](../../../crates/cell/GEIST.md#review-a-private-engineering-change) for delegated work.
 } r_3GWVNS7CR7DSMGT4NQ26GKJ8D3

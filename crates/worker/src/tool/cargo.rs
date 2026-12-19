@@ -166,11 +166,13 @@ pub const NEEDS_A_DESTINATION: &str =
     "a vendor job writes a directory, not a file: name where it goes with \
      `Invocation::produces_into`, as an absolute path that does not exist yet";
 
-/// The targets this adapter was reviewed for: the C3 head, its atomic sibling, the qualified S3
-/// camera board's ESP-IDF target, and the host triples this workspace is built and tested on for
-/// the pure-Rust host tests.
+/// The targets this adapter was reviewed for: the C3 head, its atomic sibling, the Laboratory
+/// emulator's RV32I subset (the controller's portable half, built to be emulated), the qualified
+/// S3 camera board's ESP-IDF target, and the host triples this workspace is built and tested on
+/// for the pure-Rust host tests.
 pub const TARGETS: &[&str] = &[
     "riscv32imc-unknown-none-elf",
+    "riscv32i-unknown-none-elf",
     "riscv32imac-unknown-none-elf",
     "xtensa-esp32s3-espidf",
     "x86_64-unknown-linux-gnu",
@@ -310,6 +312,129 @@ pub const BUILD: Adapter = Adapter {
            that carries a build script is reported in the job's diagnostics, so a reader knows \
            one ran",
 };
+
+/// The host triples [`TEST`] runs a project's own tests on: the ones this workspace is built and
+/// tested on. A test binary runs where it was built, so a bare-metal target is never one.
+pub const HOST_TARGETS: &[&str] = &["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"];
+
+/// The captured standard output of [`TEST`]: the test harness's own report, one line per test.
+pub const TEST_REPORT: &str = "tests.txt";
+
+/// The most bytes [`TEST_REPORT`] may hold. A larger capture is refused unread, never cut.
+pub const MAX_TEST_REPORT: u64 = 1024 * 1024;
+
+/// `cargo test --locked --offline --target <host> --manifest-path <manifest> --config <project
+/// config> --config <vendored> --lib --no-fail-fast -- --test-threads=1 --color never`: **the
+/// project's own unit tests**, compiled for this host and run, in one confined job.
+///
+/// It is [`BUILD`] with one more grant spent the same way: the test binary is compiled into the
+/// job's own staging folder and executed from there ([`crate::tool::RUNS_WHAT_IT_WRITES`]). The
+/// same tree is staged ([`crate::tool::STAGES_A_TREE`]), the same vendored registry is the only
+/// source of a locked dependency ([`crate::tool::WRITES_ITS_OWN`]), `--offline` is fixed and the
+/// namespace has no interfaces. `--lib` keeps it to the package's own library tests: no
+/// dependency's tests, no documentation tests, no example. It runs only when a person asks.
+///
+/// The report is the captured standard output ([`TEST_REPORT`], at most [`MAX_TEST_REPORT`]
+/// bytes); a non-zero exit with a complete report is the harness saying a test failed
+/// (`exit_code_violations`), and a capture with no `test result:` line — a compile error, a
+/// crash — is refused rather than read as a pass. [`test_results`] reads each test's name and
+/// whether it passed.
+pub const TEST: Adapter = Adapter {
+    id: "cargo.test",
+    program: "cargo",
+    reviewed: BUILD.reviewed,
+    arguments: &[
+        Arg::Word("test"),
+        Arg::Word("--locked"),
+        Arg::Word("--offline"),
+        Arg::Word("--target"),
+        Arg::Choice {
+            name: "target",
+            allowed: HOST_TARGETS,
+        },
+        Arg::Word("--manifest-path"),
+        Arg::Input(MANIFEST),
+        Arg::Word("--config"),
+        Arg::Input(PROJECT_CONFIG),
+        Arg::Word("--config"),
+        Arg::Input(VENDORED_CONFIG),
+        Arg::Word("--lib"),
+        Arg::Word("--no-fail-fast"),
+        Arg::Word("--"),
+        Arg::Word("--test-threads=1"),
+        Arg::Word("--color"),
+        Arg::Word("never"),
+    ],
+    inputs: &[MANIFEST, LOCKFILE, TOOLCHAIN_FILE, PROJECT_CONFIG],
+    needs: &[
+        "the pinned toolchain and this host's standard library, already installed",
+        "a project tree: `Cargo.toml` with `Cargo.lock` and `src/` beside it",
+        "a vendored registry directory holding every locked dependency, declared by the caller: \
+         `--offline` is fixed and the namespace has no interfaces",
+        "a staging folder that is executable as well as writable, because the test binary is \
+         compiled into it and run from it",
+    ],
+    runtime: BUILD.runtime,
+    stdout: STDOUT,
+    stderr: STDERR,
+    from_stdout: Some(TEST_REPORT),
+    unsupported: crate::tool::supported,
+    outputs: &[TEST_REPORT],
+    max_output_bytes: MAX_TEST_REPORT,
+    validate: validate_tests,
+    diagnose: diagnose_tests,
+    exit_code_violations: true,
+    limits: Limits::FIRMWARE_BUILD,
+    requirement: Requirement::Confined,
+    rights: BUILD.rights,
+    note: "this job compiles the project's own library tests for this host and runs them inside \
+           its own staging folder, offline and confined: no network, no $HOME, no Cargo \
+           configuration or credential of a person's own, and the kernel's memory, CPU, task and \
+           wall-clock ceilings. A failing test is a report, not a broken job",
+};
+
+/// Each test the harness reported in `report`, by its full name, and whether it passed. An
+/// ignored test is not listed: it neither passed nor failed.
+pub fn test_results(report: &[u8]) -> Vec<(String, bool)> {
+    String::from_utf8_lossy(report)
+        .lines()
+        .filter_map(|line| {
+            let rest = line.strip_prefix("test ")?;
+            let (name, verdict) = rest.rsplit_once(" ... ")?;
+            match verdict.trim() {
+                "ok" => Some((name.trim().to_owned(), true)),
+                "FAILED" => Some((name.trim().to_owned(), false)),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// A report is complete only when the harness printed its summary.
+fn validate_tests(name: &str, bytes: &[u8]) -> Result<(), String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| format!("{name} is not UTF-8 text"))?;
+    if !text.lines().any(|line| line.starts_with("test result: ")) {
+        return Err(format!(
+            "{name} has no `test result:` line: the tests did not compile or did not finish"
+        ));
+    }
+    Ok(())
+}
+
+/// One line per test, and the harness's summary.
+fn diagnose_tests(_: &str, bytes: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut lines: Vec<String> = test_results(bytes)
+        .into_iter()
+        .map(|(name, passed)| format!("{name}: {}", if passed { "passed" } else { "failed" }))
+        .collect();
+    lines.extend(
+        text.lines()
+            .filter(|line| line.starts_with("test result: "))
+            .map(str::to_owned),
+    );
+    lines
+}
 
 /// `cargo vendor --locked --manifest-path <manifest> --versioned-dirs <vendor>`: the step that
 /// produces the directory [`BUILD`] resolves from, and **the one reviewed capability granted a

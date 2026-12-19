@@ -1,0 +1,43 @@
+# 05. The measured volume and the future board share the Head board-top frame.
+# The measured box is 38 by 20 by 8 mm. Its origin stays 2 mm above the assembly
+# origin when the board is accepted, and undo restores the measured volume.
+case ailuros_measured_board
+tags interface ailuros
+timeout 90
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Head"
+click button "New project" in "Ailuros Project"
+wait for group "Assembly" in "Ailuros Project"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "electronics/Head.kicad_pcb"
+click field "Board minimum" in "Ailuros Project"
+type "1, -19, -2"
+click field "Board maximum" in "Ailuros Project"
+type "1, 1, 6"
+click field "Board measurement source" in "Ailuros Project"
+type "calipers C7"
+click button "Save board envelope" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*increasing bounds*"
+click field "Board maximum" in "Ailuros Project"
+key Ctrl+A
+type "39, 1, 6"
+click button "Save board envelope" in "Ailuros Project"
+wait for label "Board envelopes" in "Ailuros Project" value "electronics/Head.kicad_pcb · measured · *calipers C7"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, 2"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Board placement" in "Ailuros Project" value "occurrence 1 (electronics/Head.kicad_pcb) at (0, 0, 2) mm, turned 0° about z"
+wait for label "Assembly assumptions" in "Ailuros Project" value "*measured envelope from calipers C7 · layout pending"
+click button "Add board from sheet" #1 in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Board proposal · *"
+click button "Accept board proposal" in "Ailuros Project"
+wait for label "Board envelopes" in "Ailuros Project" value "electronics/Head.kicad_pcb · layout supplied · *calipers C7"
+wait for label "Assembly assumptions" in "Ailuros Project" value "*boxed over its accepted outline*"
+expect label "Board placement" in "Ailuros Project" value "occurrence 1 (electronics/Head.kicad_pcb) at (0, 0, 2) mm, turned 0° about z"
+click button "Undo" in "Ailuros Project"
+wait for label "Assembly assumptions" in "Ailuros Project" value "*measured envelope from calipers C7 · layout pending"

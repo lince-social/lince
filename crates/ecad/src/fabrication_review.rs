@@ -46,6 +46,13 @@
 //! delivery, each compared against the slot the document places. IPC-D-356A has no way to state
 //! one, so [`blocks_release`] refuses a board with a slot and names the pad.
 //!
+//! Every package contact of a terminal is expected, not only its first: a repeated ground and an
+//! exposed pad each need their own land, hole, mask opening and pad, on the terminal's net, under
+//! the terminal's symbol pin for the first contact and under its own package pad for each other.
+//! Those contacts are joined inside the package, so both readers take a terminal's contacts as
+//! one node: a net reaching any of them reaches the terminal, and a short is a short between two
+//! terminals, never between two contacts of one.
+//!
 //! Both solder mask artworks are read by the same reader, into the same polygon terms. Every
 //! land a shop has to reach needs an opening on its own face, every opening has to sit over a
 //! land, and an opening has to **cover** the land it exposes rather than merely equal it, since
@@ -1556,8 +1563,8 @@ fn delivered_ring(
 /// *which* face an opening belongs on is settled by the copper it exposes, so the set is read here
 /// only to tell a land the revision deliberately covers from one it means to expose. A set naming
 /// no mask face at all is a covered land.
-fn mask_opened(t: &crate::Terminal) -> bool {
-    t.layers()
+fn mask_opened(layers: &crate::LayerSet) -> bool {
+    layers
         .mask
         .iter()
         .any(|name| matches!(name.as_str(), "F.Mask" | "B.Mask" | "*.Mask"))
@@ -1593,56 +1600,74 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
     let mut exposed: BTreeMap<Terminal, bool> = BTreeMap::new();
     let mut pads = BTreeMap::new();
     let mut terminals = BTreeMap::new();
+    // The terminal each delivered contact belongs to, named as its first contact is. A
+    // terminal's contacts are joined inside its package, so a repeated ground or an exposed pad
+    // is one node with the terminal's first pad, whatever copper the board adds between them.
+    let mut package: BTreeMap<Terminal, Terminal> = BTreeMap::new();
+    let mut terminal_count = 0;
     for (&instance, i) in &d.instances {
         for (&terminal, t) in &d.parts[&i.part].terminals {
-            let pin = (i.label.clone(), t.pin.clone());
             let selection = d
                 .select(Pin { instance, terminal })
                 .ok_or("missing terminal")?;
-            let at = point(selection.board_at)?;
-            // A slot is routed along the centre line the document places it on; only a round
-            // hole is drilled at the land.
-            if t.hole().routed() {
-                let slot = d
-                    .slot_at(Pin { instance, terminal })
-                    .ok_or("a slot outside the board frame")?;
-                let [a, b] = slot.ends;
-                let ends = if a <= b { [a, b] } else { [b, a] };
-                expected_slots.insert((ends, um(slot.width)?), pin.clone());
-            } else if t.drill() > 0 {
-                // A round hole is drilled at its own centre, which a drill offset moves off the
-                // land.
-                let centre = d
-                    .hole_at(Pin { instance, terminal })
-                    .ok_or("a hole outside the board frame")?;
-                expected.insert(point(centre)?, um(t.drill())?);
-            }
-            let land = t.land();
-            // An outlined land is delivered as its own board polygon about the flash point,
-            // which the document states directly; nothing of the writer is consulted for it.
-            let local: Vec<Point> = match land {
-                crate::Land::Polygon { .. } => d
-                    .pad_outline(Pin { instance, terminal })
-                    .ok_or("invalid pad outline")?
-                    .into_iter()
-                    .map(|v| [v[0] - selection.board_at[0], v[1] - selection.board_at[1]])
-                    .collect(),
-                _ => Vec::new(),
-            };
-            let ring = ring_key(&delivered_ring(
-                &land,
-                land_rotation(i, t.rotation_mdeg),
-                &local,
-                at,
-            )?);
-            let face = crate::pad_side(i, t);
-            for top in [true, false] {
-                if t.hole().through() || face == Side::Both || (face == Side::Top) == top {
-                    pads.insert((pin.clone(), top), ring.clone());
+            terminal_count += 1;
+            let owner = (
+                i.label.clone(),
+                crate::fabrication::contact_name(t, 0, &t.resolved_contacts()[0]).to_owned(),
+            );
+            // Every package contact of the terminal is a land of its own, re-derived here from
+            // the document: the first under the terminal's symbol pin, each further one under
+            // its own package pad.
+            for (k, c) in t.resolved_contacts().iter().enumerate() {
+                let pin = (
+                    i.label.clone(),
+                    crate::fabrication::contact_name(t, k, c).to_owned(),
+                );
+                if package.insert(pin.clone(), owner.clone()).is_some() {
+                    return Err(format!("two package contacts are both named {pin:?}"));
                 }
+                let board_at =
+                    crate::contact_at(i, c.offset).ok_or("a pad outside the board frame")?;
+                let at = point(board_at)?;
+                // A slot is routed along the centre line the document places it on; only a
+                // round hole is drilled at the land.
+                if c.hole.routed() {
+                    let slot = crate::contact_slot(i, c).ok_or("a slot outside the board frame")?;
+                    let [a, b] = slot.ends;
+                    let ends = if a <= b { [a, b] } else { [b, a] };
+                    expected_slots.insert((ends, um(slot.width)?), pin.clone());
+                } else if c.hole.drill() > 0 {
+                    // A round hole is drilled at its own centre, which a drill offset moves off
+                    // the land.
+                    let centre =
+                        crate::contact_hole_at(i, c).ok_or("a hole outside the board frame")?;
+                    expected.insert(point(centre)?, um(c.hole.drill())?);
+                }
+                let land = &c.land;
+                // An outlined land is delivered as its own board polygon about the flash point,
+                // which the document states directly; nothing of the writer is consulted for it.
+                let local: Vec<Point> = match land {
+                    crate::Land::Polygon { .. } => crate::contact_land_outline(i, c)
+                        .into_iter()
+                        .map(|v| [v[0] - board_at[0], v[1] - board_at[1]])
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let ring = ring_key(&delivered_ring(
+                    land,
+                    land_rotation(i, c.rotation_mdeg),
+                    &local,
+                    at,
+                )?);
+                let face = crate::contact_side(i, c);
+                for top in [true, false] {
+                    if c.hole.through() || face == Side::Both || (face == Side::Top) == top {
+                        pads.insert((pin.clone(), top), ring.clone());
+                    }
+                }
+                exposed.insert(pin.clone(), mask_opened(&c.layers));
+                terminals.insert(pin, selection.net);
             }
-            exposed.insert(pin.clone(), mask_opened(t));
-            terminals.insert(pin, selection.net);
         }
     }
     for c in d.board.copper.values() {
@@ -1723,6 +1748,27 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
         };
         sets.join(face(true)?, face(false)?);
     }
+    // The package joins a terminal's further contacts to its first: each flash of a repeated
+    // ground or an exposed pad is one node with the first flash of the terminal it belongs to.
+    // Flashes of one contact are still joined only by the copper and holes read above.
+    let mut first_flash: BTreeMap<&Terminal, usize> = BTreeMap::new();
+    for (idx, s) in strokes.iter().enumerate() {
+        if let Some(pin) = &s.pin {
+            first_flash.entry(pin).or_insert(idx);
+        }
+    }
+    for (idx, s) in strokes.iter().enumerate() {
+        if let Some(pin) = &s.pin
+            && let Some(owner) = package.get(pin)
+            && owner != pin
+            && let Some(&first) = first_flash.get(owner)
+        {
+            sets.join(idx, first);
+        }
+    }
+    let same_terminal = |a: &Terminal, b: &Terminal| {
+        package.get(a).unwrap_or(a) == package.get(b).unwrap_or(b)
+    };
     let mut groups = BTreeMap::new();
     let mut connected = BTreeMap::new();
     for (idx, s) in strokes.iter().enumerate() {
@@ -1730,7 +1776,7 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
         let net = terminals[pin];
         let root = sets.root(idx);
         if let Some((old, other)) = groups.insert(root, (net, pin)) {
-            if old != net || (net.is_none() && other != pin) {
+            if old != net || (net.is_none() && !same_terminal(other, pin)) {
                 return Err(format!("short between {pin:?} and {other:?}"));
             }
         }
@@ -1838,7 +1884,7 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
     Ok(Review {
         packages: d.instances.len(),
         holes: holes.len(),
-        terminals: terminals.len(),
+        terminals: terminal_count,
         nets: connected.len(),
         mask_openings,
     })
@@ -2562,6 +2608,22 @@ pub fn blocks_release(
             vec![source_digest.to_owned(), published_digest.to_owned()],
         );
     }
+    out.extend(review(readback, doc, true));
+    out
+}
+
+/// What the delivery states wrong about where and how each part, land and slot sits: a placement
+/// on the other face or turned the wrong way, a land moved or turned, and every slot, which
+/// IPC-D-356A cannot state. The checks of [`blocks_release`] that need neither a recorded review
+/// nor routed copper, so a board is held back by them from its first delivery.
+pub fn blocks_placement(readback: &Readback, doc: &Document) -> Vec<Blocking> {
+    review(readback, doc, false)
+}
+
+/// The geometry checks, then with `connectivity` the declared nets and the copper continuity.
+fn review(readback: &Readback, doc: &Document, connectivity: bool) -> Vec<Blocking> {
+    let mut out = Vec::new();
+    let mut block = |reason: String, objects: Vec<String>| out.push(Blocking { reason, objects });
     let d = doc.design();
     let frame = AssemblyFrame {
         stack_nm: 1_600_000,
@@ -2617,21 +2679,41 @@ pub fn blocks_release(
     // own footprint keeps every position, every face and every net name intact, so this is the
     // only comparison that can show the stated angle wrong.
     let mut expected_turn = BTreeMap::new();
+    // Every package contact is a pad the delivery has to carry: the first under the terminal's
+    // symbol pin, each further one, a repeated ground or an exposed pad, under its own package
+    // pad. `package` names the terminal each contact belongs to, by its first contact's name.
+    let mut package: BTreeMap<String, String> = BTreeMap::new();
     for (&instance, i) in &d.instances {
         for (&terminal, t) in &d.parts[&i.part].terminals {
-            if let Some(s) = d.select(Pin { instance, terminal }) {
-                let face = if t.hole().through() {
+            if d.select(Pin { instance, terminal }).is_none() {
+                continue;
+            }
+            let owner = format!(
+                "{}.{}",
+                i.label,
+                crate::fabrication::contact_name(t, 0, &t.resolved_contacts()[0])
+            );
+            for (k, c) in t.resolved_contacts().iter().enumerate() {
+                let Some(board_at) = crate::contact_at(i, c.offset) else {
+                    continue;
+                };
+                let face = if c.hole.through() {
                     Side::Both
                 } else {
-                    crate::pad_side(i, t)
+                    crate::contact_side(i, c)
                 };
-                let [x, y, _] = to_assembly(&frame, s.board_at, face);
-                let name = format!("{}.{}", i.label, t.pin);
+                let [x, y, _] = to_assembly(&frame, board_at, face);
+                let name = if k == 0 {
+                    owner.clone()
+                } else {
+                    format!("{}.{}", i.label, c.pad)
+                };
                 expected_turn.insert(
                     name.clone(),
-                    ipc2581_turn(land_rotation(i, t.rotation_mdeg)),
+                    ipc2581_turn(land_rotation(i, c.rotation_mdeg)),
                 );
-                expected_pads.insert(name, [x, y]);
+                expected_pads.insert(name.clone(), [x, y]);
+                package.insert(name, owner.clone());
             }
         }
     }
@@ -2674,29 +2756,35 @@ pub fn blocks_release(
     // Slots. IPC-D-356A cannot state one, so a board with a slot is not released, by pad; and the
     // slot the IPC-2581 delivery states has to be the slot the document places.
     let mut expected_slots = BTreeMap::new();
-    for (&instance, i) in &d.instances {
-        for (&terminal, t) in &d.parts[&i.part].terminals {
-            if !t.hole().routed() {
-                continue;
-            }
-            let name = format!("{}.{}", i.label, t.pin);
-            block(
-                format!(
-                    "pad {name} (footprint pad {}) is a slot, which an IPC-D-356A test record can state only as a round hole at its land",
-                    t.pad
-                ),
-                vec![name.clone()],
-            );
-            if let Some(slot) = d.slot_at(Pin { instance, terminal }) {
-                let [x, y, _] = to_assembly(&frame, slot.centre, Side::Both);
-                expected_slots.insert(
-                    name,
-                    (
-                        [x, y],
-                        [slot.length, slot.width],
-                        ipc2581_turn(slot.axis_mdeg) % 180_000,
-                    ),
+    for i in d.instances.values() {
+        for t in d.parts[&i.part].terminals.values() {
+            for (k, c) in t.resolved_contacts().iter().enumerate() {
+                if !c.hole.routed() {
+                    continue;
+                }
+                let name = format!(
+                    "{}.{}",
+                    i.label,
+                    crate::fabrication::contact_name(t, k, c)
                 );
+                block(
+                    format!(
+                        "pad {name} (footprint pad {}) is a slot, which an IPC-D-356A test record can state only as a round hole at its land",
+                        c.pad
+                    ),
+                    vec![name.clone()],
+                );
+                if let Some(slot) = crate::contact_slot(i, c) {
+                    let [x, y, _] = to_assembly(&frame, slot.centre, Side::Both);
+                    expected_slots.insert(
+                        name,
+                        (
+                            [x, y],
+                            [slot.length, slot.width],
+                            ipc2581_turn(slot.axis_mdeg) % 180_000,
+                        ),
+                    );
+                }
             }
         }
     }
@@ -2737,45 +2825,75 @@ pub fn blocks_release(
             vec![name],
         );
     }
-    // Declared nets against the accepted revision.
-    let mut intended: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for net in d.nets.values() {
-        for pin in &net.pins {
-            if let (Some(i), Some(s)) = (d.instances.get(&pin.instance), d.select(*pin)) {
-                intended
-                    .entry(net.name.clone())
-                    .or_default()
-                    .insert(format!("{}.{}", i.label, s.symbol_pin));
+    if connectivity {
+        // Declared nets against the accepted revision.
+        let mut intended: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for net in d.nets.values() {
+            for pin in &net.pins {
+                if let (Some(i), Some(s)) = (d.instances.get(&pin.instance), d.select(*pin)) {
+                    let named = intended.entry(net.name.clone()).or_default();
+                    named.insert(format!("{}.{}", i.label, s.symbol_pin));
+                    // A terminal's further contacts carry its net under their own pads.
+                    if let Some(t) = d
+                        .parts
+                        .get(&i.part)
+                        .and_then(|p| p.terminals.get(&pin.terminal))
+                    {
+                        for c in &t.extra {
+                            named.insert(format!("{}.{}", i.label, c.pad));
+                        }
+                    }
+                }
             }
         }
-    }
-    // An unconnected contact is not a net: it is left out of both comparisons.
-    let delivered: BTreeMap<String, BTreeSet<String>> = readback
-        .nets
-        .iter()
-        .filter(|(name, _)| name.as_str() != "N/C")
-        .map(|(name, pins)| (name.clone(), pins.clone()))
-        .collect();
-    if delivered != intended {
-        block(
-            "the delivered net assignment differs from the accepted revision".into(),
-            intended.keys().cloned().collect(),
-        );
-    }
-    // Physical continuity. Net assignments alone cannot prove it: the islands come from copper.
-    let declared: BTreeSet<BTreeSet<String>> = delivered.values().cloned().collect();
-    let physical: BTreeSet<BTreeSet<String>> = readback.groups.iter().cloned().collect();
-    if declared != physical {
-        let mut objects: Vec<String> = declared
-            .symmetric_difference(&physical)
-            .flat_map(|g| g.iter().cloned())
+        // An unconnected contact is not a net: it is left out of both comparisons.
+        let delivered: BTreeMap<String, BTreeSet<String>> = readback
+            .nets
+            .iter()
+            .filter(|(name, _)| name.as_str() != "N/C")
+            .map(|(name, pins)| (name.clone(), pins.clone()))
             .collect();
-        objects.sort();
-        objects.dedup();
-        block(
-            "the copper does not carry the continuity the delivery declares".into(),
-            objects,
-        );
+        if delivered != intended {
+            block(
+                "the delivered net assignment differs from the accepted revision".into(),
+                intended.keys().cloned().collect(),
+            );
+        }
+        // Physical continuity. Net assignments alone cannot prove it: the islands come from copper.
+        let declared: BTreeSet<BTreeSet<String>> = delivered.values().cloned().collect();
+        // The package joins a terminal's contacts: copper islands that hold contacts of one terminal
+        // are one group, as a repeated ground and its exposed pad are one node inside the part. The
+        // islands themselves still come from the copper alone. Merged groups never share a terminal,
+        // so each island joins every group it shares one with and the result is the closure.
+        let owner = |name: &String| package.get(name).cloned().unwrap_or_else(|| name.clone());
+        let mut merged: Vec<BTreeSet<String>> = Vec::new();
+        for island in &readback.groups {
+            let owners: BTreeSet<String> = island.iter().map(owner).collect();
+            let mut joined = island.clone();
+            let mut kept = Vec::new();
+            for group in merged {
+                if group.iter().any(|name| owners.contains(&owner(name))) {
+                    joined.extend(group);
+                } else {
+                    kept.push(group);
+                }
+            }
+            kept.push(joined);
+            merged = kept;
+        }
+        let physical: BTreeSet<BTreeSet<String>> = merged.into_iter().collect();
+        if declared != physical {
+            let mut objects: Vec<String> = declared
+                .symmetric_difference(&physical)
+                .flat_map(|g| g.iter().cloned())
+                .collect();
+            objects.sort();
+            objects.dedup();
+            block(
+                "the copper does not carry the continuity the delivery declares".into(),
+                objects,
+            );
+        }
     }
     out
 }

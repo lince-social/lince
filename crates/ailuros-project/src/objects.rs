@@ -170,6 +170,19 @@ pub enum ObjectKey {
         /// The hole name in `bench/layout.json`.
         hole: String,
     },
+    /// A bench jumper or cable, a conductor between two contacts, by the part reference its two
+    /// rows of the contact table use.
+    Conductor {
+        /// The jumper's part reference in `bench/layout.json`.
+        part: String,
+    },
+    /// One routed copper item of a board, a track or a via, by the identity its board stores.
+    Copper {
+        /// The board member path.
+        board: String,
+        /// The copper item's stable UUID.
+        uuid: String,
+    },
     /// A scene definition revision.
     Definition(SceneRevisionId),
     /// A scene placement slot.
@@ -235,6 +248,8 @@ impl ObjectKey {
             ObjectKey::SheetPin { .. } => "sheet-pin",
             ObjectKey::BoardPad { .. } => "board-pad",
             ObjectKey::Contact { .. } => "contact",
+            ObjectKey::Conductor { .. } => "conductor",
+            ObjectKey::Copper { .. } => "copper",
             ObjectKey::Definition(_) => "definition",
             ObjectKey::Placement(_) => "placement",
             ObjectKey::Unit { .. } => "unit",
@@ -272,6 +287,10 @@ impl ObjectKey {
                 ("pad", pad.clone()),
             ],
             ObjectKey::Contact { hole } => vec![("hole", hole.clone())],
+            ObjectKey::Conductor { part } => vec![("part", part.clone())],
+            ObjectKey::Copper { board, uuid } => {
+                vec![("board", board.clone()), ("uuid", uuid.clone())]
+            }
             ObjectKey::Definition(revision) => vec![("definition", revision.to_string())],
             ObjectKey::Placement(slot) => vec![("placement", slot.to_string())],
             ObjectKey::Unit { serial } => vec![("serial", serial.clone())],
@@ -610,7 +629,7 @@ fn occurrence_from_text(text: &str) -> Result<Vec<SlotId>, Error> {
 ///
 /// Nothing else is admitted, so one identity has one text and a shortened or re-cased id is a
 /// refusal rather than a different id.
-fn parse_pid(field: &str, text: &str) -> Result<Pid, Error> {
+pub(crate) fn parse_pid(field: &str, text: &str) -> Result<Pid, Error> {
     const WIDTHS: [usize; 5] = [8, 4, 4, 4, 12];
     let refuse = || {
         Error::Refused(format!(
@@ -660,6 +679,14 @@ fn key_from_text(kind: &str, components: &[&str]) -> Result<ObjectKey, Error> {
         "contact" => {
             let [hole] = key_fields(kind, &["hole"], components)?;
             Ok(ObjectKey::Contact { hole })
+        }
+        "conductor" => {
+            let [part] = key_fields(kind, &["part"], components)?;
+            Ok(ObjectKey::Conductor { part })
+        }
+        "copper" => {
+            let [board, uuid] = key_fields(kind, &["board", "uuid"], components)?;
+            Ok(ObjectKey::Copper { board, uuid })
         }
         "definition" => {
             let [revision] = key_fields(kind, &["definition"], components)?;

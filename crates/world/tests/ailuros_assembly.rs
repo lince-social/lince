@@ -16,98 +16,287 @@
 //! travel with overlap until 7 mm, required within 0.001 mm even when only the endpoints are
 //! previewed. Offset by 3 mm in y the minimum clearance is 1 mm.
 
-use lince_scene::ids::SlotId;
-use lince_world::interference::{self, Body, Clearance, Placed, Transform};
+use std::collections::BTreeMap;
+use std::path::Path;
 
-/// From `mechanical/opening.json`.
-const OPENING_WIDTH_MM: f64 = 6.0;
-const PLUG_WIDTH_MM: f64 = 5.0;
+use lince_ecad::prototype::divider_board;
+use lince_ecad::{Document as Board, Pin};
+use lince_journal::model::{Edit as StoreEdit, ModelStore};
+use lince_scene::doc::{
+    Coordinate, Definition, DefinitionKind, DocOp, Occurrence, Placement, Pose, Slot,
+};
+use lince_scene::ids::{ObjectId, RevisionId, SlotId};
+use lince_scene::model::Text;
+use lince_world::interference::{self, Body, Placed, Transform};
+use lince_world::opening::{self, Opening};
+
 /// 05 reads nominal coordinates within 0.001 mm.
 const NOMINAL_MM: f64 = 0.001;
 
 /// The seven electrical terminals of the packaged example, as recorded in `bench/contacts.csv`.
-/// The jumper ends W1 and W2 are not component terminals. A mechanical edit may not change this
-/// set, and this test never touches the ECAD model to find it out.
-const TERMINALS: [&str; 7] = [
-    "J1.1", "J1.2", "J1.3", "R1.1", "R1.2", "R2.1", "R2.2",
-];
+/// The jumper ends W1 and W2 are not component terminals.
+const TERMINALS: [&str; 7] = ["J1.1", "J1.2", "J1.3", "R1.1", "R1.2", "R2.1", "R2.2"];
 
-/// One state of the fit: where the board sits, where J1's footprint sits on it, and where the
-/// housing's cutout is.
-#[derive(Clone, Copy, PartialEq, Debug)]
-struct Fit {
-    board_x_mm: f64,
-    footprint_x_mm: f64,
-    opening_centre_x_mm: f64,
+/// `mechanical/opening.json` exactly as the Record prints it.
+const OPENING_JSON: &str = r#"{
+  "occurrence": "head-test",
+  "frame": "board-top",
+  "port": "sense",
+  "opening_centre_x_mm": 10,
+  "opening_width_mm": 6,
+  "plug_width_mm": 5
+}"#;
+
+/// J1's footprint origin along x, read from the routed board: the plug is centred on it.
+fn j1_x_mm(board: &Board) -> f64 {
+    let j1 = board
+        .design()
+        .instances
+        .values()
+        .find(|i| i.label == "J1")
+        .expect("J1 on the board");
+    j1.board_at[0] as f64 / 1e6
 }
 
-/// The right gap of this fit, with a witness on each of the two occurrences.
-fn right_gap(fit: Fit, j1: &[SlotId], housing: &[SlotId]) -> Clearance {
-    let plug = Body::box_mm(
-        j1.to_vec(),
-        [fit.board_x_mm + fit.footprint_x_mm, 0., 1.],
-        [PLUG_WIDTH_MM, 8., 2.],
-    );
-    // The housing to the right of the cutout: its left face is the right wall of the opening.
-    let wall = Body::box_mm(
-        housing.to_vec(),
-        [fit.opening_centre_x_mm + OPENING_WIDTH_MM / 2. + 2., 0., 1.],
-        [4., 8., 2.],
-    );
-    interference::clearance(&Placed::of(&plug), &Placed::of(&wall))
+/// Every component terminal of the board and the net it is connected to, by `label.pin`.
+fn terminal_nets(board: &Board) -> BTreeMap<String, String> {
+    let design = board.design();
+    let mut out = BTreeMap::new();
+    for (id, instance) in &design.instances {
+        for (terminal, t) in &design.parts[&instance.part].terminals {
+            let pin = Pin {
+                instance: *id,
+                terminal: *terminal,
+            };
+            let net = design
+                .select(pin)
+                .and_then(|s| s.net)
+                .map(|n| design.nets[&n].name.clone())
+                .unwrap_or_default();
+            out.insert(format!("{}.{}", instance.label, t.pin), net);
+        }
+    }
+    out
 }
 
+fn save_board(root: &Path, board: &Board) {
+    let dir = root.join("electronics");
+    std::fs::create_dir_all(&dir).expect("electronics/");
+    std::fs::write(
+        dir.join("board.json"),
+        board.save().expect("the board saves"),
+    )
+    .expect("written");
+}
+
+fn open_board(root: &Path) -> Board {
+    let bytes = std::fs::read(root.join("electronics").join("board.json")).expect("the board file");
+    Board::reopen(&bytes).expect("the board reopens")
+}
+
+/// The head-test assembly: the housing at the assembly's origin and the board 2 mm up inside
+/// it, placed once, journaled in the one store under `model/`.
+struct Head {
+    placement: SlotId,
+    housing: SlotId,
+    board: SlotId,
+}
+
+impl Head {
+    fn create(root: &Path) -> Head {
+        let part = |name: &str, slots: BTreeMap<SlotId, Slot>| Definition {
+            part: ObjectId::generate(),
+            name: Text::from(name),
+            kind: DefinitionKind::Part,
+            source: None,
+            requires: Vec::new(),
+            local_only: false,
+            slots,
+        };
+        let (housing, board, placement) =
+            (SlotId::generate(), SlotId::generate(), SlotId::generate());
+        let (housing_def, board_def, head_def) = (
+            RevisionId::generate(),
+            RevisionId::generate(),
+            RevisionId::generate(),
+        );
+        let slot = |definition, z_mm: f64| Slot {
+            definition,
+            pose: Pose::at([0.0, 0.0, z_mm / 1000.0].map(Coordinate::binary)),
+            parent: None,
+        };
+        let ops = vec![
+            DocOp::Define {
+                key: housing_def,
+                definition: part("housing", BTreeMap::new()),
+            },
+            DocOp::Define {
+                key: board_def,
+                definition: part("board", BTreeMap::new()),
+            },
+            DocOp::Define {
+                key: head_def,
+                definition: part(
+                    "head-test",
+                    BTreeMap::from([
+                        (housing, slot(housing_def, 0.0)),
+                        (board, slot(board_def, 2.0)),
+                    ]),
+                ),
+            },
+            DocOp::Place {
+                slot: placement,
+                placement: Placement::new(head_def, Pose::IDENTITY),
+            },
+        ];
+        let mut store =
+            ModelStore::create_dir(&root.join("model"), lince_scene::doc::Document::new())
+                .expect("a store");
+        store
+            .accept(&StoreEdit {
+                request: Text::from("place the head"),
+                actor: None,
+                ops,
+            })
+            .expect("placed");
+        store.snapshot().expect("snapshot");
+        Head {
+            placement,
+            housing,
+            board,
+        }
+    }
+
+    fn occurrence(&self, slot: SlotId) -> Vec<SlotId> {
+        vec![self.placement, slot]
+    }
+
+    /// The board's pose in the assembly's root frame, read from the reopened store.
+    fn board_pose(&self, root: &Path) -> Pose {
+        let (store, opened) = ModelStore::open_dir(&root.join("model")).expect("the store reopens");
+        assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+        store
+            .document()
+            .resolve(&Occurrence {
+                placement: self.placement,
+                path: vec![self.board],
+            })
+            .expect("the board occurrence")
+            .pose
+    }
+}
+
+/// Ailuros 05 `connector_clearance`, end to end through the files: J1's position is read from
+/// the routed board each time, the opening from `mechanical/opening.json`, and the board's place
+/// in the assembly from the journal.
 #[test]
 fn connector_clearance() {
-    let j1 = vec![SlotId::generate(), SlotId::generate()];
-    let housing = vec![SlotId::generate()];
-    let terminals = TERMINALS;
+    let root = tempfile::tempdir().expect("a scratch package");
+    let root = root.path();
+    let head = Head::create(root);
+    let (plug, housing) = (head.occurrence(head.board), head.occurrence(head.housing));
+    let mut board = divider_board().expect("the routed divider");
+    save_board(root, &board);
+    std::fs::create_dir_all(root.join("mechanical")).expect("mechanical/");
+    std::fs::write(Opening::path(root), OPENING_JSON).expect("the Record's opening.json");
+    let nets = terminal_nets(&board);
+    assert_eq!(
+        nets.keys().map(String::as_str).collect::<Vec<_>>(),
+        TERMINALS,
+        "the seven component terminals of the example"
+    );
+    assert!(
+        nets.values().all(|n| !n.is_empty()),
+        "every terminal is on a net: {nets:?}"
+    );
+    let board_pose = head.board_pose(root);
 
-    // Initial fit: +0.50 mm.
-    let initial = Fit {
-        board_x_mm: 0.,
-        footprint_x_mm: 10.,
-        opening_centre_x_mm: 10.,
-    };
-    let first = right_gap(initial, &j1, &housing);
-    assert!((first.gap_mm - 0.50).abs() <= NOMINAL_MM, "{}", first.gap_mm);
+    // Initial fit: +0.50 mm, read from the files.
+    let opening = Opening::open(root).expect("the opening");
+    let x = j1_x_mm(&open_board(root));
+    assert!((x - 10.).abs() <= NOMINAL_MM, "J1 stands at x = {x} mm");
+    let first = opening.right_gap(x, &plug, &housing);
+    assert!(
+        (first.gap_mm - 0.50).abs() <= NOMINAL_MM,
+        "{}",
+        first.gap_mm
+    );
     assert!(first.clear());
     // The witnesses are keyed to the two occurrences, so both ends can be framed.
-    assert_eq!(first.witness[0].occurrence, j1);
+    assert_eq!(first.witness[0].occurrence, plug);
     assert_eq!(first.witness[1].occurrence, housing);
     assert!((first.witness[0].point_mm[0] - 12.50).abs() <= NOMINAL_MM);
     assert!((first.witness[1].point_mm[0] - 13.00).abs() <= NOMINAL_MM);
     assert_eq!(first.witness[0].feature.as_deref(), Some("section"));
+    // The left side has the other half of the 1 mm of play.
+    assert!((opening.left_gap(x, &plug, &housing).gap_mm - 0.50).abs() <= NOMINAL_MM);
 
-    // Move J1 right by 1 mm: the right gap becomes −0.50 mm. The sign is the result.
-    let moved = Fit {
-        footprint_x_mm: 11.,
-        ..initial
-    };
-    let second = right_gap(moved, &j1, &housing);
-    assert!((second.gap_mm + 0.50).abs() <= NOMINAL_MM, "{}", second.gap_mm);
-    assert!(second.interfering());
-    assert!(!second.clear());
+    // Move J1 right by 1 mm on the board and save it: the right gap becomes −0.50 mm.
+    let revision = board.revision();
+    board
+        .edit(revision, |d| {
+            let j1 = d
+                .instances
+                .values_mut()
+                .find(|i| i.label == "J1")
+                .ok_or("no J1")?;
+            j1.board_at[0] += 1_000_000;
+            Ok(())
+        })
+        .expect("J1 moves");
+    save_board(root, &board);
+    let moved = open_board(root);
+    let x = j1_x_mm(&moved);
+    assert!((x - 11.).abs() <= NOMINAL_MM, "J1 stands at x = {x} mm");
+    let second = Opening::open(root)
+        .expect("the opening")
+        .right_gap(x, &plug, &housing);
+    assert!(
+        (second.gap_mm + 0.50).abs() <= NOMINAL_MM,
+        "{}",
+        second.gap_mm
+    );
+    assert!(second.interfering() && !second.clear());
+    let board_bytes = std::fs::read(root.join("electronics").join("board.json")).expect("bytes");
 
-    // Change only the opening and reopen: +0.50 mm again, in that order.
-    let repaired = Fit {
-        opening_centre_x_mm: 11.,
-        ..moved
-    };
-    let third = right_gap(repaired, &j1, &housing);
-    assert!((third.gap_mm - 0.50).abs() <= NOMINAL_MM, "{}", third.gap_mm);
+    // Change only the opening, then reopen everything from the files: +0.50 mm again.
+    let mut repaired = Opening::open(root).expect("the opening");
+    repaired.opening_centre_x_mm = 11.;
+    repaired.save(root).expect("the opening saved");
+    let reopened_board = open_board(root);
+    let x = j1_x_mm(&reopened_board);
+    let third = Opening::open(root)
+        .expect("the reopened opening")
+        .right_gap(x, &plug, &housing);
+    assert!(
+        (third.gap_mm - 0.50).abs() <= NOMINAL_MM,
+        "{}",
+        third.gap_mm
+    );
     assert!(third.clear());
-    let sequence = [first.gap_mm, second.gap_mm, third.gap_mm];
-    assert!(sequence[0] > 0. && sequence[1] < 0. && sequence[2] > 0.);
 
-    // The board did not move again: only the footprint moved, then only the cutout.
-    assert_eq!(initial.board_x_mm, moved.board_x_mm);
-    assert_eq!(moved.board_x_mm, repaired.board_x_mm);
-    assert_eq!(moved.footprint_x_mm, repaired.footprint_x_mm);
-    assert_ne!(moved.opening_centre_x_mm, repaired.opening_centre_x_mm);
-    // The seven electrical terminals stayed connected: no mechanical edit touched one.
-    assert_eq!(terminals, TERMINALS);
-    assert_eq!(TERMINALS.len(), 7);
+    // The board did not move again: the opening edit left the board file byte for byte, J1
+    // still stands where it was moved to, and the board's place in the assembly is the one it
+    // had before any edit.
+    assert_eq!(
+        std::fs::read(root.join("electronics").join("board.json")).expect("bytes"),
+        board_bytes
+    );
+    assert!((x - 11.).abs() <= NOMINAL_MM);
+    assert_eq!(head.board_pose(root), board_pose);
+    // The seven electrical terminals stayed connected: each is on the net it started on.
+    assert_eq!(terminal_nets(&reopened_board), nets);
+
+    // A file of another layout is refused, not half read.
+    let mut tampered: serde_json::Value = serde_json::from_str(OPENING_JSON).expect("JSON");
+    tampered["mystery"] = serde_json::json!(1);
+    assert!(matches!(
+        Opening::from_json(&serde_json::to_vec(&tampered).expect("JSON")),
+        Err(opening::Error::Malformed(_))
+    ));
+    tampered = serde_json::from_str(OPENING_JSON).expect("JSON");
+    tampered["plug_width_mm"] = serde_json::json!(0);
+    assert!(Opening::from_json(&serde_json::to_vec(&tampered).expect("JSON")).is_err());
 }
 
 #[test]
@@ -141,10 +330,7 @@ fn removal_path() {
 
     // Both endpoint poses clear, and the static fit at the end is clear on its own.
     let start = interference::clearance(&Placed::of(&moving), &Placed::of(&fixed));
-    let end = interference::clearance(
-        &Placed::of(&moving).moved(&path[1]),
-        &Placed::of(&fixed),
-    );
+    let end = interference::clearance(&Placed::of(&moving).moved(&path[1]), &Placed::of(&fixed));
     assert!((start.gap_mm - 3.).abs() <= NOMINAL_MM);
     assert!((end.gap_mm - 3.).abs() <= NOMINAL_MM);
     assert!(start.clear() && end.clear());
@@ -231,4 +417,38 @@ fn the_bound_grows_through_a_turn_and_is_never_reset() {
     let coarse = Placed::tessellated(&rounded, 1);
     assert!(coarse.bound_mm > 0.);
     assert!(Placed::tessellated(&rounded, 16).bound_mm < coarse.bound_mm);
+}
+
+/// The bound is carried through a turning motion, not only at its ends (05, "retain error bounds
+/// through orientation and motion"). A bar 4 × 2 mm centred 10 mm out on x turns a quarter turn
+/// about the assembly's origin past a 2 mm cube centred at 45°, (7.0711, 7.0711) mm. Both ends
+/// clear it by 7.0711 − 1 − 1 = 5.0711 mm, yet at 45° the bar's centre stands on the cube's. No
+/// point of the bar moves farther than its reach, |(12, 1)| = 12.0416 mm, times π/2 = 18.9150 mm,
+/// so the gap in between is at least (5.0711 + 5.0711 − 18.9150) / 2 = −4.3864 mm: the minimum
+/// may not read as clear. The same turn past a cube far away stays clear.
+#[test]
+fn a_turning_path_carries_its_bound_between_the_ends() {
+    use std::f64::consts::FRAC_PI_2;
+    let bar = vec![SlotId::generate()];
+    let cube = vec![SlotId::generate()];
+    let moving = Body::box_mm(bar.clone(), [10., 0., 1.], [4., 2., 2.]);
+    let at = 10. * std::f64::consts::FRAC_1_SQRT_2;
+    let fixed = Body::box_mm(cube.clone(), [at, at, 1.], [2., 2., 2.]);
+    let path = [Transform::IDENTITY, Transform::turn(FRAC_PI_2)];
+
+    let result = interference::along_path(&moving, &fixed, &path, 0.);
+    let ends = at - 2.;
+    assert!((result.minimum.gap_mm - ends).abs() <= NOMINAL_MM, "{:?}", result.minimum);
+    let reach = 12f64.hypot(1.);
+    let lowest = (2. * ends - reach * FRAC_PI_2) / 2.;
+    let (lower, _) = result.minimum.interval_mm();
+    assert!(lower <= lowest + NOMINAL_MM, "{lower} reaches down to {lowest}");
+    assert!(!result.minimum.clear(), "{:?}", result.minimum);
+    assert!(result.minimum.needs_refinement());
+    // Nothing in between was solved, so no contact is claimed either.
+    assert!(result.first_collision.is_none());
+
+    let far = Body::box_mm(cube, [50., 50., 1.], [2., 2., 2.]);
+    let away = interference::along_path(&moving, &far, &path, 0.);
+    assert!(away.minimum.clear(), "{:?}", away.minimum);
 }

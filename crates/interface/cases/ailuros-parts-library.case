@@ -1,0 +1,116 @@
+# Ailuros 09 · Open a personal, project or supplier library (`09-components.lingua`, the
+# "Rust implementation in Lince" checkbox on parts libraries), first half. A blank project opens
+# a supplier library the person grants through the file picker, searches it by a typed
+# parameter, inspects two parts and keeps them. Keeping is the offline copy: the part's closure
+# lands under `electronics/parts/`, and its symbol and footprint land in the project's own
+# library, so a sheet places it. Save it; the reopen in a process of its own, and the update from
+# the library's next release, is `ailuros-parts-library-reopen.case`.
+#
+# The library is the Lince parts sample (`crates/ecad/fixtures/parts/`), placed in this case's
+# HOME by the head's `library` line before the program starts: regression input, never shipped
+# and never opened by Lince on its own.
+case ailuros_parts_library
+tags interface ailuros
+timeout 120
+data "ailuros-parts-library"
+library "ailuros-parts"
+grant create "ailuros-parts-library/Blank.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Blank"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Blank · unsaved draft"
+wait for label "Project library" in "Ailuros Project" value "empty: no symbol or footprint yet"
+wait for label "Parts library" in "Ailuros Project" value "no parts library open · press Open parts library"
+wait for label "Kept parts" in "Ailuros Project" value "no part kept"
+
+# Grant the library's folder. Lince reads it only through that grant, into a local copy.
+click button "Open parts library" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-parts"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-parts"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Parts library" in "Ailuros Project" value "Lince parts · a copy of * (parts.kicad_dbl) · read-only · *"
+
+# A range end is typed with its unit; Enter shows the parsed quantity before any search. One in
+# the wrong unit is refused, not converted.
+click field "Catalogue parameter" in "Ailuros Project"
+type "Resistance"
+click field "Parameter from" in "Ailuros Project"
+type "1 V"
+key Enter
+wait for label "Parameter range" in "Ailuros Project" value "Parameter from: 1 V is 1 V · Parameter to: open"
+click button "Search library" in "Ailuros Project"
+wait for label "Library hits" in "Ailuros Project" value "refused: Parameter from: 1 V is in V, but Resistance is in Ω; a range is not converted"
+
+# The library's own dialect is not the field's: a bare 4k is shown as not accepted, and the
+# search names how the library would have read it.
+click field "Parameter from" in "Ailuros Project"
+key Ctrl+A
+type "4k"
+click button "Search library" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The typed range is shown under Parameter range; nothing was searched*"
+wait for label "Parameter range" in "Ailuros Project" value "Parameter from: 4k was not accepted · *explicit unit* · Parameter to: open"
+click button "Search library" in "Ailuros Project"
+wait for label "Library hits" in "Ailuros Project" value "refused: Parameter from: 4k was not accepted*the library's own values would read 4k as 4 kΩ; a typed value states its unit"
+
+# The typed range finds the 4k7 and the 10k resistors, and leaves the 100k out. The first Search
+# shows it; the second searches with what was shown.
+click field "Parameter from" in "Ailuros Project"
+key Ctrl+A
+type "4 kΩ"
+click field "Parameter to" in "Ailuros Project"
+type "20 kΩ"
+click button "Search library" in "Ailuros Project"
+wait for label "Parameter range" in "Ailuros Project" value "Parameter from: 4 kΩ is 4000 Ω · Parameter to: 20 kΩ is 20000 Ω"
+click button "Search library" in "Ailuros Project"
+wait for label "Library hits" in "Ailuros Project" value "2 of * scanned*Resistors/R-10K-0805 · Lince_Passive:R / Lince_Round:R_0805_Round · revision * · importable*"
+
+# Inspect and keep the 10k.
+click field "Library part" in "Ailuros Project"
+type "Resistors/R-10K-0805"
+click button "Inspect library part" in "Ailuros Project"
+wait for label "Library inspection" in "Ailuros Project" value "*importable: 2 terminals"
+click button "Keep part" in "Ailuros Project"
+wait for label "Kept parts" in "Ailuros Project" value "Resistors/R-10K-0805 revision * · 2 terminals · * files packed · local changes: none"
+wait for label "Project library" in "Ailuros Project" value "Ailuros.kicad_sym: symbol R-10K-0805 (2 pins) · Ailuros.pretty/R_0805_Round.kicad_mod: footprint R_0805_Round (2 pad*)"
+
+# Kept twice is refused: a newer release is taken through Review update.
+click button "Keep part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not kept: the project already keeps Resistors/R-10K-0805*"
+
+# Keep the red LED, whose next release the reopen reviews.
+click field "Library part" in "Ailuros Project"
+key Ctrl+A
+type "Diodes/LED-RED-0603"
+click button "Inspect library part" in "Ailuros Project"
+wait for label "Library inspection" in "Ailuros Project" value "*importable: 2 terminals"
+click button "Keep part" in "Ailuros Project"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *Resistors/R-10K-0805 revision *"
+wait for label "Project library" in "Ailuros Project" value "*symbol LED-RED-0603 (2 pins)*footprint LED_0603_Round (2 pad*)*"
+
+# The LED's kept SPICE model is a diode `.model` card, outside the passive subcircuit subset the
+# existing reader admits: the import preview names the line it stops at and reads no value from it.
+click field "SPICE source" in "Ailuros Project"
+type "electronics/parts/Diodes/LED-RED-0603/fork.json"
+click button "Preview SPICE import" in "Ailuros Project"
+wait for label "Import preview" in "Ailuros Project" value "electronics/parts/Diodes/LED-RED-0603/fork.json · packed *LED_Red.lib · the passive SPICE reader refuses it: line 3: invalid subcircuit header or terminal count*no resistor, capacitor or inductor line to read"
+
+# Save. The reopen is the next case's.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-parts-library"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-parts-library"
+click field "Name" in "File picker"
+type "Blank.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Blank · revision * · digest *"

@@ -24,7 +24,7 @@
 //! Resistance within 0.01 Ω and each period within 1 ms. These properties are synthetic.
 
 use lince_specimen::properties::material::{
-    Answer, Assignment, Coupon, MaterialRevision, Property, Source, Standing, density_band,
+    Answer, Assignment, Basis, Coupon, MaterialRevision, Property, Source, Standing, density_band,
     from_json, missing, query, read_csv, read_metadata,
 };
 use lince_specimen::properties::pack;
@@ -186,7 +186,9 @@ fn a_value_needs_its_unit_range_and_uncertainty_before_it_is_accepted() {
         value: 2500.,
         uncertainty: None,
         valid_k: (273.15, 373.15),
+        valid_pa: None,
         source: measured("C1"),
+        basis: Basis::Measured,
         revision: "1".into(),
     };
     let refusal = material

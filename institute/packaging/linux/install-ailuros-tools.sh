@@ -4,7 +4,7 @@
 # solver or network. An absent tool is an unverified comparison, never a failure, so this script
 # only ever prints what a builder could install; it acts only when asked with --install.
 # One exception, named once: stage 14's flashable image needs a real Rust toolchain
-# (cargo.build with cargo.vendor) and esptool, because nothing bundled produces an image;
+# (cargo.build with cargo.vendor; cargo.test runs the controller's own tests) and esptool, because nothing bundled produces an image;
 # everything else here stays an optional comparison.
 set -euo pipefail
 
@@ -35,6 +35,7 @@ Capabilities:
     opensta.timing       OpenSTA's static timing analysis (stage 23)
     cargo.build          the Rust toolchain for a firmware image (stage 14)
     cargo.vendor         the dependency fetch an offline firmware build resolves from (stage 14)
+    cargo.test           the controller's own tests, run on this computer (stage 14)
     esptool.elf2image    the ELF a build leaves turned into an application image (stage 14)
     espflash.save-image  the preferred image step: it carries the second stage boot loader
                          and the partition table nothing else here produces (stage 14)
@@ -47,7 +48,7 @@ USAGE
 capabilities() {
     printf '%s\n' kicad.sch.erc kicad.sch.netlist kicad.pcb.drc kicad.pcb.ipc2581 \
         ngspice.batch icarus.compile icarus.simulate openroad.flow opensta.timing cargo.build \
-        cargo.vendor esptool.elf2image espflash.save-image
+        cargo.vendor cargo.test esptool.elf2image espflash.save-image
 }
 
 # The system, from the distribution's own description. An unknown one is said to be unknown; it is
@@ -89,7 +90,7 @@ program_of() {
         icarus.simulate) printf 'vvp\n' ;;
         openroad.flow) printf 'openroad\n' ;;
         opensta.timing) printf 'sta\n' ;;
-        cargo.build|cargo.vendor) printf 'cargo\n' ;;
+        cargo.build|cargo.vendor|cargo.test) printf 'cargo\n' ;;
         esptool.elf2image) printf 'esptool\n' ;;
         espflash.save-image) printf 'espflash\n' ;;
         *) fail "$1 is not a capability this build has an adapter for. Try --list." ;;
@@ -113,6 +114,8 @@ without_of() {
             printf 'lince.firmware.rv32i answers natively, but only a real toolchain produces the image stage 14 flashes.\n' ;;
         cargo.vendor)
             printf 'every native check and the whole Commodity path stand; a firmware build then has no vendored directory to resolve from and says so, naming this step.\n' ;;
+        cargo.test)
+            printf 'every native check and the whole Commodity path stand, and the emulation and the target build still run; only the host-test result waits, and says so.\n' ;;
         esptool.elf2image)
             printf 'every native check stands and lince.firmware.rv32i still answers natively; what waits is the flashable image itself, because an ELF is not one.\n' ;;
         espflash.save-image)
@@ -127,7 +130,7 @@ arch_packages() {
         kicad.sch.erc|kicad.sch.netlist|kicad.pcb.drc|kicad.pcb.ipc2581) printf 'kicad\n' ;;
         ngspice.batch) printf 'ngspice\n' ;;
         icarus.compile|icarus.simulate) printf 'iverilog\n' ;;
-        cargo.build|cargo.vendor) printf 'rust\n' ;;
+        cargo.build|cargo.vendor|cargo.test) printf 'rust\n' ;;
         esptool.elf2image) printf 'esptool\n' ;;
         espflash.save-image) printf 'espflash\n' ;;
         openroad.flow|opensta.timing) : ;;
@@ -146,6 +149,8 @@ arch_note() {
             printf '%s\n' 'rust and rustup are both in extra; take rustup when a board profile pins a toolchain. Stage 14 also wants: rustup target add riscv32imc-unknown-none-elf' ;;
         cargo.vendor)
             printf '%s\n' 'no package of its own: cargo vendor is part of the same Cargo cargo.build uses, so whichever of rust or rustup is already installed serves both steps.' ;;
+        cargo.test)
+            printf '%s\n' 'no package of its own: cargo test is part of the same Cargo cargo.build uses, so whichever of rust or rustup is already installed serves it too.' ;;
         esptool.elf2image)
             printf '%s\n' 'esptool is in extra and carries the esptool program this adapter runs. espflash is in extra too and is a separate matter: writing an image to a board goes through the authorized device adapter, never through a build or an image job.' ;;
         espflash.save-image)
@@ -165,6 +170,8 @@ nixos_note() {
         cargo.build)
             printf '%s\n' 'nix develop .#ailuros-rust carries rustup and the ESP toolchain. Ad hoc: nix-shell -p rustup. Permanently: environment.systemPackages = with pkgs; [ rustup ]; then sudo nixos-rebuild switch. Stage 14 also wants: rustup target add riscv32imc-unknown-none-elf' ;;
         cargo.vendor)
+            printf '%s\n' 'nix develop .#ailuros-rust carries the same Cargo cargo.build uses, so no attribute of its own is taken. Ad hoc: nix-shell -p rustup.' ;;
+        cargo.test)
             printf '%s\n' 'nix develop .#ailuros-rust carries the same Cargo cargo.build uses, so no attribute of its own is taken. Ad hoc: nix-shell -p rustup.' ;;
         espflash.save-image)
             printf '%s\n' 'nix develop .#ailuros-tools carries espflash beside esptool, kicad, ngspice and verilog, and changes nothing on your system. Ad hoc: nix-shell -p espflash. Permanently: environment.systemPackages = with pkgs; [ espflash ]; then sudo nixos-rebuild switch. cargo-espflash resolves too and belongs to the installation step, which is authorized separately.' ;;

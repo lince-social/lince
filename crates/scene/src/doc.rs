@@ -44,8 +44,10 @@
 //! frames, a mate type, tolerances, travel limits and ratings; the harness it carries
 //! ([`mount::Harness`], [`DocOp::Harness`]): conductors from contact to contact; and the
 //! serialized physical unit fitted at it ([`mount::Installation`], [`DocOp::Install`]) over one
-//! interval, with that interval's calibration. A unit is installed in one place at a time,
-//! checked over the whole document, and cloning a design creates no physical stock.
+//! interval, with that interval's pose calibration; and what it keeps of the units that stood
+//! there before ([`mount::Service`], [`DocOp::Service`]): their ended intervals and the wear
+//! readings taken there. A unit is installed in one place at a time, checked over the whole
+//! document, and cloning a design creates no physical stock.
 //!
 //! **Units** (D03.1, M3.R1, stage 007): a placement may declare the unit of its frame as exact
 //! metres per unit ([`FrameUnit`], [`DocOp::Declare`]): its frame children's poses are in that
@@ -95,6 +97,7 @@ pub mod radial;
 pub mod relation;
 pub mod rig;
 mod sensor;
+pub mod solve;
 mod specimen;
 pub mod support;
 pub mod surface;
@@ -335,6 +338,14 @@ pub struct Placement {
     pub installation: Option<mount::Installation>,
     /// The harness it is: the conductors it carries from contact to contact (stage 05).
     pub harness: Option<mount::Harness>,
+    /// What it keeps of the physical units that stood here before the current one: their ended
+    /// intervals and the wear readings taken here (stage 01). Empty for a new placement.
+    pub service: mount::Service,
+    /// Its local placement key (stage 02), `head-test`: the name other editors bind its ports
+    /// by (`assembly/bindings.json`). Unique in the document, and independent of the physical
+    /// unit fitted here, so fitting, moving or removing a unit never changes it ([`DocOp::Key`]).
+    /// `None`: no editor names it yet.
+    pub key: Option<Text>,
 }
 
 impl Placement {
@@ -358,6 +369,8 @@ impl Placement {
             mates: Vec::new(),
             installation: None,
             harness: None,
+            service: mount::Service::default(),
+            key: None,
         }
     }
 
@@ -540,6 +553,32 @@ impl fmt::Display for DocError {
 }
 
 impl std::error::Error for DocError {}
+
+/// A placement key is plain text, and no other placement of `doc` holds it: refused as
+/// [`DocError::Exists`] naming the placement that does.
+fn check_key(doc: &Document, slot: SlotId, key: &str) -> Result<(), DocError> {
+    if !valid_text(key) {
+        return Err(DocError::Invalid(
+            "a placement key is non-empty plain text with no surrounding space",
+        ));
+    }
+    if let Some((other, _)) = doc
+        .placements
+        .iter()
+        .find(|(other, p)| **other != slot && p.key.as_deref() == Some(key))
+    {
+        return Err(DocError::Exists(other.pid()));
+    }
+    Ok(())
+}
+
+/// The placement whose local key is `key`, if one holds it.
+pub fn keyed(doc: &Document, key: &str) -> Option<SlotId> {
+    doc.placements
+        .iter()
+        .find(|(_, p)| p.key.as_deref() == Some(key))
+        .map(|(slot, _)| *slot)
+}
 
 fn valid_text(text: &str) -> bool {
     !text.is_empty()
@@ -734,6 +773,9 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
     if let Some(wall) = &placement.wall {
         check_wall(wall)?;
     }
+    if let Some(key) = &placement.key {
+        check_key(doc, slot, key)?;
+    }
     if placement.overrides.len() > MAX_OVERRIDES
         || placement
             .overrides
@@ -774,6 +816,8 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
     if let Some(installation) = &placement.installation {
         mount::check_install(doc, slot, installation)?;
     }
+    mount::check_service(placement.installation.as_ref(), &placement.service)?;
+    mount::check_service_elsewhere(doc, slot, &placement.service)?;
     if let Some(shape) = &placement.shape {
         finish::check(shape)?;
     }
@@ -950,6 +994,22 @@ pub enum DocOp {
         from: Option<mount::Harness>,
         to: Option<mount::Harness>,
     },
+    /// Replaces what placement `slot` keeps of its units (`from`, as it stands) with `to`
+    /// (stage 01): an ended interval moved into its earlier ones when another unit is fitted
+    /// there, or a wear reading added. Fitting another unit is [`DocOp::Install`] then this op in
+    /// one edit, so the ended interval is never lost.
+    Service {
+        slot: SlotId,
+        from: mount::Service,
+        to: mount::Service,
+    },
+    /// Gives placement `slot` its local key (`to`), renames it, or takes it away (`None`)
+    /// (stage 02). A key is plain text and names one placement of the document.
+    Key {
+        slot: SlotId,
+        from: Option<Text>,
+        to: Option<Text>,
+    },
 }
 
 impl DocOp {
@@ -972,6 +1032,8 @@ impl DocOp {
             | DocOp::Mate { slot, .. }
             | DocOp::Install { slot, .. }
             | DocOp::Harness { slot, .. }
+            | DocOp::Service { slot, .. }
+            | DocOp::Key { slot, .. }
             | DocOp::Shape { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
@@ -1106,6 +1168,16 @@ impl DocOp {
                 to: from.clone(),
             },
             DocOp::Harness { slot, from, to } => DocOp::Harness {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
+            },
+            DocOp::Service { slot, from, to } => DocOp::Service {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
+            },
+            DocOp::Key { slot, from, to } => DocOp::Key {
                 slot: *slot,
                 from: to.clone(),
                 to: from.clone(),
@@ -1567,6 +1639,9 @@ impl DocOp {
                 if placement.installation != *from {
                     return Err(DocError::Changed(slot.pid()));
                 }
+                // The earlier intervals kept here must still end before the interval as it
+                // becomes.
+                mount::check_service(to.as_ref(), &placement.service)?;
                 placement.installation = to.clone();
                 Ok(DocOp::Install {
                     slot: *slot,
@@ -1591,6 +1666,49 @@ impl DocOp {
                     .ok_or(DocError::Missing(slot.pid()))?;
                 placement.harness = to.clone();
                 Ok(DocOp::Harness {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
+                })
+            }
+            DocOp::Service { slot, from, to } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if held.service != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                mount::check_service(held.installation.as_ref(), to)?;
+                mount::check_service_elsewhere(doc, *slot, to)?;
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                placement.service = to.clone();
+                Ok(DocOp::Service {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
+                })
+            }
+            DocOp::Key { slot, from, to } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if held.key != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                if let Some(key) = to {
+                    check_key(doc, *slot, key)?;
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                placement.key = to.clone();
+                Ok(DocOp::Key {
                     slot: *slot,
                     from: to.clone(),
                     to: from.clone(),

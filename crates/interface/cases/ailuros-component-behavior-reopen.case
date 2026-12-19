@@ -1,0 +1,59 @@
+# Ailuros · the knob reopened in a process of its own and read again on the same executable
+# (`Potentiometer.lingua`, "Unknown part after build": "after reopen"). It opens the folder
+# `ailuros-component-behavior.case` saved: one case is one process, so a genuine relaunch needs
+# the case after it.
+#
+# The inserted RV1 still sits in A10–A12 with its model selection, so the same supply, half travel
+# and 10 kΩ meter read 2.000000 V within 1 mV.
+case ailuros_component_behavior_reopen
+after "ailuros_component_behavior"
+open "the unfamiliar variant's 1.984127 V after reopen: the variant itself cannot be authored yet (see ailuros_component_behavior)"
+tags interface ailuros
+timeout 90
+data "ailuros-behavior"
+grant write "ailuros-behavior/Knob.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-behavior/Knob.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Knob.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Knob · revision *"
+
+# The knob is still in the library with its model, and still seated.
+wait for label "Library search" in "Ailuros Project" value "1 of 1 part(s) match every part"
+click button "Part RV_10k · project library Ailuros" in "Ailuros Project"
+wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: behavior model linear-track-10000-ohm revision 1*"
+click field "First hole" in "Ailuros Project"
+type "A10"
+key Enter
+wait for label "Placement preview" in "Ailuros Project" value "*blocked by RV1.1*"
+key Escape
+wait for label "Placement status" in "Ailuros Project" value "placement cancelled: nothing was written"
+
+# The same reading after the reopen.
+click field "Control position" in "Ailuros Project"
+key Ctrl+A
+type "0.5"
+key Enter
+click button "Apply typed entry" in "Ailuros Project"
+click button "As wired" in "Ailuros Project"
+click button "Attach meter" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A11"
+click button "Compare wiring" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+type "10 kΩ"
+key Enter
+wait for label "Run status" in "Ailuros Project" value "Probe load: 10 kΩ is 10000 Ω · shown, not attached*"
+key Enter
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.0 within 0.001
+tree

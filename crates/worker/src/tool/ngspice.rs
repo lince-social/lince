@@ -17,6 +17,12 @@
 //!   commands in the generated deck are the ones this file wrote.
 //! - A [`Command::Print`] vector name that is not one bounded identifier is dropped. No caller
 //!   string becomes a control command, in the deck for the same reason none reaches `argv`.
+//! - The analyses a circuit study compares are typed commands too: a transient from rest
+//!   ([`Command::TranFromRest`]), one small-signal frequency ([`Command::AcAt`]), a noise band
+//!   ([`Command::Noise`]), a value of the last transient at one instant ([`Command::FindAt`]), a
+//!   copy of one vector under a name of its own ([`Command::Let`], so each analysis's answer can
+//!   be printed apart) and the solver's tolerances ([`Command::Accuracy`]). Each writes numbers it
+//!   formats itself and names that pass [`vector_name`]; anything else writes nothing.
 //!
 //! **Its output is standard output, and it now arrives.** The Record's invocation writes the
 //! `print` block to standard output; the confining shim captures that stream to a file in the
@@ -111,6 +117,49 @@ pub enum Command {
     Print(Vec<String>),
     /// Leave, so batch mode does not wait.
     Quit,
+    /// A transient run from the stated initial conditions (`uic`): no operating point first.
+    TranFromRest { step_s: f64, stop_s: f64 },
+    /// A small-signal analysis at one frequency, hertz.
+    AcAt { hz: f64 },
+    /// Output noise at `output` (a `v(node)` vector), referred to the independent source
+    /// `source`, over `from_hz` to `to_hz` with `per_decade` points a decade (`linear`: that many
+    /// points in all, evenly spaced).
+    Noise {
+        output: String,
+        source: String,
+        per_decade: u32,
+        linear: bool,
+        from_hz: f64,
+        to_hz: f64,
+    },
+    /// `name` set to the value of `vector` at `at_s` seconds of the last transient.
+    FindAt {
+        name: String,
+        vector: String,
+        at_s: f64,
+    },
+    /// `name` set to a copy of `vector` in the current plot.
+    Let { name: String, vector: String },
+    /// The relative, voltage and current tolerances the solver converges to.
+    Accuracy {
+        reltol: f64,
+        vntol: f64,
+        abstol: f64,
+    },
+}
+
+/// Whether `name` is a plain name a command may define: 1 to 32 letters and digits, starting
+/// with a letter.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 32
+        && name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// Whether every number is finite and above zero.
+fn positive(numbers: &[f64]) -> bool {
+    numbers.iter().all(|n| n.is_finite() && *n > 0.0)
 }
 
 impl Command {
@@ -138,6 +187,56 @@ impl Command {
                 }
             }
             Command::Quit => Some("quit".into()),
+            Command::TranFromRest { step_s, stop_s } => {
+                if !positive(&[*step_s, *stop_s]) || stop_s <= step_s {
+                    return None;
+                }
+                Some(format!("tran {step_s:e} {stop_s:e} uic"))
+            }
+            Command::AcAt { hz } => {
+                positive(&[*hz]).then(|| format!("ac lin 1 {hz:e} {hz:e}"))
+            }
+            Command::Noise {
+                output,
+                source,
+                per_decade,
+                linear,
+                from_hz,
+                to_hz,
+            } => {
+                let node = output
+                    .strip_prefix("v(")
+                    .and_then(|rest| rest.strip_suffix(')'))?;
+                if !plain_name(node)
+                    || !plain_name(source)
+                    || *per_decade == 0
+                    || *per_decade > 1000
+                    || !positive(&[*from_hz, *to_hz])
+                    || to_hz <= from_hz
+                {
+                    return None;
+                }
+                let sweep = if *linear { "lin" } else { "dec" };
+                Some(format!(
+                    "noise v({node}) {source} {sweep} {per_decade} {from_hz:e} {to_hz:e}"
+                ))
+            }
+            Command::FindAt { name, vector, at_s } => {
+                if !plain_name(name) || !vector_name(vector) || !positive(&[*at_s]) {
+                    return None;
+                }
+                Some(format!("meas tran {name} find {vector} at={at_s:e}"))
+            }
+            Command::Let { name, vector } => {
+                (plain_name(name) && vector_name(vector)).then(|| format!("let {name} = {vector}"))
+            }
+            Command::Accuracy {
+                reltol,
+                vntol,
+                abstol,
+            } => positive(&[*reltol, *vntol, *abstol]).then(|| {
+                format!("option reltol={reltol:e} vntol={vntol:e} abstol={abstol:e}")
+            }),
         }
     }
 }
@@ -251,6 +350,11 @@ pub fn refuses_imported_control(deck: &str) -> Option<String> {
 /// Reads an ngspice `print` block: one `name = value` per line, in whatever order the tool wrote
 /// them. A line whose value is not one number is skipped, which is how the banner, the
 /// temperature line and the rule lines fall away.
+///
+/// **Names are case-insensitive, as they are to ngspice.** ngspice prints every vector in lower
+/// case whatever case the deck wrote, so each name is kept in lower case: look a vector up with
+/// [`printed`], or lower-case it first. Two lines naming one vector in different cases are one
+/// vector, and the later line wins, as a later `print` would.
 pub fn read_print(stdout: &str) -> Result<BTreeMap<String, f64>, String> {
     if stdout.len() > 1 << 20 {
         return Err(format!("the output is {} bytes, past 1 MiB", stdout.len()));
@@ -271,12 +375,18 @@ pub fn read_print(stdout: &str) -> Result<BTreeMap<String, f64>, String> {
         if !number.is_finite() {
             return Err(format!("{name} is {value:?}, which is not a finite number"));
         }
-        values.insert(name.to_string(), number);
+        values.insert(name.to_ascii_lowercase(), number);
     }
     if values.is_empty() {
         return Err("the output holds no printed value".into());
     }
     Ok(values)
+}
+
+/// One vector of a block [`read_print`] read, by its name in any case: `v(N2_J1_2)` and
+/// `v(n2_j1_2)` are the same vector.
+pub fn printed(values: &BTreeMap<String, f64>, vector: &str) -> Option<f64> {
+    values.get(&vector.to_ascii_lowercase()).copied()
 }
 
 #[cfg(test)]
@@ -305,6 +415,16 @@ mod tests {
         );
     }
 
+    /// ngspice prints `v(n2_j1_2)` for a deck that wrote `v(N2_J1_2)`: either spelling finds it.
+    #[test]
+    fn printed_names_are_case_insensitive() {
+        let values = read_print("V(N2_J1_2) = 2.5\ni(v4) = -2.5e-3\n").expect("two values");
+        assert_eq!(values.keys().collect::<Vec<_>>(), ["i(v4)", "v(n2_j1_2)"]);
+        assert_eq!(printed(&values, "v(n2_J1_2)"), Some(2.5));
+        assert_eq!(printed(&values, "I(V4)"), Some(-2.5e-3));
+        assert_eq!(printed(&values, "v(n3_j1_1)"), None);
+    }
+
     #[test]
     fn a_generated_deck_carries_only_locally_written_commands() {
         let built = deck(
@@ -324,5 +444,68 @@ mod tests {
         // A name that is not a bounded identifier never becomes a command.
         let hostile = deck("R1 1 0 1k\n", &[Command::Print(vec!["v(a); shell rm".into()])]);
         assert!(!hostile.contains("shell"));
+    }
+
+    /// The study analyses are written from their own numbers and checked names, and a name or
+    /// a number that is not one writes nothing.
+    #[test]
+    fn the_study_analyses_are_typed_commands() {
+        let line = |c: Command| c.line();
+        assert_eq!(
+            line(Command::TranFromRest {
+                step_s: 1e-6,
+                stop_s: 1e-3
+            }),
+            Some("tran 1e-6 1e-3 uic".to_owned())
+        );
+        assert_eq!(
+            line(Command::AcAt { hz: 159.0 }),
+            Some("ac lin 1 1.59e2 1.59e2".to_owned())
+        );
+        let noise = |output: &str, source: &str| Command::Noise {
+            output: output.into(),
+            source: source.into(),
+            per_decade: 100,
+            linear: false,
+            from_hz: 10.0,
+            to_hz: 1e5,
+        };
+        assert_eq!(
+            line(noise("v(n3)", "v2")),
+            Some("noise v(n3) v2 dec 100 1e1 1e5".to_owned())
+        );
+        assert_eq!(line(noise("v(n3) v2 dec", "v2")), None);
+        assert_eq!(line(noise("v(n3)", "v2;shell")), None);
+        assert_eq!(
+            line(Command::FindAt {
+                name: "t0".into(),
+                vector: "v(n3)".into(),
+                at_s: 1e-3
+            }),
+            Some("meas tran t0 find v(n3) at=1e-3".to_owned())
+        );
+        assert_eq!(
+            line(Command::Let {
+                name: "a0r".into(),
+                vector: "real(v(n3))".into()
+            }),
+            Some("let a0r = real(v(n3))".to_owned())
+        );
+        assert_eq!(
+            line(Command::Let {
+                name: "a b".into(),
+                vector: "v(n3)".into()
+            }),
+            None
+        );
+        assert_eq!(
+            line(Command::Accuracy {
+                reltol: 1e-6,
+                vntol: 1e-9,
+                abstol: 1e-12
+            }),
+            Some("option reltol=1e-6 vntol=1e-9 abstol=1e-12".to_owned())
+        );
+        assert_eq!(line(Command::AcAt { hz: f64::NAN }), None);
     }
 }

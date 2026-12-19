@@ -41,6 +41,12 @@
 //! **Rollback needs verified state capture.** A process-local state handle is not portable bytes:
 //! [`rollback`] separates live rewind, a durable checkpoint and replay-only participation.
 //!
+//! **Running one is [`stepping`]'s.** [`FmuDomain`] bridges an FMI host's Co-Simulation messages —
+//! `lince-worker`'s confined host, behind the [`Host`] transport — to the master's
+//! [`lince_kernel::Stepping`], checks every returned time, hands a validated early return to the
+//! master's checked path, negotiates state capture before any rollback and persists a replay
+//! recipe when no portable checkpoint exists.
+//!
 //! **An FMU is always a dependency.** [`inventory_item`] puts it in
 //! `requirements/dependencies.json` with its origin, revision, digest when available, licence,
 //! redistribution status, reason, affected operations and replacement path. Unverified terms stay
@@ -59,6 +65,9 @@ use lince_ailuros_package::dependencies::Item;
 use crate::jobs::{Budget, JobKind, JobSpec, Plan, Tool};
 use crate::objects::{Discipline, ObjectKey, ObjectRef};
 use crate::{Error, ProjectId};
+
+pub mod stepping;
+pub use stepping::{Capture, FmuDomain, Host, HostError, Offered, Returned, Run};
 
 /// The only FMI major version this adapter reads.
 pub const FMI_VERSION: &str = "3";
@@ -291,8 +300,9 @@ pub struct Capabilities {
     pub event_mode: bool,
     /// `providesIntermediateUpdate`: intermediate callbacks, which the first adapter declines.
     pub provides_intermediate_update: bool,
-    /// `canReturnEarlyAfterIntermediateUpdate`: early return, which needs the checked transaction
-    /// path before it can be accepted.
+    /// `canReturnEarlyAfterIntermediateUpdate`. An early return itself is accepted through the
+    /// master's checked path ([`stepping::FmuDomain`]); the intermediate update that would ask
+    /// for one is declined with [`Capabilities::provides_intermediate_update`].
     pub can_return_early: bool,
 }
 
@@ -580,6 +590,80 @@ fn has_grandchild(nodes: &[Node], index: usize, through: &str, name: &str) -> bo
         .any(|(child, _)| has_child(nodes, child, name))
 }
 
+/// The most entries an `.fmu` archive may list before [`read_fmu`] reads anything from it.
+pub const MAX_ARCHIVE_ENTRIES: usize = 4096;
+
+/// Read an `.fmu` archive's metadata, executing nothing: the bounded metadata reader the inspection
+/// before running uses (FMI, "Add a bounded metadata reader to the project adapter").
+///
+/// Refuses an archive that is not a ZIP, lists more than [`MAX_ARCHIVE_ENTRIES`] entries or the
+/// same name twice, or carries no `modelDescription.xml`; and a description declared or found,
+/// while inflating, larger than `limits.max_bytes` — the bytes are counted as they come, so a
+/// stated size is never trusted. The description is then read by [`describe`] under the same
+/// `limits`. Only names are read from the rest of the archive: the platforms whose binary for the
+/// model identifier it carries become [`Provenance::platforms`], and the archive's SHA-256
+/// becomes [`Provenance::sha256`]. No binary is opened here; running one is the worker's.
+pub fn read_fmu(archive: &[u8], limits: ReadLimits) -> Result<Fmu, Error> {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive))
+        .map_err(|e| Error::Refused(format!("the FMU is not a readable archive: {e}")))?;
+    if zip.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(Error::Refused(format!(
+            "the FMU lists {} entries and at most {MAX_ARCHIVE_ENTRIES} are admitted",
+            zip.len()
+        )));
+    }
+    if zip.has_duplicate_names() {
+        return Err(Error::Refused(
+            "the FMU lists one name twice, so which entry is meant is ambiguous".to_owned(),
+        ));
+    }
+    let mut names = Vec::with_capacity(zip.len());
+    for name in zip.file_names() {
+        let name = name.map_err(|e| Error::Refused(format!("an FMU entry's name: {e}")))?;
+        names.push(name.into_owned());
+    }
+    let description = {
+        let entry = zip.by_name("modelDescription.xml").map_err(|_| {
+            Error::Refused("the FMU carries no modelDescription.xml".to_owned())
+        })?;
+        let declared = entry.size();
+        let bound = limits.max_bytes as u64;
+        if declared > bound {
+            return Err(Error::Refused(format!(
+                "the model description is {declared} bytes and at most {bound} are admitted"
+            )));
+        }
+        let mut bytes = Vec::new();
+        entry
+            .take(bound.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| Error::Refused(format!("the model description could not be read: {e}")))?;
+        if bytes.len() > limits.max_bytes {
+            return Err(Error::Refused(format!(
+                "the model description inflates past {bound} bytes, more than it declares"
+            )));
+        }
+        bytes
+    };
+    let mut fmu = describe(&description, limits)?;
+    let identifier = fmu.provenance.model_identifier.clone();
+    let platforms: BTreeSet<String> = names
+        .iter()
+        .filter_map(|name| {
+            let (platform, file) = name.strip_prefix("binaries/")?.split_once('/')?;
+            let (stem, extension) = file.rsplit_once('.')?;
+            (stem == identifier
+                && matches!(extension, "so" | "dll" | "dylib")
+                && !platform.is_empty())
+            .then(|| platform.to_owned())
+        })
+        .collect();
+    fmu.provenance.platforms = platforms.into_iter().collect();
+    fmu.provenance.sha256 = Some(crate::session::sha256_hex(archive));
+    Ok(fmu)
+}
+
 /// Read one `modelDescription.xml` as data, executing nothing.
 ///
 /// Refuses, before reading any variable: an oversized document, invalid UTF-8, a doctype, an
@@ -655,13 +739,9 @@ pub fn describe(model_description_xml: &[u8], limits: ReadLimits) -> Result<Fmu,
                 .to_owned(),
         );
     }
-    if capabilities.can_return_early {
-        unsupported.push(
-            "the model may return early, which needs the checked transaction path before it can \
-             be accepted"
-                .to_owned(),
-        );
-    }
+    // An early return is accepted: the master's checked path rolls the peers back to the
+    // model's last successful time and processes its event there once
+    // (`lince_kernel::master::SettleError::Early`, `stepping::FmuDomain`).
     let model_identifier = non_empty(interface.attribute("modelIdentifier"), "modelIdentifier")?;
     // A rebuildable model declares source files under the interface it is built for. An archive
     // that declares none is compiled only, whatever its licence says.

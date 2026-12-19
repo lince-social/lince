@@ -49,7 +49,17 @@ expect label "Selected object" in "Ailuros Project" value "*A2*"
 click button "Inspector" in "Ailuros Project"
 wait for group "Inspector" in "Ailuros Project"
 expect label "Selected object" in "Ailuros Project" value "*A2*"
-# Reached and left by keys alone, with visible focus.
-key Tab
+# The same switch by keys alone, the focus visible where it is: Shift+Tab reaches Project from
+# Inspector, Enter shows it, Tab and Enter come back. The selection survives both ways.
+key Shift+Tab
+expect button "Project" in "Ailuros Project" focused
+expect button "Project" in "Ailuros Project" ringed
+key Enter
+wait for group "Project" in "Ailuros Project"
 expect label "Selected object" in "Ailuros Project" value "*A2*"
-tree
+key Tab
+expect button "Inspector" in "Ailuros Project" ringed
+key Enter
+wait for group "Inspector" in "Ailuros Project"
+expect label "Selected object" in "Ailuros Project" value "*A2*"
+expect label "Selected object" in "Ailuros Project" painted

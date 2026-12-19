@@ -19,15 +19,16 @@
 //! else. It derives net membership even when the sheet disagrees, and it excludes jumper ends
 //! when it reports component terminals: a jumper is a conductor, not a terminal of the circuit.
 //!
-//! **Acceptance ends at the writer.** A proposal holds [`SheetEdit`]s, the typed intermediate a
-//! preview is made of; [`Proposal::accept_into`] converts them with [`to_kicad`] and hands them to
-//! [`lince_ecad::kicad::edit::apply`], which stages every affected file, **reopens and re-parses
-//! the bytes** and compares them against the intent before committing. A mismatch is a refusal and
-//! nothing is written: there is no half-written sheet. Every fresh symbol, wire, junction and
-//! label takes its UUID from the codec's one generator ([`lince_ecad::kicad::Identities`]); this
-//! module mints none. A symbol is written only where the resolver has said which library symbol
-//! the part is placed from ([`SymbolChoice`]), never from a reference, a prefix or a value, and a
-//! sheet rotation that is not a quarter turn is refused rather than rounded.
+//! **Acceptance only draws wires.** [`Proposal::accept`] wires each board group between the pin
+//! anchors of a sheet that already carries every part, skips terminals the sheet already joins,
+//! leaves open terminals open and never places, moves or relabels anything. It stages the wires
+//! on a scratch copy through [`lince_ecad::kicad::edit::apply`], which **reopens and re-parses the
+//! bytes**, and reads the sheet's groups back: a wire that would merge two board groups or leave
+//! one split is a refusal, and nothing is written. Every fresh object takes its UUID from the
+//! codec's one generator ([`lince_ecad::kicad::Identities`]); this module mints none. A symbol is
+//! written only where the resolver has said which library symbol the part is placed from
+//! ([`SymbolChoice`]), never from a reference, a prefix or a value, and a sheet rotation that is
+//! not a quarter turn is refused rather than rounded.
 //!
 //! **An acceptance is undone as one batch.** [`Proposal::accept_undoable`] answers the edits it
 //! converted together with the [`SheetEdit`]s that remove exactly the objects it minted, so undo
@@ -51,6 +52,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use lince_ecad::kicad::sheet::{PinId, SheetFile, SheetGraph};
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
@@ -139,6 +141,10 @@ pub struct LayoutDoc {
     pub holes: BTreeMap<String, HoleDoc>,
     /// Every jumper's bends and colour, by jumper ID.
     pub jumpers: BTreeMap<u64, JumperDoc>,
+    /// Solder bridges between adjacent perfboard lands, each pair in name order. Omitted when
+    /// there is none, so a layout written before bridges were kept reads and writes unchanged.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub bridges: BTreeSet<[String; 2]>,
 }
 
 impl LayoutDoc {
@@ -150,6 +156,7 @@ impl LayoutDoc {
             pitch_nm,
             holes: BTreeMap::new(),
             jumpers: BTreeMap::new(),
+            bridges: BTreeSet::new(),
         }
     }
 
@@ -331,6 +338,7 @@ impl LayoutDoc {
                 })
                 .collect(),
             jumpers: BTreeMap::new(),
+            bridges: BTreeSet::new(),
         }
     }
 
@@ -1104,9 +1112,10 @@ pub enum SheetEdit {
 /// has not answered for has no library symbol chosen, and the proposal says so by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolChoice {
-    /// `Nickname:Name` of the library symbol. The sheet's own `lib_symbols` has to define it;
-    /// the codec refuses a placement whose definition is absent, because the placement would have
-    /// no pin anchors and the partition would silently lose its terminals.
+    /// `Nickname:Name` of the library symbol. When the sheet's own `lib_symbols` lacks it,
+    /// `AddSymbol` copies the definition there from the project symbol library the nickname
+    /// names, so the placement has its pin anchors; a symbol neither defines is refused, because
+    /// the partition would silently lose its terminals.
     pub lib_id: String,
     /// The `Value` property the placement carries.
     pub value: String,
@@ -1358,9 +1367,8 @@ fn quarter_turn(rotation_mdeg: i32, what: &str) -> Result<(), Error> {
 /// [`lince_ecad::kicad::edit::MAX_EDITS`].
 ///
 /// **Apply these once.** Each result is exactly a `crate::session::Edit::Sheet` payload, and the
-/// session stages and compares them as one guarded journal edit. Use that path inside a session;
-/// use [`Proposal::accept_into`] only when holding the parsed files directly, headless. Doing
-/// both would apply the same change set twice.
+/// session stages and compares them as one guarded journal edit; applying them again would draw
+/// the same change set twice.
 pub fn to_kicad(
     edits: &[SheetEdit],
     identities: &mut lince_ecad::kicad::Identities,
@@ -1399,110 +1407,139 @@ pub fn to_kicad_undoable(
     Ok((written, undo))
 }
 
-/// A sheet proposed from a wired board: the inferred terminal groups and an initial symbol
-/// layout. Nothing is written until [`Proposal::accept`] is called.
+/// A sheet proposed from a wired board: the board's partition and the parts it seats. Nothing is
+/// written until [`Proposal::accept`] is called, and acceptance only draws wires.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Proposal {
-    /// The inferred conductive sets, as component terminal labels.
+    /// The board's conductive sets of two or more component terminals, as terminal labels.
     pub groups: Vec<BTreeSet<String>>,
-    /// An intended name per group, by its index. Absent where the physical layout cannot supply
-    /// one: the builder is asked rather than a name invented.
-    pub names: BTreeMap<usize, String>,
-    /// The initial symbol layout: part reference to sheet position in nanometres.
+    /// The parts the board seats, by reference, each with a suggested sheet column for a part a
+    /// builder still has to draw. Acceptance never places or moves a symbol: a part the sheet does
+    /// not carry is refused by name.
     pub symbols: BTreeMap<String, [i64; 2]>,
-    /// The symbol instance UUID each staged part already has on the sheet, by part reference.
-    /// A part absent here has no symbol yet and one is added for it, from the library symbol
-    /// [`Proposal::symbols_library`] names. Never filled in by inference: the resolver supplies
-    /// it.
-    pub symbols_bound: BTreeMap<String, String>,
-    /// The library symbol each part is placed from, by part reference. The resolver supplies it;
-    /// a part absent here has no library symbol chosen, and the proposal says so by name rather
-    /// than guessing one ([`SymbolChoice`]).
-    pub symbols_library: BTreeMap<String, SymbolChoice>,
-    /// The label UUID each named group already has on the sheet, by group index. A group absent
-    /// here has no label yet and one is added, carrying the group's name exactly.
-    pub labels_bound: BTreeMap<usize, String>,
-    /// Terminals the board leaves isolated. A partly wired prototype is savable and these stay
-    /// unresolved.
+    /// Terminals the board leaves alone: alone on a strip, or a lead seated in no hole. They are
+    /// never wired and never marked unconnected, so a partly wired prototype stays savable and
+    /// these stay unresolved.
     pub open: Vec<String>,
 }
 
 impl Proposal {
-    /// Explicit acceptance, and only explicit acceptance, produces the sheet writes.
+    /// The board's whole partition: every group, and each open terminal as a group of its own.
+    pub fn partition(&self) -> Vec<BTreeSet<String>> {
+        let mut parts = self.groups.clone();
+        parts.extend(self.open.iter().map(|t| BTreeSet::from([t.clone()])));
+        parts
+    }
+
+    /// Explicit acceptance, and only explicit acceptance, produces the sheet writes: wires between
+    /// pin anchors on `sheet`, whose parsed contents are `file`.
     ///
-    /// `sheet` is the project-relative sheet file they address; a proposal reads the board and
-    /// the contact table and so chooses no file of its own. The result is the typed intermediate
-    /// — [`to_kicad`] turns it into the codec's edits, and [`Proposal::accept_into`] carries it
-    /// all the way through the writer's staged, reopened, compared commit.
-    ///
-    /// **One run per group, and a dot only where three or more conductors meet.** A group of n
-    /// terminals is joined end to end by n - 1 wires, and only an interior terminal of that run
-    /// has three conductors at one point. Two wire ends joining need no dot, so none is written
-    /// for them: a dot that marks nothing would make a plain join unreadable as the three-way
-    /// node it is not. Dropping it changes no connectivity — the sheet graph reads the pin
-    /// anchors, the wires and the labels, and the run still reaches every terminal of the group.
-    pub fn accept(self, sheet: &str) -> Vec<SheetEdit> {
-        let mut edits = Vec::new();
-        for (part, at) in &self.symbols {
-            edits.push(SheetEdit::PlaceSymbol {
-                file: sheet.to_string(),
-                part: part.clone(),
-                symbol: self.symbols_bound.get(part).cloned(),
-                choice: self.symbols_library.get(part).cloned(),
-                at: *at,
-                rotation_mdeg: 0,
-            });
+    /// - **Wires only, between pin anchors.** Each group is one run: every terminal the sheet does
+    ///   not already join to an earlier one of the group is wired from the last anchor drawn to
+    ///   its own anchor ([`SheetFile::terminal_at`]). A terminal the sheet already joins is
+    ///   skipped, so accepting twice draws nothing the second time.
+    /// - **Nothing moves.** No symbol is placed, moved or chosen, and no label is added, moved or
+    ///   renamed: the builder's layout and names are theirs.
+    /// - **Open stays open.** A terminal alone on a strip or seated in no hole is never wired.
+    /// - **Every part must be on the sheet.** A part the board seats and the sheet does not carry
+    ///   is refused by name; no library symbol is guessed.
+    /// - **Checked before it is answered.** A sheet that already joins what the board keeps apart
+    ///   is refused. The wires are then staged on a scratch copy and the sheet read back: the
+    ///   acceptance is refused when it would merge two board groups (a wire crossing another pin)
+    ///   or leave one split.
+    pub fn accept(&self, sheet: &str, file: &SheetFile) -> Result<Vec<SheetEdit>, Error> {
+        let missing: Vec<&str> = self
+            .symbols
+            .keys()
+            .map(String::as_str)
+            .filter(|part| !file.symbols().iter().any(|s| s.reference == *part))
+            .collect();
+        if !missing.is_empty() {
+            return Err(Error::Refused(format!(
+                "{} {} on the board and not on {sheet}: seat a part through Parts, which places \
+                 its symbol with its leads, or draw it with Place symbol; acceptance never places, \
+                 moves or guesses a symbol",
+                missing.join(", "),
+                if missing.len() == 1 { "is" } else { "are" }
+            )));
         }
-        for (index, group) in self.groups.iter().enumerate() {
-            let mut terminals: Vec<&String> = group.iter().collect();
-            terminals.sort();
-            let row = (index as i64 + 1) * PROPOSED_ROW_NM;
-            for pair in terminals.windows(2) {
-                let (left, right) = (
-                    self.symbols
-                        .get(part_of(pair[0]))
-                        .copied()
-                        .unwrap_or([0, row]),
-                    self.symbols
-                        .get(part_of(pair[1]))
-                        .copied()
-                        .unwrap_or([PROPOSED_ROW_NM, row]),
-                );
-                edits.push(SheetEdit::Wire {
-                    file: sheet.to_string(),
-                    from: [left[0], row],
-                    to: [right[0], row],
-                });
-            }
-            // A group of n terminals is drawn as one run along the row, so n - 1 wires join them
-            // end to end. A dot goes only where three or more conductors meet, which on that run
-            // is an interior terminal: two wire ends and the terminal's own pin at one point. The
-            // two ends of the run have one wire end and a pin, so they get none, and a group of
-            // two terminals gets no dot at all. A terminal whose part has no staged position has
-            // no point for a dot either, and none is invented for it.
-            for terminal in terminals
-                .iter()
-                .skip(1)
-                .take(terminals.len().saturating_sub(2))
-            {
-                if let Some(at) = self.symbols.get(part_of(terminal.as_str())) {
-                    edits.push(SheetEdit::Junction {
+        let parts = self.partition();
+        let graph = file.graph().map_err(Error::Refused)?;
+        if let Some((a, b)) = merged(file, &graph, &parts)? {
+            return Err(Error::Refused(format!(
+                "{sheet} already joins {a} and {b}, which the board keeps apart; acceptance only \
+                 adds wires, so remove that connection or rewire the board first"
+            )));
+        }
+
+        let mut edits = Vec::new();
+        for group in parts.iter().filter(|part| part.len() > 1) {
+            let mut joined: BTreeSet<String> = BTreeSet::new();
+            let mut previous: Option<[i64; 2]> = None;
+            for terminal in group {
+                let key = graph
+                    .group_of(&pin_of(file, terminal)?)
+                    .map_or_else(|| terminal.clone(), |index| format!("sheet group {index}"));
+                if !joined.insert(key) {
+                    continue;
+                }
+                let (reference, number) = terminal_name(terminal)?;
+                let at = file
+                    .terminal_at(reference, number)
+                    .map_err(Error::Refused)?;
+                if let Some(from) = previous {
+                    edits.push(SheetEdit::Wire {
                         file: sheet.to_string(),
-                        at: [at[0], row],
+                        from,
+                        to: at,
                     });
                 }
-            }
-            if let Some(name) = self.names.get(&index) {
-                edits.push(SheetEdit::GlobalLabel {
-                    file: sheet.to_string(),
-                    name: name.clone(),
-                    label: self.labels_bound.get(&index).cloned(),
-                    at: [0, row],
-                    rotation_mdeg: 0,
-                });
+                previous = Some(at);
             }
         }
-        edits
+        if edits.is_empty() {
+            return Ok(edits);
+        }
+
+        // Stage on a scratch copy and read the sheet back before answering.
+        let mut scratch = lince_ecad::kicad::Identities::seeded("bench acceptance scratch");
+        let written = to_kicad(&edits, &mut scratch)?;
+        let mut sources = BTreeMap::from([(sheet.to_string(), file.source().clone())]);
+        let staged = lince_ecad::kicad::edit::apply(&mut sources, &written).map_err(|refused| {
+            Error::Refused(format!(
+                "{sheet}: the proposed wires were refused on a scratch copy, so nothing was \
+                 written: {refused}"
+            ))
+        })?;
+        let bytes = staged
+            .bytes
+            .get(sheet)
+            .map_or(file.bytes(), Vec::as_slice);
+        let after = SheetFile::parse(sheet, bytes).map_err(Error::Refused)?;
+        let drawn = after.graph().map_err(Error::Refused)?;
+        if let Some((a, b)) = merged(&after, &drawn, &parts)? {
+            return Err(Error::Refused(format!(
+                "a proposed wire would join {a} and {b}, which the board keeps apart (it crosses \
+                 another pin); draw that net with Connect instead"
+            )));
+        }
+        for group in parts.iter().filter(|part| part.len() > 1) {
+            let held = group
+                .iter()
+                .map(|terminal| -> Result<Option<usize>, Error> {
+                    Ok(drawn.group_of(&pin_of(&after, terminal)?))
+                })
+                .collect::<Result<Vec<Option<usize>>, Error>>()?;
+            if held.first().copied().flatten().is_none() || held.iter().any(|g| *g != held[0]) {
+                let each: Vec<&str> = group.iter().map(String::as_str).collect();
+                return Err(Error::Refused(format!(
+                    "the proposed wires would leave {} apart on {sheet}, which the board joins; \
+                     nothing was written",
+                    each.join(", ")
+                )));
+            }
+        }
+        Ok(edits)
     }
 
     /// Accept, and answer the writer's edits together with the batch that undoes them.
@@ -1513,62 +1550,89 @@ impl Proposal {
     /// placements, jumper endpoints and the physical discrepancy are the board's and the contact
     /// table's, so undoing the sheet writes leaves all three exactly as they were.
     pub fn accept_undoable(
-        self,
+        &self,
         sheet: &str,
+        file: &SheetFile,
         identities: &mut lince_ecad::kicad::Identities,
     ) -> Result<(Vec<lince_ecad::kicad::edit::Edit>, Vec<SheetEdit>), Error> {
-        to_kicad_undoable(&self.accept(sheet), identities)
-    }
-
-    /// Accept the proposal all the way through the KiCad writer.
-    ///
-    /// The edits are converted, then handed to [`lince_ecad::kicad::edit::apply`], which rewrites
-    /// every affected file, **reopens and re-parses the staged bytes** and compares terminals,
-    /// bindings, coordinates and orientations against the intent before anything is committed. A
-    /// mismatch comes back as a refusal and `files` is left exactly as it was: there is no such
-    /// thing here as a half-written sheet.
-    pub fn accept_into(
-        self,
-        sheet: &str,
-        files: &mut std::collections::BTreeMap<String, lince_ecad::kicad::sexpr::Source>,
-        identities: &mut lince_ecad::kicad::Identities,
-    ) -> Result<lince_ecad::kicad::edit::Staged, Error> {
-        let edits = to_kicad(&self.accept(sheet), identities)?;
-        lince_ecad::kicad::edit::apply(files, &edits).map_err(|refused| {
-            Error::Refused(format!(
-                "{sheet}: the proposed sheet was staged and reopened, and the comparison \
-                 refused it, so nothing was written: {refused}"
-            ))
-        })
+        to_kicad_undoable(&self.accept(sheet, file)?, identities)
     }
 }
 
-/// The sheet row spacing a proposal lays symbols out on, nanometres (10 mm).
+/// The sheet column spacing a proposal suggests for parts still to be drawn, nanometres (10 mm).
 pub const PROPOSED_ROW_NM: i64 = 10_000_000;
 
-fn part_of(label: &str) -> &str {
-    label.split_once('.').map_or(label, |(part, _)| part)
+/// A terminal label's part and pin: `R1.2` is `("R1", "2")`.
+fn terminal_name(label: &str) -> Result<(&str, &str), Error> {
+    label
+        .split_once('.')
+        .filter(|(part, pin)| !part.is_empty() && !pin.is_empty())
+        .ok_or_else(|| Error::Refused(format!("{label} is not a PART.PIN terminal")))
 }
 
-/// Propose a sheet from a wired board. Preview only: the inferred groups, an initial symbol
-/// layout and the open connections it leaves alone.
+/// The root-sheet pin a terminal label names, on whichever unit of the part draws that pin.
+fn pin_of(file: &SheetFile, label: &str) -> Result<PinId, Error> {
+    let (reference, number) = terminal_name(label)?;
+    for symbol in file.symbols().iter().filter(|s| s.reference == reference) {
+        let anchors = file.pin_anchors(symbol).map_err(Error::Refused)?;
+        if anchors.iter().any(|(pin, _, _)| pin == number) {
+            return Ok(PinId::root(&symbol.uuid, number));
+        }
+    }
+    Err(Error::Refused(format!(
+        "{} draws no pin {label}",
+        file.source().file()
+    )))
+}
+
+/// The first two terminals of different board groups that one sheet group joins.
+fn merged(
+    file: &SheetFile,
+    graph: &SheetGraph,
+    parts: &[BTreeSet<String>],
+) -> Result<Option<(String, String)>, Error> {
+    let mut owner: BTreeMap<usize, (usize, &String)> = BTreeMap::new();
+    for (index, part) in parts.iter().enumerate() {
+        for terminal in part {
+            let Some(group) = graph.group_of(&pin_of(file, terminal)?) else {
+                continue;
+            };
+            match owner.get(&group) {
+                Some((at, seen)) if *at != index => {
+                    return Ok(Some(((*seen).clone(), terminal.clone())));
+                }
+                Some(_) => {}
+                None => {
+                    owner.insert(group, (index, terminal));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Propose a sheet from a wired board. Preview only: the board's groups, the parts it seats and
+/// the terminals it leaves open.
 ///
-/// The bindings are left empty here, because the board cannot answer them: the resolver fills
-/// [`Proposal::symbols_bound`], [`Proposal::symbols_library`] and [`Proposal::labels_bound`]
-/// before acceptance, and a part it cannot answer for is refused by name rather than placed from
-/// a guessed library symbol.
+/// [`groups`] answers a terminal alone on its strip as a set of one; here that terminal is open,
+/// beside every lead the contact table seats in no hole. A jumper is a conductor, never a part.
 pub fn propose_sheet(layout: &LayoutDoc, contacts: &Contacts) -> Proposal {
-    let sets = groups(layout, contacts);
-    let connected: BTreeSet<String> = sets.iter().flatten().cloned().collect();
+    let (sets, alone): (Vec<_>, Vec<_>) = groups(layout, contacts)
+        .into_iter()
+        .partition(|set| set.len() > 1);
+    let seated: BTreeSet<String> = sets.iter().chain(&alone).flatten().cloned().collect();
     let jumpers = layout.jumper_parts();
-    let mut open: Vec<String> = contacts
-        .rows()
-        .iter()
-        .filter(|r| !jumpers.contains(r.part.as_str()))
-        .map(Contact::label)
-        .filter(|label| !connected.contains(label))
-        .collect();
+    let mut open: Vec<String> = alone.into_iter().flatten().collect();
+    open.extend(
+        contacts
+            .rows()
+            .iter()
+            .filter(|r| !jumpers.contains(r.part.as_str()))
+            .map(Contact::label)
+            .filter(|label| !seated.contains(label)),
+    );
     open.sort();
+    open.dedup();
     let mut symbols = BTreeMap::new();
     let mut parts: Vec<&str> = contacts
         .rows()
@@ -1583,11 +1647,7 @@ pub fn propose_sheet(layout: &LayoutDoc, contacts: &Contacts) -> Proposal {
     }
     Proposal {
         groups: sets,
-        names: BTreeMap::new(),
         symbols,
-        symbols_bound: BTreeMap::new(),
-        symbols_library: BTreeMap::new(),
-        labels_bound: BTreeMap::new(),
         open,
     }
 }
@@ -2069,6 +2129,88 @@ impl Tip {
     }
 }
 
+/// The sheet occurrence a seat or a staged placement names, by an identity that adding,
+/// removing or renaming a symbol never shifts. The ECAD projection numbers its instances by
+/// position, so a stored or batched command never carries that number: the writer resolves this
+/// against the projection the sources give at the point of the batch it is in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Occurrence {
+    /// The UUID of one of its symbols (any unit): what a new or renamed symbol never changes.
+    Symbol(String),
+    /// Its reference, accepted only where exactly one occurrence of the sheet carries it.
+    Reference(String),
+}
+
+impl Occurrence {
+    /// The projected instance this occurrence is, or why it names none or more than one.
+    pub fn resolve(
+        &self,
+        projection: &lince_ecad::kicad::circuit::Projection,
+    ) -> Result<lince_ecad::Id, Error> {
+        let matching = |keep: &dyn Fn(&lince_ecad::kicad::circuit::SheetOccurrence) -> bool| {
+            projection
+                .occurrences
+                .iter()
+                .filter(|(_, o)| keep(o))
+                .map(|(&id, _)| id)
+                .collect::<Vec<_>>()
+        };
+        let found = match self {
+            Occurrence::Symbol(uuid) => matching(&|o| o.symbols.contains(uuid)),
+            Occurrence::Reference(reference) => matching(&|o| &o.reference == reference),
+        };
+        match found.as_slice() {
+            [one] => Ok(*one),
+            [] => Err(Error::Refused(format!("the sheet holds no occurrence of {self}"))),
+            _ => Err(Error::Refused(format!(
+                "{self} names {} occurrences of the sheet: name it by one of its symbol UUIDs",
+                found.len()
+            ))),
+        }
+    }
+}
+
+impl std::fmt::Display for Occurrence {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Occurrence::Symbol(uuid) => write!(f, "symbol {uuid}"),
+            Occurrence::Reference(reference) => write!(f, "{reference}"),
+        }
+    }
+}
+
+/// `occurrence` posed with its pin `anchor_pin` in `anchor_hole`, turned `quarter_turns`: the
+/// projected instance and the ECAD seat.
+fn pose_of(
+    projection: &lince_ecad::kicad::circuit::Projection,
+    occurrence: &Occurrence,
+    anchor_pin: &str,
+    anchor_hole: &str,
+    quarter_turns: u8,
+) -> Result<(lince_ecad::Id, lince_ecad::prototype::Seat), Error> {
+    let instance = occurrence.resolve(projection)?;
+    let design = projection.document.design();
+    let part = design
+        .instances
+        .get(&instance)
+        .and_then(|placed| design.parts.get(&placed.part))
+        .ok_or_else(|| Error::Refused(format!("{occurrence} has no projected part")))?;
+    let anchor_terminal = part
+        .terminals
+        .iter()
+        .find(|(_, t)| t.pin == anchor_pin)
+        .map(|(&id, _)| id)
+        .ok_or_else(|| Error::Refused(format!("{occurrence} has no pin {anchor_pin}")))?;
+    Ok((
+        instance,
+        lince_ecad::prototype::Seat {
+            anchor_terminal,
+            anchor_hole: anchor_hole.to_owned(),
+            quarter_turns,
+        },
+    ))
+}
+
 /// What an editor can change about a bench build.
 ///
 /// The geometry variants mirror [`lince_ecad::prototype::Command`] and convert to it with
@@ -2077,15 +2219,24 @@ impl Tip {
 /// enum is compared and journalled as a value and the ECAD command is not `PartialEq`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// Seat a part, anchoring one of its terminals in a hole.
+    /// Seat a part, anchoring its pin `anchor_pin` in a hole.
     Seat {
-        instance: lince_ecad::Id,
-        anchor_terminal: lince_ecad::Id,
+        occurrence: Occurrence,
+        anchor_pin: String,
         anchor_hole: String,
         quarter_turns: u8,
     },
     /// Lift a seated part off the board.
-    Unseat { instance: lince_ecad::Id },
+    Unseat { occurrence: Occurrence },
+    /// Stage a placement without accepting it: previewed by [`stage`], never written.
+    Provisional {
+        occurrence: Occurrence,
+        anchor_pin: String,
+        anchor_hole: String,
+        quarter_turns: u8,
+    },
+    /// Escape: the staged placement goes entirely ([`Placement::cancel`]). Never written.
+    Cancel { occurrence: Occurrence },
     /// Attach a jumper between two holes.
     Attach {
         id: lince_ecad::Id,
@@ -2129,27 +2280,41 @@ pub enum Command {
 }
 
 impl Command {
-    /// The ECAD prototype command this one is, for the variants that change geometry. The
+    /// The ECAD prototype command this one is over `projection`, for the variants that change
+    /// geometry: an occurrence is resolved to the instance the projection numbers it by. The
     /// contact-table and layout-document variants answer `None`: they are the project's own
     /// sources, written through [`Contacts`] and [`LayoutDoc`].
-    pub fn to_prototype(&self) -> Option<lince_ecad::prototype::Command> {
+    pub fn to_prototype(
+        &self,
+        projection: &lince_ecad::kicad::circuit::Projection,
+    ) -> Result<Option<lince_ecad::prototype::Command>, Error> {
         use lince_ecad::prototype as p;
-        Some(match self {
+        Ok(Some(match self {
             Command::Seat {
-                instance,
-                anchor_terminal,
+                occurrence,
+                anchor_pin,
                 anchor_hole,
                 quarter_turns,
-            } => p::Command::Seat {
-                instance: *instance,
-                pose: p::Seat {
-                    anchor_terminal: *anchor_terminal,
-                    anchor_hole: anchor_hole.clone(),
-                    quarter_turns: *quarter_turns,
-                },
+            } => {
+                let (instance, pose) =
+                    pose_of(projection, occurrence, anchor_pin, anchor_hole, *quarter_turns)?;
+                p::Command::Seat { instance, pose }
+            }
+            Command::Provisional {
+                occurrence,
+                anchor_pin,
+                anchor_hole,
+                quarter_turns,
+            } => {
+                let (instance, pose) =
+                    pose_of(projection, occurrence, anchor_pin, anchor_hole, *quarter_turns)?;
+                p::Command::Provisional { instance, pose }
+            }
+            Command::Unseat { occurrence } => p::Command::Unseat {
+                instance: occurrence.resolve(projection)?,
             },
-            Command::Unseat { instance } => p::Command::Unseat {
-                instance: *instance,
+            Command::Cancel { occurrence } => p::Command::Cancel {
+                instance: occurrence.resolve(projection)?,
             },
             Command::Attach {
                 id,
@@ -2182,7 +2347,693 @@ impl Command {
             Command::Occupy { .. }
             | Command::Vacate { .. }
             | Command::DefineHole { .. }
-            | Command::DefineJumper { .. } => return None,
+            | Command::DefineJumper { .. } => return Ok(None),
+        }))
+    }
+
+    /// The guarded Seat that accepts a staged placement as it was staged; `None` for any other
+    /// command.
+    pub fn accepting(&self) -> Option<Command> {
+        match self {
+            Command::Provisional {
+                occurrence,
+                anchor_pin,
+                anchor_hole,
+                quarter_turns,
+            } => Some(Command::Seat {
+                occurrence: occurrence.clone(),
+                anchor_pin: anchor_pin.clone(),
+                anchor_hole: anchor_hole.clone(),
+                quarter_turns: *quarter_turns,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// `bench/layout.json` and `bench/contacts.csv`, the paths this discipline's writer owns.
+pub const LAYOUT_PATH: &str = "bench/layout.json";
+/// See [`LAYOUT_PATH`].
+pub const CONTACTS_PATH: &str = "bench/contacts.csv";
+/// The hole spacing a layout starts with when the project carries none: 0.1 in.
+pub const DEFAULT_PITCH_NM: i64 = 2_540_000;
+
+/// The bench discipline's writer, for [`crate::session::Session::install_writer`]: every
+/// [`crate::session::Edit::Bench`] command that changes the project's own bench sources, written
+/// through [`Contacts`] and [`LayoutDoc`].
+///
+/// **Seat, Attach, Reconnect, Reshape and Solder run through the ECAD prototype.** Each derives
+/// the [`lince_ecad::prototype::Prototype`] the two bench files state over the project's sheet
+/// ([`derive_prototype`]), accepts the command on it with `Prototype::accept`, which is the guard
+/// (an occupied hole, a lead with no hole under it, a bridge between lands that are not adjacent
+/// perfboard, an unknown jumper), and writes what changed back to `bench/contacts.csv` and
+/// `bench/layout.json` in the same edit. A refusal by the prototype, or by the contact table (a
+/// hole a row the prototype cannot seat still holds), writes nothing. The commands of one batch
+/// apply in order, each over what the ones before it left. Unseat and Detach are refused by name:
+/// Vacate frees a part's or a jumper's rows.
+///
+/// A layout an earlier build seeded with no holes is replaced by a typed one.
+pub fn writer(
+    edit: &crate::session::Edit,
+    staged: &BTreeMap<String, crate::session::Staged>,
+) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    use crate::session::Edit;
+    fn collect<'a>(edit: &'a Edit, out: &mut Vec<&'a Command>) {
+        match edit {
+            Edit::Bench(command) => out.push(command),
+            Edit::Batch(each) => {
+                for one in each {
+                    collect(one, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut commands = Vec::new();
+    collect(edit, &mut commands);
+    if commands.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let mut layout = match staged.get(LAYOUT_PATH) {
+        Some(one)
+            if serde_json::from_slice::<serde_json::Value>(&one.bytes)
+                .ok()
+                .and_then(|value| value.get("schema").cloned())
+                == Some(serde_json::Value::from(LAYOUT_SCHEMA)) =>
+        {
+            LayoutDoc::read(&one.bytes)?
+        }
+        _ => LayoutDoc::new("bench board", DEFAULT_PITCH_NM),
+    };
+    let mut contacts = match staged.get(CONTACTS_PATH) {
+        Some(one) if one.bytes.iter().filter(|b| **b == b'\n').count() > 1 => {
+            Contacts::read(&one.bytes)?
+        }
+        _ => Contacts::new(),
+    };
+    let (mut layout_changed, mut contacts_changed) = (false, false);
+    // The sheet's projection, read once and only when a command needs the prototype.
+    let mut projection: Option<lince_ecad::kicad::circuit::Projection> = None;
+    for command in commands {
+        match command {
+            Command::Occupy { part, pin, socket } => {
+                contacts.occupy(part, pin, socket)?;
+                contacts_changed = true;
+            }
+            Command::Vacate { part, pin } => {
+                contacts.vacate(part, pin)?;
+                contacts_changed = true;
+            }
+            Command::DefineHole {
+                name,
+                group,
+                at,
+                surface,
+            } => {
+                layout.define_hole(name, group, *at, *surface)?;
+                layout_changed = true;
+            }
+            Command::DefineJumper { id, jumper } => {
+                layout.define_jumper(*id, jumper.clone())?;
+                layout_changed = true;
+            }
+            Command::Seat { .. }
+            | Command::Attach { .. }
+            | Command::Reconnect { .. }
+            | Command::Reshape { .. }
+            | Command::Solder { .. } => {
+                let projected = match projection.take() {
+                    Some(one) => one,
+                    None => project_sheet(staged)?,
+                };
+                accept(&projected, &mut layout, &mut contacts, command)?;
+                projection = Some(projected);
+                layout_changed = true;
+                contacts_changed = true;
+            }
+            Command::Provisional { .. } | Command::Cancel { .. } => {
+                return Err(Error::Unsupported {
+                    what: format!("{command:?}"),
+                    reason: "a staged placement is previewed (bench::stage) and cancelled on the \
+                             prototype, never written; Seat accepts it"
+                        .to_owned(),
+                });
+            }
+            Command::Unseat { .. } | Command::Detach { .. } => {
+                return Err(Error::Unsupported {
+                    what: format!("{command:?}"),
+                    reason: "lifting a part or removing a jumper is not written by the bench \
+                             writer; Vacate frees its contact rows"
+                        .to_owned(),
+                });
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    if layout_changed {
+        out.insert(LAYOUT_PATH.to_owned(), layout.write()?);
+    }
+    if contacts_changed {
+        out.insert(
+            CONTACTS_PATH.to_owned(),
+            contacts.write(&|object| object.key.to_string()),
+        );
+    }
+    Ok(out)
+}
+
+/// The projected document's identity in the bench writer. It is never saved.
+const PROJECTED: lince_ecad::Id = 1;
+
+/// The project's KiCad sheet, projected as the ECAD document a prototype is built over.
+fn project_sheet(
+    staged: &BTreeMap<String, crate::session::Staged>,
+) -> Result<lince_ecad::kicad::circuit::Projection, Error> {
+    let prefix = crate::objects::directory(crate::objects::Discipline::Electronics);
+    let files: BTreeMap<String, Vec<u8>> = staged
+        .iter()
+        .filter_map(|(path, one)| {
+            path.strip_prefix(prefix)
+                .map(|name| (name.to_owned(), one.bytes.clone()))
         })
+        .collect();
+    let refuse = |why: String| Error::Unsupported {
+        what: "a bench seat, jumper or bridge".to_owned(),
+        reason: format!("it is checked against the project's sheet, which {why}"),
+    };
+    if !files.keys().any(|name| name.ends_with(".kicad_sch")) {
+        return Err(refuse("this project does not have yet".to_owned()));
+    }
+    let sheet = lince_ecad::kicad::circuit::ProjectSheet::read(&files)
+        .map_err(|why| refuse(format!("does not read: {why}")))?;
+    sheet
+        .project(&files, PROJECTED)
+        .map_err(|why| refuse(format!("does not project: {why}")))
+}
+
+/// The jumpers the bench states: each declared jumper whose ends the contact table holds. A
+/// declared jumper with no row is not attached yet; one with one end or three is refused, naming
+/// it.
+fn attached_jumpers(
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+) -> Result<BTreeMap<u64, lince_ecad::prototype::Jumper>, Error> {
+    let mut out = BTreeMap::new();
+    for (&id, jumper) in &layout.jumpers {
+        if contacts.rows.iter().all(|row| row.part != jumper.part) {
+            continue;
+        }
+        out.insert(
+            id,
+            lince_ecad::prototype::Jumper {
+                ends: contacts.ends_of(&jumper.part)?,
+                bends: jumper.bends.clone(),
+                rgb: jumper.rgb,
+            },
+        );
+    }
+    Ok(out)
+}
+
+/// The [`lince_ecad::prototype::Prototype`] the two bench files state over `projection`: the
+/// layout's holes, every attached jumper, every kept solder bridge, and every part whose leads
+/// sit as one rigid seat (an anchor lead in its hole and the rest where the footprint puts them,
+/// in one of four quarter turns). A part whose leads are bent to other holes, or not all in the
+/// contact table, is not seated and is named in the second value: its rows stay the contact
+/// table's, and a hole they hold is still refused to anything else when a result is written.
+pub fn derive_prototype(
+    projection: &lince_ecad::kicad::circuit::Projection,
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+) -> Result<(lince_ecad::prototype::Prototype, Vec<String>), Error> {
+    use lince_ecad::prototype::{Command as P, Layout, Prototype, Seat};
+    let refuse = |why: String| Error::Refused(format!("the bench does not hold together: {why}"));
+    let document = &projection.document;
+    let holes = Layout::from_groups(layout.to_holes(), layout.pitch_nm).map_err(refuse)?;
+    let mut built = Prototype::on(PROJECTED, document, holes);
+    for (id, wire) in attached_jumpers(layout, contacts)? {
+        let revision = built.revision();
+        built
+            .accept(document, revision, &P::Attach { id, wire })
+            .map_err(|why| refuse(format!("jumper {id}: {why}")))?;
+    }
+    for ends in &layout.bridges {
+        let revision = built.revision();
+        let solder = P::Solder {
+            ends: ends.clone(),
+            connected: true,
+        };
+        built
+            .accept(document, revision, &solder)
+            .map_err(|why| refuse(format!("bridge {} to {}: {why}", ends[0], ends[1])))?;
+    }
+    let mut bent = Vec::new();
+    for (&instance, placed) in &document.design().instances {
+        let Some(part) = document.design().parts.get(&placed.part) else {
+            continue;
+        };
+        let wanted: BTreeMap<lince_ecad::Id, &str> = part
+            .terminals
+            .iter()
+            .filter_map(|(&terminal, t)| {
+                contacts
+                    .socket_of(&placed.label, &t.pin)
+                    .map(|socket| (terminal, socket))
+            })
+            .collect();
+        let Some((&anchor, &hole)) = wanted.iter().next() else {
+            continue;
+        };
+        let mut seated = false;
+        for quarter_turns in 0..4 {
+            let mut trial = built.clone();
+            let pose = Seat {
+                anchor_terminal: anchor,
+                anchor_hole: hole.to_owned(),
+                quarter_turns,
+            };
+            let revision = trial.revision();
+            if trial
+                .accept(document, revision, &P::Seat { instance, pose })
+                .is_err()
+            {
+                continue;
+            }
+            let Ok(topology) = trial.topology(document) else {
+                continue;
+            };
+            let agrees = part.terminals.keys().all(|&terminal| {
+                topology
+                    .pin_hole
+                    .get(&lince_ecad::Pin { instance, terminal })
+                    .map(String::as_str)
+                    == wanted.get(&terminal).copied()
+            });
+            if agrees {
+                built = trial;
+                seated = true;
+                break;
+            }
+        }
+        if !seated {
+            bent.push(placed.label.clone());
+        }
+    }
+    Ok((built, bent))
+}
+
+/// A placement staged on the bench's prototype and not accepted ([`Command::Provisional`]): the
+/// prototype holding it, which its topology does not see, and the preview of accepting it.
+pub struct Placement {
+    /// The staging command, by occurrence identity.
+    pub command: Command,
+    /// The projected instance it resolved to.
+    pub instance: lince_ecad::Id,
+    /// The bench's prototype with the placement staged.
+    pub prototype: lince_ecad::prototype::Prototype,
+    /// What accepting it would do: every lead's hole and every binding that changes.
+    pub preview: lince_ecad::prototype::Preview,
+}
+
+impl Placement {
+    /// Escape: the staged placement goes entirely ([`Command::Cancel`]); the prototype answered
+    /// is the bench as it was before staging.
+    pub fn cancel(
+        mut self,
+        projection: &lince_ecad::kicad::circuit::Projection,
+    ) -> Result<lince_ecad::prototype::Prototype, Error> {
+        let revision = self.prototype.revision();
+        self.prototype
+            .accept(
+                &projection.document,
+                revision,
+                &lince_ecad::prototype::Command::Cancel {
+                    instance: self.instance,
+                },
+            )
+            .map_err(|why| Error::Refused(format!("the staged placement did not cancel: {why}")))?;
+        Ok(self.prototype)
+    }
+
+    /// The guarded Seat that accepts it as staged.
+    pub fn seat(&self) -> Option<Command> {
+        self.command.accepting()
+    }
+}
+
+/// Stage `command`, a [`Command::Provisional`], on the prototype the bench files state over
+/// `projection`: the placement is held, not accepted, and previewed as the Seat that would accept
+/// it. A placement the guard refuses (an occupied hole, a lead with no hole) is refused here,
+/// before anything is written. Nothing is written either way.
+pub fn stage(
+    projection: &lince_ecad::kicad::circuit::Projection,
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+    command: &Command,
+) -> Result<Placement, Error> {
+    let Command::Provisional { occurrence, .. } = command else {
+        return Err(Error::Refused(format!("{command:?} is not a staged placement")));
+    };
+    let instance = occurrence.resolve(projection)?;
+    let (mut prototype, _) = derive_prototype(projection, layout, contacts)?;
+    let document = &projection.document;
+    let staging = command
+        .to_prototype(projection)?
+        .ok_or_else(|| Error::Refused("a staged placement is a prototype command".to_owned()))?;
+    let revision = prototype.revision();
+    prototype
+        .accept(document, revision, &staging)
+        .map_err(|why| Error::Refused(format!("{occurrence} cannot be staged: {why}")))?;
+    let seat = command
+        .accepting()
+        .ok_or_else(|| Error::Refused("a staged placement has a seat".to_owned()))?
+        .to_prototype(projection)?
+        .ok_or_else(|| Error::Refused("a seat is a prototype command".to_owned()))?;
+    let revision = prototype.revision();
+    let preview = prototype
+        .preview(document, revision, &seat)
+        .map_err(|why| Error::Refused(format!("the bench refuses {occurrence} there: {why}")))?;
+    Ok(Placement {
+        command: command.clone(),
+        instance,
+        prototype,
+        preview,
+    })
+}
+
+/// `bench/contacts.csv` as a change set that renames sheet references must leave it, or `None`
+/// when it renames no part the table seats (02, "Rename J1, save and reopen. Resolve the same
+/// contact").
+///
+/// A row's part is a display label; its identity is the sheet pin its label resolves to before
+/// the change, by symbol UUID ([`Contacts::resolve`]). Written back against the sheet after the
+/// change ([`Contacts::write`]), a renamed symbol's rows carry its new reference and keep their
+/// sockets, so J1 renamed J5 keeps A2. A row the sheet before the change cannot answer (a jumper,
+/// a reference drawn at two sheet instances, a symbol the change deletes) keeps its label.
+///
+/// `staged` is the sources before the change set, `out` what it writes. Refused when a renamed
+/// label would meet another row's label, so a lead never silently takes another part's socket.
+pub fn follow_renames(
+    staged: &BTreeMap<String, crate::session::Staged>,
+    out: &BTreeMap<String, crate::session::Staged>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let prefix = crate::objects::directory(crate::objects::Discipline::Electronics);
+    if !out
+        .keys()
+        .any(|path| path.starts_with(prefix) && path.ends_with(".kicad_sch"))
+    {
+        return Ok(None);
+    }
+    let Some(table) = out.get(CONTACTS_PATH).or_else(|| staged.get(CONTACTS_PATH)) else {
+        return Ok(None);
+    };
+    let mut contacts = Contacts::read(&table.bytes)?;
+    let files = |overlay: Option<&BTreeMap<String, crate::session::Staged>>| {
+        let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for source in std::iter::once(staged).chain(overlay) {
+            for (path, one) in source {
+                if let Some(name) = path.strip_prefix(prefix) {
+                    files.insert(name.to_owned(), one.bytes.clone());
+                }
+            }
+        }
+        files
+    };
+    let parts = |files: &BTreeMap<String, Vec<u8>>| {
+        lince_ecad::kicad::circuit::ProjectSheet::read(files).and_then(|sheet| sheet.parts())
+    };
+    // A sheet that does not read on either side names nothing to follow; its own readers say why.
+    let (Ok(before), Ok(after)) = (parts(&files(None)), parts(&files(Some(out)))) else {
+        return Ok(None);
+    };
+    let project = crate::ProjectId("bench-contacts".to_owned());
+    contacts.resolve(&|part, pin| {
+        let mut drawn = before.iter().filter(|p| p.reference == part);
+        let (Some(one), None) = (drawn.next(), drawn.next()) else {
+            return None;
+        };
+        let id = one.pins.get(pin)?;
+        Some(ObjectRef {
+            project: project.clone(),
+            occurrence: Vec::new(),
+            discipline: crate::objects::Discipline::Electronics,
+            key: ObjectKey::SheetPin {
+                sheet_path: id.path.clone(),
+                symbol: id.symbol.clone(),
+                pin: id.number.clone(),
+            },
+        })
+    });
+    let reference_in = |parts: &[lince_ecad::kicad::circuit::SheetPart], object: &ObjectRef| {
+        let ObjectKey::SheetPin {
+            sheet_path, symbol, ..
+        } = &object.key
+        else {
+            return None;
+        };
+        parts
+            .iter()
+            .find(|p| {
+                p.pins
+                    .values()
+                    .any(|id| id.symbol == *symbol && id.path == *sheet_path)
+            })
+            .map(|p| p.reference.clone())
+    };
+    // Deleted by the change: the label it had.
+    let names = |object: &ObjectRef| {
+        reference_in(after.as_slice(), object)
+            .or_else(|| reference_in(before.as_slice(), object))
+            .unwrap_or_default()
+    };
+    let renamed = contacts.rows().iter().any(|row| {
+        row.object
+            .as_ref()
+            .is_some_and(|object| names(object) != row.part)
+    });
+    if !renamed {
+        return Ok(None);
+    }
+    let bytes = contacts.write(&names);
+    Contacts::read(&bytes).map_err(|why| {
+        Error::Refused(format!(
+            "the renamed references would meet in {CONTACTS_PATH}, so nothing was renamed: {why}"
+        ))
+    })?;
+    Ok(Some(bytes))
+}
+
+/// The project's sheet as the KiCad change set `kicad` would leave it, projected: what a part
+/// staged together with its new symbol is staged over. Nothing is written.
+pub fn project_with(
+    staged: &BTreeMap<String, crate::session::Staged>,
+    kicad: &[lince_ecad::kicad::edit::Edit],
+) -> Result<lince_ecad::kicad::circuit::Projection, Error> {
+    let prefix = crate::objects::directory(crate::objects::Discipline::Electronics);
+    let mut files: BTreeMap<String, Vec<u8>> = staged
+        .iter()
+        .filter_map(|(path, one)| {
+            path.strip_prefix(prefix)
+                .map(|name| (name.to_owned(), one.bytes.clone()))
+        })
+        .collect();
+    if !kicad.is_empty() {
+        let mut sources = BTreeMap::new();
+        for (name, bytes) in &files {
+            let kicad_source = [
+                ".kicad_sch",
+                ".kicad_pcb",
+                ".kicad_sym",
+                ".kicad_mod",
+                "sym-lib-table",
+                "fp-lib-table",
+            ]
+            .iter()
+            .any(|end| name.ends_with(end));
+            if kicad_source {
+                let source = lince_ecad::kicad::sexpr::Source::parse(name, bytes).map_err(
+                    |reason| Error::Unsupported {
+                        what: format!("{prefix}{name}"),
+                        reason,
+                    },
+                )?;
+                sources.insert(name.clone(), source);
+            }
+        }
+        let written = lince_ecad::kicad::edit::apply(&mut sources, kicad).map_err(|reason| {
+            Error::Unsupported {
+                what: "the KiCad change set".to_owned(),
+                reason,
+            }
+        })?;
+        files.extend(written.bytes);
+    }
+    let staged: BTreeMap<String, crate::session::Staged> = files
+        .into_iter()
+        .map(|(name, bytes)| {
+            (
+                format!("{prefix}{name}"),
+                crate::session::Staged::new(bytes, lince_ailuros_package::manifest::Role::Source),
+            )
+        })
+        .collect();
+    project_sheet(&staged)
+}
+
+/// Accept one geometry command on the prototype the bench files state, then write what it
+/// changed back to them: a seated part's contact rows, a jumper's end rows, bends and colour, a
+/// bridge. A row keeps the sheet identity it was resolved to when only its hole moves.
+fn accept(
+    projection: &lince_ecad::kicad::circuit::Projection,
+    layout: &mut LayoutDoc,
+    contacts: &mut Contacts,
+    command: &Command,
+) -> Result<(), Error> {
+    let (mut built, _) = derive_prototype(projection, layout, contacts)?;
+    let document = &projection.document;
+    let Some(ecad) = command.to_prototype(projection)? else {
+        return Err(Error::Refused(format!("{command:?} is not a prototype command")));
+    };
+    let revision = built.revision();
+    built
+        .accept(document, revision, &ecad)
+        .map_err(|why| Error::Refused(format!("the bench refuses {}: {why}", describe(command))))?;
+    let declared = |id: &lince_ecad::Id| -> Result<String, Error> {
+        layout
+            .jumpers
+            .get(id)
+            .map(|jumper| jumper.part.clone())
+            .ok_or_else(|| {
+                Error::Refused(format!(
+                    "jumper {id} is not declared in {LAYOUT_PATH}: declare it with the reference \
+                     its contact rows use (DefineJumper) first"
+                ))
+            })
+    };
+    match command {
+        Command::Seat { occurrence, .. } => {
+            let instance = &occurrence.resolve(projection)?;
+            let design = document.design();
+            let placed = design
+                .instances
+                .get(instance)
+                .ok_or_else(|| Error::Refused(format!("{occurrence} is not on the sheet")))?;
+            let part = design
+                .parts
+                .get(&placed.part)
+                .ok_or_else(|| Error::Refused(format!("{} has no part", placed.label)))?;
+            let topology = built
+                .topology(document)
+                .map_err(|why| Error::Refused(format!("the bench refuses the seat: {why}")))?;
+            // The part's rows leave together, so a turn may move one lead into another's hole.
+            let mut kept: BTreeMap<String, Option<ObjectRef>> = BTreeMap::new();
+            contacts.rows.retain(|row| {
+                if row.part == placed.label {
+                    kept.insert(row.pin.clone(), row.object.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+            for (&terminal, t) in &part.terminals {
+                let pin = lince_ecad::Pin {
+                    instance: *instance,
+                    terminal,
+                };
+                let Some(hole) = topology.pin_hole.get(&pin) else {
+                    continue;
+                };
+                contacts.occupy(&placed.label, &t.pin, hole)?;
+                if let Some(Some(object)) = kept.remove(&t.pin)
+                    && let Some(row) = contacts.rows.last_mut()
+                {
+                    row.object = Some(object);
+                }
+            }
+        }
+        Command::Attach {
+            id,
+            ends,
+            bends,
+            rgb,
+        } => {
+            let part = declared(id)?;
+            if contacts.rows.iter().any(|row| row.part == part) {
+                return Err(Error::Refused(format!(
+                    "{part} already has contact rows; Reconnect moves an end of it"
+                )));
+            }
+            contacts.occupy(&part, "1", &ends[0])?;
+            contacts.occupy(&part, "2", &ends[1])?;
+            let jumper = layout
+                .jumpers
+                .get_mut(id)
+                .ok_or_else(|| Error::Refused(format!("jumper {id} is not declared")))?;
+            jumper.bends.clone_from(bends);
+            jumper.rgb = *rgb;
+        }
+        Command::Reconnect { id, tip, hole } => {
+            let part = declared(id)?;
+            let mut pins: Vec<String> = contacts
+                .rows
+                .iter()
+                .filter(|row| row.part == part)
+                .map(|row| row.pin.clone())
+                .collect();
+            pins.sort();
+            let pin = match tip {
+                Tip::Start => pins.first(),
+                Tip::End => pins.get(1),
+            }
+            .cloned()
+            .ok_or_else(|| Error::Refused(format!("{part}: a jumper has two ends")))?;
+            contacts.reconnect(&part, &pin, hole)?;
+        }
+        Command::Reshape { id, bends, rgb } => {
+            let jumper = layout.jumpers.get_mut(id).ok_or_else(|| {
+                Error::Refused(format!("jumper {id} is not declared in {LAYOUT_PATH}"))
+            })?;
+            jumper.bends.clone_from(bends);
+            jumper.rgb = *rgb;
+        }
+        Command::Solder { ends, connected } => {
+            let mut pair = ends.clone();
+            pair.sort();
+            if *connected {
+                layout.bridges.insert(pair);
+            } else {
+                layout.bridges.remove(&pair);
+            }
+        }
+        other => {
+            return Err(Error::Refused(format!(
+                "{other:?} is not written through the prototype"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A command as a refusal names it.
+fn describe(command: &Command) -> String {
+    match command {
+        Command::Seat {
+            occurrence,
+            anchor_pin,
+            anchor_hole,
+            ..
+        } => format!("seating {occurrence} with pin {anchor_pin} at {anchor_hole}"),
+        Command::Attach { id, ends, .. } => {
+            format!("jumper {id} from {} to {}", ends[0], ends[1])
+        }
+        Command::Reconnect { id, hole, .. } => format!("moving jumper {id} to {hole}"),
+        Command::Reshape { id, .. } => format!("reshaping jumper {id}"),
+        Command::Solder { ends, connected } => format!(
+            "{} the bridge {} to {}",
+            if *connected { "soldering" } else { "removing" },
+            ends[0],
+            ends[1]
+        ),
+        other => format!("{other:?}"),
     }
 }

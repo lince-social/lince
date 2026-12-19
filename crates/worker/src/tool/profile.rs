@@ -361,7 +361,11 @@ mod tests {
             .filter(|row| row.runs_what_it_writes())
             .map(|row| row.id)
             .collect();
-        assert_eq!(declaring, ["cargo.build"], "a reader sees exactly one");
+        assert_eq!(
+            declaring,
+            ["cargo.build", "cargo.test"],
+            "a reader sees exactly the two Cargo jobs that compile and run"
+        );
         for row in &report {
             let named = row.words().contains("runs what it writes");
             assert_eq!(
@@ -409,7 +413,7 @@ mod tests {
             .filter(|row| row.needs_network())
             .map(|row| row.id)
             .collect();
-        assert_eq!(compiling, ["cargo.build"]);
+        assert_eq!(compiling, ["cargo.build", "cargo.test"]);
         assert_eq!(reaching, ["cargo.vendor"]);
         for row in &report {
             assert!(

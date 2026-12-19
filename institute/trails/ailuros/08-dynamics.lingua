@@ -4,8 +4,8 @@ Start from the mates in 05 and mass properties derived from 04 and 06. Put the c
 ## Rust implementation in Lince
 
 - [ ] After 04–06, create a **Motion study** from the assembly. Choose wheels, caster, floor, initial pose and a prescribed input. Inspect joint limits, contact loads and predicted travel on the timeline. Pause at rest to compare a second pod or head without moving any real unit.
-- [x] Extend `crates/dynamics/src/jointed.rs` and `crates/dynamics/src/articulation.rs` using the existing Rapier integration. Map each occurrence to a body and each mate to a constraint. Transform mass and inertia into the chosen reference frame once. Keep the time step, contact parameters and initial state in `experiments/`. Key checkpoints to the assembly, solver and inputs. Expose power and reactions to 17 and 07.
-- [x] Test `base_motion` against the three static reactions and two rolling limits below. Restore midway on the same build and compare ordered samples. Swap the left pod for a heavier one. Reject the old checkpoint, recompute the loads and retain the first trace for comparison.
+- [ ] Extend `crates/dynamics/src/jointed.rs` and `crates/dynamics/src/articulation.rs` using the existing Rapier integration. Map each occurrence to a body and each mate to a constraint. Transform mass and inertia into the chosen reference frame once. Keep the time step, contact parameters and initial state in `experiments/`. Key checkpoints to the assembly, solver and inputs. Expose power and reactions to 17 and 07.
+- [ ] Test `base_motion` against the three static reactions and two rolling limits below. Restore midway on the same build and compare ordered samples. Swap the left pod for a heavier one. Reject the old checkpoint, recompute the loads and retain the first trace for comparison.
 
 ## Simulate the assembly people edit
 

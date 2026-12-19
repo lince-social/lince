@@ -29,11 +29,15 @@
 //!
 //! Anything this reader cannot carry into a design — an arc track, a custom pad, an unplated or
 //! unnumbered pad, a repeated pad number, a non-rectangular outline — refuses the board with the
-//! object named, rather than leaving it out of the copper the review checks.
+//! object named, rather than leaving it out of the copper the review checks. The outline is the
+//! board's accepted one ([`crate::kicad::frame`]), shared with the assembly and manufacturing.
 use crate::kicad::board::BoardFile;
 use crate::kicad::footprint::{DrillHole, Pad, PadKind, PadShape};
+use crate::kicad::frame;
 use crate::kicad::rotate;
+use crate::kicad::sexpr::Node;
 use crate::routing::Layers;
+use crate::rules::stack::{FR4_PERMITTIVITY, Ply, Stack};
 use crate::{
     Board, Copper, Design, Hole, Id, Instance, Land, LayerSet, Module, Net, Part, Pin, Point,
     Result, Role, Shape, Side, Terminal,
@@ -66,12 +70,12 @@ fn normal(mdeg: i32) -> i32 {
 fn terminal(pad: &Pad, theta: i32, back: bool, whence: &str) -> Result<Terminal> {
     let refuse =
         |why: &str| -> Result<Terminal> { Err(format!("{whence} pad {:?}: {why}", pad.number)) };
-    if pad.number.is_empty() {
-        return refuse("a pad without a number is not read into a design");
-    }
     match pad.kind {
         PadKind::NpThruHole => return refuse("an unplated hole is not read into a design"),
         PadKind::ThruHole | PadKind::Smd | PadKind::Connect => (),
+    }
+    if pad.number.is_empty() {
+        return refuse("a pad without a number is not read into a design");
     }
     let flip = |p: Point| if back { [p[0], -p[1]] } else { p };
     // The pad's angle inside its footprint, in the stored (already flipped) frame.
@@ -163,50 +167,176 @@ fn face(layers: &Layers, name: &str, whence: &str) -> Result<(Side, Option<(usiz
     })
 }
 
-/// The rectangle the `Edge.Cuts` outline draws: one `gr_rect`, or axis-aligned `gr_line`s that
-/// meet only at the corners of their bounding box. Any other outline is refused by item.
+/// The rectangle the board's accepted outline draws ([`frame::outline`], the same outline 05 and
+/// 19 read): one closed contour of four axis-aligned sides and no cutout, whether drawn as one
+/// `gr_rect` or as four `gr_line`s in any order. Any other outline is refused, naming the items
+/// that draw it.
 fn extent(board: &BoardFile) -> Result<(Point, Point)> {
-    let edges = board.edge_cuts();
-    if edges.is_empty() {
-        return Err("the board has no Edge.Cuts outline".into());
+    let (outline, cutouts) = frame::outline(board)?;
+    if let Some(cut) = cutouts.first() {
+        return Err(format!(
+            "the board outline has {} cutout(s), the first drawn by {}; only a rectangular board without cutouts is read into a design",
+            cutouts.len(),
+            cut.items.join(", ")
+        ));
     }
-    let mut low = [i64::MAX, i64::MAX];
-    let mut high = [i64::MIN, i64::MIN];
-    for e in &edges {
-        let axis_aligned = e.points.len() == 2
-            && (e.points[0][0] == e.points[1][0] || e.points[0][1] == e.points[1][1]);
-        let readable = match e.construct.as_str() {
-            "gr_rect" => e.points.len() == 2,
-            "gr_line" => axis_aligned,
-            _ => false,
-        };
-        if !readable {
-            return Err(format!(
-                "the {} outline item at node {} is not a rectangle side; only a rectangular board is read into a design",
-                e.construct, e.node
-            ));
-        }
-        for p in &e.points {
-            for k in 0..2 {
-                low[k] = low[k].min(p[k]);
-                high[k] = high[k].max(p[k]);
-            }
-        }
-    }
-    if edges.iter().any(|e| e.construct == "gr_line") {
-        let on_edge =
-            |p: &Point| (p[0] == low[0] || p[0] == high[0]) && (p[1] == low[1] || p[1] == high[1]);
-        if edges.len() != 4 || edges.iter().any(|e| !e.points.iter().all(on_edge)) {
-            return Err("the Edge.Cuts lines do not close one rectangle".into());
-        }
+    let [low, high] = outline.extent();
+    let n = outline.points.len();
+    let corner =
+        |p: &Point| (p[0] == low[0] || p[0] == high[0]) && (p[1] == low[1] || p[1] == high[1]);
+    let square = (0..n).all(|k| {
+        let (a, b) = (outline.points[k], outline.points[(k + 1) % n]);
+        a[0] == b[0] || a[1] == b[1]
+    });
+    if n != 4
+        || !square
+        || !outline.points.iter().all(corner)
+        || low[0] == high[0]
+        || low[1] == high[1]
+    {
+        return Err(format!(
+            "the board outline drawn by {} is not a rectangle; only a rectangular board is read into a design",
+            outline.items.join(", ")
+        ));
     }
     Ok((low, high))
 }
 
-/// Read `board` as one design on its own copper stack.
+/// The board's cross-section from the top face down: KiCad's `(setup (stackup …))` when the
+/// board states one, else [`Stack::standard`] for its copper layers. A dielectric KiCad splits
+/// into sublayers (`addsublayer`) is one ply here, its thicknesses summed and its permittivity
+/// taken in series (`Σt / Σ(t/εr)`); a sublayer without `epsilon_r` is FR-4's. The mask, paste and
+/// silk entries carry no copper or dielectric and are passed over. Refused, naming the entry,
+/// when a thickness does not read or the stack's copper is not the board's.
+pub fn stack(board: &BoardFile) -> Result<Stack> {
+    let source = board.source();
+    let Some(&at) = source.find(&["kicad_pcb", "setup", "stackup"]).first() else {
+        return Stack::standard(&board.copper_layers());
+    };
+    let whence = source.where_is(at);
+    let node = source
+        .node(at)
+        .ok_or_else(|| format!("{whence}: lost stackup"))?;
+    let mut plies: Vec<Ply> = Vec::new();
+    for layer in node.children("layer") {
+        let name = layer
+            .text(1)
+            .ok_or_else(|| format!("{whence}: a stackup layer has no name"))?;
+        let kind = layer.child("type").and_then(|t| t.text(1)).unwrap_or("");
+        let length = |item: &Node| -> Result<i64> {
+            let text = item
+                .text(1)
+                .ok_or_else(|| format!("{whence}: {name} has a thickness without a value"))?;
+            crate::kicad::mm_to_nm(text, &format!("{whence}: {name} thickness"))
+        };
+        if name.ends_with(".Cu") {
+            let thickness = layer
+                .child("thickness")
+                .map(length)
+                .transpose()?
+                .unwrap_or(crate::rules::stack::COPPER);
+            plies.push(Ply::Copper {
+                name: name.to_owned(),
+                thickness,
+            });
+            continue;
+        }
+        if !(matches!(kind, "core" | "prepreg") || name.starts_with("dielectric")) {
+            continue;
+        }
+        // Each sublayer: its thickness, permittivity and material, in file order.
+        let mut subs: Vec<(i64, f64, Option<String>)> = vec![(0, FR4_PERMITTIVITY, None)];
+        for item in layer.items().iter().skip(2) {
+            match item {
+                Node::Atom(a) if !a.quoted() && a.text() == "addsublayer" => {
+                    subs.push((0, FR4_PERMITTIVITY, None));
+                }
+                Node::List(_) => {
+                    let Some(last) = subs.last_mut() else { continue };
+                    match item.head() {
+                        Some("thickness") => last.0 = length(item)?,
+                        Some("epsilon_r") => {
+                            last.1 = item
+                                .text(1)
+                                .and_then(|t| t.parse::<f64>().ok())
+                                .ok_or_else(|| format!("{whence}: {name} epsilon_r does not read"))?;
+                        }
+                        Some("material") => last.2 = item.text(1).map(str::to_owned),
+                        _ => {}
+                    }
+                }
+                Node::Atom(_) => {}
+            }
+        }
+        let thickness: i64 = subs.iter().map(|s| s.0).sum();
+        let series: f64 = subs.iter().map(|s| s.0 as f64 / s.1).sum();
+        if thickness <= 0 || series <= 0.0 {
+            return Err(format!("{whence}: {name} has no thickness"));
+        }
+        let material = subs
+            .iter()
+            .find_map(|s| s.2.clone())
+            .unwrap_or_else(|| "unstated".to_owned());
+        let ply = Ply::Dielectric {
+            kind: if kind.is_empty() { "dielectric" } else { kind }.to_owned(),
+            material,
+            thickness,
+            permittivity: thickness as f64 / series,
+        };
+        plies.push(ply);
+    }
+    let stack = Stack::new(plies).map_err(|why| format!("{whence}: {why}"))?;
+    let copper = board.copper_layers();
+    if stack.copper() != copper.iter().map(String::as_str).collect::<Vec<_>>() {
+        return Err(format!(
+            "{whence}: the stackup's copper ({}) is not the board's ({})",
+            stack.copper().join(", "),
+            copper.join(", ")
+        ));
+    }
+    Ok(stack)
+}
+
+/// How far the board's solder mask openings stand back from their pads' copper:
+/// `(setup (pad_to_mask_clearance …))`, 0 when unstated.
+pub fn mask_expansion(board: &BoardFile) -> Result<i64> {
+    let source = board.source();
+    let Some(&at) = source
+        .find(&["kicad_pcb", "setup", "pad_to_mask_clearance"])
+        .first()
+    else {
+        return Ok(0);
+    };
+    let text = source
+        .node(at)
+        .and_then(|n| n.text(1))
+        .ok_or_else(|| format!("{}: pad_to_mask_clearance has no value", source.where_is(at)))?;
+    crate::kicad::mm_to_nm(text, "pad_to_mask_clearance")
+}
+
+/// Read `board` as one design on its own copper stack, exactly: what the rule check and a
+/// delivery read. A board this reader cannot carry whole is refused with the object named.
 pub fn design(board: &BoardFile) -> Result<Layout> {
+    read(board, true)
+}
+
+/// The board's copper as a design for seeing and routing it, where [`design`] would refuse the
+/// board's drawn shape: the outline's bounding box stands for its extent, a cutout stays in the
+/// frame ([`frame::outline`]), and an unplated pad, which carries no copper, is left out with a
+/// placement that has nothing else (a mounting hole). Every copper item is read as [`design`]
+/// reads it. Never for the rule check or a delivery, which must see the board exactly.
+pub fn copper(board: &BoardFile) -> Result<Layout> {
+    read(board, false)
+}
+
+fn read(board: &BoardFile, exact: bool) -> Result<Layout> {
     let mut layers = Layers::stack(board.copper_layers())?;
-    let (min, max) = extent(board)?;
+    let (min, max) = if exact {
+        extent(board)?
+    } else {
+        let [low, high] = frame::outline(board)?.0.extent();
+        (low, high)
+    };
     let mut parts: BTreeMap<Id, Part> = BTreeMap::new();
     // Identical front-side packages under one library name are one part, as a BOM counts them.
     let mut known: BTreeMap<(String, String), Id> = BTreeMap::new();
@@ -223,7 +353,12 @@ pub fn design(board: &BoardFile) -> Result<Layout> {
         let back = placement.mirror;
         let mut terminals = BTreeMap::new();
         let mut numbers = BTreeMap::new();
+        let mut unplated = 0;
         for pad in &placement.footprint.pads {
+            if !exact && matches!(pad.kind, PadKind::NpThruHole) {
+                unplated += 1;
+                continue;
+            }
             let t = terminal(pad, placement.rotation_mdeg, back, &whence)?;
             if numbers.insert(pad.number.clone(), ()).is_some() {
                 return Err(format!(
@@ -234,6 +369,9 @@ pub fn design(board: &BoardFile) -> Result<Layout> {
             terminals.insert(terminals.len() as Id + 1, t);
         }
         if terminals.is_empty() {
+            if unplated > 0 {
+                continue;
+            }
             return Err(format!("{whence} has no pad"));
         }
         let (library, name) = placement

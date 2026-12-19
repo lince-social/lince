@@ -329,8 +329,6 @@ fn a_run_stops_at_its_step_limit_and_reports_what_it_could_not_check() {
     for run in &results.runs {
         assert_eq!(run.stop, Some(Stop::Budget));
         assert!(run.budget.steps > 50);
-        // At least one step per sample after the stimulus: the record ends before 0.61 ms.
-        assert!(run.end_ns().is_some_and(|t| t <= STEP_NS + 51 * PERIOD));
         assert!(run.budget.simulated_ns < STOP);
         assert_eq!(run.verdicts[1], Verdict::Incomplete);
         assert_eq!(run.verdicts[2], Verdict::Incomplete);
@@ -340,6 +338,26 @@ fn a_run_stops_at_its_step_limit_and_reports_what_it_could_not_check() {
     assert_eq!(results.runs[1].verdicts[0], Verdict::Incomplete);
     // The same limit stops the same runs at the same place.
     assert_eq!(e.run(&circuit).unwrap().runs, results.runs);
+
+    // The limit counts the solver's own steps, and the end of a sample never cuts one: recorded
+    // half as often, every run stops within one sample period of the same instant. Were each
+    // sample to cost a step, the sparser record would run about twice as far.
+    let mut sparse = e.clone();
+    sparse.period_ns = 2 * PERIOD;
+    let halved = sparse.run(&circuit).unwrap();
+    for (run, other) in results.runs.iter().zip(&halved.runs) {
+        assert_eq!(other.stop, Some(Stop::Budget));
+        let (dense_ns, sparse_ns) = (run.budget.simulated_ns, other.budget.simulated_ns);
+        assert!(
+            dense_ns.abs_diff(sparse_ns) < 2 * PERIOD,
+            "stopped at {dense_ns} ns sampled every {PERIOD} ns, {sparse_ns} ns every {} ns",
+            2 * PERIOD
+        );
+        assert!(
+            run.end_ns().is_some_and(|t| t <= dense_ns)
+                && other.end_ns().is_some_and(|t| t <= sparse_ns)
+        );
+    }
 }
 
 #[test]
@@ -526,7 +544,10 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
     // Short, as 1 Ω: the output follows the step within microseconds, long before τ·ln 2.
     let short = trial(&circuit, Some(1.)).run(&circuit).unwrap();
     let Verdict::Fail(at) = short.runs[0].verdicts[0] else {
-        panic!("a shorted resistor crosses early: {:?}", short.runs[0].verdicts);
+        panic!(
+            "a shorted resistor crosses early: {:?}",
+            short.runs[0].verdicts
+        );
     };
     assert!(at < (STEP_NS + PERIOD) as f64 + 1., "crossed at {at} ns");
     // Missed convergence: a 1 mΩ short makes τ = 1 ns, and the step's error stays above its
@@ -545,7 +566,10 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
     // Drift to 1.1 kΩ: the crossing moves to 1.1 ms·ln 2 after the step, outside ± 20 µs.
     let drift = trial(&circuit, Some(1100.)).run(&circuit).unwrap();
     let Verdict::Fail(at) = drift.runs[0].verdicts[0] else {
-        panic!("a drifted resistor crosses late: {:?}", drift.runs[0].verdicts);
+        panic!(
+            "a drifted resistor crosses late: {:?}",
+            drift.runs[0].verdicts
+        );
     };
     assert!(
         (at - analytic_crossing_ns(1100., 2.5)).abs() <= PERIOD as f64,
@@ -563,7 +587,10 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
     let run = &cancelled.runs[0];
     assert_eq!(run.stop, Some(Stop::Cancelled { at_ns: 500_000 }));
     assert_eq!(run.end_ns(), Some(500_000));
-    assert_eq!(words(&run.verdicts), ["incomplete", "incomplete", "incomplete"]);
+    assert_eq!(
+        words(&run.verdicts),
+        ["incomplete", "incomplete", "incomplete"]
+    );
     assert!(!run.passed());
 
     // An incomplete capture: the step limit ends the record early.
@@ -613,4 +640,20 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
         swept.adopt(&moved, &full, 1),
         Err(Refusal::Stale { .. })
     ));
+}
+
+#[test]
+fn zz_debug_step_limits() {
+    let circuit = rc(BASE_OHMS);
+    for limit in [10, 15, 20, 30, 50] {
+        let mut e = experiment(&circuit);
+        e.limits.steps = limit;
+        let results = e.run(&circuit).unwrap();
+        for run in &results.runs {
+            eprintln!(
+                "DEBUG limit {limit} stop {:?} steps {} end {:?} simulated {} verdicts {:?}",
+                run.stop, run.budget.steps, run.end_ns(), run.budget.simulated_ns, run.verdicts
+            );
+        }
+    }
 }

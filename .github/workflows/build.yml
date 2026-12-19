@@ -231,8 +231,16 @@ jobs:
           timeout 10 "$executable" --build-info > "$root/build-info.json"
           jq -L institute/packaging/linux -es 'include "build-info"; park_release' "$root/build-info.json" >/dev/null
           install -Dm755 "$executable" "$root/bin/lince"
+          # The released solid evaluator (Ailuros 04, kernels::RELEASED_DRIVER), which
+          # `cargo xtask park release` built for this target and placed beside the application,
+          # where bin/lince looks for its lince-cad-<slug> workers.
+          kernel=$(dirname "$executable")/lince-cad-brepkit
+          [[ $(od -An -tx1 -N4 "$kernel" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected the lince-cad-brepkit ELF beside the application' >&2; exit 1; }
+          install -Dm755 "$kernel" "$root/bin/lince-cad-brepkit"
           for mapping in \
               'LICENSE:LICENSE' \
+              'crates/laboratory/cad-workers/brepkit/licenses/brepkit-AGPL-3.0-only.txt:share/licenses/brepkit/LICENSE.txt' \
+              'crates/laboratory/cad-workers/brepkit/licenses/SOURCE.txt:share/licenses/brepkit/SOURCE.txt' \
               'institute/packaging/linux/wayland-sessions/lince.desktop:share/wayland-sessions/lince.desktop' \
               'crates/vendor/smithay/LICENSE.txt:share/licenses/smithay/LICENSE.txt' \
               'institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf:share/lince/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf' \
@@ -412,6 +420,11 @@ jobs:
               --title "Latest $TAG" \
               --notes "Latest native Lince release from the main branch."
           fi
+          # Every release states the solid evaluator's licence and its source offer (Ailuros 04).
+          notes=$(mktemp)
+          { printf 'Latest native Lince release from the main branch.\n\n'
+            cat crates/laboratory/cad-workers/brepkit/licenses/RELEASE-NOTE.md; } > "$notes"
+          gh release edit "$TAG" --notes-file "$notes" --repo "$GH_REPO"
 
           gh release upload "$TAG" release-artifacts/* --clobber --repo "$GH_REPO"
 
@@ -500,6 +513,11 @@ jobs:
               --prerelease \
               --notes "Native binaries and a prebuilt Nix flake from the latest successful main build."
           fi
+          # Every release states the solid evaluator's licence and its source offer (Ailuros 04).
+          notes=$(mktemp)
+          { printf 'Native binaries and a prebuilt Nix flake from the latest successful main build.\n\n'
+            cat crates/laboratory/cad-workers/brepkit/licenses/RELEASE-NOTE.md; } > "$notes"
+          gh release edit main-binary --notes-file "$notes" --repo "$GH_REPO"
           gh release upload main-binary "${assets[@]}" --clobber --repo "$GH_REPO"
           gh release upload main-binary \
             release-artifacts/lince-flake.tar.gz \
@@ -527,7 +545,10 @@ jobs:
           tool: git-cliff
 
       - name: Generate release notes
-        run: git cliff --latest -o RELEASE_NOTES.md
+        run: |
+          git cliff --latest -o RELEASE_NOTES.md
+          # The solid evaluator's licence and source offer (Ailuros 04).
+          { printf '\n'; cat crates/laboratory/cad-workers/brepkit/licenses/RELEASE-NOTE.md; } >> RELEASE_NOTES.md
 
       - name: Download binary artifacts
         uses: actions/download-artifact@v4

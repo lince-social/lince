@@ -1363,7 +1363,22 @@ pub fn run_on(
                 );
                 crate::driver::bench_castle::install(&mut c.w, &lesson_dir);
                 crate::character_appearance::install(&mut c.w, &lesson_dir);
+                // Ailuros 13: the reference ngspice run names its program through the builder's
+                // file grant, and is confined by this program's own `bounded-tool`.
+                crate::driver::experiment::worker::install_program_grants(
+                    &mut c.w,
+                    content_carry_grants.clone(),
+                );
+                // Ailuros 01: a revision is unpacked into, and opened from, a granted folder.
+                crate::driver::ailuros_project::unpack::install_grants(
+                    &mut c.w,
+                    content_carry_grants.clone(),
+                );
+                if let Ok(shim) = std::env::current_exe() {
+                    crate::driver::experiment::worker::install_confining_shim(&mut c.w, shim);
+                }
                 crate::carry::install(&mut c.w, content_carry_grants);
+                crate::driver::ailuros_project::karma::install(&mut c.w);
                 crate::desktop::install(
                     &mut c.w,
                     desktop_settings,

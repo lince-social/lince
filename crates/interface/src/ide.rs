@@ -8,6 +8,10 @@
 //! restart it is there again only where the Program keeps grants (`grants`, P-39); any other tab
 //! says its grant is gone, and the user closes it and opens the file again.
 //!
+//! **A tab may instead be a member of an open Ailuros project** (`ailuros:<project>/<path>`, "Edit
+//! in IDE"): it has no grant, is read from and saved to the project's session, and after a restart
+//! shows its text again once that project is open ([`open_tab`], [`follow`]).
+//!
 //! **The component is installed at its first item** (it needs the code editor's documents, which the
 //! Program's components hold): a tab and an editor of its own on one file are one text.
 //!
@@ -86,6 +90,53 @@ impl std::fmt::Debug for Installed {
     }
 }
 
+/// Opens `source` (a project member's key, or a granted file) as a tab of the first IDE, or of a
+/// new IDE Castle placed for it when there is none: the "Edit in IDE" route.
+pub(crate) fn open_tab(w: &mut World, source: &str, name: &str) {
+    let Some(i) = installed(w) else {
+        return w
+            .notices
+            .push(Arc::from("The IDE is not available here yet."));
+    };
+    let (source, name): (Arc<str>, Arc<str>) = (Arc::from(source), Arc::from(name));
+    if let Some(item) = i.ide.items().into_iter().find(|item| !w.is_inert(*item))
+        && i.ide.open_tab(w, item, source.clone(), name.clone())
+    {
+        return;
+    }
+    let def = IdeDef {
+        tabs: vec![Tab {
+            source: source.clone(),
+            name,
+        }],
+        active: Some(source),
+        ..IdeDef::default()
+    };
+    let placement = crate::adding::new_placement(
+        lince_scene::Content::Native {
+            kind: lince_scene::Text::from(KIND),
+        },
+        [0.0, 0.0],
+        lince_ide::SIZE,
+        "IDE Castle",
+    );
+    crate::store::add(
+        w,
+        vec![crate::adding::NewItem {
+            placement,
+            area: None,
+            settings: ide_settings(&def),
+        }],
+    );
+}
+
+/// Every IDE showing a tab of `source` shows it: a selection made in another view is followed.
+pub(crate) fn follow(w: &mut World, source: &str) {
+    if let Some(i) = w.ext::<Installed>() {
+        i.ide.follow(w, source);
+    }
+}
+
 /// The installed component, installed now if this is its first item; `None` before the Program's
 /// components are (their documents are the IDE's).
 fn installed(w: &mut World) -> Option<Rc<Installed>> {
@@ -130,7 +181,8 @@ fn text<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
 }
 
 /// The `{"source","name"}` pairs of JSON `text`: one that does not read as a place with a name is
-/// left out.
+/// left out. A tab may also be a member of an Ailuros project (`ailuros:<project>/<path>`), read
+/// from its session again when the project opens.
 fn pairs(text: Option<&str>, folder: bool) -> Vec<(Arc<str>, Arc<str>)> {
     text.and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
         .and_then(|v| v.as_array().cloned())
@@ -140,7 +192,13 @@ fn pairs(text: Option<&str>, folder: bool) -> Vec<(Arc<str>, Arc<str>)> {
             let source = r
                 .get("source")?
                 .as_str()
-                .filter(|s| place::is_place(s) && (!folder || place::rel_of(s).is_empty()))?;
+                .filter(|s| {
+                    if folder {
+                        place::is_place(s) && place::rel_of(s).is_empty()
+                    } else {
+                        place::is_place(s) || lince_components::editor::is_project_member(s)
+                    }
+                })?;
             let name = r
                 .get("name")?
                 .as_str()

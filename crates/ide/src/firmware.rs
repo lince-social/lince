@@ -2,7 +2,10 @@
 //! separately admitted, atomic load/reset operation for a specific source.
 use crate::state::{self, Kept};
 use lince_content::world::World;
-use lince_firmware_build::{Editor, Image, MAX_SOURCE, TOOLCHAIN, inspect};
+use lince_firmware_build::{Editor, Image, MAX_SOURCE, TOOLCHAIN, inspect, refuses};
+use lince_life::form::{Asked, with_asked};
+use lince_life::karma::firmware::FIRMWARE;
+use lince_life::runs::{Ask, LifeRun};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 type Install = Rc<dyn Fn(&Image) -> Result<(), String>>;
 /// A provider registers the callback only after its device grants image-load
@@ -51,6 +54,14 @@ pub(crate) struct State {
     built: Option<Built>,
 }
 pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
+    // A Cargo or ESP-IDF document is never the in-process assembler's (Ailuros 14): it is named
+    // with the reason and goes to the Program as its isolated build, before the assembler sees it.
+    let refused = k
+        .current(w)
+        .and_then(|(tab, _)| refuses(&tab.name).map(|why| (tab, why)));
+    if let Some((tab, why)) = refused {
+        return program_build(w, k, &tab, &why);
+    }
     let result = (|| -> Result<(String, crate::Tab), String> {
         let (tab, doc) = k
             .current(w)
@@ -120,6 +131,37 @@ pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
     };
     state::say(w, k, &message);
 }
+/// The `karma.firmware` question that builds a Cargo or ESP-IDF document: `"op": "compile"` with
+/// the document's granted source and name. The Program resolves the project from the grant and
+/// runs the build as an explicit isolated job; no path is named here.
+pub fn compile_form(source: &str, name: &str) -> serde_json::Value {
+    serde_json::json!({ "op": "compile", "source": source, "name": name })
+}
+
+/// Sends `tab` to the Program's build and says the answer on the IDE's status line.
+fn program_build(w: &mut World, k: &Rc<Kept>, tab: &crate::Tab, why: &str) {
+    let spec = LifeRun::Ask(Ask::new(FIRMWARE, compile_form(&tab.source, &tab.name))).spec();
+    let id = w.run(Some(k.item), None, &spec);
+    state::say(
+        w,
+        k,
+        &format!("{why}. Sent to the Program's isolated build; nothing was assembled here."),
+    );
+    let k2 = k.clone();
+    w.on_run_end(id, move |w, run| {
+        let said = with_asked(Some(run), |asked| match asked {
+            Asked::Answer(answer) => answer
+                .get("status")
+                .and_then(|s| s.as_str())
+                .unwrap_or("The Program's build answered.")
+                .to_owned(),
+            Asked::Failed(why) => format!("The Program's build refused it: {why}"),
+            _ => "The Program's build was stopped.".to_owned(),
+        });
+        state::say(w, &k2, &said);
+    });
+}
+
 pub(crate) fn load(w: &mut World, k: &Rc<Kept>) {
     let result = (|| -> Result<String, String> {
         let (tab, doc) = k.current(w).ok_or("Open the compiled document first")?;

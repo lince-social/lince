@@ -26,7 +26,7 @@ use lince_scene::pid::Pid;
 
 use super::accept::{Changed, Guard, Read, reads_of};
 use super::chunks::Chunks;
-use super::codec::{Edit, get_hash, put_hash};
+use super::codec::{Edit, Hash, get_hash, put_hash};
 use super::store::{ModelStore, Receipt, Refusal, Submitted};
 use super::tree::Revision;
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
@@ -165,6 +165,8 @@ pub struct Overlay {
     /// The log position of the held root.
     base: u64,
     root: Revision,
+    /// The source root held with it ([`super::sources`]).
+    sources: Option<Hash>,
     /// The held root with the queue applied.
     doc: Document,
     queue: Vec<Queued>,
@@ -183,6 +185,7 @@ impl Overlay {
             actor,
             base: store.seen(),
             root: store.revision(),
+            sources: store.sources(),
             doc: store.document().clone(),
             queue: Vec::new(),
             kept: Vec::new(),
@@ -206,6 +209,13 @@ impl Overlay {
     /// The revision of the held root.
     pub fn root(&self) -> Revision {
         self.root
+    }
+
+    /// The source root held with the scene root: the immutable files that go with it. An
+    /// experiment run on this frozen draft reads exactly these ([`ModelStore::files_of`]), however
+    /// the store moves on meanwhile; `None` when the store had no source edit yet.
+    pub fn sources(&self) -> Option<Hash> {
+        self.sources
     }
 
     /// The held root with every queued edit applied: what a preview shows.
@@ -257,6 +267,7 @@ impl Overlay {
     pub fn rehold<S: Storage, C: Chunks>(&mut self, store: &ModelStore<S, C>) {
         self.base = store.seen();
         self.root = store.revision();
+        self.sources = store.sources();
         self.doc = store.document().clone();
         for queued in &self.queue {
             let _ = doc::apply_all(&mut self.doc, &queued.edit.ops);
@@ -428,6 +439,7 @@ impl Overlay {
                 actor,
                 base,
                 root,
+                sources: None,
                 doc: Document::new(),
                 queue,
                 kept,

@@ -1,0 +1,103 @@
+# Workbench · "Start with a blank bench", the first checkbox: Add → Protoboard seeds an empty
+# board and the Protoboard group offers a breadboard with a visible centre gap and split supply
+# rails; the builder defines another hole pattern, pitch and conductive groups; the holes joined to
+# the one under the pointer are revealed and every break is labelled; no connection follows a
+# rail's printed colour (the top and bottom + rails, printed alike on a real board, stay apart).
+#
+# Every expected number is counted by hand from the pattern, not read back from the editor: the
+# offered board is 30 rows of A–J plus four rail lines, 30 × 14 = 420 holes; 60 strips and four
+# rails split in two, 68 conductors; 10 strip lines × 29 row boundaries = 290 breaks, plus the four
+# rail splits and 2 × 30 between the two rails of each edge, 354. A 20 × 8 stripboard on 0.1 in is
+# 160 holes in 8 strips with 7 × 20 = 140 breaks; a hole X1 of strip C placed one pitch above A1
+# adds one hole and one break, and joins strip C, not the strip A it sits beside.
+case ailuros_protoboard
+tags interface ailuros
+timeout 90
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Breadboard"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Breadboard · unsaved draft"
+
+# Add → Protoboard seeds an empty, valid board; the Protoboard group offers one.
+click button "Add" in "Ailuros Project"
+wait for button "Add protoboard" in "Ailuros Project"
+click button "Add protoboard" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "Board * has no holes yet.*"
+wait for label "Offered board" in "Ailuros Project" value "A 30-row breadboard on a 2.54 mm pitch: strips A-E and F-J in each numbered row either side of a 7.62 mm centre gap, and a + and a - supply rail along each long edge, every rail split between rows 15 and 16. 420 holes.*"
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "Board * · 420 holes on a 2.54 mm pitch · 68 conductive groups · 354 labelled breaks · *"
+
+# Under the pointer: the left half of the top + rail, neither its right half nor the bottom + rail.
+hover button "Hole TP3" in "Ailuros Project"
+wait for label "Joined under pointer" in "Ailuros Project" value "TP3 · top + rail rows 1-15 · 15 joined holes: TP1, TP2, TP3, TP4, TP5, TP6, TP7, TP8, TP9, TP10, TP11, TP12, TP13, TP14, TP15 · separate from top + rail rows 16-30 across 1 break (TP15 | TP16) · *"
+hover button "Hole BP3" in "Ailuros Project"
+wait for label "Joined under pointer" in "Ailuros Project" value "BP3 · bottom + rail rows 1-15 · 15 joined holes: BP1, BP2, *, BP15 · *"
+hover button "Hole C6" in "Ailuros Project"
+wait for label "Joined under pointer" in "Ailuros Project" value "C6 · row 6 A-E · 5 joined holes: A6, B6, C6, D6, E6 · *"
+wait for label "Breaks" in "Ailuros Project" value "354 labelled breaks *top + rail rows 1-15 | top + rail rows 16-30: TP15 | TP16*"
+wait for image "Break TP15 | TP16: top + rail rows 1-15 and top + rail rows 16-30 are separate conductors" in "Ailuros Project"
+
+# The same reveal from the keyboard, across the centre gap.
+click field "Reveal hole" in "Ailuros Project"
+type "F30"
+key Enter
+wait for label "Joined under pointer" in "Ailuros Project" value "F30 · row 30 F-J · 5 joined holes: F30, G30, H30, I30, J30 · *"
+
+# A board is accepted only as previewed.
+click button "Accept board" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Press Preview board first: a board is accepted only as it was previewed."
+
+# Another pattern and pitch: a stripboard on 0.1 in, every parsed quantity shown first.
+click field "Pattern" in "Ailuros Project"
+key Ctrl+A
+type "stripboard"
+click field "Rows" in "Ailuros Project"
+key Ctrl+A
+type "20"
+click field "Strip holes" in "Ailuros Project"
+key Ctrl+A
+type "8"
+click field "Pitch" in "Ailuros Project"
+key Ctrl+A
+type "0.1 in"
+click button "Preview board" in "Ailuros Project"
+wait for label "Board preview" in "Ailuros Project" value "Pattern: stripboard*Pitch: 0.1 in = 2.54 mm (2540000 nm)*Holes: 160 · conductive groups: 8 · labelled breaks: 140*Nothing is written until Accept board."
+wait for label "Protoboard board" in "Ailuros Project" value "Board * · 420 holes *"
+click button "Accept board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "Board * · 160 holes on a 2.54 mm pitch · 8 conductive groups · 140 labelled breaks · *"
+hover button "Hole C7" in "Ailuros Project"
+wait for label "Joined under pointer" in "Ailuros Project" value "C7 · strip C · 20 joined holes: C1, C2, *, C20 · *"
+
+# A conductive group of the builder's own: X1 sits one pitch above A1 and joins strip C.
+click field "Hole" in "Ailuros Project"
+type "X1"
+click field "Conductive group" in "Ailuros Project"
+type "strip C"
+click field "Hole x" in "Ailuros Project"
+type "0 mm"
+click field "Hole y" in "Ailuros Project"
+type "-2.54 mm"
+click button "Define hole" in "Ailuros Project"
+wait for label "Hole entry" in "Ailuros Project" value "X1 at (0 mm, -2.54 mm) in conductive group strip C"
+wait for label "Protoboard board" in "Ailuros Project" value "Board * · 161 holes on a 2.54 mm pitch · 8 conductive groups · 141 labelled breaks · *"
+hover button "Hole X1" in "Ailuros Project"
+wait for label "Joined under pointer" in "Ailuros Project" value "X1 · strip C · 21 joined holes: C1, *, C20, X1 · separate from strip A across 1 break (X1 | A1) · *"
+
+# A typed length needs its unit.
+click field "Pitch" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click button "Set pitch" in "Ailuros Project"
+wait for label "Hole entry" in "Ailuros Project" value "Not accepted: Pitch: 2.54: a length needs an explicit unit*"
+
+# Each accepted board is one guarded edit; Undo walks them back.
+click button "Undo" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "Board * · 160 holes *"
+click button "Undo" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "Board * · 420 holes *"
+click button "Undo" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "Board * has no holes yet.*"

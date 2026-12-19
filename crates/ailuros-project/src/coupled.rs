@@ -16,8 +16,9 @@
 //! - *Unique writers.* One writer per signal input, and **one owner per inertia**: two models
 //!   both integrating the same mass is caught here, before dispatch, not discovered in a
 //!   disagreeing trace.
-//! - *One clock authority.* Exactly one device holds the clock. Every other device is scheduled
-//!   by it, so step, batch and checkpoint replay agree on the order of events.
+//! - *One clock authority.* No device holds a clock of its own: the run's one master, through
+//!   [`Compiled::launch`], schedules every device, so step, batch and checkpoint replay agree on
+//!   the order of events.
 //!
 //! A failed connection is reported at **both** ends ([`Refusal::ends`]), never at one.
 //!
@@ -25,6 +26,18 @@
 //! on a changed model or assembly hash** ([`Compiled::admits`]): a checkpoint records exact
 //! solver, model and input compatibility, and when it cannot be used a fresh run from the recipe
 //! is offered instead of a silent reuse.
+//!
+//! **The one clock is the kernel's master.** [`Compiled::launch`] puts every device's solver
+//! adapter (its [`Stepping`] implementation, kept beside its solver) on one
+//! [`lince_kernel::master::Authority`], which owns the one [`lince_kernel::Master`] of the run.
+//! Each signal end resolves by its port's name to the adapter's local port index, with the
+//! causality the interface declares, and each direct signal edge becomes one master wire, checked
+//! again by the master. The authority stamps every scheduled input with its nanosecond,
+//! microstep and source, journals it as delivered, and refuses a checkpoint whose model or
+//! assembly digest is no longer the run's. The assembly digest ([`Graph::assembly`] with every
+//! device and every edge as connected) changes whenever the wiring does. What the master cannot
+//! carry yet is refused at launch by name rather than approximated: terminals of two separate
+//! solvers, a negated edge, an exchange interval and a stream.
 //!
 //! **Prescribed is not powered.** [`NodeSpec::prescribed`] marks an imposed motion — a wheel
 //! turned at a stated speed on a test stand — and such a study is never reported as powered
@@ -42,7 +55,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use lince_kernel::ports::{Bench, DeviceId, End, Interface, Kind, Port, Refused};
+use lince_kernel::master::{Authority, ClockError, DeviceTime, DomainId, Timing};
+use lince_kernel::ports::{Bench, DeviceId, Direction, End, Interface, Kind, Port, Refused};
+use lince_kernel::{Causality, PortId, Stamp, Stepping, Value};
 use lince_network_solver::domains::Domain;
 
 use crate::Error;
@@ -88,8 +103,6 @@ pub struct NodeSpec {
     pub interface: Arc<Interface>,
     /// The digest of the model this device runs. A change invalidates checkpoints.
     pub model_hash: String,
-    /// Exactly one device of a graph holds the clock.
-    pub clock_authority: bool,
     /// The inertias this device integrates, by name. Each has exactly one owner.
     pub owns_inertia: BTreeSet<String>,
     /// `true` when this device imposes a motion rather than producing one. A prescribed study is
@@ -98,23 +111,16 @@ pub struct NodeSpec {
 }
 
 impl NodeSpec {
-    /// A device that produces its own motion and holds no clock.
+    /// A device that produces its own motion.
     pub fn new(device: DeviceId, name: &str, interface: Arc<Interface>, model_hash: &str) -> NodeSpec {
         NodeSpec {
             device,
             name: name.to_string(),
             interface,
             model_hash: model_hash.to_string(),
-            clock_authority: false,
             owns_inertia: BTreeSet::new(),
             prescribed: false,
         }
-    }
-
-    /// The same device, holding the clock.
-    pub fn with_clock(mut self) -> NodeSpec {
-        self.clock_authority = true;
-        self
     }
 
     /// The same device, imposing its motion.
@@ -179,6 +185,9 @@ impl Edge {
 pub struct Graph {
     pub nodes: Vec<NodeSpec>,
     pub edges: Vec<Edge>,
+    /// The digest of the assembly revision the experiment was built on. With every device and
+    /// edge it makes [`Compiled::assembly_hash`].
+    pub assembly: String,
 }
 
 /// One edge as it reads before it is connected: units, sign, frame and sampling interval.
@@ -266,8 +275,6 @@ pub enum Refusal {
     },
     /// A zero-delay loop of directed signals, port by port.
     Cycle { path: Vec<String> },
-    /// Not exactly one clock authority.
-    Clock { authorities: Vec<String> },
     /// A physical node with no return path.
     OpenReturn { domain: &'static str, node: Vec<String> },
     /// A checkpoint whose model or assembly hash no longer matches.
@@ -278,6 +285,9 @@ pub enum Refusal {
     },
     /// A signal edge with no exchange interval, or a terminal edge given one.
     Sampling { edge: String, why: String },
+    /// The compiled graph cannot stand on the master as it is: a missing or mismatched solver
+    /// adapter, or a connection the master does not carry. Names the ends at fault.
+    Launch { ends: Vec<String>, why: String },
 }
 
 impl Refusal {
@@ -297,8 +307,8 @@ impl Refusal {
                 second,
             } => vec![inertia.clone(), owner.clone(), second.clone()],
             Refusal::Cycle { path } | Refusal::OpenReturn { node: path, .. } => path.clone(),
-            Refusal::Clock { authorities } => authorities.clone(),
             Refusal::StaleCheckpoint { .. } => Vec::new(),
+            Refusal::Launch { ends, .. } => ends.clone(),
         }
     }
 }
@@ -340,8 +350,6 @@ pub struct Compiled {
     pub writers: BTreeMap<End, End>,
     /// Inertia to the one device that integrates it.
     pub inertia_owners: BTreeMap<String, DeviceId>,
-    /// The one clock authority.
-    pub clock: DeviceId,
     /// Digest over every device's model hash, in device order.
     pub model_hash: String,
     /// Digest over the assembly the graph came from.
@@ -425,18 +433,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
             why: "one device identity appears twice".to_string(),
         });
     }
-
-    // Exactly one clock authority.
-    let authorities: Vec<&NodeSpec> = graph.nodes.iter().filter(|n| n.clock_authority).collect();
-    let clock = match authorities.as_slice() {
-        [one] => Some(one.device),
-        other => {
-            refusals.push(Refusal::Clock {
-                authorities: other.iter().map(|n| n.name.clone()).collect(),
-            });
-            None
-        }
-    };
 
     // One owner per inertia, before dispatch.
     let mut inertia_owners: BTreeMap<String, DeviceId> = BTreeMap::new();
@@ -582,13 +578,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
     if !refusals.is_empty() {
         return Err(refusals);
     }
-    // Established above: a graph with none or several clock authorities already returned.
-    let Some(clock) = clock else {
-        return Err(vec![Refusal::Clock {
-            authorities: Vec::new(),
-        }]);
-    };
-
     // Causal order: a writer before every reader it reaches with no delay. The port check already
     // refused a zero-delay cycle, so this terminates.
     let order = causal_order(graph, &names);
@@ -608,9 +597,8 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
         order,
         writers,
         inertia_owners,
-        clock,
-        model_hash: digest(graph.nodes.iter().map(|n| n.model_hash.as_str())),
-        assembly_hash: digest(graph.nodes.iter().map(|n| n.name.as_str())),
+        model_hash: model_digest(graph),
+        assembly_hash: assembly_digest(graph),
         edges: graph.edges.len(),
         journal: Vec::new(),
         prescribed: graph
@@ -656,6 +644,271 @@ fn causal_order(graph: &Graph, names: &BTreeMap<DeviceId, &NodeSpec>) -> Vec<Dev
         }
     }
     order
+}
+
+/// The digest over every device's model hash, in device order.
+fn model_digest(graph: &Graph) -> String {
+    digest(graph.nodes.iter().map(|n| n.model_hash.as_str()))
+}
+
+/// The digest over the assembly revision, every device by name and interface, and every edge as
+/// connected: rewiring, renaming or re-timing any of them changes it.
+fn assembly_digest(graph: &Graph) -> String {
+    let names: BTreeMap<DeviceId, &NodeSpec> =
+        graph.nodes.iter().map(|n| (n.device, n)).collect();
+    let mut parts = vec![graph.assembly.clone()];
+    for node in &graph.nodes {
+        parts.push(format!("{}={}", node.name, node.interface.name));
+    }
+    for edge in &graph.edges {
+        parts.push(format!(
+            "{} > {} | {} | {:?} | {} | {} | {:?}",
+            end_name(&names, edge.from),
+            end_name(&names, edge.to),
+            edge.units,
+            edge.sign,
+            edge.frame,
+            edge.sample_ns,
+            edge.marked
+        ));
+    }
+    digest(parts.iter().map(String::as_str))
+}
+
+/// A compiled experiment standing on the one clock authority: every device one domain of its
+/// master, every direct signal edge one master wire.
+pub struct Launched {
+    pub authority: Authority,
+    /// Each device's domain on the master.
+    pub domains: BTreeMap<DeviceId, DomainId>,
+    /// Each signal end's local port index on its device's adapter.
+    pub ports: BTreeMap<End, (DomainId, PortId)>,
+}
+
+impl std::fmt::Debug for Launched {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Launched")
+            .field("authority", &self.authority)
+            .field("domains", &self.domains)
+            .field("ports", &self.ports)
+            .finish()
+    }
+}
+
+impl Launched {
+    /// Schedules `value` at `at_ns` for the input `to` of the graph, from the source called
+    /// `source`, through the one clock authority.
+    pub fn schedule(
+        &mut self,
+        at_ns: u64,
+        source: &str,
+        to: End,
+        value: Value,
+        occurrence: &str,
+    ) -> Result<Stamp, Error> {
+        let &(domain, port) = self.ports.get(&to).ok_or_else(|| {
+            Error::Refused(format!(
+                "device {} port {} is not a signal port of this run",
+                to.device.0, to.port
+            ))
+        })?;
+        let source = self.authority.source(source);
+        self.authority
+            .schedule(at_ns, source, domain, port, value, occurrence)
+            .map_err(|e| Error::Refused(e.to_string()))
+    }
+
+    /// The current value of the output `from` of the graph.
+    pub fn output(&self, from: End) -> Option<Value> {
+        let &(domain, port) = self.ports.get(&from)?;
+        self.authority.master().domain(domain)?.output(port)
+    }
+
+    /// Watches the output `from` of the graph as the signal `name`: the one clock records each
+    /// change with the stamp that made it ([`Authority::samples`]).
+    pub fn watch(&mut self, from: End, name: &str) -> Result<(), Error> {
+        let &(domain, port) = self.ports.get(&from).ok_or_else(|| {
+            Error::Refused(format!(
+                "device {} port {} is not a signal port of this run",
+                from.device.0, from.port
+            ))
+        })?;
+        self.authority
+            .watch(domain, port, name)
+            .map_err(|e| Error::Refused(e.to_string()))
+    }
+
+    /// How each device's cycles map to the run's clock, by the graph's device identity.
+    pub fn device_times(&self) -> BTreeMap<DeviceId, DeviceTime> {
+        self.domains
+            .iter()
+            .filter_map(|(&device, &domain)| {
+                self.authority
+                    .device_time(domain)
+                    .ok()
+                    .map(|time| (device, time))
+            })
+            .collect()
+    }
+
+    /// Whether comparing event times of `devices` that lie `difference_ns` apart has evidence:
+    /// each device's domain must declare a timebase finer than the difference.
+    pub fn timing(&self, devices: &[DeviceId], difference_ns: u64) -> Result<Timing, Error> {
+        let domains = devices
+            .iter()
+            .map(|device| {
+                self.domains.get(device).copied().ok_or_else(|| {
+                    Error::Refused(format!("device {} is not part of this run", device.0))
+                })
+            })
+            .collect::<Result<Vec<DomainId>, Error>>()?;
+        self.authority
+            .timing(&domains, difference_ns)
+            .map_err(|e| Error::Refused(e.to_string()))
+    }
+}
+
+impl Compiled {
+    /// Stands the compiled graph on one clock authority. `adapters` holds each device's solver
+    /// adapter by the graph's device identity; the graph must be the one compiled, unchanged.
+    ///
+    /// Every refusal is collected: a missing or unused adapter, a signal port the adapter lacks
+    /// or declares the other way, terminals of two separate solvers (one connected circuit is one
+    /// solver group), and what the master does not carry yet — a negated edge, an exchange
+    /// interval, a stream — each named at both ends. A wire the master's own check refuses is
+    /// named the same way.
+    pub fn launch(
+        &self,
+        graph: &Graph,
+        mut adapters: BTreeMap<DeviceId, Box<dyn Stepping + Send>>,
+    ) -> Result<Launched, Vec<Refusal>> {
+        let names: BTreeMap<DeviceId, &NodeSpec> =
+            graph.nodes.iter().map(|n| (n.device, n)).collect();
+        for (what, expected, found) in [
+            ("model", &self.model_hash, model_digest(graph)),
+            ("assembly", &self.assembly_hash, assembly_digest(graph)),
+        ] {
+            if *expected != found {
+                return Err(vec![Refusal::StaleCheckpoint {
+                    what,
+                    expected: expected.clone(),
+                    found,
+                }]);
+            }
+        }
+        let mut refusals = Vec::new();
+        let mut authority = Authority::new(&self.assembly_hash);
+        let mut domains = BTreeMap::new();
+        let mut ports = BTreeMap::new();
+        for device in &self.order {
+            let Some(node) = names.get(device) else {
+                continue;
+            };
+            let Some(adapter) = adapters.remove(device) else {
+                refusals.push(Refusal::Launch {
+                    ends: vec![node.name.clone()],
+                    why: "no solver adapter was given for this device".to_string(),
+                });
+                continue;
+            };
+            let mut resolved = Vec::new();
+            for port in &node.interface.ports {
+                let causality = match (&port.kind, port.direction) {
+                    (Kind::Signal(_), Direction::In) => Causality::Input,
+                    (Kind::Signal(_), Direction::Out) => Causality::Output,
+                    _ => continue,
+                };
+                let end = End {
+                    device: *device,
+                    port: port.id,
+                };
+                match adapter.ports().iter().position(|p| p.name == port.name) {
+                    Some(index) if adapter.ports()[index].causality == causality => {
+                        resolved.push((end, index as PortId));
+                    }
+                    Some(index) => refusals.push(Refusal::Launch {
+                        ends: vec![end_name(&names, end), adapter.name().to_string()],
+                        why: format!(
+                            "the interface declares an {causality:?} port; the adapter's port {index} is an {:?}",
+                            adapter.ports()[index].causality
+                        ),
+                    }),
+                    None => refusals.push(Refusal::Launch {
+                        ends: vec![end_name(&names, end), adapter.name().to_string()],
+                        why: "the solver adapter has no port of this name".to_string(),
+                    }),
+                }
+            }
+            let domain = authority.add(adapter, &node.model_hash);
+            domains.insert(*device, domain);
+            for (end, index) in resolved {
+                ports.insert(end, (domain, index));
+            }
+        }
+        for (device, adapter) in &adapters {
+            refusals.push(Refusal::Launch {
+                ends: vec![format!("device {}", device.0), adapter.name().to_string()],
+                why: "a solver adapter for a device the graph does not hold".to_string(),
+            });
+        }
+        for edge in &graph.edges {
+            let ends = vec![end_name(&names, edge.from), end_name(&names, edge.to)];
+            let kind = names
+                .get(&edge.from.device)
+                .and_then(|n| n.interface.port(edge.from.port))
+                .map(|p| p.kind.clone());
+            let why = match kind {
+                Some(Kind::Terminal(_)) => {
+                    if edge.from.device != edge.to.device {
+                        Some(
+                            "terminals of two separate solvers: a connected circuit is one \
+                             solver group, so these devices need one adapter"
+                                .to_string(),
+                        )
+                    } else {
+                        // Inside one solver: the solver closes the node itself.
+                        None
+                    }
+                }
+                Some(Kind::Stream(_)) => Some(
+                    "a stream's bytes stay in the media service; the master carries only its \
+                     timestamps"
+                        .to_string(),
+                ),
+                Some(Kind::Signal(_)) if edge.sign == Sign::Negated => Some(
+                    "the master carries a value as written; a negated edge needs a sign adapter"
+                        .to_string(),
+                ),
+                Some(Kind::Signal(_)) if edge.sample_ns != 0 => Some(format!(
+                    "an exchange every {} ns needs a sampled exchange; a master wire is direct",
+                    edge.sample_ns
+                )),
+                Some(Kind::Signal(_)) => {
+                    match (ports.get(&edge.from), ports.get(&edge.to)) {
+                        (Some(&from), Some(&to)) => match authority.connect(from, to) {
+                            Ok(()) => None,
+                            Err(ClockError::Connect(refusal)) => Some(refusal.to_string()),
+                            Err(other) => Some(other.to_string()),
+                        },
+                        // Already refused above, at the adapter that lacks the port.
+                        _ => None,
+                    }
+                }
+                None => Some("the graph names a port its interface does not have".to_string()),
+            };
+            if let Some(why) = why {
+                refusals.push(Refusal::Launch { ends, why });
+            }
+        }
+        if !refusals.is_empty() {
+            return Err(refusals);
+        }
+        Ok(Launched {
+            authority,
+            domains,
+            ports,
+        })
+    }
 }
 
 fn digest<'a>(parts: impl Iterator<Item = &'a str>) -> String {
@@ -738,6 +991,177 @@ pub fn balance(
         tolerance_j,
         double_counted: residual_j < 0.0,
     })
+}
+
+/// One term of an energy budget, joules, with its one-sigma uncertainty.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Term {
+    pub name: String,
+    pub joules: f64,
+    pub uncertainty_j: f64,
+}
+
+impl Term {
+    pub fn new(name: &str, joules: f64, uncertainty_j: f64) -> Term {
+        Term {
+            name: name.to_owned(),
+            joules,
+            uncertainty_j,
+        }
+    }
+}
+
+/// Energy over one boundary and one interval (17, "Compare supplied energy with stored energy
+/// changes, useful mechanical work and losses over the same boundary and interval. Avoid
+/// counting electrical losses a second time when they enter the thermal model. Inspect residuals
+/// beside numerical tolerances and measurement uncertainty.").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Budget {
+    /// What the boundary encloses, in a builder's words.
+    pub boundary: String,
+    /// The interval, seconds from the run's origin.
+    pub interval_s: (f64, f64),
+    pub supplied: Vec<Term>,
+    /// Changes of stored energy inside the boundary: charge, kinetic, thermal.
+    pub stored_change: Vec<Term>,
+    /// Useful mechanical work done across the boundary.
+    pub work: Vec<Term>,
+    pub losses: Vec<Term>,
+    /// The losses whose heat enters the thermal model, by name: inside the boundary they are
+    /// already in its stored change and its own losses, so they are not counted again.
+    pub into_thermal: Vec<String>,
+    /// The heat inputs the thermal model was given, by name.
+    pub thermal_inputs: Vec<String>,
+    /// The solver's own tolerance on the residual, joules.
+    pub numerical_tolerance_j: f64,
+}
+
+/// How a budget's residual closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Closure {
+    /// Within the numerical tolerance.
+    Numerical,
+    /// Beyond the numerical tolerance, within twice the combined measurement uncertainty: the
+    /// numbers do not contradict each other, and they do not confirm each other either.
+    WithinUncertainty,
+    /// Beyond both: energy is unaccounted for.
+    Open,
+}
+
+/// A budget checked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Checked {
+    /// supplied − stored change − work − counted losses.
+    pub residual_j: f64,
+    pub numerical_tolerance_j: f64,
+    /// The combined one-sigma uncertainty of every counted term.
+    pub uncertainty_j: f64,
+    pub closure: Closure,
+    /// The losses not counted again because their heat entered the thermal model.
+    pub carried: Vec<String>,
+}
+
+impl Budget {
+    /// The residual beside the numerical tolerance and the measurement uncertainty. Refused, by
+    /// name, when a loss is counted as a loss and also given to the thermal model as heat, when a
+    /// loss said to enter the thermal model is not among its heat inputs, or when a number is not
+    /// finite or the interval is empty.
+    pub fn check(&self) -> Result<Checked, String> {
+        let (from, to) = self.interval_s;
+        if !(from.is_finite() && to.is_finite() && to > from) {
+            return Err(format!("{}: {from}–{to} s is no interval", self.boundary));
+        }
+        let all = self
+            .supplied
+            .iter()
+            .chain(&self.stored_change)
+            .chain(&self.work)
+            .chain(&self.losses);
+        for term in all {
+            if !term.joules.is_finite() || !term.uncertainty_j.is_finite() || term.uncertainty_j < 0. {
+                return Err(format!("{}: {} is not a finite energy", self.boundary, term.name));
+            }
+        }
+        if !self.numerical_tolerance_j.is_finite() || self.numerical_tolerance_j < 0. {
+            return Err(format!("{}: the numerical tolerance is not finite", self.boundary));
+        }
+        for loss in &self.losses {
+            let given = self.thermal_inputs.contains(&loss.name);
+            let carried = self.into_thermal.contains(&loss.name);
+            if given && !carried {
+                return Err(format!(
+                    "{}: {} is counted as a loss and given to the thermal model as heat: it \
+                     would be counted twice; say that it enters the thermal model",
+                    self.boundary, loss.name
+                ));
+            }
+            if carried && !given {
+                return Err(format!(
+                    "{}: {} is said to enter the thermal model, which was not given it as heat",
+                    self.boundary, loss.name
+                ));
+            }
+        }
+        let sum = |terms: &[Term], counted: &dyn Fn(&Term) -> bool| -> f64 {
+            terms.iter().filter(|t| counted(t)).map(|t| t.joules).sum()
+        };
+        let every = |_: &Term| true;
+        let counted_loss = |t: &Term| !self.into_thermal.contains(&t.name);
+        let residual_j = sum(&self.supplied, &every)
+            - sum(&self.stored_change, &every)
+            - sum(&self.work, &every)
+            - sum(&self.losses, &counted_loss);
+        let uncertainty_j = self
+            .supplied
+            .iter()
+            .chain(&self.stored_change)
+            .chain(&self.work)
+            .chain(self.losses.iter().filter(|t| counted_loss(t)))
+            .map(|t| t.uncertainty_j * t.uncertainty_j)
+            .sum::<f64>()
+            .sqrt();
+        let closure = if residual_j.abs() <= self.numerical_tolerance_j {
+            Closure::Numerical
+        } else if residual_j.abs() <= 2. * uncertainty_j {
+            Closure::WithinUncertainty
+        } else {
+            Closure::Open
+        };
+        Ok(Checked {
+            residual_j,
+            numerical_tolerance_j: self.numerical_tolerance_j,
+            uncertainty_j,
+            closure,
+            carried: self
+                .losses
+                .iter()
+                .filter(|t| !counted_loss(t))
+                .map(|t| t.name.clone())
+                .collect(),
+        })
+    }
+}
+
+impl Checked {
+    /// The verdict in a builder's words.
+    pub fn text(&self) -> String {
+        let verdict = match self.closure {
+            Closure::Numerical => "closes within the numerical tolerance",
+            Closure::WithinUncertainty => {
+                "closes within twice the measurement uncertainty only, not the numerical tolerance"
+            }
+            Closure::Open => "does not close: energy is unaccounted for",
+        };
+        let carried = if self.carried.is_empty() {
+            String::new()
+        } else {
+            format!(" · not counted again, in the thermal model: {}", self.carried.join(", "))
+        };
+        format!(
+            "residual {:.6} J beside tolerance {:.6} J and uncertainty {:.6} J: {verdict}{carried}",
+            self.residual_j, self.numerical_tolerance_j, self.uncertainty_j
+        )
+    }
 }
 
 /// How samples between stated instants are read in an exported trace.

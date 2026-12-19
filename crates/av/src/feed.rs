@@ -31,11 +31,13 @@
 //! with its bounds, sequence and validity interval, beside temperature, airflow and inertial
 //! readings on the same path ([`Feeds::observe`], Ailuros 16).
 
+pub mod calibrate;
 pub mod decode;
 pub mod fixture;
 pub mod ingress;
 pub mod model;
 pub mod observation;
+pub mod recording;
 #[cfg(test)]
 mod tests;
 pub mod vision;
@@ -1011,24 +1013,49 @@ impl Feeds {
         installation: &str,
         validity_ns: u64,
     ) -> Result<observation::Observation<observation::Reading>, RefRefused> {
+        self.observe_timed(source, viewer, now_ns, sensor, installation, validity_ns, |_| None)
+    }
+
+    /// [`Feeds::observe`], with the capture placed by a receiver that timed the frame itself
+    /// (Ailuros 16): `received` answers, for the sequence of the frame observed, where the
+    /// receiver mapped its capture on the receiver's own monotonic clock, with the mapping's
+    /// offset, drift and bound. A frame the receiver did not time falls back to the descriptor's
+    /// declared clock, and to [`observation::Capture::UNBOUNDED`] when it declares none.
+    ///
+    /// A capture the receiver placed is on the receiver's clock: the caller judges it
+    /// ([`observation::Observation::usable`]) against the receiver's now, never this process's.
+    #[allow(clippy::too_many_arguments)]
+    pub fn observe_timed(
+        &mut self,
+        source: SourceId,
+        viewer: Viewer,
+        now_ns: u64,
+        sensor: observation::SensorRef,
+        installation: &str,
+        validity_ns: u64,
+        received: impl FnOnce(u64) -> Option<observation::Capture>,
+    ) -> Result<observation::Observation<observation::Reading>, RefRefused> {
         let a = self.sources.get(&source).ok_or(RefRefused::NoSource)?;
         let descriptor = a.descriptor.clone();
         let reference = self.frame_ref(source, viewer, now_ns, vision::REF_TTL_NS)?;
         let meta = reference.meta.clone();
-        let error_ns = match &descriptor.clock.uncertainty_ns {
-            Known::Estimated(ns) | Known::Calibrated(ns) => *ns,
-            Known::Absent | Known::Unknown => observation::Capture::UNBOUNDED,
-        };
-        let device_ns = meta.capture_ns.unwrap_or(meta.receive_ns);
-        let captured = observation::Capture {
-            device_ns,
-            monotonic_ns: meta.receive_ns,
-            offset_ns: i64::try_from(meta.receive_ns)
-                .unwrap_or(i64::MAX)
-                .saturating_sub(i64::try_from(device_ns).unwrap_or(i64::MAX)),
-            drift_ppm: 0.0,
-            error_ns,
-        };
+        let captured = received(meta.sequence).unwrap_or_else(|| {
+            let error_ns = match &descriptor.clock.uncertainty_ns {
+                Known::Estimated(ns) | Known::Calibrated(ns) => *ns,
+                Known::Absent | Known::Unknown => observation::Capture::UNBOUNDED,
+            };
+            let device_ns = meta.capture_ns.unwrap_or(meta.receive_ns);
+            observation::Capture {
+                device_ns,
+                monotonic_ns: meta.receive_ns,
+                offset_ns: i64::try_from(meta.receive_ns)
+                    .unwrap_or(i64::MAX)
+                    .saturating_sub(i64::try_from(device_ns).unwrap_or(i64::MAX)),
+                drift_ppm: 0.0,
+                error_ns,
+            }
+        });
+        let error_ns = captured.error_ns;
         Ok(observation::Observation {
             sensor,
             installation: installation.into(),

@@ -290,8 +290,18 @@ struct Run<'a> {
     /// What the process before left over this case's project ([`LAUNCH`]); `None`: this is the
     /// first process over it, or the case keeps no `data "…"` folder.
     launch: Option<serde_json::Value>,
+    /// What the project's folder held before this process prepared it ([`ORIGIN`]): the
+    /// originating journal a reopen in the same installation recovers from, and a transfer must
+    /// not have.
+    origin: Option<serde_json::Value>,
     /// `recipient`: the case runs on a clean installation of its own.
     recipient: bool,
+    /// The places `revoke` withdrew write permission from, with what they had.
+    revoked: Revoked,
+    /// The Ailuros workloads begun and not yet ended, by identifier.
+    workloads: std::collections::BTreeMap<String, crate::driver::ailuros_project::workload::Begun>,
+    /// The places `detach` moved out of reach, to be put back.
+    detached: Detached,
     /// The paths the case's grants name, resolved inside the run's scratch HOME.
     grants: Vec<(super::case::GrantMode, PathBuf)>,
 }
@@ -299,6 +309,153 @@ struct Run<'a> {
 /// The file in a case's project folder naming the process that last opened it: how `relaunch`
 /// tells a new process over the same data directory from a second window of the same process.
 pub(super) const LAUNCH: &str = "launch.json";
+
+/// The file in a case's project folder recording what the folder held before this process
+/// prepared it: the originating journal, the Cell and scene a case before it wrote there. Written
+/// by `suite` before the case's Cell is opened, so this process's own writes are never counted.
+pub(super) const ORIGIN: &str = "origin.json";
+
+/// Places a case's `revoke` steps made read-only, with the permissions each had: restored when
+/// the case ends ([`Revoked::restore`], and on drop), last revoked first.
+#[derive(Default)]
+struct Revoked(Vec<(PathBuf, std::fs::Permissions)>);
+
+impl Revoked {
+    fn restore(&mut self) {
+        while let Some((path, permissions)) = self.0.pop() {
+            let _ = std::fs::set_permissions(&path, permissions);
+        }
+    }
+}
+
+impl Drop for Revoked {
+    fn drop(&mut self) {
+        self.restore();
+    }
+}
+
+/// Places a case's `detach` steps moved out of reach, each with where it went: put back when the
+/// case ends ([`Detached::restore`], and on drop), last detached first.
+#[derive(Default)]
+struct Detached(Vec<(PathBuf, PathBuf)>);
+
+impl Detached {
+    fn restore(&mut self) {
+        while let Some((place, away)) = self.0.pop() {
+            let _ = std::fs::rename(&away, &place);
+        }
+    }
+}
+
+impl Drop for Detached {
+    fn drop(&mut self) {
+        self.restore();
+    }
+}
+
+/// Moves `path` out of reach, as an unplugged device takes its files: renamed to a hidden sibling
+/// on the same file system, so nothing is copied or lost. The place must be there, must not be a
+/// link, and its hidden sibling must not exist yet. Where it went.
+fn detach_at(path: &Path, detached: &mut Detached) -> Result<PathBuf, String> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("{} is not there to detach ({e})", path.display()))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!(
+            "{} is a link; detach names the place itself",
+            path.display()
+        ));
+    }
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("{} names no place", path.display()))?;
+    let mut hidden = std::ffi::OsString::from(".");
+    hidden.push(name);
+    hidden.push(".detached");
+    let away = path.with_file_name(hidden);
+    if std::fs::symlink_metadata(&away).is_ok() {
+        return Err(format!("{} is already there", away.display()));
+    }
+    std::fs::rename(path, &away).map_err(|e| format!("{}: {e}", path.display()))?;
+    detached.0.push((path.to_path_buf(), away.clone()));
+    Ok(away)
+}
+
+/// Replaces the first `old` in the file `path` with `new`, as another program editing it would.
+/// The file must be there, must be a file and must not be a link, and must hold `old`.
+fn rewrite_at(path: &Path, old: &str, new: &str) -> Result<(), String> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("{} is not there to rewrite ({e})", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("{} is not a file; rewrite names one file", path.display()));
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if old.is_empty() || !text.contains(old) {
+        return Err(format!("{} holds no “{old}” to replace", path.display()));
+    }
+    std::fs::write(path, text.replacen(old, new, 1))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Appends one line to the file `path`, as another program saving there would. The file must be
+/// there, must be a file and must not be a link. Its size before and after.
+fn alter_at(path: &Path) -> Result<(u64, u64), String> {
+    use std::io::Write;
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("{} is not there to alter ({e})", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!(
+            "{} is not a file; alter names one file",
+            path.display()
+        ));
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    file.write_all(b"\nedited by another program\n")
+        .and_then(|()| file.sync_all())
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let after = std::fs::metadata(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .len();
+    Ok((meta.len(), after))
+}
+
+/// Withdraws write permission from `path`: a folder becomes `0o555`, a file `0o444`. The place
+/// must be there and must not be a link; its permissions are kept in `revoked` to be restored.
+/// The mode set.
+fn revoke_at(path: &Path, revoked: &mut Revoked) -> Result<u32, String> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("{} is not there to revoke ({e})", path.display()))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!(
+            "{} is a link; revoke names the place itself",
+            path.display()
+        ));
+    }
+    let mode = if meta.is_dir() { 0o555 } else { 0o444 };
+    let original = meta.permissions();
+    #[allow(unused_mut)]
+    let mut read_only = original.clone();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        read_only.set_mode(mode);
+    }
+    #[cfg(not(unix))]
+    read_only.set_readonly(true);
+    std::fs::set_permissions(path, read_only).map_err(|e| format!("{}: {e}", path.display()))?;
+    revoked.0.push((path.to_path_buf(), original));
+    Ok(mode)
+}
+
+/// What the folder held before this process ([`ORIGIN`]); `None` for a case without a `data "…"`
+/// folder.
+fn read_origin(case: &Case) -> Option<serde_json::Value> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let text = std::fs::read_to_string(home.join(case.data.as_ref()?).join(ORIGIN)).ok()?;
+    serde_json::from_str(&text).ok()
+}
 
 /// The event a case's `interrupt` puts to the root scope: a fault the Castle's writer honours at
 /// the named point. The step itself writes nothing of the document.
@@ -371,12 +528,24 @@ fn mark_launch(case: &Case) -> Option<serde_json::Value> {
 /// is a clean installation, and `missing` the granted places that are not there.
 fn relaunched(
     mark: Option<&serde_json::Value>,
+    origin: Option<&serde_json::Value>,
     me: u32,
     recipient: bool,
     missing: &[String],
     granted: usize,
 ) -> Result<serde_json::Value, String> {
+    // The originating journal: the Cell and scene files a process before this one left in the
+    // project's folder.
+    let journal = origin
+        .and_then(|o| o.pointer("/journal/files"))
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
     if recipient {
+        if journal > 0 {
+            return Err(format!(
+                "this installation already holds an originating journal ({journal} Cell and scene file(s) written before it started): a transfer must open the archive alone, never recover from the sender's journal"
+            ));
+        }
         if let Some(mark) = mark {
             return Err(format!(
                 "this installation is not clean: {} opened the project before it, so a transfer would be proved by the sender's own leftovers ({mark})",
@@ -391,7 +560,13 @@ fn relaunched(
                 missing.join(", ")
             ));
         }
-        return Ok(json!({ "recipient": true, "pid": me, "granted": granted }));
+        return Ok(json!({
+            "recipient": true,
+            "shape": "transfer",
+            "pid": me,
+            "granted": granted,
+            "originating_journal": 0
+        }));
     }
     let Some(mark) = mark else {
         return Err(
@@ -410,7 +585,20 @@ fn relaunched(
             missing.join(", ")
         ));
     }
-    Ok(json!({ "pid": me, "was_opened_by": mark }))
+    // A reopen in the same installation is a recovery: the journal the case before it wrote is
+    // there to recover from. Without it this proves neither a recovery nor a transfer.
+    if journal == 0 {
+        return Err(
+            "the project's folder holds no originating journal (no Cell or scene written before this process): a recovery reopens over the journal of the case before it"
+                .into(),
+        );
+    }
+    Ok(json!({
+        "shape": "recovery",
+        "pid": me,
+        "was_opened_by": mark,
+        "originating_journal": origin.and_then(|o| o.get("journal")),
+    }))
 }
 
 /// The case's granted places, resolved inside the run's scratch HOME (the only HOME a case has).
@@ -1246,6 +1434,14 @@ impl Run<'_> {
                     )),
                 },
                 State::Focused => is(s.found.focused, format!("{t} does not have the keyboard")),
+                State::Ringed => is(
+                    s.found.ringed,
+                    if s.found.focused {
+                        format!("{t} has the keyboard but no visible focus ring")
+                    } else {
+                        format!("{t} does not have the keyboard")
+                    },
+                ),
                 State::Checked(on) => is(
                     s.found.checked == Some(*on),
                     format!("{t} is {}", if *on { "not checked" } else { "checked" }),
@@ -1388,16 +1584,19 @@ impl Run<'_> {
             nth: None,
             within: None,
         };
-        let was = self
-            .one(&t)?
-            .found
-            .value
-            .as_deref()
-            .map(str::to_string)
-            .unwrap_or_default();
+        // The control may be below a panel's fold: it is scrolled to, and looked for again, before
+        // the value it starts from is read.
+        let was = self.watched(&t, |r| {
+            Ok(r.sought(&t)?
+                .found
+                .value
+                .as_deref()
+                .map(str::to_string)
+                .unwrap_or_default())
+        })?;
         let now = self.watched(&t, |r| {
             let shown = r
-                .one(&t)?
+                .sought(&t)?
                 .found
                 .value
                 .as_deref()
@@ -1427,6 +1626,92 @@ impl Run<'_> {
     /// bytes and moves no revision, so an interrupted save can never be mistaken for an edit the
     /// case made. What the writer then does — keep the whole old snapshot or the whole new one —
     /// is the case's next expectation to check, not this step's business.
+    /// `revoke "place"`: write permission withdrawn from one place of the run's scratch HOME
+    /// ([`revoke_at`]); restored when the case ends.
+    fn revoke(&mut self, place: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("revoke: the case has no HOME")?;
+        let mode = revoke_at(&home.join(place), &mut self.revoked)
+            .map_err(|why| format!("revoke \"{place}\": {why}"))?;
+        Ok(Some(json!({ "place": place, "mode": format!("{mode:o}") })))
+    }
+
+    /// `alter "file"`: a concurrent external edit of one file of the run's scratch HOME
+    /// ([`alter_at`]). It stays: another program's save is not undone.
+    fn alter(&mut self, file: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("alter: the case has no HOME")?;
+        let (before, after) =
+            alter_at(&home.join(file)).map_err(|why| format!("alter \"{file}\": {why}"))?;
+        Ok(Some(json!({ "file": file, "bytes_before": before, "bytes_after": after })))
+    }
+
+    /// `rewrite "file" replace "old" with "new"`: the outside edit [`rewrite_at`] makes. It stays.
+    fn rewrite(&mut self, file: &str, old: &str, new: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("rewrite: the case has no HOME")?;
+        rewrite_at(&home.join(file), old, new)
+            .map_err(|why| format!("rewrite \"{file}\": {why}"))?;
+        Ok(Some(json!({ "file": file, "replaced": old, "with": new })))
+    }
+
+    /// `archive "file" [holds "member" value "…"]`: the archive read by the driver's own reader
+    /// ([`super::archive::read`]), outside the edit path.
+    fn archive(&mut self, file: &str, member: Option<&(String, String)>) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("archive: the case has no HOME")?;
+        let bytes =
+            std::fs::read(home.join(file)).map_err(|e| format!("archive \"{file}\": {e}"))?;
+        let read = super::archive::read(&bytes)
+            .map_err(|why| format!("archive \"{file}\": {why}"))?;
+        if let Some((path, value)) = member {
+            let held = read
+                .members
+                .get(path)
+                .ok_or_else(|| format!("archive \"{file}\" holds no {path}"))?;
+            let text = String::from_utf8_lossy(held);
+            if !super::find::names(value, &text) {
+                return Err(format!(
+                    "archive \"{file}\": {path} reads “{text}”, not “{value}”"
+                ));
+            }
+        }
+        Ok(Some(json!({
+            "file": file,
+            "project": read.project,
+            "revision": read.revision,
+            "members": read.members.keys().collect::<Vec<_>>(),
+        })))
+    }
+
+    /// `detach "place"`: one place of the run's scratch HOME moved out of reach ([`detach_at`]);
+    /// put back when the case ends.
+    fn detach(&mut self, place: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("detach: the case has no HOME")?;
+        detach_at(&home.join(place), &mut self.detached)
+            .map_err(|why| format!("detach \"{place}\": {why}"))?;
+        Ok(Some(json!({ "place": place, "detached": true })))
+    }
+
+    /// `digest "path"`: the BLAKE3 digest of a file of the run's scratch HOME, typed into the
+    /// focused field as a builder types the reference they were given.
+    fn digest(&mut self, file: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("digest: the case has no HOME")?;
+        let path = home.join(file);
+        let bytes = std::fs::read(&path).map_err(|e| format!("digest \"{file}\": {e}"))?;
+        let hex = blake3::hash(&bytes).to_hex().to_string();
+        self.type_text(&hex)?;
+        Ok(Some(json!({ "file": file, "digest": hex })))
+    }
+
     fn interrupt(&mut self, point: &str) -> Told {
         self.emit(INTERRUPT_EVENT, &Payload::Text(point.to_string()))?;
         Ok(Some(json!({ "event": INTERRUPT_EVENT, "point": point })))
@@ -1445,6 +1730,12 @@ impl Run<'_> {
     /// and XDG folders are its own and empty, so there is no mark to find and no journal of the
     /// sender to recover from. The step then requires exactly that — nothing left over — and that
     /// every place the case was granted is there, which is all it was given.
+    ///
+    /// **Transfer and recovery are told apart by the originating journal** ([`ORIGIN`]): the Cell
+    /// and scene files a process before this one wrote into the project's folder, surveyed before
+    /// this process opened its own Cell. A recovery (a relaunch in the same installation) requires
+    /// that journal to be there; a transfer (a recipient) requires that there is none. The record
+    /// names which of the two this was.
     fn relaunch(&mut self) -> Told {
         let missing: Vec<String> = self
             .grants
@@ -1454,6 +1745,7 @@ impl Run<'_> {
             .collect();
         relaunched(
             self.launch.as_ref(),
+            self.origin.as_ref(),
             std::process::id(),
             self.recipient,
             &missing,
@@ -1468,6 +1760,18 @@ impl Run<'_> {
             .iter()
             .find(|e| e.name == name || e.kind == name)
             .ok_or_else(|| format!("the store offers no “{name}”"))
+    }
+
+    /// Places the background Castle of a mixed measurement under its own title.
+    fn background_room(&mut self) -> Told {
+        match find::ask(self.poster()?, |w: &mut World| {
+            crate::driver::ailuros_project::place_background(w)
+        })? {
+            true => Ok(None),
+            false => Err("the background room was not placed: the Stage has stopped or the \
+                          store is not installed"
+                .into()),
+        }
     }
 
     fn place(&mut self, name: &str) -> Told {
@@ -1855,19 +2159,41 @@ impl Run<'_> {
             Step::Resources => Ok(Some(
                 json!({ "skipped": "the memory audit is in a build with --features measure" }),
             )),
+            Step::Cost(phase) => Ok(Some(super::cost::mark(
+                phase,
+                self.clock.as_ref().map(|clock| clock.now()),
+            ))),
+            Step::BackgroundRoom => self.background_room(),
+            Step::Workload(id, true) => {
+                let begun = crate::driver::ailuros_project::workload::begin(id)?;
+                if self.workloads.insert(id.clone(), begun).is_some() {
+                    return Err(format!("workload {id} had already begun"));
+                }
+                Ok(None)
+            }
+            Step::Workload(id, false) => match self.workloads.remove(id) {
+                Some(begun) => Ok(Some(crate::driver::ailuros_project::workload::end(id, begun))),
+                None => Err(format!("workload {id} was not begun")),
+            },
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::Components => self.components(),
             Step::Advance(seconds) => self.advance(*seconds),
             Step::Committed(name) => self.committed(name),
             Step::Interrupt(point) => self.interrupt(point),
             Step::Relaunch => self.relaunch(),
+            Step::Digest(file) => self.digest(file),
+            Step::Revoke(place) => self.revoke(place),
+            Step::Alter(file) => self.alter(file),
+            Step::Rewrite(file, old, new) => self.rewrite(file, old, new),
+            Step::Detach(place) => self.detach(place),
+            Step::Archive(file, member) => self.archive(file, member.as_ref()),
         }
     }
 }
 
 /// The process's CPU time so far, every thread, ended ones too (user and system), ms: from
 /// `/proc/self/stat`, in clock ticks of 10 ms (Linux's `USER_HZ` is 100).
-fn cpu_ms() -> f64 {
+pub(super) fn cpu_ms() -> f64 {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
     let fields: Vec<&str> = stat
         .rsplit_once(')')
@@ -2033,6 +2359,7 @@ fn carry_out(case: &Case, deadline: Option<Instant>, c: &mut impl Carrier) -> se
         "case": case.name,
         "file": case.path,
         "covers": case.covers,
+        "open": case.open,
         "passed": failures.list.is_empty(),
         "failed_steps": failures.list.len(),
         "failures": failures.list,
@@ -2137,10 +2464,19 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         case_deadline: None,
         clock,
         launch,
+        origin: read_origin(case),
         recipient: case.recipient,
+        revoked: Revoked::default(),
+        workloads: Default::default(),
+        detached: Detached::default(),
         grants: granted(case),
     };
-    carry_out(case, deadline, &mut run)
+    let record = carry_out(case, deadline, &mut run);
+    // Every place a `revoke` step made read-only gets its own permissions back.
+    run.revoked.restore();
+    // Every place a `detach` step took away is put back where it was.
+    run.detached.restore();
+    record
 }
 
 /// What a `type` step types: each `{home}` in the text is the case's scratch HOME (the folder a
@@ -2572,12 +2908,77 @@ mod tests {
         assert!((reading("30,720").expect("a count") - 30_720.0).abs() < f64::EPSILON);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_revoke_withdraws_write_permission_and_the_end_of_the_case_restores_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().expect("a HOME");
+        let site = home.path().join("site");
+        std::fs::create_dir(&site).expect("a folder");
+        let file = site.join("Head.ailuros");
+        std::fs::write(&file, b"bytes").expect("a file");
+        let mode = |p: &Path| std::fs::metadata(p).expect("there").permissions().mode() & 0o777;
+        let (folder_was, file_was) = (mode(&site), mode(&file));
+        let mut revoked = Revoked::default();
+        assert_eq!(revoke_at(&file, &mut revoked), Ok(0o444));
+        assert_eq!(revoke_at(&site, &mut revoked), Ok(0o555));
+        assert_eq!((mode(&site), mode(&file)), (0o555, 0o444));
+        let missing = revoke_at(&home.path().join("absent"), &mut revoked).expect_err("missing");
+        assert!(missing.contains("not there to revoke"), "{missing}");
+        revoked.restore();
+        assert_eq!((mode(&site), mode(&file)), (folder_was, file_was));
+        // Dropped unrestored, it restores too.
+        {
+            let mut dropped = Revoked::default();
+            revoke_at(&site, &mut dropped).expect("revoked");
+            assert_eq!(mode(&site), 0o555);
+        }
+        assert_eq!(mode(&site), folder_was);
+    }
+
+    #[test]
+    fn an_alter_edits_a_file_from_outside_and_a_detach_comes_back_when_the_case_ends() {
+        let home = tempfile::tempdir().expect("a HOME");
+        let site = home.path().join("other");
+        std::fs::create_dir(&site).expect("a folder");
+        let file = site.join("Head.ailuros");
+        std::fs::write(&file, b"bytes").expect("a file");
+
+        // Another program's save: the file grows and is not the bytes it was.
+        assert_eq!(alter_at(&file), Ok((5, 32)));
+        assert_ne!(std::fs::read(&file).expect("there"), b"bytes");
+        assert!(alter_at(&site).expect_err("a folder").contains("not a file"));
+        assert!(alter_at(&home.path().join("absent")).is_err());
+
+        // The device is gone: nothing at the place, nothing copied, the bytes kept aside.
+        let mut detached = Detached::default();
+        let away = detach_at(&site, &mut detached).expect("detached");
+        assert!(std::fs::symlink_metadata(&site).is_err());
+        assert_eq!(away, home.path().join(".other.detached"));
+        assert!(away.join("Head.ailuros").is_file());
+        let twice = detach_at(&site, &mut detached).expect_err("gone already");
+        assert!(twice.contains("not there to detach"), "{twice}");
+        detached.restore();
+        assert!(file.is_file() && std::fs::symlink_metadata(&away).is_err());
+        // Dropped unrestored, it comes back too.
+        {
+            let mut dropped = Detached::default();
+            detach_at(&site, &mut dropped).expect("detached");
+            assert!(!site.exists());
+        }
+        assert!(file.is_file());
+    }
+
     #[test]
     fn a_second_window_in_the_same_process_is_not_a_relaunch() {
         let mark = |pid: u32, case: &str| json!({ "pid": pid, "case": case });
+        let journal = json!({ "pid": 42, "journal": { "files": 3, "bytes": 4096 } });
+        let none = json!({ "pid": 42, "journal": { "files": 0, "bytes": 0 } });
+        let (journal, none) = (Some(&journal), Some(&none));
         // A new process over the project: the mark names the one before it.
         let ok = relaunched(
             Some(&mark(41, "ailuros_project_round_trip")),
+            journal,
             42,
             false,
             &[],
@@ -2585,19 +2986,26 @@ mod tests {
         )
         .expect("a relaunch");
         assert_eq!(ok["pid"], json!(42));
+        assert_eq!(ok["shape"], json!("recovery"));
+        assert_eq!(ok["originating_journal"]["files"], json!(3));
+        // A new process, but nothing of the case before it to recover from: not a recovery.
+        let e = relaunched(Some(&mark(41, "x")), none, 42, false, &[], 0)
+            .expect_err("no originating journal");
+        assert!(e.contains("no originating journal"), "{e}");
         // The same process, however many windows it opens.
-        let e = relaunched(Some(&mark(42, "ailuros_project_reopen")), 42, false, &[], 0)
+        let e = relaunched(Some(&mark(42, "ailuros_project_reopen")), journal, 42, false, &[], 0)
             .expect_err("a second window");
         assert!(
             e.contains("a second window in the same process is not a relaunch"),
             "{e}"
         );
         // Nothing before it at all: the case was written without the project folder.
-        let e = relaunched(None, 42, false, &[], 0).expect_err("the first process");
+        let e = relaunched(None, none, 42, false, &[], 0).expect_err("the first process");
         assert!(e.contains("the first process over the project"), "{e}");
         // A granted place that is not there is named.
         let e = relaunched(
             Some(&mark(41, "x")),
+            journal,
             42,
             false,
             &["read /home/run/handoff/Head.ailuros".into()],
@@ -2606,18 +3014,22 @@ mod tests {
         .expect_err("nothing to open");
         assert!(e.contains("Head.ailuros"), "{e}");
         // A recipient is clean: no mark, and only what it was granted.
-        let clean = relaunched(None, 42, true, &[], 1).expect("a clean installation");
+        let clean = relaunched(None, none, 42, true, &[], 1).expect("a clean installation");
         assert_eq!(
             (clean["recipient"].clone(), clean["granted"].clone()),
             (json!(true), json!(1))
         );
-        let e = relaunched(Some(&mark(41, "ailuros_commodity")), 42, true, &[], 1)
+        assert_eq!(clean["shape"], json!("transfer"));
+        // A recipient that finds a journal written before it would be recovering, not receiving.
+        let e = relaunched(None, journal, 42, true, &[], 1).expect_err("the sender's journal");
+        assert!(e.contains("already holds an originating journal"), "{e}");
+        let e = relaunched(Some(&mark(41, "ailuros_commodity")), none, 42, true, &[], 1)
             .expect_err("the sender's leftovers");
         assert!(
             e.contains("ailuros_commodity") && e.contains("not clean"),
             "{e}"
         );
-        let e = relaunched(None, 42, true, &["read /home/run/x.ailuros".into()], 1)
+        let e = relaunched(None, none, 42, true, &["read /home/run/x.ailuros".into()], 1)
             .expect_err("given nothing");
         assert!(e.contains("was given nothing to open"), "{e}");
     }

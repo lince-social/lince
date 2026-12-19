@@ -234,6 +234,11 @@ pub struct SheetGraph {
     pub groups: Vec<BTreeSet<PinId>>,
     /// Group index to net name, for groups a label names.
     pub names: BTreeMap<usize, String>,
+    /// Group index to every net name its labels give it, one entry per label text, never joined:
+    /// a global label or a label of the root sheet by its own text, a local or hierarchical label
+    /// of a sub-sheet qualified by its sheet instance path (`/<sheet-uuid>/FB`), so two pods'
+    /// local `FB` nets stay two names.
+    pub net_names: BTreeMap<usize, BTreeSet<String>>,
     /// Terminals that touch no wire and carry no label.
     pub dangling: Vec<PinId>,
     /// Terminals marked deliberately unconnected.
@@ -520,6 +525,28 @@ impl SheetFile {
         }
     }
 
+    /// Where terminal `reference`.`number` connects on this sheet, in sheet nanometres: the pin
+    /// anchor a wire or a label must end on to join it. Every unit placed under `reference` is
+    /// searched, so a pin of a split symbol is found on the unit that draws it.
+    pub fn terminal_at(&self, reference: &str, number: &str) -> Result<Point> {
+        let mut placed = false;
+        for symbol in self.symbols.iter().filter(|s| s.reference == reference) {
+            placed = true;
+            if let Some((_, at, _)) = self
+                .pin_anchors(symbol)?
+                .into_iter()
+                .find(|(pin, _, _)| pin == number)
+            {
+                return Ok(at);
+            }
+        }
+        Err(if placed {
+            format!("{reference} has no pin {number:?} on {}", self.source.file())
+        } else {
+            format!("{} places no symbol {reference}", self.source.file())
+        })
+    }
+
     /// The pin anchors of one placed symbol, in sheet nanometres, with the
     /// electrical role each pin declares.
     pub fn pin_anchors(
@@ -543,7 +570,13 @@ impl SheetFile {
             &self.source.where_is(instance.node),
         )?;
         let mut out = Vec::new();
-        for pin in &definition.pins {
+        // A split symbol's instance carries its own unit's pins and those every unit shares.
+        let unit = instance.unit;
+        for pin in definition
+            .pins
+            .iter()
+            .filter(|p| p.unit == 0 || p.unit == unit)
+        {
             let local = transform.apply(pin.at);
             out.push((
                 pin.number.clone(),
@@ -723,6 +756,9 @@ pub struct PlacedSymbol {
     pub rotation_mdeg: i32,
     /// Which unit of a multi-unit symbol.
     pub unit: u8,
+    /// The footprint the library definition names (`Nickname:Name`), written as the instance's
+    /// hidden `Footprint` property as KiCad copies it on placement; `None` when it names none.
+    pub footprint: Option<String>,
     /// Fresh identity.
     pub uuid: String,
     /// Project name for the `(instances ...)` entry.
@@ -732,10 +768,11 @@ pub struct PlacedSymbol {
 }
 
 /// The `(symbol ...)` instance node, in the field order the reference sheet uses:
-/// `lib_id`, `at`, `unit`, `uuid`, the `Reference` and `Value` properties, then
-/// `instances`. Per-pin `(pin ...)` entries are deliberately omitted — the pin
-/// anchors come from `lib_symbols`, and KiCad assigns those identities itself on
-/// its next save rather than this codec inventing them.
+/// `lib_id`, `at`, `unit`, `uuid`, the `Reference` and `Value` properties, the hidden
+/// `Footprint` property when the definition names one, then `instances`. Per-pin
+/// `(pin ...)` entries are deliberately omitted — the pin anchors come from
+/// `lib_symbols`, and KiCad assigns those identities itself on its next save rather
+/// than this codec inventing them.
 pub fn symbol_node(placed: &PlacedSymbol) -> Node {
     let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
     let angle = Node::Atom(Atom::number(mdeg_to_deg(placed.rotation_mdeg)));
@@ -779,7 +816,28 @@ pub fn symbol_node(placed: &PlacedSymbol) -> Node {
             Node::list("uuid", vec![Node::Atom(Atom::string(placed.uuid.clone()))]),
             property("Reference", &placed.reference, -2_540_000),
             property("Value", &placed.value, 2_540_000),
+        ]
+        .into_iter()
+        .chain(placed.footprint.as_deref().map(|footprint| {
             Node::list(
+                "property",
+                vec![
+                    Node::Atom(Atom::string("Footprint")),
+                    Node::Atom(Atom::string(footprint)),
+                    Node::list(
+                        "at",
+                        vec![
+                            num(placed.at[0]),
+                            num(placed.at[1]),
+                            Node::Atom(Atom::number("0")),
+                        ],
+                    ),
+                    Node::list("hide", vec![Node::Atom(Atom::symbol("yes"))]),
+                    effects.clone(),
+                ],
+            )
+        }))
+        .chain([Node::list(
                 "instances",
                 vec![Node::list(
                     "project",
@@ -801,8 +859,8 @@ pub fn symbol_node(placed: &PlacedSymbol) -> Node {
                         ),
                     ],
                 )],
-            ),
-        ],
+            )])
+        .collect(),
     )
 }
 
@@ -1095,9 +1153,16 @@ impl GraphBuilder {
         }
 
         let mut names_by_root: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+        let mut qualified_by_root: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
         let label_sites = std::mem::take(&mut self.label_sites);
-        for (site, _, _, text) in label_sites {
+        for (site, scope, _, text) in label_sites {
             let root = self.root(site);
+            let qualified = if scope.is_empty() || scope == "/" {
+                text.clone()
+            } else {
+                format!("{scope}/{text}")
+            };
+            qualified_by_root.entry(root).or_default().insert(qualified);
             names_by_root.entry(root).or_default().insert(text);
         }
 
@@ -1105,7 +1170,11 @@ impl GraphBuilder {
         ordered.sort_by(|a, b| a.1.iter().next().cmp(&b.1.iter().next()));
         let mut groups = Vec::new();
         let mut names = BTreeMap::new();
+        let mut net_names = BTreeMap::new();
         for (root, pins) in ordered {
+            if let Some(qualified) = qualified_by_root.remove(&root) {
+                net_names.insert(groups.len(), qualified);
+            }
             if let Some(texts) = names_by_root.get(&root)
                 && !texts.is_empty()
             {
@@ -1121,6 +1190,7 @@ impl GraphBuilder {
         SheetGraph {
             groups,
             names,
+            net_names,
             dangling,
             open,
         }

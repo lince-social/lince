@@ -20,7 +20,7 @@ use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
 
-use super::{Castle, describe, group, quantity, refusal, row_button};
+use super::{Castle, describe, group, object_row, quantity, refusal, row_button};
 
 /// `Check` and the findings it navigates from.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
@@ -29,7 +29,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Check", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let scope = shared.selected();
@@ -68,7 +68,7 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         w,
         host,
         move |w| {
-            let Some(shared) = keys.shared() else {
+            let Some(shared) = keys.shared(w) else {
                 return Vec::new();
             };
             let _ = w.get(shared.turn);
@@ -109,16 +109,20 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 None => (0, line.clone()),
             };
             let v = built.clone();
-            row_button(w, parent, "Select finding", &shown, move |w| {
-                let Some(shared) = v.shared() else { return };
-                let object = shared
+            let framed = move |shared: &super::Shared| {
+                shared
                     .work
                     .report
                     .borrow()
                     .as_ref()
                     .and_then(|r| r.findings.get(at))
-                    .and_then(|f| f.objects.first().cloned());
-                match object {
+                    .and_then(|f| f.objects.first().cloned())
+            };
+            // The row knows the object it frames, so `Go to selection` reaches it by keys.
+            let listed = built.shared(w).and_then(|shared| framed(&*shared));
+            let choose = move |w: &mut World| {
+                let Some(shared) = v.shared(w) else { return };
+                match framed(&*shared) {
                     Some(object) => {
                         let line = describe(&object);
                         shared.select(w, Some(object));
@@ -126,7 +130,11 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     }
                     None => v.say(w, "That finding names no object to frame."),
                 }
-            })
+            };
+            match listed {
+                Some(object) => object_row(w, parent, "Select finding", &shown, &object, choose),
+                None => row_button(w, parent, "Select finding", &shown, choose),
+            }
         },
     );
 }

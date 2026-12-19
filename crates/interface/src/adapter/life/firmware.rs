@@ -13,6 +13,8 @@ use std::sync::Arc;
 use engine::actions::Action;
 use engine::signal_endpoints::Request;
 use lince_ailuros::configuration::{CameraPins, Configuration, Destination, Setup, Workflow};
+use lince_ailuros::firmware::origin;
+use lince_ailuros::project::revision::Bound;
 use lince_ailuros::project::{self, Toolchain};
 use lince_ailuros::serial::{Cancellation, Session};
 use serde_json::{Value as J, json};
@@ -83,6 +85,44 @@ fn selected(form: &J) -> Result<Device, String> {
         return Err("The connected firmware key differs from this enrolled device".into());
     }
     Ok(device)
+}
+
+/// One of the three device actions Karma keeps apart (Authoring 74): installing an image,
+/// enrolling a unit and enabling its access. Each answers its own record: the action, what
+/// authorized it and the evidence it left. No record names or implies another action.
+fn action(action: &str, authorized: String, evidence: String) -> J {
+    json!({
+        "action": action,
+        "authorized": authorized,
+        "evidence": evidence,
+        "at": chrono::Utc::now().to_rfc3339(),
+    })
+}
+
+/// The device record of the folder at `root` for its project, when that folder was exported from
+/// an Ailuros project ([`lince_ailuros::firmware::origin`]): `{"origin", "record"}` for Karma to
+/// hand to the open project, which stages it only when its id and placement match. A folder with
+/// no origin answers nothing; an unreadable origin answers why, and the record stays in Karma.
+async fn project_record(
+    root: PathBuf,
+    make: impl FnOnce(&origin::Origin, Option<Bound>) -> origin::ProjectRecord + Send + 'static,
+) -> Option<J> {
+    if root.as_os_str().is_empty() {
+        return None;
+    }
+    let answered = local(move |_| {
+        let Some(found) = origin::read_folder(&root)? else {
+            return Ok(None);
+        };
+        let record = make(&found, origin::board_revision(&root)?);
+        let text = String::from_utf8(record.bytes()?).map_err(|e| e.to_string())?;
+        Ok(Some(json!({ "origin": found, "record": text })))
+    })
+    .await;
+    match answered {
+        Ok(found) => found,
+        Err(why) => Some(json!({ "refused": why })),
+    }
 }
 
 /// Whether the form's workflow sends pictures (a JPEG stream) or a plain value (K129).
@@ -231,10 +271,127 @@ fn profile_pins(profile: &lince_ailuros::profile::BoardProfile) -> String {
         .unwrap_or_default()
 }
 
+/// The firmware project that encloses the document at `source` (`file:<token>/<path>`): the
+/// nearest folder holding `board.json`, from the document up to the granted folder and never
+/// above it. The grant must be a folder's and writable, since a build writes `build/`, `target/`
+/// and `vendor/` into the project; a link that leads out of the grant is refused.
+fn project_of(
+    grants: &engine::file_grants::FileGrants,
+    source: &str,
+    name: &str,
+) -> Result<PathBuf, String> {
+    use engine::file_grants::{GrantToken, Mode, Scope};
+    use lince_files::runs::place;
+    let shown = if name.is_empty() { "this document" } else { name };
+    let token = place::root_of(source)
+        .strip_prefix("file:")
+        .and_then(GrantToken::parse)
+        .ok_or_else(|| format!("{shown} is not inside a granted folder"))?;
+    let grant = grants
+        .grant(token)
+        .ok_or_else(|| format!("The grant holding {shown} was withdrawn"))?;
+    if grant.scope != Scope::Folder {
+        return Err(format!(
+            "{shown} was opened on its own; open the firmware project's folder to build it"
+        ));
+    }
+    if grant.mode != Mode::ReadWrite {
+        return Err(format!(
+            "The folder holding {shown} was granted for reading only; a build writes into it"
+        ));
+    }
+    let base = std::fs::canonicalize(&grant.path).map_err(|e| e.to_string())?;
+    if base != grant.path {
+        return Err("The granted folder moved since it was granted".into());
+    }
+    let rel = place::rel_of(source);
+    if !rel.is_empty() && !place::valid_rel(rel) {
+        return Err(format!("{shown} is not a path inside its folder"));
+    }
+    let at = std::fs::canonicalize(base.join(rel)).map_err(|e| e.to_string())?;
+    if !at.starts_with(&base) {
+        return Err(format!("{shown} leads out of its granted folder"));
+    }
+    let mut dir = if at.is_dir() {
+        at.as_path()
+    } else {
+        at.parent().ok_or("The document has no folder")?
+    };
+    loop {
+        let board = std::fs::symlink_metadata(dir.join("board.json"));
+        if board.is_ok_and(|meta| meta.is_file()) {
+            return Ok(dir.to_path_buf());
+        }
+        if dir == base {
+            return Err(format!(
+                "No firmware project (board.json) encloses {shown} inside its granted folder"
+            ));
+        }
+        dir = dir.parent().ok_or("The document has no folder")?;
+    }
+}
+
+/// The program a Tools selection names: its grant must be one file's, and still held.
+fn granted_program(
+    grants: &engine::file_grants::FileGrants,
+    source: &str,
+) -> Result<PathBuf, String> {
+    let token = source
+        .strip_prefix("file:")
+        .and_then(engine::file_grants::GrantToken::parse)
+        .ok_or("the selection is not a file grant; select the installation again")?;
+    let grant = grants
+        .grant(token)
+        .ok_or("its grant was withdrawn; select the installation again")?;
+    if grant.scope != engine::file_grants::Scope::File {
+        return Err("its grant is a folder; select the program file itself".into());
+    }
+    Ok(grant.path)
+}
+
+/// Runs the C3 chain of `root` with `tools`, each step its own confined job started through this
+/// program's own `bounded-tool` shim, and ends it when the question is stopped.
+fn c3_chain(
+    root: &std::path::Path,
+    tools: &lince_worker::tool::profile::Profile,
+    cancellation: &Cancellation,
+) -> Result<(project::Artifact, Vec<project::c3::chain::Ran>), String> {
+    let shim = std::env::current_exe().map_err(|e| e.to_string())?;
+    let cancel = lince_worker::Cancel::new().map_err(|e| e.to_string())?;
+    let finished = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        // The question's stop reaches the running job: its cancellation is watched and passed on.
+        let _watch = scope.spawn(|| {
+            while !finished.load(std::sync::atomic::Ordering::Acquire) {
+                if cancellation.check().is_err() {
+                    cancel.cancel();
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+        let built = crate::firmware_tools::chain(root, tools, &shim, &cancel);
+        finished.store(true, std::sync::atomic::Ordering::Release);
+        built
+    })
+}
+
 /// One step of the firmware setup: what the form learns, or why the step was refused.
 pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
     let port = text(form, "port").to_string();
-    let project = PathBuf::from(text(form, "project"));
+    // A component that holds a document (the IDE) names it by its grant, never by a path: the
+    // project is resolved inside that grant. The setup form's own folder field keeps `project`.
+    let project = match text(form, "source") {
+        "" => PathBuf::from(text(form, "project")),
+        source => {
+            let (grants, source, name) = (
+                engine.file_grants.clone(),
+                source.to_owned(),
+                text(form, "name").to_owned(),
+            );
+            local(move |_| project_of(&grants, &source, &name)).await?
+        }
+    };
     let values = form.get("values").cloned().unwrap_or(J::Null);
     match text(form, "op") {
         "boards" => Ok(
@@ -260,6 +417,30 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             Ok(
                 json!({ "pins": profile_pins(&profile), "status": format!("Board profile: {}. Confirm camera wiring only after checking the selected hardware. {}", profile.name, profile.reference) }),
             )
+        }
+        "binding" => {
+            // Ailuros 14: the verified board revision beside board.json, and every conflict it
+            // has with the target, the board profile and the pin map.
+            if project.as_os_str().is_empty() {
+                return Err("Create or select an existing firmware project".into());
+            }
+            let checked = local(move |_| project::revision::check(&project)).await?;
+            let status = match checked {
+                None => format!(
+                    "No board revision yet: record the board in hand in {} (Ailuros 14, Board \
+                     binding in the project's Inspector writes it).",
+                    project::revision::REVISION
+                ),
+                Some((record, found)) if found.is_empty() => {
+                    format!("Board revision: {}. No conflict.", record.line())
+                }
+                Some((record, found)) => format!(
+                    "Board revision: {}. Conflicts before compiling: {}",
+                    record.line(),
+                    found.join(" ")
+                ),
+            };
+            Ok(json!({ "status": status }))
         }
         "inspect" => {
             let identity = local(move |cancel| Session::open(&port)?.identity(cancel)).await?;
@@ -298,6 +479,34 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             )
         }
         "compile" => {
+            // The C3 is the Rust project of Ailuros 14: its Cargo and image steps run as explicit
+            // isolated jobs with the tools admitted in Tools, never through the S3's ESP-IDF
+            // worker, which refuses it by name.
+            let root = project.clone();
+            let chip = local(move |_| project::board(&root)?.chip()).await?;
+            if chip == lince_ailuros::profile::Chip::Esp32C3 {
+                let tools = crate::firmware_tools::profile(|source| {
+                    granted_program(&engine.file_grants, source)
+                })?;
+                let (artifact, ran) = local(move |cancel| c3_chain(&project, &tools, cancel)).await?;
+                return Ok(json!({
+                    "status": format!(
+                        "Firmware built by {} isolated job(s): {}. Artifact {}. Check the selected \
+                         serial device before Install.",
+                        ran.iter().filter(|r| r.skipped.is_none()).count(),
+                        ran.iter()
+                            .map(|r| match (&r.skipped, &r.version) {
+                                (Some(why), _) => format!("{} skipped ({why})", r.capability),
+                                (None, Some(version)) => format!("{} {version}", r.capability),
+                                (None, None) => r.capability.clone(),
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" · "),
+                        artifact.fingerprint().unwrap_or_default()
+                    ),
+                    "artifact": artifact
+                }));
+            }
             let artifact =
                 local(move |cancel| project::compile(&project, Toolchain::Nix, cancel)).await?;
             Ok(
@@ -317,8 +526,10 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 .ok_or(
                     "Probe the selected ESP and check its hardware identity before installation",
                 )?;
-            local(move |cancel| {
-                project::flash(
+            let (mac, image, port_shown) = (probe.mac.clone(), fingerprint.clone(), port.clone());
+            let (root, chip) = (project.clone(), probe.chip.clone());
+            let installed = local(move |cancel| {
+                project::flash_verified(
                     &project,
                     &artifact,
                     &fingerprint,
@@ -329,9 +540,48 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 )
             })
             .await?;
-            Ok(
-                json!({ "identity": null, "status": "Firmware write confirmed. Inspect the running firmware, then enroll its key." }),
-            )
+            // Success is recorded only from the verified installation: every image read back
+            // unchanged from the same device, and the application seen starting.
+            let evidence = format!(
+                "image {image} written to ESP {mac} ({chip}), read back unchanged at {}, {}",
+                installed
+                    .images
+                    .iter()
+                    .map(|(offset, _)| format!("{offset:#x}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                installed.started.as_deref().map_or_else(
+                    || "its start not observable".to_owned(),
+                    |line| format!("seen starting: {line}")
+                )
+            );
+            let recorded = action(
+                "install",
+                format!("the probed ESP {mac} on {port_shown} and the compiled image {image}"),
+                evidence,
+            );
+            let said = recorded.clone();
+            let record = project_record(root, move |found, board| {
+                origin::installation(
+                    found,
+                    &installed,
+                    board,
+                    origin::Said {
+                        authorized: text(&said, "authorized"),
+                        evidence: text(&said, "evidence"),
+                        at: text(&said, "at"),
+                    },
+                )
+            })
+            .await;
+            Ok(json!({
+                "identity": null,
+                "status": "Firmware write verified: read back unchanged and seen starting. The \
+                           unit is not enrolled: inspect the running firmware, then enroll its \
+                           key.",
+                "action": recorded,
+                "project_record": record,
+            }))
         }
         "enroll" => {
             let identity = identity(form).ok_or("Inspect installed Lince firmware first")?;
@@ -355,11 +605,49 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 .find(|e| Some(e.uid.as_str()) == data.get("saved").and_then(J::as_str))
                 .ok_or("Cell did not confirm enrollment")?;
             let row = super::karma::device_row(saved, chrono::Utc::now().timestamp());
+            let enrolled = action(
+                "enroll",
+                "this Cell's own Karma access, asked from this program".to_owned(),
+                format!(
+                    "key {} saved as device {} at revision {}, its access {}",
+                    saved.public_key,
+                    saved.uid,
+                    saved.revision,
+                    if saved.enabled { "enabled" } else { "disabled" }
+                ),
+            );
             let selected = json!({ "id": super::karma::id_text(&saved.uid), "revision": saved.revision, "data": row["life_data"] });
-            Ok(match prepare(engine, form, &saved.signal_uid).await {
-                Ok(status) => json!({ "selected": selected, "status": status }),
-                Err(why) => json!({ "selected": selected, "status": why }),
+            let (said, uid, revision, key) = (
+                enrolled.clone(),
+                saved.uid.clone(),
+                saved.revision,
+                saved.public_key.clone(),
+            );
+            let record = project_record(project.clone(), move |found, board| {
+                origin::enrollment(
+                    found,
+                    board,
+                    &uid,
+                    revision,
+                    &key,
+                    origin::Said {
+                        authorized: text(&said, "authorized"),
+                        evidence: text(&said, "evidence"),
+                        at: text(&said, "at"),
+                    },
+                )
             })
+            .await;
+            let status = match prepare(engine, form, &saved.signal_uid).await {
+                Ok(status) => status.to_owned(),
+                Err(why) => why,
+            };
+            Ok(json!({
+                "selected": selected,
+                "status": status,
+                "action": enrolled,
+                "project_record": record,
+            }))
         }
         "prepare" => {
             let device = selected(form)?;
@@ -381,37 +669,59 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             let (password, key) = (configuration.password.clone(), device.public_key.clone());
             local(move |cancel| Session::open(&port)?.configure(&configuration, &key, cancel))
                 .await?;
+            // Provisioning writes the unit's own configuration and nothing else: its access stays
+            // as Karma has it until `Enable access`, a separate action (Authoring 74).
+            Ok(json!({
+                "password_written": password,
+                "status": "Configuration stored on the ESP. Its access is unchanged; choose Enable \
+                           access once you have reviewed it.",
+            }))
+        }
+        "enable" => {
+            // Enabling is Karma's own action, authorized by this Cell's access to the selected
+            // device at the revision the builder reviewed; neither installing nor enrolling did it.
+            let device = selected(form)?;
             let (_, endpoints, _) = access(engine, Request::Inspect).await?;
-            let unchanged = endpoints
+            if !endpoints
                 .iter()
-                .any(|e| e.uid == device.uid && e.revision == device.revision);
-            let status = if !unchanged {
-                "Configuration stored on the ESP, but access changed during provisioning. Review access before enabling it."
-            } else {
-                match access(
-                    engine,
-                    Request::SetEnabled {
-                        endpoint: device.uid.clone(),
-                        expected_revision: device.revision,
-                        enabled: true,
-                    },
-                )
-                .await
-                {
-                    Ok((_, endpoints, _))
-                        if endpoints.iter().any(|e| {
-                            e.uid == device.uid && e.enabled && e.public_key == device.public_key
-                        }) =>
-                    {
-                        "Device configuration and access confirmed. Open Video Castle; the ESP can now use wall USB power."
-                    }
-                    Ok(_) => {
-                        "Cell did not confirm enabled device access; refresh and review access before continuing."
-                    }
-                    Err(why) => return Ok(json!({ "password_written": password, "status": why })),
-                }
+                .any(|e| e.uid == device.uid && e.revision == device.revision)
+            {
+                return Err("Access changed since this device was selected. Select it again and \
+                            review its access before enabling it"
+                    .into());
+            }
+            let (_, endpoints, _) = access(
+                engine,
+                Request::SetEnabled {
+                    endpoint: device.uid.clone(),
+                    expected_revision: device.revision,
+                    enabled: true,
+                },
+            )
+            .await?;
+            let confirmed = endpoints.iter().find(|e| {
+                e.uid == device.uid && e.enabled && e.public_key == device.public_key
+            });
+            let Some(now) = confirmed else {
+                return Err("Cell did not confirm enabled device access; refresh and review access \
+                            before continuing"
+                    .into());
             };
-            Ok(json!({ "password_written": password, "status": status }))
+            Ok(json!({
+                "status": "Device access enabled and confirmed. Open Video Castle; the ESP can now \
+                           use wall USB power.",
+                "action": action(
+                    "enable",
+                    format!(
+                        "this Cell's own Karma access to device {} at revision {}",
+                        device.uid, device.revision
+                    ),
+                    format!(
+                        "device {} with key {} enabled at revision {}",
+                        now.uid, now.public_key, now.revision
+                    ),
+                ),
+            }))
         }
         "status" => {
             let device = selected(form)?;
@@ -430,8 +740,60 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 json!({ "confirmed_pins": true, "status": "Camera pin mapping confirmed for this setup. Changing it requires confirmation again." }),
             )
         }
+        // Ailuros 14, existing projects: the old project is read and reviewed, never written;
+        // the reviewed port goes into the empty folder chosen after.
+        "port-review" => local(move |_| port_review(project)).await,
+        "port" => {
+            let form = form.clone();
+            local(move |_| port_write(&form, project)).await
+        }
         _ => Err("This firmware step is not one the Program knows".into()),
     }
+}
+
+/// `Review Rust port`: the reviewed Rust port of the old project at `root`, which is read and
+/// never written. The answer gives the form the review and the old folder it was taken from.
+fn port_review(root: PathBuf) -> Result<J, String> {
+    if root.as_os_str().is_empty() {
+        return Err("Choose the old firmware project's folder first".into());
+    }
+    let reviewed = project::port::review(&project::port::open(&root)?);
+    let status = format!(
+        "{}\nChoose an empty folder outside the old project, then press Write reviewed Rust port.",
+        reviewed.lines().join("\n")
+    );
+    Ok(json!({
+        "status": status,
+        "port": { "old": root.to_string_lossy(), "review": reviewed },
+    }))
+}
+
+/// `Write reviewed Rust port`: the port the form's review describes, into `destination`. The old
+/// project is read again, and nothing is written when its review changed.
+fn port_write(form: &J, destination: PathBuf) -> Result<J, String> {
+    let port = kept(form, "port").ok_or("Review the Rust port of an old project first")?;
+    let reviewed: project::port::Review = port
+        .get("review")
+        .cloned()
+        .ok_or("The review of the port is missing; review it again")
+        .and_then(|v| {
+            serde_json::from_value(v).map_err(|_| "The review of the port does not read")
+        })?;
+    let old = PathBuf::from(text(&port, "old"));
+    if destination.as_os_str().is_empty() {
+        return Err("Choose an empty folder for the Rust port".into());
+    }
+    let written = project::port::write(&old, &reviewed, &destination)?;
+    Ok(json!({
+        "status": format!(
+            "Wrote the reviewed Rust port: {} files, with {} naming every gap. The old project \
+             is unchanged, and its board, boot and calibration data stay with its device. Check \
+             board binding, then compile.",
+            written.len(),
+            project::port::FILE
+        ),
+        "port": J::Null,
+    }))
 }
 
 /// The answer to the firmware question; `None`: another question.
@@ -445,6 +807,93 @@ pub async fn answer(engine: &engine::Engine, what: &str, form: &J) -> Option<Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The IDE names a document by its grant: the project is the nearest `board.json` folder above
+    /// it inside that grant, and a single-file or read-only grant is refused before any build.
+    #[test]
+    fn a_document_grant_resolves_its_enclosing_firmware_project() {
+        use engine::file_grants::{FileGrants, Mode, Origin, Scope};
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("firmware/head");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("board.json"), b"{}").unwrap();
+        std::fs::write(root.join("src/main.rs"), b"fn main() {}").unwrap();
+        let grants = FileGrants::default();
+        let writable = grants
+            .mint(folder.path(), Mode::ReadWrite, Scope::Folder, Origin::Picked, false)
+            .unwrap();
+        let found = project_of(&grants, &writable.source("firmware/head/src/main.rs"), "main.rs")
+            .unwrap();
+        assert_eq!(found, root.canonicalize().unwrap());
+        assert!(
+            project_of(&grants, &writable.source(""), "")
+                .unwrap_err()
+                .contains("No firmware project")
+        );
+        let read_only = grants
+            .mint(folder.path(), Mode::Read, Scope::Folder, Origin::Picked, false)
+            .unwrap();
+        assert!(
+            project_of(&grants, &read_only.source("firmware/head/src/main.rs"), "main.rs")
+                .unwrap_err()
+                .contains("reading only")
+        );
+        let one_file = grants
+            .mint(&root.join("src/main.rs"), Mode::ReadWrite, Scope::File, Origin::Picked, false)
+            .unwrap();
+        assert!(
+            project_of(&grants, &one_file.source(""), "main.rs")
+                .unwrap_err()
+                .contains("opened on its own")
+        );
+    }
+
+    /// Ailuros 14, existing projects, on Karma's route: `Review Rust port` on the old project's
+    /// folder, then `Write reviewed Rust port` with the project field on an empty folder and the
+    /// review the form kept. The old project's sources never move.
+    #[test]
+    fn an_old_project_is_reviewed_and_its_port_written_from_the_review_the_form_kept() {
+        let scratch = tempfile::tempdir().unwrap();
+        let old = scratch.path().join("old");
+        project::export_for_board(&old, "goouuu-esp32s3-cam-v1.5").unwrap();
+        let before = project::source_sha384(&old).unwrap();
+        assert!(port_review(PathBuf::new()).is_err());
+
+        let answer = port_review(old.clone()).unwrap();
+        let status = answer["status"].as_str().unwrap();
+        for part in [
+            "Ported to src/signing.rs",
+            "Driver gaps",
+            "components/lince_camera/camera.c",
+            "Test gaps",
+            "components/lince_core/test/outbox_test.c",
+            "Kept with the original device",
+            "NVS at 0x9000",
+            "Write reviewed Rust port",
+        ] {
+            assert!(status.contains(part), "{part}: {status}");
+        }
+        assert_eq!(project::source_sha384(&old).unwrap(), before);
+
+        let other = scratch.path().join("other");
+        let unreviewed = port_write(&json!({ "op": "port" }), other.clone()).unwrap_err();
+        assert!(unreviewed.contains("Review the Rust port"), "{unreviewed}");
+        assert!(!other.exists());
+
+        let rust = scratch.path().join("rust");
+        let form = json!({ "op": "port", "project": rust, "port": answer["port"].clone() });
+        let written = port_write(&form, rust.clone()).unwrap();
+        assert!(written["port"].is_null(), "the form forgets the review once it is written");
+        let kept = project::port::Review::read(
+            &std::fs::read(rust.join(project::port::FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(serde_json::to_value(&kept).unwrap(), answer["port"]["review"]);
+        assert_eq!(project::board(&rust).unwrap().chip, "esp32c3");
+        assert_eq!(project::source_sha384(&old).unwrap(), before);
+        // The same review cannot write over the port it already wrote.
+        assert!(port_write(&form, rust.clone()).is_err());
+    }
 
     #[test]
     fn a_step_needs_what_the_steps_before_it_found() {

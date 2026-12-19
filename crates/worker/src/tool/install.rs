@@ -168,7 +168,7 @@ const KICAD_NIXOS: Recipe = Recipe {
            `sudo nixos-rebuild switch`",
 };
 
-static INSTALLS: [Install; 13] = [
+static INSTALLS: [Install; 14] = [
     Install {
         capability: "kicad.sch.erc",
         program: "kicad-cli",
@@ -346,6 +346,27 @@ static INSTALLS: [Install; 13] = [
                    configuration.nix: `environment.systemPackages = with pkgs; [ rustup ];` \
                    then `sudo nixos-rebuild switch`. Stage 14 wants the bare-metal target too: \
                    `rustup target add riscv32imc-unknown-none-elf`",
+        },
+    },
+    Install {
+        capability: "cargo.test",
+        program: "cargo",
+        gains: "the firmware controller's own tests, compiled for this computer and run as their \
+                own confined, offline job when you ask: each test by name, passed or failed",
+        without: "every native check and the whole Commodity path stand, and the emulation and the \
+                  target build still run; only the host-test result waits, and says so",
+        arch: Recipe {
+            packages: &["rust"],
+            command: "sudo pacman -S --needed rust",
+            note: "no package of its own: `cargo test` is part of the same Cargo that \
+                   `cargo.build` uses, so whichever of `rust` or `rustup` is already installed \
+                   serves both. Nothing else is taken for this step",
+        },
+        nixos: Recipe {
+            packages: &["rustup"],
+            command: "nix develop .#ailuros-rust",
+            note: "no attribute of its own either: the same Cargo serves both steps, so that \
+                   shell already carries it. Ad hoc instead: `nix-shell -p rustup`",
         },
     },
     Install {

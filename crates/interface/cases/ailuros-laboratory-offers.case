@@ -1,0 +1,23 @@
+# Ailuros 01 · the Laboratory offers a blank Ailuros project and opening an existing one
+# (`01-project.lingua`, the path inventory: each entry says whether it offers both). `New Ailuros
+# project` places an Ailuros Project that starts one empty, valid sheet; `Open .ailuros` places
+# one that asks the picker for the archive, read through the grant the builder gives.
+case ailuros_laboratory_offers
+tags interface ailuros
+timeout 60
+
+place "Laboratory"
+wait for button "New Ailuros project" in "Laboratory"
+click button "New Ailuros project" in "Laboratory"
+wait for group "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Untitled project · unsaved draft"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Started Untitled project with one empty, valid sheet source. No example parts were added."
+wait for label "Project structure" in "Ailuros Project" value "1 root sheet · 0 sub-sheets · no board"
+click button "Remove this Castle from the workspace" in "Ailuros Project"
+wait gone group "Ailuros Project"
+
+click button "Open .ailuros" in "Laboratory"
+wait for group "Ailuros Project"
+wait for field "Location" in "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Choose the .ailuros to open. It is read through the grant you give."
+expect label "Project revision" in "Ailuros Project" value "unsaved draft · no project opened"

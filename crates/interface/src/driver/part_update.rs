@@ -1,24 +1,31 @@
-//! The Laboratory's library part update (Workspace stage 114): the Lince parts fixture of
-//! `lince-ecad` built in a scratch directory, its red LED fetched, its closure pinned and forked
-//! locally, and the part placed twice (D1 and D2, both cathodes on GND). One local mapping is
-//! changed (the cathode to model pin K), then the fixture's upstream revision 2 is published (pins
-//! renamed, `Sim.Pins` swapped) and fetched, and the three revisions are reviewed field by field:
-//! taken from upstream, kept local, conflict. The accept is refused until the conflict is settled
-//! and while the merged mapping maps one model pin twice; the accept writes one revision both
-//! instances see, and its undo is a new revision that restores the local mapping and the pinned
-//! revision. Nothing is kept: the scratch directory goes with the run.
+//! The Laboratory's library part update (Workspace stage 114), over two revisions of one library
+//! a person opened in Ailuros Project.
+//!
+//! A supplier publishes a library again; the person opens the earlier release, then the newer one
+//! (Library → `Open parts library`, each a copy made through its grant, [`super::parts`]). The run
+//! takes the two newest copies of one catalogue, finds the first part whose revision differs
+//! between them, pins and forks it from the earlier copy, and places it twice (U1 and U2, both
+//! first terminals on GND). The newer revision is fetched and reviewed field by field against the
+//! pinned one and the local layer: taken from upstream, kept local, conflict. A conflict is kept
+//! local, as the safer side, and said so; the accept writes one revision both instances see, and
+//! its undo is a new revision that restores the pinned revision. Nothing is kept, and no revision
+//! is made up: with fewer than two revisions of one library opened, the run says what to open.
+//!
+//! The person's own decisions on a kept part are made in Ailuros Project (Library → `Review
+//! update`); this is the same review over a scratch circuit.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use lince_ecad::catalogue::{
-    self, Catalogue, Choice, Fork, Key, LocalEdit, Package, PinField, Review, fixture,
-};
+use lince_ecad::catalogue::{Choice, Fork, Outcome, PAGE_LIMIT, Package, Query, Review};
 use lince_ecad::{Board, Design, Document, Instance, Module, Net, Pin};
+
+use super::parts::{LibraryCopy, NONE_OPENED, copies};
 
 /// The panel's button.
 pub const TITLE: &str = "Update a library part";
 /// The status while the run is under way.
-pub const WORKING: &str = "Update a library part: pinning, forking and refreshing the LED…";
+pub const WORKING: &str =
+    "Update a library part: comparing the two newest revisions of the opened library…";
 /// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "Update a library part: the run could not start.";
 
@@ -28,6 +35,29 @@ const GND: u64 = 1;
 /// The run: the status line and the lines under it. Blocks its thread (call it off the Content
 /// thread).
 pub fn showcase() -> (String, Vec<String>) {
+    let all = copies();
+    let Some(newer) = all.last() else {
+        return (format!("{TITLE}: {NONE_OPENED}"), Vec::new());
+    };
+    let older = all[..all.len() - 1]
+        .iter()
+        .rev()
+        .find(|c| c.catalogue == newer.catalogue && c.revision != newer.revision);
+    match older {
+        None => (
+            format!(
+                "{TITLE}: open an earlier release of {} in Ailuros Project too; an update is \
+                 reviewed between two revisions of one library, and none is made up",
+                newer.catalogue
+            ),
+            Vec::new(),
+        ),
+        Some(older) => showcase_on(older, newer),
+    }
+}
+
+/// The run from the part's revision in `older` to its revision in `newer`.
+pub(crate) fn showcase_on(older: &LibraryCopy, newer: &LibraryCopy) -> (String, Vec<String>) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -36,7 +66,7 @@ pub fn showcase() -> (String, Vec<String>) {
         Err(e) => return (format!("{TITLE}: {e}"), Vec::new()),
     };
     let mut lines = Vec::new();
-    match runtime.block_on(run(&mut lines)) {
+    match runtime.block_on(run(older, newer, &mut lines)) {
         Ok(status) => (status, lines),
         Err(e) => (format!("{TITLE}: {e}"), lines),
     }
@@ -78,14 +108,35 @@ fn instance(label: &str, x: i64) -> Instance {
     Instance::placed(PART, 1, label.into(), [x, 5_000_000], [x, 7_000_000])
 }
 
-async fn led(dir: &std::path::Path) -> Result<Package, String> {
-    let mut cat = Catalogue::open(
-        &dir.join("parts.kicad_dbl"),
-        fixture::profile()?,
-        fixture::roots(dir),
-    )
-    .await?;
-    let fetched = cat.fetch("Diodes", "LED-RED-0603").await?;
+/// Every row of `copy`'s catalogue: library, key and revision.
+async fn rows(copy: &LibraryCopy) -> Result<Vec<(String, String, Option<String>)>, String> {
+    let mut cat = copy.open().await?;
+    let mut out = Vec::new();
+    loop {
+        let page = cat
+            .search(&Query {
+                offset: out.len(),
+                limit: PAGE_LIMIT,
+                ..Query::default()
+            })
+            .await?;
+        let done = page.hits.is_empty() || out.len() + page.hits.len() >= page.matches;
+        out.extend(
+            page.hits
+                .into_iter()
+                .map(|h| (h.entry.library, h.entry.key, h.entry.revision)),
+        );
+        if done {
+            break;
+        }
+    }
+    cat.close().await?;
+    Ok(out)
+}
+
+async fn package(copy: &LibraryCopy, library: &str, key: &str) -> Result<Package, String> {
+    let mut cat = copy.open().await?;
+    let fetched = cat.fetch(library, key).await?;
     cat.close().await?;
     Ok(fetched.package())
 }
@@ -145,29 +196,53 @@ fn review_lines(lines: &mut Vec<String>, review: &Review) {
     }
 }
 
-async fn run(lines: &mut Vec<String>) -> Result<String, String> {
-    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    fixture::build(dir.path()).await?;
+async fn run(
+    older: &LibraryCopy,
+    newer: &LibraryCopy,
+    lines: &mut Vec<String>,
+) -> Result<String, String> {
+    // The first part whose revision differs between the two releases.
+    let before = rows(older).await?;
+    let after: BTreeMap<(String, String), Option<String>> = rows(newer)
+        .await?
+        .into_iter()
+        .map(|(library, key, revision)| ((library, key), revision))
+        .collect();
+    let (library, key) = before
+        .into_iter()
+        .find(|(library, key, revision)| {
+            after
+                .get(&(library.clone(), key.clone()))
+                .is_some_and(|r| r != revision)
+        })
+        .map(|(library, key, _)| (library, key))
+        .ok_or_else(|| {
+            format!(
+                "no part's revision differs between {} and {}",
+                older.folder, newer.folder
+            )
+        })?;
 
-    // Pinned and forked.
-    let mut fork = Fork::new(led(dir.path()).await?)?;
+    // Pinned and forked from the earlier release.
+    let mut fork = Fork::new(package(older, &library, &key).await?)?;
     let pin = fork.pin();
     lines.push(format!(
-        "Pinned {} at revision {} · catalogue {}",
+        "Pinned {} at revision {} · catalogue {} · from {}",
         pin.source,
         pin.revision,
-        short(&pin.catalogue_revision)
+        short(&pin.catalogue_revision),
+        older.folder
     ));
     for (kind, path, sha) in &pin.files {
         lines.push(format!("Pinned {} {path} · {}", kind.name(), short(sha)));
     }
 
-    // Two instances of one definition, both cathodes on GND.
+    // Two instances of one definition, both first terminals on GND.
     let part = fork.part()?;
     let mut doc = Document::new(114, circuit())?;
     doc.edit(1, |d| {
-        catalogue::place(d, PART, part.clone(), 1, instance("D1", 10_000_000))?;
-        catalogue::place(d, PART, part.clone(), 2, instance("D2", 20_000_000))?;
+        lince_ecad::catalogue::place(d, PART, part.clone(), 1, instance("U1", 10_000_000))?;
+        lince_ecad::catalogue::place(d, PART, part.clone(), 2, instance("U2", 20_000_000))?;
         d.connect(
             Pin {
                 instance: 1,
@@ -184,60 +259,41 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         )
     })?;
     lines.push(format!(
-        "Placed D1 and D2 from one definition · document revision {} · {}",
+        "Placed U1 and U2 from one definition · document revision {} · {}",
         doc.revision(),
         mapping(&doc)?
     ));
 
-    // One local mapping.
-    let revision = fork.edit(
-        &mut doc,
-        PART,
-        LocalEdit::ModelPin {
-            pin: "1".into(),
-            model_pin: Some("K".into()),
-        },
-    )?;
-    for c in fork.local_changes() {
-        lines.push(format!("Local fork: {c} · document revision {revision}"));
-    }
-    if !shared(&doc) {
-        return Err("D1 and D2 no longer share their definition".into());
-    }
-
-    // The source publishes revision 2; the part is fetched again and reviewed.
-    fixture::upstream(dir.path()).await?;
-    let upstream = led(dir.path()).await?;
+    // The newer release, fetched and reviewed.
+    let upstream = package(newer, &library, &key).await?;
     lines.push(format!(
-        "Upstream {} revision {} fetched",
+        "Upstream {} revision {} fetched from {}",
         upstream.entry.key,
-        upstream.entry.revision.as_deref().unwrap_or("not stated")
+        upstream.entry.revision.as_deref().unwrap_or("not stated"),
+        newer.folder
     ));
     let mut review = fork.review(&upstream, &doc, PART)?;
     review_lines(lines, &review);
-    match fork.accept(review.clone(), &mut doc) {
-        Err(e) => lines.push(format!("Accept refused: {e}")),
-        Ok(_) => return Err("an unsettled conflict was accepted".into()),
+    let conflicts: Vec<_> = review
+        .changes
+        .iter()
+        .filter(|c| c.outcome == Outcome::Conflict)
+        .map(|c| c.key.clone())
+        .collect();
+    for k in &conflicts {
+        review.choose(k, Choice::Local)?;
+        lines.push(format!("Kept local: {}", k.describe()));
     }
-
-    // Settled for the local cathode; upstream's swapped anode would map K twice.
-    let model = |p: &str| Key::Pin(p.into(), PinField::ModelPin);
-    review.choose(&model("1"), Choice::Local)?;
-    lines.push("Chosen: local for pin 1 model pin".into());
-    for p in review.problems() {
-        lines.push(format!("Problem: {p}"));
-    }
-    review.choose(&model("2"), Choice::Local)?;
-    lines.push("Chosen: local for pin 2 model pin".into());
     let preview = review.preview()?;
     lines.push(format!(
         "Preview, unpublished: version {} · document still at revision {}",
         preview.version,
         doc.revision()
     ));
+    let from = pin.revision;
     let accepted = fork.accept(review, &mut doc)?;
     if !shared(&doc) {
-        return Err("D1 and D2 no longer share their definition".into());
+        return Err("U1 and U2 no longer share their definition".into());
     }
     let on_gnd = [1, 2].into_iter().all(|instance| {
         doc.design()
@@ -248,7 +304,7 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
             .is_some_and(|s| s.net == Some(GND))
     });
     lines.push(format!(
-        "Accepted as document revision {}: D1 and D2 {}",
+        "Accepted as document revision {}: U1 and U2 {}",
         accepted.revision,
         mapping(&doc)?
     ));
@@ -257,14 +313,12 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         fork.pin().revision,
         accepted.part.version,
         if on_gnd {
-            "both cathodes still on GND"
+            "both first terminals still on GND"
         } else {
-            "a cathode left GND"
+            "a first terminal left GND"
         }
     ));
-    for c in fork.local_changes() {
-        lines.push(format!("Kept local: {c}"));
-    }
+    let to = fork.pin().revision;
 
     // Undone as a new revision.
     let revision = fork.undo(accepted, &mut doc)?;
@@ -274,34 +328,33 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         mapping(&doc)?
     ));
     if !on_gnd {
-        return Err("a cathode left GND".into());
+        return Err("a first terminal left GND".into());
     }
-    drop(dir);
     Ok(format!(
-        "{TITLE}: kept the local mapping over upstream revision 2, then undid it"
+        "{TITLE}: accepted {key} revision {to} over revision {from}, then undid it"
     ))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::parts::samples;
+
     #[test]
-    fn the_showcase_settles_the_conflict_accepts_and_undoes() {
-        let (status, lines) = super::showcase();
+    fn the_showcase_reviews_the_newer_release_accepts_and_undoes() {
+        let older = samples::copy(false).unwrap();
+        let newer = samples::copy(true).unwrap();
+        let (status, lines) = super::showcase_on(&older, &newer);
         assert_eq!(
             status,
-            "Update a library part: kept the local mapping over upstream revision 2, then undid it",
+            "Update a library part: accepted LED-RED-0603 revision 2 over revision 1, then undid it",
             "{lines:#?}"
         );
         for line in [
-            "Local fork: pin 1 model pin: pinned none → local K · document revision 3",
-            "Review: pin 1 model pin: pinned none · upstream A · local K · conflict: choose upstream or local",
+            "Review: pin 1 model pin: pinned none · upstream A · local none · taken from upstream",
             "Review: pin 2 model pin: pinned A · upstream K · local A · taken from upstream",
             "Renamed: pin 1 renamed K → CATHODE upstream: still terminal 1, matched by its number, not its name",
-            "Accept refused: choose upstream or local for pin 1 model pin",
-            "Problem: model pin K is mapped from pins 1 and 2",
-            "Accepted as document revision 4: D1 and D2 pin 1 (CATHODE) → model pin K, pin 2 (ANODE) → model pin A",
-            "Pinned revision 2 · version 2 + local · both cathodes still on GND",
-            "Undone as document revision 5: pinned revision 1, pin 1 (K) → model pin K, pin 2 (A) → model pin A",
+            "Accepted as document revision 3: U1 and U2 pin 1 (CATHODE) → model pin A, pin 2 (ANODE) → model pin K",
+            "Undone as document revision 4: pinned revision 1, pin 1 (K) → model pin none, pin 2 (A) → model pin A",
         ] {
             assert!(lines.iter().any(|l| l == line), "{line}\n{lines:#?}");
         }

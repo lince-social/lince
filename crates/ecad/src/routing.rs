@@ -24,13 +24,18 @@
 //!   and cables first and from routed copper second, each segment carrying where it is, which
 //!   revision it came from and how its resistance was obtained ([`compile_paths`]). Replacing an
 //!   estimate reports its removal from the voltage and the heat calculation ([`replace_estimate`]).
+//! - **Path calculations** (stage 12): the closed forms of a net turned into a network, branches
+//!   split at every junction, each layer's copper thickness, the material's resistivity at a
+//!   temperature, and a path between two pads solved ([`extract`]).
+pub mod extract;
 pub(crate) mod physical;
 
 use crate::geometry::Sets;
 use crate::rules::Object;
 use crate::{
-    Copper, Design, Document, Id, Land, LayerSet, Pin, Point, Result, Shape, Side, Terminal,
-    contact_at, contact_outline, pad_at, pad_side, symbol_at, valid_point,
+    Contact, Copper, Design, Document, Id, Land, LayerSet, Pin, Point, Result, Shape, Side,
+    contact_at, contact_land_outline, contact_outline, contact_side, pad_at, pad_side, symbol_at,
+    valid_point,
 };
 use lince_network_solver::{Element, Model};
 use physical::{Form, Piece};
@@ -158,12 +163,15 @@ fn start_faces(design: &Design, net: Id, at: Point) -> Option<Side> {
     for pin in &n.pins {
         let inst = design.instances.get(&pin.instance)?;
         let t = design.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
-        if pad_at(inst, t) == Some(at) {
-            return Some(if t.hole().through() {
-                Side::Both
-            } else {
-                pad_side(inst, t)
-            });
+        // Any contact of the terminal starts a route: a repeated ground or an exposed pad too.
+        for c in t.resolved_contacts() {
+            if contact_at(inst, c.offset) == Some(at) {
+                return Some(if c.hole.through() {
+                    Side::Both
+                } else {
+                    contact_side(inst, &c)
+                });
+            }
         }
     }
     let mut found = None;
@@ -517,20 +525,23 @@ fn net_lands(design: &Design, net: Id) -> Result<Vec<crate::geometry::Land>> {
             .get(&inst.part)
             .and_then(|p| p.terminals.get(&pin.terminal))
             .ok_or("unknown terminal")?;
-        let at = pad_at(inst, t).ok_or("invalid pad position")?;
-        lands.push(crate::geometry::Land {
-            id: Object::Pin(*pin),
-            net: Some(net),
-            side: if t.hole().through() {
-                Side::Both
-            } else {
-                pad_side(inst, t)
-            },
-            start: at,
-            end: at,
-            diameter: t.diameter(),
-            drill: t.drill(),
-        });
+        // One land per package contact: the series path may run through any of them.
+        for c in t.resolved_contacts() {
+            let at = contact_at(inst, c.offset).ok_or("invalid pad position")?;
+            lands.push(crate::geometry::Land {
+                id: Object::Pin(*pin),
+                net: Some(net),
+                side: if c.hole.through() {
+                    Side::Both
+                } else {
+                    contact_side(inst, &c)
+                },
+                start: at,
+                end: at,
+                diameter: c.land.min_extent(),
+                drill: c.hole.drill(),
+            });
+        }
     }
     for (id, c) in design.board.copper.iter().filter(|(_, c)| c.net == net) {
         let (side, end, diameter, drill) = match &c.shape {
@@ -693,16 +704,14 @@ pub enum View {
     Package { instance: Id, pad: String },
 }
 
-/// The distance from `at` to the copper of a terminal's first pad, negative inside it. The real
-/// land is used, so a rectangular pad is picked by its corner as well as its centre.
-fn land_gap(inst: &crate::Instance, t: &Terminal, at: Point) -> Option<f64> {
-    let centre = pad_at(inst, t)?;
-    let land = t.land();
-    if let Land::Circle { diameter } = land {
+/// The distance from `at` to the copper of one contact, negative inside it. The real land is
+/// used, so a rectangular pad is picked by its corner as well as its centre.
+fn land_gap(inst: &crate::Instance, c: &Contact, at: Point) -> Option<f64> {
+    let centre = contact_at(inst, c.offset)?;
+    if let Land::Circle { diameter } = c.land {
         return Some(gap(centre, at) - diameter as f64 / 2.);
     }
-    let contacts = t.contacts();
-    let outline = contact_outline(inst, &contacts[0], &land);
+    let outline = contact_land_outline(inst, c);
     if outline.len() < 3 {
         return Some(gap(centre, at));
     }
@@ -729,16 +738,26 @@ pub fn pick(design: &Design, view: &View, tolerance: i64) -> Option<Pin> {
                 // occurrence's own `symbol_rotation_mdeg`, so a turned symbol is picked where
                 // the sheet draws it and a turned package does not move it.
                 View::Schematic(at) => gap(symbol_at(inst, t)?, *at),
+                // Every contact on the face is a place to pick the terminal: an exposed pad
+                // or a repeated ground picks the same terminal as its first pad.
                 View::Board { at, side } => {
-                    let face = if t.hole().through() {
-                        Side::Both
-                    } else {
-                        pad_side(inst, t)
-                    };
-                    if face != Side::Both && face != *side {
-                        continue;
+                    let mut nearest: Option<f64> = None;
+                    for c in t.resolved_contacts() {
+                        let face = if c.hole.through() {
+                            Side::Both
+                        } else {
+                            contact_side(inst, &c)
+                        };
+                        if face != Side::Both && face != *side {
+                            continue;
+                        }
+                        let d = land_gap(inst, &c, *at)?;
+                        nearest = Some(nearest.map_or(d, |n| n.min(d)));
                     }
-                    land_gap(inst, t, *at)?
+                    let Some(d) = nearest else {
+                        continue;
+                    };
+                    d
                 }
                 View::Package {
                     instance: wanted,
@@ -862,6 +881,96 @@ const NM: f64 = 1e-9;
 /// A track's resistance, ohms: `ρ L / (w t)`.
 pub fn track_resistance(length_m: f64, width_m: f64, copper_m: f64) -> f64 {
     COPPER_RESISTIVITY * length_m / (width_m * copper_m)
+}
+
+/// A uniform conductor whose resistance comes from an accepted electrical property, its geometry
+/// and its temperature (06, "generalize the fixed copper calculation"): `R = ρ(T) L / (w t)`.
+/// [`track_resistance`] stays as the reference, which [`Conductor::copper`] reproduces at 20 °C.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Conductor {
+    /// The accepted property, as resistivity at its reference temperature with its coefficient.
+    pub material: extract::Material,
+    /// The material revision that accepted the property, `sense-strip@B`; for the reference,
+    /// `annealed copper (IEC 60028)`.
+    pub source: String,
+    pub length_m: f64,
+    pub width_m: f64,
+    pub thickness_m: f64,
+    pub celsius: f64,
+}
+
+/// A conductor's resolved resistance, with what produced it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Resolved {
+    pub ohms: f64,
+    pub resistivity_ohm_m: f64,
+    /// The material revision the property came from.
+    pub source: String,
+    /// The dimensions and temperature it was resolved at, as a reader reads them.
+    pub dimensions: String,
+}
+
+impl extract::Material {
+    /// An accepted electrical conductivity σ (S/m) at `reference_c`, with `alpha_per_k`: ρ = 1/σ.
+    /// Zero, negative or invalid conductivity is refused: it is no conductor at DC.
+    pub fn from_conductivity(
+        conductivity_s_per_m: f64,
+        reference_c: f64,
+        alpha_per_k: f64,
+    ) -> Result<extract::Material> {
+        if !(conductivity_s_per_m.is_finite() && conductivity_s_per_m > 0.0) {
+            return Err(format!(
+                "conductivity {conductivity_s_per_m} S/m is not a conductor at DC"
+            ));
+        }
+        Ok(extract::Material {
+            resistivity_ohm_m: 1.0 / conductivity_s_per_m,
+            reference_c,
+            alpha_per_k,
+        })
+    }
+}
+
+impl Conductor {
+    /// A copper track or strip: the reference calculation.
+    pub fn copper(length_m: f64, width_m: f64, thickness_m: f64) -> Conductor {
+        Conductor {
+            material: extract::Material::ANNEALED_COPPER,
+            source: "annealed copper (IEC 60028)".to_owned(),
+            length_m,
+            width_m,
+            thickness_m,
+            celsius: 20.0,
+        }
+    }
+
+    /// `ρ(T) L / (w t)`, refused for a dimension that is not positive.
+    pub fn resolve(&self) -> Result<Resolved> {
+        let dims = [self.length_m, self.width_m, self.thickness_m];
+        if !dims.iter().all(|d| d.is_finite() && *d > 0.0) {
+            return Err(format!(
+                "a conductor of {} m × {} m × {} m has no positive length and cross-section",
+                self.length_m, self.width_m, self.thickness_m
+            ));
+        }
+        let rho = self.material.at(self.celsius)?;
+        Ok(Resolved {
+            ohms: rho * self.length_m / (self.width_m * self.thickness_m),
+            resistivity_ohm_m: rho,
+            source: self.source.clone(),
+            dimensions: {
+                // To the micrometre or nanometre: a reader's figure, not the float's last bit.
+                let tidy = |v: f64| (v * 1e3).round() / 1e3;
+                format!(
+                    "{} mm long, {} mm wide, {} µm thick, at {} °C",
+                    tidy(self.length_m * 1e3),
+                    tidy(self.width_m * 1e3),
+                    tidy(self.thickness_m * 1e6),
+                    self.celsius
+                )
+            },
+        })
+    }
 }
 
 /// The current a cross-section of `area_m2` carries at `rise_k` on an external layer, amperes:
@@ -1019,6 +1128,9 @@ pub enum Estimate {
     MeasuredCable,
     /// A protoboard jumper, from its authored length.
     Jumper,
+    /// A contact, jumper or cable resistance estimated from a datasheet or a typical value, not
+    /// measured on the built assembly.
+    Stated,
     /// Closed forms over the routed copper of a net (stage 11).
     Routed { net: Id },
     /// Extracted elements that replaced an estimate.
@@ -1027,15 +1139,29 @@ pub enum Estimate {
 
 /// One modeled segment of a supply or return path, with where it is, which
 /// revision it came from and how its resistance was obtained.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+///
+/// Its units are fixed and named by [`SEGMENT_UNITS`]: `at` in nanometres, `ohms` in ohms,
+/// `length_m` in metres.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PathSegment {
     pub id: Id,
+    /// Where it is, nm.
     pub at: Point,
+    /// The revision of what it came from: the measurement's own for a measured segment, the
+    /// board's for routed copper.
     pub revision: u64,
+    /// Its resistance, Ω.
     pub ohms: f64,
     pub source: Estimate,
+    /// Its length, m; 0 for a contact.
     pub length_m: f64,
+    /// The stored identity of the routed copper item it is, so a caller can name it; `None` for
+    /// a measured segment and for copper not yet saved.
+    pub uuid: Option<String>,
 }
+
+/// The unit of a [`PathSegment`]'s `at`, `ohms` and `length_m`.
+pub const SEGMENT_UNITS: [(&str, &str); 3] = [("at", "nm"), ("ohms", "Ω"), ("length_m", "m")];
 
 /// A resistance measured on the built assembly, at a board location.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1043,6 +1169,8 @@ pub struct Measured {
     pub at: Point,
     pub ohms: f64,
     pub what: Estimate,
+    /// The revision of the measurement record it was read from.
+    pub revision: u64,
 }
 
 /// The first id a measured segment takes.
@@ -1051,12 +1179,13 @@ pub const MEASURED_BASE: Id = 1;
 /// never collide and a segment keeps its id across a recompilation.
 pub const ROUTED_BASE: Id = 1_000_000;
 
-/// The modeled path of `net`: the measured contacts and cables first, in the order given, then
-/// the routed copper of the net from the layer and via data of stage 11. Every segment carries
-/// its location, its source revision (0 until a document stamps it) and ohms.
+/// The modeled path: the measured contacts, jumpers and cables first, in the order given, each
+/// at its own measurement's revision; then, when a board and net are given, the routed copper
+/// of the net from the layer and via data of stage 11. With no board (a protoboard bench) the
+/// measured path is the whole path. Every segment carries its location, its source revision (0
+/// for routed copper until a document stamps it) and ohms.
 pub fn compile_paths(
-    design: &Design,
-    net: Id,
+    board: Option<(&Design, Id)>,
     stackup: &Stackup,
     measured: &[Measured],
 ) -> Result<Vec<PathSegment>> {
@@ -1074,12 +1203,16 @@ pub fn compile_paths(
         segments.push(PathSegment {
             id: MEASURED_BASE + i as Id,
             at: m.at,
-            revision: 0,
+            revision: m.revision,
             ohms: m.ohms,
             source: m.what,
             length_m: 0.,
+            uuid: None,
         });
     }
+    let Some((design, net)) = board else {
+        return Ok(segments);
+    };
     let forms = inspect(design, net, stackup)?;
     let mut by_id = BTreeMap::new();
     for t in &forms.tracks {
@@ -1089,30 +1222,33 @@ pub fn compile_paths(
         by_id.insert(v.id, (v.resistance, stackup.board_nm as f64 * NM));
     }
     for (id, (ohms, length_m)) in by_id {
-        let at = design.board.copper.get(&id).map_or([0, 0], |c| c.at);
+        let copper = design.board.copper.get(&id);
         segments.push(PathSegment {
             id: ROUTED_BASE + id,
-            at,
+            at: copper.map_or([0, 0], |c| c.at),
             revision: 0,
             ohms,
             source: Estimate::Routed { net },
             length_m,
+            uuid: copper.and_then(|c| c.uuid.clone()),
         });
     }
     Ok(segments)
 }
 
-/// [`compile_paths`] with the document's revision stamped on every segment, so a prediction
-/// names the source it came from.
+/// [`compile_paths`] over a document's net, with the document's revision stamped on every routed
+/// segment, so a prediction names the source it came from. A measured segment keeps its own.
 pub fn compile_document_paths(
     doc: &Document,
     net: Id,
     stackup: &Stackup,
     measured: &[Measured],
 ) -> Result<Vec<PathSegment>> {
-    let mut segments = compile_paths(doc.design(), net, stackup, measured)?;
+    let mut segments = compile_paths(Some((doc.design(), net)), stackup, measured)?;
     for s in &mut segments {
-        s.revision = doc.revision();
+        if matches!(s.source, Estimate::Routed { .. }) {
+            s.revision = doc.revision();
+        }
     }
     Ok(segments)
 }
@@ -1132,8 +1268,7 @@ pub fn replace_estimate(segments: &mut Vec<PathSegment>, id: Id, with: PathSegme
     let Some(at) = segments.iter().position(|s| s.id == id) else {
         return Replaced::default();
     };
-    let old = segments[at];
-    segments[at] = with;
+    let old = std::mem::replace(&mut segments[at], with);
     Replaced {
         from_voltage: old.ohms,
         from_heat: old.ohms,

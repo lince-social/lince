@@ -77,3 +77,44 @@ fn exported_iroh_camera_links_and_preserves_the_enrollment_partition() {
         artifact.fingerprint().unwrap()
     );
 }
+
+/// Ailuros 14, existing projects: "Verify that a C3 request cannot silently use it." Run after
+/// `exported_iroh_qualification_links_and_produces_guarded_images` on the S3's own worker, which
+/// leaves the ESP Rust toolchain `espup` installed there: `LINCE_S3_CARGO` names its `cargo`
+/// (`rustup which --toolchain esp-1.93.0.0 cargo`). Stated as a reviewed 1.93.0, it is still
+/// refused for every C3 job, before any job starts.
+#[test]
+#[ignore = "Requires the S3 worker's ESP Rust toolchain; LINCE_S3_CARGO names its cargo"]
+fn a_c3_request_refuses_the_s3_workers_own_toolchain() {
+    use lince_ailuros::{
+        profile,
+        project::c3::{self, chain},
+    };
+    use lince_worker::tool::profile::Profile;
+    let cargo = PathBuf::from(var_os("LINCE_S3_CARGO").expect("LINCE_S3_CARGO names its cargo"));
+    assert!(cargo.is_file(), "{} is not the S3's cargo", cargo.display());
+    let toolchain = cargo.parent().unwrap().parent().unwrap();
+    assert!(
+        fs::read_dir(toolchain.join("lib/rustlib"))
+            .unwrap()
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().starts_with("xtensa-")),
+        "{} carries no Xtensa target: it is not the S3's ESP Rust",
+        toolchain.display()
+    );
+    for id in [c3::VENDOR_CAPABILITY, c3::BUILD_CAPABILITY, "cargo.test"] {
+        let refused = c3::own_toolchain(id, &cargo).unwrap_err();
+        assert!(refused.contains("S3's ESP Rust toolchain"), "{refused}");
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("firmware/head");
+    c3::export(&root, profile::C3_BOARD).unwrap();
+    let mut tools = Profile::empty();
+    for id in [c3::VENDOR_CAPABILITY, c3::BUILD_CAPABILITY] {
+        tools.select(id, cargo.clone()).unwrap();
+        assert!(tools.retest(id, Some("1.93.0".into())).unwrap().reviewed);
+    }
+    let refused = chain::plan(&root, &tools).unwrap_err();
+    assert!(refused.contains("S3's ESP Rust toolchain"), "{refused}");
+    assert!(!root.join("vendor").exists() && !root.join("target").exists());
+}

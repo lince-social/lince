@@ -4,6 +4,7 @@
 pub mod exchange;
 pub mod history;
 pub mod kernels;
+pub mod solids;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 pub const METHOD: &str = "cad.bracket/1";
@@ -63,6 +64,12 @@ impl Sketch {
     }
     fn scale(self, z: f64) -> f64 {
         1. + (self.top_scale - 1.) * z / self.height
+    }
+    /// The bracket's exact volume in mm³, from its closed form alone: no mesh, no worker. The
+    /// independent reference a part migrated from this bracket is checked against.
+    pub fn volume_mm3(self) -> Result<f64, String> {
+        self.validate()?;
+        Ok(self.properties().0)
     }
     pub fn section_area(self, z: f64) -> Result<f64, String> {
         self.validate()?;

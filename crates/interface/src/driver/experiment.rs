@@ -9,7 +9,12 @@
 //! | [`reference`] | The independent ngspice comparison through `lince-worker`'s reviewed adapter, with its availability and its result as two separate pieces of state |
 //! | [`editable`] | [`Editable`]: the whole behaviour of the view with no `World` in it — the plan before anything starts, a loaded meter that changes the circuit once, a changed input that leaves the previous result stale and readable, and a cancelled run that adopts nothing |
 //! | [`view`] | Those controls mounted in the Ailuros Project Castle under the names of its contract |
-//! | [`authoring`] | [`authoring_paths`]: the inventory of Ailuros 01, honest about which paths are fixed examples |
+//! | [`checked`] | The session's own sheet as one [`checked::Checked`] circuit: the map between stable terminals and solver nodes both ways, every model with no equations reported at its pins, the design check on exactly what is solved, and the same parts fed to `lince-mixed-signal` and read back identical. [`circuit`] does the same for the `lince_ecad::Document` of the prepared bench |
+//! | [`worker`] | The isolated ngspice worker behind the reference run: the Tools view's selection resolved through its file grant, a reviewed version, `lince-worker`'s confined `ngspice.batch` on the deck the job froze, and the reply posted back to the experiment that asked |
+//! | [`selected`] | **New experiment** on a terminal of the session's own sheet: a chosen reference, a virtual source and a meter, native runs kept as traces and compared, parasitics only when selected from 12, and a separate reference run |
+//! | [`study`] | Operating point, transient, frequency response and noise studies of the compiled design at a stated temperature, with the characterized devices of [`model`], everything they assume and run under, each solved here as a session result with its evidence and compared with ngspice |
+//! | [`instruments`] | Probes, a triggered scope, its spectrum, sweeps, assertions and stimuli of `lince-network-instruments` on the compiled design, each meter compared with an ideal observer, and the experiment, its clock, tolerances, model choices and results kept with the circuit revision |
+//! | [`trial`] | An open, a short or a drift injected into a trial of those instruments with the working design untouched, incomplete captures, cancellation, missed convergence and unsupported models marked apart, and a drift accepted into the sheet only after its base revision is checked again |
 //!
 //! **The prepared RC case stays a regression.** [`bench`]'s status line is unchanged: revision 1
 //! of an RC low-pass (5 V supply, 2.2 kΩ, 1 µF) carries an experiment whose supply is held at 0 V,
@@ -17,17 +22,32 @@
 //! 470 Ω, 1 kΩ, 2.2 kΩ and 4.7 kΩ; three assertions decide each run, every sample is compared with
 //! the analytic 5 V (1 − exp(−t/RC)), the passing value is adopted as revision 2, adopting a
 //! failing one is refused, the experiment is saved, reopened and run again to the same samples and
-//! verdicts, and a step limit stops the runs early and says what it left unchecked. The divider
-//! built from the selected sources is reported under it.
+//! verdicts, and a step limit stops the runs early and says what it left unchecked.
 
-pub mod authoring;
+pub mod checked;
 pub mod circuit;
+pub mod compiled;
 pub mod editable;
+pub mod equivalent;
+// FMI's *Add external model* control opens an FMU through it; until that control is written
+// nothing in the app calls it.
+#[allow(dead_code, reason = "opened by FMI's Add external model control, not yet written")]
+pub mod fmi;
+pub mod hierarchy;
+pub mod instruments;
+pub mod model;
 pub mod recipe;
+pub mod trial;
+// The fixture divider's hand-written reference deck, which only the tests compare against.
+#[cfg(test)]
 pub mod reference;
+pub mod selected;
+pub mod study;
 pub mod view;
+pub mod worker;
 
 pub use circuit::Which;
+#[cfg(test)]
 pub use editable::Editable;
 pub use view::view;
 
@@ -388,15 +408,17 @@ fn experiment_lines() -> Result<(String, Vec<String>), String> {
     Ok((status, out))
 }
 
-/// The divider built from the selected sources, as lines under the prepared case.
+/// A divider built from selected sources, as lines: what each implementation compiles to, the
+/// ideal and loaded readings, the three roles of its saved study and the independent
+/// comparison's availability — which, on an installation with no selected ngspice, is an
+/// unverified comparison and not a failure.
 ///
-/// It reports what the selected implementation compiles to, the ideal and loaded readings, the
-/// three roles of the saved study, the inventory of stage 01 and the independent comparison's
-/// availability — which, on an installation with no selected ngspice, is an unverified
-/// comparison and not a failure.
-fn divider_lines() -> Result<Vec<String>, String> {
+/// Its input is a test's: the fixture divider ([`Editable::divider`]). The Castle's experiment
+/// runs on the session's own circuit (`experiment::view`), so the panel's bench no longer
+/// reports a fixture under its own case.
+#[cfg(test)]
+fn divider_lines(editable: &mut Editable) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
-    let mut editable = Editable::divider()?;
     for which in [Which::AsDrawn, Which::AsWired] {
         editable.which = which;
         editable.restate()?;
@@ -467,9 +489,10 @@ fn divider_lines() -> Result<Vec<String>, String> {
         plan.steps
     ));
 
+    let held = editable.started()?;
     let (results, _) = editable.run()?;
     let digest = results.digest();
-    editable.adopt(false, results)?;
+    editable.adopt(false, results, &held)?;
     out.push(format!(
         "Run · digest {digest:016x} · {} trace · {} stale",
         editable.study.traces.len(),
@@ -495,20 +518,13 @@ fn divider_lines() -> Result<Vec<String>, String> {
 
     let availability = reference::availability(None);
     out.push(format!("Independent comparison · {}", availability.words()));
-    out.extend(authoring::inventory_lines());
     Ok(out)
 }
 
 /// "Circuit experiment": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     match experiment_lines() {
-        Ok((status, mut shown)) => {
-            match divider_lines() {
-                Ok(lines) => shown.extend(lines),
-                Err(why) => shown.push(format!("The selected divider did not build: {why}")),
-            }
-            (status, shown)
-        }
+        Ok(said) => said,
         Err(why) => (format!("{BENCH}: {why}"), Vec::new()),
     }
 }
@@ -519,7 +535,6 @@ mod tests {
 
     use lince_ecad::Pin;
 
-    use super::authoring::{Level, authoring_paths};
     use super::circuit::{Declared, Mapping, compile, declared, passive_subcircuit, same_circuit};
     use super::editable::{
         DECK, METER, REFERENCE_DECK, SHEET, SUBCIRCUIT, SUPPLY as SUPPLY_LABEL, expected_sense,
@@ -572,9 +587,19 @@ mod tests {
         assert!(begins("Reopened · the same samples and verdicts "));
         assert!(lines.contains(&"Revision 2 · 1 kΩ alone · passes 3 of 3".to_string()));
         assert!(begins("Step limit of 50 · every run stopped by "));
-        // The divider built from the selected sources is reported under the prepared case.
-        assert!(begins("As drawn · 2 elements · "));
-        assert!(begins("Project contents · "));
+    }
+
+    /// The fixture divider built from its selected sources, reported line by line.
+    #[test]
+    fn the_selected_divider_is_reported_line_by_line() {
+        let mut editable = Editable::divider().expect("the divider builds");
+        let lines = divider_lines(&mut editable).expect("the divider reports");
+        let begins = |prefix: &str| lines.iter().any(|l| l.starts_with(prefix));
+        assert!(begins("As drawn · 2 elements · "), "{lines:?}");
+        assert!(begins("Probe ideal · "), "{lines:?}");
+        assert!(begins("Run · digest "), "{lines:?}");
+        assert!(begins("Project contents · "), "{lines:?}");
+        assert!(begins("Independent comparison · "), "{lines:?}");
     }
 
     #[test]
@@ -659,6 +684,38 @@ mod tests {
         assert_eq!(moved.node_of(fixture::J1_2), Some(0));
         assert_eq!(moved.node_of(fixture::R2_1), Some(0));
         assert_ne!(moved.node_of(fixture::R1_2), Some(0));
+    }
+
+    /// The wrong row strands `VIN`'s side of the divider with no reference of its own. It still
+    /// compiles, because the experiment's supply at `J1.1` closes it, so the builder can probe the
+    /// fault: SENSE reads the zero of its short to RET. The floating side is named at its pins in
+    /// the findings rather than hidden.
+    #[test]
+    fn the_wrong_row_is_probed_and_its_floating_side_is_named_not_refused() {
+        let mut e = Editable::divider().expect("the divider builds");
+        e.prototype = Some(fixture::divider_bench_wrong_row(&e.document).expect("the wrong row"));
+        e.which = Which::AsWired;
+        let sense = e.reading(METER).expect("SENSE is read on the wrong row");
+        assert!(sense.abs() < 1e-9, "SENSE shorted to RET reads {sense} V");
+        e.which = Which::AsDrawn;
+        let drawn = e.reading(METER).expect("the sheet is read");
+        assert!((drawn - expected_sense(None)).abs() < 1e-9, "{drawn}");
+
+        let found = super::circuit::diagnose(&e.document, Which::AsWired, e.prototype.as_ref())
+            .expect("the wrong row is checked");
+        assert!(
+            found.iter().any(|f| f.starts_with("missing reference (Error)")
+                && f.contains("J1.1")
+                && f.contains("R1.2")),
+            "{found:?}"
+        );
+        // The intended circuit has no such finding.
+        let intended = super::circuit::diagnose(&e.document, Which::AsDrawn, None)
+            .expect("the sheet is checked");
+        assert!(
+            intended.iter().all(|f| !f.starts_with("missing reference")),
+            "{intended:?}"
+        );
     }
 
     #[test]
@@ -765,6 +822,43 @@ mod tests {
         );
     }
 
+    /// A part of three terminals has no two-terminal model: it is a gap at each of its pins,
+    /// and the rest of the circuit still compiles and solves.
+    #[test]
+    fn a_three_terminal_part_is_a_gap_and_the_rest_still_compiles() {
+        let mut document = fixture::unsupported("Regulator_Linear:L7805").expect("the sheet");
+        let revision = document.revision();
+        document
+            .edit(revision, |d| {
+                let part = d
+                    .instances
+                    .get(&fixture::R2_1.instance)
+                    .ok_or("R2 is not in the design")?
+                    .part;
+                let part = d.parts.get_mut(&part).ok_or("R2's part")?;
+                let (&last, terminal) = part.terminals.iter().next_back().ok_or("a terminal")?;
+                let mut third = terminal.clone();
+                third.label = "3".to_owned();
+                third.pin = "3".to_owned();
+                third.pad = "3".to_owned();
+                third.pins = vec!["3".to_owned()];
+                third.symbol_at = [third.symbol_at[0] + 2_540_000, third.symbol_at[1]];
+                part.terminals.insert(last + 1, third);
+                Ok(())
+            })
+            .expect("a third terminal is added");
+        let (circuit, _, unsupported) =
+            compile(&document, Which::AsDrawn, None).expect("the rest still compiles");
+        assert_eq!(unsupported.len(), 3, "reported at all three pins: {unsupported:?}");
+        assert!(
+            unsupported
+                .iter()
+                .all(|u| u.kind.contains("has 3 terminals") && u.kind.contains("L7805")),
+            "{unsupported:?}"
+        );
+        assert_eq!(circuit.elements.len(), 1, "R1 is still solved");
+    }
+
     #[test]
     fn a_thousand_ohm_meter_changes_the_reading_once_and_detaching_recovers_it() {
         let mut editable = Editable::divider().expect("the divider builds");
@@ -821,10 +915,11 @@ mod tests {
     #[test]
     fn a_changed_input_leaves_the_previous_result_readable_and_stale() {
         let mut editable = Editable::divider().expect("the divider builds");
+        let held = editable.started().expect("the start is held");
         let (results, _) = editable.run().expect("the experiment runs");
         let digest = results.digest();
         editable
-            .adopt(false, results)
+            .adopt(false, results, &held)
             .expect("a completed run adopts");
         assert_eq!(editable.study.traces.len(), 1);
         assert!(editable.stale().is_empty(), "the fresh result is current");
@@ -854,8 +949,9 @@ mod tests {
     #[test]
     fn a_cancelled_run_adopts_nothing() {
         let mut editable = Editable::divider().expect("the divider builds");
+        let held = editable.started().expect("the start is held");
         let (results, _) = editable.run().expect("the experiment runs");
-        let refused = editable.adopt(true, results);
+        let refused = editable.adopt(true, results, &held);
         assert_eq!(
             refused,
             Err("the run was cancelled; nothing is adopted".to_string())
@@ -878,8 +974,9 @@ mod tests {
             assert_eq!(generated.inputs, vec![SHEET.to_string()]);
             editable.study = editable.study.clone().generating(generated);
         }
+        let held = editable.started().expect("the start is held");
         let (results, _) = editable.run().expect("the experiment runs");
-        editable.adopt(false, results).expect("it adopts");
+        editable.adopt(false, results, &held).expect("it adopts");
 
         let roles = editable.study.sources();
         let role_of = |path: &str| {
@@ -1017,38 +1114,6 @@ mod tests {
     }
 
     #[test]
-    fn the_authoring_inventory_names_b42_b43_and_the_bracket() {
-        let paths = authoring_paths();
-        let find = |needle: &str| {
-            paths
-                .iter()
-                .find(|p| p.entry.contains(needle))
-                .unwrap_or_else(|| panic!("{needle} is not in the inventory"))
-        };
-        // B42's bench is an editor over a pinned fixture: selections are checked before they are
-        // accepted, but nothing is created, saved and reopened.
-        assert_eq!(find("B42").level, Level::EditableParameters);
-        // B43 is reopened byte for byte by a bench with no input at all.
-        assert_eq!(find("B43").level, Level::FixedExample);
-        // The bracket is created from the store, edited by typed parameters, saved into the
-        // item's settings and decoded again on reopen.
-        assert_eq!(find("bracket").level, Level::FullWorkflow);
-        // A prepared Laboratory bench is a fixed example, never a workflow.
-        for path in paths
-            .iter()
-            .filter(|p| p.entry.starts_with("Laboratory · "))
-        {
-            assert!(
-                path.level < Level::FullWorkflow,
-                "{} is reported as a workflow",
-                path.entry
-            );
-        }
-        assert_eq!(authoring::regressions().len(), 3);
-        assert_eq!(authoring::inventory_lines().len(), paths.len());
-    }
-
-    #[test]
     fn a_missing_reference_is_explained_at_the_original_pins() {
         let document = fixture::sheet("1k", "1k").expect("the sheet builds");
         // Every reference role removed: the compilation refuses and says what is missing.
@@ -1075,7 +1140,11 @@ mod tests {
         assert!(why.contains("no copper is authored"), "{why}");
 
         let board = fixture::divider_board().expect("the card builds");
-        let bench = fixture::divider_bench(&board).expect("the bench rebinds");
+        assert_eq!(
+            fixture::divider_bench(&board).expect_err("a surface-mount card takes no bench"),
+            "only through-hole leads may be inserted"
+        );
+        let bench = fixture::unseated(&board);
         // The routed card extracts; whether it then solves is the diagnosis's answer, not a
         // silent substitution of the intended netlist.
         let extracted = compile(&board, Which::AsRouted, Some(&bench));

@@ -1,0 +1,145 @@
+# Ailuros 19 · Prepare handoff on the selected board (`19-manufacturing.lingua`: "Present the parts
+# list, materials, tolerances, inspection steps, readback and unresolved dependencies together.
+# Offer a recipient preview before writing any delivery."). The published divider example, through
+# the installed controls alone. Worked by hand from the example's board: J1 on the front, R1 and R2
+# on the back, three plated component holes, one via, three connected groups; the housing opening is
+# 6 mm wide around a 5 mm plug. A bare board is no region from 04, so it lists no 06 material; no
+# inspection is recorded, so publication is blocked while editing stays available. Nothing is
+# written. A mount carries each part, a region from 04: with no material a part says so and
+# blocks, and a part 06 assigned steel@1 (the steps of `ailuros-material-assign.case`) reads steel at
+# revision 1.
+case ailuros_delivery
+tags interface ailuros
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Delivery review"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Delivery review*"
+wait for label "Delivery target" in "Ailuros Project" value "No delivery prepared: press Prepare handoff."
+
+# With nothing selected and nothing typed, the project's one board is delivered.
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Delivery review* · Delivery prepared: board electronics/divider.kicad_pcb · * parts line(s) · 3 inspection step(s) · * reason(s) block publication"
+wait for label "Delivery target" in "Ailuros Project" value "board electronics/divider.kicad_pcb · revision * · * source(s) inspected"
+wait for label "Delivery parts" in "Ailuros Project" value "*Ailuros:J1_Test J1_Test ×1 (J1)*"
+wait for label "Delivery materials" in "Ailuros Project" value "no 04 region: a bare board's laminate and copper are its stack (11)"
+wait for label "Delivery tolerances" in "Ailuros Project" value "*mechanical/opening.json* nominal 5 mm within 0 mm to 6 mm"
+wait for label "Delivery inspection" in "Ailuros Project" value "continuity: * · no recorded observation | faces: *J1 top, R1 bottom, R2 bottom* | drills: *3 plated component hole(s), 1 via(s)*"
+wait for label "Delivery readback" in "Ailuros Project" value "3 placement(s) · 3 plated component hole(s) · 1 via(s) · 3 connected group(s) · 3 island(s) · 0 finding(s) · agrees with the accepted layout in one frame"
+wait for label "Delivery dependencies" in "Ailuros Project" value "none"
+wait for label "Delivery preview" in "Ailuros Project" value "1 file(s): release/divider.xml (derived, lince-ecad fabrication::export_ipc2581 revision C, mm)*nothing is written until the delivery is generated"
+wait for label "Delivery blocked" in "Ailuros Project" value "* reason(s) block publication; editing stays available: *continuity has no recorded observation*"
+
+# A kind that is not a delivery is refused by name; the mount carries no board to read back.
+click field "Deliver" in "Ailuros Project"
+type "crate"
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "* · No delivery prepared: Deliver * is not a delivery*"
+click field "Deliver" in "Ailuros Project"
+key Ctrl+A
+type "mount"
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Delivery target" in "Ailuros Project" value "mount of project Delivery review · revision *"
+wait for label "Delivery readback" in "Ailuros Project" value "no board in this delivery"
+wait for label "Delivery materials" in "Ailuros Project" value "mechanical/plate.json: no material assigned"
+wait for label "Delivery blocked" in "Ailuros Project" value "*mechanical/plate.json: no material assigned*"
+
+# 06 assigns steel@1 to a new part through the Part group's material controls. The example's own
+# plate is a parametric record the part editor does not open, so it stays unassigned and blocks.
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "carrier"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "carrier · mechanical/carrier.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "40 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/carrier.json has no material assigned"
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "steel"
+click field "Material revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "7850"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "kg/m3"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "20"
+click field "Valid from" in "Ailuros Project"
+key Ctrl+A
+type "200 K"
+click field "Valid to" in "Ailuros Project"
+key Ctrl+A
+type "400 K"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "supplier"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "datasheet S235"
+click button "Add property" in "Ailuros Project"
+click button "Start material" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "no material entered"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "steel@1"
+click field "Operating temperature" in "Ailuros Project"
+key Ctrl+A
+type "293.15 K"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/carrier.json · steel@1*"
+
+# The mount, prepared again, lists each part with the revision 06 assigned it; the plate with none
+# still blocks.
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Delivery materials" in "Ailuros Project" value "mechanical/carrier.json: steel at revision 1 | mechanical/plate.json: no material assigned"
+wait for label "Delivery blocked" in "Ailuros Project" value "*mechanical/plate.json: no material assigned*"
+
+# 19, "Produce dimensioned views … from the accepted parts": the carrier, 80 × 40 mm extruded 8 mm,
+# is drawn from its accepted history under ISO 2768-m, worked by hand from ISO 2768-1 Table 1:
+# ±0.3 mm over 30–120 mm, ±0.2 mm over 6–30 mm. Each length is drawn between its endpoints; the
+# cut list carries its quantity, material and stock. The parametric plate is no feature history and
+# blocks release by name.
+wait for label "Delivery drawing" in "Ailuros Project" value "general tolerances ISO 2768-m · mechanical/carrier.json: views front, plan · 3 dimension(s): 1 feature 2 sketch depth 40 mm within 39.7 mm to 40.3 mm on plan (40, -20)–(40, 20); 2 feature 2 sketch width 80 mm within 79.7 mm to 80.3 mm on plan (-40, -20)–(40, -20); 3 feature 3 extrude height 8 mm within 7.8 mm to 8.2 mm on front (40, 0)–(40, 8) · general tolerances ISO 2768-m unless stated · material: steel at revision 1 (06) · finish: not stated: the material's revision links no grade (06)*cut list: mechanical/carrier.json ×1: steel at revision 1 · stock 80 × 40 × 8 mm (its extent)*not drawn: mechanical/plate.json: no drawing: it is not a part's feature history (04)*"
+wait for label "Delivery blocked" in "Ailuros Project" value "*drawing: mechanical/plate.json: no drawing: it is not a part's feature history (04)*"
+
+# 19, "Reuse shop_drawing.rs for the mechanical drawing view … stage one coherent set under
+# release/": the carrier's sheet and the assembly's, each length in shop_drawing's canonical
+# dimensioned line, are in the set a recipient receives. The assembly's sheet draws the 5 mm plug
+# centred at 10 mm within the 6 mm opening: (7.5, 0)–(12.5, 0), −5 / +1 mm.
+wait for label "Delivery preview" in "Ailuros Project" value "2 file(s): release/assembly.sheet.svg (derived, lince-interface shop_drawing canonical SVG (ailuros.drawing/1))*release/carrier.svg (derived, lince-interface shop_drawing canonical SVG (ailuros.drawing/1))*nothing is written until the delivery is generated"
+
+# Class c (ISO 2768-1 Table 1: ±0.8 mm over 30–120 mm) gives the 80 mm width other limits; a class
+# that is none is refused by name.
+click field "Tolerance class" in "Ailuros Project"
+key Ctrl+A
+type "c"
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Delivery drawing" in "Ailuros Project" value "general tolerances ISO 2768-c · *feature 2 sketch width 80 mm within 79.2 mm to 80.8 mm on plan*"
+click field "Tolerance class" in "Ailuros Project"
+key Ctrl+A
+type "h7"
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "* · No delivery prepared: Tolerance class * is no ISO 2768-1 class*"

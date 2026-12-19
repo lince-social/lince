@@ -20,17 +20,14 @@
 //! single-contact `assembly/bindings.json` form and the multi-record `assembly/bindings/`
 //! directory form hold the same records and read into the same [`Bindings`].
 //!
-//! **Replacement** compares a host's shared rail budgets with a candidate's ratings
-//! ([`try_replacement`]). A rating that is absent makes that rail's total *unverified*: an
-//! unknown draw is never read as zero. Every [`Shortfall`] names both endpoints of the mismatch,
-//! the host rail and the candidate, so a view can highlight the two of them together.
+//! **Replacement** is not decided here: a candidate's draws, a host's ratings and its shared
+//! budgets are matched by the connector trial ([`crate::connectors::trial`]), exactly.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
-use crate::objects::ObjectRef;
 
 /// The schema every version 1 binding record carries.
 pub const SCHEMA: &str = "lince.hardware-bindings/1";
@@ -302,9 +299,7 @@ impl Bindings {
     /// absent side is refused; nothing is partially applied.
     pub fn apply(&mut self, change: &Change) -> Result<(), Error> {
         match change {
-            Change::Define { occurrence, port } => {
-                self.insert(Binding::new(occurrence, port))
-            }
+            Change::Define { occurrence, port } => self.insert(Binding::new(occurrence, port)),
             Change::Rename {
                 occurrence,
                 from,
@@ -332,9 +327,10 @@ impl Bindings {
                 to,
             } => {
                 let key = (occurrence.clone(), port.clone());
-                let record = self.records.get_mut(&key).ok_or_else(|| {
-                    Error::Refused(format!("no binding for {occurrence}.{port}"))
-                })?;
+                let record = self
+                    .records
+                    .get_mut(&key)
+                    .ok_or_else(|| Error::Refused(format!("no binding for {occurrence}.{port}")))?;
                 match to {
                     Association::Sheet {
                         sheet_path,
@@ -373,9 +369,10 @@ impl Bindings {
                 what,
             } => {
                 let key = (occurrence.clone(), port.clone());
-                let record = self.records.get_mut(&key).ok_or_else(|| {
-                    Error::Refused(format!("no binding for {occurrence}.{port}"))
-                })?;
+                let record = self
+                    .records
+                    .get_mut(&key)
+                    .ok_or_else(|| Error::Refused(format!("no binding for {occurrence}.{port}")))?;
                 match what {
                     Side::Sheet => {
                         if !record.has_sheet() {
@@ -517,130 +514,155 @@ fn describe(error: &Error) -> String {
     }
 }
 
-/// One shared rail of a host and the current it can supply.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Rail {
-    /// The rail's limit, amperes.
-    pub amps: f64,
-}
+/// The single-contact binding file, and the directory several contacts use instead.
+pub const ONE_PATH: &str = "assembly/bindings.json";
+/// See [`ONE_PATH`].
+pub const DIR_PATH: &str = "assembly/bindings/";
 
-/// A host's shared budgets, by rail name.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Budgets {
-    /// The host slot these budgets belong to: one endpoint of every mismatch.
-    pub at: ObjectRef,
-    pub rails: BTreeMap<String, Rail>,
-}
-
-/// A candidate's ratings: what each declared function draws.
+/// The assembly discipline's binding writer, for
+/// [`crate::session::Session::install_writer`]: every [`crate::session::Edit::Binding`] change,
+/// applied to every record the project holds, with each changed record written back to its file.
 ///
-/// A draw's key is `<rail>.<function>`; its rail is the part before the first `.`, or the whole
-/// key when there is none. `None` is an absent rating, not a zero draw.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Ratings {
-    /// The candidate part: the other endpoint of every mismatch.
-    pub at: ObjectRef,
-    pub draws: BTreeMap<String, Option<f64>>,
-}
-
-impl Ratings {
-    /// The rail a draw key names.
-    pub fn rail_of(key: &str) -> &str {
-        key.split_once('.').map_or(key, |(rail, _)| rail)
-    }
-
-    /// The function a draw key names, or the whole key when it names only a rail.
-    pub fn function_of(key: &str) -> &str {
-        key.split_once('.').map_or(key, |(_, function)| function)
-    }
-}
-
-/// One rail whose demanded current exceeds its budget, with both endpoints of the mismatch.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Shortfall {
-    pub rail: String,
-    pub budget_a: f64,
-    pub demanded_a: f64,
-    pub deficit_a: f64,
-    /// The host rail's slot.
-    pub host: ObjectRef,
-    /// The candidate drawing on it.
-    pub candidate: ObjectRef,
-}
-
-/// The conditions a replacement meets, violates and leaves unverified, and the functions lost.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Comparison {
-    /// Rails whose total is known and within budget.
-    pub met: Vec<String>,
-    /// Rails whose total exceeds the budget, each naming both endpoints.
-    pub violated: Vec<Shortfall>,
-    /// Rails whose total includes an absent rating: the answer is unknown, not zero.
-    pub unverified: Vec<String>,
-    /// The dependent functions a violated or absent rail takes away.
-    pub lost: Vec<String>,
-}
-
-/// A proposed powered-down replacement: the host, the candidate it would fit and the comparison.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Replacement {
-    pub host: Budgets,
-    pub candidate: Ratings,
-    /// The bindings the fit would restore, by "occurrence.port".
-    pub restored: Vec<String>,
-    /// The bindings the fit cannot restore, each with the reason.
-    pub requires_mapping: Vec<(String, String)>,
-}
-
-impl Replacement {
-    /// The comparison this proposal would produce. Nothing is fitted; the previous configuration
-    /// stays available.
-    pub fn preview(&self) -> Comparison {
-        try_replacement(&self.host, &self.candidate)
-    }
-}
-
-/// Compare a host's shared rail budgets with one candidate's ratings.
+/// The records are read from both forms together: the single-contact `assembly/bindings.json` and
+/// every file under `assembly/bindings/`. A pair held twice, in any two files, is refused rather
+/// than merged. A file the blank assembly seed wrote with no record counts as an empty set.
 ///
-/// Draws are summed per rail. A rail with any absent rating is *unverified*: its total cannot be
-/// established, so it is neither met nor violated, and the functions on it are listed as lost
-/// until a rating arrives. A rail the host does not have is a violation with a zero budget.
-pub fn try_replacement(host: &Budgets, candidate: &Ratings) -> Comparison {
-    let mut totals: BTreeMap<&str, (f64, bool, Vec<&str>)> = BTreeMap::new();
-    for (key, draw) in &candidate.draws {
-        let rail = Ratings::rail_of(key);
-        let entry = totals.entry(rail).or_insert((0.0, true, Vec::new()));
-        entry.2.push(Ratings::function_of(key));
-        match draw {
-            Some(amps) if amps.is_finite() => entry.0 += amps,
-            _ => entry.1 = false,
+/// Where a record is written:
+/// - an existing record stays in the file it was read from, also after its port is renamed,
+///   because the pair inside the record is its identity and the file name is not;
+/// - the first record of a project with none goes to `assembly/bindings.json`, so the
+///   single-contact example stays readable;
+/// - every further record goes to its own file under `assembly/bindings/`, one per occurrence and
+///   port ([`record_path`]).
+///
+/// No file is ever removed: no change removes a record, and a rename keeps its file.
+pub fn writer(
+    edit: &crate::session::Edit,
+    staged: &BTreeMap<String, crate::session::Staged>,
+) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    use crate::session::Edit;
+    fn collect<'a>(edit: &'a Edit, out: &mut Vec<&'a Change>) {
+        match edit {
+            Edit::Binding(change) => out.push(change),
+            Edit::Batch(each) => {
+                for one in each {
+                    collect(one, out);
+                }
+            }
+            _ => {}
         }
     }
-    let mut comparison = Comparison::default();
-    for (rail, (demanded, known, functions)) in totals {
-        let budget = host.rails.get(rail).map_or(0.0, |r| r.amps);
-        if !known {
-            comparison.unverified.push(rail.to_string());
-            comparison
-                .lost
-                .extend(functions.iter().map(|f| format!("{rail}.{f}")));
-            continue;
-        }
-        if demanded > budget {
-            comparison.violated.push(Shortfall {
-                rail: rail.to_string(),
-                budget_a: budget,
-                demanded_a: demanded,
-                deficit_a: demanded - budget,
-                host: host.at.clone(),
-                candidate: candidate.at.clone(),
-            });
-            comparison
-                .lost
-                .extend(functions.iter().map(|f| format!("{rail}.{f}")));
-        } else {
-            comparison.met.push(rail.to_string());
+    let mut changes = Vec::new();
+    collect(edit, &mut changes);
+    if changes.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let (mut set, mut held) = project_records(staged)?;
+    let mut touched: BTreeSet<(String, String)> = BTreeSet::new();
+    for change in changes {
+        set.apply(change)?;
+        match change {
+            Change::Define { occurrence, port } => {
+                let path = if held.is_empty() {
+                    ONE_PATH.to_owned()
+                } else {
+                    record_path(occurrence, port, |path| {
+                        staged.contains_key(path) || held.values().any(|p| p == path)
+                    })
+                };
+                let key = (occurrence.clone(), port.clone());
+                held.insert(key.clone(), path);
+                touched.insert(key);
+            }
+            Change::Rename {
+                occurrence,
+                from,
+                to,
+            } => {
+                let old = (occurrence.clone(), from.clone());
+                let new = (occurrence.clone(), to.clone());
+                if let Some(path) = held.remove(&old) {
+                    held.insert(new.clone(), path);
+                }
+                touched.remove(&old);
+                touched.insert(new);
+            }
+            Change::Bind { occurrence, port, .. } | Change::Unbind { occurrence, port, .. } => {
+                touched.insert((occurrence.clone(), port.clone()));
+            }
         }
     }
-    comparison
+    let mut out = BTreeMap::new();
+    for key in touched {
+        if let (Some(record), Some(path)) = (set.get(&key.0, &key.1), held.get(&key)) {
+            out.insert(path.clone(), record.write());
+        }
+    }
+    Ok(out)
+}
+
+/// Every binding record a project holds, from both forms together: the single-contact
+/// `assembly/bindings.json` and every file under `assembly/bindings/`. A pair held twice, in any
+/// two files, is refused rather than merged; a seed file with no record counts as none.
+pub fn of_project(staged: &BTreeMap<String, crate::session::Staged>) -> Result<Bindings, Error> {
+    project_records(staged).map(|(set, _)| set)
+}
+
+/// [`of_project`], with the file each record was read from.
+pub(crate) fn project_records(
+    staged: &BTreeMap<String, crate::session::Staged>,
+) -> Result<(Bindings, BTreeMap<(String, String), String>), Error> {
+    let single = staged.get(ONE_PATH).filter(|one| {
+        serde_json::from_slice::<serde_json::Value>(&one.bytes)
+            .ok()
+            .and_then(|value| value.get("schema").cloned())
+            == Some(serde_json::Value::from(SCHEMA))
+    });
+    let mut files: Vec<(&str, &[u8])> = Vec::new();
+    if let Some(one) = single {
+        files.push((ONE_PATH, one.bytes.as_slice()));
+    }
+    files.extend(
+        staged
+            .iter()
+            .filter(|(path, _)| path.starts_with(DIR_PATH))
+            .map(|(path, one)| (path.as_str(), one.bytes.as_slice())),
+    );
+    // Every record, and the file each one lives in.
+    let mut set = Bindings::new();
+    let mut held: BTreeMap<(String, String), String> = BTreeMap::new();
+    for (path, bytes) in files {
+        let binding = Binding::read(bytes)
+            .map_err(|e| Error::Package(format!("{path}: {}", describe(&e))))?;
+        held.insert(binding.key(), path.to_owned());
+        set.insert(binding)
+            .map_err(|e| Error::Package(format!("{path}: {}", describe(&e))))?;
+    }
+    Ok((set, held))
+}
+
+/// The file a new record gets under `assembly/bindings/`: `<occurrence>.<port>.json`, with every
+/// character outside ASCII letters, digits, `-` and `_` replaced by `_`, so no name can leave the
+/// directory. When `taken` says that name is used, `-2`, `-3` and so on are appended to it.
+pub fn record_path(occurrence: &str, port: &str, taken: impl Fn(&str) -> bool) -> String {
+    fn plain(text: &str) -> String {
+        text.chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect()
+    }
+    let stem = format!("{DIR_PATH}{}.{}", plain(occurrence), plain(port));
+    let first = format!("{stem}.json");
+    if !taken(&first) {
+        return first;
+    }
+    (2_u32..)
+        .map(|n| format!("{stem}-{n}.json"))
+        .find(|path| !taken(path))
+        .unwrap_or(first)
 }

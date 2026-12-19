@@ -10,9 +10,9 @@ Use the assembly in 05 and the property evidence in 06. Find how far the sensor 
 ## Make the studies reusable
 
 - [ ] Lift the pinned prismatic example in Laboratory's elasticity worker into a study of selected parts. Keep the existing axial and cantilever solutions as controls. Generate a mesh from accepted geometry, retain face and region references and inspect element quality. Require review when an edit removes a loaded face.
-- [ ] Edit supports, fastening conditions, distributed loads, gravity and contact assumptions. Inspect displacements, strain, stress and reactions with named frames and units. Compare joint compliance against a rigid mount. Add vibration modes for the moving base and compare predicted frequencies with measured peaks.
+- [ ] Edit supports, fastening conditions, distributed loads, gravity and contact assumptions. Inspect displacements, strain, stress and reactions with named frames and units. Compare joint compliance against a rigid mount. Add vibration modes for the moving base.
 - [ ] Extend the steady and transient slab studies in `crates/world` to several connected regions. Define heat input, thermal contact, airflow assumptions, ambient temperature and surface losses. Inspect temperature over time, heat flowing through each path and energy stored. Identify heat counted twice when a board and its components supply overlapping sources.
-- [ ] Extend the Laboratory channel-flow study to connected vents, fans and obstructions. Compare measured flow and pressure drop against the prediction. Reuse the same heat load with a blocked vent and a replacement module that changes the flow path.
+- [ ] Extend the Laboratory channel-flow study to connected vents, fans and obstructions. Reuse the same heat load with a blocked vent and a replacement module that changes the flow path.
 - [ ] Transfer the temperature field into thermal expansion and recompute the clearance in 05. Show which requirements fail, which pass with margin and which remain uncertain. Offer alternative vents, heat spreaders and supports in separate design revisions.
 
 ## Numerical controls

@@ -329,6 +329,9 @@ pub struct Expansion {
     /// The effective value and source of every input of this expansion.
     pub effective: BTreeMap<String, Supplied>,
     pub refusals: Vec<Refusal>,
+    /// The definition's trigger, its drive lowered after the primitives, for a
+    /// [`crate::trigger::Trigger`] to attach to once the group is solved.
+    pub trigger: Option<crate::trigger::Bound>,
 }
 
 impl Definition {
@@ -484,6 +487,7 @@ impl Definition {
             nodes,
             effective: resolved.effective.clone(),
             refusals: resolved.refusals.clone(),
+            trigger: None,
         };
         for (index, spec) in self.elements.iter().enumerate() {
             let entry = primitive(&spec.kind)?;
@@ -520,6 +524,29 @@ impl Definition {
                 b: pins[1],
                 model,
             });
+        }
+        if let Some(spec) = &self.trigger {
+            let first = occurrence
+                .first_element
+                .checked_add(self.elements.len() as ElementId)
+                .ok_or(Error::Budget {
+                    budget: "solver element identifiers",
+                    limit: ElementId::MAX as usize,
+                    found: self.elements.len(),
+                })?;
+            let (bound, drive) = spec.lower(&occurrence.occurrence, &local, first)?;
+            for (element, field) in drive.iter().zip(["drive", "supply"]) {
+                expansion.back_map.insert(
+                    element.id,
+                    Provenance2 {
+                        occurrence: occurrence.occurrence.clone(),
+                        element_id: spec.id.clone(),
+                        field: field.to_owned(),
+                    },
+                );
+            }
+            expansion.elements.extend(drive);
+            expansion.trigger = Some(bound);
         }
         aggregate_check_with(&expansion.elements, 0, 0, &limits)?;
         Ok(expansion)

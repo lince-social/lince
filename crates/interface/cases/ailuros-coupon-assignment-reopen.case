@@ -1,0 +1,50 @@
+# Ailuros 06 `coupon_assignment`, second half: the project `ailuros-coupon-assignment.case` saved,
+# reopened in a clean installation of its own (`recipient`: a HOME and XDG folders holding nothing
+# but the granted archive). The plate comes back with the original property revision — its
+# conductivity, the removal having been undone — and the coupon table and metadata still under
+# `evidence/`, read again for the same 2,481–2,520 kg/m³ band.
+case ailuros_coupon_assignment_reopen
+after "ailuros_coupon_assignment"
+tags interface ailuros
+timeout 90
+recipient
+data "ailuros-coupon-reopen"
+grant read "ailuros-coupon/Coupon.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-coupon/Coupon.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Coupon.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Coupon · revision *"
+
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · coupon-alloy@1 · 62.429* g at 293.15 K"
+wait for label "Thermal study" in "Ailuros Project" value "steady heat study of mechanical/plate.json has its inputs from coupon-alloy@1 at 293.15 K: thermal_conductivity 150 W/(m K)"
+
+# The original revision's values, and the sample evidence behind its density.
+click field "Queried property" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "mechanical/plate.json · coupon-alloy@1 · 2500 ± 20 kg/m3"
+click field "Density test band" in "Ailuros Project"
+key Ctrl+A
+type "2475–2525 kg/m3"
+click button "Check density" in "Ailuros Project"
+wait for label "Density check" in "Ailuros Project" value "evidence/materials/coupon-c1.csv for coupon-alloy@1: 1 coupon(s), 4.000 cm³, 2500.0 kg/m³, band 2481–2520 kg/m³ · inside the test band 2475–2525 kg/m³*"
+
+# Revision 2 was undone before the save: it was never kept, so its name is free again.
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "coupon-alloy@2"
+click button "Preview material" in "Ailuros Project"
+wait for label "Material effect" in "Ailuros Project" value "Refused: the project holds no material revision coupon-alloy@2."

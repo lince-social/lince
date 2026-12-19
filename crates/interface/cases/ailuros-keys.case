@@ -1,0 +1,47 @@
+# Ailuros Authoring (the third "Fit the existing Workspace" checkbox): one selection across the
+# views of a project, reached and left with keys alone.
+#
+# A contact compared in the sheet view is the session's one selection, so the bench's typed entry
+# acts on it without a second `Contact`. A selected source is then reached with `Go to selection`:
+# after the first press everything is keys, Enter to go, Down to walk the list, Escape to return
+# to the control the focus came from. A measured value takes the focus as selectable text.
+case ailuros_keys
+tags interface ailuros
+timeout 60
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Keys"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Keys · unsaved draft"
+
+# The sheet view's contact is the session's selection: the bench reads it, A2 being the left +V rail.
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A2"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" value "*A2*"
+click button "Apply typed entry" in "Ailuros Project"
+wait for label "Parsed quantity" in "Ailuros Project" value "*Contact A2: no protoboard yet*"
+wait for label "Parsed quantity" in "Ailuros Project" value "*supply_v=5 V*track_ohm=10000 Ω*"
+
+# Reach the selected source and come back.
+click button "Select source" #3 in "Ailuros Project"
+wait for label "Selected source" in "Ailuros Project" value "electronics/Keys.kicad_sch*"
+click button "Go to selection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Focused electronics*Keys.kicad_sch*Escape returns."
+key Escape
+expect button "Go to selection" in "Ailuros Project" focused
+
+# Keys alone: Enter goes, Down walks the list, Escape returns.
+key Enter
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Focused electronics*Keys.kicad_sch*Escape returns."
+key Down
+key Escape
+expect button "Go to selection" in "Ailuros Project" focused
+expect button "Go to selection" in "Ailuros Project" ringed
+
+# A measured value is selectable text: it takes the focus like a control.
+click label "Meter reading" in "Ailuros Project"
+expect label "Meter reading" in "Ailuros Project" focused

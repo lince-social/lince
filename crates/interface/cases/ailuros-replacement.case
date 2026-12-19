@@ -1,0 +1,137 @@
+# Ailuros 02 · Replace one part, the first box (`02-interfaces.lingua`, line 41): preview
+# detaching a head, releasing what it occupies, fitting a candidate and restoring the bindings
+# that still fit; every change to the assembly, wiring, software, calibration and service steps
+# shown together; the previous configuration kept; an explicit mapping required for a contact that
+# was reassigned. Through the installed controls alone.
+#
+# A host's J1 states its contact order: GND makes at 1, V5 at 2, SENSE and EN at 3. The sense head
+# is plugged into it and keyed head-test. Head B carries the head's contact 3 as OUT, so SENSE was
+# reassigned: the preview says so and adoption is refused until SENSE is mapped. A mapping onto a
+# port Head B does not carry is refused by name. Mapped onto OUT, the replacement is adopted as one
+# edit, kept, and restored.
+#
+# Every expected order is the one typed here: unplugged, 4 and 3 break first, then 1, then 2;
+# plugged in, 2 makes first, then 1, then 3 and 4.
+case ailuros_replacement
+tags interface ailuros
+timeout 60
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Rig"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Rig · unsaved draft"
+wait for group "Connectors" in "Ailuros Project"
+
+# The host and its socket, with its contact order.
+click field "Design name" in "Ailuros Project"
+type "Bench host"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Bench host) has no connector"
+click field "Connector name" in "Ailuros Project"
+type "J1"
+click field "Connector gender" in "Ailuros Project"
+type "socket"
+click field "Keyed" in "Ailuros Project"
+type "yes"
+click field "Frame x (m)" in "Ailuros Project"
+type "0"
+click field "Frame y (m)" in "Ailuros Project"
+type "0"
+click field "Frame z (m)" in "Ailuros Project"
+type "0"
+click field "Frame turn x (°)" in "Ailuros Project"
+type "0"
+click field "Frame turn y (°)" in "Ailuros Project"
+type "0"
+click field "Frame turn z (°)" in "Ailuros Project"
+type "0"
+click field "Contacts" in "Ailuros Project"
+type "1 V5 supply order=2 current=2.00 A range=0..2.00; 2 GND return order=1; 3 SENSE signal-in order=3; 4 EN signal-out order=3"
+click field "Evidence source" in "Ailuros Project"
+type "supplier datasheet 7a"
+click field "Evidence revision" in "Ailuros Project"
+type "1"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "J1 socket keyed *"
+
+# Head B: its contact 3 carries OUT.
+click field "Design name" in "Ailuros Project"
+key Ctrl+A
+type "Head B"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Head B) has no connector"
+click field "Connector name" in "Ailuros Project"
+key Ctrl+A
+type "P1"
+click field "Connector gender" in "Ailuros Project"
+key Ctrl+A
+type "plug"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply current=0.90 A range=0..0.90; 2 GND return; 3 OUT signal-out; 4 EN signal-in"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed *3 OUT signal-out*"
+
+# The sense head, plugged into the host and keyed head-test.
+click field "Design name" in "Ailuros Project"
+key Ctrl+A
+type "Sense head"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Sense head) has no connector"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply current=0.80 A range=0..0.80; 2 GND return; 3 SENSE signal-out; 4 EN signal-in"
+click field "Mates with" in "Ailuros Project"
+type "Bench host"
+click field "Mates with connector" in "Ailuros Project"
+type "J1"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed * · P1 plugged into placement * (Bench host) J1"
+click field "Placement key" in "Ailuros Project"
+type "head-test"
+click button "Name placement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Name placement · 1 source(s) restaged: assembly/scene.json *"
+
+# The preview: every area together, nothing changed, adoption refused while SENSE waits.
+click field "Candidate" in "Ailuros Project"
+type "Head B"
+click button "Preview replacement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Preview replacement: nothing changed; every area it would change is listed."
+wait for label "Replacement preview" in "Ailuros Project" value "placement * (Head B) in place of placement * (Sense head) · assembly: detach placement * (Sense head) P1 from placement * (Bench host) J1; plug placement * (Head B) P1 into placement * (Bench host) J1; the placement key head-test moves from placement * (Sense head) to placement * (Head B); the trial: * met · 0 violated · *; placement * (Sense head) stays in the design, plugged into nothing, with its unit, its history and its calibration: the previous configuration, kept to restore · wiring: *"
+wait for label "Replacement preview" in "Ailuros Project" value "* · wiring: head-test.EN: kept: P1 contact 4 (EN, signal-in) → P1 contact 4 (EN, signal-in) · bound to nothing; head-test.GND: kept*head-test.SENSE: reassigned: P1 contact 3 (SENSE, signal-out) → nowhere (now carrying P1 contact 3 (OUT, signal-out)) · bound to nothing; it waits for an explicit mapping; head-test.V5: kept*; head-test.OUT: new on placement * (Head B) P1 contact 3 (OUT, signal-out): bound to nothing · software: *"
+wait for label "Replacement preview" in "Ailuros Project" value "* · software: no firmware, service, controller or model names placement * (Sense head) · calibration: no unit is installed at placement * (Sense head), so it holds no calibration; placement * (Head B) has no unit installed and no calibration: calibrate it once fitted; placement * (Bench host) keeps its ports; no unit is installed there to calibrate · service steps: *"
+wait for label "Replacement preview" in "Ailuros Project" value "* · service steps: 1. power down placement * (Bench host) before touching placement * (Sense head): it carries a supply; 2. unplug placement * (Sense head) P1 from placement * (Bench host) J1 (contacts break 4 and 3 then 1 then 2); 3. set placement * (Sense head) aside unchanged: it is the previous configuration; 4. plug placement * (Head B) P1 into placement * (Bench host) J1 (contacts make 2 then 1 then 3 and 4); 5. calibrate placement * (Head B) where it is fitted; 6. identify placement * (Head B)'s unit afresh, then return it to service explicitly"
+wait for label "Replacement adoption" in "Ailuros Project" value "cannot be adopted yet: head-test.SENSE was reassigned and waits for an explicit mapping: SENSE=PORT onto a port of the candidate, or SENSE=- to release it"
+click button "Adopt replacement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Adopt replacement was refused: the replacement cannot be adopted yet: head-test.SENSE was reassigned*"
+wait for label "Previous configurations" in "Ailuros Project" value "none kept"
+
+# A mapping onto a port Head B does not carry is refused by name; onto OUT it can be adopted.
+click field "Contact mapping" in "Ailuros Project"
+type "SENSE=NOPE"
+click button "Preview replacement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Preview replacement was refused: SENSE cannot be mapped onto NOPE: no contact of the candidate carries NOPE"
+click field "Contact mapping" in "Ailuros Project"
+key Ctrl+A
+type "SENSE=OUT"
+click button "Preview replacement" in "Ailuros Project"
+wait for label "Replacement preview" in "Ailuros Project" value "*head-test.SENSE: reassigned, mapped onto OUT: P1 contact 3 (SENSE, signal-out) → nowhere (now carrying P1 contact 3 (OUT, signal-out)) · bound to nothing; head-test.V5: kept*"
+wait for label "Replacement adoption" in "Ailuros Project" value "can be adopted as one edit of assembly/connectors.json, assembly/scene.json"
+
+# Adopted: Head B is fitted and selected, the sense head is kept to restore.
+click button "Adopt replacement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Adopt replacement · 2 source(s) restaged: assembly/connectors.json, assembly/scene.json *"
+wait for label "Previous configurations" in "Ailuros Project" value "placement * (Head B) replaced placement * (Sense head) as head-test: restore at placement * (Head B) to plug placement * (Sense head) back in"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed *3 OUT signal-out* · P1 plugged into placement * (Bench host) J1"
+wait for label "Replacement preview" in "Ailuros Project" value "no replacement previewed"
+
+# Restored: the sense head is plugged back in and nothing is kept; a second restore is refused.
+click button "Restore previous configuration" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Restore previous configuration · 2 source(s) restaged: assembly/connectors.json, assembly/scene.json *"
+wait for label "Previous configurations" in "Ailuros Project" value "none kept"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed *3 OUT signal-out*"
+click button "Restore previous configuration" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Restore previous configuration was refused: no kept replacement fitted placement * (Head B), so there is no previous configuration to restore"

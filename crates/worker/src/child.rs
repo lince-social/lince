@@ -181,11 +181,17 @@ fn serve(channel: &UnixStream, methods: &[Method]) -> io::Result<()> {
         .map(|slot| Mapped::of(*slot))
         .collect::<io::Result<Vec<Mapped>>>()?;
     let report = confine(&confinement);
-    frame::write(channel, &FromWorker::Ready(report))?;
+    frame::write(channel, &FromWorker::Ready(report.clone()))?;
     let (second, _): (ToWorker, u64) = frame::read(channel)?;
     let ToWorker::Run(job) = second else {
         return Err(other("the second frame was not a job"));
     };
+    // An FMI session answers many calls instead of one job; its library is loaded only now, with
+    // the worker already confined, and never if the confinement did not hold.
+    if let Job::Fmi(open) = &job {
+        let archive = inputs.get(open.archive as usize).map(Mapped::bytes);
+        return crate::fmi::serve(channel, open, archive, &confinement.staging, &report);
+    }
     let result = run(job, &inputs, &confinement.staging, methods);
     frame::write(channel, &FromWorker::Done(result))?;
     Ok(())
@@ -609,6 +615,12 @@ fn run(job: Job, inputs: &[Mapped], staging: &Path, methods: &[Method]) -> JobRe
         Job::Tool(_) => JobResult::Failed(
             "a tool job reached a worker: a reviewed external program is exec'd by bounded-tool \
              and never run here"
+                .to_string(),
+        ),
+        // Served by `serve` as a session before this is reached; one arriving here was not opened
+        // as one, and running it once would leave its model without a caller.
+        Job::Fmi(_) => JobResult::Failed(
+            "an FMI co-simulation is a session opened by Launcher::open_fmi, not a job run once"
                 .to_string(),
         ),
     }

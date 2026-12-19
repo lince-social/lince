@@ -30,9 +30,11 @@
 //!   which is exactly what `bench_wrong_row` requires.
 
 use lince_ecad::prototype::{
-    self, Command, Layout, Prototype, Seat, Tip, divider_layout, divider_sheet,
+    self, Command, Prototype, Seat, Tip, divider_layout, divider_sheet,
 };
-use lince_ecad::{Document, Id, Pin, Role, VALUE};
+#[cfg(test)]
+use lince_ecad::VALUE;
+use lince_ecad::{Document, Id, Pin, Role};
 
 /// The document id the sheet, the bench and the board all share.
 pub const DOCUMENT: Id = prototype::DIVIDER;
@@ -43,6 +45,7 @@ pub const J1_1: Pin = Pin {
     terminal: 1,
 };
 /// J1.2, the observed terminal.
+#[cfg(test)]
 pub const J1_2: Pin = Pin {
     instance: 1,
     terminal: 2,
@@ -63,12 +66,13 @@ pub const R1_2: Pin = Pin {
     terminal: 2,
 };
 /// R2.1, on `SENSE`.
+#[cfg(test)]
 pub const R2_1: Pin = Pin {
     instance: 3,
     terminal: 1,
 };
 /// R2.2, on `RET`.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub const R2_2: Pin = Pin {
     instance: 3,
     terminal: 2,
@@ -76,7 +80,7 @@ pub const R2_2: Pin = Pin {
 
 /// The three intended groups, by terminal identity and in the order the sheet names them. The
 /// names are here for display only: every comparison keys on the pins.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub const INTENDED: [(&str, &[Pin]); 3] = [
     ("VIN", &[J1_1, R1_1]),
     ("SENSE", &[J1_2, R1_2, R2_1]),
@@ -113,7 +117,7 @@ pub fn divider() -> Result<Document, String> {
 ///
 /// They remain two occurrences of one part: the value lives on the occurrence, which is what lets
 /// one resistor be edited without touching the other.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub fn sheet(r1: &str, r2: &str) -> Result<Document, String> {
     let mut document = divider()?;
     let revision = document.revision();
@@ -136,7 +140,7 @@ pub fn sheet(r1: &str, r2: &str) -> Result<Document, String> {
 /// `R2` is repointed at a part of its own whose symbol the project's library does not declare, so
 /// it stays `PartModel::Other` with both of its terminals intact. The topology is unchanged, which
 /// is what makes the unsupported model reportable at its own pins rather than as a hole.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub fn unsupported(symbol: &str) -> Result<Document, String> {
     let mut document = divider()?;
     let revision = document.revision();
@@ -165,15 +169,19 @@ pub fn unsupported(symbol: &str) -> Result<Document, String> {
 }
 
 /// The routed Custom card, with `J1.3` carrying the reference role.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub fn divider_board() -> Result<Document, String> {
     with_reference(prototype::divider_board()?)
 }
 
-/// The protoboard the bench is wired on: the layout of `bench/contacts.csv`.
-#[allow(dead_code, reason = "no caller yet, not even a test")]
-pub fn layout() -> Layout {
-    divider_layout()
+/// `document` on the bench's protoboard with nothing seated.
+///
+/// The Custom card's resistors are surface-mount: their leads have no hole, so no protoboard takes
+/// them (the bench refuses "only through-hole leads may be inserted"). The card is read with an
+/// empty bench, which leaves copper as the only thing its routed graph can come from.
+#[cfg(test)]
+pub fn unseated(document: &Document) -> Prototype {
+    Prototype::on(DOCUMENT, document, divider_layout())
 }
 
 /// The bench of `bench/contacts.csv`, rebound onto `document`.

@@ -36,6 +36,10 @@ pub struct Metadata {
 pub struct Value {
     /// Set by the authenticated Ailuros iroh ingress only, never by metadata.
     pub authenticated_iroh: bool,
+    /// The enrolled device that signed the stream and the frame's capture on the receiver's
+    /// clock, set by the authenticated Ailuros ingress only (Ailuros 03); `None` for any other
+    /// producer.
+    pub source: Option<crate::ailuros::receiver::Sourced>,
     pub metadata: Metadata,
     pub bytes: Arc<[u8]>,
     pub received: Instant,
@@ -225,7 +229,8 @@ impl Publisher {
     }
 
     pub async fn publish(&self, metadata: Metadata, bytes: Vec<u8>) -> Result<bool, EngineError> {
-        self.publish_with_capture_age(metadata, bytes, None, false).await
+        self.publish_with_capture_age(metadata, bytes, None, false, None)
+            .await
     }
 
     pub(super) async fn publish_with_capture_age(
@@ -234,6 +239,7 @@ impl Publisher {
         bytes: Vec<u8>,
         maximum_capture_age: Option<std::time::Duration>,
         authenticated_iroh: bool,
+        source: Option<crate::ailuros::receiver::Sourced>,
     ) -> Result<bool, EngineError> {
         if self.channel.is_closed() {
             return Err(invalid("Stream configuration changed"));
@@ -295,6 +301,7 @@ impl Publisher {
             state.status = "Live".into();
             state.value = Some(Arc::new(Value {
                 authenticated_iroh,
+                source,
                 metadata,
                 bytes: bytes.into(),
                 received: Instant::now(),
@@ -537,6 +544,29 @@ impl Engine {
         self.notify_query_changed();
         Ok(config)
     }
+}
+
+/// The content type an inertial head streams (Ailuros 16): three accelerations then three
+/// angular rates as six comma-separated decimals, `ax,ay,az,gx,gy,gz`. Six axes are no single
+/// Signal quantity, so they travel on the device's authenticated stream, timed by the receiver
+/// like a camera frame, rather than as a reading.
+pub const INERTIAL: &str = "text/inertial";
+
+/// Whether `bytes` is one inertial sample of `endpoint`: six decimals, each within the endpoint's
+/// range, as [`validate_scalar_endpoint`] holds one.
+pub fn validate_inertial_endpoint(
+    endpoint: &store::signal_endpoints::Endpoint,
+    bytes: &[u8],
+) -> Result<(), EngineError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| invalid("Invalid inertial sample"))?;
+    let axes: Vec<&str> = text.split(',').map(str::trim).collect();
+    if axes.len() != 6 {
+        return Err(invalid("An inertial sample holds six decimals"));
+    }
+    for axis in axes {
+        validate_scalar_endpoint(endpoint, axis.as_bytes())?;
+    }
+    Ok(())
 }
 
 pub fn validate_scalar_endpoint(

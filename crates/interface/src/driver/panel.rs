@@ -1784,9 +1784,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let prototype_changed = w.signal(0u64);
         let ports_changed = w.signal(0u64);
 
-        // The parts catalogue (stage 113): the fixture catalogue searched by a typed parameter,
-        // the part found placed and its locally permitted closure reopened offline, in a thread
-        // of its own; its report comes back as the status and the lines.
+        // The parts catalogue (stage 113): the newest parts library opened in Ailuros Project
+        // searched by a typed parameter, the part found placed and its locally permitted closure
+        // reopened offline, in a thread of its own; its report comes back as the status and the
+        // lines. With no library opened it says where to open one: no sample ships.
         let line = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, line, super::parts::TITLE, move |w| {
@@ -1809,8 +1810,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::parts::NO_THREAD);
             }
         });
-        // Beside it, the library part update (stage 114): the LED pinned, forked locally, placed
-        // twice and refreshed three-way against an upstream revision; accepted, then undone.
+        // Beside it, the library part update (stage 114): a part pinned from the earlier of two
+        // opened releases of one library, placed twice and refreshed three-way against the newer
+        // release; accepted, then undone.
         let l = lab.clone();
         look::button(w, line, super::part_update::TITLE, move |w| {
             w.set(l.page, Page::Results);

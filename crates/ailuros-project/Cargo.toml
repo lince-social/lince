@@ -21,11 +21,15 @@ lince-incremental = { path = "../incremental" }
 lince-kernel = { path = "../kernel" }
 # The native circuit evaluators the session plans jobs against.
 lince-network-solver = { path = "../network-solver" }
+# The readers of a material's evidence: coupon tables, their metadata and supplier packs (06).
+lince-specimen = { path = "../specimen" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 # Bounded reading of an FMU's `modelDescription.xml`. Describing a model never runs it.
 quick-xml.workspace = true
+# Bounded reading of the `.fmu` archive around it: names and the description, never a binary.
+zip.workspace = true
 
 [lints]
 workspace = true
@@ -34,3 +38,5 @@ workspace = true
 # The tests resolve `ailuros.behavior/1` model descriptors that model selections refer to.
 lince-mixed-signal = { path = "../mixed-signal" }
 tempfile = "=3.27.0"
+# The kept-part tests build the catalogue fixture, which is async.
+tokio.workspace = true

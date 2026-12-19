@@ -13,6 +13,14 @@
 //! with a bare failure. The token also makes a preview single-use: applying the same preview twice
 //! is refused, because the second application would be an edit nobody previewed.
 //!
+//! **Who writes the scene.** [`Edit::Scene`] carries `lince_scene` document ops — definitions,
+//! placements, installations, a unit's history — as the `ops` of the same one guarded journal
+//! edit. At preview they are applied to a copy of the document as a unit, the copy is validated
+//! whole, and `assembly/scene.json` ([`crate::scene`]) is encoded from it and restaged in the same
+//! edit: the file is always the design the journal holds. An edit that would leave the design
+//! invalid, or hold something version 1 cannot encode, is refused before anything is issued.
+//! Undo publishes their inverses and restores the file the same way.
+//!
 //! **Who writes the bytes.** The session writes three families itself: the KiCad sources, through
 //! `lince_ecad::kicad::edit::apply`, which rewrites every affected file, reopens it, re-parses it
 //! and compares terminals, bindings, layers, coordinates, orientations and rules against the
@@ -28,13 +36,14 @@ use std::fmt;
 use lince_ailuros_package::manifest::Role;
 use lince_journal::model::accept::Guard;
 use lince_journal::model::codec::Edit as JournalEdit;
+use lince_scene::doc::{DocOp, apply_all, inverses};
 use lince_scene::model::Text;
 
 use super::{Session, Staged};
 use crate::check::Finding;
 use crate::dependencies;
 use crate::objects::{Discipline, ObjectKey, ObjectRef, Quantity, directory};
-use crate::sources::{self, ModelSelection};
+use crate::sources::{self, FamilyWriter, ModelSelection, Support};
 use crate::{Error, Generation, ProjectId, RevisionId};
 
 /// How a discipline turns its own typed edit into new source bytes.
@@ -83,6 +92,40 @@ pub enum Edit {
     Dependency(dependencies::Change),
     /// A change to a requirement's acceptance criterion.
     Criterion(crate::acceptance::Change),
+    /// A part's ordered features under `mechanical/`, written by the installed Mechanical writer.
+    Part {
+        /// The part's source, `mechanical/<name>.json`.
+        path: String,
+        /// Its whole new feature history (`ailuros.features/1`).
+        features: Vec<u8>,
+    },
+    /// Scene document ops — a definition, a placement, an installed unit and its history —
+    /// published as the ops of the one guarded journal edit, with `assembly/scene.json`
+    /// restaged from the design they leave.
+    Scene(Vec<DocOp>),
+    /// One observed service step. A drawing or a batch cannot publish one incidentally.
+    Service {
+        slot: lince_scene::ids::SlotId,
+        at: u64,
+        action: crate::service::Action,
+    },
+    /// A connector of a design, a mating of a placement or a kept replacement trial
+    /// (`assembly/connectors.json`, [`crate::connectors`]).
+    Connector(crate::connectors::Change),
+    /// A requirement attached, traced, untraced or given evidence
+    /// (`requirements/requirements.json`, [`crate::requirements`]).
+    Requirement(crate::requirements::Change),
+    /// The whole new text of one source member, as an editor of text (the IDE) saves it:
+    /// restaged exactly, previewed, applied, undone and redone like every other edit. A new
+    /// member is created only where a registered family claims the path, holds it as a source
+    /// and reads the bytes; undo removes it again. An unclaimed new path, a derived or read-only
+    /// member, the scene's own file and bytes its family refuses are refused by name.
+    Source {
+        /// The member's package path; its discipline is its leading directory.
+        path: String,
+        /// Its whole new content.
+        bytes: Vec<u8>,
+    },
     /// A batch applied as one guarded journal edit, all or nothing.
     Batch(Vec<Edit>),
 }
@@ -113,8 +156,19 @@ impl Edit {
                 out.insert(Discipline::Materials);
                 out.insert(region.discipline);
             }
-            Edit::Dependency(_) | Edit::Criterion(_) => {
+            Edit::Dependency(_) | Edit::Criterion(_) | Edit::Requirement(_) => {
                 out.insert(Discipline::Requirements);
+            }
+            Edit::Part { .. } => {
+                out.insert(Discipline::Mechanical);
+            }
+            Edit::Scene(_) | Edit::Service { .. } | Edit::Connector(_) => {
+                out.insert(Discipline::Assembly);
+            }
+            Edit::Source { path, .. } => {
+                if let Some(discipline) = crate::objects::discipline_of(path) {
+                    out.insert(discipline);
+                }
             }
             Edit::Batch(edits) => {
                 for edit in edits {
@@ -142,6 +196,12 @@ impl Edit {
             Edit::Study(_) => "experiment",
             Edit::Dependency(_) => "dependency",
             Edit::Criterion(_) => "criterion",
+            Edit::Part { .. } => "part",
+            Edit::Scene(_) => "scene",
+            Edit::Service { .. } => "service",
+            Edit::Connector(_) => "connector",
+            Edit::Requirement(_) => "requirement",
+            Edit::Source { .. } => "source",
             Edit::Batch(_) => "batch",
         }
     }
@@ -261,6 +321,8 @@ impl fmt::Display for Conflict {
 
 /// What the session holds between a preview and its application.
 pub(super) struct PendingEdit {
+    /// The exact ops previewed, including the intervals derived from an observation.
+    pub(super) scene: Vec<DocOp>,
     /// The edit itself, kept so `apply` publishes exactly what was previewed.
     pub(super) edit: Edit,
     /// The generation it was built at.
@@ -283,6 +345,8 @@ pub(super) struct Undoable {
     pub(super) before: BTreeMap<String, Option<Staged>>,
     /// The edit itself, so redo republishes the same thing.
     pub(super) edit: Edit,
+    /// The scene ops the next undo or redo publishes: the inverses of what last applied.
+    pub(super) scene: Vec<DocOp>,
 }
 
 impl Session {
@@ -292,15 +356,64 @@ impl Session {
     /// [`Session::apply`] must match. Nothing is published and nothing is staged: the bytes are
     /// computed and held aside until the matching `apply`.
     pub fn preview(&self, edit: &Edit) -> Result<Preview, Error> {
-        let bytes = self.compose(edit)?;
+        let (mut bytes, ops) = match edit {
+            Edit::Service { slot, at, action } => {
+                let path = crate::service::PATH;
+                self.may_write(path, &[FamilyWriter::Native("service")])?;
+                let (log, ops) = self.observe(*slot, *at, action)?;
+                let staged = Staged::new(log, self.registry.role_of(path));
+                (BTreeMap::from([(path.to_owned(), staged)]), ops)
+            }
+            _ => (self.compose(edit)?, scene_ops(edit)),
+        };
+        // The scene ops are checked against a copy of the document, as one unit: an op the
+        // document refuses is named here, before anything is issued. The design as the edit
+        // leaves it must be valid whole and encodable, and its source is restaged with it.
+        if !ops.is_empty() {
+            let mut copy = self.store.document().clone();
+            apply_all(&mut copy, &ops).map_err(|(at, why)| {
+                Error::Refused(format!(
+                    "scene op {} of {} was refused by the document: {why}",
+                    at + 1,
+                    ops.len()
+                ))
+            })?;
+            copy.validate().map_err(|why| {
+                Error::Refused(format!("the scene edit would leave the design invalid: {why}"))
+            })?;
+            if let Some(log) = bytes.get(crate::service::PATH)
+                .or_else(|| self.staged.get(crate::service::PATH))
+            {
+                crate::service::check_scene(&log.bytes, &copy)?;
+            }
+            if ops.iter().any(|op| matches!(op, DocOp::Remove { was, .. }
+                if was.installed().is_some() || !was.service.is_empty()))
+            {
+                return Err(Error::Refused(
+                    "removing a drawing would discard a physical installation or its history".into(),
+                ));
+            }
+            self.may_write(crate::scene::PATH, &[FamilyWriter::Native("scene")])?;
+            let role = self.registry.role_of(crate::scene::PATH);
+            bytes.insert(
+                crate::scene::PATH.to_owned(),
+                Staged::new(crate::scene::write(&copy)?, role),
+            );
+        }
         // A source this installation can only preserve is never rewritten by an edit, whichever
         // writer produced the bytes. That is a file a known family declares read-only — a newer
         // version, an unknown schema, an unsupported construct — and an unfamiliar file whose own
-        // discipline has no editor installed here. The boundary is named, not crossed.
+        // discipline has no editor installed here. The boundary is named, not crossed. The one
+        // exception is an unfamiliar file whose whole new text an editor of text supplies
+        // (`Edit::Source`): nothing here rewrites bytes it does not understand.
+        let whole = whole_sources(edit);
         for path in bytes.keys() {
             let Some(staged) = self.staged.get(path) else {
                 continue;
             };
+            if whole.contains(path.as_str()) && self.registry.handler(path).is_none() {
+                continue;
+            }
             let sources::Support::ReadOnly { reason } = self.registry.support(path, &staged.bytes)
             else {
                 continue;
@@ -334,7 +447,7 @@ impl Session {
             }
         }
         let targets = self.targets_of(edit)?;
-        let stale = self.stale_for(&sources);
+        let stale = self.stale_after(&bytes, &ops);
         let changes = targets
             .iter()
             .map(|object| Change {
@@ -352,6 +465,7 @@ impl Session {
             token,
             PendingEdit {
                 edit: edit.clone(),
+                scene: ops,
                 generation: self.generation,
                 bytes,
                 base,
@@ -417,6 +531,17 @@ impl Session {
 
     /// Undo the complete edit: restore every source it touched and publish one guarded edit.
     pub fn undo(&mut self) -> Result<Applied, Error> {
+        // Keep the boundary on the stack. Repeated Undo cannot reach a pre-exchange scene.
+        if self.undo.last().is_some_and(|last| {
+            matches!(last.edit, Edit::Service { .. }) || last.scene.iter().any(|op| {
+                matches!(op, DocOp::Install { from, to, .. }
+                    if from.as_ref().map(|i| (&i.unit, i.from)) != to.as_ref().map(|i| (&i.unit, i.from)))
+            })
+        }) {
+            return Err(Error::Refused(
+                "Undo cannot change an observed installation. Record the next physical step in Physical units".into(),
+            ));
+        }
         let Some(mut undoable) = self.undo.pop() else {
             return Err(Error::Refused("there is nothing to undo".to_owned()));
         };
@@ -435,97 +560,122 @@ impl Session {
         Ok(applied)
     }
 
-    /// Add the board to the existing project from the accepted sheet, retaining the bench contact
-    /// map as an earlier implementation.
+    /// The writer registered for one family, in this session.
     ///
-    /// The proposal stays editable: the board member is named and the footprint and pad identities
-    /// it needs are reported as missing links on the terminals that need them, rather than being
-    /// invented. The bench contact map is untouched — a displaced lead must stay visible even
-    /// after the board exists.
-    pub fn add_board_from_sheet(&self) -> Result<Preview, Error> {
-        let sheet = self
-            .first_under("electronics/", ".kicad_sch")
-            .ok_or_else(|| Error::Unsupported {
-                what: "add board from sheet".to_owned(),
-                reason: "this revision has no accepted sheet to start from".to_owned(),
-            })?;
-        if self.first_under("electronics/", ".kicad_pcb").is_some() {
+    /// A family whose writer is a discipline's installed writer is writable only once that
+    /// writer is installed; a family nothing in this build writes is never writable. Either way
+    /// the refusal names the family and why its files stay exactly as they are.
+    pub fn writer_of(&self, family: &str) -> Result<FamilyWriter, Error> {
+        let Some(known) = self
+            .registry
+            .families()
+            .into_iter()
+            .find(|known| known.id == family)
+        else {
             return Err(Error::Unsupported {
-                what: "add board from sheet".to_owned(),
-                reason: "this revision already carries a board".to_owned(),
+                what: family.to_owned(),
+                reason: "no such source family is registered".to_owned(),
             });
-        }
-        let board = sheet.replace(".kicad_sch", ".kicad_pcb");
-        let mut findings = self.check(None)?.findings;
-        if let Err(blocked) = self.review.adoptable(dependencies::Phase::Custom) {
-            for one in blocked {
-                findings.push(Finding::plain(
-                    "board.custom-review.blocked",
-                    crate::check::Severity::Error,
-                    Vec::new(),
-                    &one.to_string(),
-                ));
-            }
-        }
-        let targets = vec![
-            ObjectRef::source(&self.project, &sheet)?,
-            ObjectRef::new(
-                self.project.clone(),
-                Vec::new(),
-                Discipline::Electronics,
-                ObjectKey::Source {
-                    path: board.clone(),
-                },
-            )?,
-        ];
-        let mut sources = vec![sheet.clone(), board.clone()];
-        if let Some(contacts) = self.first_under("bench/", "contacts.csv") {
-            findings.push(Finding::plain(
-                "board.bench-map.passed",
-                crate::check::Severity::Note,
-                Vec::new(),
-                &format!("{contacts} is retained as the earlier physical implementation"),
-            ));
-        }
-        sources.sort();
-        sources.dedup();
-        let stale = self.stale_for(&sources.iter().cloned().collect());
-        let token = self.next_token.get();
-        self.next_token.set(token + 1);
-        self.pending.borrow_mut().insert(
-            token,
-            PendingEdit {
-                edit: Edit::Batch(Vec::new()),
-                generation: self.generation,
-                bytes: BTreeMap::new(),
-                base: self
-                    .staged
-                    .get(&sheet)
-                    .map(|staged| BTreeMap::from([(sheet.clone(), staged.digest.clone())]))
-                    .unwrap_or_default(),
-                targets: targets.clone(),
-                stale: stale.clone(),
-            },
-        );
-        Ok(Preview {
-            base: self.base.clone(),
-            generation: self.generation,
-            token,
-            changes: targets
-                .iter()
-                .map(|object| Change {
-                    object: object.clone(),
-                    field: "board",
-                    from: None,
-                    to: None,
+        };
+        match sources::family_writer(family) {
+            Some(FamilyWriter::Installed(discipline))
+                if !self.writers.contains_key(&discipline) =>
+            {
+                Err(Error::Unsupported {
+                    what: family.to_owned(),
+                    reason: format!(
+                        "{family} is written by the installed {discipline} writer and none is \
+                         installed in this session, so its files are read-only"
+                    ),
                 })
-                .collect(),
-            targets,
-            sources,
-            stale,
-            findings,
-            conflicts: Vec::new(),
-        })
+            }
+            Some(writer) => Ok(writer),
+            None if known.role == Role::Derived => Err(Error::Unsupported {
+                what: family.to_owned(),
+                reason: format!(
+                    "{family} is derived: it is regenerated from its inputs with stage_derived, \
+                     never written by an edit, so to an edit its files are read-only"
+                ),
+            }),
+            None => Err(Error::Unsupported {
+                what: family.to_owned(),
+                reason: format!(
+                    "nothing in this build writes {family}, so its files are read-only and kept \
+                     exactly as they are"
+                ),
+            }),
+        }
+    }
+
+    /// Refuse new bytes for `path` unless one of `by` is the writer registered for its family,
+    /// or, for a path no family claims, the installed writer of the path's own discipline.
+    fn may_write(&self, path: &str, by: &[FamilyWriter]) -> Result<(), Error> {
+        let what = || format!("an edit of {path}");
+        match self.registry.family_of(path) {
+            Some(family) => {
+                let registered = self.writer_of(family).map_err(|why| match why {
+                    Error::Unsupported { reason, .. } => Error::Unsupported {
+                        what: what(),
+                        reason,
+                    },
+                    other => other,
+                })?;
+                if by.contains(&registered) {
+                    Ok(())
+                } else {
+                    Err(Error::Unsupported {
+                        what: what(),
+                        reason: format!(
+                            "{family} is written by {registered}, which this edit does not use"
+                        ),
+                    })
+                }
+            }
+            None => match crate::objects::discipline_of(path) {
+                Some(discipline) if by.contains(&FamilyWriter::Installed(discipline)) => Ok(()),
+                discipline => Err(Error::Unsupported {
+                    what: what(),
+                    reason: format!(
+                        "{path} belongs to no known source family, and only an installed {} \
+                         writer this edit uses may change an unfamiliar file there",
+                        discipline.map_or("discipline".to_owned(), |d| d.to_string())
+                    ),
+                }),
+            },
+        }
+    }
+
+    /// The refusal for an edit no installed writer can write, naming the families that stay
+    /// read-only.
+    fn unwritten(&self, edit: &Edit, disciplines: &BTreeSet<Discipline>) -> Error {
+        let families: Vec<&'static str> = self
+            .registry
+            .families()
+            .iter()
+            .filter(|family| {
+                matches!(
+                    sources::family_writer(family.id),
+                    Some(FamilyWriter::Installed(d)) if disciplines.contains(&d)
+                )
+            })
+            .map(|family| family.id)
+            .collect();
+        Error::Unsupported {
+            what: format!("a {} edit", edit.field()),
+            reason: format!(
+                "no writer is installed for {} in this session, so {} stay read-only",
+                disciplines
+                    .iter()
+                    .map(|d| d.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" or "),
+                if families.is_empty() {
+                    "its files".to_owned()
+                } else {
+                    families.join(", ")
+                }
+            ),
+        }
     }
 
     /// Stage the pending bytes and publish one guarded journal edit.
@@ -540,14 +690,23 @@ impl Session {
             self.generation.0,
             pending.edit.field()
         ));
+        let ops = pending.scene.clone();
+        let undo_ops = inverses(&ops);
         let journal = JournalEdit {
             request,
             actor: None,
-            ops: Vec::new(),
+            ops,
         };
+        // The scene ops and the bytes of every source they restage, in one journal record.
+        let changes = self.source_changes(
+            pending
+                .bytes
+                .iter()
+                .map(|(path, staged)| (path.as_str(), Some(staged))),
+        )?;
         let guard = Guard::of(&journal, self.store.seen());
         self.store
-            .accept_guarded(&journal, &guard)
+            .accept_sourced(&journal, &guard, &changes)
             .map_err(|refusal| {
                 Error::Refused(format!("the journal refused the edit: {refusal:?}"))
             })?;
@@ -569,6 +728,7 @@ impl Session {
             applied: applied.clone(),
             before,
             edit: pending.edit.clone(),
+            scene: undo_ops,
         });
         self.redo.clear();
         Ok(applied)
@@ -597,35 +757,45 @@ impl Session {
     /// restores, so undo and redo alternate over the same record and each replays the complete
     /// edit rather than reapplying one half of it.
     fn restore(&mut self, undoable: &mut Undoable) -> Result<Applied, Error> {
-        let mut swapped: BTreeMap<String, Option<Staged>> = BTreeMap::new();
-        for (path, previous) in &undoable.before {
-            swapped.insert(path.clone(), self.staged.get(path).cloned());
-            match previous {
-                Some(staged) => self.put_staged(path, staged.clone()),
-                None => {
-                    self.staged.remove(path);
-                }
-            }
-        }
-        undoable.before = swapped;
+        // The journal takes the scene ops and the restored files first; nothing is restaged and
+        // the undo record is unchanged if it refuses them.
+        let changes = self.source_changes(
+            undoable
+                .before
+                .iter()
+                .map(|(path, staged)| (path.as_str(), staged.as_ref())),
+        )?;
         let request = Text::from(format!(
             "{}/{}/undo/{}",
             self.project.0,
             self.generation.0,
             undoable.edit.field()
         ));
+        // The scene ops that undo what last applied; their own inverses redo it next time.
         let journal = JournalEdit {
             request,
             actor: None,
-            ops: Vec::new(),
+            ops: undoable.scene.clone(),
         };
         let guard = Guard::of(&journal, self.store.seen());
         self.store
-            .accept_guarded(&journal, &guard)
+            .accept_sourced(&journal, &guard, &changes)
             .map_err(|refusal| {
                 Error::Refused(format!("the journal refused the undo: {refusal:?}"))
             })?;
         self.store.commit()?;
+        undoable.scene = inverses(&journal.ops);
+        let mut swapped: BTreeMap<String, Option<Staged>> = BTreeMap::new();
+        for (path, previous) in &undoable.before {
+            swapped.insert(path.clone(), self.staged.get(path).cloned());
+            match previous {
+                Some(staged) => self.put_staged(path, staged.clone()),
+                None => {
+                    self.drop_staged(path);
+                }
+            }
+        }
+        undoable.before = swapped;
         self.generation = self.generation.next();
         for target in &undoable.applied.stale {
             self.ledger.advance(target);
@@ -651,6 +821,16 @@ impl Session {
             self.compose_kicad(&kicad, &mut out)?;
         }
         self.compose_into(edit, &mut out)?;
+        // A renamed sheet reference renames its rows of the contact table in the same edit, by
+        // symbol UUID (`bench::follow_renames`), wherever the bench's writer is installed.
+        if self.writers.contains_key(&Discipline::Bench)
+            && let Some(bytes) = crate::bench::follow_renames(&self.staged, &out)?
+        {
+            let path = crate::bench::CONTACTS_PATH;
+            self.may_write(path, &[FamilyWriter::Installed(Discipline::Bench)])?;
+            let role = self.registry.role_of(path);
+            out.insert(path.to_owned(), Staged::new(bytes, role));
+        }
         Ok(out)
     }
 
@@ -689,6 +869,7 @@ impl Session {
         })?;
         for (name, bytes) in written.bytes {
             let path = format!("{prefix}{name}");
+            self.may_write(&path, &[FamilyWriter::Native("sheet")])?;
             let role = self.registry.role_of(&path);
             out.insert(path, Staged::new(bytes, role));
         }
@@ -710,7 +891,8 @@ impl Session {
                 let path = self
                     .first_under("assembly/", "model-selections.json")
                     .unwrap_or_else(|| "assembly/model-selections.json".to_owned());
-                let mut selections = match self.staged.get(&path) {
+                // An earlier change of the same batch is built on, not overwritten.
+                let mut selections = match out.get(&path).or_else(|| self.staged.get(&path)) {
                     Some(staged) => sources::read_model_selections(&staged.bytes)?,
                     None => Vec::new(),
                 };
@@ -722,18 +904,95 @@ impl Session {
                     None => selections.push(selection.clone()),
                 }
                 let bytes = sources::write_model_selections(&selections)?;
+                self.may_write(&path, &[FamilyWriter::Native("model")])?;
                 out.insert(path, Staged::new(bytes, Role::Source));
                 Ok(())
             }
             Edit::Dependency(change) => {
                 let decisions = self.compose_decisions(change)?;
                 for (path, bytes) in decisions {
+                    self.may_write(&path, &[FamilyWriter::Native("dependency")])?;
                     out.insert(path, Staged::new(bytes, Role::Source));
                 }
                 Ok(())
             }
+            Edit::Requirement(change) => {
+                // An earlier change of the same batch is built on, not overwritten.
+                let path = crate::requirements::PATH;
+                let current = out
+                    .get(path)
+                    .or_else(|| self.staged.get(path))
+                    .map(|staged| staged.bytes.as_slice());
+                let mut set = crate::requirements::Requirements::read_or_empty(current)?;
+                set.apply(change)?;
+                self.may_write(path, &[FamilyWriter::Native("requirement")])?;
+                out.insert(path.to_owned(), Staged::new(set.write()?, Role::Source));
+                Ok(())
+            }
+            Edit::Connector(change) => {
+                // An earlier change of the same batch is built on, not overwritten.
+                let path = crate::connectors::PATH;
+                let current = out
+                    .get(path)
+                    .or_else(|| self.staged.get(path))
+                    .map(|staged| staged.bytes.as_slice());
+                let mut set = crate::connectors::Connectors::read_or_empty(current)?;
+                set.apply(change, self.store.document())?;
+                self.may_write(path, &[FamilyWriter::Native("connectors")])?;
+                let role = self.registry.role_of(path);
+                out.insert(path.to_owned(), Staged::new(set.write()?, role));
+                Ok(())
+            }
+            Edit::Source { path, bytes } => {
+                let refuse = |why: &str| Error::Refused(format!("{path}: {why}"));
+                if crate::objects::discipline_of(path).is_none() {
+                    return Err(refuse("not under one of the eleven version 1 directories"));
+                }
+                // The scene's file is written from the design's own ops; text cannot move it.
+                if path == crate::service::PATH {
+                    return Err(refuse("record observed steps through Physical units"));
+                }
+                if path == crate::scene::PATH {
+                    return Err(refuse(
+                        "written from the design itself; change the design with its scene edits",
+                    ));
+                }
+                let Some(current) = out.get(path).or_else(|| self.staged.get(path)) else {
+                    return self.create_source(path, bytes, out);
+                };
+                if current.role != Role::Source {
+                    return Err(refuse(
+                        "derived from other members; regenerate it from its inputs instead",
+                    ));
+                }
+                if current.bytes == *bytes {
+                    return Err(refuse("unchanged; an edit that changes no byte is not published"));
+                }
+                // A family that claims the path keeps a file it cannot write as it arrived, and
+                // takes only bytes it reads.
+                if self.registry.handler(path).is_some() {
+                    if let Support::ReadOnly { reason } =
+                        self.registry.support(path, &current.bytes)
+                    {
+                        return Err(Error::Unsupported {
+                            what: path.clone(),
+                            reason,
+                        });
+                    }
+                    self.registry.validate(path, bytes)?;
+                }
+                self.kept_part_vouches(path, bytes, out)?;
+                out.insert(path.clone(), Staged::new(bytes.clone(), Role::Source));
+                Ok(())
+            }
             // Already staged as one change set by [`Session::compose_kicad`].
             Edit::Sheet(_) => Ok(()),
+            // The scene's ops travel in the journal edit itself; its source is encoded at preview
+            // from the design they leave, once for the whole tree.
+            Edit::Scene(_) => Ok(()),
+            Edit::Service { .. } => Err(Error::Refused(
+                "record a physical observation separately from other edits".into(),
+            )),
             Edit::Batch(edits) => {
                 for one in edits {
                     self.compose_into(one, out)?;
@@ -742,16 +1001,41 @@ impl Session {
             }
             // Every other variant carries a discipline's own typed change. The discipline owns the
             // transformation of its own source and registers it with
-            // [`Session::install_writer`]; with no writer installed no byte is restaged, because
-            // the session will not claim a source changed when it cannot say how. The edit is
-            // still published and still reports every object it affects, so the view shows the
-            // change and the Inspector names the editor that owns it.
+            // [`Session::install_writer`]. With no writer installed the edit is refused, naming
+            // the families that stay read-only: the session will not claim a source changed when
+            // it cannot say how, and will not publish an edit that changes no byte.
             other => {
-                for discipline in other.disciplines() {
-                    let Some(writer) = self.writers.get(&discipline) else {
-                        continue;
-                    };
-                    for (path, bytes) in writer(other, &self.staged)? {
+                let disciplines = other.disciplines();
+                let installed: Vec<Discipline> = disciplines
+                    .iter()
+                    .copied()
+                    .filter(|discipline| self.writers.contains_key(discipline))
+                    .collect();
+                if installed.is_empty() {
+                    return Err(self.unwritten(other, &disciplines));
+                }
+                // Any installed writer of a discipline this edit spans may produce the bytes of
+                // a family registered to one of those disciplines, and nothing else.
+                let allowed: Vec<FamilyWriter> = installed
+                    .iter()
+                    .map(|discipline| FamilyWriter::Installed(*discipline))
+                    .collect();
+                // A writer reads the sources as the earlier parts of this edit leave them, so two
+                // changes of one file in one batch compose instead of the later one dropping the
+                // earlier.
+                let composed;
+                let staged = if out.is_empty() {
+                    &self.staged
+                } else {
+                    let mut view = self.staged.clone();
+                    view.extend(out.iter().map(|(path, one)| (path.clone(), one.clone())));
+                    composed = view;
+                    &composed
+                };
+                for discipline in &installed {
+                    let writer = self.writers[discipline];
+                    for (path, bytes) in writer(other, staged)? {
+                        self.may_write(&path, &allowed)?;
                         let role = self.registry.role_of(&path);
                         out.insert(path, Staged::new(bytes, role));
                     }
@@ -759,6 +1043,114 @@ impl Session {
                 Ok(())
             }
         }
+    }
+
+    /// A whole-source edit of a path this revision does not carry yet: a new member.
+    ///
+    /// It is created only where this build knows what the file is — a registered family claims
+    /// the path, holds it as a source, reads the bytes and can write them — and the path is in
+    /// the package's own normal form, so the member's name is exactly the one the archive keeps.
+    /// An unclaimed path stays refused: an editor of text never invents a member no reader owns.
+    /// Undo removes the member again, because what it held before the edit was nothing.
+    fn create_source(
+        &self,
+        path: &str,
+        bytes: &[u8],
+        out: &mut BTreeMap<String, Staged>,
+    ) -> Result<(), Error> {
+        let refuse = |why: String| Error::Refused(format!("{path}: {why}"));
+        let normal = lince_ailuros_package::PackagePath::new(path)?;
+        if normal.as_str() != path {
+            return Err(refuse(format!(
+                "not a package path in its normal form; the member would be named {normal}"
+            )));
+        }
+        let Some(handler) = self.registry.handler(path) else {
+            return Err(refuse(
+                "not a member of this revision, and no source family claims the path, so a \
+                 whole-source edit cannot create it"
+                    .to_owned(),
+            ));
+        };
+        let family = handler.family();
+        if family.role != Role::Source {
+            return Err(refuse(format!(
+                "the {} family is {}, made from other members; it is generated, never typed",
+                family.id,
+                family.role.as_str()
+            )));
+        }
+        self.registry.validate(path, bytes)?;
+        if let Support::ReadOnly { reason } = self.registry.support(path, bytes) {
+            return Err(Error::Unsupported {
+                what: path.to_owned(),
+                reason,
+            });
+        }
+        self.kept_part_vouches(path, bytes, out)?;
+        out.insert(path.to_owned(), Staged::new(bytes.to_vec(), Role::Source));
+        Ok(())
+    }
+
+    /// A kept part stays whole: each 3D or SPICE file in its folder is one its part's pinned
+    /// closure packs. The part's fork (else its closure), as this edit leaves the folder, must
+    /// record each attached file's SHA-256 for that kind of artifact ([`crate::parts::vouched`]),
+    /// so adding a file nothing vouches for is refused, and so is a new closure or fork that no
+    /// longer packs a file already kept. Any path outside `electronics/parts/` passes untouched.
+    fn kept_part_vouches(
+        &self,
+        path: &str,
+        bytes: &[u8],
+        out: &BTreeMap<String, Staged>,
+    ) -> Result<(), Error> {
+        let Ok(at) = crate::parts::place(path) else {
+            return Ok(());
+        };
+        let folder = at.folder();
+        // The folder as this edit leaves it: kept members, then this edit's, then this file.
+        let mut members: BTreeMap<&str, &[u8]> = BTreeMap::new();
+        for (member, staged) in self.staged.iter().chain(out.iter()) {
+            if member.starts_with(&folder) {
+                members.insert(member.as_str(), staged.bytes.as_slice());
+            }
+        }
+        members.insert(path, bytes);
+        let attached: Vec<(&str, &[u8])> = members
+            .iter()
+            .filter(|(member, _)| {
+                crate::parts::place(member).is_ok_and(|at| at.member.artifact().is_some())
+            })
+            .map(|(member, bytes)| (*member, *bytes))
+            .collect();
+        if attached.is_empty() {
+            return Ok(());
+        }
+        let refuse = |what: &str, reason: String| Error::Unsupported {
+            what: what.to_owned(),
+            reason,
+        };
+        let fork = format!("{folder}{}", crate::parts::FORK);
+        let closure = format!("{folder}{}", crate::parts::CLOSURE);
+        let Some((state, state_bytes)) = [fork, closure]
+            .into_iter()
+            .find_map(|state| members.get(state.as_str()).map(|bytes| (state, *bytes)))
+        else {
+            return Err(refuse(
+                path,
+                format!(
+                    "no kept part holds it: keep {folder}{} or {folder}{} first, so the file is \
+                     one its part packs",
+                    crate::parts::CLOSURE,
+                    crate::parts::FORK
+                ),
+            ));
+        };
+        let pinned = crate::parts::pinned(&state, state_bytes).map_err(|why| refuse(path, why))?;
+        for (member, member_bytes) in attached {
+            crate::parts::vouched(member, &super::sha256_hex(member_bytes), &pinned)
+                .map_err(|why| refuse(member, format!("{why} ({state} pins the part)")))?;
+        }
+        Ok(())
     }
 
     /// The inventory and decision bytes one dependency change produces.
@@ -790,7 +1182,7 @@ impl Session {
         out.insert(inventory_path, inventory.to_json()?.into_bytes());
         out.insert(
             "requirements/decisions.json".to_owned(),
-            decisions_json(&review)?,
+            review.decisions_document()?,
         );
         Ok(out)
     }
@@ -848,6 +1240,72 @@ impl Session {
             Edit::Material { region, .. } => {
                 out.insert(region.clone());
             }
+            Edit::Service { slot, .. } => {
+                out.insert(ObjectRef::new(
+                    self.project.clone(),
+                    Vec::new(),
+                    Discipline::Assembly,
+                    ObjectKey::Placement(*slot),
+                )?);
+            }
+            Edit::Scene(ops) => {
+                for op in ops {
+                    let key = match (op.definition(), op.slot()) {
+                        (Some(revision), _) => ObjectKey::Definition(revision),
+                        (None, Some(slot)) => ObjectKey::Placement(slot),
+                        // A canvas link or a calibration belongs to the document, not an object.
+                        (None, None) => continue,
+                    };
+                    out.insert(ObjectRef::new(
+                        self.project.clone(),
+                        Vec::new(),
+                        Discipline::Assembly,
+                        key,
+                    )?);
+                }
+            }
+            Edit::Source { path, .. } => {
+                out.insert(ObjectRef::source(&self.project, path)?);
+            }
+            Edit::Connector(change) => {
+                use crate::connectors::Change;
+                let keys = match change {
+                    Change::Define(connector) => vec![ObjectKey::Definition(connector.design)],
+                    Change::Remove { design, .. } => vec![ObjectKey::Definition(*design)],
+                    Change::Mate(mating) => vec![
+                        ObjectKey::Placement(mating.occurrence),
+                        ObjectKey::Placement(mating.host),
+                    ],
+                    Change::Unmate { occurrence, .. } => vec![ObjectKey::Placement(*occurrence)],
+                    Change::Propose(proposal) => vec![ObjectKey::Placement(proposal.replaces)],
+                    Change::Envelope(envelope) => vec![ObjectKey::Definition(envelope.design)],
+                    Change::ClearEnvelope { design } => vec![ObjectKey::Definition(*design)],
+                    Change::Budget(budget) => vec![ObjectKey::Definition(budget.design)],
+                    Change::RemoveBudget { design, .. } => vec![ObjectKey::Definition(*design)],
+                    Change::Adapter(adapter) => vec![ObjectKey::Definition(adapter.design)],
+                    Change::RemoveAdapter { design } => vec![ObjectKey::Definition(*design)],
+                    Change::Replace(replacement) => [replacement.replaced, replacement.candidate]
+                        .into_iter()
+                        .chain(replacement.through)
+                        .map(ObjectKey::Placement)
+                        .collect(),
+                    Change::Restore {
+                        replaced,
+                        candidate,
+                    } => vec![
+                        ObjectKey::Placement(*replaced),
+                        ObjectKey::Placement(*candidate),
+                    ],
+                };
+                for key in keys {
+                    out.insert(ObjectRef::new(
+                        self.project.clone(),
+                        Vec::new(),
+                        Discipline::Assembly,
+                        key,
+                    )?);
+                }
+            }
             Edit::Batch(edits) => {
                 for one in edits {
                     self.targets_into(one, out)?;
@@ -863,22 +1321,6 @@ impl Session {
             }
         }
         Ok(())
-    }
-
-    /// The results a change to `sources` makes stale, transitively.
-    ///
-    /// A result is stale when any source it read is restaged. Nothing else moves: a result whose
-    /// read set does not intersect the change keeps its verdict and its evidence.
-    pub(super) fn stale_for(&self, sources: &BTreeSet<String>) -> Vec<ObjectRef> {
-        let mut stale: Vec<ObjectRef> = self
-            .tracked
-            .iter()
-            .filter(|(_, tracked)| tracked.read.keys().any(|path| sources.contains(path)))
-            .map(|(target, _)| target.clone())
-            .collect();
-        stale.sort();
-        stale.dedup();
-        stale
     }
 
     /// What to re-read before previewing again.
@@ -911,47 +1353,22 @@ impl Session {
     }
 }
 
-/// The decisions document: one entry per recorded decision, with its obligations and evidence.
-///
-/// Evidence travels as the display form of each [`ObjectRef`], which is a durable identity and
-/// never a path, so the document carries no machine-local information.
-fn decisions_json(review: &dependencies::Review) -> Result<Vec<u8>, Error> {
-    let mut entries = Vec::new();
-    for item in review.items() {
-        let Some(decision) = review.decision(item) else {
-            continue;
-        };
-        let obligations: Vec<serde_json::Value> = decision
-            .obligations
-            .iter()
-            .map(|obligation| {
-                serde_json::json!({
-                    "kind": obligation.kind.id(),
-                    "covers": obligation.covers,
-                    "text": obligation.text,
-                })
-            })
-            .collect();
-        entries.push(serde_json::json!({
-            "item": decision.item,
-            "accepted": decision.accepted,
-            "recorded_by": decision.recorded_by,
-            "obligations": obligations,
-            "evidence": decision
-                .evidence
-                .iter()
-                .map(ObjectRef::to_string)
-                .collect::<Vec<_>>(),
-        }));
+/// Every scene op in the tree, in order: the ops of the one journal edit.
+/// The paths an edit replaces as whole text, through every batch.
+fn whole_sources(edit: &Edit) -> BTreeSet<&str> {
+    match edit {
+        Edit::Source { path, .. } => BTreeSet::from([path.as_str()]),
+        Edit::Batch(edits) => edits.iter().flat_map(whole_sources).collect(),
+        _ => BTreeSet::new(),
     }
-    let document = serde_json::json!({
-        "schema": "ailuros.decisions/1",
-        "decisions": entries,
-    });
-    let mut text =
-        serde_json::to_string_pretty(&document).map_err(|error| Error::Io(error.to_string()))?;
-    text.push('\n');
-    Ok(text.into_bytes())
+}
+
+fn scene_ops(edit: &Edit) -> Vec<DocOp> {
+    match edit {
+        Edit::Scene(ops) => ops.clone(),
+        Edit::Batch(edits) => edits.iter().flat_map(scene_ops).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Gather every KiCad edit in the tree, in order.

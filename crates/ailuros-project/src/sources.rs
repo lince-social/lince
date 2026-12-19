@@ -24,6 +24,7 @@
 //! nothing and survives untouched.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use lince_ailuros_package::manifest::Role;
 use lince_ecad::kicad;
@@ -120,6 +121,88 @@ pub trait SourceHandler {
     fn support(&self, bytes: &[u8]) -> Support;
 }
 
+/// Who writes one source family.
+///
+/// Writers stay per discipline — a discipline's editor owns the transformation of its own files —
+/// but every family is registered against exactly one writer, so the question "who writes this
+/// file" has one answer and a family nobody writes is read-only by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FamilyWriter {
+    /// This crate's own codec, reached through the named [`crate::session::Edit`] variant.
+    Native(&'static str),
+    /// The writer a session installs for this discipline with
+    /// [`crate::session::Session::install_writer`].
+    Installed(Discipline),
+}
+
+impl fmt::Display for FamilyWriter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FamilyWriter::Native(edit) => write!(f, "the native {edit} codec"),
+            FamilyWriter::Installed(discipline) => write!(f, "the installed {discipline} writer"),
+        }
+    }
+}
+
+/// The writer registered for a family, or `None` for a family nothing in this build writes.
+///
+/// KiCad sheets, boards, project symbol libraries, footprints and library tables are written by
+/// the ECAD edit codec, which authors a new symbol, a new footprint file and the `Ailuros`
+/// nickname in one checked change set (`New component`); the model selections, the dependency
+/// inventory and its decisions by this crate's own readers and writers. The project file is
+/// read, validated and resolved but not edited here: it has no supported edit yet, so it is
+/// preserved exactly.
+pub fn family_writer(family: &str) -> Option<FamilyWriter> {
+    match family {
+        "kicad-sheet"
+        | "kicad-board"
+        | "kicad-symbol-library"
+        | "kicad-footprint"
+        | "kicad-library-table" => Some(FamilyWriter::Native("sheet")),
+        "assembly-model-selections" => Some(FamilyWriter::Native("model")),
+        "assembly-scene" => Some(FamilyWriter::Native("scene")),
+        "assembly-service" => Some(FamilyWriter::Native("service")),
+        "assembly-connectors" => Some(FamilyWriter::Native("connectors")),
+        "assembly-routing"
+        | "material-layups"
+        | "assembly-removals"
+        | "assembly-board-measurements" => Some(FamilyWriter::Native("source")),
+        "kept-part"
+        | "kept-part-file"
+        | "bench-devices"
+        | "bench-power"
+        | "bench-cables"
+        | "system"
+        | "firmware-installation"
+        | "firmware-enrollment" => Some(FamilyWriter::Native("source")),
+        "requirement-set" => Some(FamilyWriter::Native("requirement")),
+        "dependency-inventory" | "requirement-decisions" => {
+            Some(FamilyWriter::Native("dependency"))
+        }
+        "bench-layout" | "bench-contacts" => Some(FamilyWriter::Installed(Discipline::Bench)),
+        "assembly-bindings" => Some(FamilyWriter::Installed(Discipline::Assembly)),
+        "experiment-recipe" => Some(FamilyWriter::Installed(Discipline::Experiments)),
+        "material-set" => Some(FamilyWriter::Installed(Discipline::Materials)),
+        "mechanical-features" => Some(FamilyWriter::Installed(Discipline::Mechanical)),
+        "mechanical-opening"
+        | "ecad-schema1"
+        | "mechanical-step-import"
+        | "material-evidence" => {
+            Some(FamilyWriter::Native("source"))
+        }
+        // Derived: regenerated from their inputs with `Session::stage_derived`, never written by
+        // an edit ([`crate::exchange`]).
+        "mechanical-step-export" | "mechanical-3mf-build" | "mechanical-solid-record" => None,
+        // Derived: the accepted manufacturing delivery, its drawings and its record, staged
+        // together by the delivery's publication (19), never written by an edit.
+        "release-ipc2581" | "release-record" | "release-drawing" => None,
+        // Derived: kept by a run of the compiled circuit with its limits, never written by an
+        // edit.
+        "experiment-rating-checks" => None,
+        _ => None,
+    }
+}
+
 /// Every registered family, by id.
 pub struct Registry {
     handlers: BTreeMap<&'static str, Box<dyn SourceHandler>>,
@@ -147,25 +230,52 @@ impl Registry {
             &[crate::bench::LAYOUT_SCHEMA, EARLIER_LAYOUT_SCHEMA],
         )));
         registry.register(Box::new(Contacts));
+        registry.register(Box::new(BenchDevices));
+        registry.register(Box::new(crate::power::record::BenchPower));
+        registry.register(Box::new(crate::cables::BenchCables));
+        registry.register(Box::new(crate::system::SystemSource));
+        registry.register(Box::new(FirmwareInstallation));
+        registry.register(Box::new(FirmwareEnrollment));
         registry.register(Box::new(Json(
             &ASSEMBLY_BINDINGS,
             &[crate::bindings::SCHEMA, EARLIER_BINDINGS_SCHEMA],
         )));
         registry.register(Box::new(ModelSelections));
+        registry.register(Box::new(Json(&ROUTING, &["ailuros.routing/1"])));
+        registry.register(Box::new(Json(&LAYUPS, &["ailuros.layups/1"])));
+        registry.register(Box::new(SceneSource));
+        registry.register(Box::new(crate::removals::RemovalsSource));
+        registry.register(Box::new(crate::board_measurements::MeasurementSource));
+        registry.register(Box::new(crate::service::ServiceSource));
+        registry.register(Box::new(crate::opening::OpeningSource));
+        registry.register(Box::new(crate::schema1::OriginalSource));
+        registry.register(Box::new(crate::exchange::ImportSource));
+        registry.register(Box::new(crate::exchange::ExportSource));
+        registry.register(Box::new(crate::exchange::BuildSource));
+        registry.register(Box::new(crate::exchange::RecordSource));
+        registry.register(Box::new(ConnectorSource));
+        registry.register(Box::new(KeptPart));
+        registry.register(Box::new(KeptPartFile));
         registry.register(Box::new(Json(&EXPERIMENT_RECIPE, &[])));
+        registry.register(Box::new(RatingChecks));
         registry.register(Box::new(Json(
             &DEPENDENCY_INVENTORY,
             &["ailuros.dependencies/1"],
         )));
+        registry.register(Box::new(RequirementSet));
         registry.register(Box::new(Json(
             &REQUIREMENT_DECISIONS,
             &["ailuros.decisions/1"],
         )));
         registry.register(Box::new(Json(&MATERIAL_SET, &["ailuros.materials/1"])));
+        registry.register(Box::new(crate::material_evidence::MaterialEvidence));
         registry.register(Box::new(Json(
             &MECHANICAL_FEATURES,
             &["ailuros.features/1"],
         )));
+        registry.register(Box::new(ReleaseIpc2581));
+        registry.register(Box::new(ReleaseDrawing));
+        registry.register(Box::new(Json(&RELEASE_RECORD, &["ailuros.delivery/1"])));
         registry
     }
 
@@ -293,7 +403,7 @@ pub static KICAD_SYMBOL_LIBRARY: Family = Family {
     directory: "electronics/",
     extensions: &[".kicad_sym"],
     role: Role::Source,
-    operations: &["read", "add-symbol", "set-pin", "set-property"],
+    operations: &["read", "add-symbol", "author-symbol", "set-pin", "set-property"],
 };
 
 /// A local footprint.
@@ -302,7 +412,7 @@ pub static KICAD_FOOTPRINT: Family = Family {
     directory: "electronics/",
     extensions: &[".kicad_mod"],
     role: Role::Source,
-    operations: &["read", "set-pad", "set-property"],
+    operations: &["read", "author-footprint", "set-pad", "set-property"],
 };
 
 /// The project-local symbol and footprint library tables.
@@ -311,7 +421,12 @@ pub static KICAD_LIBRARY_TABLE: Family = Family {
     directory: "electronics/",
     extensions: &["sym-lib-table", "fp-lib-table"],
     role: Role::Source,
-    operations: &["read", "add-entry", "remove-entry"],
+    operations: &[
+        "read",
+        "add-entry",
+        "remove-entry",
+        "register-library-nickname",
+    ],
 };
 
 /// The protoboard layout: board identity, hole positions, conductive groups and jumper bends.
@@ -332,6 +447,36 @@ pub static BENCH_CONTACTS: Family = Family {
     operations: &["read", "occupy", "vacate", "move-lead"],
 };
 
+/// What was installed on a device from one firmware folder ([`crate::firmware_records`]),
+/// written whole through `Edit::Source`. A record of an authorized installation, never one.
+pub static FIRMWARE_INSTALLATION: Family = Family {
+    id: "firmware-installation",
+    directory: "firmware/",
+    extensions: &["/installation.json"],
+    role: Role::Source,
+    operations: &["read", "record-installation"],
+};
+
+/// Which device was enrolled with one firmware folder ([`crate::firmware_records`]), written
+/// whole through `Edit::Source`. It names a public key, never a private key, grant or token.
+pub static FIRMWARE_ENROLLMENT: Family = Family {
+    id: "firmware-enrollment",
+    directory: "firmware/",
+    extensions: &["/enrollment.json"],
+    role: Role::Source,
+    operations: &["read", "record-enrollment"],
+};
+
+/// Which enrolled device stands in which bench placement ([`crate::bench_devices`]), written
+/// whole: the first binding goes through `Edit::Source` and is undone like any edit.
+pub static BENCH_DEVICES: Family = Family {
+    id: "bench-devices",
+    directory: "bench/",
+    extensions: &["devices.json"],
+    role: Role::Source,
+    operations: &["read", "bind-device"],
+};
+
 /// Stable occurrence and terminal bindings.
 pub static ASSEMBLY_BINDINGS: Family = Family {
     id: "assembly-bindings",
@@ -350,6 +495,61 @@ pub static ASSEMBLY_MODEL_SELECTIONS: Family = Family {
     operations: &["read", "select-model", "set-override", "set-port"],
 };
 
+/// The scene design: definitions, placements in this configuration and the physical units
+/// installed at them, as `ailuros.scene/1` ([`crate::scene`]).
+pub static ASSEMBLY_SCENE: Family = Family {
+    id: "assembly-scene",
+    directory: "assembly/",
+    extensions: &["scene.json"],
+    role: Role::Source,
+    operations: &[
+        "read",
+        "define",
+        "place",
+        "install-unit",
+        "remove-unit",
+        "calibrate-installation",
+        "record-wear",
+        "mate",
+        "harness",
+    ],
+};
+
+/// The connectors of the designs, the matings of the placements and the kept replacement trials,
+/// as `ailuros.connectors/1` ([`crate::connectors`]).
+pub static ASSEMBLY_CONNECTORS: Family = Family {
+    id: "assembly-connectors",
+    directory: "assembly/",
+    extensions: &["connectors.json"],
+    role: Role::Source,
+    operations: &[
+        "read",
+        "define-connector",
+        "remove-connector",
+        "mate",
+        "unmate",
+        "propose-replacement",
+    ],
+};
+
+/// A kept supplier part's state: its pinned closure and its fork ([`crate::parts`]).
+pub static KEPT_PART: Family = Family {
+    id: "kept-part",
+    directory: crate::parts::DIRECTORY,
+    extensions: &[crate::parts::CLOSURE, crate::parts::FORK],
+    role: Role::Source,
+    operations: &["read", "keep-part", "fork-part"],
+};
+
+/// A kept supplier part's attached 3D and SPICE models ([`crate::parts`]).
+pub static KEPT_PART_FILE: Family = Family {
+    id: "kept-part-file",
+    directory: crate::parts::DIRECTORY,
+    extensions: &[".wrl", ".step", ".stp", ".lib"],
+    role: Role::Source,
+    operations: &["read", "attach-model"],
+};
+
 /// An experiment recipe: topology, stimuli, probes, solver settings and tolerances.
 pub static EXPERIMENT_RECIPE: Family = Family {
     id: "experiment-recipe",
@@ -365,6 +565,74 @@ pub static EXPERIMENT_RECIPE: Family = Family {
     ],
 };
 
+/// The rating checks kept with a project (`Blink.lingua`): each synthetic power limit a run of
+/// the compiled circuit watched and what it found, derived from the sheets the design was read
+/// from. Its longer `.rating-checks.json` wins over the recipe's `.json`, so it stays derived
+/// after a reopen or a draft recovery.
+pub static RATING_CHECKS: Family = Family {
+    id: "experiment-rating-checks",
+    directory: "experiments/",
+    extensions: &[RATING_CHECKS_SUFFIX],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+/// What every rating-check record's path ends with.
+pub const RATING_CHECKS_SUFFIX: &str = ".rating-checks.json";
+/// The schema a rating-check record declares.
+pub const RATING_CHECKS_SCHEMA: &str = "ailuros.rating-checks/1";
+
+/// `experiments/<name>.rating-checks.json`: a JSON object of [`RATING_CHECKS_SCHEMA`] carrying a
+/// list of checks.
+struct RatingChecks;
+
+impl RatingChecks {
+    /// The JSON family reader under this family's own schema.
+    fn json() -> Json {
+        Json(&RATING_CHECKS, &[RATING_CHECKS_SCHEMA])
+    }
+}
+
+impl SourceHandler for RatingChecks {
+    fn family(&self) -> &'static Family {
+        &RATING_CHECKS
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        Self::json().validate(path, bytes)?;
+        let refused = |reason: String| Error::Unsupported {
+            what: path.to_owned(),
+            reason,
+        };
+        let value: serde_json::Value =
+            serde_json::from_slice(bytes).map_err(|error| refused(error.to_string()))?;
+        let schema = value.get("schema").and_then(serde_json::Value::as_str);
+        if schema != Some(RATING_CHECKS_SCHEMA) {
+            return Err(refused(format!(
+                "the document declares {}, not {RATING_CHECKS_SCHEMA}",
+                schema.unwrap_or("a schema that is not text")
+            )));
+        }
+        if !value.get("checks").is_some_and(serde_json::Value::is_array) {
+            return Err(refused("the document carries no list of checks".to_owned()));
+        }
+        Ok(())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        Self::json().resolve(project, bytes, key)
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        Self::json().support(bytes)
+    }
+}
+
 /// The dependency inventory and the decisions recorded against it.
 pub static DEPENDENCY_INVENTORY: Family = Family {
     id: "dependency-inventory",
@@ -372,6 +640,15 @@ pub static DEPENDENCY_INVENTORY: Family = Family {
     extensions: &["dependencies.json"],
     role: Role::Source,
     operations: &["read", "add-item", "remove-item", "record-decision"],
+};
+
+/// The requirements a person attaches, their traces and their evidence ([`crate::requirements`]).
+pub static REQUIREMENT_SET: Family = Family {
+    id: "requirement-set",
+    directory: "requirements/",
+    extensions: &["requirements.json"],
+    role: Role::Source,
+    operations: &["read", "add-requirement", "trace", "untrace", "attach-evidence"],
 };
 
 /// The builder's recorded decisions on the inventory's obligations.
@@ -384,6 +661,22 @@ pub static REQUIREMENT_DECISIONS: Family = Family {
     extensions: &["decisions.json"],
     role: Role::Source,
     operations: &["read", "record-decision", "invalidate"],
+};
+
+static ROUTING: Family = Family {
+    id: "assembly-routing",
+    directory: "assembly/",
+    extensions: &["/routing.json"],
+    role: Role::Source,
+    operations: &["read", "route", "set-limits", "plan-assembly"],
+};
+
+static LAYUPS: Family = Family {
+    id: "material-layups",
+    directory: "materials/",
+    extensions: &["/layups.json"],
+    role: Role::Source,
+    operations: &["read", "assign", "compare-processes"],
 };
 
 /// Property sets, units, ranges and material assignments.
@@ -403,6 +696,283 @@ pub static MECHANICAL_FEATURES: Family = Family {
     role: Role::Source,
     operations: &["read", "set-dimension", "reorder-operations", "set-anchor"],
 };
+
+/// The IPC-2581 revision C file of an accepted manufacturing delivery (19): derived from the
+/// board it was exported from, and readable by the bounded independent reader or not a delivery.
+pub static RELEASE_IPC2581: Family = Family {
+    id: "release-ipc2581",
+    directory: "release/",
+    extensions: &[".xml"],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+/// The record of the accepted delivery beside its files (19): what was accepted, at which
+/// revision, from which sources, and every delivery accepted before it.
+pub static RELEASE_RECORD: Family = Family {
+    id: "release-record",
+    directory: "release/",
+    extensions: &["delivery.json"],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+/// `release/<board>.xml`, validated by the bounded IPC-2581 revision C reader of `lince-ecad`.
+struct ReleaseIpc2581;
+
+impl ReleaseIpc2581 {
+    fn read(path: &str, bytes: &[u8]) -> Result<(), Error> {
+        let xml = std::str::from_utf8(bytes)
+            .map_err(|error| Error::Refused(format!("{path} is not UTF-8 text: {error}")))?;
+        lince_ecad::fabrication_review::readback_ipc2581(
+            xml,
+            lince_ecad::fabrication_review::ReadLimits::default(),
+        )
+        .map(|_| ())
+        .map_err(|why| {
+            Error::Refused(format!(
+                "{path} does not read back as an IPC-2581 revision C delivery: {why}"
+            ))
+        })
+    }
+}
+
+impl SourceHandler for ReleaseIpc2581 {
+    fn family(&self) -> &'static Family {
+        &RELEASE_IPC2581
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        ReleaseIpc2581::read(path, bytes)
+    }
+
+    /// The delivery file as a whole; its contents are read back, never selected into.
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let ObjectKey::Source { path } = key else {
+            return Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: "a release-ipc2581 file resolves as the file itself only".to_owned(),
+            });
+        };
+        ReleaseIpc2581::read(path, bytes)?;
+        Ok(Resolved {
+            object: ObjectRef::new(project.clone(), Vec::new(), Discipline::Release, key.clone())?,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    /// A delivery that reads back may be regenerated; one this build cannot read is kept as is.
+    fn support(&self, bytes: &[u8]) -> Support {
+        match ReleaseIpc2581::read("release/*.xml", bytes) {
+            Ok(()) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// A drawing of the accepted delivery (19): one part's sheet, or the assembly's, as
+/// `release/<sheet>.svg`. Derived from the part it draws, and readable by [`ReleaseDrawing`] or not
+/// a drawing.
+pub static RELEASE_DRAWING: Family = Family {
+    id: "release-drawing",
+    directory: "release/",
+    extensions: &[".svg"],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+/// The schema every delivery drawing declares on its root.
+pub const RELEASE_DRAWING_SCHEMA: &str = "ailuros.drawing/1";
+/// The largest delivery drawing read, in bytes.
+const MAX_DRAWING_BYTES: usize = 4 << 20;
+
+/// `release/<sheet>.svg`, one element per line: the root naming its schema and sheet; views
+/// (`<g data-view="…">` … `</g>`), each holding dimensions; numbered notes
+/// (`<text data-note="n">…</text>`, from 1); `</svg>`. A dimension is exactly the canonical
+/// dimensioned line of Manufacturing drawing: its source `feature@revision x1 y1 x2 y2 minus plus`
+/// in `<metadata>`, the edge between those endpoints and the length they span with its
+/// deviations. Each dimension is drawn again from its own source here, so a drawn edge, length or
+/// deviation edited by hand no longer matches and the file is refused.
+struct ReleaseDrawing;
+
+impl ReleaseDrawing {
+    /// The canonical dimensioned line of `source`, or why `source` states no dimension.
+    fn dimension(source: &str) -> Result<String, String> {
+        let mut words = source.split_whitespace();
+        let feature = words.next().ok_or("it names no source feature")?;
+        if !feature.contains('@')
+            || !feature
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
+        {
+            return Err(format!("{feature} is no feature@revision"));
+        }
+        let values: Vec<f64> = words
+            .map(|v| v.parse::<f64>().map_err(|_| format!("{v} is not millimetres")))
+            .collect::<Result<_, _>>()?;
+        let &[x, y, u, v, minus, plus] = values.as_slice() else {
+            return Err("a dimension states four endpoint coordinates and two deviations".into());
+        };
+        let length = (u - x).hypot(v - y);
+        if !values.iter().all(|n| n.is_finite() && n.abs() <= 1e8)
+            || length <= 0.
+            || minus < 0.
+            || plus < 0.
+            || minus > length
+        {
+            return Err("its edge or its tolerance interval is not valid".into());
+        }
+        let w = (u - x).abs() + 12.;
+        let h = (y - v).abs() + 12.;
+        let left = x.min(u) - 6.;
+        let top = y.min(v) - 6.;
+        Ok(format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}mm" height="{h}mm" viewBox="{left} {top} {w} {h}"><metadata>{source}</metadata><line id="edge" x1="{x}" y1="{y}" x2="{u}" y2="{v}" stroke="black"/><text x="{x}" y="{y}" font-size="3">{length} mm +{plus} / -{minus}</text></svg>"#
+        ))
+    }
+
+    fn read(path: &str, bytes: &[u8]) -> Result<(), Error> {
+        let refused = |reason: String| {
+            Error::Refused(format!(
+                "{path} is not an {RELEASE_DRAWING_SCHEMA} drawing: {reason}"
+            ))
+        };
+        if bytes.len() > MAX_DRAWING_BYTES {
+            return Err(refused(format!(
+                "it holds {} bytes, more than the {MAX_DRAWING_BYTES} read",
+                bytes.len()
+            )));
+        }
+        let text = std::str::from_utf8(bytes).map_err(|error| refused(error.to_string()))?;
+        let mut lines = text.lines();
+        let root = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" data-schema=\"{RELEASE_DRAWING_SCHEMA}\" \
+             data-sheet=\""
+        );
+        let sheet = lines
+            .next()
+            .and_then(|head| head.strip_prefix(root.as_str()))
+            .and_then(|rest| rest.strip_suffix("\">"))
+            .ok_or_else(|| refused("its first line is not the drawing's root".into()))?;
+        if sheet.is_empty() || sheet.contains(['"', '<', '>']) {
+            return Err(refused("its root names no sheet".into()));
+        }
+        let body: Vec<&str> = lines.collect();
+        let Some((last, body)) = body.split_last() else {
+            return Err(refused("it does not close".into()));
+        };
+        if *last != "</svg>" {
+            return Err(refused("its last line is not </svg>".into()));
+        }
+        let (mut open, mut drawn, mut notes) = (false, 0usize, 0usize);
+        for (n, line) in body.iter().enumerate() {
+            let at = n + 2;
+            if let Some(view) = line
+                .strip_prefix("<g data-view=\"")
+                .and_then(|rest| rest.strip_suffix("\">"))
+            {
+                if open || view.is_empty() || view.contains(['"', '<', '>']) {
+                    return Err(refused(format!(
+                        "line {at} opens a view inside another or names none"
+                    )));
+                }
+                open = true;
+            } else if *line == "</g>" {
+                if !open {
+                    return Err(refused(format!("line {at} closes no view")));
+                }
+                open = false;
+            } else if let Some(source) = line
+                .split_once("<metadata>")
+                .and_then(|(_, rest)| rest.split_once("</metadata>"))
+                .map(|(source, _)| source)
+            {
+                if !open {
+                    return Err(refused(format!("line {at} is a dimension outside a view")));
+                }
+                let canonical = Self::dimension(source)
+                    .map_err(|why| refused(format!("line {at}: {why}")))?;
+                if canonical != *line {
+                    return Err(refused(format!(
+                        "line {at} is not the dimension its own source states: its drawn edge, \
+                         length or deviations were changed"
+                    )));
+                }
+                drawn += 1;
+            } else if let Some(rest) = line.strip_prefix("<text data-note=\"") {
+                notes += 1;
+                let note = rest
+                    .split_once("\">")
+                    .filter(|(number, _)| *number == notes.to_string())
+                    .and_then(|(_, note)| note.strip_suffix("</text>"))
+                    .filter(|note| !note.contains('<'));
+                if note.is_none() {
+                    return Err(refused(format!(
+                        "line {at} is not note {notes} in order, or holds markup"
+                    )));
+                }
+            } else {
+                return Err(refused(format!("line {at} is no view, dimension or note")));
+            }
+        }
+        if open {
+            return Err(refused("a view is left open".into()));
+        }
+        if drawn + notes == 0 {
+            return Err(refused("it draws nothing".into()));
+        }
+        Ok(())
+    }
+}
+
+impl SourceHandler for ReleaseDrawing {
+    fn family(&self) -> &'static Family {
+        &RELEASE_DRAWING
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        ReleaseDrawing::read(path, bytes)
+    }
+
+    /// The drawing as a whole; a dimension in it is read back, never selected into.
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let ObjectKey::Source { path } = key else {
+            return Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: "a release-drawing file resolves as the file itself only".to_owned(),
+            });
+        };
+        ReleaseDrawing::read(path, bytes)?;
+        Ok(Resolved {
+            object: ObjectRef::new(project.clone(), Vec::new(), Discipline::Release, key.clone())?,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    /// A drawing that reads may be regenerated; one this build cannot read is kept as is.
+    fn support(&self, bytes: &[u8]) -> Support {
+        match ReleaseDrawing::read("release/*.svg", bytes) {
+            Ok(()) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
 
 /// The KiCad families, validated through `lince_ecad::kicad`.
 struct Kicad(&'static Family);
@@ -831,6 +1401,11 @@ pub struct ModelSelection {
     pub model_revision: String,
     /// The project-relative file the model is defined in.
     pub file: String,
+    /// The lowercase hexadecimal SHA-256 of `file`'s bytes when the model was selected, the
+    /// digest the package manifest records for that member. It pins the file: an edit that keeps
+    /// the revision no longer matches, and the selection is refused rather than silently used.
+    #[serde(default)]
+    pub digest: String,
     /// Model port -> occurrence port, resolved through the bindings.
     #[serde(default)]
     pub ports: BTreeMap<String, String>,
@@ -846,8 +1421,8 @@ struct ModelSelectionsDocument {
     selections: Vec<ModelSelection>,
 }
 
-/// Read `assembly/model-selections.json`, refusing an unknown schema version, an empty identity
-/// and a repeated occurrence.
+/// Read `assembly/model-selections.json`, refusing an unknown schema version, an empty identity,
+/// a digest that is not 64 lowercase hexadecimal characters and a repeated occurrence.
 ///
 /// A repeated occurrence is a conflicting association, not a later override: version 1 resolves by
 /// the occurrence and port pair and rejects duplicates.
@@ -881,6 +1456,18 @@ pub fn read_model_selections(bytes: &[u8]) -> Result<Vec<ModelSelection>, Error>
                     "a model selection leaves {field} empty; a display name cannot identify a model"
                 )));
             }
+        }
+        let digest = &selection.digest;
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err(Error::Refused(format!(
+                "occurrence {} pins {} by digest {digest:?}, not 64 lowercase hexadecimal \
+                 characters of SHA-256; without the digest the file is not pinned",
+                selection.occurrence, selection.file
+            )));
         }
         if !seen.insert(selection.occurrence.as_str()) {
             return Err(Error::Refused(format!(
@@ -984,6 +1571,438 @@ impl SourceHandler for ModelSelections {
             Err(error) => Support::read_only(error.to_string()),
         }
     }
+}
+
+/// `assembly/scene.json`, read through [`crate::scene`]: writable only when it reads whole as
+/// version 1, so a newer or broken scene is preserved exactly and never half rewritten.
+struct SceneSource;
+
+impl SourceHandler for SceneSource {
+    fn family(&self) -> &'static Family {
+        &ASSEMBLY_SCENE
+    }
+
+    fn validate(&self, _path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::scene::read(bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(
+            project.clone(),
+            Vec::new(),
+            Discipline::Assembly,
+            key.clone(),
+        )?;
+        let document = crate::scene::read(bytes)?;
+        let found = match key {
+            ObjectKey::Definition(revision) => document.definitions.contains_key(revision),
+            ObjectKey::Placement(slot) => document.placements.contains_key(slot),
+            ObjectKey::Unit { serial } => !document.history_of(serial).is_empty(),
+            // The file itself, once it reads.
+            ObjectKey::Source { .. } => true,
+            _ => {
+                return Err(Error::Unsupported {
+                    what: key.kind().to_owned(),
+                    reason: "the scene resolves definitions, placements and physical units only"
+                        .to_owned(),
+                });
+            }
+        };
+        if !found {
+            return Err(Error::Unresolved(object));
+        }
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::scene::read(bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// `assembly/connectors.json`: read and validated by [`crate::connectors`], resolved as the file
+/// itself or as a design that carries a connector.
+struct ConnectorSource;
+
+impl SourceHandler for ConnectorSource {
+    fn family(&self) -> &'static Family {
+        &ASSEMBLY_CONNECTORS
+    }
+
+    fn validate(&self, _path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::connectors::Connectors::read(bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(
+            project.clone(),
+            Vec::new(),
+            Discipline::Assembly,
+            key.clone(),
+        )?;
+        let set = crate::connectors::Connectors::read(bytes)?;
+        let found = match key {
+            ObjectKey::Source { .. } => true,
+            ObjectKey::Definition(design) => {
+                !set.of(*design).is_empty()
+                    || set.envelope(*design).is_some()
+                    || !set.budgets_of(*design).is_empty()
+            }
+            _ => {
+                return Err(Error::Unsupported {
+                    what: key.kind().to_owned(),
+                    reason: "the connectors file resolves itself and the designs it describes"
+                        .to_owned(),
+                });
+            }
+        };
+        if !found {
+            return Err(Error::Unresolved(object));
+        }
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::connectors::Connectors::read(bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// The bench device bindings, read by [`crate::bench_devices::read`].
+struct BenchDevices;
+
+impl SourceHandler for BenchDevices {
+    fn family(&self) -> &'static Family {
+        &BENCH_DEVICES
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::bench_devices::read(path, bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(project.clone(), Vec::new(), Discipline::Bench, key.clone())?;
+        if !matches!(key, ObjectKey::Source { .. }) {
+            return Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: "the bench device record resolves itself".to_owned(),
+            });
+        }
+        crate::bench_devices::read(crate::bench_devices::PATH, bytes)?;
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::bench_devices::read(crate::bench_devices::PATH, bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// A firmware installation record, read by [`crate::firmware_records::read_installation`].
+struct FirmwareInstallation;
+
+impl SourceHandler for FirmwareInstallation {
+    fn family(&self) -> &'static Family {
+        &FIRMWARE_INSTALLATION
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::firmware_records::read_installation(path, bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        firmware_record(project, key, || {
+            crate::firmware_records::check_installation(
+                crate::firmware_records::INSTALLATION,
+                bytes,
+            )
+            .map(|_| ())
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::firmware_records::check_installation(
+            crate::firmware_records::INSTALLATION,
+            bytes,
+        ) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// A firmware enrollment record, read by [`crate::firmware_records::read_enrollment`].
+struct FirmwareEnrollment;
+
+impl SourceHandler for FirmwareEnrollment {
+    fn family(&self) -> &'static Family {
+        &FIRMWARE_ENROLLMENT
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::firmware_records::read_enrollment(path, bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        firmware_record(project, key, || {
+            crate::firmware_records::check_enrollment(crate::firmware_records::ENROLLMENT, bytes)
+                .map(|_| ())
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::firmware_records::check_enrollment(crate::firmware_records::ENROLLMENT, bytes)
+        {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// A firmware record resolves only itself, once its bytes read.
+fn firmware_record(
+    project: &ProjectId,
+    key: &ObjectKey,
+    check: impl FnOnce() -> Result<(), Error>,
+) -> Result<Resolved, Error> {
+    let object = ObjectRef::new(
+        project.clone(),
+        Vec::new(),
+        Discipline::Firmware,
+        key.clone(),
+    )?;
+    if !matches!(key, ObjectKey::Source { .. }) {
+        return Err(Error::Unsupported {
+            what: key.kind().to_owned(),
+            reason: "a firmware record resolves itself".to_owned(),
+        });
+    }
+    check()?;
+    Ok(Resolved {
+        object,
+        revision: None,
+        kind: key.kind(),
+        value: None,
+        links: Vec::new(),
+    })
+}
+
+/// The requirement set, read by [`crate::requirements::Requirements::read`].
+struct RequirementSet;
+
+impl SourceHandler for RequirementSet {
+    fn family(&self) -> &'static Family {
+        &REQUIREMENT_SET
+    }
+
+    fn validate(&self, _path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::requirements::Requirements::read(bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(
+            project.clone(),
+            Vec::new(),
+            Discipline::Requirements,
+            key.clone(),
+        )?;
+        let set = crate::requirements::Requirements::read(bytes)?;
+        let found = match key {
+            ObjectKey::Source { .. } => true,
+            ObjectKey::Criterion { requirement, .. } => set.get(requirement).is_some(),
+            _ => {
+                return Err(Error::Unsupported {
+                    what: key.kind().to_owned(),
+                    reason: "the requirement set resolves itself and its requirements".to_owned(),
+                });
+            }
+        };
+        if !found {
+            return Err(Error::Unresolved(object));
+        }
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::requirements::Requirements::read(bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// A kept part's state, read back by the catalogue's own codec ([`crate::parts::pinned`]).
+struct KeptPart;
+
+impl SourceHandler for KeptPart {
+    fn family(&self) -> &'static Family {
+        &KEPT_PART
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::parts::pinned(path, bytes)
+            .map(|_| ())
+            .map_err(|reason| Error::Unsupported {
+                what: path.to_owned(),
+                reason,
+            })
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        kept_resolve(project, bytes, key, |bytes| {
+            lince_ecad::catalogue::Fork::reopen(bytes)
+                .map(|_| ())
+                .or_else(|_| lince_ecad::catalogue::Package::reopen(bytes).map(|_| ()))
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        if lince_ecad::catalogue::Fork::reopen(bytes).is_ok() {
+            return Support::Writable;
+        }
+        match lince_ecad::catalogue::Package::reopen(bytes) {
+            Ok(_) => Support::Writable,
+            Err(reason) => Support::read_only(format!(
+                "neither a fork nor a closure this build reads: {reason}"
+            )),
+        }
+    }
+}
+
+/// A kept part's attached 3D or SPICE model, read as its format ([`crate::parts::readable`]).
+struct KeptPartFile;
+
+impl SourceHandler for KeptPartFile {
+    fn family(&self) -> &'static Family {
+        &KEPT_PART_FILE
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::parts::readable(path, bytes).map_err(|reason| Error::Unsupported {
+            what: path.to_owned(),
+            reason,
+        })
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        kept_resolve(project, bytes, key, |bytes| {
+            if crate::parts::recognised(bytes) {
+                Ok(())
+            } else {
+                Err("not VRML, STEP or a SPICE model".to_owned())
+            }
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        if crate::parts::recognised(bytes) {
+            Support::Writable
+        } else {
+            Support::read_only("not VRML, STEP or a SPICE model, so it is kept as it arrived")
+        }
+    }
+}
+
+/// A kept part's member resolves only itself, and only while `reads` accepts its bytes.
+fn kept_resolve(
+    project: &ProjectId,
+    bytes: &[u8],
+    key: &ObjectKey,
+    reads: impl Fn(&[u8]) -> Result<(), String>,
+) -> Result<Resolved, Error> {
+    let object = ObjectRef::new(
+        project.clone(),
+        Vec::new(),
+        Discipline::Electronics,
+        key.clone(),
+    )?;
+    let ObjectKey::Source { path } = key else {
+        return Err(Error::Unsupported {
+            what: key.kind().to_owned(),
+            reason: "a kept part's member resolves itself".to_owned(),
+        });
+    };
+    reads(bytes).map_err(|reason| Error::Unsupported {
+        what: path.clone(),
+        reason,
+    })?;
+    Ok(Resolved {
+        object,
+        revision: None,
+        kind: key.kind(),
+        value: None,
+        links: Vec::new(),
+    })
 }
 
 /// The directory a discipline's sources live under, re-exported so a caller does not need both

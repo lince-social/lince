@@ -609,6 +609,10 @@ pub enum ShellEvent {
     /// Output `output`'s canvas shows the Stage's workspace `workspace` now: at start and after
     /// every switch, whoever made it (the Program, a bound command, a swipe; stage DS-54).
     WorkspaceShown { output: u8, workspace: u8 },
+    /// An output that shows `item` at Live presented a frame at `time` (a vblank, `CLOCK_MONOTONIC`
+    /// ns) and presents one every `interval` ns: the answer to [`World::request_frame`] (stage
+    /// DS-34). What `item` drew before `time` is on screen; what it drew after makes a later vblank.
+    Frame { item: ItemId, time: u64, interval: u64 },
     /// The selection changed: its items in the order they were selected, and its program
     /// windows, both empty when cleared (for the edit panel; no element is told it is selected;
     /// a window that unmaps leaves it, stage DS-48).
@@ -2250,6 +2254,13 @@ impl World {
                 v.retain(|(i, _)| *i != id);
             }
         });
+    }
+
+    /// Asks to hear, once, when an output that shows `item` at Live presents a frame: components
+    /// hear [`ShellEvent::Frame`] (`ShellRequest::FrameRequest`, stage DS-34). A second request
+    /// before the answer is the same request. Nothing is asked while no output shows the item.
+    pub fn request_frame(&mut self, item: ItemId) {
+        self.shell.push(ShellRequest::FrameRequest { item });
     }
 
     /// Runs `f` for every shell event (a dismissed popup, a tooltip, the edit mode). Goes with

@@ -1,0 +1,87 @@
+# Verification line 8 · a result the builder elects to keep (`Verification.lingua`: "Use the
+# existing source, evidence and derived roles for results the builder elects to save. … Reopen
+# without tools and follow a decision to its inputs."). The native comparison runs, `Keep result`
+# stages its record derived under `evidence/kept/`, `Cite kept result` makes it a decision's
+# evidence, and after saving, a new process opens the archive and `Follow decision` reaches every
+# input the result read, each still current. No tool runs after the reopen.
+case ailuros_kept_result
+tags interface ailuros
+timeout 120
+data "ailuros-kept-result"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Kept review"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Kept review*"
+
+# The decision the kept result will support.
+click button "Dependencies" in "Ailuros Project"
+click field "Dependency id" in "Ailuros Project"
+type "vendor-erc"
+click field "Dependency terms" in "Ailuros Project"
+type "proprietary"
+click field "Redistribution" in "Ailuros Project"
+type "prohibited"
+click field "Dependency version" in "Ailuros Project"
+type "1"
+click field "Affects" in "Ailuros Project"
+type "compare the copper with the sheet"
+click field "Alternative" in "Ailuros Project"
+type "native implementation comparison"
+click field "Obtained from" in "Ailuros Project"
+type "https://example.invalid/erc"
+click button "Declare dependency" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "vendor-erc · terms proprietary*"
+click field "Decided by" in "Ailuros Project"
+type "builder"
+click button "Accept dependency" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "*accepted by builder*"
+
+# Nothing is selected yet: nothing is kept.
+click button "Keep result" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Keep result was refused: *"
+
+# The native comparison runs here and selects its target; its current result is kept, derived.
+click button "Run native check" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Native check current: every implementation agrees with the sheet · result *"
+click button "Keep result" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Kept as evidence/kept/implementations-*.json · derived from * input(s) · Cite kept result records it for a decision"
+wait for label "Kept result" in "Ailuros Project" value "evidence/kept/implementations-* · implementations by lince-interface * · no divergence · inputs: *current*"
+click button "Cite kept result" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Decision on vendor-erc: accepted by builder · 1 piece(s) of evidence*holds · evidence/kept/implementations-*current*"
+
+# Saved through its grant.
+click button "Project" in "Ailuros Project"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-kept-result"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-kept-result"
+click field "Name" in "File picker"
+type "Kept.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "*project Kept review*"
+
+# A new process opens the archive alone and follows the decision to the inputs it read.
+relaunch
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-kept-result/Kept.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Kept.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Kept review · revision *"
+click button "Dependencies" in "Ailuros Project"
+click field "Dependency id" in "Ailuros Project"
+type "vendor-erc"
+click button "Follow decision" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Decision on vendor-erc: accepted by builder · 1 piece(s) of evidence*holds · evidence/kept/implementations-*current*"

@@ -2,6 +2,7 @@
 //! All component parameters use SI. Positive branch current flows from a to b.
 pub mod ac;
 pub mod coupled;
+pub mod devices;
 pub mod domains;
 pub mod electrothermal;
 pub mod equivalent;
@@ -18,7 +19,11 @@ pub mod vcvs;
 
 use linear::Plan;
 use std::collections::{BTreeMap, BTreeSet};
-pub use step::{Advance, Crossing, Fired, MAX_MONITORS, Monitor, Proposal, Threshold};
+pub use step::{
+    Advance, Crossing, Fired, GMIN_LADDER, GMIN_START, MAX_MONITORS, Monitor, NEWTON_ITERATIONS,
+    NEWTON_RELATIVE, Proposal, RESOLUTION_NS, SOURCE_LEVELS, STEP_ABSOLUTE, STEP_RELATIVE,
+    Threshold,
+};
 
 pub type Node = u64;
 pub type ElementId = u64;
@@ -58,6 +63,119 @@ pub enum Model {
     Heat {
         source: ElementId,
     },
+    /// A current-controlled current source: `gain` times the current through the element
+    /// `source` of the same group, carried through this element from a to b. It reads that
+    /// current and draws nothing from the source's terminals. Any element but a heat or another
+    /// controlled source can control it; the controlling current is the one [`Group::amps`]
+    /// reports, positive from the source's a to its b. Two diodes and two of these are the
+    /// Ebers–Moll transistor of [`devices`].
+    Controlled {
+        source: ElementId,
+        gain: f64,
+    },
+    /// A three-terminal linear regulator's output, from a (its output pin) to b (its ground
+    /// pin): a branch whose current is an unknown, delivering `-amps` out of a. Its input voltage
+    /// is the voltage across the element `input` of the same group, which must span the
+    /// regulator's input and ground pins; [`devices::regulator`] makes that element its
+    /// quiescent current and draws the delivered current from the input pin as well. The output
+    /// holds [`RegulatorLaw`] exactly: regulated, in dropout or at its current limit.
+    Regulator {
+        input: ElementId,
+        law: RegulatorLaw,
+    },
+}
+
+/// A linear regulator as its datasheet characterizes it, in SI.
+///
+/// With `v_in` across its input and `i_out` delivered:
+///
+/// - regulated: `v_out = volts + line·(v_in − at_input_volts) − load_ohms·i_out`;
+/// - in dropout: `v_out = v_in − dropout_volts`, the pass element fully on;
+/// - at its limit: `i_out = limit_amps`, the output wherever the load puts it.
+///
+/// Exactly one holds: the output is the lower of the regulated and dropout voltages while
+/// `i_out < limit_amps`, and below it only at the limit. As one equation,
+/// `max(v_out − min(regulated, v_in − dropout_volts), (i_out − limit_amps)·1 Ω) = 0`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RegulatorLaw {
+    /// The output voltage at `at_input_volts` and no load.
+    pub volts: f64,
+    /// The input voltage `volts` is stated at.
+    pub at_input_volts: f64,
+    /// Line regulation: output volts per input volt.
+    pub line: f64,
+    /// Load regulation: output volts lost per ampere delivered.
+    pub load_ohms: f64,
+    /// The least input-to-output difference the pass element holds.
+    pub dropout_volts: f64,
+    /// The most current it delivers.
+    pub limit_amps: f64,
+}
+
+/// Which of a [`RegulatorLaw`]'s three conditions holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegulatorMode {
+    /// The output at its regulated voltage.
+    Regulating,
+    /// The output one dropout below the input: too little input to regulate.
+    Dropout,
+    /// The output current at its limit.
+    Limiting,
+}
+
+impl RegulatorLaw {
+    fn valid(self) -> bool {
+        let finite = [
+            self.volts,
+            self.at_input_volts,
+            self.line,
+            self.load_ohms,
+            self.dropout_volts,
+            self.limit_amps,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
+        finite && self.load_ohms >= 0. && self.dropout_volts >= 0. && self.limit_amps > 0.
+    }
+
+    /// The law with every stated level scaled by `k`, as source stepping scales the sources.
+    pub(crate) fn scaled(self, k: f64) -> Self {
+        Self {
+            volts: self.volts * k,
+            at_input_volts: self.at_input_volts * k,
+            dropout_volts: self.dropout_volts * k,
+            limit_amps: self.limit_amps * k,
+            ..self
+        }
+    }
+
+    /// The condition that holds at output `out_volts`, input `in_volts` and `delivered_amps`
+    /// out of the output: the larger of `v_out − min(regulated, dropout)` and
+    /// `(i_out − limit)·1 Ω`, and within the first the lower of the two voltages.
+    pub fn mode(self, out_volts: f64, in_volts: f64, delivered_amps: f64) -> RegulatorMode {
+        let regulated = self.volts + self.line * (in_volts - self.at_input_volts)
+            - self.load_ohms * delivered_amps;
+        let headroom = in_volts - self.dropout_volts;
+        if delivered_amps - self.limit_amps > out_volts - regulated.min(headroom) {
+            RegulatorMode::Limiting
+        } else if regulated <= headroom {
+            RegulatorMode::Regulating
+        } else {
+            RegulatorMode::Dropout
+        }
+    }
+
+    /// Its six numbers, for a fingerprint.
+    pub fn words(self) -> [f64; 6] {
+        [
+            self.volts,
+            self.at_input_volts,
+            self.line,
+            self.load_ohms,
+            self.dropout_volts,
+            self.limit_amps,
+        ]
+    }
 }
 
 impl Model {
@@ -83,7 +201,41 @@ impl Model {
                 on_ohms, off_ohms, ..
             } => positive(on_ohms) && positive(off_ohms) && off_ohms >= on_ohms,
             Self::Heat { .. } => true,
+            Self::Controlled { gain, .. } => gain.is_finite(),
+            Self::Regulator { law, .. } => law.valid(),
         }
+    }
+    /// The current (A, from a to b) a non-branch element carries at the voltage `v` across it,
+    /// and its derivative with respect to `v`; `None` for a branch element, whose current is an
+    /// unknown of its own, and for a heat or controlled element, which cannot control another.
+    pub(crate) fn conduction(self, v: f64) -> Option<(f64, f64)> {
+        match self {
+            Self::Resistor { ohms } => Some((v / ohms, 1. / ohms)),
+            Self::Switch {
+                closed,
+                on_ohms,
+                off_ohms,
+            } => {
+                let ohms = if closed { on_ohms } else { off_ohms };
+                Some((v / ohms, 1. / ohms))
+            }
+            Self::Diode {
+                saturation_amps,
+                thermal_volts,
+            } => {
+                let z = v / thermal_volts;
+                Some((
+                    saturation_amps * z.exp_m1(),
+                    saturation_amps / thermal_volts * z.exp(),
+                ))
+            }
+            Self::Current { amps } => Some((amps, 0.)),
+            _ => None,
+        }
+    }
+    /// Whether the element may control a [`Model::Controlled`] source.
+    fn controls(self) -> bool {
+        self.branch() || self.conduction(0.).is_some()
     }
     /// The element's electrical loss (W) at the voltage `v` across it, and its derivative with
     /// respect to `v`; `None` for an element without a loss (sources, storage, heat).
@@ -113,7 +265,10 @@ impl Model {
     fn branch(self) -> bool {
         matches!(
             self,
-            Self::Voltage { .. } | Self::Capacitor { .. } | Self::Inductor { .. }
+            Self::Voltage { .. }
+                | Self::Capacitor { .. }
+                | Self::Inductor { .. }
+                | Self::Regulator { .. }
         )
     }
 }
@@ -204,6 +359,23 @@ pub fn groups(
             linked.entry(i).or_default().push(j);
             linked.entry(j).or_default().push(i);
         }
+        if let Model::Controlled { source, .. } = e.model {
+            let &j = index.get(&source).ok_or(Error::UnknownPort)?;
+            if !elements[j].model.controls() {
+                return Err(Error::InvalidModel);
+            }
+            linked.entry(i).or_default().push(j);
+            linked.entry(j).or_default().push(i);
+        }
+        // A regulator's output reads the voltage across its input element.
+        if let Model::Regulator { input, .. } = e.model {
+            let &j = index.get(&input).ok_or(Error::UnknownPort)?;
+            if j == i {
+                return Err(Error::InvalidModel);
+            }
+            linked.entry(i).or_default().push(j);
+            linked.entry(j).or_default().push(i);
+        }
     }
     let mut refs = references.iter().copied().collect::<BTreeSet<_>>();
     if refs.len() != references.len() || refs.iter().any(|r| !nets.contains_key(r)) {
@@ -266,6 +438,8 @@ pub struct State {
     x: Vec<f64>,
     equilibrium: Option<Vec<f64>>,
     asleep: bool,
+    /// The step a request ended inside, kept whole for the next request.
+    pending: Option<step::Pending>,
 }
 pub struct Group {
     state: State,
@@ -337,6 +511,44 @@ impl Group {
                     }
                 }
             }
+            // A controlled source's rows depend on what its controller's current depends on:
+            // the controller's branch unknown, or its two terminals.
+            if let Model::Controlled { source, .. } = e.model {
+                let k = ports
+                    .iter()
+                    .position(|q| q.id == source)
+                    .ok_or(Error::UnknownPort)?;
+                if !parts[k].model.controls() {
+                    return Err(Error::InvalidModel);
+                }
+                let q = ports[k];
+                let sensed: Vec<usize> = match q.branch {
+                    Some(branch) => vec![branch],
+                    None => [q.a, q.b].into_iter().flatten().collect(),
+                };
+                for i in [p.a, p.b].into_iter().flatten() {
+                    for &j in &sensed {
+                        if i != j {
+                            graph[i].insert(j);
+                            graph[j].insert(i);
+                        }
+                    }
+                }
+            }
+            // A regulator's branch row reads the two terminals of its input element.
+            if let Model::Regulator { input, .. } = e.model {
+                let k = ports
+                    .iter()
+                    .position(|q| q.id == input)
+                    .ok_or(Error::UnknownPort)?;
+                let q = ports[k];
+                if let Some(i) = p.branch {
+                    for j in [q.a, q.b].into_iter().flatten() {
+                        graph[i].insert(j);
+                        graph[j].insert(i);
+                    }
+                }
+            }
         }
         let plan = Plan::new(graph);
         let mut state = State {
@@ -352,6 +564,7 @@ impl Group {
             x: vec![0.; n],
             equilibrium: None,
             asleep: false,
+            pending: None,
         };
         let initial = state
             .models
@@ -415,6 +628,16 @@ impl Group {
             + s.models.capacity() * size_of::<Model>()
             + (s.x.capacity() + s.equilibrium.as_ref().map_or(0, Vec::capacity)) * size_of::<f64>()
     }
+    /// Whether `model` would move a controlled source to another controller: the solve plan
+    /// was built for the first one, so only the gain may change.
+    fn rewires(model: Model, present: Model) -> bool {
+        matches!(
+            (model, present),
+            (Model::Controlled { source: a, .. }, Model::Controlled { source: b, .. })
+                | (Model::Regulator { input: a, .. }, Model::Regulator { input: b, .. })
+                if a != b
+        )
+    }
     fn port(&self, id: ElementId) -> Result<usize, Error> {
         self.state
             .ports
@@ -434,19 +657,54 @@ impl Group {
             .map(|values| at.map_or(0., |i| values[i])))
     }
     pub fn amps(&self, id: ElementId) -> Result<f64, Error> {
+        self.amps_at(id, &self.state.x)
+    }
+    /// Which condition the regulator output `id` holds: in the present state, or with `dc` at
+    /// this revision's DC operating point (`None` when there is none).
+    pub fn regulator_mode(&self, id: ElementId, dc: bool) -> Result<Option<RegulatorMode>, Error> {
+        let i = self.port(id)?;
+        let Model::Regulator { input, law } = self.state.models[i] else {
+            return Err(Error::InvalidModel);
+        };
+        let x: &[f64] = if dc {
+            match &self.state.equilibrium {
+                Some(x) => x,
+                None => return Ok(None),
+            }
+        } else {
+            &self.state.x
+        };
+        let p = self.state.ports[i];
+        let q = self.state.ports[self.port(input)?];
+        let branch = p.branch.ok_or(Error::InvalidModel)?;
+        Ok(Some(law.mode(p.voltage(x), q.voltage(x), -x[branch])))
+    }
+    /// The current (A, from a to b) an element carries at this revision's solved DC operating
+    /// point, when it exists: capacitors open, inductors shorted, no stored quantity imposed.
+    pub fn dc_amps(&self, id: ElementId) -> Result<Option<f64>, Error> {
+        self.port(id)?;
+        match &self.state.equilibrium {
+            None => Ok(None),
+            Some(x) => self.amps_at(id, x).map(Some),
+        }
+    }
+    fn amps_at(&self, id: ElementId, x: &[f64]) -> Result<f64, Error> {
         let i = self.port(id)?;
         let p = self.state.ports[i];
         if let Some(j) = p.branch {
-            return Ok(self.state.x[j]);
+            return Ok(x[j]);
         }
-        let v = p.voltage(&self.state.x);
+        let v = p.voltage(x);
         if let Model::Heat { source } = self.state.models[i] {
             let k = self.port(source)?;
             let q = self.state.ports[k];
             return self.state.models[k]
-                .loss(q.voltage(&self.state.x))
+                .loss(q.voltage(x))
                 .map(|(loss, _)| loss)
                 .ok_or(Error::InvalidModel);
+        }
+        if let Model::Controlled { source, gain } = self.state.models[i] {
+            return Ok(gain * self.amps_at(source, x)?);
         }
         Ok(match self.state.models[i] {
             Model::Resistor { ohms } => v / ohms,
@@ -473,6 +731,7 @@ impl Group {
         if !model.valid()
             || std::mem::discriminant(&model) != std::mem::discriminant(&self.state.models[i])
             || (matches!(model, Model::Heat { .. }) && model != self.state.models[i])
+            || Self::rewires(model, self.state.models[i])
         {
             return Err(Error::InvalidModel);
         }
@@ -503,6 +762,7 @@ impl Group {
         if !model.valid()
             || std::mem::discriminant(&model) != std::mem::discriminant(&self.state.models[i])
             || (matches!(model, Model::Heat { .. }) && model != self.state.models[i])
+            || Self::rewires(model, self.state.models[i])
         {
             return Err(Error::InvalidModel);
         }
@@ -585,6 +845,12 @@ impl Group {
                 return Err(Error::BatchRejected {
                     element: id,
                     reason: "a heat source may not be rebound",
+                });
+            }
+            if Self::rewires(model, s.models[i]) {
+                return Err(Error::BatchRejected {
+                    element: id,
+                    reason: "a controlled source may change its gain, not its controller",
                 });
             }
             s.models[i] = model;
@@ -674,15 +940,26 @@ impl State {
                     off_ohms,
                 } => (6, on_ohms, off_ohms, u64::from(closed)),
                 Model::Heat { source } => (7, 0., 0., source),
+                Model::Controlled { source, gain } => (8, gain, 0., source),
+                Model::Regulator { input, .. } => (9, 0., 0., input),
             };
             put(tag);
             put(a.to_bits());
             put(b.to_bits());
             put(c);
+            if let Model::Regulator { law, .. } = *m {
+                for word in law.words() {
+                    put(word.to_bits());
+                }
+            }
         }
         put(u64::from(self.equilibrium.is_some()));
         for x in self.x.iter().chain(self.equilibrium.iter().flatten()) {
             put(x.to_bits());
+        }
+        put(u64::from(self.pending.is_some()));
+        if let Some(pending) = &self.pending {
+            pending.fingerprint(&mut put);
         }
         hash
     }

@@ -12,20 +12,37 @@
 //! | --- | --- |
 //! | [`acceptance`] | Typed verdicts over criteria and observations (20) |
 //! | [`bench`] | The workbench: `bench/layout.json`, `bench/contacts.csv`, As wired against As drawn |
+//! | [`bench_devices`] | `bench/devices.json`: which enrolled device stands in which bench placement (03) |
 //! | [`bindings`] | `assembly/bindings.json`: occurrence and port identity (02) |
 //! | [`check`] | Findings with severity, object references and expected against observed |
+//! | [`connectors`] | `assembly/connectors.json`: connectors, matings and replacement trials (02) |
 //! | [`coupled`] | The graph compiler over `lince_kernel::ports` (17) |
 //! | [`dependencies`] | The Openness review: keyed by item, adoption and release gating |
+//! | [`endpoints`] | Bound occurrence ports as `lince_kernel::ports` endpoints, with their sheet pin, socket and pads (02) |
+//! | [`exchange`] | `mechanical/imports/*.step`, and the derived STEP AP242 and 3MF exports (04) |
+//! | [`material_evidence`] | `evidence/materials/`: coupon tables, their metadata and supplier packs (06) |
 //! | [`fidelity`] | `ailuros.fidelity/1` policy resolution |
+//! | [`firmware_records`] | `firmware/<folder>/installation.json` and `enrollment.json`: records that never enable anything (14) |
 //! | [`fmi`] | The optional FMI 3 provider: a second opinion, never a requirement |
 //! | [`jobs`] | The injected computation seam and where a late reply lands |
 //! | [`ledger`] | The time-ordered service study (21) |
 //! | [`objects`] | [`objects::ObjectRef`] and resolution |
+//! | [`opening`] | `mechanical/opening.json`: the housing opening and plug widths (05) |
+//! | [`parts`] | Kept supplier parts: closure, fork, 3D and SPICE files under `electronics/parts/` (09) |
+//! | [`assembly_experiment`] | The selected assembly's keyed devices and mated contacts as one coupled experiment, compiled (17) |
+//! | [`port_bench`] | Keyed occurrences on a `lince_kernel::ports` bench; mated connectors checked contact by contact (02) |
 //! | [`power`] | Supply and return path compilation (12) |
+//! | [`requirements`] | Requirements with units, conditions, tolerances, method and evidence, traced both ways (01) |
 //! | [`release`] | One manufacturing handoff and its independent readback (19) |
+//! | [`removals`] | `assembly/removals.json`: removal steps (05) |
+//! | [`replacement`] | Replacing one part: the preview of every area it changes, its adoption and the restore (02) |
+//! | [`scene`] | `assembly/scene.json`: definitions, placements and installed units as `ailuros.scene/1` (01) |
+//! | [`schema1`] | A schema 1 design converted into a KiCad project, read back and verified (01) |
 //! | [`session`] | [`session::Session`]: open, new project, preview, apply, check, run, save |
 //! | [`sources`] | The per-source-family reader, writer, validator and selection resolver |
+//! | [`structure`] | Root sheets, sub-sheets and boards of one revision, read from its sources (01) |
 //! | [`study`] | `experiments/*.json` recipes and their results |
+//! | [`units`] | Fitting, moving, removing and calibrating a serialized unit and recording its wear (01) |
 //!
 //! **Three identities, never one.** A [`ProjectId`] survives every revision and is never a file
 //! name; a [`RevisionId`] is immutable within one project; a [`Generation`] counts accepted edits
@@ -40,21 +57,42 @@
 
 pub mod acceptance;
 pub mod bench;
+pub mod bench_devices;
+pub mod cables;
+pub mod assembly_experiment;
 pub mod bindings;
+pub mod board_measurements;
 pub mod check;
+pub mod connectors;
 pub mod coupled;
 pub mod dependencies;
+pub mod endpoints;
 pub mod error;
+pub mod exchange;
+pub mod material_evidence;
 pub mod fidelity;
+pub mod firmware_records;
 pub mod fmi;
 pub mod jobs;
 pub mod ledger;
 pub mod objects;
+pub mod opening;
+pub mod parts;
+pub mod port_bench;
 pub mod power;
 pub mod release;
+pub mod removals;
+pub mod replacement;
+pub mod requirements;
+pub mod scene;
+pub mod schema1;
+pub mod service;
 pub mod session;
 pub mod sources;
+pub mod structure;
 pub mod study;
+pub mod system;
+pub mod units;
 
 pub use error::Error;
 

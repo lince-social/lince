@@ -17,13 +17,13 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use lince_scene::doc::finish::Shape;
-use lince_scene::doc::mount::{Harness, Installation, Mate};
+use lince_scene::doc::mount::{Harness, Installation, Mate, Service};
 use lince_scene::doc::{
     Calibration, CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, FrameUnit,
     Mount, NO_ROTATION, Override, Placement, Pose, Relation, Selection, Support, Wall,
 };
 use lince_scene::ids::{DocumentId, OccurrenceId, RecordId, RevisionId, SlotId};
-use lince_scene::model::WorldPos;
+use lince_scene::model::{Text, WorldPos};
 use lince_scene::pid::Pid;
 
 use super::codec::{Hash, get_hash, get_slots, put_hash, put_slots};
@@ -45,6 +45,9 @@ const HEADER: u8 = 4;
 pub const RECEIPTS: u8 = 5;
 /// The first byte of a chunk of receipts with their details (02.T13).
 pub const RECEIPTS_DETAILED: u8 = 6;
+/// The first byte of a chunk of receipts with their details and the source root each left
+/// (Ailuros Authoring, [`super::sources`]). Kinds 7 and 9 are the source chunks themselves.
+pub const RECEIPTS_SOURCED: u8 = 8;
 
 /// The version of the header layout written for a document shown at the default calibration.
 const HEADER_VERSION: u8 = 1;
@@ -282,8 +285,10 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// | 21     | an exact part history  | 7        | 062   | written, read |
 /// | 22     | the unit installed at it | 9      | 01    | written, read |
 /// | 23     | the harness it carries | 10       | 05    | written, read |
+/// | 24     | earlier intervals and wear readings | 11 | 01 | written, read |
+/// | 25     | the local placement key | 12      | 02    | written, read |
 ///
-/// Columns 14 and 16 are free; a new field takes the next free column from 24. A stage
+/// Columns 14 and 16 are free; a new field takes the next free column from 26. A stage
 /// that brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
 /// the lower ids, and reads it with `each_or` in [`Rows::get_leaf`].
 impl Rows for Placement {
@@ -308,10 +313,12 @@ impl Rows for Placement {
         let shaping = placed.clone().any(|p| p.shape.is_some());
         let installing = placed.clone().any(|p| p.installation.is_some());
         let harnessing = placed.clone().any(|p| p.harness.is_some());
+        let servicing = placed.clone().any(|p| !p.service.is_empty());
+        let keying = placed.clone().any(|p| p.key.is_some());
         // The optional columns this leaf writes, in column order.
         let optional = [
             selecting, declaring, mounting, hiding, supporting, walling, mating, relating, shaping,
-            installing, harnessing,
+            installing, harnessing, servicing, keying,
         ];
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
@@ -390,7 +397,13 @@ impl Rows for Placement {
             });
         }
         if harnessing {
-            column(out, 23, 1, |w| placed.for_each(|p| w.put(&p.harness)));
+            column(out, 23, 1, |w| placed.clone().for_each(|p| w.put(&p.harness)));
+        }
+        if servicing {
+            column(out, 24, 1, |w| placed.clone().for_each(|p| w.put(&p.service)));
+        }
+        if keying {
+            column(out, 25, 1, |w| placed.for_each(|p| w.put(&p.key)));
         }
     }
 
@@ -453,6 +466,8 @@ impl Rows for Placement {
         let shapes = each_or(&fields, 21, n, None, <Option<Shape> as Codec>::get)?;
         let installations = each_or(&fields, 22, n, None, <Option<Installation> as Codec>::get)?;
         let harnesses = each_or(&fields, 23, n, None, <Option<Harness> as Codec>::get)?;
+        let services = each_or(&fields, 24, n, Service::default(), <Service as Codec>::get)?;
+        let keys_of = each_or(&fields, 25, n, None, <Option<Text> as Codec>::get)?;
         Ok(overrides
             .into_iter()
             .zip(behaviors)
@@ -499,11 +514,13 @@ impl Rows for Placement {
                             wall,
                             relations,
                             shape,
-                            // Three fields of stages 01 and 05, read by row rather than
+                            // Four fields of stages 01 and 05, read by row rather than
                             // through another level of `zip`.
                             mates: mates[i].clone(),
                             installation: installations[i].clone(),
                             harness: harnesses[i].clone(),
+                            service: services[i].clone(),
+                            key: keys_of[i].clone(),
                         },
                     )
                 },
@@ -849,6 +866,8 @@ impl Tree {
             | DocOp::Mate { slot, .. }
             | DocOp::Install { slot, .. }
             | DocOp::Harness { slot, .. }
+            | DocOp::Service { slot, .. }
+            | DocOp::Key { slot, .. }
             | DocOp::Shape { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } | DocOp::Calibrate { .. } => {}
         }

@@ -14,7 +14,7 @@ use lince_content::rows::{Action, NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::text::{Spans, mono_byte, mono_col};
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{FileGrant, ItemId};
 use lince_content::world::{Builder, FieldBinding, ShellEvent, World};
 use ropey::Rope;
 use rustc_hash::FxHashMap;
@@ -708,6 +708,30 @@ pub fn is_file_source(doc: &str) -> bool {
     doc.starts_with("file:") || doc.starts_with("files/")
 }
 
+/// The scheme of a member of an open engineering project (Ailuros): `ailuros:<project>/<path>`,
+/// the project's id with `%` and `/` escaped. Read from and saved to the project's session by
+/// its owner ([`OwnDocuments`], [`SAVE_DOCUMENT`]), never through a file grant.
+pub const PROJECT_MEMBER: &str = "ailuros:";
+
+/// Whether `doc` is the key of a project member ([`PROJECT_MEMBER`]): a project and a path, both
+/// present, at most 4,096 bytes, no NUL. An IDE keeps such a tab across restarts as it keeps a
+/// granted file's.
+pub fn is_project_member(doc: &str) -> bool {
+    doc.len() <= 4096
+        && !doc.contains('\0')
+        && doc
+            .strip_prefix(PROJECT_MEMBER)
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(project, path)| !project.is_empty() && !path.is_empty())
+}
+
+/// Who gives the text of a document of its own (no file) when an editor opens it by key: a World
+/// extension the document's owner sets (the Ailuros Project Castle gives its members' text). It
+/// answers `None` when the key is not its own or the text is not there yet (the project is not
+/// open): the document then stays opening, and an opening document is never saved, so nothing
+/// empty is written over what it stands for.
+pub struct OwnDocuments(pub Rc<dyn Fn(&mut World, &str) -> Option<Result<String, String>>>);
+
 impl std::fmt::Debug for DocStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DocStore")
@@ -810,6 +834,44 @@ impl DocStore {
         doc
     }
 
+    /// The document of its own keyed `def.doc` (no file), its text asked of its owner
+    /// ([`OwnDocuments`]) the first time: until the owner gives it, it shows "Opening…", stays
+    /// empty and is not saved ([`fill`] ends that).
+    pub fn open_own(&self, w: &mut World, def: &EditorDef) -> Rc<RefCell<Doc>> {
+        if let Some(d) = self.docs.borrow().get(&def.doc) {
+            return d.clone();
+        }
+        let doc = Doc::new("", def.syntax, def.tab);
+        let status = {
+            let root = w.rt().root();
+            let status = w.within(root, |w| w.signal(None));
+            let mut d = doc.borrow_mut();
+            d.key = Some(def.doc.clone());
+            d.status = Some(status);
+            d.loading = true;
+            status
+        };
+        w.set(status, Some(Arc::from("Opening…")));
+        self.docs.borrow_mut().insert(def.doc.clone(), doc.clone());
+        let owner = w.ext::<OwnDocuments>();
+        match owner.and_then(|owner| (owner.0)(w, &*def.doc)) {
+            Some(Ok(text)) => fill(w, &doc, &text),
+            Some(Err(why)) => w.set(status, Some(Arc::from(why))),
+            None => {}
+        }
+        doc
+    }
+
+    /// The open documents of their own (no file) whose keys start with `prefix`.
+    pub fn own(&self, prefix: &str) -> Vec<(Arc<str>, Rc<RefCell<Doc>>)> {
+        self.docs
+            .borrow()
+            .iter()
+            .filter(|(key, doc)| key.starts_with(prefix) && doc.borrow().file.is_none())
+            .map(|(key, doc)| (key.clone(), doc.clone()))
+            .collect()
+    }
+
     /// Closes a document no editor shows any more.
     pub fn close(&self, key: &str) {
         self.docs.borrow_mut().remove(key);
@@ -862,6 +924,33 @@ fn load(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
         let mut d = doc.borrow_mut();
         d.saved = d.revision;
         d.conflict = false;
+    }
+    beat(w, doc);
+}
+
+/// The owner of a document of its own gives its text ([`OwnDocuments`]): the document holds it,
+/// unedited and saved, and is no longer opening.
+pub fn fill(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
+    load(w, doc, text);
+    let status = {
+        let mut d = doc.borrow_mut();
+        d.loading = false;
+        d.status
+    };
+    if let Some(s) = status {
+        w.set(s, None);
+    }
+}
+
+/// The owner of a document of its own wrote `text` for it (after [`SAVE_DOCUMENT`]): a document
+/// still holding that text is clean, and the save is counted.
+pub fn mark_saved(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
+    {
+        let mut d = doc.borrow_mut();
+        if d.rope.to_string() == text {
+            d.saved = d.revision;
+            d.saves += 1;
+        }
     }
     beat(w, doc);
 }
@@ -1041,6 +1130,15 @@ pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
             let Some(key) = d.key.clone() else {
                 return;
             };
+            // Still opening: what it holds is not its owner's text, so nothing is written.
+            if d.loading {
+                let status = d.status;
+                drop(d);
+                if let Some(s) = status {
+                    w.set(s, Some(Arc::from("Not saved: it is still opening")));
+                }
+                return;
+            }
             let text = Arc::from(d.rope.to_string());
             drop(d);
             let (root, name) = (w.rt.root(), w.rt.event_name(SAVE_DOCUMENT));
@@ -1117,6 +1215,26 @@ pub fn editor_in(def: EditorDef, docs: Rc<DocStore>) -> Builder {
     let doc = docs.open(&def);
     let (face, size) = (def.face, def.size);
     editor_with(doc, face, size, Some((def, docs)))
+}
+
+/// What opens a granted file as text, in the editor (or IDE) the grant came to.
+pub type AsText = Rc<dyn Fn(&mut World)>;
+
+/// The workspace's say over a file granted to an editor, before the editor reads it as text: a
+/// World extension the interface sets. It answers `true` when it took the file to another opener
+/// first (a `.ailuros` goes to the Ailuros Project opener, which offers the project before the
+/// text) and keeps `as_text` as the choice that still opens it here; `false` leaves it to the
+/// editor. Without it, the editor reads every file it is granted.
+pub struct GrantedFile(pub Rc<dyn Fn(&mut World, &FileGrant, AsText) -> bool>);
+
+/// Whether the workspace took `grant` to another opener before an editor reads it
+/// ([`GrantedFile`]); when it did, `as_text` is what opens it in that editor later. The code
+/// editor and the IDE both ask it for every file a grant brings them (a pick or a drop).
+pub fn taken_elsewhere(w: &mut World, grant: &FileGrant, as_text: AsText) -> bool {
+    match w.ext::<GrantedFile>() {
+        Some(hook) => (hook.0)(w, grant, as_text),
+        None => false,
+    }
 }
 
 /// The editor item shows the file the user picked: its document opened through the grant.
@@ -1330,7 +1448,17 @@ fn editor_with(
             w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
                 ShellEvent::FileGranted { item: i, grants } if *i == item => {
                     if let Some(g) = grants.first() {
-                        open_picked(w, item, &def, &docs, g);
+                        // A project file is offered its own opener first; reading it here is
+                        // the choice kept for later, and only while this editor still exists.
+                        let (def, docs, grant) = (def.clone(), docs.clone(), g.clone());
+                        let as_text: AsText = Rc::new(move |w: &mut World| {
+                            if w.items.contains_key(&item) {
+                                open_picked(w, item, &def, &docs, &grant);
+                            }
+                        });
+                        if !taken_elsewhere(w, g, as_text.clone()) {
+                            as_text(w);
+                        }
                     }
                 }
                 ShellEvent::FileRefused { item: i, reason }

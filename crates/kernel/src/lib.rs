@@ -13,7 +13,7 @@
 //! | [`activity`] | M5.R2, M5.R5, EVT.T03 | A network of nodes: state arrays, loops refused at connection, Step and Reset, the budget |
 //! | [`trace`] | M5.R5 | The causal trace, a ring of fixed size |
 //! | [`capture`] | D20.1, D20.3–D20.5 | A selected interval recorded as its command log and periodic snapshots, reopened, inspected and replayed (stage 143) |
-//! | [`master`] | M5.R6, M5.R8 | The one master: communication points, wires, Run, Pause, Step, Reset, snapshots |
+//! | [`master`] | M5.R6, M5.R8 | The one master: communication points, wires, Run, Pause, Step, Reset, snapshots; the one clock authority of a coupled run ([`Authority`]) |
 //! | [`sensor`] | D07.6 | When a sensor sees: analytic, the Dynamics tick, the coverage rule |
 //! | [`units`] | M5.R4 | Unit symbols as dimensions and factors |
 //! | [`ports`] | D04.5, M6.R1 | Typed ports (direction, kind, across and through quantities, units, accepted mappings), the connection check and the shared query path (stage 014) |
@@ -38,6 +38,6 @@ pub use lince_wire::stepping::{
     Advanced, Causality, Clock, Dim, Port, PortId, SECOND, Snapshot, Stamp, StepError, Stepping,
     Time, Ty, Value,
 };
-pub use master::{DomainId, Master, Mode, Wire, drive};
+pub use master::{Authority, DomainId, Master, Mode, Wire, drive};
 pub use refusal::Refusal;
 pub use trace::{Entry, TraceRing, What};

@@ -91,6 +91,7 @@ mod elements;
 mod fields;
 mod files;
 mod fiote;
+mod firmware_tools;
 mod fixtures;
 mod folders;
 mod gallery;
@@ -247,6 +248,10 @@ pub fn development(args: Vec<String>) -> ExitCode {
     // before anything else here starts a thread or changes the environment.
     if args.first().map(String::as_str) == Some(lince_worker::CHILD_COMMAND) {
         return crate::product::bounded_worker();
+    }
+    // A reviewed tool's confining shim (Ailuros 14): a tool job starts this program again as one.
+    if args.first().map(String::as_str) == Some(lince_worker::TOOL_COMMAND) {
+        return crate::product::bounded_tool();
     }
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");

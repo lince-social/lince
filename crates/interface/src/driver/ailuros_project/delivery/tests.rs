@@ -104,6 +104,8 @@ fn the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back(
             "Delivery materials",
             "Delivery tolerances",
             "Delivery inspection",
+            "Delivery basis",
+            "Delivery exceptions",
             "Delivery readback",
             "Delivery dependencies",
             "Delivery drawing",
@@ -111,7 +113,7 @@ fn the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back(
             "Delivery blocked",
         ]
     );
-    assert!(said[5].1.contains("agrees with the accepted layout"), "{}", said[5].1);
+    assert!(said[7].1.contains("agrees with the accepted layout"), "{}", said[7].1);
 }
 
 /// A recorded observation holds its step; a source changed after preparation is named as
@@ -190,7 +192,7 @@ fn the_target_follows_the_typed_kind_or_the_selection() {
     );
     let mount = prepare(&session, "mount", None, "m").expect("prepared");
     assert!(mount.delivery.readback.is_none());
-    assert_eq!(lines(&session, &mount)[5].1, "no board in this delivery");
+    assert_eq!(lines(&session, &mount)[7].1, "no board in this delivery");
 }
 
 /// 06's assignment is the delivery's material: a mount lists each part from 04 with the revision
@@ -437,6 +439,26 @@ fn workshop_delivery() {
     assert!(refused.contains("No delivery has been accepted"), "{refused}");
     assert!(!session.sources().keys().any(|p| p.starts_with(release::DIRECTORY)));
 
+    // Every output states what its numbers mean, and an exception needs who approved it and why.
+    let said = lines(&session, &prepared);
+    assert_eq!(said[5].0, "Delivery basis");
+    assert!(said[5].1.contains("release/divider.xml: mm"), "{}", said[5].1);
+    assert!(said[5].1.contains("origin at the source origin"), "{}", said[5].1);
+    assert_eq!(said[6].1, "none");
+    let exception = release::Exception {
+        what: "R2 sits 0.1 mm inside the courtyard clearance".to_owned(),
+        approved_by: "builder".to_owned(),
+        reason: "hand-placed and checked on the first unit".to_owned(),
+    };
+    let unexplained = release::Exception {
+        approved_by: String::new(),
+        ..exception.clone()
+    };
+    assert!(approve(&project, unexplained).is_err());
+    assert_eq!(approve(&project, exception.clone()), Ok(1));
+    let held = last(&project).expect("still prepared");
+    assert!(lines(&session, &held)[6].1.contains("approved by builder"));
+
     // Inspected, it is published: the exported bytes and the record, under release/.
     inspect(&mut session, &prepared);
     assert_eq!(blocking(&session, &prepared), Vec::<String>::new());
@@ -452,6 +474,8 @@ fn workshop_delivery() {
     assert_eq!(staged.inputs, vec![BOARD.to_owned(), "electronics/divider.kicad_sch".to_owned()]);
     let first = accepted::read(&session).expect("reads").expect("a record");
     assert_eq!(first.revision, prepared.delivery.revision);
+    assert_eq!(first.exceptions, vec![exception.text()], "the exception travels with the set");
+    assert!(first.files.iter().all(|f| f.basis.starts_with("mm")), "{:?}", first.files);
     assert_eq!(first.history.len(), 1);
     let read_again = release::read_back(
         Some(&release::Ipc2581::two_sided()),
@@ -500,7 +524,7 @@ fn workshop_delivery() {
     assert!(accepted::showing(&project));
     let shown = accepted::lines(&session, &first);
     assert!(shown[0].1.starts_with("accepted "), "{}", shown[0].1);
-    assert!(shown[9].1.starts_with("published: the recipient holds this delivery"));
+    assert!(shown[11].1.starts_with("published: the recipient holds this delivery"));
 
     // Change the source after review: Undo the flip, review again, then turn R2 where it stands.
     session.undo().expect("the flip is undone");
@@ -733,7 +757,7 @@ fn dimensioned_views_from_the_accepted_parts() {
 
     // The section is shown with every other, and the example's plate blocks release by name.
     let said = lines(&session, &mount);
-    let (name, text) = &said[7];
+    let (name, text) = &said[9];
     assert_eq!(*name, "Delivery drawing");
     assert!(text.starts_with("general tolerances ISO 2768-m · "), "{text}");
     assert!(

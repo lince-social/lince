@@ -24,13 +24,23 @@ use lince_ailuros_package::{Inventory, Item};
 use lince_ailuros_project::dependencies::{Decision, Obligation, ObligationKind, Review};
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef, Quantity};
 use lince_ailuros_project::release::{
-    Accepted, Blocking, DIRECTORY, Delivery, DeliveryKind, Drill, Firmware, Frame, Geometry,
+    Accepted, Basis, Blocking, DIRECTORY, Delivery, DeliveryKind, Drill, Exception, Firmware,
+    Frame, Geometry,
     InspectionStep, Installation, Ipc2581, LineItem, Movement, PadCentre, PlacementCheck, Produced,
     ReadbackResult, Reader, Sensitive, Side, SourceCheck, ToleranceNote, UnitChange,
     check_readback, confirmed, digest, leaked_path, read_back, resolve_quantities, restore,
     unresolved_occurrences,
 };
 use lince_ailuros_project::{Error, ProjectId, RevisionId};
+
+/// The units, origin and process every synthetic output here is produced under.
+fn basis() -> Basis {
+    Basis::new(
+        "mm",
+        "the board's source origin, top view, y up",
+        "two-layer FR-4 board from the project's stack",
+    )
+}
 
 fn project() -> ProjectId {
     ProjectId("head".to_owned())
@@ -180,7 +190,7 @@ fn delivery() -> Delivery {
             ],
             "kicad-cli 10.0 pcb export ipc2581 --version C --units mm",
             &at,
-        ),
+        ).based_on(basis()),
     );
     delivery.parts = parts();
     delivery.placements = vec![
@@ -266,7 +276,7 @@ fn exported_delivery() -> (Delivery, Vec<u8>) {
             ],
             "lince-ecad fabrication::export_ipc2581 revision C, mm",
             &at,
-        ),
+        ).based_on(basis()),
     );
     delivery.readback = Some(
         read_back(Some(&Ipc2581::two_sided()), &bytes)
@@ -504,7 +514,7 @@ fn a_missing_review_blocks_publication() {
             vec![source("electronics/divider.kicad_pcb")],
             "lince-ecad 1 export_stack",
             &at,
-        )
+        ).based_on(basis())
         .depending_on(&["supplier-footprints"]),
     );
 
@@ -610,7 +620,7 @@ fn staging_refuses_a_foreign_revision() {
             vec![source("electronics/divider.kicad_pcb")],
             "lince-ecad 1 export_stack",
             &earlier,
-        ),
+        ).based_on(basis()),
     );
 
     match delivery.stage() {
@@ -685,7 +695,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             vec![source("electronics/divider.kicad_pcb")],
             "lince-ecad 1 export_stack",
             &at,
-        )
+        ).based_on(basis())
         .depending_on(&["supplier-footprints"]),
     );
     // Derived data that read that stack, which a recipient must review.
@@ -699,7 +709,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             ],
             "lince-ecad 1 placement",
             &at,
-        ),
+        ).based_on(basis()),
     );
     // Provisioning state, which stage 19 excludes outright.
     delivery.files.insert(
@@ -709,7 +719,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             vec![source("firmware/head/Cargo.toml")],
             "lince-worker 1 provision",
             &at,
-        )
+        ).based_on(basis())
         .restricted(Sensitive::ProvisioningState),
     );
     // A path carrying a home reference, which never travels at all.
@@ -720,7 +730,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             vec![source("electronics/divider.kicad_pcb")],
             "kicad-cli 10.0",
             &at,
-        ),
+        ).based_on(basis()),
     );
 
     let mut review = Review::from_inventory(&Inventory::new(vec![
@@ -950,7 +960,7 @@ fn a_preview_precedes_any_write() {
             vec![source("firmware/head/Cargo.toml")],
             "lince-worker 1 provision",
             &at,
-        )
+        ).based_on(basis())
         .restricted(Sensitive::Credential),
     );
 
@@ -1129,3 +1139,86 @@ fn no_crate_the_planning_is_built_from_depends_on_the_store() {
     assert!(names.contains("lince-ailuros-package") && names.contains("lince-kernel"), "{names:?}");
     assert!(!names.contains("store"), "{names:?}");
 }
+
+/// 19, "Bind every output to the input revisions, units, origins, process assumptions and tool
+/// versions. Include approved exceptions": an output that states no basis blocks publication by
+/// name, and an exception travels only when it says what departs, who approved it and why.
+#[test]
+fn an_unbound_output_blocks_and_an_exception_needs_its_approver() {
+    let at = revision();
+    let mut delivery = delivery();
+    assert!(delivery.blocks(&at, &Review::new()).iter().all(|b| !matches!(b, Blocking::Unbound { .. })));
+
+    delivery.files.insert(
+        path("release/stack.json"),
+        Produced::new(
+            b"{\"layers\":2}".to_vec(),
+            vec![source("electronics/divider.kicad_pcb")],
+            "lince-ecad 1 export_stack",
+            &at,
+        ),
+    );
+    let blocked = delivery.blocks(&at, &Review::new());
+    assert!(
+        blocked.contains(&Blocking::Unbound {
+            path: "release/stack.json".to_owned()
+        }),
+        "{blocked:?}"
+    );
+    assert!(
+        blocked
+            .iter()
+            .any(|b| b.to_string().contains("states no units, origin or process")),
+        "{blocked:?}"
+    );
+    // A basis with a blank part binds nothing either.
+    let half = Basis::new("mm", " ", "two-layer FR-4");
+    assert!(!half.stated());
+    let stack = delivery
+        .files
+        .get_mut(&path("release/stack.json"))
+        .expect("the stack is there");
+    stack.basis = Some(half);
+    assert!(delivery.blocks(&at, &Review::new()).contains(&Blocking::Unbound {
+        path: "release/stack.json".to_owned()
+    }));
+    let stack = delivery
+        .files
+        .get_mut(&path("release/stack.json"))
+        .expect("the stack is there");
+    stack.basis = Some(basis());
+    assert!(
+        delivery
+            .blocks(&at, &Review::new())
+            .iter()
+            .all(|b| !matches!(b, Blocking::Unbound { .. }))
+    );
+
+    let exception = Exception {
+        what: "J1 courtyard overlaps the mounting hole keepout by 0.2 mm".to_owned(),
+        approved_by: "builder".to_owned(),
+        reason: "the hole carries a nylon spacer, checked on the first unit".to_owned(),
+    };
+    for unexplained in [
+        Exception { approved_by: " ".to_owned(), ..exception.clone() },
+        Exception { reason: String::new(), ..exception.clone() },
+        Exception { what: String::new(), ..exception.clone() },
+        Exception { reason: "see /home/builder/notes.txt".to_owned(), ..exception.clone() },
+    ] {
+        assert!(matches!(delivery.approve(unexplained), Err(Error::Refused(_))));
+    }
+    delivery.approve(exception.clone()).expect("an explained exception is approved");
+    assert!(matches!(delivery.approve(exception.clone()), Err(Error::Refused(_))), "once");
+    assert_eq!(delivery.exceptions, vec![exception.clone()]);
+    assert!(exception.text().contains("approved by builder"));
+    // An exception blocks nothing: it is the reason something is accepted.
+    assert_eq!(
+        delivery.blocks(&at, &Review::new()),
+        {
+            let mut without = delivery.clone();
+            without.exceptions.clear();
+            without.blocks(&at, &Review::new())
+        }
+    );
+}
+

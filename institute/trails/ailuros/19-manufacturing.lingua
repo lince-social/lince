@@ -19,7 +19,7 @@ Start with the project in 01. Use 04–07 for the mount and 09–13 for the boar
 Start from the accepted [project package](Package.lingua). Prepare the recipient's delivery under `release/` and record its source paths and producer. Review the [dependency inventory](Openness.lingua) before including supplier files or library collections. A factory may need only the selected outputs. Preserve editable inputs for the builder.
 
 - [ ] Extend `ecad::fabrication` and its review path beyond the B43 export. Apply the chosen manufacturer's limits. Derive the layer order, copper, masks, paste, markings, outline, cutouts, drill and slot data, placement sides, rotations, assembly list and electrical test points from one checked revision. Identify unsupported shapes and processes at the source.
-- [ ] Preview the entire delivery before publishing. Bind every output to the input revisions, units, origins, process assumptions and tool versions. Include approved exceptions and inspection instructions. Exclude private credentials and provisioning state. Publish a complete set together. A design substitution produces a new release. Exchanging two approved units of the same revision updates the installation history.
+- [/] Preview the entire delivery before publishing. Bind every output to the input revisions, units, origins, process assumptions and tool versions. Include approved exceptions and inspection instructions. Exclude private credentials and provisioning state. Publish a complete set together. A design substitution produces a new release. Exchanging two approved units of the same revision updates the installation history.
 
 ## One selected manufacturing delivery
 

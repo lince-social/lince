@@ -123,6 +123,22 @@ pub(crate) fn last(project: &ProjectId) -> Option<Prepared> {
     PREPARED.with(|held| held.borrow().get(&project.0).cloned())
 }
 
+/// Records an approved exception on the project's prepared delivery ([`Delivery::approve`]).
+/// Answers how many it carries.
+pub(crate) fn approve(project: &ProjectId, exception: release::Exception) -> Result<usize, String> {
+    PREPARED.with(|held| {
+        let mut held = held.borrow_mut();
+        let prepared = held
+            .get_mut(&project.0)
+            .ok_or("no delivery is prepared: press Prepare handoff first")?;
+        prepared
+            .delivery
+            .approve(exception)
+            .map_err(|e| e.to_string())?;
+        Ok(prepared.delivery.exceptions.len())
+    })
+}
+
 /// The revision the project's sources make now.
 pub(crate) fn revision(session: &Session) -> RevisionId {
     revision_of(session.project(), session.entry(), session.sources())
@@ -542,9 +558,16 @@ pub(crate) fn prepare(
                 for sheet in &sheets {
                     inputs.push(source(sheet.as_str())?);
                 }
-                delivery
-                    .files
-                    .insert(out, Produced::new(read.bytes, inputs, PRODUCER, &at));
+                // What the export's numbers mean, as `lince_ecad::fabrication` writes them.
+                let basis = release::Basis::new(
+                    "mm (IPC-2581 CadHeader MILLIMETER)",
+                    "board top view, y up (the board's y reversed), origin at the source origin",
+                    &format!("bare printed board from the stack and design rules kept in {path} (11)"),
+                );
+                delivery.files.insert(
+                    out,
+                    Produced::new(read.bytes, inputs, PRODUCER, &at).based_on(basis),
+                );
                 expected.groups += read.expected.geometry.islands.len();
                 expected
                     .drills
@@ -784,9 +807,15 @@ pub(crate) fn prepare(
     }
     for (path, bytes, inputs) in drawn {
         let out = lince_ailuros_package::path::PackagePath::new(&path).map_err(|e| e.to_string())?;
-        delivery
-            .files
-            .insert(out, Produced::new(bytes, inputs, drawing::SVG_PRODUCER, &at));
+        let basis = release::Basis::new(
+            "mm",
+            "each view's own axes on the part's base plane, as its 04 feature history places it",
+            &format!("general tolerances {} unless a dimension states its own", class.name()),
+        );
+        delivery.files.insert(
+            out,
+            Produced::new(bytes, inputs, drawing::SVG_PRODUCER, &at).based_on(basis),
+        );
     }
 
     // A programmed unit carries its firmware and the record of its installation (14).
@@ -1118,6 +1147,28 @@ pub(crate) fn lines(session: &Session, prepared: &Prepared) -> Vec<(&'static str
         ),
         ("Delivery tolerances", none(tolerances)),
         ("Delivery inspection", none(inspection)),
+        (
+            "Delivery basis",
+            none(
+                delivery
+                    .files
+                    .iter()
+                    .map(|(path, produced)| match &produced.basis {
+                        Some(basis) => format!(
+                            "{path}: {} · from revision {} · {}",
+                            basis.text(),
+                            produced.at,
+                            produced.producer
+                        ),
+                        None => format!("{path}: no units, origin or process stated"),
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "Delivery exceptions",
+            none(delivery.exceptions.iter().map(|e| e.text()).collect()),
+        ),
         ("Delivery readback", readback),
         ("Delivery dependencies", none(unresolved)),
         ("Delivery drawing", drawing::text(&prepared.drawings)),
@@ -1140,12 +1191,14 @@ pub(crate) fn summary(session: &Session, prepared: &Prepared) -> String {
 }
 
 /// The section names of the Delivery group, in the order [`lines`] states them.
-pub(crate) const SECTIONS: [&str; 10] = [
+pub(crate) const SECTIONS: [&str; 12] = [
     "Delivery target",
     "Delivery parts",
     "Delivery materials",
     "Delivery tolerances",
     "Delivery inspection",
+    "Delivery basis",
+    "Delivery exceptions",
     "Delivery readback",
     "Delivery dependencies",
     "Delivery drawing",
@@ -1253,6 +1306,46 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     v.say(w, said);
                 }
                 Err(why) => v.say(w, format!("Nothing recorded: {why}")),
+            }
+        });
+    }
+
+    // An approved exception, travelling with the delivery and its record (19).
+    let row = look::wrap_row(w, section);
+    let departs = field(w, row, "Exception", 200.);
+    let approver = field(w, row, "Approved by", 110.);
+    let because = field(w, row, "Exception reason", 200.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Approve exception", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project before approving an exception.");
+            };
+            if accepted::showing(&shared.project) {
+                return v.say(
+                    w,
+                    "Nothing approved: the panel shows the accepted delivery. Press Prepare \
+                     handoff for the delivery the exception belongs to.",
+                );
+            }
+            let exception = release::Exception {
+                what: look::field_text(w, departs),
+                approved_by: look::field_text(w, approver),
+                reason: look::field_text(w, because),
+            };
+            let text = exception.text();
+            match approve(&shared.project, exception) {
+                Ok(count) => {
+                    shared.changed(w);
+                    v.say(
+                        w,
+                        format!(
+                            "Approved: {text}. The delivery carries {count} exception(s); they \
+                             publish with it."
+                        ),
+                    );
+                }
+                Err(why) => v.say(w, format!("Nothing approved: {why}")),
             }
         });
     }

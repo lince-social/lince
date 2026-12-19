@@ -74,6 +74,9 @@ pub(crate) struct File {
     pub(crate) inputs: Vec<String>,
     /// The tool that generated it.
     pub(crate) producer: String,
+    /// The units, origin and process assumptions it was generated under
+    /// ([`release::Basis::text`]); empty in a record written before outputs stated one.
+    pub(crate) basis: String,
 }
 
 /// The record of the accepted delivery, as [`RECORD`] keeps it.
@@ -97,6 +100,8 @@ pub(crate) struct Record {
     pub(crate) sections: Vec<(String, String)>,
     /// Every delivery accepted in this project, this one last.
     pub(crate) history: Vec<Accepted>,
+    /// The exceptions approved for it ([`release::Exception::text`]).
+    pub(crate) exceptions: Vec<String>,
 }
 
 impl Record {
@@ -114,6 +119,7 @@ impl Record {
                 "sha256": f.sha256,
                 "inputs": f.inputs,
                 "producer": f.producer,
+                "basis": f.basis,
             })).collect::<Vec<_>>(),
             "sources": self.sources.iter().map(|(path, sha256)| serde_json::json!({
                 "path": path,
@@ -128,6 +134,7 @@ impl Record {
                 "digest": a.digest,
                 "at": a.at,
             })).collect::<Vec<_>>(),
+            "exceptions": self.exceptions,
         });
         let mut bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
         bytes.push(b'\n');
@@ -174,6 +181,12 @@ impl Record {
                 sha256: text(&file, "sha256")?,
                 inputs,
                 producer: text(&file, "producer")?,
+                // A record written before outputs stated a basis still reads.
+                basis: file
+                    .get("basis")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
             });
         }
         let mut sources = Vec::new();
@@ -202,6 +215,19 @@ impl Record {
             sources,
             sections,
             history,
+            exceptions: match document.get("exceptions") {
+                None => Vec::new(),
+                Some(list) => list
+                    .as_array()
+                    .ok_or_else(|| format!("{RECORD} has no list \"exceptions\""))?
+                    .iter()
+                    .map(|e| {
+                        e.as_str()
+                            .map(str::to_owned)
+                            .ok_or_else(|| format!("{RECORD}: an exception is not text"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+            },
         })
     }
 }
@@ -366,6 +392,11 @@ pub(crate) fn accept(session: &mut Session, prepared: &Prepared, at: &str) -> Re
                 .map(|p| p.to_string())
                 .collect(),
             producer: produced.producer.clone(),
+            basis: produced
+                .basis
+                .as_ref()
+                .map(release::Basis::text)
+                .unwrap_or_default(),
         })
         .collect();
     let digest = set_digest(&files);
@@ -405,6 +436,7 @@ pub(crate) fn accept(session: &mut Session, prepared: &Prepared, at: &str) -> Re
             .collect(),
         sections,
         history,
+        exceptions: delivery.exceptions.iter().map(release::Exception::text).collect(),
     };
     let bytes = record.to_bytes()?;
 

@@ -16,7 +16,7 @@ use lince_ecad::{
     Document, Hole, Instance, Land, LayerSet, Net, Part, Pin, Point, Role, Side, Terminal,
     exact_nm,
     fabrication::{export, export_ipc2581},
-    fabrication_review::{ReadLimits, blocks_release, compare, readback_ipc2581},
+    fabrication_review::{ReadLimits, blocks_placement, blocks_release, compare, readback_ipc2581},
     prototype::divider_board,
     routing::Layers,
 };
@@ -721,4 +721,36 @@ fn placement_and_ipc_d356_state_positions_and_angles_in_one_frame() {
             "{case}: the test record's corners {corners:?} are the board's {board:?}"
         );
     }
+}
+
+/// **The board's own release reads both faults without a recorded review.** `blocks_placement`
+/// is what the app's release check (`board::release_blocks`) runs on every delivery: it refuses a
+/// slot by pad and an angle the old exporter wrote, and passes the corrected delivery, while the
+/// review, the source digest and the copper continuity stay with `blocks_release`.
+#[test]
+fn the_placement_review_refuses_both_faults_by_pad_without_a_recorded_review() {
+    let read = |xml: &str| readback_ipc2581(xml, ReadLimits::default()).expect("readback");
+
+    let slotted = slotted_card(30_000, true, [300_000, 100_000], false);
+    let xml = export_ipc2581(&slotted, slotted.revision(), &Layers::two_sided()).expect("delivery");
+    let blocked = blocks_placement(&read(&xml), &slotted);
+    assert_eq!(blocked.len(), 1, "one reason, the slot: {blocked:?}");
+    assert_eq!(blocked[0].objects, ["U4.1".to_string()], "named by its pad");
+    assert!(blocked[0].reason.contains("IPC-D-356"), "{}", blocked[0].reason);
+
+    let doc = turned_card(0, 30_000, true);
+    let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("delivery");
+    assert_eq!(blocks_placement(&read(&xml), &doc), vec![], "the corrected delivery passes");
+    let part = line_with(&xml, &["<Component ", "refDes=\"U4\""]).expect("U4");
+    let stated = attr(part, "Xform", "rotation").expect("a stated angle");
+    let old = part.replace(&format!("rotation=\"{stated}\""), "rotation=\"30\"");
+    let blocked = blocks_placement(&read(&xml.replace(part, &old)), &doc);
+    assert!(
+        blocked.iter().any(|b| b.objects == ["U4".to_string()]),
+        "the old component angle is refused by reference: {blocked:?}"
+    );
+
+    let doc = divider_board().expect("the accepted card");
+    let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("delivery");
+    assert_eq!(blocks_placement(&read(&xml), &doc), vec![], "a board without a slot passes");
 }

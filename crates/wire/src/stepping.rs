@@ -431,6 +431,20 @@ pub trait Stepping {
     fn guard_path(&self) -> Vec<Stamp> {
         Vec::new()
     }
+    /// Where the last [`Stepping::advance_to`] stopped early at an event of the domain's own,
+    /// on its clock: a co-simulated model may end a step at its last successful time instead of
+    /// the time asked for (FMI 3 `earlyReturn`). `None` when the last advance reached the time
+    /// asked for or did nothing. A checked coordinator rolls the peers that advanced farther back
+    /// to this boundary and settles there once; any other path treats it as a failed advance.
+    fn early_return(&self) -> Option<Time> {
+        None
+    }
+    /// Why the domain can no longer advance — an external worker that was lost, a step its model
+    /// refused — once it cannot. An advance that ends this way did not reach anything: a checked
+    /// coordinator reports it as a failure at that point, never as progress.
+    fn advance_failure(&self) -> Option<String> {
+        None
+    }
     fn get_state(&self) -> Snapshot;
     /// Opt in only for bounded, allocation-free input, advance and rollback
     /// with a stable port layout and feedthrough graph. The supplied snapshot

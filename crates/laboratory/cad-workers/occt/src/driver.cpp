@@ -147,7 +147,15 @@ int evaluate(Session& s, uint32_t op, const double* p, const char* step, size_t 
         fix.SetPrecision(p[10]);
         fix.Perform();
         valid(fix.Shape());
-        return report(a, 0, "Transferred and checked healed shape");
+        // The read-back solid's volume is what the STEP readback is qualified on.
+        GProp_GProps props;
+        const double relative = BRepGProp::VolumeProperties(fix.Shape(), props, 1.e-9, true);
+        a.volume = props.Mass();
+        if (relative < 0 || !std::isfinite(relative) || !std::isfinite(a.volume) || a.volume <= 0)
+            return report(a, 2, "No usable closed volume or error estimate in the read-back STEP");
+        a.error = relative * a.volume;
+        std::snprintf(a.message, sizeof(a.message), "Transferred and checked healed shape, volume %.12g mm3", a.volume);
+        return 0;
     }
     if (op == 3 || op == 10) {
         valid(s.block);

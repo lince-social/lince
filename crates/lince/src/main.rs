@@ -58,6 +58,26 @@ fn bounded_worker() -> Result<(), Error> {
     Err(Error::other("Bounded workers require a Linux host."))
 }
 
+/// A reviewed tool's confining shim (`bounded-tool`, Ailuros 13 and 14): a tool job — the
+/// reference ngspice run, the firmware chain's steps — starts this program again as one, and the
+/// tool replaces it. Returns only when the tool did not start.
+#[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+fn bounded_tool() -> Result<(), Error> {
+    let status = lince_interface::product::bounded_tool();
+    if status == std::process::ExitCode::SUCCESS {
+        Ok(())
+    } else {
+        std::process::exit(70)
+    }
+}
+
+#[cfg(not(all(target_os = "linux", any(feature = "ui", feature = "park"))))]
+fn bounded_tool() -> Result<(), Error> {
+    Err(Error::other(
+        "The confining shim requires a Linux Lince executable with the interface included.",
+    ))
+}
+
 fn main() -> Result<(), Error> {
     utils::build_info::set_revision(option_env!("LINCE_REVISION").unwrap_or("unknown"));
     let mut args = env::args().collect::<Vec<String>>();
@@ -68,6 +88,9 @@ fn main() -> Result<(), Error> {
     }
     if args.get(1).is_some_and(|argument| argument == "drive") {
         return drive(args.split_off(2));
+    }
+    if args.get(1).is_some_and(|argument| argument == "bounded-tool") {
+        return bounded_tool();
     }
     if args
         .get(1)

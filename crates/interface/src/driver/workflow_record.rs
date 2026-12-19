@@ -412,11 +412,54 @@ impl Scope {
     }
 }
 
+/// One half-open interval `[t0, t1)` on the monotonic clock the Stage trace uses, with the Stage's
+/// deadline counts over it. Every recorded interval is accounted this way: the ten workflows here,
+/// and Ailuros's own workloads in the test report (`super::ailuros_project::workload`).
+#[derive(Clone, Copy)]
+pub(crate) struct Accounting {
+    at_ns: lince_wire::Ns,
+    frames: Deadlines,
+}
+
+/// What an interval accounted: its bounds, its length and the callbacks on time, late and unknown.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Accounted {
+    pub(crate) t0_ns: lince_wire::Ns,
+    pub(crate) t1_ns: lince_wire::Ns,
+    pub(crate) ms: f64,
+    pub(crate) on_time: u64,
+    pub(crate) late: u64,
+    pub(crate) unknown: u64,
+}
+
+impl Accounting {
+    /// The interval begins now: the deadline counts first, then the clock.
+    pub(crate) fn begin() -> Self {
+        Self {
+            frames: Deadlines::now(),
+            at_ns: lince_wire::now_ns(),
+        }
+    }
+
+    /// The interval ends now: the clock first, then the deadline counts since the beginning.
+    pub(crate) fn end(&self) -> Accounted {
+        let end_ns = lince_wire::now_ns();
+        let f = self.frames.elapsed();
+        Accounted {
+            t0_ns: self.at_ns,
+            t1_ns: end_ns,
+            ms: end_ns.saturating_sub(self.at_ns) as f64 / 1e6,
+            on_time: f.on_time,
+            late: f.late,
+            unknown: f.unknown,
+        }
+    }
+}
+
 struct Start {
     scope: Scope,
     phase: &'static str,
-    at_ns: lince_wire::Ns,
-    frames: Deadlines,
+    interval: Accounting,
     #[cfg(feature = "measure")]
     process: crate::window::measure::ProcSample,
 }
@@ -457,8 +500,7 @@ impl Interval {
             phase,
             #[cfg(feature = "measure")]
             process: crate::window::measure::ProcSample::take(),
-            frames: Deadlines::now(),
-            at_ns: lince_wire::now_ns(),
+            interval: Accounting::begin(),
         })
     }
 }
@@ -575,8 +617,7 @@ impl MeasureMarkers {
 
 impl Start {
     fn stop(&self) -> Row {
-        let end_ns = lince_wire::now_ns();
-        let f = self.frames.elapsed();
+        let a = self.interval.end();
         let session_peak_kib = std::fs::read_to_string("/proc/self/status")
             .ok()
             .and_then(|v| {
@@ -592,13 +633,13 @@ impl Start {
             observed_limits: Observed::default(),
             scope: self.scope.clone(),
             phase: self.phase.into(),
-            ms: end_ns.saturating_sub(self.at_ns) as f64 / 1e6,
-            t0_ns: cfg!(feature = "measure").then_some(self.at_ns),
-            t1_ns: cfg!(feature = "measure").then_some(end_ns),
+            ms: a.ms,
+            t0_ns: cfg!(feature = "measure").then_some(a.t0_ns),
+            t1_ns: cfg!(feature = "measure").then_some(a.t1_ns),
             session_peak_kib,
-            on_time: f.on_time,
-            late: f.late,
-            unknown: f.unknown,
+            on_time: a.on_time,
+            late: a.late,
+            unknown: a.unknown,
             observations: String::new(),
             failures: String::new(),
             #[cfg(feature = "measure")]

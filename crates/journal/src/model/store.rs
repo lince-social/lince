@@ -23,8 +23,14 @@
 //! acknowledged edit then publishes one [`ChangeSet`] to the subscribers. Field versions are
 //! kept in memory and rebuilt at open from the log after the snapshot recovery starts from: a
 //! field not written since then has that snapshot's position as its version.
+//!
+//! **Source roots** (Ailuros Authoring, [`super::sources`]): an edit accepted with
+//! [`ModelStore::accept_sourced`] stores the bytes of every source file it changes as immutable
+//! blobs and a root naming every file the revision holds, then names that root in its own log
+//! record. Every later edit names the same root until another source edit, so each receipt says
+//! which scene revision and which exact files go together ([`ModelStore::sources_at`]).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::io;
 use std::path::Path;
@@ -36,8 +42,11 @@ use lince_scene::pid::Pid;
 
 use super::accept::{ChangeSet, Changed, Guard, Shared};
 use super::chunks::{Chunks, DirChunks};
-use super::codec::{Edit, Hash, get_hash, get_record, put_hash, put_record};
-use super::tree::{self, RECEIPTS, RECEIPTS_DETAILED, Revision, Tree};
+use super::codec::{
+    Edit, Hash, get_hash, get_optional_hash, get_record, put_hash, put_optional_hash, put_record,
+};
+use super::sources::{self, SourceChange, SourceRoot};
+use super::tree::{self, RECEIPTS, RECEIPTS_DETAILED, RECEIPTS_SOURCED, Revision, Tree};
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 use crate::frame::{self, Frames, Step};
 use crate::storage::{DirStorage, Storage};
@@ -70,6 +79,9 @@ pub struct Receipt {
     /// What the client recorded beside the edit, given back with its receipt (02.T13: the
     /// Scene document's receipt of a command, with its actor's provenance and its effect).
     pub detail: Option<Text>,
+    /// The source root the edit left ([`super::sources`]): the files that go with `revision`.
+    /// `None` until a first source edit.
+    pub sources: Option<Hash>,
 }
 
 /// A receipt as a snapshot of stage 005b kept it: no detail.
@@ -81,7 +93,15 @@ fn receipt_v1(r: &mut Reader<'_>) -> Decoded<Receipt> {
         revision: Revision(get_hash(r)?),
         digest: get_hash(r)?,
         detail: None,
+        sources: None,
     })
+}
+
+/// A receipt as a snapshot of 02.T13 kept it: a detail, no source root.
+fn receipt_v2(r: &mut Reader<'_>) -> Decoded<Receipt> {
+    let mut receipt = receipt_v1(r)?;
+    receipt.detail = r.get()?;
+    Ok(receipt)
 }
 
 impl Codec for Receipt {
@@ -92,10 +112,11 @@ impl Codec for Receipt {
         put_hash(w, &self.revision.0);
         put_hash(w, &self.digest);
         w.put(&self.detail);
+        put_optional_hash(w, self.sources.as_ref());
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        let mut receipt = receipt_v1(r)?;
-        receipt.detail = r.get()?;
+        let mut receipt = receipt_v2(r)?;
+        receipt.sources = get_optional_hash(r)?;
         Ok(receipt)
     }
 }
@@ -207,6 +228,8 @@ struct Staged {
     previous: Revision,
     /// The versions its writes replaced, to put back if the disk refuses it.
     versions: Vec<(Field, Option<u64>)>,
+    /// The source root before it.
+    previous_sources: Option<Hash>,
     change: Shared,
 }
 
@@ -217,6 +240,8 @@ pub struct ModelStore<S: Storage = DirStorage, C: Chunks = DirChunks> {
     doc: Document,
     tree: Tree,
     revision: Revision,
+    /// The source root the newest edit left ([`super::sources`]).
+    sources: Option<Hash>,
     /// Acknowledged edits by request id.
     receipts: HashMap<Text, Receipt>,
     /// Appended edits waiting for the next commit, in log order, with their change sets.
@@ -284,7 +309,7 @@ fn load_receipts(get: GetChunk<'_>, hash: &Hash) -> Result<HashMap<Text, Receipt
     let mut r = Reader::new(&bytes);
     let receipts = (|| -> Decoded<Vec<Receipt>> {
         let kind = r.u8()?;
-        if kind != RECEIPTS && kind != RECEIPTS_DETAILED {
+        if !matches!(kind, RECEIPTS | RECEIPTS_DETAILED | RECEIPTS_SOURCED) {
             return Err(DecodeError::Tag {
                 what: "receipts chunk",
                 tag: kind,
@@ -293,10 +318,10 @@ fn load_receipts(get: GetChunk<'_>, hash: &Hash) -> Result<HashMap<Text, Receipt
         let n = r.count(1)?;
         let out = (0..n)
             .map(|_| {
-                if kind == RECEIPTS_DETAILED {
-                    Receipt::get(&mut r)
-                } else {
-                    receipt_v1(&mut r)
+                match kind {
+                    RECEIPTS_SOURCED => Receipt::get(&mut r),
+                    RECEIPTS_DETAILED => receipt_v2(&mut r),
+                    _ => receipt_v1(&mut r),
                 }
             })
             .collect::<Decoded<Vec<_>>>()?;
@@ -366,6 +391,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             doc,
             tree,
             revision,
+            sources: None,
             receipts: HashMap::new(),
             pending: Vec::new(),
             versions: HashMap::new(),
@@ -464,7 +490,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
                         .push(format!("entries {expected}–{} are missing", seq - 1));
                 }
                 expected = seq + 1;
-                let (edit, recorded, detail) = match rest {
+                let (edit, recorded, detail, sources) = match rest {
                     Ok(parts) => parts,
                     Err(e) => {
                         opened.notices.push(format!("entry {seq} was skipped: {e}"));
@@ -499,6 +525,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
                         revision,
                         digest,
                         detail,
+                        sources,
                     },
                 );
                 opened.replayed += 1;
@@ -514,12 +541,38 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             .copied()
             .filter(|s| *s <= snapshot)
             .collect();
+        // The newest edit's source root is the store's; its files must all be readable.
+        let sources = receipts
+            .values()
+            .max_by_key(|r| r.seq)
+            .and_then(|r| r.sources);
+        if let Some(root) = &sources {
+            let get = |h: &Hash| chunks.get(h);
+            let missing = sources::read_root(&get, root).map(|files| {
+                files
+                    .into_iter()
+                    .filter(|(_, blob)| !chunks.has(blob))
+                    .map(|(path, _)| path.to_string())
+                    .collect::<Vec<_>>()
+            });
+            match missing {
+                Ok(missing) if missing.is_empty() => {}
+                Ok(missing) => opened.notices.push(format!(
+                    "the newest source root names files whose bytes are not stored: {}",
+                    missing.join(", ")
+                )),
+                Err(e) => opened
+                    .notices
+                    .push(format!("the newest source root could not be read: {e}")),
+            }
+        }
         let mut store = ModelStore {
             storage,
             chunks,
             doc,
             tree,
             revision,
+            sources,
             receipts,
             pending: Vec::new(),
             versions,
@@ -672,7 +725,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             };
         }
         self.check(guard)?;
-        let staged = self.stage(edit, digest, detail)?;
+        let staged = self.stage(edit, digest, detail, self.sources)?;
         if let Err(e) = self.storage.append(&staged.bytes) {
             self.unstage(&staged);
             return Err(Refusal::Disk(e));
@@ -748,6 +801,148 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         })
     }
 
+    /// [`ModelStore::accept_guarded`] with the source files the edit changes: each changed file's
+    /// bytes are stored as an immutable blob, a new source root naming every file of the
+    /// revision is stored, and both are durable before the log record that names the root is
+    /// appended. The edit's receipt then names the scene revision and that root together. A
+    /// change of `None` removes the file from the root; no change keeps the current root.
+    pub fn accept_sourced(
+        &mut self,
+        edit: &Edit,
+        guard: &Guard,
+        changes: &[SourceChange],
+    ) -> Result<Accepted, Refusal> {
+        if changes.is_empty() {
+            return self.accept_guarded(edit, guard);
+        }
+        if !valid_request(&edit.request)
+            || changes
+                .iter()
+                .any(|(path, _)| path.is_empty() || path.chars().any(char::is_control))
+        {
+            return Err(Refusal::Request);
+        }
+        let digest = edit.digest();
+        let known = self
+            .receipts
+            .get(&edit.request)
+            .or_else(|| {
+                self.pending
+                    .iter()
+                    .map(|(r, _)| r)
+                    .find(|r| r.request == edit.request)
+            })
+            .map(|r| (r.seq, r.digest));
+        if let Some((seq, known)) = known {
+            // A retry of a recorded request is the receipt already given, after the commit any
+            // waiting edit still needs; a request reused for another edit is refused.
+            if known != digest {
+                return Err(Refusal::Reused { seq });
+            }
+            self.commit().map_err(Refusal::Disk)?;
+            let receipt = self
+                .receipts
+                .get(&edit.request)
+                .cloned()
+                .ok_or_else(|| Refusal::Disk(io::Error::other("the receipt was not recorded")))?;
+            return Ok(Accepted {
+                receipt,
+                replayed: true,
+                bytes: 0,
+            });
+        }
+        self.check(guard)?;
+        let current = self.source_files().map_err(Refusal::Disk)?;
+        let (next, blobs) = sources::apply(&current, changes);
+        let (root, root_bytes) = sources::root_chunk(&next);
+        for (hash, chunk) in blobs.iter().chain([(root, root_bytes)].iter()) {
+            self.chunks.put(hash, chunk).map_err(Refusal::Disk)?;
+        }
+        self.chunks.sync().map_err(Refusal::Disk)?;
+        let staged = self.stage(edit, digest, None, Some(root))?;
+        if let Err(e) = self.storage.append(&staged.bytes) {
+            self.unstage(&staged);
+            return Err(Refusal::Disk(e));
+        }
+        let bytes = staged.bytes.len();
+        self.next_seq += 1;
+        self.pending.push((staged.receipt, staged.change));
+        self.commit().map_err(Refusal::Disk)?;
+        let receipt = self
+            .receipts
+            .get(&edit.request)
+            .cloned()
+            .ok_or_else(|| Refusal::Disk(io::Error::other("the receipt was not recorded")))?;
+        Ok(Accepted {
+            receipt,
+            replayed: false,
+            bytes,
+        })
+    }
+
+    /// The source root the newest edit left; `None` before any source edit.
+    pub fn sources(&self) -> Option<Hash> {
+        self.sources
+    }
+
+    /// The files the newest edit left: path to blob hash.
+    pub fn source_files(&self) -> io::Result<SourceRoot> {
+        self.files_of(self.sources.as_ref())
+    }
+
+    /// The files a source root names; none for `None`.
+    pub fn files_of(&self, root: Option<&Hash>) -> io::Result<SourceRoot> {
+        match root {
+            None => Ok(SourceRoot::new()),
+            Some(root) => {
+                let get = |h: &Hash| self.chunks.get(h);
+                sources::read_root(&get, root).map_err(invalid)
+            }
+        }
+    }
+
+    /// Stores `bytes` as an immutable source blob outside any edit, durably, and names it: for a
+    /// member a client keeps beside the journal (a saved revision's derived cache, say) that no
+    /// source root names. Equal bytes share one blob.
+    pub fn put_blob(&mut self, bytes: &[u8]) -> io::Result<Hash> {
+        Ok(self.put_blobs([bytes])?[0])
+    }
+
+    /// [`ModelStore::put_blob`] for several files, with one sync for all of them.
+    pub fn put_blobs<'a>(
+        &mut self,
+        all: impl IntoIterator<Item = &'a [u8]>,
+    ) -> io::Result<Vec<Hash>> {
+        let mut hashes = Vec::new();
+        for bytes in all {
+            let (hash, chunk) = sources::blob_chunk(bytes);
+            self.chunks.put(&hash, &chunk)?;
+            hashes.push(hash);
+        }
+        self.chunks.sync()?;
+        Ok(hashes)
+    }
+
+    /// The bytes of one source blob, checked against its name.
+    pub fn blob(&self, hash: &Hash) -> io::Result<Vec<u8>> {
+        let get = |h: &Hash| self.chunks.get(h);
+        sources::read_blob(&get, hash).map_err(invalid)
+    }
+
+    /// Every source file, with its bytes, as the edit at log position `seq` left them: what goes
+    /// with that edit's scene revision. `None` for a position no receipt names.
+    pub fn sources_at(&self, seq: u64) -> io::Result<Option<BTreeMap<Text, Vec<u8>>>> {
+        let Some(receipt) = self.receipt_at(seq) else {
+            return Ok(None);
+        };
+        let files = self.files_of(receipt.sources.as_ref())?;
+        let mut out = BTreeMap::new();
+        for (path, blob) in files {
+            out.insert(path, self.blob(&blob)?);
+        }
+        Ok(Some(out))
+    }
+
     /// Applies `edit`, appends the first half of its record and ends the writer with no sync:
     /// what a crash in the middle of a write leaves (the laboratory's interrupted save). Returns
     /// the bytes that reached the log; nothing is acknowledged.
@@ -755,7 +950,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         if !valid_request(&edit.request) {
             return Err(Refusal::Request);
         }
-        let staged = self.stage(edit, edit.digest(), None)?;
+        let staged = self.stage(edit, edit.digest(), None, self.sources)?;
         let half = staged.bytes.len() / 2;
         self.storage
             .append(&staged.bytes[..half])
@@ -785,6 +980,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         edit: &Edit,
         digest: Hash,
         detail: Option<Text>,
+        sources: Option<Hash>,
     ) -> Result<Staged, Refusal> {
         let inverses = doc::apply_all(&mut self.doc, &edit.ops)
             .map_err(|(index, error)| Refusal::Op { index, error })?;
@@ -807,8 +1003,10 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             edit,
             &self.revision.0,
             detail.as_ref(),
+            sources.as_ref(),
         );
         frame::end(&mut bytes, start);
+        let previous_sources = std::mem::replace(&mut self.sources, sources);
         Ok(Staged {
             bytes,
             receipt: Receipt {
@@ -818,10 +1016,12 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
                 revision: self.revision,
                 digest,
                 detail,
+                sources,
             },
             inverses,
             previous,
             versions,
+            previous_sources,
             change: Arc::new(ChangeSet {
                 seq,
                 request: edit.request.clone(),
@@ -841,6 +1041,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             self.tree.note(op);
         }
         self.revision = staged.previous;
+        self.sources = staged.previous_sources;
         for (field, was) in &staged.versions {
             match was {
                 Some(seq) => {
@@ -871,7 +1072,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         }
         let mut receipts: Vec<&Receipt> = self.receipts.values().collect();
         receipts.sort_by_key(|r| r.seq);
-        let mut bytes = vec![RECEIPTS_DETAILED];
+        let mut bytes = vec![RECEIPTS_SOURCED];
         let mut w = Writer { buf: &mut bytes };
         w.var(receipts.len() as u64);
         for receipt in receipts {

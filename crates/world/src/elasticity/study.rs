@@ -104,6 +104,13 @@ pub fn axial(
             reason: "the support or the loaded face has no entities".into(),
         });
     }
+    if let Some(taper) = built.solid.taper {
+        return Err(Error::Geometry {
+            condition: format!(
+                "the body is tapered (top_scale {taper}): an axial study needs a constant section"
+            ),
+        });
+    }
     let extent = built.solid.extent_mm;
     let length_mm = extent[0][1] - extent[0][0];
     let area_mm2 = (extent[1][1] - extent[1][0]) * (extent[2][1] - extent[2][0]);

@@ -10,6 +10,14 @@
 //! [`Session::reconcile`] identifies the complete surviving snapshot by digest before anything is
 //! retried.
 //!
+//! **Written is not accepted.** A caller that publishes the snapshot somewhere else after it is
+//! written — the interface stages it in a scratch directory and hands the bytes to a write grant
+//! — splits the save in two: [`Session::prepare_revision`] writes and validates the candidate and
+//! adopts nothing, and [`Session::adopt_prepared`] adopts it once the place it is published to has
+//! accepted those very bytes. A destination that refuses them leaves the base, the exported
+//! revision and every unsaved source exactly as they were. [`Session::save_revision`] is the two
+//! in one call, for a destination this process writes itself.
+//!
 //! **Serialization is not adoption.** A snapshot can be written perfectly and still not be
 //! adoptable: an unresolved dependency, a control obligation with no tested replacement, a missing
 //! independent procedure. That is [`SaveOutcome::Blocked`] — the receipt is real, the bytes are
@@ -31,7 +39,7 @@ use lince_ailuros_package::{Error as PackageError, PackagePath};
 use super::{Session, revision_of};
 use crate::check::Status;
 use crate::dependencies::{Blocked, Obligation};
-use crate::objects::Discipline;
+use crate::objects::{Discipline, ObjectRef};
 use crate::session::Conflict;
 use crate::{Error, ProjectId, RevisionId};
 
@@ -70,6 +78,24 @@ impl SaveOutcome {
             SaveOutcome::Conflicted(_) => None,
         }
     }
+}
+
+/// What [`Session::prepare_revision`] did.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Prepared {
+    /// The snapshot is written and validated where it was staged. Nothing is adopted until
+    /// [`Session::adopt_prepared`] is given this receipt.
+    Written {
+        /// Project, revision and archive digest of the staged snapshot.
+        receipt: Receipt,
+        /// The revision the snapshot carries.
+        revision: RevisionId,
+        /// The kept results whose frozen input digests no longer match the sources this
+        /// snapshot carries: evidence of an earlier draft, saved as stale, never as current.
+        stale: Vec<ObjectRef>,
+    },
+    /// Nothing was written: the place holds something this save may not replace.
+    Conflicted(Conflict),
 }
 
 /// What survived an interrupted write, judged against the receipt this session last recorded.
@@ -141,6 +167,9 @@ pub struct Handoff {
     pub blocked: Vec<Blocked>,
     /// Every required operation, checked against its original criteria.
     pub operations: Vec<OperationCheck>,
+    /// The requirements' unknowns and conflicts, shown before the build is accepted. A build
+    /// with a conflict is not accepted ([`crate::requirements::Review::accepts`]).
+    pub requirements: crate::requirements::Review,
     /// Always false. A snapshot, a result, a rollback, a restored session or a shared file cannot
     /// activate a device; explicit installation, enrollment and physical activation have their own
     /// authorization and evidence.
@@ -154,16 +183,41 @@ impl Session {
     /// snapshot that writes perfectly and cannot be adopted comes back
     /// [`SaveOutcome::Blocked`] with its receipt, and the session keeps editing.
     pub fn save_revision(&mut self, to: &Path, expect: Expectation) -> Result<SaveOutcome, Error> {
+        match self.prepare_revision(to, expect)? {
+            Prepared::Conflicted(conflict) => Ok(SaveOutcome::Conflicted(conflict)),
+            Prepared::Written { receipt, .. } => self.adopt_prepared(&receipt),
+        }
+    }
+
+    /// Write and validate the snapshot of the current sources at `to`, and adopt nothing.
+    ///
+    /// The first half of [`Session::save_revision`], for a caller that publishes the bytes
+    /// somewhere else afterwards. [`Session::base`], [`Session::exported`] and
+    /// [`Session::unsaved`] stay as they were until [`Session::adopt_prepared`] is given the
+    /// returned receipt, so a destination that refuses the bytes discards no local edit and
+    /// claims no revision. A later preparation replaces this one.
+    pub fn prepare_revision(&mut self, to: &Path, expect: Expectation) -> Result<Prepared, Error> {
+        self.refuse_unreconciled()?;
         self.freeze_draft()?;
+        self.scene_travels()?;
+        // The journal names this scene revision together with exactly the sources it saves.
+        self.journal_staged("save")?;
+        let stale = self.stale_evidence();
         let revision = self.revision_to_issue();
         let snapshot = self.snapshot(&revision)?;
         if let Some(conflict) = self.same_identity_other_content(to, &expect) {
-            return Ok(SaveOutcome::Conflicted(conflict));
+            return Ok(Prepared::Conflicted(conflict));
         }
+        // The intent is durable before any byte is written, so a crash in the write leaves a
+        // draft that knows which revision it was saving.
+        self.begin_save(&revision)?;
         let receipt = match write::write_snapshot(&snapshot, to, &expect, self.limits) {
             Ok(receipt) => receipt,
             Err(PackageError::DestinationConflict { expected: _, found }) => {
-                return Ok(SaveOutcome::Conflicted(Conflict::Destination {
+                // Refused before any byte reached the destination: nothing is in flight.
+                self.pending_save = None;
+                self.write_state()?;
+                return Ok(Prepared::Conflicted(Conflict::Destination {
                     project: self.project.clone(),
                     revision,
                     digest: found,
@@ -172,21 +226,59 @@ impl Session {
             Err(error) => return Err(Error::Package(error.to_string())),
         };
         self.pending_receipt = Some(receipt.clone());
+        self.wrote_save(&receipt)?;
+        self.prepared = Some((receipt.clone(), revision.clone(), self.staged.clone()));
+        self.prepared_at = Some(self.store.seen());
+        Ok(Prepared::Written {
+            receipt,
+            revision,
+            stale,
+        })
+    }
+
+    /// Adopt the snapshot [`Session::prepare_revision`] last wrote, now that the place it was
+    /// published to has accepted exactly those bytes.
+    ///
+    /// The members adopted are the ones the snapshot holds, not the draft as it is now: a source
+    /// edited while the bytes were on their way stays unsaved. A receipt that is not the last
+    /// prepared one is refused and adopts nothing, so an older or foreign write can never move
+    /// the base.
+    pub fn adopt_prepared(&mut self, receipt: &Receipt) -> Result<SaveOutcome, Error> {
+        let (receipt, revision, members) = match self.prepared.take() {
+            Some(prepared) if prepared.0 == *receipt => prepared,
+            other => {
+                self.prepared = other;
+                return Err(Error::Refused(format!(
+                    "revision {} · digest {} is not the snapshot this session prepared last, so \
+                     nothing was adopted; save the revision again",
+                    receipt.revision, receipt.sha256
+                )));
+            }
+        };
         self.exported = Some(revision.clone());
-        self.exported_members = self.staged.clone();
+        self.exported_members = members;
         if !self.history.contains(&revision) {
             self.history.push(revision.clone());
         }
-        match self.review.releasable(&revision) {
+        // The exported revision and the journal head are tracked apart: the head moves with
+        // every edit, the export only here.
+        self.exported_at = self.prepared_at.take();
+        let outcome = match self.verified_review().releasable(&revision) {
             Ok(()) => {
                 self.base = Some(revision.clone());
-                Ok(SaveOutcome::Saved { receipt, revision })
+                SaveOutcome::Saved {
+                    receipt,
+                    revision: revision.clone(),
+                }
             }
-            Err(blocked) => Ok(SaveOutcome::Blocked {
+            Err(blocked) => SaveOutcome::Blocked {
                 receipt: Some(receipt),
                 blocked,
-            }),
-        }
+            },
+        };
+        let members = self.exported_members.clone();
+        self.adopted_save(&revision, &members)?;
+        Ok(outcome)
     }
 
     /// [`Session::save_revision`], stopped at one of the four points the Record names.
@@ -204,9 +296,13 @@ impl Session {
         expect: Expectation,
         at: write::Interrupt,
     ) -> Result<write::Outcome, Error> {
+        self.refuse_unreconciled()?;
         self.freeze_draft()?;
+        self.scene_travels()?;
+        self.journal_staged("save")?;
         let revision = self.revision_to_issue();
         let snapshot = self.snapshot(&revision)?;
+        self.begin_save(&revision)?;
         let outcome = write::write_snapshot_interrupted(&snapshot, to, &expect, self.limits, at)
             .map_err(|error| match error {
                 PackageError::DestinationConflict { found, .. } => {
@@ -223,6 +319,7 @@ impl Session {
             write::Outcome::Interrupted { receipt, .. } => receipt,
         };
         self.pending_receipt = Some(receipt.clone());
+        self.wrote_save(receipt)?;
         Ok(outcome)
     }
 
@@ -310,6 +407,8 @@ impl Session {
     /// by digest and deletes nothing: at an uncertain boundary the right answer is to say which
     /// snapshot survived, not to pick one.
     pub fn reconcile(&mut self, to: &Path) -> Result<Reconciled, Error> {
+        // Whatever it finds, the builder has now been told what survived; a retry may follow.
+        self.unreconciled = false;
         let recovery = match write::recover(to, self.limits) {
             Ok(recovery) => recovery,
             Err(PackageError::Indeterminate(at)) => {
@@ -358,7 +457,7 @@ impl Session {
             .clone()
             .unwrap_or_else(|| revision_of(&self.project, &self.entry, &self.staged));
         let shared = self.review.shareable();
-        let blocked = match self.review.releasable(&revision) {
+        let blocked = match self.verified_review().releasable(&revision) {
             Ok(()) => Vec::new(),
             Err(blocked) => blocked,
         };
@@ -446,6 +545,7 @@ impl Session {
             notices: shared.notices,
             blocked,
             operations,
+            requirements: self.requirement_review()?,
             live_authority: false,
         })
     }
@@ -467,9 +567,54 @@ impl Session {
         Ok(())
     }
 
+    /// Rechecks every kept result's input digests against the sources staged now: a result run
+    /// on a frozen draft stays current only while every file it read still has the digest it
+    /// read. Those that do not are returned, in reference order.
+    pub fn stale_evidence(&self) -> Vec<ObjectRef> {
+        self.stale_against(&self.staged)
+    }
+
+    /// [`Session::stale_evidence`] against the members last saved, which is what
+    /// [`Session::save_copy`] writes.
+    pub fn exported_stale_evidence(&self) -> Vec<ObjectRef> {
+        self.stale_against(&self.exported_members)
+    }
+
+    /// Every kept result stale against `members`: a file or field it read moved, or a result it
+    /// consumed is stale ([`Session::stale_results`]).
+    fn stale_against(&self, members: &BTreeMap<String, super::Staged>) -> Vec<ObjectRef> {
+        self.stale_in(members)
+    }
+
     /// The snapshot of the working branch at `revision`.
     fn snapshot(&self, revision: &RevisionId) -> Result<Snapshot, Error> {
         self.snapshot_of(revision, &self.staged)
+    }
+
+    /// Make the scene design travel: `assembly/scene.json` is the encoding of exactly the design
+    /// the journal holds when the revision is cut.
+    ///
+    /// Every scene edit already restages it ([`super::Edit::Scene`]); this re-encodes after the
+    /// draft is frozen, so nothing published by another route is left behind. What version 1
+    /// cannot carry is refused by name and nothing is written ([`crate::scene::write`]). A scene
+    /// this build only preserves (a newer schema) was never read into the design, is never edited
+    /// and travels exactly as it arrived; a blank design with no scene source adds none.
+    fn scene_travels(&mut self) -> Result<(), Error> {
+        let path = crate::scene::PATH;
+        let current = match self.staged.get(path) {
+            Some(staged) if !self.registry.support(path, &staged.bytes).writable() => {
+                return Ok(());
+            }
+            Some(staged) => Some(staged.bytes.clone()),
+            None if crate::scene::is_blank(self.store.document()) => return Ok(()),
+            None => None,
+        };
+        let bytes = crate::scene::write(self.store.document())?;
+        if current.as_ref() != Some(&bytes) {
+            let role = self.registry.role_of(path);
+            self.put_staged(path, super::Staged::new(bytes, role));
+        }
+        Ok(())
     }
 
     /// The snapshot of a given member set at `revision`.
@@ -478,16 +623,25 @@ impl Session {
         revision: &RevisionId,
         members: &BTreeMap<String, super::Staged>,
     ) -> Result<Snapshot, Error> {
+        self.snapshot_with(&self.entry, revision, members)
+    }
+
+    /// The snapshot of `members` at `revision`, whose primary design is `entry`.
+    pub(super) fn snapshot_with(
+        &self,
+        entry: &str,
+        revision: &RevisionId,
+        members: &BTreeMap<String, super::Staged>,
+    ) -> Result<Snapshot, Error> {
         if members.is_empty() {
             return Err(Error::Refused(
                 "a blank draft has no source to pack yet".to_owned(),
             ));
         }
-        let entry = PackagePath::new(&self.entry)?;
-        if !members.contains_key(&self.entry) {
+        let entry_path = PackagePath::new(entry)?;
+        if !members.contains_key(entry) {
             return Err(Error::Refused(format!(
-                "the entry {} is not among the sources this revision carries",
-                self.entry
+                "the entry {entry} is not among the sources this revision carries"
             )));
         }
         let mut out = BTreeMap::new();
@@ -509,7 +663,7 @@ impl Session {
         Ok(Snapshot {
             project: self.project.0.clone(),
             revision: revision.0.clone(),
-            entry,
+            entry: entry_path,
             members: out,
         })
     }

@@ -1,0 +1,262 @@
+# Ailuros 06 · a grade linked to its lot, values kept apart by basis, and a selection
+# (`06-materials.lingua`: "Extend Laboratory's material importer and selection tools. Link a
+# material grade to a lot, supplier evidence, composition, fabrication process, treatment,
+# orientation, environment, date and permitted uses. Separate measured values, estimates and
+# assumptions."), through the installed controls alone. The reopen in a clean installation of its
+# own is `ailuros-material-grade-reopen.case`; `crates/specimen/src/properties/library.rs`,
+# `material.rs`, `grade.rs` and `crates/laboratory/src/material_import.rs` (a supplier pack that
+# states its grade and each row's basis) check the same in code.
+#
+# By hand: the composition 97.9 + 1.0 + 0.6 = 99.5 wt%, at most 100; 2026-11-30 is a calendar
+# date. The density is the coupon of 06, 2,500 ± 20 kg/m³ measured; the example's plate is
+# (3200 − 25π) × 8 = 24,971.6815 mm³, so 62.4292 g. The Young's modulus is the supplier's
+# certificate of the lot (measured), the conductivity an assumption with its reason. Asked for
+# thermal_conductivity no weaker than an estimate, the 6061 sheet is passed over (its value is
+# assumed); accepting assumptions keeps it. The steel has no grade linked, so a selection by grade
+# or use passes it over.
+case ailuros_material_grade
+tags interface ailuros
+timeout 150
+recipient
+data "ailuros-grade"
+grant create "ailuros-grade/Grade.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Grade"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Grade*"
+
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "sheet-alloy"
+click field "Material revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Valid from" in "Ailuros Project"
+key Ctrl+A
+type "10 °C"
+click field "Valid to" in "Ailuros Project"
+key Ctrl+A
+type "30 °C"
+
+# The grade, every link but the lot: refused by name.
+click field "Grade" in "Ailuros Project"
+key Ctrl+A
+type "EN AW-6061"
+click field "Lot date" in "Ailuros Project"
+key Ctrl+A
+type "2026-11-30"
+click field "Supplier evidence" in "Ailuros Project"
+key Ctrl+A
+type "mill certificate MC-4471; evidence/materials/cert-4471.json"
+click field "Composition" in "Ailuros Project"
+key Ctrl+A
+type "Al 97.9 wt%; Mg 1.0 wt%; Si 0.6 wt%"
+click field "Stock process" in "Ailuros Project"
+key Ctrl+A
+type "rolled sheet"
+click field "Treatment" in "Ailuros Project"
+key Ctrl+A
+type "T6"
+click field "Orientation" in "Ailuros Project"
+key Ctrl+A
+type "1,0,0 rolling direction"
+click field "Environment" in "Ailuros Project"
+key Ctrl+A
+type "dry store, 20 °C"
+click field "Permitted uses" in "Ailuros Project"
+key Ctrl+A
+type "bracket; enclosure"
+click button "Link grade" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: EN AW-6061: name the lot the stock came from. No grade is linked."
+wait for label "Material grade" in "Ailuros Project" value "no material entered"
+
+# A supplier evidence member the project does not keep, and a date that is no date.
+click field "Lot" in "Ailuros Project"
+key Ctrl+A
+type "H-2291"
+click button "Link grade" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: Supplier evidence names evidence/materials/cert-4471.json, which this project does not keep*No grade is linked."
+click field "Supplier evidence" in "Ailuros Project"
+key Ctrl+A
+type "mill certificate MC-4471"
+click field "Lot date" in "Ailuros Project"
+key Ctrl+A
+type "2026-02-30"
+click button "Link grade" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: EN AW-6061: \"2026-02-30\" is no date: write YYYY-MM-DD*No grade is linked."
+click field "Lot date" in "Ailuros Project"
+key Ctrl+A
+type "2026-11-30"
+click button "Link grade" in "Ailuros Project"
+wait for label "Material grade" in "Ailuros Project" value "sheet-alloy@1 · grade EN AW-6061 · lot H-2291 · 2026-11-30 · rolled sheet · treatment T6 · rolling direction along 1,0,0 · dry store, 20 °C · supplier evidence mill certificate MC-4471 · composition Al 97.9 wt%, Mg 1 wt%, Si 0.6 wt% · permitted for bracket, enclosure"
+wait for label "Material basis" in "Ailuros Project" value "sheet-alloy@1 · measured: — · estimated: — · assumed: —"
+
+# The coupon table of 06: a measured density, under the same lot.
+click field "Evidence name" in "Ailuros Project"
+key Ctrl+A
+type "coupon-h2291"
+click field "Sample row" in "Ailuros Project"
+key Ctrl+A
+type "C1,100.00,20.00,2.00,10.00"
+click button "Add sample" in "Ailuros Project"
+click field "Observation metadata" in "Ailuros Project"
+key Ctrl+A
+type "{\"source\": \"synthetic\", \"revision\": 1, \"temperature_C\": 20, \"absolute_bounds\": {\"length_mm\": 0.01, \"width_mm\": 0.01, \"thickness_mm\": 0.01, \"mass_g\": 0.02}}"
+click button "Import observations" in "Ailuros Project"
+wait for label "Material basis" in "Ailuros Project" value "sheet-alloy@1 · measured: density · estimated: — · assumed: —"
+wait for label "Material grade" in "Ailuros Project" value "sheet-alloy@1 · grade EN AW-6061 · lot H-2291*"
+
+# The supplier's certificate of the lot: measured, never assumed.
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "youngs_modulus"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "69"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "GPa"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "supplier"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "mill certificate MC-4471"
+click field "Value basis" in "Ailuros Project"
+key Ctrl+A
+type "assumed"
+click button "Add property" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: youngs_modulus: a supplier value cannot be assumed: *. The value is not entered."
+click field "Value basis" in "Ailuros Project"
+key Ctrl+A
+type "measured"
+click button "Add property" in "Ailuros Project"
+wait for label "Material basis" in "Ailuros Project" value "sheet-alloy@1 · measured: density, youngs_modulus · estimated: — · assumed: —"
+
+# An assumption, with the reason it is assumed; the basis left to the source.
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "thermal_conductivity"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "150"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "W/(m K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "30"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "assumed"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "handbook range for 6xxx alloys"
+click field "Value basis" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+click button "Add property" in "Ailuros Project"
+wait for label "Material basis" in "Ailuros Project" value "sheet-alloy@1 · measured: density, youngs_modulus · estimated: — · assumed: thermal_conductivity"
+click button "Start material" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Start material sheet-alloy@1 · * source(s) restaged: *applied as one guarded edit*"
+wait for label "Material grade" in "Ailuros Project" value "no material entered"
+
+# A steel with no grade linked: a supplier's typical value, an estimate.
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "steel"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "7850"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "kg/m3"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "20"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "supplier"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "datasheet S235"
+click button "Add property" in "Ailuros Project"
+wait for label "Material basis" in "Ailuros Project" value "steel@1 · measured: — · estimated: density · assumed: —"
+wait for label "Material grade" in "Ailuros Project" value "steel@1 · no grade linked"
+click button "Start material" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "no material entered"
+
+# The plate takes the sheet: its grade and bases follow the part.
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "sheet-alloy@1"
+click field "Operating temperature" in "Ailuros Project"
+key Ctrl+A
+type "293.15 K"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · sheet-alloy@1 · 62.429* g at 293.15 K"
+wait for label "Part grade" in "Ailuros Project" value "mechanical/plate.json · sheet-alloy@1 · grade EN AW-6061 · lot H-2291 · 2026-11-30 · rolled sheet · treatment T6 · rolling direction along 1,0,0 · dry store, 20 °C · supplier evidence mill certificate MC-4471 · composition Al 97.9 wt%, Mg 1 wt%, Si 0.6 wt% · permitted for bracket, enclosure · measured: density, youngs_modulus · estimated: — · assumed: thermal_conductivity"
+
+# Selection by grade, use and the basis of a property.
+click field "Select grade" in "Ailuros Project"
+key Ctrl+A
+type "EN AW-6061"
+click field "Select use" in "Ailuros Project"
+key Ctrl+A
+type "bracket"
+click field "Select property" in "Ailuros Project"
+key Ctrl+A
+type "thermal_conductivity"
+click field "Weakest basis" in "Ailuros Project"
+key Ctrl+A
+type "estimated"
+click button "Select materials" in "Ailuros Project"
+wait for label "Material selection" in "Ailuros Project" value "0 of 2 revision(s) selected | passed over sheet-alloy@1: thermal_conductivity is assumed, weaker than the estimated accepted | passed over steel@1: no grade linked"
+click field "Weakest basis" in "Ailuros Project"
+key Ctrl+A
+type "assumed"
+click button "Select materials" in "Ailuros Project"
+wait for label "Material selection" in "Ailuros Project" value "1 of 2 revision(s) selected | sheet-alloy@1 · grade EN AW-6061 lot H-2291 (2026-11-30) · assumed 150 ± 30 W/(m K) · measured: density, youngs_modulus · estimated: — · assumed: thermal_conductivity | passed over steel@1: no grade linked"
+click field "Select use" in "Ailuros Project"
+key Ctrl+A
+type "pressure vessel"
+click button "Select materials" in "Ailuros Project"
+wait for label "Material selection" in "Ailuros Project" value "0 of 2 revision(s) selected | passed over sheet-alloy@1: not permitted for pressure vessel (permitted for bracket, enclosure) | passed over steel@1: no grade linked"
+click field "Weakest basis" in "Ailuros Project"
+key Ctrl+A
+type "typical"
+click button "Select materials" in "Ailuros Project"
+wait for label "Material selection" in "Ailuros Project" value "Refused: \"typical\" is no basis: a value is measured, estimated or assumed."
+
+# Undo takes the assignment back; taken again, then saved. The reopen is the next case's.
+click button "Undo" in "Ailuros Project"
+wait for label "Part grade" in "Ailuros Project" value "mechanical/plate.json has no material assigned"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part grade" in "Ailuros Project" value "mechanical/plate.json · sheet-alloy@1 · grade EN AW-6061 · lot H-2291*"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-grade"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-grade"
+click field "Name" in "File picker"
+type "Grade.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Grade · revision * · digest *"
+wait for label "Unpublished changes" in "Ailuros Project" number 0

@@ -149,6 +149,12 @@ impl Bench<'_> {
         let raw = self.run("bracket::history::METHOD",history::METHOD,&start,edit);
         assert_ne!(raw,start);
         assert_eq!(raw,history::method(&start,edit).unwrap());
+        let part = history::carrier(BRACKET).unwrap();
+        let base = encoded(&history::Step::base(&part).unwrap());
+        let step = &history::part_features(&part).unwrap()[0];
+        let raw = self.run("bracket::history::PART_METHOD",history::PART_METHOD,&base,step);
+        assert_ne!(raw,base);
+        assert_eq!(raw,history::part_method(&base,step).unwrap());
         let drawing = bracket::exchange::EXAMPLE;
         let raw = self.run("bracket::exchange::METHOD",bracket::exchange::METHOD,drawing,&[]);
         assert_eq!(raw,bracket::exchange::inspect(drawing).unwrap().as_bytes());

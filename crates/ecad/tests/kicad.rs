@@ -328,13 +328,16 @@ const CROSSING: &str = r#"(kicad_sch (version 20260306) (generator "lince")
         (pin passive line (at 0 -3.81 90) (length 1.27) (name "~") (number "2")))))
   (symbol (lib_id "Ailuros:R_Test") (at 10 13.81 0) (unit 1)
     (uuid "44444444-0000-4000-8000-00000000000a")
-    (property "Reference" "R9" (at 10 13.81 0)))
+    (property "Reference" "R9" (at 10 13.81 0))
+    (instances (project "crossing" (path "/44444444-0000-4000-8000-000000000001" (reference "R9") (unit 1)))))
   (symbol (lib_id "Ailuros:R_Test") (at 30 33.81 0) (unit 1)
     (uuid "44444444-0000-4000-8000-00000000000b")
-    (property "Reference" "R8" (at 30 33.81 0)))
+    (property "Reference" "R8" (at 30 33.81 0))
+    (instances (project "crossing" (path "/44444444-0000-4000-8000-000000000001" (reference "R8") (unit 1)))))
   (symbol (lib_id "Ailuros:R_Test") (at 40 16.19 0) (unit 1)
     (uuid "44444444-0000-4000-8000-00000000000c")
-    (property "Reference" "R7" (at 40 16.19 0)))
+    (property "Reference" "R7" (at 40 16.19 0))
+    (instances (project "crossing" (path "/44444444-0000-4000-8000-000000000001" (reference "R7") (unit 1)))))
   (wire (pts (xy 0 10) (xy 20 10)) (uuid "44444444-0000-4000-8000-00000000001a"))
   (wire (pts (xy 10 0) (xy 10 10)) (uuid "44444444-0000-4000-8000-00000000001b"))
   (wire (pts (xy 30 30) (xy 50 30)) (uuid "44444444-0000-4000-8000-00000000001c"))
@@ -570,7 +573,11 @@ fn a_fresh_symbol_gets_a_fresh_uuid_and_an_existing_one_keeps_its_own() {
             at: [mm("5.08"), 0],
             orientation_mdeg: 180_000,
             length: mm("2.54"),
+            unit: 1,
+            alternates: Vec::new(),
+            hidden: false,
         }],
+        properties: Vec::new(),
     };
 
     let first = library
@@ -1652,8 +1659,10 @@ const STOCKED_BLANK: &[u8] = br#"(kicad_sch (version 20260306) (generator "lince
   (sheet_instances (path "/" (page "1"))))
 "#;
 
-#[test]
-fn authoring_the_divider_from_a_blank_sheet_yields_the_same_three_nets() {
+/// The eighteen edits that author the divider on `STOCKED_BLANK`: three symbols where the
+/// worked example places them, eight wires, the junction joining R1.2 to R2.1 and six global
+/// labels with the Record's exact names.
+fn divider_edits() -> Vec<Edit> {
     let mut ids = Identities::seeded("author-divider");
     let mut edits = Vec::new();
     let mut sheet_edit = |change: Change| {
@@ -1720,20 +1729,30 @@ fn authoring_the_divider_from_a_blank_sheet_yields_the_same_three_nets() {
             uuid: ids.next(),
         });
     }
+    edits
+}
+
+/// The divider as Lince's writer stages it from `STOCKED_BLANK`: the staged sheet bytes, the
+/// comparison the staging ran and the files it was staged over.
+fn authored_divider() -> (Vec<u8>, edit::Staged, BTreeMap<String, Source>) {
+    let edits = divider_edits();
     assert_eq!(
         edits.len(),
         18,
         "three symbols, eight wires, a junction, six labels"
     );
-
     let mut files = BTreeMap::from([(
         "head.kicad_sch".to_string(),
         Source::parse("head.kicad_sch", STOCKED_BLANK).unwrap_or_else(|why| panic!("{why}")),
     )]);
     let staged = edit::apply(&mut files, &edits).unwrap_or_else(|why| panic!("{why}"));
+    (staged.bytes["head.kicad_sch"].clone(), staged, files)
+}
 
-    let authored = SheetFile::parse("head.kicad_sch", &staged.bytes["head.kicad_sch"])
-        .unwrap_or_else(|why| panic!("{why}"));
+#[test]
+fn authoring_the_divider_from_a_blank_sheet_yields_the_same_three_nets() {
+    let (bytes, staged, files) = authored_divider();
+    let authored = SheetFile::parse("head.kicad_sch", &bytes).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(authored.symbols().len(), 3);
     assert_eq!(authored.wires().len(), 8);
     assert_eq!(authored.junctions().len(), 1);
@@ -2480,5 +2499,271 @@ fn a_reflowed_field_is_refused_rather_than_rewritten() {
     assert!(
         why.contains("(start ...) opens its own line") && why.contains("flipping twice"),
         "{why}"
+    );
+}
+
+// ------------------------------------------------- KiCad's own netlist and ERC
+
+/// Runs `kicad-cli` in `dir`; it must be on the path (`nix develop .#ailuros-tools`).
+fn kicad_cli(args: &[&str], dir: &std::path::Path) {
+    let out = std::process::Command::new("kicad-cli")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap_or_else(|why| {
+            panic!("kicad-cli is not runnable ({why}); run inside nix develop .#ailuros-tools")
+        });
+    assert!(
+        out.status.success(),
+        "kicad-cli {args:?} failed: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// What KiCad itself derives from one sheet: every net of its `kicadsexpr` netlist as the
+/// `Reference.Pin` names of its nodes, by net name, and every pin its ERC reports as not
+/// connected.
+struct KicadReading {
+    nets: BTreeMap<String, BTreeSet<String>>,
+    not_connected: BTreeSet<String>,
+}
+
+fn kicad_reading(name: &str, bytes: &[u8]) -> KicadReading {
+    let dir =
+        std::env::temp_dir().join(format!("lince-kicad-netlist-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let file = format!("{name}.kicad_sch");
+    std::fs::write(dir.join(&file), bytes).expect("write the sheet");
+    kicad_cli(
+        &[
+            "sch",
+            "export",
+            "netlist",
+            "--format",
+            "kicadsexpr",
+            "-o",
+            "sheet.net",
+            &file,
+        ],
+        &dir,
+    );
+    kicad_cli(
+        &["sch", "erc", "--format", "json", "-o", "erc.json", &file],
+        &dir,
+    );
+    let netlist = std::fs::read_to_string(dir.join("sheet.net")).expect("the netlist");
+    let erc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("erc.json")).expect("the ERC report"))
+            .expect("the ERC report is JSON");
+    if std::env::var_os("LINCE_KEEP_REFERENCE").is_none() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // The netlist's `(nets …)` section, one parenthesised item per line.
+    let quoted = |line: &str| line.split('"').nth(1).unwrap_or_default().to_owned();
+    let mut nets = BTreeMap::new();
+    let mut net: Option<String> = None;
+    let mut reference = String::new();
+    let mut inside = false;
+    for line in netlist.lines().map(str::trim) {
+        if line.starts_with("(nets") {
+            inside = true;
+        } else if !inside {
+            continue;
+        } else if line == "(net" {
+            net = None;
+        } else if line.starts_with("(name ") && net.is_none() {
+            let name = quoted(line);
+            nets.insert(name.clone(), BTreeSet::new());
+            net = Some(name);
+        } else if line.starts_with("(ref ") {
+            reference = quoted(line);
+        } else if line.starts_with("(pin \"") {
+            let name = net.as_ref().expect("a node inside a net");
+            nets.get_mut(name)
+                .unwrap()
+                .insert(format!("{reference}.{}", quoted(line)));
+        }
+    }
+    assert!(inside, "KiCad wrote no nets section");
+
+    // `Symbol R7 Pin 1 [~, Passive, Line]` is R7.1.
+    let mut not_connected = BTreeSet::new();
+    for sheet in erc["sheets"].as_array().expect("ERC sheets") {
+        for v in sheet["violations"].as_array().expect("ERC violations") {
+            if v["type"] != "pin_not_connected" {
+                continue;
+            }
+            for item in v["items"].as_array().unwrap() {
+                let words: Vec<&str> = item["description"].as_str().unwrap().split(' ').collect();
+                assert_eq!((words[0], words[2]), ("Symbol", "Pin"), "{item}");
+                not_connected.insert(format!("{}.{}", words[1], words[3]));
+            }
+        }
+    }
+    KicadReading {
+        nets,
+        not_connected,
+    }
+}
+
+/// Lince's reading of one sheet compared with KiCad's own, for the same bytes: the partition of
+/// every terminal into nets, an untouched terminal being a net of its own as in KiCad's
+/// netlist; the name of every labelled net; and the pins KiCad's ERC calls not connected, which
+/// are exactly the terminals alone on their net and not marked open.
+fn agrees_with_kicad(name: &str, bytes: &[u8]) -> SheetGraph {
+    let sheet =
+        SheetFile::parse(&format!("{name}.kicad_sch"), bytes).unwrap_or_else(|why| panic!("{why}"));
+    let graph = sheet.graph().unwrap_or_else(|why| panic!("{why}"));
+    let kicad = kicad_reading(name, bytes);
+
+    let mut ours: BTreeSet<BTreeSet<String>> = graph
+        .groups
+        .iter()
+        .map(|g| g.iter().map(|p| sheet.display(p)).collect())
+        .collect();
+    for pin in graph.dangling.iter().chain(&graph.open) {
+        ours.insert(BTreeSet::from([sheet.display(pin)]));
+    }
+    let theirs: BTreeSet<BTreeSet<String>> = kicad.nets.values().cloned().collect();
+    assert_eq!(ours, theirs, "{name}: the partition KiCad's netlist states");
+
+    for (index, label) in &graph.names {
+        let members: BTreeSet<String> = graph.groups[*index]
+            .iter()
+            .map(|p| sheet.display(p))
+            .collect();
+        assert_eq!(
+            kicad.nets.get(label.as_str()),
+            Some(&members),
+            "{name}: KiCad names the same net {label}"
+        );
+    }
+
+    let open: BTreeSet<String> = graph.open.iter().map(|p| sheet.display(p)).collect();
+    let alone: BTreeSet<String> = ours
+        .iter()
+        .filter(|net| net.len() == 1)
+        .flatten()
+        .filter(|pin| !open.contains(*pin))
+        .cloned()
+        .collect();
+    assert_eq!(
+        kicad.not_connected, alone,
+        "{name}: the pins KiCad's ERC reports not connected"
+    );
+    graph
+}
+
+/// The sheets Lince reads and writes, partitioned by KiCad itself: the reference divider; the
+/// divider Lince's writer authors from a blank sheet; the reference with J1.2's wire removed
+/// and written back by Lince; a bare crossing, the same crossing with a junction, and one pin
+/// marked intentionally open. KiCad's netlist and ERC are the reference throughout.
+#[test]
+#[ignore = "needs nix develop .#ailuros-tools"]
+fn every_sheet_partition_is_the_one_kicad_derives() {
+    let three = |graph: &SheetGraph| graph.groups.iter().filter(|g| g.len() > 1).count();
+
+    let reference = member("electronics/divider.kicad_sch");
+    assert_eq!(three(&agrees_with_kicad("reference", &reference)), 3);
+
+    let (authored, _, _) = authored_divider();
+    assert_eq!(three(&agrees_with_kicad("authored", &authored)), 3);
+
+    let mut detached = sheet_file();
+    detached
+        .remove_wire("69c3be68-1077-4bed-8a38-71f5def26b81")
+        .unwrap_or_else(|why| panic!("{why}"));
+    let graph = agrees_with_kicad("detached", detached.bytes());
+    assert_eq!(graph.dangling.len(), 1, "J1.2 alone");
+
+    agrees_with_kicad("crossing", CROSSING.as_bytes());
+    let junction = CROSSING.replace(
+        "  (sheet_instances",
+        "  (junction (at 40 30) (diameter 0) (color 0 0 0 0) (uuid \"44444444-0000-4000-8000-00000000002a\"))\n  (sheet_instances",
+    );
+    assert_eq!(
+        three(&agrees_with_kicad("junction", junction.as_bytes())),
+        1
+    );
+    let open = junction.replace(
+        "  (sheet_instances",
+        "  (no_connect (at 40 12.38) (uuid \"44444444-0000-4000-8000-00000000003a\"))\n  (sheet_instances",
+    );
+    let graph = agrees_with_kicad("open", open.as_bytes());
+    assert_eq!(graph.open.len(), 1, "R7.1 is marked open");
+}
+
+/// 09, the explicit terminal map read by KiCad itself: `U_Test` drawn in **New component** with a
+/// signal unit and a ground unit, pads 5 and EP joined to GND through hidden passive pins stacked
+/// under pin 3, IN configurable as SDA, placed unit by unit by the editor's own preview. IN and
+/// OUT are joined by a label so no pin is left alone. KiCad's netlist must state the same two
+/// nets Lince's sheet reader derives: U1.1 with U1.2, and U1.3 with U1.5 and U1.EP, the stacked
+/// pins joined with no wire and no hidden pin joining a net of its own name.
+#[test]
+#[ignore = "needs nix develop .#ailuros-tools"]
+fn a_split_symbol_with_stacked_pads_partitions_as_kicad_derives() {
+    use lince_ecad::kicad::component::ComponentDraft;
+    let ok = |r: Result<String, String>| r.unwrap_or_else(|why| panic!("{why}"));
+    let mut u = ComponentDraft::new("U_Test", "U").expect("a draft");
+    u.draw_body("5.08", "7.62").expect("a body");
+    u.add_pin("1", "IN", "input", "left").expect("IN");
+    u.add_pin("2", "OUT", "output", "right").expect("OUT");
+    u.add_pin("3", "GND", "power_in", "left").expect("GND");
+    ok(u.set_unit("3", "2"));
+    for (number, x, y, w, h) in [
+        ("1", "-1.5", "-1", "0.6", "0.4"),
+        ("2", "-1.5", "1", "0.6", "0.4"),
+        ("3", "1.5", "1", "0.6", "0.4"),
+        ("5", "1.5", "-1", "0.6", "0.4"),
+        ("EP", "0", "0", "1.6", "2"),
+    ] {
+        u.add_pad(number, "smd", "rect", x, y, w, h, "").expect("a pad");
+    }
+    ok(u.join("5", "3"));
+    ok(u.join("EP", "3"));
+    ok(u.add_alternate("1", "SDA", "bidirectional"));
+    let preview = u.preview("kicad-split").unwrap_or_else(|why| panic!("{why}"));
+    let anchor = |n: &str| {
+        preview
+            .pins
+            .iter()
+            .find(|p| p.number == n)
+            .map(|p| p.anchor)
+            .unwrap_or_else(|| panic!("pin {n}"))
+    };
+    let file = "preview.kicad_sch".to_string();
+    let mut files = BTreeMap::from([(
+        file.clone(),
+        Source::parse(&file, &preview.sheet).expect("the preview reparses"),
+    )]);
+    let mut ids = Identities::seeded("kicad-split");
+    let labels: Vec<Edit> = ["1", "2"]
+        .into_iter()
+        .map(|n| Edit {
+            file: file.clone(),
+            target: Target::Root,
+            change: Change::AddLabel {
+                kind: LabelKind::Local,
+                text: "S".into(),
+                at: anchor(n),
+                rotation_mdeg: 0,
+                uuid: ids.next(),
+            },
+        })
+        .collect();
+    let staged = edit::apply(&mut files, &labels).expect("labels on IN and OUT");
+    let graph = agrees_with_kicad("split", &staged.bytes[&file]);
+    let sheet = SheetFile::parse(&file, &staged.bytes[&file]).expect("reparses");
+    let groups: BTreeSet<BTreeSet<String>> = graph
+        .groups
+        .iter()
+        .map(|g| g.iter().map(|p| sheet.display(p)).collect())
+        .collect();
+    assert_eq!(
+        groups,
+        BTreeSet::from([set(&["U1.1", "U1.2"]), set(&["U1.3", "U1.5", "U1.EP"])])
     );
 }

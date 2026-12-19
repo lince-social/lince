@@ -603,11 +603,19 @@ fn open(w: &mut World, k: &Kept, at: &Arc<str>) {
         name: place::name_of(at).into(),
     };
     let hook = k.on_open.borrow().clone();
-    if let Some(hook) = hook {
+    if let Some(hook) = hook.filter(|_| goes_to_hook(&file.name)) {
         return hook(w, file);
     }
     let (root, name) = (w.rt.root(), w.rt.event_name(OPEN_FILE));
     w.emit(root, name, Rc::new(file));
+}
+
+/// Whether a file opened in an explorer that an embedding Castle hooked goes to that hook. A
+/// `.ailuros` never does: it always reaches the Program's project opener through [`OPEN_FILE`], so
+/// opening a project from the IDE's embedded explorer is the same action as from the File
+/// Explorer, and never a text editor over the archive.
+fn goes_to_hook(name: &str) -> bool {
+    !crate::drop::is_project(name)
 }
 
 /// Return, or a double click (FE13): a folder opens or closes in the tree and is entered in the
@@ -2027,6 +2035,19 @@ mod tests {
     use super::*;
 
     const ROOT: &str = "file:0123456789abcdef0123456789abcdef";
+
+    /// A `.ailuros` opened in an explorer an embedding Castle hooked still reaches the project
+    /// opener, whatever case its suffix is in; any other file, and a name that only contains the
+    /// suffix, goes to the hook as before.
+    #[test]
+    fn a_project_opened_in_an_embedded_explorer_reaches_the_project_opener() {
+        for project in ["Head.ailuros", "HEAD.AILUROS", "a.b.Ailuros"] {
+            assert!(!goes_to_hook(project), "{project} goes to the project opener");
+        }
+        for other in ["main.rs", "notes.txt", "Head.ailuros.txt", "ailuros", "paper.pdf"] {
+            assert!(goes_to_hook(other), "{other} goes to the embedding Castle");
+        }
+    }
 
     fn entry(name: &str, directory: bool) -> crate::runs::Entry {
         crate::runs::Entry {

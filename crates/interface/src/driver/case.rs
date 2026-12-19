@@ -16,7 +16,9 @@
 //! ```
 //!
 //! **The head** (before the first step): `case NAME` (the file's stem otherwise), `covers ID…`
-//! (the requirements of `Lince.lingua` and `Ailuros.lingua` the case checks), `tags WORD…` (the
+//! (the requirements of `Lince.lingua` and `Ailuros.lingua` the case checks), `open "…"` (a part
+//! of its journey the case does not establish yet: while one is written, a pass credits none of
+//! the requirements it covers, `super::requirements::report`), `tags WORD…` (the
 //! selections of the suite it belongs to), `output WxH [scale S]`, `timeout SECONDS`
 //! (how long a wait or an expectation polls; 5 by default), `patience SECONDS` (a wait ends
 //! early, failed, once nothing in the program changed for this long: the accessible tree, the
@@ -43,7 +45,11 @@
 //! and checks the place before the program starts) and `recipient` (this case is the receiving
 //! installation: its HOME and XDG folders are its own, empty, and hold only what its grants name —
 //! no Cell, journal or cache of the case that saved the archive, so a transfer is never proved by
-//! the sender's own leftovers).
+//! the sender's own leftovers) and `after "producer_case"` (the bundled case whose saved files
+//! this one opens: a selection without it runs it first in the same fresh run, only to supply the
+//! input, and a producer that did not pass refuses this case by name, `super::suite::supplied`)
+//! and `library "folder" [upstream]` (the Lince parts sample placed in that folder of the scratch
+//! HOME before the program starts, with `upstream` as its next release, `super::parts::samples`).
 //!
 //! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
 //! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
@@ -142,6 +148,8 @@ pub enum State {
     /// line the case knows to an answer it cannot know (`other ""`: it shows anything at all).
     Other(String),
     Focused,
+    /// `ringed`: it has the keyboard and its focus is visible, the ring drawn around it.
+    Ringed,
     Checked(bool),
     Expanded(bool),
     Selected(bool),
@@ -260,6 +268,14 @@ pub enum Step {
     Tree,
     /// `resources`: the memory audit, into the record (skipped without `--features measure`).
     Resources,
+    /// `cost "phase"`: the process's CPU time, resident memory and resident peak since the mark
+    /// before, into the record, the peak then reset (`super::cost`). Any build takes it; the run
+    /// credits the figures only on the recorded reference installation.
+    Cost(String),
+    /// `workload begin "id"` and `workload end "id"`: an Ailuros workload's interval, accounted as
+    /// a recorded workflow is, with its owner's event and job counts
+    /// (`super::ailuros_project::workload`). `true` begins.
+    Workload(String, bool),
     /// `stress "Name" [budget MS] [limit N]`: items of a store kind added until a frame takes
     /// longer than the budget or the limit is reached.
     Stress(String, f64, usize),
@@ -273,10 +289,40 @@ pub enum Step {
     /// more — its value changes and nothing is in flight — so the case reaches the event itself
     /// instead of sleeping for about as long as the event should take.
     Committed(String),
+    /// `digest "path"`: the BLAKE3 digest (64 hexadecimal characters) of a file of the run's
+    /// scratch HOME, typed into the focused field: the reference a builder states for an
+    /// installation they obtained separately ([`Case::providers`]). Computed by the driver, outside
+    /// the edit path; the program under test is told nothing but the typed text.
+    Digest(String),
+    /// `revoke "path"`: write permission is withdrawn from one prepared place of the run's scratch
+    /// HOME — a folder becomes `r-xr-xr-x`, a file `r--r--r--` — as a builder's storage refusing
+    /// a write would. A fault injected outside the edit path: the program is told nothing, and
+    /// the place's own permissions come back when the case ends.
+    Revoke(String),
+    /// `alter "file"`: one line is appended to a file of the run's scratch HOME, as another
+    /// program saving there while the case has it open would: a concurrent external edit. A fault
+    /// injected outside the edit path: the program is told nothing, and the change stays.
+    Alter(String),
+    /// `rewrite "file" replace "old" with "new"`: the first `old` in a file of the run's scratch
+    /// HOME becomes `new`, as another program editing it (KiCad saving a sheet in an unpacked
+    /// folder): an outside edit that keeps the file readable.
+    Rewrite(String, String, String),
+    /// `detach "place"`: one place of the run's scratch HOME is moved out of reach, as a storage
+    /// device unplugged would take it. A fault injected outside the edit path: the program is told
+    /// nothing, and the place comes back where it was when the case ends.
+    Detach(String),
+    /// `archive "file" [holds "member" value "…"]`: a saved `.ailuros` of the run's scratch HOME
+    /// read by the driver's own reader, which shares nothing with the app's package code
+    /// (`super::archive`): its ZIP structure, every member's CRC-32 and every SHA-256 the
+    /// inventory declares. With `holds`, one member's text must also read as the value says.
+    Archive(String, Option<(String, String)>),
     /// `interrupt "point"`: the program is interrupted at one of the package writer's named
     /// points ([`INTERRUPTIONS`]), as an injected fault outside the edit path: nothing of the
     /// document is written by the step itself.
     Interrupt(String),
+    /// `background room`: the driver's background Castle (`drive --temperature mixed`) is placed
+    /// under its own title, so a case's lookups in "Ailuros Project" never reach it.
+    BackgroundRoom,
     /// `relaunch`: this process must be a new one over the data folder a preceding case saved —
     /// not a second window of the same process, which proves neither a reopen nor a transfer.
     Relaunch,
@@ -377,6 +423,9 @@ pub struct Case {
     pub path: String,
     /// Requirement ids of `Lince.lingua`.
     pub covers: Vec<String>,
+    /// `open "…"` lines: what of its journey the case does not establish. A case that states one
+    /// is a partial journey, so passing it credits no requirement it covers.
+    pub open: Vec<String>,
     /// The suite's selections the case belongs to (`interface`, `protein`, `edit`, `input`, …).
     pub tags: Vec<String>,
     /// The output: device px and scale.
@@ -405,9 +454,40 @@ pub struct Case {
     pub clock: Clock,
     /// `grant …` lines: the bounded places this case may open, in the order written.
     pub grants: Vec<TestGrant>,
+    /// `library "<folder>" [upstream]`: the Lince parts sample placed in that folder of the run's
+    /// scratch HOME before the program starts; with `upstream`, as its next release.
+    pub library: Option<(String, bool)>,
+    /// `kicad "<folder>"`: a KiCad project placed in that folder of the run's scratch HOME before
+    /// the program starts (the example divider's, with a `.kicad_prl` and an autosave beside it).
+    pub kicad: Option<String>,
+    /// `schema1 "<file>"`: the B43 schema 1 design placed at that path of the run's scratch HOME
+    /// before the program starts.
+    pub schema1: Option<String>,
+    /// `after "producer_case"` lines: the bundled cases whose saved files this one opens, each run
+    /// before it in the same run (added when the selection lacks it) and passed, or it is refused.
+    pub after: Vec<String>,
     /// `recipient`: the case runs on a clean installation of its own — an empty Cell and a fresh
     /// HOME and XDG folders holding only what its grants name.
     pub recipient: bool,
+    /// `provider "program"` lines: an external tool installed outside Lince, as a builder installs
+    /// it, which the case configures through the Tools view. Before the program starts the driver
+    /// copies the program it finds on its own `PATH` into the run's scratch HOME as
+    /// [`PROVIDERS`]`/program`, where the file picker reaches it; a missing program stops the case
+    /// by name. Lince itself never looks on `PATH`.
+    pub providers: Vec<String>,
+}
+
+/// The folder of the run's scratch HOME a `provider` line's program is placed in.
+pub const PROVIDERS: &str = "tools";
+
+/// Whether `name` is a bare program name: letters, digits and `._+-`, not starting with a dot.
+pub fn is_program_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -542,6 +622,7 @@ impl Reader {
             "value" => State::Value(self.text("the value")?),
             "other" => State::Other(self.text("the text it must no longer show")?),
             "focused" => State::Focused,
+            "ringed" => State::Ringed,
             "checked" => State::Checked(true),
             "unchecked" => State::Checked(false),
             "expanded" => State::Expanded(true),
@@ -611,7 +692,7 @@ impl Reader {
             }
             other => {
                 return Err(format!(
-                    "{other} is not a state: use shown, absent, value \"…\", focused, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, number N within T, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
+                    "{other} is not a state: use shown, absent, value \"…\", focused, ringed, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, number N within T, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
                 ));
             }
         })
@@ -652,6 +733,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         name: stem,
         path: path.to_string(),
         covers: Vec::new(),
+        open: Vec::new(),
         tags: Vec::new(),
         size: [1_600, 900],
         scale: 1.0,
@@ -666,7 +748,12 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         limit: None,
         clock: Clock::Real,
         grants: Vec::new(),
+        library: None,
+        kicad: None,
+        schema1: None,
+        after: Vec::new(),
         recipient: false,
+        providers: Vec::new(),
     };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -700,6 +787,14 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 while let Some((id, _)) = r.words.pop_front() {
                     case.covers.push(id);
                 }
+                None
+            }
+            "open" => {
+                head(&case).map_err(at)?;
+                let part = r
+                    .text("what the case does not establish")
+                    .map_err(at)?;
+                case.open.push(part);
                 None
             }
             "tags" => {
@@ -744,6 +839,17 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     ));
                 }
                 case.folders.push(folder);
+                None
+            }
+            "provider" => {
+                head(&case).map_err(at)?;
+                let program = r.text("the program's name, such as \"ngspice\"").map_err(at)?;
+                if !is_program_name(&program) {
+                    return Err(at(format!(
+                        "provider \"{program}\": name a program, without a path"
+                    )));
+                }
+                case.providers.push(program);
                 None
             }
             "data" => {
@@ -812,9 +918,59 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.grants.push(TestGrant { mode, path });
                 None
             }
+            "after" => {
+                head(&case).map_err(at)?;
+                let producer = r.text("the producing case's name").map_err(at)?;
+                if producer.is_empty() || producer == case.name {
+                    return Err(at("after names another case, by its name".into()));
+                }
+                case.after.push(producer);
+                None
+            }
             "recipient" => {
                 head(&case).map_err(at)?;
                 case.recipient = true;
+                None
+            }
+            "schema1" => {
+                head(&case).map_err(at)?;
+                let file = r.text("the design's file, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "a schema 1 file is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                if case.schema1.replace(file).is_some() {
+                    return Err(at("a case places one schema 1 design".into()));
+                }
+                None
+            }
+            "kicad" => {
+                head(&case).map_err(at)?;
+                let folder = r.text("the KiCad project's folder, relative to HOME").map_err(at)?;
+                if !inside_home(&folder) {
+                    return Err(at(
+                        "a KiCad folder is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                if case.kicad.replace(folder).is_some() {
+                    return Err(at("a case places one KiCad project".into()));
+                }
+                None
+            }
+            "library" => {
+                head(&case).map_err(at)?;
+                let folder = r.text("the library folder, relative to HOME").map_err(at)?;
+                if !inside_home(&folder) {
+                    return Err(at(
+                        "a library folder is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                if case.library.is_some() {
+                    return Err(at("a case places one library".into()));
+                }
+                let upstream = r.word("upstream");
+                case.library = Some((folder, upstream));
                 None
             }
             "record" => {
@@ -972,6 +1128,78 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 Some(Step::Interrupt(point))
             }
             "relaunch" => Some(Step::Relaunch),
+            "background" if r.word("room") => Some(Step::BackgroundRoom),
+            "revoke" => {
+                let place = r.text("the place, relative to HOME").map_err(at)?;
+                if !inside_home(&place) {
+                    return Err(at(
+                        "revoke names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                Some(Step::Revoke(place))
+            }
+            "alter" => {
+                let file = r.text("the file, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "alter names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                Some(Step::Alter(file))
+            }
+            "rewrite" => {
+                let file = r.text("the file, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "rewrite names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                if !r.word("replace") {
+                    return Err(at("rewrite \"file\" needs replace \"old\" with \"new\"".into()));
+                }
+                let old = r.text("the text to replace").map_err(at)?;
+                if !r.word("with") {
+                    return Err(at("rewrite … replace \"old\" needs with \"new\"".into()));
+                }
+                let new = r.text("the text it becomes").map_err(at)?;
+                Some(Step::Rewrite(file, old, new))
+            }
+            "archive" => {
+                let file = r.text("the archive, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "archive names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                let member = if r.word("holds") {
+                    let member = r.text("the member's path in the archive").map_err(at)?;
+                    if !r.word("value") {
+                        return Err(at("archive … holds \"member\" needs value \"…\"".into()));
+                    }
+                    Some((member, r.text("the member's text").map_err(at)?))
+                } else {
+                    None
+                };
+                Some(Step::Archive(file, member))
+            }
+            "detach" => {
+                let place = r.text("the place, relative to HOME").map_err(at)?;
+                if !inside_home(&place) {
+                    return Err(at(
+                        "detach names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                Some(Step::Detach(place))
+            }
+            "digest" => {
+                let file = r.text("the file, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "a digest names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                Some(Step::Digest(file))
+            }
             "sleep" => Some(Step::Sleep(
                 r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0),
             )),
@@ -1073,6 +1301,15 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             }
             "tree" => Some(Step::Tree),
             "resources" => Some(Step::Resources),
+            "cost" => Some(Step::Cost(r.text("the phase's name").map_err(at)?)),
+            "workload" => {
+                let begins = match r.bare("begin or end").map_err(at)?.as_str() {
+                    "begin" => true,
+                    "end" => false,
+                    other => return Err(at(format!("workload {other}: write workload begin or workload end"))),
+                };
+                Some(Step::Workload(r.text("the Ailuros workload's identifier").map_err(at)?, begins))
+            }
             "stress" => {
                 let name = r.text("the store's name of a kind").map_err(at)?;
                 let (mut budget, mut limit) = (20.0, 8_192);
@@ -1116,6 +1353,21 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             line.line
         ));
     }
+    // One case is one process: a `relaunch` after the program has been driven would check a
+    // reopen in the very process that saved, which proves nothing about a relaunch.
+    if let Some(late) = case
+        .steps
+        .iter()
+        .skip_while(|l| l.step == Step::Relaunch)
+        .find(|l| l.step == Step::Relaunch)
+    {
+        return Err(format!(
+            "{path}:{}: relaunch comes before every other step: one case is one process, so a \
+             reopen after the program has been driven belongs to a case of its own that \
+             shares this one's data folder",
+            late.line
+        ));
+    }
     Ok(case)
 }
 
@@ -1150,6 +1402,31 @@ mod tests {
             ("sample", [360, 640], 1.25)
         );
         assert_eq!(case.covers, ["one", "two"]);
+        assert!(case.open.is_empty());
+        let later = parse("d.case", "case d\nafter \"a\"\nafter \"b\"\nkey Tab\n").expect("after");
+        assert_eq!(later.after, ["a", "b"]);
+        assert!(parse("d.case", "case d\nafter \"d\"\nkey Tab\n").is_err(), "not itself");
+        assert!(parse("d.case", "after a\nkey Tab\n").is_err(), "a quoted name");
+        assert!(parse("d.case", "key Tab\nafter \"a\"\n").is_err(), "in the head");
+        let placed = parse("l.case", "case l\nlibrary \"parts-r2\" upstream\nkey Tab\n")
+            .expect("library");
+        assert_eq!(placed.library, Some(("parts-r2".to_owned(), true)));
+        let plain = parse("l.case", "case l\nlibrary \"parts\"\nkey Tab\n").expect("library");
+        assert_eq!(plain.library, Some(("parts".to_owned(), false)));
+        let outside = parse("l.case", "case l\nlibrary \"../parts\"\nkey Tab\n");
+        assert!(outside.is_err(), "inside HOME");
+        assert!(parse("l.case", "case l\nlibrary parts\nkey Tab\n").is_err(), "quoted");
+        let marked = parse("c.case", "cost \"timed minute\"\n").expect("a cost mark");
+        assert_eq!(marked.steps[0].step, Step::Cost("timed minute".into()));
+        assert!(parse("c.case", "cost\n").is_err());
+        let partial = parse(
+            "p.case",
+            "covers one\nopen \"the reopen\"\nopen \"the bench\"\nkey Tab\n",
+        )
+        .expect("a partial journey reads");
+        assert_eq!(partial.open, ["the reopen", "the bench"]);
+        assert!(parse("p.case", "open the-reopen\nkey Tab\n").is_err());
+        assert!(parse("p.case", "key Tab\nopen \"late\"\n").is_err());
         assert_eq!(
             case.records,
             [Fixture {
@@ -1355,10 +1632,78 @@ mod tests {
     }
 
     #[test]
+    fn a_case_names_its_separately_installed_providers_and_types_their_digest() {
+        let case = parse(
+            "p.case",
+            "case tools\nprovider \"ngspice\"\nprovider \"iverilog\"\nclick field \"Reference digest\"\ndigest \"tools/ngspice\"\n",
+        )
+        .expect("the case reads");
+        assert_eq!(case.providers, ["ngspice", "iverilog"]);
+        assert_eq!(
+            case.steps[1].step,
+            Step::Digest(format!("{PROVIDERS}/ngspice"))
+        );
+        for bad in ["/usr/bin/ngspice", "../ngspice", ".hidden", "a b"] {
+            let e = parse("b.case", &format!("provider \"{bad}\"\nkey Tab\n"))
+                .expect_err("not a program name");
+            assert!(e.contains("name a program, without a path"), "{bad}: {e}");
+        }
+        assert!(parse("d.case", "digest \"/etc/passwd\"\n").is_err());
+        assert!(parse("d.case", "digest \"../x\"\n").is_err());
+        // `revoke` names a place inside HOME, never a path of the machine.
+        let revoked = parse("r.case", "revoke \"ailuros-blank-site\"\n").expect("a revoke");
+        assert_eq!(revoked.steps[0].step, Step::Revoke("ailuros-blank-site".into()));
+        assert!(parse("r.case", "revoke \"/etc\"\n").is_err());
+        assert!(parse("r.case", "revoke \"../x\"\n").is_err());
+        // Visible focus is its own state: the keyboard is there and its ring is drawn.
+        let ringed = parse("f.case", "expect button \"Inspector\" ringed\n").expect("ringed");
+        assert!(
+            matches!(&ringed.steps[0].step, Step::Expect(_, State::Ringed)),
+            "{:?}",
+            ringed.steps[0].step
+        );
+        // `archive` reads one archive, and may name one member's text.
+        let read = parse("z.case", "archive \"site/Head.ailuros\"\n").expect("an archive");
+        assert_eq!(read.steps[0].step, Step::Archive("site/Head.ailuros".into(), None));
+        let held = parse(
+            "z.case",
+            "archive \"site/Head.ailuros\" holds \"bench/contacts.csv\" value \"*A2*\"\n",
+        )
+        .expect("an archive member");
+        assert_eq!(
+            held.steps[0].step,
+            Step::Archive(
+                "site/Head.ailuros".into(),
+                Some(("bench/contacts.csv".into(), "*A2*".into()))
+            )
+        );
+        assert!(parse("z.case", "archive \"a\" holds \"b\"\n").is_err());
+        assert!(parse("z.case", "archive \"/etc/x\"\n").is_err());
+        // `alter` and `detach` name places inside HOME too.
+        let altered = parse("a.case", "alter \"site/Head.ailuros\"\n").expect("an alter");
+        assert_eq!(altered.steps[0].step, Step::Alter("site/Head.ailuros".into()));
+        // An Ailuros workload's two boundaries, and nothing else after `workload`.
+        let bounded = parse("w.case", "workload begin \"ailuros.room\"\nworkload end \"ailuros.room\"\n")
+            .expect("a workload");
+        assert_eq!(bounded.steps[0].step, Step::Workload("ailuros.room".into(), true));
+        assert_eq!(bounded.steps[1].step, Step::Workload("ailuros.room".into(), false));
+        assert!(parse("w.case", "workload pause \"ailuros.room\"\n").is_err());
+        let rewritten = parse("r.case", "rewrite \"f\" replace \"a\" with \"b\"\n").expect("a rewrite");
+        assert_eq!(rewritten.steps[0].step, Step::Rewrite("f".into(), "a".into(), "b".into()));
+        let detached = parse("d.case", "detach \"other\"\n").expect("a detach");
+        assert_eq!(detached.steps[0].step, Step::Detach("other".into()));
+        for bad in ["alter \"/etc/passwd\"\n", "alter \"../x\"\n", "detach \"/mnt\"\n"] {
+            assert!(parse("x.case", bad).is_err(), "{bad}");
+        }
+        // A provider is a head line: it comes before the steps.
+        assert!(parse("l.case", "key Tab\nprovider \"ngspice\"\n").is_err());
+    }
+
+    #[test]
     fn a_journey_reads_its_clock_its_grants_and_its_clean_installation() {
         let case = parse(
             "j.case",
-            "case ailuros_commodity\nclock virtual\nrecipient\ngrant read \"handoff/Head.ailuros\"\ngrant create \"out/Next.ailuros\"\nadvance 60\nwait committed \"Edge count\"\ninterrupt \"before-replacement\"\nrelaunch\nexpect label \"Edge count\" number 30720\nexpect label \"Meter reading\" number 2.5 within 0.001\n",
+            "case ailuros_commodity\nclock virtual\nrecipient\ngrant read \"handoff/Head.ailuros\"\ngrant create \"out/Next.ailuros\"\nrelaunch\nadvance 60\nwait committed \"Edge count\"\ninterrupt \"before-replacement\"\nexpect label \"Edge count\" number 30720\nexpect label \"Meter reading\" number 2.5 within 0.001\n",
         )
         .expect("the case reads");
         assert_eq!((case.clock, case.recipient), (Clock::Virtual, true));
@@ -1382,10 +1727,10 @@ mod tests {
             nth: None,
             within: None,
         };
-        assert_eq!(steps[0], &Step::Advance(60.0));
-        assert_eq!(steps[1], &Step::Committed("Edge count".into()));
-        assert_eq!(steps[2], &Step::Interrupt("before-replacement".into()));
-        assert_eq!(steps[3], &Step::Relaunch);
+        assert_eq!(steps[0], &Step::Relaunch);
+        assert_eq!(steps[1], &Step::Advance(60.0));
+        assert_eq!(steps[2], &Step::Committed("Edge count".into()));
+        assert_eq!(steps[3], &Step::Interrupt("before-replacement".into()));
         assert_eq!(
             steps[4],
             &Step::Expect(label("Edge count"), State::Number(30_720.0, 0.0))
@@ -1393,6 +1738,12 @@ mod tests {
         assert_eq!(
             steps[5],
             &Step::Expect(label("Meter reading"), State::Number(2.5, 0.001))
+        );
+        // A relaunch after the program was driven would reopen in the process that saved.
+        let e = parse("late.case", "relaunch\nkey Tab\nrelaunch\n").expect_err("a late relaunch");
+        assert!(
+            e.starts_with("late.case:3: relaunch comes before every other step"),
+            "{e}"
         );
         // A real clock is the default, and a case is no recipient unless it says so.
         let plain = parse("p.case", "key Tab\n").expect("a case");

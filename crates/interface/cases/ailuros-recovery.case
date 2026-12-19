@@ -1,11 +1,15 @@
-# Ailuros 01 · recovery: two views of one session, a stale preview refused, a save interrupted
-# immediately before the replacement, the last valid archive reopened, and an older run completed
-# after the circuit changed (`Authoring.lingua`, the `ailuros_recovery` row; `Package.lingua`,
-# "Interrupt the writer after staging, after verification, immediately before replacement and
-# after replacement before recording the receipt").
+# Ailuros 01 · recovery: a save interrupted immediately before the replacement, and the last valid
+# archive named by its digest through its grant (`Authoring.lingua`, the `ailuros_recovery` row;
+# `Package.lingua`, "Interrupt the writer after staging, after verification, immediately before
+# replacement and after replacement before recording the receipt").
 #
-# Before the replacement the original survives whole. A late result lands against its own inputs
-# and never replaces a newer verdict, and nothing physical happens on any of it.
+# Before the replacement the original survives whole and is named by its digest, the candidate
+# that was not published is named beside it, and the draft keeps its unsaved sources.
+#
+# Two views share the one session, with no second import. A stale preview is refused with how to
+# take a new one. An older run, held at its start (`emit "ailuros-hold-run"`, outside the edit
+# path), completes after the circuit was edited: it lands against its own inputs, and no newer
+# verdict changes.
 case ailuros_recovery
 tags interface ailuros
 timeout 90
@@ -13,68 +17,289 @@ data "ailuros-recovery"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
-click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Recovery"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Recovery · unsaved draft"
+# The divider the run below solves, with VIN, SENSE and RET, built on the protoboard as
+# `ailuros-commodity.case` builds it.
+# J1_Test: three through-hole pads down one column, pins 1 VIN, 2 SENSE, 3 RET.
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · *"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Add pin" in "Ailuros Project"
+click button "Draw body" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Add pin" in "Ailuros Project"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click button "Add pad" in "Ailuros Project"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 VIN → pad 1 · pin 2 SENSE → pad 2 · pin 3 RET → pad 3"
+click button "Measured outline" in "Ailuros Project"
+click field "Power limit" in "Ailuros Project"
+type "250 mW"
+click button "Enter limits" in "Ailuros Project"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol J1_Test (3 pins)*"
+
+# R_1k: two through-hole pads 12.7 mm apart, pins 1 A and 2 B, and its 1 kΩ resistor behavior.
+click field "New component name" in "Ailuros Project"
+key Ctrl+A
+type "R_1k"
+click field "Reference prefix" in "Ailuros Project"
+key Ctrl+A
+type "R"
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "R_1k · *"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "A"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "B"
+click field "Symbol pin side" in "Ailuros Project"
+key Ctrl+A
+type "right"
+click button "Add pin" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "rect"
+click field "Pad X" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad X" in "Ailuros Project"
+key Ctrl+A
+type "12.7"
+click button "Add pad" in "Ailuros Project"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 A → pad 1 · pin 2 B → pad 2"
+click field "Outline width" in "Ailuros Project"
+key Ctrl+A
+type "15.24"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Outline X" in "Ailuros Project"
+key Ctrl+A
+type "6.35"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Measured outline" in "Ailuros Project"
+click button "Enter limits" in "Ailuros Project"
+click field "Component family" in "Ailuros Project"
+key Ctrl+A
+type "Resistor"
+click field "Model value" in "Ailuros Project"
+key Ctrl+A
+type "1 kΩ"
+click field "Terminal map" in "Ailuros Project"
+key Ctrl+A
+type "1=A,2=B"
+click button "Behavior" in "Ailuros Project"
+click button "Publish revision" in "Ailuros Project"
+wait committed "Project revision"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol R_1k (2 pins)*"
+
+# A sheet and a board: a part is staged on both together.
+click button "Add" in "Ailuros Project"
+wait for button "Add sheet" in "Ailuros Project"
+click button "Add sheet" in "Ailuros Project"
+wait for group "Sheet" in "Ailuros Project"
 click button "Add" in "Ailuros Project"
 wait for button "Add protoboard" in "Ailuros Project"
 click button "Add protoboard" in "Ailuros Project"
 wait for group "Bench" in "Ailuros Project"
-click field "Contact" in "Ailuros Project"
+wait for group "Parts" in "Ailuros Project"
+wait for label "Library search" in "Ailuros Project" value "2 of 2 part(s) match every part"
+
+# J1 by keyboard: pick it, type its first hole, turn it three quarters along row A.
+click button "Part J1_Test · project library Ailuros" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "staged: nothing is written yet"
+wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: no simulation model*"
+click field "First hole" in "Ailuros Project"
+type "A1"
+key Enter
+wait for label "Placement preview" in "Ailuros Project" value "*pin 3 (pad 3) → C1 at*"
+wait for label "Placement preview" in "Ailuros Project" value "*share conductor row 1 A-E*"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+wait for label "Placement preview" in "Ailuros Project" value "*pin 1 (square mark) in A1*"
+wait for label "Placement preview" in "Ailuros Project" value "*pin 3 (pad 3) → A3 at (5.08 mm, 7.62 mm): free*"
+wait for button "Hole A3" in "Ailuros Project" value "staged lead*"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted J1_Test as J1: pin 1 → A1, pin 2 → A2, pin 3 → A3"
+
+# R1 and R2: two leads along a row, unturned.
+click field "Search package" in "Ailuros Project"
+key Ctrl+A
+type "R_1k"
+key Enter
+click button "Part R_1k · project library Ailuros" in "Ailuros Project"
+wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: behavior model resistor-1000-ohm revision 1*"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
 type "B1"
-click field "Component value" in "Ailuros Project"
-type "1 kΩ"
+key Enter
+wait for label "Placement preview" in "Ailuros Project" value "*pin 2 (pad 2) → B6 at*"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted R_1k as R1: pin 1 → B1, pin 2 → B6"
+click button "Part R_1k · project library Ailuros" in "Ailuros Project"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "D2"
+key Enter
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted R_1k as R2: pin 1 → D2, pin 2 → D7"
+
+# The jumpers: W1 C2–C6, W2 C3–C7.
+click field "Contact" in "Ailuros Project"
+type "C2"
+click field "Contact" in "Ailuros Project"
+type "C6"
+click field "Contact" in "Ailuros Project"
+type "C3"
+click field "Contact" in "Ailuros Project"
+type "C7"
+
+click button "Propose sheet from bench" in "Ailuros Project"
+wait for button "Accept sheet" in "Ailuros Project"
+click button "Accept sheet" in "Ailuros Project"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+# R2's first lead, in D2: the part a component value edits.
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "D2"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" value "*D2*"
+# The first save asks where through the file picker, as a builder's does: the case names the
+# folder and the new file, and the picker grants exactly that one file.
 click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-recovery"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-recovery"
+click field "Name" in "File picker"
+type "Recovery.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Recovery · revision * · digest *"
+wait for label "Project revision" in "Ailuros Project" value "Recovery · revision *"
 
-# Two views of one session. Opening the second adds no import, solver, worker or device lease.
-click button "Pin view" in "Ailuros Project"
-wait for label "Selected object" in "Ailuros Project" other ""
-wait for label "Active solvers" in "Ailuros Project" number 0
+# Open two views of the one session: the second joins it, with no import of its own.
+place "Ailuros Project"
+wait for button "Join Recovery" in "Ailuros Project"
+click button "Join Recovery" in "Ailuros Project"
+wait for label "Session views" #2 in "Ailuros Project" number 2
+wait for label "Session views" #1 in "Ailuros Project" number 2
+expect label "Project imports" #2 in "Ailuros Project" number 1
 
-# A preview read a field another edit has written since: it is refused with how to rebase it, and
-# nothing of the document moves.
-click field "Component value" in "Ailuros Project"
+# Reject a stale preview: a component previewed, then changed, is not accepted from that preview.
+click button "New component" #1 in "Ailuros Project"
+wait for label "Component draft" #1 in "Ailuros Project" value "* · 0 pin(s) · 0 pad(s) · *"
+click button "Add pin" #1 in "Ailuros Project"
+click button "Add pad" #1 in "Ailuros Project"
+click button "Measured outline" #1 in "Ailuros Project"
+wait for label "Component draft" #1 in "Ailuros Project" value "* · 1 pin(s) · 1 pad(s) · outline * measured · *"
+click button "Preview in new sheet" #1 in "Ailuros Project"
+wait for label "Component draft" #1 in "Ailuros Project" value "* · previewed in a new sheet, not yet accepted"
+# The other view changes the shared draft after that preview.
+click button "Add pin" #2 in "Ailuros Project"
+wait for label "Component draft" #1 in "Ailuros Project" value "* · 2 pin(s) · *"
+click button "Accept library edit" #1 in "Ailuros Project"
+wait for label "Ailuros Project notice" #1 in "Ailuros Project" value "Not accepted: press Preview in new sheet first. * has changed since its last preview*"
+
+# Complete an older run after editing the circuit. The run starts in the second view and is held;
+# the first view edits R2; then the run completes. It answers the revision it read, and no newer
+# verdict changes: there was no valid result before it, and there is none after it.
+expect label "Last valid result" #1 in "Ailuros Project" value "no result yet"
+emit "ailuros-hold-run"
+click button "Start run" #2 in "Ailuros Project"
+wait for label "Run status" #1 in "Ailuros Project" value "running"
+click field "Component value" #1 in "Ailuros Project"
+key Ctrl+A
 type "2 kΩ"
-click button "Undo" in "Ailuros Project"
-click button "Check" in "Ailuros Project"
-wait for label "Check findings" in "Ailuros Project" other ""
-wait for label "Unpublished changes" in "Ailuros Project" number 0
+key Enter
+key Enter
+wait for label "Run status" #1 in "Ailuros Project" value "R2 is now 2k · revision *"
+emit "ailuros-release-run"
+wait for label "Run status" #1 in "Ailuros Project" value "completed against revision * · the circuit is now revision *: kept against its own inputs, and no newer verdict changed"
+expect label "Last valid result" #1 in "Ailuros Project" value "no result yet"
+expect label "Last valid result" #2 in "Ailuros Project" value "no result yet"
+click button "Remove this Castle from the workspace" #2 in "Ailuros Project"
+wait for label "Session views" in "Ailuros Project" number 1
 
-# Start a run, then edit the circuit under it: the reply lands against its own inputs.
-click field "Component value" in "Ailuros Project"
-type "3 kΩ"
-click button "Run" in "Ailuros Project"
-click button "Start run" in "Ailuros Project"
-wait for label "Run status" in "Ailuros Project" other ""
-click field "Component value" in "Ailuros Project"
-type "4 kΩ"
-wait committed "Run status"
-wait for label "Last valid result" in "Ailuros Project" other ""
-wait for label "What did it predict?" in "Ailuros Project" other ""
-
-# Interrupt the save immediately before the replacement. The fault is injected outside the edit
-# path, so the step writes nothing itself.
-click button "Save revision" in "Ailuros Project"
+# Interrupt the save immediately before the replacement. The fault is armed outside the edit path
+# and the next Save revision's package writer honours it; the step itself writes nothing.
 interrupt "before-replacement"
-wait for label "Run status" in "Ailuros Project" value "*interrupted*"
-# Before replacement the original survives whole: the saved revision is the one from before.
-wait for label "Project revision" in "Ailuros Project" other ""
-wait for label "Save receipt" in "Ailuros Project" other ""
+wait for label "Ailuros Project notice" in "Ailuros Project" value "A writer fault is armed before replacement: the next Save revision stops there. Nothing was written."
+click button "Save revision" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "Save interrupted before replacement · candidate project * · nothing was published · the destination keeps revision * whole · the draft is intact: * unsaved source(s) stay staged and the base revision did not move.*"
+# Before replacement the original survives whole: the revision is still the one saved first.
+wait for label "Project revision" in "Ailuros Project" value "* · revision *"
 
-# Reopen the last valid archive and confirm the complete surviving snapshot by its digest.
-click button "History" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+# Reopen the last valid archive through its grant and name the complete surviving snapshot by its
+# digest, against the last accepted save and the candidate that was not published.
+click button "Check destination" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "The destination holds complete revision * · digest * · matches the last accepted save, revision * · the interrupted candidate revision * · digest * was not published · nothing was deleted or promoted.*"
 click button "Project" in "Ailuros Project"
 wait for group "Project contents" in "Ailuros Project"
-wait for label "Project contents" in "Ailuros Project" other ""
 
-# No newer verdict changed, and nothing physical was initiated by any of it.
-wait for label "Last valid result" in "Ailuros Project" other ""
-wait for label "Active solvers" in "Ailuros Project" number 0
-wait for label "Tool availability" in "Ailuros Project" other ""
-click button "Unpin view" in "Ailuros Project"
-wait for label "Active solvers" in "Ailuros Project" number 0
+# Nothing physical was initiated by any of it: the Tools panel still names the bundled evaluator
+# only, and no lamp or circuit was set solving.
+click button "Tools" in "Ailuros Project"
+wait for group "Tools" in "Ailuros Project"
+wait for label "Tool availability" in "Ailuros Project" value "* · provider not detected · verified false *"
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving *"
 tree

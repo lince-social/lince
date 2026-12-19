@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use lince_content::reactive::RtExt;
 use lince_content::vocab::DragBytes;
 use lince_content::vocab::ItemId;
+use lince_content::vocab::{FileGrant, FileMode, FileScope};
 use lince_content::world::{ShellEvent, World};
 use lince_files::command::{self, CommandDef};
 use lince_files::document::{self, DocumentDef, Place};
@@ -133,6 +134,11 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         areas: RefCell::default(),
     });
     w.set_ext(installed.clone());
+    // A file granted to a code editor or an IDE (a pick, or a drop onto it) passes here before the
+    // editor reads it: a `.ailuros` is offered the project opener first.
+    w.set_ext(Rc::new(lince_components::editor::GrantedFile(Rc::new(
+        project_first,
+    ))));
     let root = w.rt.root();
     let open = w.rt.event_name(explorer::OPEN_FILE);
     let place = w.rt.event_name(drop::PLACE_DROPPED);
@@ -289,11 +295,18 @@ pub fn canvas_drop(w: &mut World, mime: &str, bytes: &[u8]) {
 /// and a 3D model are placed by the Sands' side, which hears the same event (`sands`).
 fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     match (&choice.what, choice.choice) {
-        (Dropped::File { place, name }, Choice::Show(Shape::Document))
-        | (Dropped::File { place, name }, Choice::Show(Shape::Text))
-            if !place.is_empty() && name.to_ascii_lowercase().ends_with(AILUROS) =>
-        {
-            open_ailuros(w, place, name, choice.at);
+        // The project choice the chooser offered a `.ailuros` first: the same opener as the
+        // explorer's Open. The builder already chose "Open as Ailuros project", so the Castle opens
+        // the grant on mount rather than asking a second time. "Display as plain text" on the same
+        // file falls through to the editor.
+        (Dropped::File { place, name }, Choice::Project) if !place.is_empty() => {
+            open_ailuros(
+                w,
+                place,
+                name,
+                choice.at,
+                crate::driver::ailuros_project::opening::chosen,
+            );
         }
         (Dropped::File { place, name }, Choice::Show(Shape::Document))
         | (Dropped::File { place, name }, Choice::Show(Shape::Text))
@@ -370,20 +383,72 @@ fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     }
 }
 
-/// The suffix that offers the Ailuros Project opener.
-const AILUROS: &str = ".ailuros";
+/// The settings a Castle placed for a granted `.ailuros` starts with, from its place and name.
+type ProjectSettings = fn(&str, &str) -> Vec<(Text, Value)>;
 
 /// A `.ailuros` the explorer opened or the user dropped: the Ailuros Project Castle is placed with
-/// the file's **granted place** in its settings, and it offers the choice between opening it as a
-/// project and opening it as text.
+/// the file's **granted place** in its settings. From the explorer, where nothing was chosen yet,
+/// the place is offered and the Castle asks whether to open it as a project or as text
+/// ([`crate::driver::ailuros_project::offered`]). From the drop chooser, where "Open as Ailuros
+/// project" was already chosen, the place is the grant the Castle opens through on mount
+/// ([`crate::driver::ailuros_project::opening::chosen`]), so the choice is never asked twice.
 ///
 /// The suffix only offers the opener. Nothing is read or decided here: the Castle's bounded reader
 /// validates the bytes when "Open as project" is pressed, so a misleading extension fails
 /// validation there with a readable reason and the same grant still opens as text. Saving a
 /// revision needs a separate write grant, which the Castle asks for when it is asked to save.
-fn open_ailuros(w: &mut World, place: &str, name: &str, at: Option<[f64; 2]>) {
+fn open_ailuros(
+    w: &mut World,
+    place: &str,
+    name: &str,
+    at: Option<[f64; 2]>,
+    settings: ProjectSettings,
+) {
+    if let Some(item) = ailuros_item(place, name, settings) {
+        crate::store::add_at(w, vec![item], at);
+    }
+}
+
+/// Whether a file granted to a code editor or an IDE goes to the project opener first: one file,
+/// granted to be read (not a new file a save asks for), at a granted place, named as a project
+/// ([`drop::is_project`]).
+fn offers_project(grant: &FileGrant) -> bool {
+    grant.scope == FileScope::File
+        && grant.mode != FileMode::Create
+        && place::is_place(&grant.source)
+        && drop::is_project(&grant.name)
+}
+
+/// The workspace's [`lince_components::editor::GrantedFile`]: a `.ailuros` dropped onto (or
+/// picked in) a code editor or an IDE is not read as text there. The Ailuros Project Castle is
+/// placed with the place offered, as the explorer's Open does, so the builder chooses "Open as
+/// project" (the bounded reader, [`crate::driver::ailuros_project::open_granted`]) or "Open as
+/// text", which then opens it in that editor through `as_text`. Anything else stays the editor's.
+fn project_first(
+    w: &mut World,
+    grant: &FileGrant,
+    as_text: lince_components::editor::AsText,
+) -> bool {
+    if !offers_project(grant) {
+        return false;
+    }
+    crate::driver::ailuros_project::keep_as_text(w, &grant.source, as_text);
+    open_ailuros(
+        w,
+        &grant.source,
+        &grant.name,
+        None,
+        crate::driver::ailuros_project::offered,
+    );
+    true
+}
+
+/// The Castle a granted `.ailuros` places: the Ailuros Project with the place in its `settings`
+/// and nothing read yet. `None` for something that is not a granted place, which no Castle may be
+/// handed.
+fn ailuros_item(place: &str, name: &str, settings: ProjectSettings) -> Option<NewItem> {
     if !place::is_place(place) {
-        return;
+        return None;
     }
     let placement = crate::adding::new_placement(
         Content::Native {
@@ -393,15 +458,11 @@ fn open_ailuros(w: &mut World, place: &str, name: &str, at: Option<[f64; 2]>) {
         crate::driver::ailuros_project::ENTRY.size,
         name,
     );
-    crate::store::add_at(
-        w,
-        vec![NewItem {
-            placement,
-            area: None,
-            settings: crate::driver::ailuros_project::offered(place, name),
-        }],
-        at,
-    );
+    Some(NewItem {
+        placement,
+        area: None,
+        settings: settings(place, name),
+    })
 }
 
 /// A file the user opened (FE13), at the centre of the view, as one user action: a PDF or an
@@ -411,11 +472,17 @@ fn open_file(w: &mut World, file: &OpenFile) {
     if !place::is_place(&file.place) {
         return;
     }
-    let lower = file.name.to_ascii_lowercase();
-    if lower.ends_with(AILUROS) {
-        open_ailuros(w, &file.place, &file.name, None);
+    if drop::is_project(&file.name) {
+        open_ailuros(
+            w,
+            &file.place,
+            &file.name,
+            None,
+            crate::driver::ailuros_project::offered,
+        );
         return;
     }
+    let lower = file.name.to_ascii_lowercase();
     if lower.ends_with(".pdf") || lower.ends_with(".epub") {
         let placement = crate::adding::new_placement(
             Content::Native {
@@ -1004,6 +1071,133 @@ mod tests {
                 && !is_kind("editor")
                 && !is_default(EXPLORER)
         );
+    }
+
+    /// The explorer's Open and the drop chooser's project choice reach one opener: the Ailuros
+    /// Project Castle, placed with the granted place and nothing read, so the Castle's bounded
+    /// reader decides what the bytes are. From the explorer the place is offered and the Castle
+    /// asks; from the drop, where the project was already chosen, it is the grant the Castle opens
+    /// through, so nothing asks twice. A path that is not a granted place places nothing.
+    #[test]
+    fn an_opened_or_dropped_project_places_the_castle_with_its_place_offered() {
+        let place = format!("{ROOT}/Head.ailuros");
+        let item = ailuros_item(&place, "Head.ailuros", crate::driver::ailuros_project::offered)
+            .expect("a granted place");
+        assert_eq!(
+            item.placement.content,
+            Content::Native {
+                kind: Text::from(crate::driver::ailuros_project::ENTRY.kind)
+            }
+        );
+        let (pending, name, source) = crate::driver::ailuros_project::kept_of(&item.settings);
+        assert_eq!(pending.as_deref(), Some(place.as_str()));
+        assert_eq!(name.as_deref(), Some("Head.ailuros"));
+        assert_eq!(source, None, "offered, not opened: nothing is read before the choice");
+        // Dropped and chosen as a project: the place is the source opened on mount, not an offer.
+        let dropped = ailuros_item(
+            &place,
+            "Head.ailuros",
+            crate::driver::ailuros_project::opening::chosen,
+        )
+        .expect("a granted place");
+        let (pending, name, source) = crate::driver::ailuros_project::kept_of(&dropped.settings);
+        assert_eq!(pending, None, "the drop chooser already asked");
+        assert_eq!(source.as_deref(), Some(place.as_str()));
+        assert_eq!(name.as_deref(), Some("Head.ailuros"));
+        assert!(
+            ailuros_item(
+                "/home/someone/Head.ailuros",
+                "Head.ailuros",
+                crate::driver::ailuros_project::offered
+            )
+            .is_none()
+        );
+        // The drop chooser offers the project first for the same file, then plain text.
+        let (_, offers) = drop::offers(
+            &Dropped::File {
+                place: Arc::from(place.as_str()),
+                name: Arc::from("Head.ailuros"),
+            },
+            true,
+            true,
+        );
+        assert_eq!(offers[0].1, Choice::Project);
+        assert!(drop::is_project("HEAD.AILUROS"));
+    }
+
+    /// Ordinary drops keep their own elements: text, a PDF, a picture and a model are offered
+    /// what they always were and never the project opener, which only `Choice::Project` reaches
+    /// (`place_dropped`). The explorer's Open follows the same rule ([`drop::is_project`]); a name
+    /// that only mentions the suffix, or carries it under another one, is not a project.
+    #[test]
+    fn ordinary_text_pdf_image_and_model_drops_never_reach_the_project_opener() {
+        for (name, first) in [
+            ("notes.txt", Shape::Text),
+            ("paper.pdf", Shape::Document),
+            ("photo.png", Shape::Image),
+            ("room.glb", Shape::Model),
+            ("Head.ailuros.txt", Shape::Text),
+        ] {
+            let (_, offered) = drop::offers(
+                &Dropped::File {
+                    place: Arc::from(format!("{ROOT}/{name}").as_str()),
+                    name: Arc::from(name),
+                },
+                true,
+                true,
+            );
+            assert_eq!(offered.first().map(|o| o.1), Some(Choice::Show(first)), "{name}");
+            assert!(
+                offered.iter().all(|o| o.1 != Choice::Project),
+                "{name} is never offered as a project"
+            );
+            assert!(!drop::is_project(name), "{name} opens in its own element");
+        }
+        for project in ["Head.ailuros", "Head.AILUROS"] {
+            assert!(drop::is_project(project), "{project}");
+        }
+        assert!(!drop::is_project("ailuros"));
+    }
+
+    /// A file dropped directly onto (or picked in) a code editor or an IDE: a `.ailuros` is offered
+    /// the project opener first ([`project_first`]); ordinary text, a folder, a new file a save
+    /// asked for and anything outside a granted place stay the editor's.
+    #[test]
+    fn a_project_granted_to_an_editor_is_offered_the_project_first_and_text_is_not() {
+        let grant = |source: &str, name: &str, mode, scope| FileGrant {
+            source: source.into(),
+            name: name.into(),
+            mode,
+            scope,
+        };
+        let (file, read) = (FileScope::File, FileMode::Read);
+        assert!(offers_project(&grant(ROOT, "Head.ailuros", read, file)));
+        assert!(offers_project(&grant(
+            ROOT,
+            "HEAD.AILUROS",
+            FileMode::ReadWrite,
+            file
+        )));
+        assert!(!offers_project(&grant(ROOT, "notes.txt", read, file)));
+        assert!(!offers_project(&grant(ROOT, "Head.ailuros.txt", read, file)));
+        assert!(!offers_project(&grant(
+            ROOT,
+            "Head.ailuros",
+            FileMode::Create,
+            file
+        )));
+        assert!(!offers_project(&grant(
+            ROOT,
+            "Head.ailuros",
+            read,
+            FileScope::Folder
+        )));
+        assert!(!offers_project(&grant(
+            "/home/someone/Head.ailuros",
+            "Head.ailuros",
+            read,
+            file
+        )));
     }
 
     #[test]

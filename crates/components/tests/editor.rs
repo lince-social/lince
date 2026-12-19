@@ -749,3 +749,72 @@ fn ctrl_s_asks_the_owner_of_a_document_of_its_own_to_save_it() {
         "the text is kept as it is"
     );
 }
+
+/// A file granted to the editor (a pick, or a drop onto it) passes the workspace's
+/// `GrantedFile` first. A file the workspace takes to another opener (the interface sends a
+/// `.ailuros` to the Ailuros Project opener) is not read here until its "Open as text" runs the
+/// kept opener; an ordinary `.txt` the workspace leaves alone is read at once. Without the
+/// extension, every file is read as before.
+#[test]
+fn a_project_granted_to_the_editor_is_offered_elsewhere_first_and_text_is_read_at_once() {
+    use lince_components::editor::{AsText, GrantedFile};
+    use lince_content::bus::Request;
+    use lince_content::vocab::{FileGrant, FileMode, FileScope};
+    use lince_content::world::World;
+    let mut d = double();
+    let components = Components::install(d.w());
+    let kept: Rc<RefCell<Vec<(String, AsText)>>> = Rc::default();
+    let k2 = kept.clone();
+    d.w().set_ext(Rc::new(GrantedFile(Rc::new(
+        move |_w: &mut World, g: &FileGrant, as_text: AsText| {
+            let project = g.name.to_ascii_lowercase().ends_with(".ailuros");
+            if project {
+                k2.borrow_mut().push((g.name.to_string(), as_text));
+            }
+            project
+        },
+    ))));
+    let def = EditorDef {
+        doc: "scratch".into(),
+        text: "scratch text\n".into(),
+        syntax: Syntax::Plain,
+        tab: 4,
+        face: 0,
+        size: 14.0,
+    };
+    d.w()
+        .add_item(1, "Code editor", components.builder(Component::Editor(def)));
+    d.place(1, [0.0, 0.0], [760.0, 600.0], Lod::Live);
+    d.pump();
+    let fetched = |d: &StageDouble, source: &str| {
+        d.c.w
+            .store
+            .out
+            .iter()
+            .any(|r| matches!(r, Request::Fetch { source: s, .. } if &**s == source))
+    };
+    let grant = |source: &str, name: &str| UiEvent::FileGranted {
+        item: 1,
+        grants: vec![FileGrant {
+            source: source.into(),
+            name: name.into(),
+            mode: FileMode::Read,
+            scope: FileScope::File,
+        }],
+    };
+    let project = "file:0123456789abcdef0123456789abcdef";
+    d.send(grant(project, "Head.AILUROS"));
+    d.pump();
+    assert!(!fetched(&d, project), "the project is offered elsewhere first");
+    assert_eq!(kept.borrow().len(), 1, "with the way back to text kept");
+    let notes = "file:fedcba9876543210fedcba9876543210";
+    d.send(grant(notes, "notes.txt"));
+    d.pump();
+    assert!(fetched(&d, notes), "ordinary text is read at once");
+    assert_eq!(kept.borrow().len(), 1, "and is offered nothing");
+    // "Open as text": the kept opener reads the project in this editor, through its grant.
+    let (_, as_text) = kept.borrow_mut().remove(0);
+    as_text(d.w());
+    d.pump();
+    assert!(fetched(&d, project), "read as text where it was granted");
+}

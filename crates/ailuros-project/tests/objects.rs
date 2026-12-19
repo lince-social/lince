@@ -36,7 +36,7 @@ fn refusal(text: &str) -> String {
     }
 }
 
-/// A representative value of every one of the twelve key variants.
+/// A representative value of every one of the fourteen key variants.
 fn every_key() -> Vec<(Discipline, ObjectKey)> {
     vec![
         (
@@ -114,13 +114,26 @@ fn every_key() -> Vec<(Discipline, ObjectKey)> {
                 criterion: "a".to_string(),
             },
         ),
+        (
+            Discipline::Bench,
+            ObjectKey::Conductor {
+                part: "W1".to_string(),
+            },
+        ),
+        (
+            Discipline::Electronics,
+            ObjectKey::Copper {
+                board: "electronics/divider.kicad_pcb".to_string(),
+                uuid: "5a1f3c2e-0d4b-4c8e-9f7a-2b6d1e0c3a49".to_string(),
+            },
+        ),
     ]
 }
 
 #[test]
 fn every_key_variant_round_trips() {
     let keys = every_key();
-    assert_eq!(keys.len(), 12, "all twelve variants are represented");
+    assert_eq!(keys.len(), 14, "all fourteen variants are represented");
     for (discipline, key) in keys {
         let object = reference(discipline, key);
         let text = object.to_text();

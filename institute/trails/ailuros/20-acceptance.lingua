@@ -9,7 +9,6 @@ Join the stationary trial in 03, the operating computer in 15, the calibrated se
 
 ## Agree on success before the trial
 
-- [ ] Define a repeatable indoor course, workload, payload, surface and ambient conditions. Choose acceptance limits for fit, support deflection, alignment, energy per trip, runtime, temperature, stopping distance, observation delay, interruption of work and replacement time. Record how each will be measured, uncertainty and a reason for each limit. Leave an unmeasurable claim open.
 - [ ] Freeze the predicted intervals, configuration, calibration and test procedure. Keep a second load or surface out of calibration. Give each run its own trace, operator, unit identities and actual conditions. Distinguish a failed limit from an inconclusive measurement or an unrun trial.
 
 ## Decide what the evidence supports

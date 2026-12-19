@@ -1,0 +1,45 @@
+# Ailuros 06 grade and basis, second half: the project `ailuros-material-grade.case` saved,
+# reopened in a clean installation of its own (`recipient`: a HOME and XDG folders holding nothing
+# but the granted archive). The plate's revision comes back linked to its grade and lot, its values
+# still apart as measured and assumed, and the selection answers as before the save.
+case ailuros_material_grade_reopen
+after "ailuros_material_grade"
+tags interface ailuros
+timeout 90
+recipient
+data "ailuros-grade-reopen"
+grant read "ailuros-grade/Grade.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-grade/Grade.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Grade.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Grade · revision *"
+
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · sheet-alloy@1 · 62.429* g at 293.15 K"
+wait for label "Part grade" in "Ailuros Project" value "mechanical/plate.json · sheet-alloy@1 · grade EN AW-6061 · lot H-2291 · 2026-11-30 · rolled sheet · treatment T6 · rolling direction along 1,0,0 · dry store, 20 °C · supplier evidence mill certificate MC-4471 · composition Al 97.9 wt%, Mg 1 wt%, Si 0.6 wt% · permitted for bracket, enclosure · measured: density, youngs_modulus · estimated: — · assumed: thermal_conductivity"
+
+click field "Select grade" in "Ailuros Project"
+key Ctrl+A
+type "EN AW-6061"
+click field "Select lot" in "Ailuros Project"
+key Ctrl+A
+type "H-2291"
+click field "Select property" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Weakest basis" in "Ailuros Project"
+key Ctrl+A
+type "measured"
+click button "Select materials" in "Ailuros Project"
+wait for label "Material selection" in "Ailuros Project" value "1 of 2 revision(s) selected | sheet-alloy@1 · grade EN AW-6061 lot H-2291 (2026-11-30) · measured 2500 ± 20 kg/m3 · measured: density, youngs_modulus · estimated: — · assumed: thermal_conductivity | passed over steel@1: no grade linked"

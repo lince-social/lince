@@ -1,0 +1,35 @@
+# Ailuros 09 · New component, second half: the project the case before saved, reopened in a
+# process of its own (`relaunch`), still holds the accepted part. The symbol and the footprint are
+# read back from the reopened KiCad files, not from the session that wrote them.
+case ailuros_new_component_reopen
+after "ailuros_new_component"
+tags interface ailuros
+timeout 60
+data "ailuros-new-component"
+grant write "ailuros-new-component/Divider.ailuros"
+
+relaunch
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-new-component/Divider.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Divider.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Divider · revision *"
+wait for label "Project library" in "Ailuros Project" value "Ailuros.kicad_sym: symbol J1_Test (3 pins) · Ailuros.pretty/J1_Test.kicad_mod: footprint J1_Test (3 pads)"
+
+# local_part (09): reopened with no supplier library, the editor reads J1 back from the project's
+# own files as a board would use it. Numbering, sizes and drills are the ones sketched: a square
+# first pad and two round pads, 1.8 mm lands, 1 mm drills.
+wait for label "Library parts" in "Ailuros Project" value "J1_Test: pin 1 → pad 1: rect 1.8 × 1.8 mm, drill 1 mm; pin 2 → pad 2: circle 1.8 mm, drill 1 mm; pin 3 → pad 3: circle 1.8 mm, drill 1 mm"
+
+# The accepted name is taken: a second part of the same name is opened but would be refused, and
+# the editor says so before anything is drawn.
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 5.08 mm · 0 pin(s) · *"
+wait for label "Project library" in "Ailuros Project" value "Ailuros.kicad_sym: symbol J1_Test (3 pins) · Ailuros.pretty/J1_Test.kicad_mod: footprint J1_Test (3 pads)"

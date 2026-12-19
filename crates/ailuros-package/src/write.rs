@@ -663,3 +663,211 @@ fn sync_directory(destination: &Path) -> Result<()> {
     File::open(parent)?.sync_all()?;
     Ok(())
 }
+
+/// One member an unpacked working directory and the revision about to be written disagree on,
+/// because something outside Lince changed it since the directory's revision was written.
+///
+/// The three digests are what a builder chooses between: what the directory's revision declared,
+/// what Lince would write, and what is on disk now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diverged {
+    /// The member's logical path.
+    pub path: PackagePath,
+    /// The digest the directory's `manifest.json` declares; `None` where it names no such member.
+    pub opened: Option<String>,
+    /// The digest this write would leave; `None` where the new revision drops the member.
+    pub ours: Option<String>,
+    /// The digest on disk now; `None` where the file is gone.
+    pub theirs: Option<String>,
+}
+
+impl Diverged {
+    /// The refusal for writing over this member unasked.
+    fn refusal(&self) -> Error {
+        let path = self.path.as_str();
+        match self.opened {
+            Some(_) => Error::DestinationConflict {
+                expected: format!("{path} as the opened revision declares it"),
+                found: format!("{path} changed outside Lince"),
+            },
+            None => Error::DestinationConflict {
+                expected: format!("no file at {path}"),
+                found: format!("{path} written outside Lince"),
+            },
+        }
+    }
+}
+
+/// What writing `snapshot` into `root` would overwrite that Lince did not write, read without
+/// writing anything.
+///
+/// Checks the directory's project and revision against `expect` first, exactly as
+/// [`write_unpacked`] does, and answers every member edited, removed or added outside Lince since
+/// that revision whose disk bytes differ from what the write would leave. An empty answer means
+/// [`write_unpacked`] would write.
+pub fn unpacked_divergence(
+    snapshot: &Snapshot,
+    root: &Path,
+    expect: &Expectation,
+    limits: Limits,
+) -> Result<Vec<Diverged>> {
+    survey_unpacked(snapshot, root, expect, limits).map(|(_, diverged)| diverged)
+}
+
+/// The directory's own member digests, and what it holds that Lince did not write.
+fn survey_unpacked(
+    snapshot: &Snapshot,
+    root: &Path,
+    expect: &Expectation,
+    limits: Limits,
+) -> Result<(BTreeMap<PackagePath, String>, Vec<Diverged>)> {
+    check_snapshot(snapshot, limits)?;
+    let manifest = snapshot.manifest();
+    let occupied = root.join(MANIFEST_NAME).try_exists()?;
+    let expected = expect.describe();
+    let base = if occupied {
+        let mut directory = crate::read::Directory::new(root)?;
+        let package = Package::load(&mut directory, limits)?;
+        let held = package.manifest();
+        let agrees = expect.project.as_deref() == Some(held.project.as_str())
+            && expect
+                .revision
+                .as_ref()
+                .is_none_or(|wanted| *wanted == held.revision);
+        if !agrees {
+            return Err(Error::DestinationConflict {
+                expected,
+                found: format!("{}@{}", held.project, held.revision),
+            });
+        }
+        package
+            .files()
+            .iter()
+            .map(|file| (file.path.clone(), file.sha256.clone()))
+            .collect::<BTreeMap<PackagePath, String>>()
+    } else {
+        if expect.project.is_some() || expect.revision.is_some() {
+            return Err(Error::DestinationConflict {
+                expected,
+                found: "absent".to_owned(),
+            });
+        }
+        BTreeMap::new()
+    };
+    let new: BTreeMap<&PackagePath, String> = manifest
+        .files
+        .iter()
+        .map(|file| (&file.path, file.sha256.clone()))
+        .collect();
+    let on_disk = |path: &PackagePath| -> Result<Option<String>> {
+        match std::fs::read(root.join(path.as_str())) {
+            Ok(bytes) => Ok(Some(hex(&Sha256::digest(&bytes)))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    };
+    let mut diverged = Vec::new();
+    for (path, declared) in &base {
+        let found = on_disk(path)?;
+        let unchanged = found.as_deref() == Some(declared.as_str());
+        let already = found.is_some() && found.as_ref() == new.get(path);
+        if !unchanged && !already {
+            diverged.push(Diverged {
+                path: path.clone(),
+                opened: Some(declared.clone()),
+                ours: new.get(path).cloned(),
+                theirs: found,
+            });
+        }
+    }
+    for path in snapshot.members.keys() {
+        if !base.contains_key(path)
+            && let Some(found) = on_disk(path)?
+            && Some(&found) != new.get(path)
+        {
+            diverged.push(Diverged {
+                path: path.clone(),
+                opened: None,
+                ours: new.get(path).cloned(),
+                theirs: Some(found),
+            });
+        }
+    }
+    Ok((base, diverged))
+}
+
+/// Write one accepted revision into an unpacked working directory under `root`, at the same
+/// logical paths, so KiCad, Cargo and other tools keep working on it.
+///
+/// The directory stays a working directory: a file no manifest names (a KiCad `.kicad_prl`, a
+/// Cargo `target/`) is never touched. What the directory holds is checked first, and nothing is
+/// written unless every check passes:
+/// - an existing directory must hold the project and revision `expect` names, read from its
+///   `manifest.json`; an absent or empty one only when `expect` names none;
+/// - a member of that revision must still hold the bytes its manifest declares, or already hold
+///   the new bytes: one edited outside Lince since is an external change, refused by name rather
+///   than overwritten ([`unpacked_divergence`] lists them all, with both alternatives).
+///
+/// Each member is then replaced on its own through a synced sibling and a rename, a member the
+/// new revision drops is removed, and `manifest.json` is replaced last, so the directory names
+/// the new revision only once every byte it lists is in place.
+pub fn write_unpacked(
+    snapshot: &Snapshot,
+    root: &Path,
+    expect: &Expectation,
+    limits: Limits,
+) -> Result<()> {
+    write_unpacked_keeping(snapshot, root, expect, limits, &[])
+}
+
+/// [`write_unpacked`], overwriting the outside changes a builder chose to replace with Lince's.
+///
+/// `keep` names those choices exactly as [`unpacked_divergence`] showed them. A change is
+/// overwritten only while the disk still holds the bytes it was shown with: one that changed
+/// again since, or one never shown, is refused as [`write_unpacked`] refuses it.
+pub fn write_unpacked_keeping(
+    snapshot: &Snapshot,
+    root: &Path,
+    expect: &Expectation,
+    limits: Limits,
+    keep: &[Diverged],
+) -> Result<()> {
+    let (base, diverged) = survey_unpacked(snapshot, root, expect, limits)?;
+    if let Some(unchosen) = diverged.iter().find(|one| !keep.contains(one)) {
+        return Err(unchosen.refusal());
+    }
+    let text = snapshot.manifest().to_json()?;
+    std::fs::create_dir_all(root)?;
+    for (path, member) in &snapshot.members {
+        replace_file(&root.join(path.as_str()), &member.bytes)?;
+    }
+    for path in base.keys() {
+        if !snapshot.members.contains_key(path) {
+            match std::fs::remove_file(root.join(path.as_str())) {
+                Ok(()) => (),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    replace_file(&root.join(MANIFEST_NAME), text.as_bytes())
+}
+
+/// Replace one file through a synced sibling and a rename, creating its directory.
+fn replace_file(target: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| Error::Indeterminate(format!("{} has no directory", target.display())))?;
+    std::fs::create_dir_all(parent)?;
+    let name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temporary = parent.join(format!(".{name}.lince-tmp"));
+    let mut file = File::create(&temporary)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&temporary, target)?;
+    Ok(())
+}

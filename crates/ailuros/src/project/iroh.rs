@@ -217,7 +217,13 @@ fn compile(
         .current_dir(&frontend)
         .env_remove("CC")
         .env_remove("CXX")
-        .env("LIBCLANG_PATH", prepared.libclang)
+        // Both the libclang bindgen loads and the `clang` esp-idf-sys and clang-sys look up come
+        // from the ESP toolchain espup installed. esp-idf-sys searches PATH for `clang` and, when
+        // that clang has a `lib/` with libclang beside it, replaces LIBCLANG_PATH with it, so a
+        // host clang earlier on PATH would win over LIBCLANG_PATH alone.
+        .env("PATH", &prepared.path)
+        .env("CLANG_PATH", &prepared.clang)
+        .env("LIBCLANG_PATH", &prepared.libclang)
         .env(
             "RUSTFLAGS",
             "--cfg espidf_time64 -C no-vectorize-loops -C no-vectorize-slp",
@@ -299,8 +305,78 @@ fn compile(
 
 pub struct PreparedToolchain {
     pub compiler: PathBuf,
+    /// The directory holding the ESP toolchain's libclang, as espup's export names it.
     pub libclang: PathBuf,
+    /// The ESP toolchain's own `clang`, beside that libclang.
+    pub clang: PathBuf,
+    /// The search path the build runs with: the ESP clang's directory first.
+    pub path: std::ffi::OsString,
     pub export: PathBuf,
+}
+
+/// The `export NAME="value"` lines of an espup export file, by name.
+fn exported(text: &str) -> std::collections::BTreeMap<&str, &str> {
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix("export "))
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| (name.trim(), value.trim().trim_matches('"')))
+        .collect()
+}
+
+/// The clang and libclang a build uses, taken from espup's export and checked against the
+/// toolchain located from the installed compiler: the exported `LIBCLANG_PATH` must be that
+/// toolchain's libclang directory and the exported `CLANG_PATH` the `clang` in the `bin/` beside
+/// it, so the clang esp-idf-sys finds first on `path` resolves to the same libclang. Nothing is
+/// taken from whatever clang the host has.
+fn hermetic_clang(
+    export: &str,
+    library: &Path,
+    inherited: Option<std::ffi::OsString>,
+) -> Result<(PathBuf, PathBuf, std::ffi::OsString)> {
+    let canonical = |path: &Path| path.canonicalize().map_err(|error| error.to_string());
+    let variables = exported(export);
+    let libclang = PathBuf::from(
+        variables
+            .get("LIBCLANG_PATH")
+            .ok_or("espup's export names no LIBCLANG_PATH; run prepare-iroh-toolchain again")?,
+    );
+    let located = library.parent().ok_or("Missing libclang directory")?;
+    if !libclang.is_absolute() || canonical(&libclang)? != canonical(located)? {
+        return Err(format!(
+            "espup exported LIBCLANG_PATH {} but the installed ESP toolchain keeps libclang in {}",
+            libclang.display(),
+            located.display()
+        ));
+    }
+    let bin = located
+        .parent()
+        .ok_or("Missing ESP clang installation")?
+        .join("bin");
+    let clang = PathBuf::from(variables.get("CLANG_PATH").ok_or(
+        "espup's export names no CLANG_PATH: the ESP toolchain has no clang of its own; install \
+         it with espup's extended LLVM (prepare-iroh-toolchain)",
+    )?);
+    if !bin.join("clang").is_file()
+        || !clang.is_file()
+        || canonical(&clang)? != canonical(&bin.join("clang"))?
+    {
+        return Err(format!(
+            "espup exported CLANG_PATH {}, which is not the clang beside the ESP toolchain's \
+             libclang in {}",
+            clang.display(),
+            bin.display()
+        ));
+    }
+    let mut entries = vec![bin];
+    entries.extend(
+        inherited
+            .as_deref()
+            .map(std::env::split_paths)
+            .into_iter()
+            .flatten(),
+    );
+    let path = std::env::join_paths(entries).map_err(|error| error.to_string())?;
+    Ok((libclang, clang, path))
 }
 
 fn libclang(compiler: &Path) -> Result<PathBuf> {
@@ -353,6 +429,9 @@ pub fn prepare(directory: &Path, cancellation: &Cancellation) -> Result<Prepared
             RUST_TOOLCHAIN,
             "--toolchain-version",
             RUST_VERSION,
+            // The whole ESP LLVM, not only its libraries: the build needs the ESP toolchain's own
+            // `clang` first on PATH (see `hermetic_clang`).
+            "--extended-llvm",
             "--export-file",
         ])
         .arg(&export);
@@ -396,9 +475,16 @@ pub fn prepare(directory: &Path, cancellation: &Cancellation) -> Result<Prepared
             .arg(&library);
         run(patch, cancellation)?;
     }
+    let (libclang, clang, path) = hermetic_clang(
+        &fs::read_to_string(&export).map_err(|error| error.to_string())?,
+        &library,
+        std::env::var_os("PATH"),
+    )?;
     Ok(PreparedToolchain {
         compiler,
-        libclang: library.parent().ok_or("Missing libclang directory")?.into(),
+        libclang,
+        clang,
+        path,
         export,
     })
 }
@@ -485,6 +571,78 @@ mod tests {
         let error = compile_qualification(directory.path(), &cancellation).unwrap_err();
         assert!(error.contains("qualified ESP Rust"));
         assert!(!directory.path().join("build").exists());
+    }
+
+    #[test]
+    fn the_build_takes_clang_and_libclang_from_the_esp_toolchain_and_never_the_host() {
+        let toolchain = tempfile::tempdir().unwrap();
+        let root = toolchain.path().join("xtensa-esp32-elf-clang/esp-20.1.1/esp-clang");
+        fs::create_dir_all(root.join("lib")).unwrap();
+        fs::create_dir_all(root.join("bin")).unwrap();
+        let library = root.join("lib/libclang.so");
+        fs::write(&library, b"").unwrap();
+        // A host clang with its own libclang, first on the inherited PATH.
+        let host = tempfile::tempdir().unwrap();
+        fs::create_dir_all(host.path().join("bin")).unwrap();
+        fs::write(host.path().join("bin/clang"), b"").unwrap();
+        let inherited = std::env::join_paths([host.path().join("bin"), "/usr/bin".into()]).unwrap();
+        // The two lines espup 0.17.1 writes with `--extended-llvm`.
+        let export = format!(
+            "export LIBCLANG_PATH=\"{}\"\nexport CLANG_PATH=\"{}\"\n",
+            root.join("lib").display(),
+            root.join("bin/clang").display()
+        );
+        let libraries_only = format!("export LIBCLANG_PATH=\"{}\"\n", root.join("lib").display());
+
+        // Without the ESP toolchain's own clang the build is refused, never handed the host's.
+        assert!(
+            hermetic_clang(&libraries_only, &library, Some(inherited.clone()))
+                .unwrap_err()
+                .contains("no clang of its own")
+        );
+        assert!(
+            hermetic_clang(&export, &library, Some(inherited.clone()))
+                .unwrap_err()
+                .contains("not the clang beside")
+        );
+        fs::write(root.join("bin/clang"), b"").unwrap();
+        // A CLANG_PATH naming the host's clang is refused too.
+        let host_clang = format!(
+            "export LIBCLANG_PATH=\"{}\"\nexport CLANG_PATH=\"{}\"\n",
+            root.join("lib").display(),
+            host.path().join("bin/clang").display()
+        );
+        assert!(
+            hermetic_clang(&host_clang, &library, Some(inherited.clone()))
+                .unwrap_err()
+                .contains("not the clang beside")
+        );
+        let (libclang, clang, path) =
+            hermetic_clang(&export, &library, Some(inherited.clone())).unwrap();
+        assert_eq!(libclang, root.join("lib"));
+        assert_eq!(clang, root.join("bin/clang"));
+        let order: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        assert_eq!(
+            order,
+            [root.join("bin"), host.path().join("bin"), "/usr/bin".into()]
+        );
+        // The first clang on the build's PATH is the ESP one, whose `../lib` holds its libclang.
+        let first = order
+            .iter()
+            .map(|directory| directory.join("clang"))
+            .find(|candidate| candidate.is_file())
+            .unwrap();
+        assert!(first.parent().unwrap().parent().unwrap().join("lib/libclang.so").is_file());
+        assert_eq!(first, clang);
+
+        // An export that names any other libclang, or none, is refused.
+        let host_export = format!("export LIBCLANG_PATH=\"{}\"\n", host.path().display());
+        assert!(
+            hermetic_clang(&host_export, &library, Some(inherited.clone()))
+                .unwrap_err()
+                .contains("keeps libclang in")
+        );
+        assert!(hermetic_clang("export PATH=\"/x:$PATH\"\n", &library, Some(inherited)).is_err());
     }
 
     #[test]

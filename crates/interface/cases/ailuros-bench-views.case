@@ -1,0 +1,80 @@
+# Workbench · "Start with a blank bench", the second checkbox: one assembly in a flat overhead
+# view and a 3D view at physical scale. Pan, zoom, orbit, frame the selection, see through a body
+# and switch views without changing the selection or the circuit. Parts are inexpensive boxes sized
+# from the package; every assumed dimension is labelled and the fit claim stays open.
+#
+# The assembly is the published divider (its own contact table and sheet) on the offered board.
+# Every number is worked by hand, not read back from the view:
+#   - The offered board's holes span 73.66 × 43.18 mm; one pitch each side makes the slab
+#     78.74 × 48.26 mm, centred on (36.83, 21.59) mm. Its half diagonal is 46.18 mm, and the view
+#     fits it in 0.4 × 300 px: 120 / 46.18 = 2.60 px per mm, where 20 mm is the round length
+#     between 40 and 160 px (52 px).
+#   - R_Test has two 1.2 mm pads 2.54 mm apart: R1 is 3.74 × 1.20 mm. J1_Test has three 1.8 mm
+#     pads 2.54 mm apart: 6.88 × 1.80 mm. W1 is not on the sheet, so it is sized from its holes,
+#     C2 to C6 (10.16 mm) plus one pitch, 12.70 mm, and 0.8 pitch wide, 2.03 mm.
+#   - R1 stands on B1 and B6, centred over B3 (x 4.48 to 8.22 mm), so looking straight down B3 is
+#     behind R1. From the 3D view's yaw 20° and pitch 35° the jumpers on row C stand in front of it.
+#   - Framing B3 alone fits 5 mm around it: 120 / 5 = 24.00 px per mm, scale bar 2 mm (48 px).
+#     Panning right 40 px at that scale moves the centre 1.67 mm, from 5.08 to 6.75 mm.
+case ailuros_bench_views
+tags interface ailuros
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Divider bench"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Divider bench*"
+
+# The example carries a contact table and no board: the views say so, then the offered board goes
+# under the table.
+wait for label "Bench view status" in "Ailuros Project" value "This project has no protoboard yet."
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "*420 holes*"
+
+# One assembly, at physical scale, every assumption labelled.
+wait for image "Bench view" in "Ailuros Project"
+wait for label "Bench view status" in "Ailuros Project" value "Overhead view · looking straight down · 2.60 px per mm at physical scale, scale bar 20 mm · centred on board (36.83, 21.59, 0.00) mm · * · see through off · 5 bodies, 0 jumpers"
+wait for label "Assumed dimensions" in "Ailuros Project" value "*thickness 8.5 mm assumed for a solderless breadboard*"
+wait for label "Assumed dimensions" in "Ailuros Project" value "*R1: box 3.74 × 1.20 × 2.50 mm sized from the pad extent of its package *R_Test*height 2.5 mm assumed*"
+wait for label "Assumed dimensions" in "Ailuros Project" value "*J1: box 6.88 × 1.80 × 2.50 mm sized from the pad extent of its package *J1_Test*"
+wait for label "Assumed dimensions" in "Ailuros Project" value "*W1: box 12.70 × 2.03 × 2.50 mm sized from its lead holes*length and width assumed from its lead holes: the sheet gives no package for W1*"
+wait for label "Fit" in "Ailuros Project" value "Fit: not claimed. No detailed solid is linked to J1, R1, R2, W1, W2; *a precise fit stays open."
+
+# Select B3 on the Protoboard view: the overhead view says R1 hides it, and See through shows it.
+click button "Hole B3" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" value "*B3*"
+wait for label "Bench view status" in "Ailuros Project" value "Overhead view*selection B3 is hidden behind R1 in this view: press See through*"
+click button "See through" in "Ailuros Project"
+wait for label "Bench view status" in "Ailuros Project" value "Overhead view*selection B3 seen through R1 · see through on*"
+
+# Orbit belongs to the 3D view: the overhead view stays flat and says so.
+click button "Orbit left" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The overhead view is flat; orbit turns the 3D view. Press 3D view first."
+
+# Switch to 3D: same selection, another camera. The row C jumpers stand in front of B3 there.
+click button "3D view" in "Ailuros Project"
+wait for label "Bench view status" in "Ailuros Project" value "3D view · orbit yaw 20°, pitch 35° · 2.60 px per mm*selection B3 seen through W*"
+click button "Orbit left" in "Ailuros Project"
+wait for label "Bench view status" in "Ailuros Project" value "3D view · orbit yaw 5°, pitch 35°*"
+click button "Orbit up" in "Ailuros Project"
+wait for label "Bench view status" in "Ailuros Project" value "3D view · orbit yaw 5°, pitch 50°*"
+wait for label "Selected object" in "Ailuros Project" value "*B3*"
+
+# Back to the overhead camera, which kept its own frame; frame the selection, pan and zoom.
+click button "Overhead view" in "Ailuros Project"
+wait for label "Bench view status" in "Ailuros Project" value "Overhead view · looking straight down · 2.60 px per mm*"
+click button "Frame selection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Framed B3"
+wait for label "Bench view status" in "Ailuros Project" value "Overhead view · looking straight down · 24.00 px per mm at physical scale, scale bar 2 mm · centred on board (5.08, 10.16, 0.00) mm*"
+click button "Pan right" in "Ailuros Project"
+wait for label "Bench view status" in "Ailuros Project" value "*centred on board (6.75, 10.16, 0.00) mm*"
+click button "Zoom out" in "Ailuros Project"
+wait for label "Bench view status" in "Ailuros Project" value "*19.20 px per mm at physical scale, scale bar 5 mm*"
+click button "See through" in "Ailuros Project"
+wait for label "Bench view status" in "Ailuros Project" value "*see through off*"
+
+# None of it moved the selection or the circuit.
+wait for label "Selected object" in "Ailuros Project" value "*B3*"
+wait for label "Fit" in "Ailuros Project" value "Fit: not claimed. No detailed solid is linked to J1, R1, R2, W1, W2; *"

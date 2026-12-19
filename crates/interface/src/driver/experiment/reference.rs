@@ -117,6 +117,7 @@ pub fn deck(cards: &str, print: &[&str]) -> String {
 }
 
 /// What the independent comparison found. Separate from whether it could run at all.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     /// Not run, because the worker is unavailable. An **unverified** comparison, never a failure.
@@ -143,39 +144,19 @@ pub enum Outcome {
     },
 }
 
+#[cfg(test)]
 impl Outcome {
     /// Whether this outcome is evidence of agreement. `Unverified` and `Refused` are not.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn verified(&self) -> bool {
         matches!(self, Outcome::Agrees { .. })
     }
-
-    /// The outcome in one line.
-    #[allow(dead_code, reason = "no caller yet, not even a test")]
-    pub fn words(&self) -> String {
-        match self {
-            Outcome::Unverified { reason } => format!("unverified · {reason}"),
-            Outcome::Refused { why } => format!("refused · {why}"),
-            Outcome::Agrees { observed } => format!("agrees · {}", printed(observed)),
-            Outcome::Disagrees { observed, outside } => {
-                format!("disagrees · {} · {}", printed(observed), outside.join("; "))
-            }
-        }
-    }
-}
-
-fn printed(observed: &BTreeMap<String, f64>) -> String {
-    observed
-        .iter()
-        .map(|(k, v)| format!("{k} = {v:.6}"))
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// One independent comparison: its availability, the deck it would run, and its outcome.
 ///
 /// The two are kept apart deliberately. A builder must be able to see that the check was not
 /// performed and why, without that reading as a circuit that failed.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Comparison {
     /// Whether the reviewed tool can run here.
@@ -187,6 +168,7 @@ pub struct Comparison {
 }
 
 /// One expected observation: a printed vector, its value and its absolute tolerance.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Expected {
     /// The vector name the generated `print` asks for.
@@ -203,7 +185,7 @@ pub struct Expected {
 /// executed and never patched. `printed` is the captured standard output of a run, which is how
 /// the Record's `print` block reaches this comparison — the launcher discards a foreign tool's
 /// standard output, so a run that produced none is simply unverified.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub fn compare(
     cards: &str,
     expected: &[Expected],

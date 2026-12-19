@@ -1,9 +1,12 @@
 //! Workspace stage 113: find a reusable part in a catalogue. The Lince parts fixture
-//! (`lince_ecad::catalogue::fixture`) is built in a scratch directory: a KiCad database library
+//! (`tests/support/parts.rs`) is built in a scratch directory: a KiCad database library
 //! over a read-only SQLite file, KiCad symbol and footprint files, 3D and SPICE models.
+#[path = "support/parts.rs"]
+mod fixture;
+
 use lince_ecad::catalogue::{
     self, ArtifactKind, Capability, Catalogue, Distribution, Field, MappingSource, ModelPin,
-    Package, Page, Permission, Presence, Quantity, Query, Range, Unit, fixture,
+    Package, Page, Permission, Presence, Quantity, Query, Range, Unit,
 };
 use lince_ecad::{Document, Instance, Pin, Role};
 use std::path::Path;

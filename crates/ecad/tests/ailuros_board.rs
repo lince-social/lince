@@ -321,19 +321,20 @@ fn power_path() {
     };
     let at = [10_000_000, 5_000_000];
     let mut segments = compile_paths(
-        sheet.design(),
-        2,
+        Some((sheet.design(), 2)),
         &Stackup::FR4,
         &[Measured {
             at,
             ohms: 0.20,
             what: Estimate::MeasuredCable,
+            revision: 7,
         }],
     )
     .expect("the measured loop");
     assert_eq!(segments.len(), 1, "one resistance per modeled segment");
     assert_eq!(segments[0].source, Estimate::MeasuredCable);
     assert_eq!(segments[0].at, at, "with its location");
+    assert_eq!(segments[0].revision, 7, "and its measurement's revision");
     assert!((5.0 - 2.0 * total(&segments) - 4.60).abs() < 1e-9, "4.60 V at the load");
     assert!((watts(&segments, 2.0) - 0.80).abs() < 1e-9, "0.80 W in the loop");
 
@@ -347,13 +348,14 @@ fn power_path() {
             ohms: 0.10,
             source: Estimate::Extracted,
             length_m: 0.1,
+            uuid: None,
         },
     );
     assert_eq!(replaced.from_voltage, 0.20, "removed from the voltage drop");
     assert_eq!(replaced.from_heat, 0.20, "and from the heat");
     assert!((5.0 - 2.0 * total(&segments) - 4.80).abs() < 1e-9, "4.80 V");
     assert!((watts(&segments, 2.0) - 0.40).abs() < 1e-9, "0.40 W");
-    let unchanged = segments[0];
+    let unchanged = segments[0].clone();
     assert_eq!(
         replace_estimate(&mut segments, 909, unchanged),
         Default::default(),
@@ -368,11 +370,13 @@ fn power_path() {
             at,
             ohms: 0.05,
             what: Estimate::MeasuredContact,
+            revision: 41,
         },
         Measured {
             at: [30_000_000, 10_080_000],
             ohms: 0.05,
             what: Estimate::MeasuredContact,
+            revision: 42,
         },
     ];
     let path = compile_document_paths(&board, 2, &Stackup::FR4, &measured).expect("compiled");
@@ -389,10 +393,21 @@ fn power_path() {
             .all(|s| s.source == Estimate::Routed { net: 2 }),
         "then the layer and via data"
     );
-    assert!(
-        path.iter().all(|s| s.revision == board.revision()),
-        "every element names its source revision"
+    assert_eq!(
+        path.iter().map(|s| s.revision).collect::<Vec<_>>()[..2],
+        [41, 42],
+        "a measured element names its own measurement's revision"
     );
+    assert!(
+        path[2..].iter().all(|s| s.revision == board.revision()),
+        "a routed element names the board's revision"
+    );
+    assert!(path[..2].iter().all(|s| s.uuid.is_none()));
+
+    // A protoboard bench has no board: its measured path is the whole path.
+    let bench = compile_paths(None, &Stackup::FR4, &measured).expect("the bench path");
+    assert_eq!(bench.len(), 2);
+    assert_eq!(bench, path[..2]);
     let ids: BTreeSet<u64> = path.iter().map(|s| s.id).collect();
     assert_eq!(ids.len(), 6, "ids are distinct");
     assert!(ids.contains(&(ROUTED_BASE + 3)), "the via keeps its copper id");
@@ -945,4 +960,460 @@ fn a_circular_anchor_is_modelled_as_a_disc_and_an_unread_one_over_states() {
             "{spelling}: one island carrying two net names is the short"
         );
     }
+}
+
+/// A track start moves with its part (Divider, "Move J1 to (11, 5) and move its three track starts
+/// with it"): `MoveSegment` rewrites both ends of one segment and keeps its identity, width, layer
+/// and net, the reopened board says so, and a target that is not a segment is refused by name.
+#[test]
+fn a_moved_segment_keeps_its_identity_width_layer_and_net() {
+    use lince_ecad::kicad::board::BoardFile;
+    use lince_ecad::kicad::edit::{self, Change, Edit, Target};
+    use lince_ecad::kicad::sexpr::Source;
+
+    const VIN: &str = "9a510d2b-744a-40a6-aaeb-000000000150";
+    let original = reference_board();
+    let board = BoardFile::parse("divider.kicad_pcb", &original).expect("the reference board");
+    let before = board
+        .segments()
+        .iter()
+        .find(|s| s.uuid == VIN)
+        .expect("the VIN track")
+        .clone();
+    assert_eq!((before.start, before.end), ([10_000_000, 5_000_000], [21_000_000, 5_000_000]));
+
+    let mut files = std::collections::BTreeMap::from([(
+        "divider.kicad_pcb".to_string(),
+        Source::parse("divider.kicad_pcb", &original).expect("source"),
+    )]);
+    let moved = |target: Target| Edit {
+        file: "divider.kicad_pcb".into(),
+        target,
+        change: Change::MoveSegment {
+            start: [11_000_000, 5_000_000],
+            end: [21_000_000, 5_000_000],
+        },
+    };
+    let staged = edit::apply(
+        &mut files,
+        &[moved(Target::Segment {
+            uuid: VIN.to_owned(),
+        })],
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
+    let after = BoardFile::parse("divider.kicad_pcb", &staged.bytes["divider.kicad_pcb"])
+        .expect("the moved board");
+    let track = after
+        .segments()
+        .iter()
+        .find(|s| s.uuid == VIN)
+        .expect("the same track, by its identity");
+    assert_eq!((track.start, track.end), ([11_000_000, 5_000_000], [21_000_000, 5_000_000]));
+    assert_eq!(
+        (track.width, &track.layer, &track.net),
+        (before.width, &before.layer, &before.net)
+    );
+    assert_eq!(after.segments().len(), board.segments().len());
+
+    let j1 = placement_uuid(&board, "J1");
+    let refused = edit::apply(&mut files, &[moved(Target::Placement { uuid: j1 })])
+        .expect_err("a placement is not a segment");
+    assert!(refused.contains("move segment addresses a track segment"), "{refused}");
+}
+
+// ------------------------------------------------- placing a whole library footprint
+
+/// A kept library footprint with more than pads: a courtyard, a fab outline, a hidden datasheet
+/// property and an identity on every item, as KiCad 10 writes them.
+const KEPT: &str = r#"(footprint "R_Kept" (version 20260206) (generator "lince")
+  (layer "F.Cu")
+  (property "Reference" "REF**" (at 0 -2 0) (layer "F.SilkS")
+    (effects (font (size 1 1) (thickness 0.15))))
+  (property "Value" "R_Kept" (at 0 4.54 0) (layer "F.Fab")
+    (effects (font (size 1 1) (thickness 0.15))))
+  (property "Datasheet" "https://example.invalid/r" (at 0 0 0) (layer "F.Fab") (hide yes)
+    (effects (font (size 1 1) (thickness 0.15))))
+  (attr smd)
+  (fp_rect (start -1 -1) (end 1 3.54) (stroke (width 0.05) (type default)) (fill no)
+    (layer "F.CrtYd") (uuid "5d0c8a11-0000-4000-8000-000000000001"))
+  (fp_line (start -0.6 0.6) (end -0.6 1.94) (stroke (width 0.1) (type default))
+    (layer "F.Fab") (uuid "5d0c8a11-0000-4000-8000-000000000002"))
+  (pad "1" smd rect (at 0 0) (size 1.2 1.2) (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "5d0c8a11-0000-4000-8000-000000000003"))
+  (pad "2" smd rect (at 0 2.54) (size 1.2 1.2) (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "5d0c8a11-0000-4000-8000-000000000004")))
+"#;
+
+/// The reference board with `KEPT` placed once as R9 on `side` at (30, 15) mm, turned 90°.
+fn place_kept(
+    side: lince_ecad::kicad::Side,
+    uuid: &str,
+) -> std::result::Result<Vec<u8>, String> {
+    use lince_ecad::kicad::edit::{self, Change, Edit, Target};
+    use lince_ecad::kicad::sexpr::Source;
+    let mut files = std::collections::BTreeMap::from([(
+        "divider.kicad_pcb".to_string(),
+        Source::parse("divider.kicad_pcb", &reference_board())?,
+    )]);
+    let staged = edit::apply(
+        &mut files,
+        &[Edit {
+            file: "divider.kicad_pcb".into(),
+            target: Target::Root,
+            change: Change::PlaceLibraryFootprint {
+                text: KEPT.to_owned(),
+                lib_id: "Ailuros:R_Kept".into(),
+                uuid: uuid.to_owned(),
+                at: [30_000_000, 15_000_000],
+                rotation_mdeg: 90_000,
+                side,
+                path: Some("/5d0c8a11-0000-4000-8000-0000000000aa".into()),
+                reference: "R9".into(),
+                value: "4k7".into(),
+                nets: std::collections::BTreeMap::from([
+                    ("1".to_owned(), "VIN".to_owned()),
+                    ("2".to_owned(), "SENSE".to_owned()),
+                ]),
+            },
+        }],
+    )?;
+    Ok(staged.bytes["divider.kicad_pcb"].clone())
+}
+
+/// Every `(uuid ...)` a board's placement `uuid` holds inside it, its own excluded.
+fn nested_uuids(bytes: &[u8], uuid: &str) -> BTreeSet<String> {
+    use lince_ecad::kicad::sexpr::Source;
+    let source = Source::parse("divider.kicad_pcb", bytes).expect("source");
+    let root = source
+        .children_named(0, "footprint")
+        .into_iter()
+        .find(|&f| source.uuid(f) == Some(uuid))
+        .expect("the placement");
+    let mut found = BTreeSet::new();
+    let mut stack = source.children(root);
+    while let Some(index) = stack.pop() {
+        if let Some(id) = source.uuid(index) {
+            found.insert(id.to_owned());
+        }
+        stack.extend(source.children(index));
+    }
+    found
+}
+
+/// A library footprint placed on the board brings every item it holds, not its pads alone: the
+/// courtyard, the fab outline and the hidden datasheet survive the reopen, mirrored onto the back
+/// with the same flip a placement takes, every pad carries the net it was given, every nested
+/// identity is new and the same change always writes the same bytes.
+#[test]
+fn a_placed_library_footprint_keeps_its_courtyard_fab_outline_and_hidden_properties() {
+    use lince_ecad::kicad::Side as Face;
+    use lince_ecad::kicad::board::BoardFile;
+    use lince_ecad::kicad::footprint::FpGraphic;
+    const BACK: &str = "5d0c8a11-0000-4000-8000-0000000000b0";
+    const FRONT: &str = "5d0c8a11-0000-4000-8000-0000000000f0";
+
+    let back = place_kept(Face::Back, BACK).unwrap_or_else(|why| panic!("{why}"));
+    let board = BoardFile::parse("divider.kicad_pcb", &back).expect("the board reopens");
+    let r9 = board.placement(BACK).expect("R9 by its identity");
+    assert_eq!(r9.reference(), Some("R9"));
+    assert_eq!(r9.footprint.property("Value"), Some("4k7"));
+    assert_eq!(
+        r9.footprint.property("Datasheet"),
+        Some("https://example.invalid/r"),
+        "the hidden property comes with the footprint"
+    );
+    assert_eq!((r9.at, r9.rotation_mdeg, r9.side), ([30_000_000, 15_000_000], 90_000, Face::Back));
+    assert!(r9.mirror, "a back placement is stored flipped");
+    assert_eq!(r9.path.as_deref(), Some("/5d0c8a11-0000-4000-8000-0000000000aa"));
+    assert_eq!(
+        r9.nets,
+        std::collections::BTreeMap::from([
+            ("1".to_owned(), "VIN".to_owned()),
+            ("2".to_owned(), "SENSE".to_owned()),
+        ])
+    );
+    let pad2 = r9.footprint.pad("2").expect("pad 2");
+    assert_eq!(pad2.at, [0, -2_540_000], "a back pad has its local y negated");
+    assert!(pad2.layers.iter().any(|l| l == "B.Cu"), "{:?}", pad2.layers);
+    assert_eq!(
+        pad2.rotation_mdeg.rem_euclid(360_000),
+        90_000,
+        "a pad's angle on the board includes the placement's, so the library's 0° pad reads 90°"
+    );
+    let courtyard = r9.footprint.graphics.iter().find_map(|g| match g {
+        FpGraphic::Rect { start, end, layer, .. } => Some((*start, *end, layer.clone())),
+        _ => None,
+    });
+    assert_eq!(
+        courtyard,
+        Some(([-1_000_000, 1_000_000], [1_000_000, -3_540_000], "B.CrtYd".to_owned())),
+        "the courtyard is mirrored onto the back"
+    );
+    let fab = r9.footprint.graphics.iter().find_map(|g| match g {
+        FpGraphic::Line { start, end, layer, .. } => Some((*start, *end, layer.clone())),
+        _ => None,
+    });
+    assert_eq!(
+        fab,
+        Some(([-600_000, -600_000], [-600_000, -1_940_000], "B.Fab".to_owned())),
+        "the fab outline is mirrored onto the back"
+    );
+    assert_eq!(board.placements().len(), 4, "the three parts stay and R9 joins them");
+
+    let library: BTreeSet<String> = (1..=4)
+        .map(|k| format!("5d0c8a11-0000-4000-8000-00000000000{k}"))
+        .collect();
+    let minted = nested_uuids(&back, BACK);
+    assert_eq!(minted.len(), 4, "the courtyard, the fab line and both pads: {minted:?}");
+    assert!(minted.is_disjoint(&library), "no library identity reaches the board");
+    assert_eq!(
+        place_kept(Face::Back, BACK).expect("again"),
+        back,
+        "the same change writes the same bytes"
+    );
+
+    let front = place_kept(Face::Front, FRONT).unwrap_or_else(|why| panic!("{why}"));
+    let board = BoardFile::parse("divider.kicad_pcb", &front).expect("the board reopens");
+    let r9 = board.placement(FRONT).expect("R9 on the front");
+    assert!(!r9.mirror);
+    assert_eq!(r9.footprint.pad("1").map(|p| p.rotation_mdeg), Some(90_000));
+    assert!(
+        r9.footprint.graphics.iter().any(|g| matches!(
+            g,
+            FpGraphic::Rect { start: [-1_000_000, -1_000_000], layer, .. } if layer == "F.CrtYd"
+        )),
+        "a front placement keeps the library's own frame"
+    );
+    assert!(
+        nested_uuids(&front, FRONT).is_disjoint(&minted),
+        "two placements never share a nested identity"
+    );
+
+    let refused = {
+        use lince_ecad::kicad::edit::{self, Change, Edit, Target};
+        use lince_ecad::kicad::sexpr::Source;
+        let mut files = std::collections::BTreeMap::from([(
+            "divider.kicad_pcb".to_string(),
+            Source::parse("divider.kicad_pcb", &reference_board()).expect("source"),
+        )]);
+        edit::apply(
+            &mut files,
+            &[Edit {
+                file: "divider.kicad_pcb".into(),
+                target: Target::Root,
+                change: Change::PlaceLibraryFootprint {
+                    text: KEPT.to_owned(),
+                    lib_id: "Ailuros:R_Kept".into(),
+                    uuid: FRONT.to_owned(),
+                    at: [30_000_000, 15_000_000],
+                    rotation_mdeg: 0,
+                    side: Face::Front,
+                    path: None,
+                    reference: "R9".into(),
+                    value: "4k7".into(),
+                    nets: std::collections::BTreeMap::from([("3".to_owned(), "RET".to_owned())]),
+                },
+            }],
+        )
+        .expect_err("R_Kept has no pad 3")
+    };
+    assert!(refused.contains("has no pad [\"3\"]"), "{refused}");
+}
+
+// ------------------------------------------------- the accepted outline, holes and placements
+
+/// The divider's frame, worked out from the board text by hand: the 40 × 25 mm `gr_rect`, J1's
+/// three plated 1 mm holes, the SENSE via at (16, 7.54) mm through both layers, and the three
+/// placements, J1 on the front and both resistors on the back.
+#[test]
+fn the_divider_frame_shares_its_outline_holes_and_placements() {
+    use lince_ecad::kicad::Side as Face;
+    use lince_ecad::kicad::board::BoardFile;
+    use lince_ecad::kicad::footprint::DrillHole;
+    use lince_ecad::kicad::frame::{HoleOf, frame};
+
+    let board = BoardFile::parse("divider.kicad_pcb", &reference_board()).expect("the board");
+    let frame = frame(&board).unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(frame.outline.extent(), [[0, 0], [40_000_000, 25_000_000]]);
+    assert_eq!(frame.outline.points.len(), 4);
+    assert!(frame.cutouts.is_empty());
+    let holes: Vec<(&str, Point, DrillHole, bool)> = frame
+        .holes
+        .iter()
+        .map(|h| (h.name.as_str(), h.at, h.hole, h.plated))
+        .collect();
+    assert_eq!(
+        holes,
+        vec![
+            ("J1.1", [10_000_000, 5_000_000], DrillHole::Circle(1_000_000), true),
+            ("J1.2", [10_000_000, 7_540_000], DrillHole::Circle(1_000_000), true),
+            ("J1.3", [10_000_000, 10_080_000], DrillHole::Circle(1_000_000), true),
+            (
+                "via 81140804-fca9-47b0-9d1b-18d864c4baf9",
+                [16_000_000, 7_540_000],
+                DrillHole::Circle(400_000),
+                true
+            ),
+        ]
+    );
+    assert!(matches!(&frame.holes[3].of, HoleOf::Via(uuid) if uuid == "81140804-fca9-47b0-9d1b-18d864c4baf9"));
+    assert_eq!(frame.holes[3].layers, vec!["F.Cu".to_owned(), "B.Cu".to_owned()]);
+    let faces: Vec<(Option<&str>, Point, Face)> = frame
+        .seats
+        .iter()
+        .map(|s| (s.reference.as_deref(), s.at, s.side))
+        .collect();
+    assert_eq!(
+        faces,
+        vec![
+            (Some("J1"), [10_000_000, 5_000_000], Face::Front),
+            (Some("R1"), [21_000_000, 5_000_000], Face::Back),
+            (Some("R2"), [30_000_000, 7_540_000], Face::Back),
+        ]
+    );
+    assert!(frame.stray().is_empty());
+    assert_eq!(
+        frame.text(),
+        "outline 40 × 25 mm over 4 point(s), no cutout · 4 hole(s): 3 plated pad hole(s), 0 \
+         unplated, 1 via(s) · 3 placement(s): J1 front 0°, R1 back 0°, R2 back 0°"
+    );
+}
+
+/// A board drawn the way a person draws one: four lines and a rounded corner in no particular
+/// order or direction, a round cutout, a rectangular cutout that a footprint turned 90° draws, a
+/// slotted pad in a part turned 30°, an unplated mounting hole and a via left inside the round
+/// cutout. `@LEFT@` is the left side, removed to open the outline.
+const DRAWN: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
+  (general (thickness 1.6)) (paper "A4")
+  (layers
+    (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user)
+    (5 "F.SilkS" user) (25 "Edge.Cuts" user))
+  (setup (pad_to_mask_clearance 0))
+  (footprint "Ailuros:Slot" (layer "F.Cu") (uuid "6e2b9d40-0000-4000-8000-000000000100") (at 15 12 30)
+    (property "Reference" "J2" (at 0 -2 30) (layer "F.SilkS")
+      (effects (font (size 1 1) (thickness 0.15))))
+    (pad "1" thru_hole oval (at 2 0 30) (size 1.6 2.6) (drill oval 1 2) (layers "*.Cu" "*.Mask")
+      (net "A") (uuid "6e2b9d40-0000-4000-8000-000000000101"))
+    (pad "2" thru_hole circle (at 0 0 30) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask")
+      (net "A") (uuid "6e2b9d40-0000-4000-8000-000000000102")))
+  (footprint "Ailuros:MountingHole" (layer "F.Cu") (uuid "6e2b9d40-0000-4000-8000-000000000200") (at 25 15)
+    (property "Reference" "H1" (at 0 -3 0) (layer "F.SilkS")
+      (effects (font (size 1 1) (thickness 0.15))))
+    (pad "" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers "*.Cu" "*.Mask")
+      (uuid "6e2b9d40-0000-4000-8000-000000000201")))
+  (footprint "Ailuros:Notch" (layer "F.Cu") (uuid "6e2b9d40-0000-4000-8000-000000000300") (at 20 6 90)
+    (property "Reference" "N1" (at 0 0 90) (layer "F.SilkS")
+      (effects (font (size 1 1) (thickness 0.15))))
+    (fp_rect (start -1 -0.5) (end 1 0.5) (stroke (width 0.05) (type default)) (fill no)
+      (layer "Edge.Cuts") (uuid "6e2b9d40-0000-4000-8000-000000000301")))
+  (gr_line (start 30 20) (end 30 2) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
+    (uuid "6e2b9d40-0000-4000-8000-000000000401"))
+  (gr_line (start 0 0) (end 28 0) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
+    (uuid "6e2b9d40-0000-4000-8000-000000000402"))
+  (gr_line (start 0 20) (end 30 20) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
+    (uuid "6e2b9d40-0000-4000-8000-000000000403"))
+  (gr_arc (start 28 0) (mid 29.414214 0.585786) (end 30 2) (stroke (width 0.05) (type default))
+    (layer "Edge.Cuts") (uuid "6e2b9d40-0000-4000-8000-000000000404"))
+  @LEFT@
+  (gr_circle (center 6 14) (end 8 14) (stroke (width 0.05) (type default)) (fill no)
+    (layer "Edge.Cuts") (uuid "6e2b9d40-0000-4000-8000-000000000406"))
+  (via (at 6 14) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "A")
+    (uuid "6e2b9d40-0000-4000-8000-000000000500")))
+"#;
+const LEFT: &str = r#"(gr_line (start 0 0) (end 0 20) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
+    (uuid "6e2b9d40-0000-4000-8000-000000000405"))"#;
+
+/// The outline is chained from its pieces whatever their order and direction, the rounded corner
+/// is part of it, every cutout is found — including the one a turned footprint draws — the slot
+/// sits where the 30° turn puts it, the mounting hole is unplated, and the via left inside the
+/// round cutout is named as off the board. Taking away one side opens the outline at the end
+/// nothing continues, and the design reader, which takes a plain rectangle only, refuses this
+/// outline by the same reading.
+#[test]
+fn a_drawn_outline_chains_its_arc_and_finds_its_cutouts_and_stray_holes() {
+    use lince_ecad::kicad::board::{ARC_SEGMENTS, BoardFile};
+    use lince_ecad::kicad::footprint::DrillHole;
+    use lince_ecad::kicad::frame::frame;
+    let read = |left: &str| {
+        BoardFile::parse("drawn.kicad_pcb", DRAWN.replace("@LEFT@", left).as_bytes())
+            .unwrap_or_else(|why| panic!("the drawn board reads: {why}"))
+    };
+    let board = read(LEFT);
+    let frame = frame(&board).unwrap_or_else(|why| panic!("{why}"));
+
+    // (30, 20), (30, 2), the arc's inner points, (28, 0), (0, 0) and (0, 20).
+    assert_eq!(frame.outline.points.len(), ARC_SEGMENTS + 4);
+    assert_eq!(frame.outline.items.len(), 5, "{:?}", frame.outline.items);
+    assert_eq!(frame.outline.extent(), [[0, 0], [30_000_000, 20_000_000]]);
+    // The corner at (30, 0) is cut away: (29.9, 0.1) is 2.69 mm from the arc's centre at
+    // (28, 2), outside its 2 mm radius, while (29, 1) is 1.41 mm from it, inside.
+    assert!(!frame.on_board([29_900_000, 100_000]));
+    assert!(frame.on_board([29_000_000, 1_000_000]));
+    assert!(frame.on_board([10_000_000, 10_000_000]));
+
+    assert_eq!(frame.cutouts.len(), 2, "the circle and the footprint's rectangle");
+    // N1 at (20, 6) turned 90°: KiCad's turn takes local (x, y) to (y, −x), so the 2 × 1 mm
+    // rectangle stands 1 mm wide and 2 mm tall about its anchor.
+    let notch = frame
+        .cutouts
+        .iter()
+        .find(|c| c.items.iter().any(|i| i.starts_with("N1 fp_rect")))
+        .expect("the cutout N1 draws");
+    assert_eq!(notch.extent(), [[19_500_000, 5_000_000], [20_500_000, 7_000_000]]);
+    assert!(!frame.on_board([20_000_000, 6_000_000]), "the notch is not board");
+    assert!(!frame.on_board([6_000_000, 14_000_000]), "nor is the round cutout");
+
+    let hole = |name: &str| {
+        frame
+            .holes
+            .iter()
+            .find(|h| h.name == name)
+            .unwrap_or_else(|| panic!("no hole {name}: {:?}", frame.holes))
+    };
+    // J2 at (15, 12) turned 30°: pad (2, 0) lands at (15 + 2 cos 30°, 12 − 2 sin 30°).
+    let slot = hole("J2.1");
+    assert_eq!(slot.at, [16_732_051, 11_000_000]);
+    assert_eq!(slot.hole, DrillHole::Oval([1_000_000, 2_000_000]));
+    assert_eq!(slot.rotation_mdeg, 30_000, "the slot turns with its pad on the board");
+    assert!(slot.plated);
+    assert_eq!(slot.layers, vec!["F.Cu".to_owned(), "B.Cu".to_owned()]);
+    let mounting = hole("H1 hole");
+    assert!(!mounting.plated);
+    assert!(mounting.layers.is_empty(), "an unplated hole joins no copper");
+    assert_eq!(mounting.hole, DrillHole::Circle(3_200_000));
+
+    let stray = frame.stray();
+    let stray: Vec<&str> = stray.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(stray, vec!["via 6e2b9d40-0000-4000-8000-000000000500"]);
+    let text = frame.text();
+    assert!(text.contains("outline 30 × 20 mm"), "{text}");
+    assert!(text.contains("2 cutout(s)"), "{text}");
+    assert!(
+        text.contains("4 hole(s): 2 plated pad hole(s), 1 unplated, 1 via(s)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("3 placement(s): H1 front 0°, J2 front 30°, N1 front 90°"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("off the board: via 6e2b9d40-0000-4000-8000-000000000500 at (6, 14) mm"),
+        "{text}"
+    );
+
+    let refused = lince_ecad::kicad::layout::design(&board)
+        .map(|_| ())
+        .expect_err("a design takes a plain rectangle");
+    assert!(
+        refused.contains("only a rectangular board without cutouts"),
+        "{refused}"
+    );
+
+    let open = lince_ecad::kicad::frame::frame(&read(""))
+        .expect_err("three sides and a corner do not close");
+    assert!(
+        open.contains("open at (0, 0) mm")
+            && open.contains("gr_line 6e2b9d40-0000-4000-8000-000000000402"),
+        "{open}"
+    );
 }

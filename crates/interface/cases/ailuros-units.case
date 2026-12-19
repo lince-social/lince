@@ -1,0 +1,151 @@
+# Ailuros 01 · design, placement and physical unit (`01-project.lingua`, "Turn experiments into
+# authoring tools", the second checkbox), through the installed controls alone.
+#
+# Two copies of one design are placed. A serialized pod is fitted at the first, calibrated and
+# read for wear; a second pod is fitted at the other. The first pod is then moved onto the second
+# placement: its interval at the first ends, keeping its calibration and its wear, and the pod it
+# replaces keeps its own interval there. A reading older than the move is refused. The draft is
+# then saved, carrying the scene in `assembly/scene.json`.
+#
+# Every expected interval, pose and reading is the one typed here. Placement numbers count the
+# design's placements in identity order, so which copy is placement 1 is not asserted: only what
+# each placement then holds.
+case ailuros_units
+tags interface ailuros
+timeout 60
+data "ailuros-units"
+grant create "ailuros-units/Rover.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Rover"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Rover · unsaved draft"
+
+# Two placements of one design, and no physical stock.
+wait for group "Physical units" in "Ailuros Project"
+click button "Place in Workspace" in "Ailuros Project"
+click button "Place in Workspace" in "Ailuros Project"
+wait for label "Design placements" in "Ailuros Project" value "2 placement(s) of 1 design revision(s) · 0 with a unit installed now"
+
+# PD-0001 fitted at placement 1 at instant 100, calibrated there and read for wear at 150.
+click field "Placement number" in "Ailuros Project"
+type "1"
+click button "Select placement" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "no unit installed at placement *"
+click field "Unit serial" in "Ailuros Project"
+type "PD-0001"
+click field "At instant" in "Ailuros Project"
+type "100"
+click button "Install unit" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "PD-0001 since 100 at placement *"
+click field "Calibrated x (m)" in "Ailuros Project"
+type "0.0015"
+click field "Calibrated y (m)" in "Ailuros Project"
+type "0"
+click field "Calibrated z (m)" in "Ailuros Project"
+type "-0.0003"
+click button "Calibrate installation" in "Ailuros Project"
+wait for label "Unit history" in "Ailuros Project" value "PD-0001 at * from 100 · installed now · calibrated at (0.0015 m, 0 m, -0.0003 m)"
+click field "Wear quantity" in "Ailuros Project"
+type "running hours"
+click field "Wear value" in "Ailuros Project"
+type "12.5"
+click field "Wear symbol" in "Ailuros Project"
+type "h"
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "150"
+click button "Record wear" in "Ailuros Project"
+wait for label "Unit history" in "Ailuros Project" value "PD-0001 at * from 100 · installed now · calibrated at (0.0015 m, 0 m, -0.0003 m); PD-0001 wear at 150: running hours 12.5 h at *"
+
+# PD-0002 fitted at placement 2 at 100: each placement holds its own unit.
+click field "Placement number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Select placement" in "Ailuros Project"
+click field "Unit serial" in "Ailuros Project"
+key Ctrl+A
+type "PD-0002"
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click button "Install unit" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "PD-0002 since 100 at placement *"
+wait for label "Design placements" in "Ailuros Project" value "2 placement(s) of 1 design revision(s) · 2 with a unit installed now"
+
+# 02 observed_replacement. Neither unit can be taken out before power off.
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "200"
+click button "Remove unit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*confirm power off before removing the installed unit"
+expect label "Installed unit" in "Ailuros Project" value "PD-0002 since 100 at placement *"
+click button "Confirm power off" in "Ailuros Project"
+click button "Remove unit" in "Ailuros Project"
+wait for label "Physical service" in "Ailuros Project" value "Unit removed. Power off. Fit a unit by serial."
+click field "Unit serial" in "Ailuros Project"
+key Ctrl+A
+type "PD-0001"
+click button "Install unit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*remove PD-0001 at * before fitting it here"
+click field "Placement number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Ailuros Project"
+click button "Confirm power off" in "Ailuros Project"
+click button "Remove unit" in "Ailuros Project"
+wait for label "Design placements" in "Ailuros Project" value "*0 with a unit installed now"
+click field "Placement number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Select placement" in "Ailuros Project"
+click button "Install unit" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "PD-0001 since 200 at placement *"
+click button "Undo" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*Undo cannot change an observed installation*"
+click button "Return to service" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*identify the fitted unit before returning it to service"
+click field "Fresh serial" in "Ailuros Project"
+type "PD-0002"
+click button "Identify unit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*freshly read serial does not match the fitted unit"
+click field "Fresh serial" in "Ailuros Project"
+key Ctrl+A
+type "PD-0001"
+click button "Identify unit" in "Ailuros Project"
+wait for label "Physical service" in "Ailuros Project" value "Identity confirmed. Return to service is a separate step."
+click button "Return to service" in "Ailuros Project"
+wait for label "Physical service" in "Ailuros Project" value "Returned to service. No device was enabled."
+wait for label "Design placements" in "Ailuros Project" value "2 placement(s) of 1 design revision(s) · 1 with a unit installed now"
+wait for label "Unit history" in "Ailuros Project" value "PD-0001 at * from 100 to 200 · calibrated at (0.0015 m, 0 m, -0.0003 m); PD-0001 at * from 200 · installed now · not calibrated; PD-0001 wear at 150: running hours 12.5 h at *; PD-0002 at * from 100 to 200 · not calibrated"
+
+# A reading taken before PD-0001 arrived here is refused, and nothing changes.
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "190"
+click button "Record wear" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Record wear was refused: PD-0001 was installed here at 200; a reading at 190 was taken before it arrived"
+
+# Placement 1 keeps PD-0001's ended interval though no unit stands there now.
+click field "Placement number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "no unit installed at placement *"
+wait for label "Unit history" in "Ailuros Project" value "PD-0001 at * from 100 to 200 · calibrated at *"
+
+# Save through the picker: the design and every unit's history travel in the archive.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-units"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-units"
+click field "Name" in "File picker"
+type "Rover.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"

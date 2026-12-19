@@ -5,13 +5,18 @@ name = "lince-cad-brepkit"
 version = "0.1.0"
 edition = "2024"
 publish = false
+# The program links brepkit (AGPL-3.0-only), so it is conveyed under AGPL-3.0-only: licenses/.
+license = "AGPL-3.0-only"
 
 [dependencies]
 lince-laboratory = { path = "../.." }
 lince-worker = { path = "../../../worker" }
+lince-world = { path = "../../../world" }
 brepkit-math = "=4.12.9"
 brepkit-topology = "=4.12.9"
 brepkit-operations = "=4.12.9"
 brepkit-io = "=4.12.9"
 brepkit-algo = "=4.12.9"
 rayon = "1.12"
+# The 3MF build's package; already in the tree through brepkit-io, with the same features.
+zip = { version = "9", default-features = false, features = ["deflate"] }

@@ -5,7 +5,9 @@
 #
 # Start empty with external CAD and simulation tools unavailable. Build the seven-terminal circuit
 # from the contact table of 10 (J1 at A1–A3, R1 at B1/B6, R2 at D2/D7, W1 at C2/C6, W2 at C3/C7),
-# attach a synthetic recording labelled as replay, save, reopen and follow J1.2 to socket A2.
+# attach a synthetic recording labelled as replay and save. The reopen in a clean installation of
+# its own — J1.2 followed to socket A2, both probe loads, no live access — is
+# `ailuros-commodity-reopen.case`: one case is one process.
 #
 # The replay rows are 03's: a consumer requiring samples at most 100 ms old accepts exactly one of
 # five. Replay can never enable a live output, and reopening never reactivates a device.
@@ -18,11 +20,11 @@ grant create "ailuros-commodity/Head.ailuros"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
-click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Head"
-wait for label "Project revision" in "Ailuros Project" value "unsaved draft"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
 
 # No external CAD program and no external simulator: the bundled native evaluators answer, and the
 # unavailable comparisons are named rather than quietly skipped.
@@ -30,33 +32,358 @@ click button "Tools" in "Ailuros Project"
 wait for group "Tools" in "Ailuros Project"
 wait for label "Tool availability" in "Ailuros Project" other ""
 
-# The seven terminals, from loose parts.
+# The seven terminals, from loose parts, through the same controls as `ailuros-native-bench.case`:
+# the two parts authored in the library editor, J1, R1 and R2 inserted on the protoboard, then the
+# jumpers. Proposing a sheet needs parts on the bench; an empty board proposes nothing.
+# J1_Test: three through-hole pads down one column, pins 1 VIN, 2 SENSE, 3 RET.
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · *"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Add pin" in "Ailuros Project"
+click button "Draw body" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Add pin" in "Ailuros Project"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click button "Add pad" in "Ailuros Project"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 VIN → pad 1 · pin 2 SENSE → pad 2 · pin 3 RET → pad 3"
+click button "Measured outline" in "Ailuros Project"
+click field "Power limit" in "Ailuros Project"
+type "250 mW"
+click button "Enter limits" in "Ailuros Project"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol J1_Test (3 pins)*"
+
+# R_1k: two through-hole pads 12.7 mm apart, pins 1 A and 2 B, and its 1 kΩ resistor behavior.
+click field "New component name" in "Ailuros Project"
+key Ctrl+A
+type "R_1k"
+click field "Reference prefix" in "Ailuros Project"
+key Ctrl+A
+type "R"
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "R_1k · *"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "A"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "B"
+click field "Symbol pin side" in "Ailuros Project"
+key Ctrl+A
+type "right"
+click button "Add pin" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "rect"
+click field "Pad X" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad X" in "Ailuros Project"
+key Ctrl+A
+type "12.7"
+click button "Add pad" in "Ailuros Project"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 A → pad 1 · pin 2 B → pad 2"
+click field "Outline width" in "Ailuros Project"
+key Ctrl+A
+type "15.24"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Outline X" in "Ailuros Project"
+key Ctrl+A
+type "6.35"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Measured outline" in "Ailuros Project"
+click button "Enter limits" in "Ailuros Project"
+click field "Component family" in "Ailuros Project"
+key Ctrl+A
+type "Resistor"
+click field "Model value" in "Ailuros Project"
+key Ctrl+A
+type "1 kΩ"
+click field "Terminal map" in "Ailuros Project"
+key Ctrl+A
+type "1=A,2=B"
+click button "Behavior" in "Ailuros Project"
+click button "Publish revision" in "Ailuros Project"
+wait committed "Project revision"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol R_1k (2 pins)*"
+
+# RV_10k, the new potentiometer, authored into the project library (line 38): the second builder
+# finds it in the project, not in this builder's library. Its pins, pads, then the linear track.
+click field "New component name" in "Ailuros Project"
+key Ctrl+A
+type "RV_10k"
+click field "Reference prefix" in "Ailuros Project"
+key Ctrl+A
+type "RV"
+click button "New component" in "Ailuros Project"
+wait for group "Library" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "RV_10k · *"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Add pin" in "Ailuros Project"
+click button "Draw body" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Add pin" in "Ailuros Project"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click button "Add pad" in "Ailuros Project"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 VIN → pad 1 · pin 2 SENSE → pad 2 · pin 3 RET → pad 3"
+click button "Measured outline" in "Ailuros Project"
+click field "Power limit" in "Ailuros Project"
+type "250 mW"
+click button "Enter limits" in "Ailuros Project"
+click field "Component family" in "Ailuros Project"
+key Ctrl+A
+type "Linear potentiometer"
+click field "Model value" in "Ailuros Project"
+key Ctrl+A
+type "10 kΩ"
+click field "Terminal map" in "Ailuros Project"
+key Ctrl+A
+type "1=VIN,2=SENSE,3=RET"
+click button "Behavior" in "Ailuros Project"
+click button "Publish revision" in "Ailuros Project"
+wait committed "Project revision"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol RV_10k (3 pins)*"
+
+# A sheet and a board: a part is staged on both together.
+click button "Add" in "Ailuros Project"
+wait for button "Add sheet" in "Ailuros Project"
+click button "Add sheet" in "Ailuros Project"
+wait for group "Sheet" in "Ailuros Project"
 click button "Add" in "Ailuros Project"
 wait for button "Add protoboard" in "Ailuros Project"
 click button "Add protoboard" in "Ailuros Project"
 wait for group "Bench" in "Ailuros Project"
-click field "Contact" in "Ailuros Project"
+wait for group "Parts" in "Ailuros Project"
+# Add seeds an empty board; the Protoboard group offers the breadboard.
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "*420 holes*"
+wait for label "Library search" in "Ailuros Project" value "3 of 3 part(s) match every part"
+
+# J1 by keyboard: pick it, type its first hole, turn it three quarters along row A.
+click button "Part J1_Test · project library Ailuros" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "staged: nothing is written yet"
+wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: no simulation model*"
+click field "First hole" in "Ailuros Project"
 type "A1"
-click field "Contact" in "Ailuros Project"
+key Enter
+wait for label "Placement preview" in "Ailuros Project" value "*pin 3 (pad 3) → C1 at*"
+wait for label "Placement preview" in "Ailuros Project" value "*share conductor row 1 A-E*"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+wait for label "Placement preview" in "Ailuros Project" value "*pin 1 (square mark) in A1*"
+wait for label "Placement preview" in "Ailuros Project" value "*pin 3 (pad 3) → A3 at (5.08 mm, 7.62 mm): free*"
+wait for button "Hole A3" in "Ailuros Project" value "staged lead*"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted J1_Test as J1: pin 1 → A1, pin 2 → A2, pin 3 → A3"
+
+# R1 and R2: two leads along a row, unturned.
+click field "Search package" in "Ailuros Project"
+key Ctrl+A
+type "R_1k"
+key Enter
+click button "Part R_1k · project library Ailuros" in "Ailuros Project"
+wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: behavior model resistor-1000-ohm revision 1*"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
 type "B1"
-click field "Component value" in "Ailuros Project"
-type "1 kΩ"
-click field "Contact" in "Ailuros Project"
+key Enter
+wait for label "Placement preview" in "Ailuros Project" value "*pin 2 (pad 2) → B6 at*"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted R_1k as R1: pin 1 → B1, pin 2 → B6"
+click button "Part R_1k · project library Ailuros" in "Ailuros Project"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
 type "D2"
-click field "Component value" in "Ailuros Project"
-type "1 kΩ"
-click field "Contact" in "Ailuros Project"
-type "C2"
-click field "Contact" in "Ailuros Project"
-type "C6"
-click field "Contact" in "Ailuros Project"
-type "C3"
-click field "Contact" in "Ailuros Project"
-type "C7"
+key Enter
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted R_1k as R2: pin 1 → D2, pin 2 → D7"
+
+# The jumpers, with the Wires group: W1 C2–C6, W2 C3–C7.
+click button "Hole C2" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Wire started at C2.*"
+click button "Hole C6" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+click button "Hole C3" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Wire started at C3.*"
+click button "Hole C7" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+
+# Only explicit acceptance writes the wires, junctions and labels.
 click button "Propose sheet from bench" in "Ailuros Project"
 wait for button "Accept sheet" in "Ailuros Project"
 click button "Accept sheet" in "Ailuros Project"
-wait for label "Terminal groups" in "Ailuros Project" number 3
+wait for group "Sheet" in "Ailuros Project"
+# The three intended groups, by pin identity.
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.1, R1.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, R1.2, R2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.3, R2.2}*"
+
+# The meter observes the terminal Compare wiring selects: J1.2's contact, ideal first. Line 37.
+click button "As wired" in "Ailuros Project"
+# The Probe load starts at 1 kΩ: emptied, the meter is ideal.
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A2"
+click button "Compare wiring" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Selected object" in "Ailuros Project" value "*A2*"
+# Observing changes what is observed: a 1 kΩ meter loads SENSE to 1.667 V;
+# detached, nothing is read, and an ideal meter again reads 2.500 V.
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type "1 kΩ"
+key Enter
+wait for label "Run status" in "Ailuros Project" value "Probe load: 1 kΩ is 1000 Ω · shown, not attached*"
+key Enter
+wait committed "Meter reading"
+wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
+click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" value "not attached"
+# An ideal meter attached again reads 2.500 V.
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# A wrong row, then its repair: both independent connectivity checks agree again afterwards.
+click button "Hole C6" in "Ailuros Project"
+click button "Pick up wire end" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "W1 end 2 picked up from C6.*"
+click button "Hole E3" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · W1 end 2: C6 → E3 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+# The meter observes J1.2 again: its contact is selected once more.
+click button "Hole A2" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+# W1 now joins SENSE to RET.
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, J1.3, R2.1, R2.2}*"
+wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · *R1*"
+click button "Undo" in "Ailuros Project"
+# The three intended groups, by pin identity.
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.1, R1.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, R1.2, R2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.3, R2.2}*"
+wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · passed"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A2"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# R2 becomes 2 kΩ without a lead moving: SENSE reads 3.333 V, continuity is unchanged.
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "D2"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" value "*D2*"
+click field "Component value" in "Ailuros Project"
+key Ctrl+A
+type "2 kΩ"
+key Enter
+key Enter
+wait committed "Meter reading"
+wait for label "Meter reading" in "Ailuros Project" number 3.333 within 0.001
+# The three intended groups, by pin identity.
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.1, R1.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, R1.2, R2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.3, R2.2}*"
+wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · passed"
 
 # A synthetic recording, bound to the placement and labelled as replay. Only the first of 03's five
 # rows qualifies: unit A, session 1, sequence 40, captured at 1000 ms and received at 1090 ms.
@@ -73,41 +400,16 @@ expect label "What supports it?" in "Ailuros Project" other "measurement"
 
 # Save the experiment with its recording.
 click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
-wait for label "Save receipt" in "Ailuros Project" other ""
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-commodity"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-commodity"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
-
-# This installation is clean: no sender's journal, no caches, nothing but the archive it holds.
-relaunch
-click button "Open" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
-
-# Follow J1.2 to its socket.
-click button "Inspector" in "Ailuros Project"
-click field "Contact" in "Ailuros Project"
-type "A2"
-wait for label "Selected object" in "Ailuros Project" value "*A2*"
-wait for label "Terminal groups" in "Ailuros Project" number 3
-
-# Both probe loads, compared on the reopened revision: ideal 2.500 V, a 1 kΩ meter 1.667 V.
-click button "As wired" in "Ailuros Project"
-click button "Attach meter" in "Ailuros Project"
-click button "Run simulation" in "Ailuros Project"
-wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
-click field "Probe load" in "Ailuros Project"
-type "1 kΩ"
-wait committed "Meter reading"
-wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
-click button "Detach meter" in "Ailuros Project"
-wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
-
-# No live access transferred. The binding is there and inactive: the unit is still named, the
-# source is still the recording, and enabling the device is still an unpressed, explicit step —
-# reopening a project never reactivates a device, and no capture started on its own.
-wait for label "Bound unit" in "Ailuros Project" other ""
-expect label "Observation source" in "Ailuros Project" value "replay"
-expect label "Observation source" in "Ailuros Project" other "live"
-expect button "Enable device" in "Ailuros Project" enabled
-expect label "What supports it?" in "Ailuros Project" value "*recording*"
-wait for label "Tool availability" in "Ailuros Project" other ""
 tree

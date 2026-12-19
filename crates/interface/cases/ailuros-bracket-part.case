@@ -1,0 +1,104 @@
+# Ailuros 04 · Turn Dimensioned solid into a part editor (`04-solids.lingua`, the first checkbox of
+# "Turn Dimensioned solid into a part editor"): a Dimensioned solid saves a part, not a sketch; its
+# bracket fields and a general feature edit change that part with the analytic bracket checked
+# against it; the bracket it exports migrates into an Ailuros project as an editable part, whose
+# analytic reference follows its edits there.
+#
+# Every expected number is a hand calculation, not a value the editor reported earlier. With
+# f(z) = 1 + (k − 1) z / h the section scale of a bracket lofted to k over its height h:
+# - the default 80 × 40 × 8 mm bracket with a Ø10 bore: (3200 − 25π) × 8 = 24,971.6815 mm³;
+# - with 4 mm rounds, a 2 mm pocket and k = 1.1: (3200 − 16(4 − π) − 25π) × ∫₀⁸ f² −
+#   (76 × 36 − 4(4 − π) − 25π) × ∫₂⁸ f², ∫₀⁸ f² = 8.826667, ∫₂⁸ f² = 6.77625: 9,446.5111 mm³;
+# - widened to 100 mm: (4000 − 16(4 − π) − 25π) × 8.826667 − (96 × 36 − 4(4 − π) − 25π) ×
+#   6.77625 = 11,628.9444 mm³.
+case ailuros_bracket_part
+tags interface ailuros
+timeout 120
+recipient
+data "ailuros-bracket-part"
+folder "exports"
+grant create "exports/bracket.ifc"
+grant create "ailuros-bracket-part/Carrier.ailuros"
+
+# A new Dimensioned solid starts as the default bracket's part.
+place "Dimensioned solid"
+wait for label "Part features" in "Dimensioned solid" value "A new part from the default bracket · 24971.6815 mm³ part · 4 features · analytic bracket 24971.6815 mm³ · agrees within 0.01 mm³*"
+
+# Round, pocket and loft it with the bracket fields: they write onto the part's own features.
+click field "Corner radius" in "Dimensioned solid"
+key Ctrl+A
+type "4"
+click field "Shell wall/floor" in "Dimensioned solid"
+key Ctrl+A
+type "2"
+click field "Top scale" in "Dimensioned solid"
+key Ctrl+A
+type "1.1"
+click button "Accept solid" in "Dimensioned solid"
+wait for label "Solid properties" in "Dimensioned solid" value "*exact 9446.51111 mm³*"
+wait for label "Part features" in "Dimensioned solid" number 9446.5111 within 0.01
+wait for label "Part features" in "Dimensioned solid" value "9446.5111 mm³ part · 9 features · analytic bracket 9446.5111 mm³ · agrees within 0.01 mm³*"
+
+# A general feature edit, refused in the wrong unit, then the named width set to 100 mm.
+click field "Feature edit" in "Dimensioned solid"
+key Ctrl+A
+type "width_mm=10 cm"
+click button "Apply feature edit" in "Dimensioned solid"
+wait for label "Part features" in "Dimensioned solid" value "Not accepted: *The part is unchanged."
+click field "Feature edit" in "Dimensioned solid"
+key Ctrl+A
+type "width_mm=100"
+click button "Apply feature edit" in "Dimensioned solid"
+wait for label "Part features" in "Dimensioned solid" number 11628.9444 within 0.01
+wait for label "Part features" in "Dimensioned solid" value "11628.9444 mm³ part · 9 features · analytic bracket 11628.9444 mm³ · agrees within 0.01 mm³*"
+wait for label "Solid properties" in "Dimensioned solid" value "*exact 11628.94444 mm³*"
+
+# Export the accepted bracket.
+click field "Material" in "Dimensioned solid"
+key Ctrl+A
+type "Steel"
+click field "IFC file" in "Dimensioned solid"
+key Ctrl+A
+type "~/exports/bracket.ifc"
+click button "Export accepted IFC" in "Dimensioned solid"
+wait for label "IFC bracket exchange" in "Dimensioned solid" value "Exported and checked*"
+
+# Migrate it into a project: nothing without a file, then the part with its analytic reference.
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Carrier"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Carrier · unsaved draft"
+wait for group "Part" in "Ailuros Project"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "bracket"
+click button "Migrate bracket" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Migrate bracket was refused: name the bracket's IFC file in Bracket IFC*"
+wait for label "Part" in "Ailuros Project" value "no part · type a name and press New part"
+click field "Bracket IFC" in "Ailuros Project"
+key Ctrl+A
+type "~/exports/bracket.ifc"
+click button "Migrate bracket" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "bracket · mechanical/bracket.json · 9 feature(s) · plane 1 chosen for the sketch"
+wait for label "Part volume" in "Ailuros Project" number 11628.9444 within 0.01
+wait for label "Bracket reference" in "Ailuros Project" value "11628.9444 mm³ analytic bracket · part 11628.9444 mm³ · agrees within 0.01 mm³"
+
+# The same name twice is refused, changing nothing.
+click button "Migrate bracket" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "This project already has mechanical/bracket.json*"
+
+# Edited back to 80 mm in the project, its analytic reference follows.
+click field "Dimension" in "Ailuros Project"
+key Ctrl+A
+type "width_mm"
+click field "Dimension value" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click button "Edit dimension" in "Ailuros Project"
+wait for label "Preview volume" in "Ailuros Project" number 9446.5111 within 0.01
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 9446.5111 within 0.01
+wait for label "Bracket reference" in "Ailuros Project" value "9446.5111 mm³ analytic bracket · part 9446.5111 mm³ · agrees within 0.01 mm³"

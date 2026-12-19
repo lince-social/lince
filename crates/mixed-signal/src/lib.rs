@@ -6,8 +6,10 @@ pub mod firmware_pin;
 pub mod hdl;
 pub mod i2c;
 pub mod i2c_fixture;
+pub mod mapped;
 mod stepping;
 pub mod subcircuit;
+pub mod trigger;
 mod vcd;
 
 use lince_kernel::agenda::{Agenda, Job};

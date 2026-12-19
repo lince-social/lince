@@ -1,7 +1,11 @@
 //! Classical one-sided open-circuit voltage noise at thermal equilibrium.
 use crate::{Error, Group, Model, Node};
 pub const METHOD: &str = "johnson-rc/1";
+/// The method of [`Group::network_noise`].
+pub const NETWORK_METHOD: &str = "nyquist-network/1";
 const BOLTZMANN: f64 = 1.380649e-23;
+/// The temperatures, kelvin, a noise computation accepts.
+pub const KELVIN: std::ops::RangeInclusive<f64> = 1.0..=2000.;
 
 pub struct ThermalNoise {
     flat: f64,
@@ -10,7 +14,7 @@ pub struct ThermalNoise {
 
 impl Group {
     pub fn thermal_noise(&self, a: Node, b: Node, kelvin: f64) -> Result<ThermalNoise, Error> {
-        if !(1.0..=2000.).contains(&kelvin) || a == b {
+        if !KELVIN.contains(&kelvin) || a == b {
             return Err(Error::InvalidModel);
         }
         let pins = (self.state.node(a)?, self.state.node(b)?);
@@ -35,6 +39,40 @@ impl Group {
             return Err(Error::InvalidModel);
         }
         Ok(ThermalNoise { flat, tau })
+    }
+}
+impl Group {
+    /// The one-sided open-circuit thermal noise density (V²/Hz) of `a` relative to `b` at `hz`:
+    /// 4kT·Re Z(f), with Z the impedance between them ([`Group::impedance`]). This is Nyquist's
+    /// theorem for a reciprocal passive network in thermal equilibrium at `kelvin`, every
+    /// independent source zeroed. A junction, a controlled source or a heat element is neither
+    /// passive nor reciprocal, so a group holding one is refused.
+    pub fn network_noise(&self, a: Node, b: Node, kelvin: f64, hz: f64) -> Result<f64, Error> {
+        if !KELVIN.contains(&kelvin) {
+            return Err(Error::InvalidModel);
+        }
+        if self.state.models.iter().any(|m| {
+            matches!(
+                m,
+                Model::Diode { .. }
+                    | Model::Controlled { .. }
+                    | Model::Heat { .. }
+                    | Model::Regulator { .. }
+            )
+        }) {
+            return Err(Error::Unsupported(
+                "thermal noise is computed for networks of resistors, switches, capacitors, \
+                 inductors and independent sources only: a junction's shot noise and an active \
+                 source's or a regulator's noise are not modelled",
+            ));
+        }
+        let z = self.impedance(hz, a, b)?;
+        let density = 4. * BOLTZMANN * kelvin * z.real;
+        if !density.is_finite() {
+            return Err(Error::InvalidModel);
+        }
+        // Re Z of a passive network is never negative; a rounding residue below zero is none.
+        Ok(density.max(0.))
     }
 }
 impl ThermalNoise {

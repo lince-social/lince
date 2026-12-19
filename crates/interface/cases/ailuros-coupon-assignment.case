@@ -1,0 +1,131 @@
+# Ailuros 06 `coupon_assignment`, first half (`06-materials.lingua`: "Test `coupon_assignment` by
+# entering the table below and checking the density bounds. Remove conductivity. The mass remains
+# available and the thermal study names its missing input. Undo, save and reopen with the original
+# property revision and sample evidence."), through the installed controls alone. The reopen in a
+# clean installation of its own is `ailuros-coupon-assignment-reopen.case`.
+#
+# The table and metadata are 06's own. By hand: 100.00 × 20.00 × 2.00 mm = 4 cm³ and 10.00 g, so
+# 2,500 kg/m³; the least mass over the greatest volume, 9.98 g / (100.01 × 20.01 × 2.01) mm³ =
+# 2,481.1 kg/m³, and the reverse, 10.02 g / (99.99 × 19.99 × 1.99) mm³ = 2,519.1 kg/m³, rounded
+# outwards to 2,481–2,520 kg/m³: inside 2,475–2,525, uncertain against 2,490–2,510. The example's
+# plate is (3200 − 25π) × 8 = 24,971.6815 mm³, so 2,500 kg/m³ gives 62.4292 g.
+case ailuros_coupon_assignment
+tags interface ailuros
+timeout 120
+recipient
+data "ailuros-coupon"
+grant create "ailuros-coupon/Coupon.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Coupon"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Coupon*"
+
+# The material: the coupon table entered with its metadata, and a supplier's conductivity.
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "coupon-alloy"
+click field "Material revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Valid from" in "Ailuros Project"
+key Ctrl+A
+type "10 °C"
+click field "Valid to" in "Ailuros Project"
+key Ctrl+A
+type "30 °C"
+click field "Evidence name" in "Ailuros Project"
+key Ctrl+A
+type "coupon-c1"
+click field "Sample row" in "Ailuros Project"
+key Ctrl+A
+type "C1,100.00,20.00,2.00,10.00"
+click button "Add sample" in "Ailuros Project"
+click field "Observation metadata" in "Ailuros Project"
+key Ctrl+A
+type "{\"source\": \"synthetic\", \"revision\": 1, \"temperature_C\": 20, \"absolute_bounds\": {\"length_mm\": 0.01, \"width_mm\": 0.01, \"thickness_mm\": 0.01, \"mass_g\": 0.02}}"
+click button "Import observations" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Entered, not accepted: density 2* ± * kg/m3 measured on 1 coupon(s), band 2481–2520 kg/m³*"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "thermal_conductivity"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "150"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "W/(m K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "supplier"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "coupon lab report 7"
+click button "Add property" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "coupon-alloy@1 · density 2* | thermal_conductivity 150 ± 5 W/(m K) valid 283.15–303.15 K from supplier coupon lab report 7"
+click button "Start material" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "no material entered"
+
+# Assigned to the example's plate.
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "coupon-alloy@1"
+click field "Operating temperature" in "Ailuros Project"
+key Ctrl+A
+type "293.15 K"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · coupon-alloy@1 · 62.429* g at 293.15 K"
+wait for label "Thermal study" in "Ailuros Project" value "steady heat study of mechanical/plate.json has its inputs from coupon-alloy@1 at 293.15 K: thermal_conductivity 150 W/(m K)"
+
+# The density bounds, read back from evidence/: inside 2475–2525, uncertain against 2490–2510.
+click field "Density test band" in "Ailuros Project"
+key Ctrl+A
+type "2475–2525 kg/m3"
+click button "Check density" in "Ailuros Project"
+wait for label "Density check" in "Ailuros Project" value "evidence/materials/coupon-c1.csv for coupon-alloy@1: 1 coupon(s), 4.000 cm³, 2500.0 kg/m³, band 2481–2520 kg/m³ · inside the test band 2475–2525 kg/m³ · physical validation stays open until a separate coupon is measured"
+click field "Density test band" in "Ailuros Project"
+key Ctrl+A
+type "2490–2510 kg/m3"
+click button "Check density" in "Ailuros Project"
+wait for label "Density check" in "Ailuros Project" value "evidence/materials/coupon-c1.csv for coupon-alloy@1: 1 coupon(s), 4.000 cm³, 2500.0 kg/m³, band 2481–2520 kg/m³ · uncertain against the test band 2490–2510 kg/m³: report the uncertainty, no pass*"
+
+# Remove the conductivity: the mass stays available, the thermal study names what it lacks.
+click field "Removed property" in "Ailuros Project"
+key Ctrl+A
+type "thermal_conductivity"
+click field "New revision" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Remove property" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Remove thermal_conductivity from mechanical/plate.json: coupon-alloy@1 → coupon-alloy@2*applied as one guarded edit*"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · coupon-alloy@2 · 62.429* g at 293.15 K"
+wait for label "Thermal study" in "Ailuros Project" value "steady heat study of mechanical/plate.json cannot run on coupon-alloy@2: material property thermal_conductivity unavailable: coupon-alloy@2 holds no value, relation or measurement for thermal_conductivity"
+
+# Undo: the original revision, its conductivity and its evidence are back.
+click button "Undo" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · coupon-alloy@1 · 62.429* g at 293.15 K"
+wait for label "Thermal study" in "Ailuros Project" value "steady heat study of mechanical/plate.json has its inputs from coupon-alloy@1 at 293.15 K: thermal_conductivity 150 W/(m K)"
+
+# Save. The reopen is the next case's.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-coupon"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-coupon"
+click field "Name" in "File picker"
+type "Coupon.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Coupon · revision * · digest *"
+wait for label "Unpublished changes" in "Ailuros Project" number 0

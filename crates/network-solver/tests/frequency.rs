@@ -23,7 +23,7 @@ const C: Model = Model::Capacitor {
 };
 
 #[test]
-fn rc_sweep_checks_both_sides_of_the_pole_and_refuses_nonlinearity() {
+fn rc_sweep_checks_both_sides_of_the_pole_and_linearizes_a_diode_at_its_operating_point() {
     let pole = 1000. / TAU;
     let rc = circuit(&[(1, 0, SOURCE), (1, 2, R), (2, 0, C)]);
     let sweep = ac::frequencies(pole / 10., pole * 10., 3).unwrap();
@@ -44,11 +44,35 @@ fn rc_sweep_checks_both_sides_of_the_pole_and_refuses_nonlinearity() {
         saturation_amps: 1e-12,
         thermal_volts: 0.026,
     };
-    let nonlinear = circuit(&[(1, 0, SOURCE), (1, 2, R), (2, 0, C), (2, 0, diode)]);
-    assert_eq!(
-        nonlinear.ac(pole, 1, &[2]).unwrap_err(),
-        Error::InvalidModel
+    // 1 mA drawn into OUT biases the diode; it is its conductance there, beside R and C.
+    let bias = Model::Current { amps: 1e-3 };
+    let nonlinear = circuit(&[
+        (1, 0, SOURCE),
+        (1, 2, R),
+        (2, 0, C),
+        (2, 0, diode),
+        (0, 2, bias),
+    ]);
+    // By bisection: 1 mA = V/1 kΩ + IS·(e^(V/VT) − 1).
+    let (mut low, mut high) = (0_f64, 1_f64);
+    for _ in 0..200 {
+        let v = 0.5 * (low + high);
+        if v / 1000. + 1e-12 * (v / 0.026).exp_m1() > 1e-3 {
+            high = v;
+        } else {
+            low = v;
+        }
+    }
+    let conductance = 1e-12 / 0.026 * (low / 0.026).exp();
+    let omega = TAU * pole;
+    let (re, im) = (1e-3 + conductance, omega * 1e-6);
+    let magnitude = 1e-3 / re.hypot(im);
+    let v = nonlinear.ac(pole, 1, &[2]).unwrap()[0];
+    assert!(
+        (v.real.hypot(v.imag) / magnitude - 1.).abs() <= 1e-7,
+        "{v:?} against {magnitude}"
     );
+    assert!((v.imag.atan2(v.real) + im.atan2(re)).abs() <= 1e-7, "{v:?}");
 }
 
 #[test]

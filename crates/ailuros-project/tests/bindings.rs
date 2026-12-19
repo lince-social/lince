@@ -1,22 +1,14 @@
-//! Stage 02's `replacement_preview`, on the Record's own numbers.
-//!
-//! One head against two hosts; a synthetic rail limited to 2.00 A; 0.80 A and 0.90 A together
-//! allowed; a third 0.40 A load reported as a 0.10 A deficit; the same rail *unverified* once the
-//! third rating is removed. Then the terminal identity itself: a port exists before a symbol,
+//! Stage 02's terminal identity, on the Record's own binding: a conflicting association is
+//! refused, a neighbour keeps its ports when a head is rebound, a port exists before a symbol,
 //! socket or pad, a reference rename preserves the binding, and a symbol deleted and drawn again
-//! with the old label requires explicit rebinding.
+//! with the old label requires explicit rebinding. The loads and the 0.10 A shortfall are the
+//! connector trial's (`replacement_preview` in `tests/connectors.rs`).
 //!
 //! Every number and every phrase quoted in a comment comes from
 //! `institute/trails/ailuros/02-interfaces.lingua`.
 
-use std::collections::BTreeMap;
-
-use lince_ailuros_project::bindings::{
-    Association, Binding, Bindings, Budgets, Change, Rail, Ratings, Replacement, Requirement, Side,
-    try_replacement,
-};
-use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef, Quantity};
-use lince_ailuros_project::{Error, ProjectId};
+use lince_ailuros_project::Error;
+use lince_ailuros_project::bindings::{Association, Binding, Bindings, Change, Requirement, Side};
 
 /// The version 1 binding record of 02, quoted byte for byte, down to the two-space indent, the
 /// one-line array and the trailing newline.
@@ -38,56 +30,6 @@ const SYMBOL: &str = "9a510d2b-744a-40a6-aaeb-000000000002";
 /// A symbol deleted and drawn again carries a fresh UUID, whatever label is typed on it.
 const REDRAWN_SYMBOL: &str = "9a510d2b-744a-40a6-aaeb-000000000003";
 
-fn project() -> ProjectId {
-    ProjectId("Head".to_string())
-}
-
-/// One endpoint of a mismatch: the host slot's shared rail.
-fn port_ref(occurrence: &str, port: &str) -> ObjectRef {
-    ObjectRef::new(
-        project(),
-        Vec::new(),
-        Discipline::Assembly,
-        ObjectKey::Port {
-            occurrence: occurrence.to_string(),
-            port: port.to_string(),
-        },
-    )
-    .expect("a port reference names a non-empty occurrence and port")
-}
-
-/// The other endpoint: the candidate part, as the distinct physical unit it is.
-fn unit_ref(serial: &str) -> ObjectRef {
-    ObjectRef::new(
-        project(),
-        Vec::new(),
-        Discipline::Assembly,
-        ObjectKey::Unit {
-            serial: serial.to_string(),
-        },
-    )
-    .expect("a unit reference names a non-empty serial")
-}
-
-/// A host slot whose one synthetic `V5` rail can supply `amps`.
-fn host(slot: &str, amps: f64) -> Budgets {
-    Budgets {
-        at: port_ref(slot, "v5"),
-        rails: BTreeMap::from([("V5".to_string(), Rail { amps })]),
-    }
-}
-
-/// A candidate's declared draws, by `<rail>.<function>`. `None` is an absent rating.
-fn candidate(serial: &str, draws: &[(&str, Option<f64>)]) -> Ratings {
-    Ratings {
-        at: unit_ref(serial),
-        draws: draws
-            .iter()
-            .map(|(key, draw)| ((*key).to_string(), *draw))
-            .collect(),
-    }
-}
-
 /// The Record's own record, parsed.
 fn record() -> Binding {
     Binding::read(RECORD.as_bytes()).expect("the Record's binding record reads")
@@ -108,199 +50,14 @@ fn neighbour() -> Binding {
     }
 }
 
-/// `replacement_preview`: the three loads, the 0.10 A shortfall, the unverified total, the two
-/// separately rejected conditions, both endpoints of every violation, an accepted replacement
-/// whose neighbour keeps its ports, and rejection reasons that survive a change of display units.
+/// A conflicting association for a bound pair is refused, never merged; and with a neighbour in
+/// the same assembly, rebinding the replaced head's layout leaves the neighbour's record byte for
+/// byte. The electrical side of a replacement (the three loads, the 0.10 A shortfall, the
+/// unverified total) is the connector trial's: `replacement_preview` in `tests/connectors.rs`.
 #[test]
-fn replacement_preview() {
-    // One head against two hosts: a 2.00 A rail and a 1.50 A one.
-    let two_amp = host("host-a", 2.00);
-    let one_and_a_half = host("host-b", 1.50);
-
-    // "allow simultaneous 0.80 A and 0.90 A loads": 1.70 A inside a 2.00 A budget.
-    let two_loads = candidate(
-        "HEAD-0001",
-        &[("V5.sense", Some(0.80)), ("V5.heater", Some(0.90))],
-    );
-    let allowed = try_replacement(&two_amp, &two_loads);
-    assert_eq!(
-        allowed.met,
-        vec!["V5".to_string()],
-        "0.80 A and 0.90 A together are 1.70 A of a 2.00 A rail: V5 is met"
-    );
-    assert!(
-        allowed.violated.is_empty(),
-        "nothing is short on host-a: {:?}",
-        allowed.violated.first().map(|s| s.rail.clone())
-    );
-    assert!(
-        allowed.unverified.is_empty(),
-        "both ratings are stated, so the total is established"
-    );
-    assert!(
-        allowed.lost.is_empty(),
-        "and no dependent function is taken away: {:?}",
-        allowed.lost
-    );
-
-    // The same head against the second host answers differently: 1.70 A of a 1.50 A rail is
-    // short by 0.20 A. Two hosts, two comparisons, neither one standing in for the other.
-    let on_small = try_replacement(&one_and_a_half, &two_loads);
-    assert_eq!(
-        on_small.violated.len(),
-        1,
-        "host-b cannot carry 1.70 A on V5"
-    );
-    assert!(
-        (on_small.violated[0].deficit_a - 0.20).abs() < 1e-9,
-        "host-b is short by 0.20 A, found {} A",
-        on_small.violated[0].deficit_a
-    );
-    assert!(
-        allowed.met != on_small.met || allowed.violated.len() != on_small.violated.len(),
-        "the two hosts do not give the same answer for one head"
-    );
-
-    // "then add 0.40 A and report a 0.10 A deficit": 0.80 + 0.90 + 0.40 = 2.10 A of 2.00 A.
-    let three_loads = candidate(
-        "HEAD-0001",
-        &[
-            ("V5.sense", Some(0.80)),
-            ("V5.heater", Some(0.90)),
-            ("V5.fan", Some(0.40)),
-        ],
-    );
-    let short = try_replacement(&two_amp, &three_loads);
-    assert!(
-        short.met.is_empty(),
-        "V5 is no longer met: {:?}",
-        short.met.first()
-    );
-    assert_eq!(short.violated.len(), 1, "one rail, one shortfall");
-    let shortfall = short.violated[0].clone();
-    assert_eq!(shortfall.rail, "V5", "V5 is the rail at fault");
-    assert!(
-        (shortfall.budget_a - 2.00).abs() < 1e-12,
-        "the synthetic rail is limited to 2.00 A, found {} A",
-        shortfall.budget_a
-    );
-    assert!(
-        (shortfall.demanded_a - 2.10).abs() < 1e-9,
-        "the three loads demand 2.10 A, found {} A",
-        shortfall.demanded_a
-    );
-    // The Record's deficit is 0.10 A. Binary floating point cannot hold 0.8 + 0.9 + 0.4 − 2.0
-    // exactly, so the equality is stated at nine decimals and again as the reading itself.
-    assert!(
-        (shortfall.deficit_a - 0.10).abs() < 1e-9,
-        "the Record's 0.10 A deficit, found {} A",
-        shortfall.deficit_a
-    );
-    assert_eq!(
-        format!("{:.2}", shortfall.deficit_a),
-        "0.10",
-        "and it reads 0.10 A"
-    );
-    assert_eq!(
-        short.lost,
-        vec![
-            "V5.fan".to_string(),
-            "V5.heater".to_string(),
-            "V5.sense".to_string(),
-        ],
-        "every function on the violated rail is identified as lost"
-    );
-
-    // "Highlight both endpoints of a mismatch": every shortfall carries the host rail and the
-    // candidate drawing on it, and the two are different objects.
-    for (budgets, comparison) in [(&two_amp, &short), (&one_and_a_half, &on_small)] {
-        for violation in &comparison.violated {
-            assert_eq!(
-                violation.host, budgets.at,
-                "the host rail is one endpoint of {}",
-                violation.rail
-            );
-            assert_eq!(
-                violation.candidate,
-                unit_ref("HEAD-0001"),
-                "the candidate is the other endpoint of {}",
-                violation.rail
-            );
-            assert_ne!(
-                violation.host, violation.candidate,
-                "two endpoints, so a view can frame both of them together"
-            );
-        }
-    }
-
-    // "Remove the third rating and mark the total unverified." Not zero, and not a pass: at
-    // 1.70 A a zero reading would have passed, which is exactly the mistake being prevented.
-    let unrated = candidate(
-        "HEAD-0001",
-        &[
-            ("V5.sense", Some(0.80)),
-            ("V5.heater", Some(0.90)),
-            ("V5.fan", None),
-        ],
-    );
-    let unknown = try_replacement(&two_amp, &unrated);
-    assert_eq!(
-        unknown.unverified,
-        vec!["V5".to_string()],
-        "the rail whose total includes an absent rating is named unverified"
-    );
-    assert!(
-        unknown.violated.is_empty(),
-        "no shortfall is reported for an unknown draw: {:?}",
-        unknown.violated.first().map(|s| s.rail.clone())
-    );
-    assert!(
-        unknown.met.is_empty(),
-        "and it is not passed either, which reading the absent rating as zero would have done"
-    );
-    assert_eq!(
-        unknown.lost,
-        vec![
-            "V5.fan".to_string(),
-            "V5.heater".to_string(),
-            "V5.sense".to_string(),
-        ],
-        "the functions on the rail stay listed as lost until a rating arrives"
-    );
-
-    // "Reject a mirrored connector and a missing return separately." Two findings, from the two
-    // APIs responsible for them, never merged into one.
-    //
-    // The missing return is electrical: the candidate draws on a rail the host does not have at
-    // all, which is a violation against a zero budget rather than an absent condition.
-    let needs_return = candidate(
-        "HEAD-0001",
-        &[("V5.sense", Some(0.80)), ("RET.sense", Some(0.80))],
-    );
-    let no_return = try_replacement(&two_amp, &needs_return);
-    assert_eq!(
-        no_return.met,
-        vec!["V5".to_string()],
-        "the supply rail is still met"
-    );
-    assert_eq!(
-        no_return.violated.len(),
-        1,
-        "exactly one electrical finding, for the return"
-    );
-    assert_eq!(
-        no_return.violated[0].rail, "RET",
-        "the return the host does not supply"
-    );
-    assert!(
-        (no_return.violated[0].budget_a - 0.0).abs() < 1e-12,
-        "a rail the host lacks is a zero budget, found {} A",
-        no_return.violated[0].budget_a
-    );
-
-    // The mirrored connector is a binding finding: the same (occurrence, port) pair would now
-    // resolve to a different pad. That is refused as a conflicting association, never merged
-    // with the existing record and never merged with the electrical finding above.
+fn a_conflicting_binding_is_refused_and_a_neighbour_keeps_its_ports() {
+    // A mirrored connector would resolve the same (occurrence, port) pair to a different pad.
+    // That is refused as a conflicting association, never merged with the existing record.
     let mut set = Bindings::new();
     set.insert(record()).expect("the Record's own binding");
     let mirrored = Binding {
@@ -323,14 +80,6 @@ fn replacement_preview() {
         }
         other => panic!("expected a refused conflicting association, found {other:?}"),
     }
-    assert!(
-        !format!("{refusal}").contains("RET"),
-        "the connector refusal says nothing about the return rail"
-    );
-    assert!(
-        no_return.violated.iter().all(|one| one.rail == "RET"),
-        "and the electrical finding is about the return rail alone, not about the connector"
-    );
     assert_eq!(
         set.len(),
         1,
@@ -340,25 +89,6 @@ fn replacement_preview() {
         set.get("head-test", "sense"),
         Some(&record()),
         "including its pad"
-    );
-
-    // "Accept a compatible replacement ... Keep the previous configuration available."
-    // A preview fits nothing: it is the comparison and only the comparison.
-    let proposal = Replacement {
-        host: two_amp.clone(),
-        candidate: two_loads.clone(),
-        restored: vec!["head-test.sense".to_string()],
-        requires_mapping: Vec::new(),
-    };
-    assert_eq!(
-        proposal.preview(),
-        allowed,
-        "the proposal previews the same comparison and changes nothing"
-    );
-    assert_eq!(
-        try_replacement(&two_amp, &two_loads),
-        allowed,
-        "and the previous configuration is still there to compare against"
     );
 
     // "reopen and show that its neighbor retains its ports and calibration."
@@ -426,33 +156,6 @@ fn replacement_preview() {
             .as_deref(),
         Some("9a510d2b-744a-40a6-aaeb-000000000200"),
         "and only the replaced head moved to a new footprint"
-    );
-
-    // "Preserve the rejection reasons through a change of display units." The stored draw is in
-    // amperes; presenting it in milliamperes is a view decision and re-derives no refusal.
-    let in_amps = Quantity::new(shortfall.deficit_a, "A");
-    let in_milliamps = Quantity::displayed(shortfall.deficit_a * 1000.0, "mA", "100 mA");
-    assert_eq!(
-        format!("{:.2}", in_amps.value),
-        "0.10",
-        "0.10 A as the comparison holds it"
-    );
-    assert_eq!(
-        format!("{:.0}", in_milliamps.value),
-        "100",
-        "100 mA as a builder reads it"
-    );
-    assert_eq!(in_milliamps.text, "100 mA", "with its own display text");
-    assert!(
-        (in_milliamps.value / 1000.0 - in_amps.value).abs() < 1e-12,
-        "one quantity, two displays: {} mA against {} A",
-        in_milliamps.value,
-        in_amps.value
-    );
-    assert_eq!(
-        try_replacement(&two_amp, &three_loads),
-        short,
-        "the same rail, budget, demand and 0.10 A deficit after the display changed"
     );
 }
 

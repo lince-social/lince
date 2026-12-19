@@ -29,7 +29,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::ProjectId;
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
-use lince_ecad::kicad::sheet::{SheetFile, SheetGraph, flatten};
 use lince_ecad::prototype::Prototype;
 use lince_ecad::wiring;
 use lince_ecad::{Design, Document, Id, Pin, Point};
@@ -65,7 +64,7 @@ impl Partition {
     }
 
     /// The display name of the group holding `pin`.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn name_of(&self, pin: Pin) -> Option<&str> {
         self.names.get(&self.group_of(pin)?).map(String::as_str)
     }
@@ -81,7 +80,7 @@ impl Partition {
     }
 
     /// Total grouped terminals.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn terminals(&self) -> usize {
         self.groups.iter().map(BTreeSet::len).sum()
     }
@@ -189,18 +188,6 @@ pub fn sheet_partition(document: &Document) -> Partition {
         .filter(|p| !on_a_net.contains(p))
         .collect();
     Partition::from_named("As drawn", groups, loose)
-}
-
-/// The **intended** partition of a KiCad hierarchy, straight from the codec.
-///
-/// The sheet graph is built by [`lince_ecad::kicad::sheet`] from pin anchors, junctions, labels
-/// and hierarchy; this is the binding, not a second graph builder. Its identity is
-/// [`lince_ecad::kicad::sheet::PinId`] — the sheet instance path, the symbol UUID and the pin
-/// number — so a caller that also holds a schema 2 document maps the two identity spaces itself
-/// rather than having one guessed here.
-#[allow(dead_code, reason = "no caller yet, not even a test")]
-pub fn sheet_graph(files: &BTreeMap<String, SheetFile>, root: &str) -> Result<SheetGraph, String> {
-    flatten(files, root)
 }
 
 /// The **realized** partition: occupied holes and conductive paths alone.
@@ -388,7 +375,7 @@ pub fn compare(intended: &Partition, realized: &Partition) -> Vec<Divergence> {
 /// repaired: this returns terminals, not an edit. Where the comparison that produced the finding
 /// is still to hand, prefer [`traced_endpoints`], which resolves each end through
 /// [`wiring::Comparison::trace`] and therefore carries its contact too.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub fn discrepancy_endpoints(finding: &wiring::Finding) -> Vec<Pin> {
     let mut pins: Vec<Pin> = finding.locations.iter().map(|l| l.pin).collect();
     pins.sort_unstable();
@@ -493,8 +480,9 @@ pub fn read(intended: &Partition, realized: &Partition, pin: Pin) -> Reading {
 pub struct Bound {
     /// The sheet: the intended circuit.
     pub document: Document,
-    /// The physical assembly: what actually touches.
-    pub prototype: Prototype,
+    /// The physical assembly: what actually touches; `Err` says why there is none (a project
+    /// with no bench yet, or a bench that does not bind to the sheet).
+    pub prototype: Result<Prototype, String>,
 }
 
 impl Bound {
@@ -502,17 +490,31 @@ impl Bound {
     pub fn new(document: Document, prototype: Prototype) -> Bound {
         Bound {
             document,
-            prototype,
+            prototype: Ok(prototype),
         }
+    }
+
+    /// A sheet with no assembly bound to it, and why: its drawn groups read, and every reading
+    /// that needs the assembly says `why`.
+    pub fn sheet_only(document: Document, why: String) -> Bound {
+        Bound {
+            document,
+            prototype: Err(why),
+        }
+    }
+
+    /// The assembly, or why there is none.
+    fn assembly(&self) -> Result<&Prototype, String> {
+        self.prototype.as_ref().map_err(Clone::clone)
     }
 
     /// All three partitions from one read of the sheet and the assembly.
     ///
     /// [`lince_ecad::wiring::partitions`] is the single builder; the groups come back keyed by
     /// [`Pin`] with no names at all, and the names below are recovered for display only.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn partitions(&self) -> Result<wiring::Partitions, String> {
-        wiring::partitions(&self.document, &self.prototype)
+        wiring::partitions(&self.document, self.assembly()?)
     }
 
     /// The intended partition.
@@ -522,12 +524,12 @@ impl Bound {
 
     /// The realized partition.
     pub fn realized(&self) -> Result<Partition, String> {
-        strip_partition(&self.document, &self.prototype)
+        strip_partition(&self.document, self.assembly()?)
     }
 
     /// The routed partition, or why there is none.
     pub fn routed(&self) -> Result<Partition, String> {
-        routed_partition(&self.document, &self.prototype)
+        routed_partition(&self.document, self.assembly()?)
     }
 
     /// The partition of the selected implementation.
@@ -545,12 +547,12 @@ impl Bound {
     /// because a session that holds both sources already granted the read, and it is passed
     /// explicitly rather than assumed inside this module.
     pub fn comparison(&self) -> Result<wiring::Comparison, String> {
-        wiring::Comparison::inspect(&self.document, &self.prototype, true)
+        wiring::Comparison::inspect(&self.document, self.assembly()?, true)
     }
 
     /// The terminal seated at a named contact.
     pub fn at_contact(&self, hole: &str) -> Result<Pin, String> {
-        let topology = self.prototype.topology(&self.document)?;
+        let topology = self.assembly()?.topology(&self.document)?;
         topology
             .pin_hole
             .iter()

@@ -2,8 +2,11 @@
 //! package and tolerance correction stands; every affected placement and verdict is listed before
 //! adoption; one update is rejected and another adopted in the same review; the previously built
 //! revision stays reproducible; and a revoked library connection leaves the pinned copy readable.
+#[path = "support/parts.rs"]
+mod fixture;
+
 use lince_ecad::catalogue::{
-    self, Catalogue, Choice, Fork, Key, LocalEdit, Outcome, Package, PinField, fixture,
+    self, Catalogue, Choice, Fork, Key, LocalEdit, Outcome, Package, PinField,
 };
 use lince_ecad::{Board, Design, Document, Instance, Module, Net, Pin, prototype::j1_test};
 use std::collections::{BTreeMap, BTreeSet};
@@ -262,6 +265,14 @@ async fn family_update() {
         Some("K"),
         "the local correction is still there after the undo"
     );
+    assert!(
+        fork.local_changes()
+            .iter()
+            .any(|c| c.contains("Forward Voltage Spread")
+                && c.contains("+/-2% measured on one unit")),
+        "and so is the tolerance correction: {:?}",
+        fork.local_changes()
+    );
 
     // Offline reopen: the fork keeps its pin and its local layer with no catalogue at all.
     let saved = fork.save().unwrap();
@@ -275,6 +286,15 @@ async fn family_update() {
         reopened.local_changes(),
         fork.local_changes(),
         "including the local corrections"
+    );
+    assert!(
+        reopened
+            .local_changes()
+            .iter()
+            .any(|c| c.contains("Forward Voltage Spread")
+                && c.contains("+/-2% measured on one unit")),
+        "the tolerance correction survives the offline reopen: {:?}",
+        reopened.local_changes()
     );
     assert!(
         reopened.part().is_ok(),

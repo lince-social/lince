@@ -1,9 +1,12 @@
 //! Workspace stage 114: update a library part without losing local work. The Lince parts fixture
-//! (`lince_ecad::catalogue::fixture`) is built in a scratch directory; its LED is fetched, pinned
+//! (`tests/support/parts.rs`) is built in a scratch directory; its LED is fetched, pinned
 //! and forked, placed twice, one local mapping is changed, and the fixture's upstream update
 //! (revision 2: pins renamed, `Sim.Pins` swapped) is published and reviewed three-way.
+#[path = "support/parts.rs"]
+mod fixture;
+
 use lince_ecad::catalogue::{
-    self, Catalogue, Choice, Fork, Key, LocalEdit, Outcome, Package, PinField, fixture,
+    self, Catalogue, Choice, Fork, Key, LocalEdit, Outcome, Package, PinField,
 };
 use lince_ecad::{Board, Design, Document, Instance, Module, Net, Pin};
 use std::collections::{BTreeMap, BTreeSet};

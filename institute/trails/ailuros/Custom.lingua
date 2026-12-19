@@ -1,11 +1,13 @@
-Ailuros II · Custom (@ailuros-custom: 0, #part-of @ailuros-engineering) { r_NE8RGBVX5N1PFKPDCE9M49N9HD
+Ailuros I · Custom (@ailuros-custom: 0, #part-of @ailuros-engineering) { r_NE8RGBVX5N1PFKPDCE9M49N9HD
 Turn one repeatable protoboard experiment into a module we would actually want to live with. Our first custom board can carry a purchased RISC-V module. We already gain control of connector placement, copper, shape, service access and how parts can be exchanged. Designing a new processor can wait for a question that justifies it.
+
+[Commodity](Commodity.lingua) and Custom are one phase. Lince gets the tools for both pages in a single [delivery](Delivery.lingua), with no order between them. This page describes the half of the builder's journey that follows the bench.
 
 ## Before choosing parts
 
 Apply the [independence rule](Ailuros.lingua) as we design. Start with the functions we need from the bench, then [review the dependencies](Openness.lingua) for each one. A purchased RISC-V module can stay if we can build, install and recover our Rust firmware independently and replace the module through documented interfaces. If only the supplier can authorize an update, resolve that before designing the board around it.
 
-## Deliver the Custom tools in this order
+## What a builder demonstrates with a board of their own
 
 | Milestone in Lince | Inputs and work | Evidence to retain |
 | --- | --- | --- |
@@ -20,7 +22,6 @@ Carry a verified copy of the Commodity snapshot into each [Custom check](Verific
 Use imposed loads for the first 07 study and the stationary release in 19. Use prescribed motion in 08 and replay in 16 for the first coupled run. Feed the resulting losses and reactions back to 07. Add the controller in 18 and repeat the coupled run before the mobile release in 19. Keep the identified physical trials and repair decision in 20 separate from simulation. Start the service history in 21 from that evidence. A stationary handoff remains useful while the mobile work is open.
 
 - [ ] Add the proposed native case `ailuros_custom`. Open the project saved by the Commodity workflow from a clean installation. Create the board and mount using [the same controls](Authoring.lingua), repair the J1 clash, run a thermal study, generate a workshop delivery and reopen the result offline. Check that all generated files belong to the inspected revision. Verify that a deliberately missing manufacturing check blocks release while leaving editing available.
-- [ ] Run the mobile acceptance procedure separately. A successful design handoff can precede the physical computer. Keep both outcomes visible. Neither projection, external FMI models nor our own silicon is required for a repairable Custom computer.
 
 ## First board and enclosure
 

@@ -11,10 +11,10 @@ use lince_scene::doc::mount::{
     MAX_HARNESS_ENDS, MAX_MATES, Mate, MateKind, Tolerance,
 };
 use lince_scene::doc::{
-    Behavior, BehaviorModel, Decimal, Definition, DefinitionKind, Direction, DocError, DocOp,
-    Document, Field, Interface, MAX_PORTS, MAX_SELECTIONS, Occurrence, Parameter, ParameterSpec,
-    Placement, Port, PortKind, Pose, Provenance, SELECTIONS_CODEC_VERSION, Slot, TerminalKind,
-    apply_all,
+    Behavior, BehaviorModel, Coordinate, Decimal, Definition, DefinitionKind, Direction, DocError,
+    DocOp, Document, Field, Interface, MAX_PORTS, MAX_SELECTIONS, Occurrence, Parameter,
+    ParameterSpec, Placement, Port, PortKind, Pose, Provenance, SELECTIONS_CODEC_VERSION, Slot,
+    TerminalKind, apply_all,
 };
 use lince_scene::ids::{ObjectId, PortId, RevisionId, SlotId};
 use lince_scene::model::Text;
@@ -804,7 +804,11 @@ fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() 
         unit: text("PD-0001"),
         from: 100,
         to: None,
-        calibration: Some(RevisionId::generate()),
+        calibration: Some(Pose::at([
+            Coordinate::typed(dec(15, 4)),
+            Coordinate::typed(dec(0, 0)),
+            Coordinate::typed(dec(-3, 4)),
+        ])),
     };
     let install = |slot: SlotId, from: Option<Installation>, to: Option<Installation>| {
         DocOp::Install { slot, from, to }
@@ -908,4 +912,163 @@ fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() 
             Err(DocError::Invalid(why))
         );
     }
+}
+
+/// Fidelity's `detail_scope` on the model document itself: 256 placements of one shared lamp
+/// with no descriptor of their own (each inherits its definition's default), one explicit
+/// exception, two lamps under one fixture chosen apart, and on one placement the 64th override
+/// accepted, the last one replaced, and the 65th refused with every existing choice preserved.
+/// Codec version 1 is the only one; a later codec that raises the bound tests both.
+#[test]
+fn detail_scope() {
+    assert_eq!(SELECTIONS_CODEC_VERSION, 1);
+    let (mut doc, ids) = lince_scene::doc::sensor_devices();
+    let chosen = |doc: &Document, model, revision: RevisionId| Behavior {
+        model,
+        revision,
+        parameters: doc.definitions[&revision]
+            .behavior_model()
+            .expect("a model")
+            .defaults(),
+    };
+    let timed = chosen(&doc, ids.timed_model, ids.timed);
+    let presence = chosen(&doc, ids.presence_model, ids.presence);
+    let whole = |placement| Occurrence {
+        placement,
+        path: Vec::new(),
+    };
+
+    // 256 placements of the one lamp definition, none holding a selection.
+    let lamps = slot_ids(256);
+    for slot in &lamps {
+        DocOp::Place {
+            slot: *slot,
+            placement: Placement::new(ids.device, Pose::IDENTITY),
+        }
+        .apply(&mut doc)
+        .expect("placed");
+    }
+    // One explicit exception on lamp 7.
+    DocOp::Select {
+        slot: lamps[7],
+        path: Vec::new(),
+        from: None,
+        to: Some(timed.clone()),
+    }
+    .apply(&mut doc)
+    .expect("the exception");
+    for (index, slot) in lamps.iter().enumerate() {
+        let held = doc.placements[slot].behaviors.len();
+        if index == 7 {
+            assert_eq!(held, 1);
+            assert_eq!(doc.behavior(&whole(*slot)), Some(&timed));
+        } else {
+            assert_eq!(held, 0, "lamp {index} carries no descriptor of its own");
+            assert_eq!(doc.behavior(&whole(*slot)), None, "lamp {index} inherits");
+        }
+    }
+
+    // Two lamps under one fixture, chosen apart.
+    let pair = slot_ids(2);
+    let fixture = RevisionId::generate();
+    let lamp = |definition| Slot {
+        definition,
+        pose: Pose::IDENTITY,
+        parent: None,
+    };
+    define(
+        &mut doc,
+        fixture,
+        definition(
+            "Fixture",
+            DefinitionKind::Part,
+            pair.iter().map(|id| (*id, lamp(ids.device))).collect(),
+        ),
+    )
+    .expect("a fixture of two lamps");
+    let hung = SlotId::generate();
+    DocOp::Place {
+        slot: hung,
+        placement: Placement::new(fixture, Pose::IDENTITY),
+    }
+    .apply(&mut doc)
+    .expect("placed");
+    DocOp::Select {
+        slot: hung,
+        path: vec![pair[0]],
+        from: None,
+        to: Some(presence.clone()),
+    }
+    .apply(&mut doc)
+    .expect("the first lamp of the fixture");
+    let under = |path| Occurrence {
+        placement: hung,
+        path,
+    };
+    assert_eq!(doc.behavior(&under(vec![pair[0]])), Some(&presence));
+    assert_eq!(doc.behavior(&under(vec![pair[1]])), None, "its neighbour inherits");
+
+    // One placement of 65 lamps: 64 overrides, the last replaced, the 65th refused.
+    let rack = slot_ids(MAX_SELECTIONS + 1);
+    let racked = RevisionId::generate();
+    define(
+        &mut doc,
+        racked,
+        definition(
+            "Lamp rack",
+            DefinitionKind::Part,
+            rack.iter().map(|id| (*id, lamp(ids.device))).collect(),
+        ),
+    )
+    .expect("a rack");
+    let rack_slot = SlotId::generate();
+    DocOp::Place {
+        slot: rack_slot,
+        placement: Placement::new(racked, Pose::IDENTITY),
+    }
+    .apply(&mut doc)
+    .expect("placed");
+    for id in rack.iter().take(MAX_SELECTIONS) {
+        DocOp::Select {
+            slot: rack_slot,
+            path: vec![*id],
+            from: None,
+            to: Some(timed.clone()),
+        }
+        .apply(&mut doc)
+        .expect("within the bound");
+    }
+    let last = vec![rack[MAX_SELECTIONS - 1]];
+    DocOp::Select {
+        slot: rack_slot,
+        path: last.clone(),
+        from: Some(timed.clone()),
+        to: Some(presence.clone()),
+    }
+    .apply(&mut doc)
+    .expect("the last supported override is replaced in place");
+    assert_eq!(doc.placements[&rack_slot].behaviors.len(), MAX_SELECTIONS);
+    let before = doc.clone();
+    assert_eq!(
+        DocOp::Select {
+            slot: rack_slot,
+            path: vec![rack[MAX_SELECTIONS]],
+            from: None,
+            to: Some(timed.clone()),
+        }
+        .apply(&mut doc),
+        Err(DocError::Invalid(
+            "a placement holds at most 64 behavior selections"
+        ))
+    );
+    assert_eq!(doc, before, "every existing choice is preserved");
+    assert_eq!(
+        doc.behavior(&Occurrence {
+            placement: rack_slot,
+            path: last,
+        }),
+        Some(&presence)
+    );
+    assert_eq!(doc.behavior(&whole(lamps[7])), Some(&timed), "the exception stands");
+    assert_eq!(doc.validate(), Ok(()));
 }

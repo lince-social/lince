@@ -14,9 +14,13 @@
 //!
 //! A fetched part's closure is pinned and forked locally by [`Fork`] and refreshed against an
 //! upstream revision in a three-way [`Review`] (stage 114).
+//!
+//! A library a person grants is opened from a local copy of its folder ([`mirror`]): a database
+//! library as it is, a KiCad symbol library through an index of its own. No sample library ships
+//! here: the Lince parts sample is test input (`crates/ecad/fixtures/parts/`).
 mod closure;
-pub mod fixture;
 mod inspect;
+pub mod mirror;
 mod quantity;
 mod refresh;
 
@@ -97,7 +101,9 @@ pub struct Profile {
     pub parameters: Vec<ParameterField>,
     pub revision: String,
     pub datasheet: String,
-    /// Explicit symbol-pin to pad pairs ("1=1 2=3"); KiCad's same-number convention otherwise.
+    /// The field holding explicit terminal associations, `PINS=PADS` each: `1=1 2=3`, symbol
+    /// pins joined by `+` and pads by `,` (`3+5=3,5,EP`), no pin for an unused contact (`=4`);
+    /// KiCad's same-number convention otherwise.
     pub pin_map: String,
     /// Power pins with these names are references (ground), the others supplies.
     pub reference_pins: Vec<String>,

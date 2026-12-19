@@ -1,17 +1,23 @@
-//! Ailuros 04 · `editable_carrier`.
+//! Ailuros 04 · `editable_carrier`: "Test `editable_carrier` by sketching the plate below without
+//! opening the example. Widen it with its left edge held. Verify the bore in local and assembly
+//! frames after reopen. Remove the referenced edge, require a repair choice, undo and recover the
+//! original feature identities."
 //!
-//! The carrier plate is sketched here from the Record's dimensions — 80 × 40 × 8 mm with a 10 mm
-//! through bore — without opening the packaged example. Expected values are quoted from
-//! `institute/trails/ailuros/04-solids.lingua`:
+//! The carrier plate is sketched from a blank part through the Part editor's own changes
+//! ([`edit::preview`], each accepted only when acceptable) — 80 × 40 × 8 mm with a 10 mm through
+//! bore — without opening the packaged example. Expected values are quoted from
+//! `institute/trails/ailuros/04-solids.lingua`, never read back from the code under test:
 //!
 //! - `exact_mm3` = (3200 − 25π) × 8 ≈ 24,971.6815 mm³, `centroid_z` = 4 mm;
 //! - widening 80 → 100 mm increases the volume by 6,400 mm³;
 //! - the local bore centre stays at x = 0 while its assembly position moves from x = 40 to 50 mm;
 //! - absolute limits of 0.001 mm for coordinates and diameters and 0.01 mm³ for volume;
 //! - a 40 mm bore consumes the entire depth: it is rejected and the previous solid retained.
+//!
+//! The same route through the installed controls is `crates/interface/cases/ailuros-new-part.case`
+//! and `ailuros-new-part-reopen.case`, where the undo is the project's own `Undo`.
 
-use std::collections::BTreeMap;
-
+use lince_world::cad::edit::{self, Change};
 use lince_world::cad::history::{
     self as cad, FeatureKind, Parameter, Reference, Repair, RepairChoice,
 };
@@ -33,14 +39,59 @@ fn mm(value: f64, text: &str) -> Parameter {
     Parameter::new(value, "mm", text).expect("a dimension with its unit")
 }
 
+/// A length as a builder types it into a millimetre field.
+fn typed(text: &str) -> Parameter {
+    Parameter::typed(text, "mm").expect("a length with its unit")
+}
+
+/// Previews `change` as the Part editor does, requires it to be acceptable and accepts it.
+fn accept(history: &mut cad::History, change: Change) -> edit::Preview {
+    let preview = edit::preview(history, &change).expect("a change the part can take");
+    assert!(preview.acceptable(), "{preview}");
+    *history = preview.candidate.clone();
+    preview
+}
+
 #[test]
 fn editable_carrier() {
-    let mut history = cad::plate(80., 40., 8., 10.).expect("the carrier plate of 04");
+    // Sketch the plate from a blank part: its base plane, an 80 × 40 mm sketch on it, an 8 mm
+    // extrusion, a Ø10 mm hole through the top at the centre, and the left face held at x = 0.
+    let mut history = edit::new_part("carrier").expect("a blank part");
+    let base = history.features[0].id;
+    accept(
+        &mut history,
+        Change::Sketch {
+            plane: base,
+            width: typed("80 mm"),
+            depth: typed("40 mm"),
+        },
+    );
+    accept(
+        &mut history,
+        Change::Extrude {
+            height: typed("8 mm"),
+        },
+    );
+    accept(
+        &mut history,
+        Change::Hole {
+            face: "top".into(),
+            diameter: typed("10 mm"),
+            x: typed("0 mm"),
+            y: typed("0 mm"),
+        },
+    );
+    accept(
+        &mut history,
+        Change::Hold {
+            face: "left".into(),
+            at_mm: [0., 0., 0.],
+        },
+    );
     let built = cad::rebuild(&history).expect("a rebuilt carrier");
 
     // (3200 − 25π) × 8 ≈ 24,971.6815 mm³, measured against the unrounded formula.
-    let analytic = cad::plate_volume_mm3(80., 40., 8., 10.);
-    assert!((analytic - (3200. - 25. * std::f64::consts::PI) * 8.).abs() < 1e-9);
+    let analytic = (3200. - 25. * std::f64::consts::PI) * 8.;
     assert!((built.solid.volume_mm3 - analytic).abs() <= VOLUME_MM3);
     assert!((built.solid.volume_mm3 - 24_971.6815).abs() < 1e-3);
     // The plate is centred on its local z axis with its base at z = 0, so centroid_z = 4 mm.
@@ -70,19 +121,33 @@ fn editable_carrier() {
     tampered["mystery"] = serde_json::json!(1);
     assert!(cad::from_json(&serde_json::to_vec(&tampered).expect("tampered JSON")).is_err());
 
-    // Widen the plate with its left edge held: one named dimension drives the sketch.
-    let driven: std::collections::BTreeSet<cad::FeatureId> = [sketch].into_iter().collect();
-    assert_eq!(built.driven["width_mm"], driven);
-    history
-        .parameters
-        .insert("width_mm".into(), mm(100., "100"));
+    // Widen the plate to 100 mm with its left edge held: one parameter edit in the feature list.
+    let widened = accept(
+        &mut history,
+        Change::Parameter {
+            feature: sketch,
+            name: "width_mm".into(),
+            value: typed("100 mm"),
+        },
+    );
+    assert!(widened.lost().is_empty(), "{widened}");
     let wide = cad::rebuild(&history).expect("the widened carrier");
     // 20 × 40 × 8 = 6,400 mm³ more material.
     assert!((wide.solid.volume_mm3 - built.solid.volume_mm3 - 6_400.).abs() <= VOLUME_MM3);
+    // The left edge stays at assembly x = 0 — the sketch's left edge and the face it bounds —
+    // while the plate grows to the right.
     let left = Reference::new(extrude, "face", "left");
     let held = wide.anchor_mm(&left).expect("the left face");
     assert!(wide.assembly_mm(held)[0].abs() <= LENGTH_MM);
     assert!((held[0] + 50.).abs() <= LENGTH_MM);
+    let left_edge = wide
+        .anchor_mm(&Reference::new(sketch, "edge", "left"))
+        .expect("the sketch's left edge");
+    assert!(wide.assembly_mm(left_edge)[0].abs() <= LENGTH_MM);
+    let right = wide
+        .anchor_mm(&Reference::new(extrude, "face", "right"))
+        .expect("the right face");
+    assert!((wide.assembly_mm(right)[0] - 100.).abs() <= LENGTH_MM);
     let moved = wide.anchor_mm(&bore).expect("the bore after widening");
     assert!(moved[0].abs() <= LENGTH_MM, "the local bore centre stays at x = 0");
     assert!((wide.assembly_mm(moved)[0] - 50.).abs() <= LENGTH_MM);
@@ -98,30 +163,42 @@ fn editable_carrier() {
     assert_eq!(reopened, history);
     let after = cad::rebuild(&reopened).expect("rebuilt");
     let local = after.anchor_mm(&bore).expect("the reopened bore");
-    assert!(local[0].abs() <= LENGTH_MM, "local x = 0 after reopen: {local:?}");
+    // Local: on the plate's axis at mid height. Assembly: 50 mm from the held left edge.
     assert!(
-        (after.assembly_mm(local)[0] - 50.).abs() <= LENGTH_MM,
-        "assembly x = 50 mm after reopen: {:?}",
-        after.assembly_mm(local)
+        local[0].abs() <= LENGTH_MM
+            && local[1].abs() <= LENGTH_MM
+            && (local[2] - 4.).abs() <= LENGTH_MM,
+        "local (0, 0, 4) mm after reopen: {local:?}"
+    );
+    let assembly = after.assembly_mm(local);
+    assert!(
+        (assembly[0] - 50.).abs() <= LENGTH_MM
+            && assembly[1].abs() <= LENGTH_MM
+            && (assembly[2] - 4.).abs() <= LENGTH_MM,
+        "assembly (50, 0, 4) mm after reopen: {assembly:?}"
     );
     let reopened_bore = after.bore(&bore).expect("the reopened bore's surface");
     assert!((reopened_bore.diameter_mm - 10.).abs() <= LENGTH_MM);
+    assert!((reopened_bore.depth_mm - 8.).abs() <= LENGTH_MM, "still a through bore");
     assert!((after.solid.volume_mm3 - wide.solid.volume_mm3).abs() <= VOLUME_MM3);
     // A name that would leave `mechanical/` is refused before anything is written.
     for name in ["../carrier", "a/b", "", "Carrier"] {
         assert!(history.save(&root, name).is_err(), "{name:?}");
     }
     std::fs::remove_dir_all(&root).expect("cleaned up");
+    history = reopened;
 
     // A chamfer references one vertical edge of the extrusion.
     let edge = Reference::new(extrude, "edge", "left-front");
-    let chamfer = history
-        .push(
-            FeatureKind::Chamfer,
-            vec![edge.clone()],
-            BTreeMap::from([("distance_mm".into(), mm(2., "2"))]),
-        )
-        .expect("a chamfer on the referenced edge");
+    accept(
+        &mut history,
+        Change::Chamfer {
+            edge: "left-front".into(),
+            distance: typed("2 mm"),
+        },
+    );
+    let chamfer = feature_of(&history, FeatureKind::Chamfer);
+    assert_eq!(history.feature(chamfer).expect("the chamfer").inputs, vec![edge.clone()]);
     let finished = cad::rebuild(&history).expect("the chamfered carrier");
     // A 2 mm chamfer over 8 mm of height removes 2²/2 × 8 = 16 mm³.
     assert!((wide.solid.volume_mm3 - finished.solid.volume_mm3 - 16.).abs() <= VOLUME_MM3);
@@ -134,39 +211,68 @@ fn editable_carrier() {
     let _ = std::fs::remove_dir_all(&undo_root);
     history.save(&undo_root, "carrier").expect("saved before the removal");
 
-    // Removing the referenced edge requires a repair choice: nothing is retargeted silently.
-    let Repair::Choices(choices) = cad::remove_reference(&mut history, &edge) else {
-        panic!("removing a referenced edge must offer repair choices");
-    };
-    assert!(choices.contains(&RepairChoice::Suppress { feature: chamfer }));
-    assert!(choices.iter().any(|choice| matches!(
+    // Removing the referenced edge requires a repair choice: the preview is not acceptable, it
+    // names the dependent and offers the repairs, and nothing is retargeted silently.
+    let removal = edit::preview(
+        &history,
+        &Change::Remove {
+            reference: edge.clone(),
+            repairs: Vec::new(),
+        },
+    )
+    .expect("a removal the part can preview");
+    assert!(!removal.acceptable(), "{removal}");
+    assert_eq!(removal.failures().len(), 1);
+    assert_eq!(removal.failures()[0].feature, chamfer);
+    assert!(removal.to_string().contains("needs a repair choice"), "{removal}");
+    assert!(removal.repairs.contains(&RepairChoice::Suppress { feature: chamfer }));
+    assert!(removal.repairs.iter().any(|choice| matches!(
         choice,
         RepairChoice::Retarget { feature, to, .. }
             if *feature == chamfer && to.tag == "right-front"
     )));
-    // Until a choice is applied the rebuild fails, naming the dependent feature.
-    let failures = cad::rebuild(&history).expect_err("a removed reference must not rebuild");
-    assert_eq!(failures.len(), 1);
-    assert_eq!(failures[0].feature, chamfer);
-    assert!(cad::describe(&failures).contains("needs a repair choice"));
-    // Removing it twice is impossible, not a second set of choices.
+    assert_eq!(history, snapshot, "a preview leaves the accepted part as it was");
+    // A repair the removal does not offer is refused by name.
+    assert!(
+        edit::preview(
+            &history,
+            &Change::Remove {
+                reference: edge.clone(),
+                repairs: vec![RepairChoice::Suppress { feature: hole }],
+            },
+        )
+        .is_err()
+    );
+    // The history module gives the same answer, and refuses a second removal outright.
+    let mut removed = history.clone();
+    let Repair::Choices(choices) = cad::remove_reference(&mut removed, &edge) else {
+        panic!("removing a referenced edge must offer repair choices");
+    };
+    assert_eq!(choices, removal.repairs);
     assert!(matches!(
-        cad::remove_reference(&mut history, &edge),
+        cad::remove_reference(&mut removed, &edge),
         Repair::Impossible(_)
     ));
 
-    let mut repaired = history.clone();
-    cad::apply(&mut repaired, &RepairChoice::Suppress { feature: chamfer }).expect("the repair");
-    let suppressed = cad::rebuild(&repaired).expect("the repaired carrier");
+    // Choose the repair: suppress the chamfer. Now the removal is acceptable.
+    let repaired = accept(
+        &mut history,
+        Change::Remove {
+            reference: edge.clone(),
+            repairs: vec![RepairChoice::Suppress { feature: chamfer }],
+        },
+    );
+    assert!(repaired.repairs.is_empty());
+    let suppressed = cad::rebuild(&history).expect("the repaired carrier");
     assert_eq!(suppressed.suppressed, vec![chamfer]);
     assert!((suppressed.solid.volume_mm3 - wide.solid.volume_mm3).abs() <= VOLUME_MM3);
     // The repair renumbers nothing: the suppressed chamfer keeps its identity and its place.
     assert_eq!(
-        repaired.features.iter().map(|f| f.id).collect::<Vec<_>>(),
+        history.features.iter().map(|f| f.id).collect::<Vec<_>>(),
         identities
     );
-    // The repaired state is saved over the file, as an accepted change would be.
-    repaired.save(&undo_root, "carrier").expect("the repair saved");
+    // The repaired state is saved over the file, as an accepted change is.
+    history.save(&undo_root, "carrier").expect("the repair saved");
     let edited = cad::History::open(&undo_root, "carrier").expect("the repaired file");
     assert!(edited.removed.contains(&edge), "the removal is saved with the history");
 

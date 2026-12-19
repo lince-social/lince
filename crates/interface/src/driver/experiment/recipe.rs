@@ -19,14 +19,21 @@
 
 use std::collections::BTreeMap;
 
+#[cfg(test)]
 use lince_ailuros_package::Role;
+#[cfg(test)]
 use lince_ailuros_project::ProjectId;
-use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
+#[cfg(test)]
+use lince_ailuros_project::objects::Discipline;
+#[cfg(test)]
+use lince_ailuros_project::objects::ObjectKey;
+use lince_ailuros_project::objects::ObjectRef;
 use lince_network_instruments::experiment::{Experiment, Results};
 
 use super::circuit::Which;
 
 /// The first line of a saved recipe.
+#[cfg(test)]
 const HEADER: &str = "lince recipe 1";
 
 /// The editable recipe: what to ask again. Saved as a project source.
@@ -51,7 +58,7 @@ impl Recipe {
     }
 
     /// A reference deck held as a package source of the Experiments discipline.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn against(mut self, project: &ProjectId, path: &str) -> Recipe {
         self.reference = Some(ObjectRef {
             project: project.clone(),
@@ -68,7 +75,7 @@ impl Recipe {
     ///
     /// The reference is written as [`ObjectRef::to_text`], which escapes the separator, so it is
     /// always one field of one line however the path or the pin number is spelled.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn save(&self) -> String {
         let reference = match &self.reference {
             Some(object) => object.to_text(),
@@ -91,7 +98,7 @@ impl Recipe {
     /// builds through `ObjectRef::new`, so a recipe cannot carry an empty identity component or a
     /// nil id that no editor could resolve. A line this reader cannot rebuild names the field
     /// that failed; nothing is guessed at.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn open(text: &str) -> Result<Recipe, String> {
         let mut lines = text.lines();
         if lines.next() != Some(HEADER) {
@@ -119,6 +126,7 @@ impl Recipe {
 }
 
 /// A generated deck or compiled graph: derived, with its inputs and producer.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Generated {
     /// Where it belongs in the package.
@@ -131,6 +139,7 @@ pub struct Generated {
     pub bytes: Vec<u8>,
 }
 
+#[cfg(test)]
 impl Generated {
     /// A generated file, with its inputs taken from the read set that produced it.
     pub fn new(
@@ -147,11 +156,6 @@ impl Generated {
         }
     }
 
-    /// Its contents as text, where it is text.
-    #[allow(dead_code, reason = "no caller yet, not even a test")]
-    pub fn text(&self) -> String {
-        String::from_utf8_lossy(&self.bytes).into_owned()
-    }
 }
 
 /// A trace: derived, bound to the exact read set that produced it.
@@ -169,28 +173,17 @@ impl Trace {
     /// It compares the recorded digest, not a time: an experiment moved onto another revision
     /// records nothing, so its old trace reads as stale for the new input while staying
     /// perfectly readable for its own.
+    #[cfg(test)]
     pub fn current(&self, experiment: &Experiment) -> bool {
         self.results.reproduces(experiment)
     }
 
     /// Its package path, which carries the digest of the read set it is bound to.
+    #[cfg(test)]
     pub fn path(&self, id: &str) -> String {
         format!("evidence/{id}-{:016x}.csv", self.results.digest())
     }
 
-    /// The reference this trace belongs to: a result keyed by its experiment and read set.
-    #[allow(dead_code, reason = "no caller yet, not even a test")]
-    pub fn object(&self, project: &ProjectId, id: &str) -> ObjectRef {
-        ObjectRef {
-            project: project.clone(),
-            occurrence: Vec::new(),
-            discipline: Discipline::Evidence,
-            key: ObjectKey::Result {
-                experiment: id.to_string(),
-                digest: format!("{:016x}", self.results.digest()),
-            },
-        }
-    }
 }
 
 /// One saved experiment: its recipe, its generated products and its traces.
@@ -201,6 +194,7 @@ pub struct Study {
     /// The editable recipe.
     pub recipe: Recipe,
     /// Generated decks and compiled graphs.
+    #[cfg(test)]
     pub generated: Vec<Generated>,
     /// Recorded traces.
     pub traces: Vec<Trace>,
@@ -212,27 +206,16 @@ impl Study {
         Study {
             id: id.to_string(),
             recipe,
+            #[cfg(test)]
             generated: Vec::new(),
             traces: Vec::new(),
         }
     }
 
     /// Where the recipe is saved.
+    #[cfg(test)]
     pub fn recipe_path(&self) -> String {
         format!("experiments/{}.json", self.id)
-    }
-
-    /// The reference this recipe belongs to.
-    #[allow(dead_code, reason = "no caller yet, not even a test")]
-    pub fn object(&self, project: &ProjectId) -> ObjectRef {
-        ObjectRef {
-            project: project.clone(),
-            occurrence: Vec::new(),
-            discipline: Discipline::Experiments,
-            key: ObjectKey::Experiment {
-                id: self.id.clone(),
-            },
-        }
     }
 
     /// Every file of this study with the role it actually has, in path order.
@@ -240,6 +223,7 @@ impl Study {
     /// The recipe is a source, the deck and the trace are derived, and a hand-written reference
     /// deck is a reference. A generated file reported as a source would let an edit to it survive
     /// a regeneration, which is exactly what the roles exist to prevent.
+    #[cfg(test)]
     pub fn sources(&self) -> Vec<(String, Role)> {
         let mut out = vec![(self.recipe_path(), Role::Source)];
         if let Some(ObjectRef {
@@ -261,15 +245,9 @@ impl Study {
     }
 
     /// The study with one more generated product.
+    #[cfg(test)]
     pub fn generating(mut self, generated: Generated) -> Study {
         self.generated.push(generated);
-        self
-    }
-
-    /// The study with one more recorded trace.
-    #[allow(dead_code, reason = "no caller yet, not even a test")]
-    pub fn recording(mut self, trace: Trace) -> Study {
-        self.traces.push(trace);
         self
     }
 
@@ -277,6 +255,7 @@ impl Study {
     ///
     /// A stale trace stays in the study: "Keep the earlier result identified as stale for the new
     /// input" is not the same as discarding it.
+    #[cfg(test)]
     pub fn stale(&self) -> Vec<(String, String)> {
         self.traces
             .iter()

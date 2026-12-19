@@ -1,0 +1,98 @@
+# Ailuros 01 · requirements (`01-project.lingua`, "Turn experiments into authoring tools", the
+# third checkbox), through the installed controls alone.
+#
+# A requirement is attached with its unit, two operating conditions, its tolerance and its
+# verification method, then traced to a placed part (the selection) and to the sheet as its
+# drawing. Followed forward it reaches both; followed back from the selected part it leads to
+# itself. Its unknowns are shown before any build is accepted: no evidence, no trial, and an
+# evidence member the revision does not hold. A second requirement on the same quantity under an
+# overlapping supply cannot hold with the first: the build is then not acceptable, and says why.
+# Every expected line is the one typed here.
+case ailuros_requirements
+tags interface ailuros
+timeout 60
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Head"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
+wait for group "Requirements" in "Ailuros Project"
+wait for label "Requirement traces" in "Ailuros Project" value "no requirement yet"
+
+# One part, selected.
+click button "Place in Workspace" in "Ailuros Project"
+click field "Placement number" in "Ailuros Project"
+type "1"
+click button "Select placement" in "Ailuros Project"
+wait for label "Selection requirements" in "Ailuros Project" value "* is required by nothing"
+
+# R1: the divider output, 2.5 ± 0.1 V from a 4.5 to 5.5 V supply between 0 and 40 °C, by test.
+click field "Requirement id" in "Ailuros Project"
+type "R1"
+click field "Statement" in "Ailuros Project"
+type "The divider output stays near half the supply"
+click field "Quantity" in "Ailuros Project"
+type "output voltage"
+click field "Unit" in "Ailuros Project"
+type "V"
+click field "Bound" in "Ailuros Project"
+type "2.5 ± 0.1"
+click field "Conditions" in "Ailuros Project"
+type "supply 4.5..5.5 V; ambient 0..40 °C"
+click field "Method" in "Ailuros Project"
+type "test"
+click button "Attach requirement" in "Ailuros Project"
+wait for label "Requirement traces" in "Ailuros Project" value "R1 output voltage 2.5 ± 0.1 V · supply 4.5..5.5 V · ambient 0..40 °C · by test → nothing yet · 0 evidence"
+wait for label "Build review" in "Ailuros Project" value "acceptable · 0 conflict(s) · 3 unknown(s): R1: not verified: no evidence is attached; R1: traced to no part; R1: verified by test but traced to no trial"
+
+# Traced to the selected part and to the sheet as its drawing: forward and back.
+click field "Trace kind" in "Ailuros Project"
+type "part"
+click button "Trace" in "Ailuros Project"
+wait for label "Selection requirements" in "Ailuros Project" value "* is required by R1 (as its part)"
+click field "Trace kind" in "Ailuros Project"
+key Ctrl+A
+type "drawing"
+click field "Traced object" in "Ailuros Project"
+type "electronics/Head.kicad_sch"
+click button "Trace" in "Ailuros Project"
+wait for label "Requirement traces" in "Ailuros Project" value "R1 output voltage * → part *, drawing * · 0 evidence"
+
+# A measurement from a member this revision does not hold stays unknown.
+click field "Evidence member" in "Ailuros Project"
+type "evidence/bench-run.csv"
+click field "Measured" in "Ailuros Project"
+type "2.48..2.52"
+click field "Evidence unit" in "Ailuros Project"
+type "V"
+click button "Attach evidence" in "Ailuros Project"
+wait for label "Build review" in "Ailuros Project" value "acceptable · 0 conflict(s) · 2 unknown(s): R1: evidence evidence/bench-run.csv is not in this revision; R1: verified by test but traced to no trial"
+
+# R2 on the same quantity, at least 2.7 V from a 5 to 6 V supply: it cannot hold with R1.
+click field "Requirement id" in "Ailuros Project"
+key Ctrl+A
+type "R2"
+click field "Bound" in "Ailuros Project"
+key Ctrl+A
+type "≥ 2.7"
+click field "Conditions" in "Ailuros Project"
+key Ctrl+A
+type "supply 5..6 V"
+click field "Method" in "Ailuros Project"
+key Ctrl+A
+type "analysis"
+click button "Attach requirement" in "Ailuros Project"
+wait for label "Build review" in "Ailuros Project" value "not acceptable · 1 conflict(s): R1 and R2: output voltage 2.5 ± 0.1 V and ≥ 2.7 V cannot both hold under overlapping conditions · *"
+
+# A bound that is not one is refused by name, and nothing changes.
+click field "Bound" in "Ailuros Project"
+key Ctrl+A
+type "about 3"
+click field "Requirement id" in "Ailuros Project"
+key Ctrl+A
+type "R3"
+click button "Attach requirement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Attach requirement was refused: *about 3* is not a bound*"

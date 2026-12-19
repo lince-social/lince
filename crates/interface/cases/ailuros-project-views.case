@@ -1,0 +1,80 @@
+# Ailuros 01 · the native authoring route (`01-project.lingua`, the first checkbox): every view
+# attached to one project shows the selected source, the revision and the save state, and they
+# all show the same answer.
+#
+# The first view starts the project and saves it through the write grant the picker mints. A
+# second view of the same Castle opens that file through its own read grant and joins the same
+# session. A selection made in either view, an edit in one and a save from the other are then
+# read back from both: `#1` is the view placed first, `#2` the one placed second.
+#
+# The new circuit's five sources are listed in path order (`Ailuros.kicad_sym`, `Head.kicad_pro`,
+# `Head.kicad_sch`, `fp-lib-table`, `sym-lib-table`), so `Select source #3` is the first view's
+# root sheet and `Select source #7` is the second view's project file.
+case ailuros_project_views
+tags interface ailuros
+timeout 60
+data "ailuros-views"
+grant create "ailuros-views/Head.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Head"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
+wait for label "Selected source" in "Ailuros Project" value "electronics/Head.kicad_pro · the project's entry · nothing is selected · project Head"
+wait for label "Save state" in "Ailuros Project" value "Never saved · 5 source(s) exist only in this draft · Save revision asks where to write it"
+
+# Save through the picker: the write grant the Program mints is the destination.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-views"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-views"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+
+# A second view opens the same file through its own read grant and joins the same session.
+place "Ailuros Project"
+wait for button "Open" #2 in "Ailuros Project"
+click button "Open" #2 in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-views/Head.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Head.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" #2 in "Ailuros Project" value "Head · revision *"
+wait for label "Selected source" #2 in "Ailuros Project" value "electronics/Head.kicad_pro · the project's entry · nothing is selected · project Head"
+wait for label "Save state" #2 in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+
+# A selection made in the first view is the selection of both.
+click button "Select source" #3 in "Ailuros Project"
+wait for label "Selected source" #1 in "Ailuros Project" value "electronics/Head.kicad_sch · holds the selected source(electronics/Head.kicad_sch) · project Head"
+wait for label "Selected source" #2 in "Ailuros Project" value "electronics/Head.kicad_sch · holds the selected source(electronics/Head.kicad_sch) · project Head"
+
+# And one made in the second view.
+click button "Select source" #7 in "Ailuros Project"
+wait for label "Selected source" #1 in "Ailuros Project" value "electronics/Head.kicad_pro · holds the selected source(electronics/Head.kicad_pro) · project Head"
+wait for label "Selected source" #2 in "Ailuros Project" value "electronics/Head.kicad_pro · holds the selected source(electronics/Head.kicad_pro) · project Head"
+
+# An edit in the first view is an unsaved edit in both.
+click button "Add part" #1 in "Ailuros Project"
+wait for label "Save state" #1 in "Ailuros Project" value "Unsaved edits · 1 source(s) changed since revision *: mechanical/Head.json"
+wait for label "Save state" #2 in "Ailuros Project" value "Unsaved edits · 1 source(s) changed since revision *: mechanical/Head.json"
+
+# Saving from the second view writes through the destination grant the first chose; both show
+# the new revision saved.
+click button "Save revision" #2 in "Ailuros Project"
+wait for label "Save state" #1 in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+wait for label "Save state" #2 in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+wait for label "Project revision" #1 in "Ailuros Project" value "Head · revision *"
+wait for label "Project revision" #2 in "Ailuros Project" value "Head · revision *"
+tree

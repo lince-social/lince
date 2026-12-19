@@ -223,6 +223,27 @@ impl Manifest {
     /// an unusable path, a malformed digest and role fields that disagree with the role.
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
         reject_duplicate_keys(bytes)?;
+        Self::version_1(bytes)
+    }
+
+    /// Read the manifest bytes of any container, dispatching on the declared version before a
+    /// single entry is typed.
+    ///
+    /// Refuses a repeated key first, then reads `format` and `version` alone and hands the bytes
+    /// to the reader of that version. Version 1 is the only reader: any other version is refused
+    /// as [`Error::UnsupportedVersion`] whatever fields it carries, so a later contract's new or
+    /// missing fields are never reported as a malformed version 1 manifest and nothing of it is
+    /// typed, exposed or converted.
+    pub fn dispatch(bytes: &[u8]) -> Result<Self> {
+        reject_duplicate_keys(bytes)?;
+        match probe_version(bytes)? {
+            VERSION => Self::version_1(bytes),
+            other => Err(Error::UnsupportedVersion(other)),
+        }
+    }
+
+    /// The version 1 reader, after duplicate keys have been refused.
+    fn version_1(bytes: &[u8]) -> Result<Self> {
         let raw: RawManifest = serde_json::from_slice(bytes)
             .map_err(|error| Error::MalformedManifest(error.to_string()))?;
         if raw.format != FORMAT {

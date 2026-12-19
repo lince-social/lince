@@ -17,6 +17,8 @@ lince-components = { path = "../components" }
 lince-controls = { path = "../controls" }
 # The File Explorer the IDE embeds beside its text (the old IDE's).
 lince-files = { path = "../files" }
+# A Cargo or ESP-IDF build goes to the Program as the `karma.firmware` question (Ailuros 14).
+lince-life = { path = "../life" }
 rustc-hash = "=2.1.3"
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 

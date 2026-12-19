@@ -1,9 +1,12 @@
 //! Compare real bench connectivity and a pinned local catalogue against
 //! worker candidates, including invalid requests at every command boundary.
 use super::{Engine, Receipts, json, pair, record, run};
+// The Lince parts sample is regression input, not shipped: lince-ecad's tests build it.
+#[path = "../../../ecad/tests/support/parts.rs"]
+mod fixture;
 use lince_ecad::{
     Board, Design, Document, Instance, Module, Pin, Role,
-    catalogue::{Catalogue, Fork, Key, LocalEdit, fixture},
+    catalogue::{Catalogue, Fork, Key, LocalEdit},
     prototype::{Prototype, demo_document},
 };
 use std::collections::BTreeMap;

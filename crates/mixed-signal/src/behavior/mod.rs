@@ -11,6 +11,10 @@
 //! The work here is three separate steps, so a document that fails one stays
 //! inspectable after it:
 //!
+//! 0. [`inspect`] reads only what a document says it is — schema, model id,
+//!    revision, interface and evaluator — without admitting it, so a version
+//!    this reader refuses is preserved for a builder to inspect rather than
+//!    lost behind a refusal.
 //! 1. [`parse`] reads the bytes. Duplicate keys are refused over the raw bytes,
 //!    because `serde_json` keeps the last of two equal keys without complaint.
 //! 2. [`Definition::check`] validates against [`Limits`] before anything is
@@ -28,14 +32,17 @@
 //! references, so recursion is structurally impossible rather than merely
 //! refused. Opening a project never executes an imported model — expansion and
 //! evaluation happen only when a caller asks for a study.
+pub mod curve;
 pub mod expand;
 pub mod expression;
+pub mod spice;
 
 pub use expand::{
     EQUILIBRIUM, Expansion, Field, Initial, Inputs, OccurrenceKey, Origin, Primitive, Provenance2,
     REGISTRY, Refusal, Resolved, Setting, Sign, Supplied, aggregate_check, aggregate_check_with,
     primitive,
 };
+pub use curve::{Point, curve};
 pub use expression::{Context, Dimension, Measure, NAMED_UNITS, Operator, Table, Value};
 
 use crate::dialect::{EVALUATOR, NATIVE_DIALECT, SPICE_DIALECT};
@@ -252,6 +259,11 @@ pub struct Definition {
     #[serde(default)]
     pub tables: BTreeMap<String, Table>,
     pub elements: Vec<ElementSpec>,
+    /// The stateful trigger declared beside the primitives, when the model has one
+    /// ([`crate::trigger`]). It is never an entry of [`REGISTRY`]: hysteresis is state, and
+    /// a list of passive elements cannot encode it.
+    #[serde(default)]
+    pub trigger: Option<crate::trigger::Spec>,
     pub analyses: Vec<Analysis>,
     /// The declared validity limits, such as `{"taper":"linear"}`. They are
     /// recorded for the Inspector, not interpreted here.
@@ -305,6 +317,87 @@ pub fn parse_with(bytes: &[u8], limits: &Limits) -> Result<Definition, Error> {
         serde_json::from_slice(bytes).map_err(|error| diagnose(bytes, &error))?;
     admit(&definition.schema, &definition.evaluator)?;
     Ok(definition)
+}
+
+/// What a model document says it is, read without admitting it.
+///
+/// A document this reader refuses — an unknown schema version, an evaluator
+/// this installation does not run, a field a later version added — is never
+/// rewritten or dropped: the project keeps its bytes, and this header is what
+/// a builder is shown of it beside the refusal. A field the document leaves
+/// out is `None`, never a guess.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Header {
+    pub schema: Option<String>,
+    pub id: Option<String>,
+    pub revision: Option<String>,
+    pub interface: Option<String>,
+    pub evaluator: Option<String>,
+}
+
+impl Header {
+    /// Whether this reader admits the schema and evaluator pairing the header
+    /// states, by the same rule as [`parse`].
+    pub fn admitted(&self) -> Result<(), Error> {
+        admit(
+            self.schema.as_deref().unwrap_or_default(),
+            self.evaluator.as_deref().unwrap_or_default(),
+        )
+    }
+}
+
+impl fmt::Display for Header {
+    /// `schema ailuros.behavior/1, model linear-track revision 1, interface
+    /// track/1, evaluator ngspice/42`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let said = |field: &Option<String>| field.clone().unwrap_or_else(|| "not stated".into());
+        write!(
+            f,
+            "schema {}, model {} revision {}, interface {}, evaluator {}",
+            said(&self.schema),
+            said(&self.id),
+            said(&self.revision),
+            said(&self.interface),
+            said(&self.evaluator)
+        )
+    }
+}
+
+/// Read the header of a document at the default limits.
+pub fn inspect(bytes: &[u8]) -> Result<Header, Error> {
+    inspect_with(bytes, &Limits::default())
+}
+
+/// Read only the header of a document: schema, model id, revision, interface
+/// and evaluator. Nothing is admitted, validated or expanded, so a version
+/// [`parse`] refuses stays inspectable. Refused only when the document is
+/// larger than the injected cap, is not JSON, or is not a JSON object.
+pub fn inspect_with(bytes: &[u8], limits: &Limits) -> Result<Header, Error> {
+    if bytes.len() > limits.document_bytes {
+        return Err(Error::Budget {
+            budget: "document bytes",
+            limit: limits.document_bytes,
+            found: bytes.len(),
+        });
+    }
+    let document: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|error| Error::Schema(format!("a definition is UTF-8 JSON: {error}")))?;
+    let serde_json::Value::Object(fields) = document else {
+        return Err(Error::Schema("a definition is a JSON object".into()));
+    };
+    let text = |key: &str| {
+        fields.get(key).map(|value| match value {
+            serde_json::Value::String(text) => text.clone(),
+            other => other.to_string(),
+        })
+    };
+    Ok(Header {
+        schema: text("schema"),
+        id: text("id"),
+        revision: text("revision"),
+        interface: text("interface"),
+        evaluator: text("evaluator"),
+    })
 }
 
 /// Name the precise cause of a read failure where the shape allows it.
@@ -476,7 +569,7 @@ impl Scan<'_> {
 }
 
 /// A port, node, element or input identifier.
-fn name(text: &str) -> bool {
+pub(crate) fn name(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= MAX_NAME_BYTES
         && text
@@ -539,9 +632,9 @@ impl Definition {
                 found: self.elements.len(),
             });
         }
-        if self.ports.is_empty() || self.elements.is_empty() {
+        if self.ports.is_empty() || (self.elements.is_empty() && self.trigger.is_none()) {
             return Err(Error::Schema(
-                "a model declares at least one external port and one element".into(),
+                "a model declares at least one external port and one element or a trigger".into(),
             ));
         }
         let mut nodes = BTreeSet::new();
@@ -636,6 +729,12 @@ impl Definition {
                 }
             }
             self.inspect(spec, &context)?;
+        }
+        if let Some(trigger) = &self.trigger {
+            if !ids.insert(trigger.id.clone()) {
+                return Err(Error::DuplicateId(format!("trigger: {}", trigger.id)));
+            }
+            trigger.check(&nodes)?;
         }
         Ok(())
     }

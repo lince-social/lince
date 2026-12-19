@@ -133,6 +133,7 @@ pub struct Mapping {
     highest: Option<i64>,
     captures: BTreeMap<i64, Timing>,
     reset_seen: bool,
+    resets: u64,
 }
 
 impl Mapping {
@@ -155,6 +156,7 @@ impl Mapping {
             highest: None,
             captures: BTreeMap::new(),
             reset_seen: false,
+            resets: 0,
         }
     }
 
@@ -187,6 +189,12 @@ impl Mapping {
         self.highest = None;
         self.captures.clear();
         self.reset_seen = true;
+        self.resets = self.resets.saturating_add(1);
+    }
+
+    /// How many times the fit was restarted, so a caller can tell which arrival restarted it.
+    pub fn resets(&self) -> u64 {
+        self.resets
     }
 
     /// Folds one arrival into the fit and returns the capture instant it implies. Does not
@@ -294,10 +302,312 @@ impl Mapping {
     }
 }
 
+/// What the receiver puts beside one reading it accepted on `/ailuros/readings`. Receiver
+/// metadata: not signed, not sent and no part of the request format.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Received {
+    pub order: Order,
+    pub timing: Timing,
+    /// This arrival found the device clock behind one already seen and restarted the fit.
+    pub clock_reset: bool,
+}
+
+impl Received {
+    /// Why the reading may not feed a control decision whatever its age, or `None`.
+    pub fn unusable_for_control(&self) -> Option<&'static str> {
+        if self.clock_reset {
+            Some(
+                "unusable for control: the device clock went backwards, so its mapping into the \
+                 receiver's clock was restarted",
+            )
+        } else if self.order == Order::Reversed {
+            Some("unusable for control: its sequence is below one already received")
+        } else {
+            None
+        }
+    }
+
+    /// Whether a consumer whose freshness limit is `limit_ns` may use the reading at `now_ns`:
+    /// the whole estimated age interval must lie within the limit, not only its midpoint.
+    pub fn fresh_for(&self, now_ns: u64, limit_ns: u64) -> Result<(), String> {
+        if let Some(reason) = self.unusable_for_control() {
+            return Err(reason.into());
+        }
+        let oldest = self.timing.oldest_age_ns(now_ns);
+        if oldest > limit_ns {
+            return Err(format!(
+                "unusable for control: the reading may be {} ms old (± {} ms) and the limit is {} ms",
+                oldest / 1_000_000,
+                self.timing.error_ns / 1_000_000,
+                limit_ns / 1_000_000
+            ));
+        }
+        Ok(())
+    }
+
+    /// The timing [`Received::json`] keeps in a reading's fact payload, read back; `None` when
+    /// the record holds no whole timing (a reading accepted before the receiver timed readings).
+    pub fn timing_of(record: &serde_json::Value) -> Option<Timing> {
+        Some(Timing {
+            device_ns: record.get("device_ns")?.as_u64()?,
+            monotonic_ns: record.get("captured_ns")?.as_u64()?,
+            offset_ns: record.get("offset_ns")?.as_i64()?,
+            drift_ppm: record.get("drift_ppm")?.as_f64()?,
+            error_ns: record.get("error_ns")?.as_u64()?,
+        })
+    }
+
+    /// The receiver's record of the reading, kept beside it in the fact payload.
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "order": match self.order {
+                Order::Advanced => "advanced",
+                Order::Repeated => "repeated",
+                Order::Reversed => "reversed",
+            },
+            "device_ns": self.timing.device_ns,
+            "captured_ns": self.timing.monotonic_ns,
+            "offset_ns": self.timing.offset_ns,
+            "drift_ppm": self.timing.drift_ppm,
+            "error_ns": self.timing.error_ns,
+            "control": self.unusable_for_control(),
+        })
+    }
+}
+
+/// Why a reading whose record holds no capture time may not feed a control decision.
+pub const NO_CAPTURE: &str =
+    "unusable for control: the receiver placed no capture time, so nothing bounds its age";
+
+/// Why a reading timed by an earlier run of the receiver may not feed a control decision: its
+/// capture lies on that run's monotonic clock, which this run's does not continue.
+pub const ANOTHER_RUN: &str = "unusable for control: an earlier run of this Cell's receiver timed \
+                               it, and this run's clock does not continue that one's";
+
+/// The receiver's monotonic clock and one [`Mapping`] per enrolled endpoint, held for the
+/// engine's life. A new key epoch starts a new mapping, because the device restarts its
+/// sequence with it.
+///
+/// **Its clock is this run's alone.** A capture time kept in a reading's record is a point on
+/// the clock of the run that placed it, so the record names that run ([`Receiver::record`]) and
+/// a later run reads no capture time from it ([`Receiver::placed`]).
+pub struct Receiver {
+    origin: std::time::Instant,
+    /// This run of the clock, named in every record it keeps.
+    run: String,
+    endpoints: std::sync::Mutex<BTreeMap<String, (i64, Mapping)>>,
+}
+
+impl Default for Receiver {
+    fn default() -> Self {
+        Self {
+            origin: std::time::Instant::now(),
+            run: nucleus::new_uid("clock"),
+            endpoints: std::sync::Mutex::new(BTreeMap::new()),
+        }
+    }
+}
+
+impl Receiver {
+    /// The receiver's record of `received`, kept beside the reading in its fact payload: the
+    /// timing of [`Received::json`] and the run of the clock it lies on.
+    pub fn record(&self, received: &Received) -> serde_json::Value {
+        let mut record = received.json();
+        record["clock"] = serde_json::Value::from(self.run.as_str());
+        record
+    }
+
+    /// The capture a kept record places on this run's clock, or why it places none: the record
+    /// holds no whole timing ([`NO_CAPTURE`]), or another run of the clock placed it
+    /// ([`ANOTHER_RUN`]), so its capture time means nothing on this one.
+    pub fn placed(&self, record: &serde_json::Value) -> Result<Timing, &'static str> {
+        if record.get("clock").and_then(serde_json::Value::as_str) != Some(self.run.as_str()) {
+            return Err(ANOTHER_RUN);
+        }
+        Received::timing_of(record).ok_or(NO_CAPTURE)
+    }
+
+    /// The receiver's monotonic clock, nanoseconds. Under a deterministic execution (a
+    /// simulation or a test) it is that execution's clock, so a replayed run maps the same way.
+    pub fn now_ns(&self) -> u64 {
+        match nucleus::execution::current() {
+            Some(execution) => {
+                u64::try_from(execution.now().timestamp_millis()).unwrap_or(0).saturating_mul(1_000_000)
+            }
+            None => u64::try_from(self.origin.elapsed().as_nanos()).unwrap_or(u64::MAX),
+        }
+    }
+
+    /// Map one arrival of `endpoint`'s reading `sequence`, stamped `issued_at` Unix seconds,
+    /// into the receiver's clock now.
+    pub fn receive(&self, endpoint: &str, epoch: i64, sequence: i64, issued_at: i64) -> Received {
+        let device_ns = u64::try_from(issued_at)
+            .unwrap_or(0)
+            .saturating_mul(Mapping::READINGS_QUANTUM_NS);
+        self.arrive(endpoint.to_owned(), Mapping::readings, epoch, sequence, device_ns)
+    }
+
+    /// Map one arrival of `device`'s camera frame `sequence`, stamped `captured_at` Unix
+    /// milliseconds on the device, into the receiver's clock now (Ailuros 03: the receiver
+    /// supplies the session with the frame's timing). Pictures keep a mapping of their own,
+    /// because their stamps are a thousand times finer than a reading's.
+    pub fn receive_picture(
+        &self,
+        device: &str,
+        epoch: i64,
+        sequence: u64,
+        captured_at: i64,
+    ) -> Received {
+        let device_ns = u64::try_from(captured_at)
+            .unwrap_or(0)
+            .saturating_mul(Mapping::PICTURE_QUANTUM_NS);
+        self.arrive(
+            format!("picture:{device}"),
+            Mapping::pictures,
+            epoch,
+            i64::try_from(sequence).unwrap_or(i64::MAX),
+            device_ns,
+        )
+    }
+
+    /// The capture already recorded for `device`'s camera frame `sequence` under key epoch
+    /// `epoch`, as [`Receiver::receive_picture`] placed it on arrival, or `None` when this
+    /// receiver has not timed it (or no longer remembers it, past [`REMEMBERED`]). Asking leaves
+    /// the mapping as it is: a frame read again keeps the capture time it arrived with.
+    pub fn picture_timing(&self, device: &str, epoch: i64, sequence: u64) -> Option<Timing> {
+        let endpoints = self
+            .endpoints
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (fitted, mapping) = endpoints.get(&format!("picture:{device}"))?;
+        if *fitted != epoch {
+            return None;
+        }
+        mapping.recorded(i64::try_from(sequence).ok()?)
+    }
+
+    fn arrive(
+        &self,
+        key: String,
+        fresh: fn() -> Mapping,
+        epoch: i64,
+        sequence: i64,
+        device_ns: u64,
+    ) -> Received {
+        let arrival_ns = self.now_ns();
+        let mut endpoints = self
+            .endpoints
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let entry = endpoints.entry(key).or_insert_with(|| (epoch, fresh()));
+        if entry.0 != epoch {
+            *entry = (epoch, fresh());
+        }
+        let before = entry.1.resets();
+        let (order, timing) = entry.1.capture(sequence, device_ns, arrival_ns);
+        Received {
+            order,
+            timing,
+            clock_reset: entry.1.resets() > before,
+        }
+    }
+}
+
+/// Who sent one camera frame and where its capture lies on the receiver's clock: what the
+/// authenticated Ailuros ingress puts beside the frame for the session that shows it (Ailuros
+/// 03). Set by the receiver alone, never read from the frame's own metadata.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sourced {
+    /// The enrolled device whose key signed the stream.
+    pub device: String,
+    /// The key epoch it signed under.
+    pub key_epoch: i64,
+    pub received: Received,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// One receiver, its own clock under a deterministic execution: a key epoch starts a fresh
+    /// mapping, a backwards stamp is named as a clock reset for that arrival only, and a repeat
+    /// keeps the capture recorded for it.
+    #[test]
+    fn the_receiver_keeps_one_mapping_per_endpoint_and_names_the_arrival_that_reset_it() {
+        let clock = nucleus::execution::Execution::new([3; 32], 1_900_000_000_250).unwrap();
+        clock.with(|| {
+            let receiver = Receiver::default();
+            assert_eq!(receiver.now_ns(), 1_900_000_000_250 * 1_000_000);
+            let first = receiver.receive("a", 1, 1, 1_900_000_000);
+            assert_eq!(first.order, Order::Advanced);
+            assert_eq!(first.timing.offset_ns, 250_000_000);
+            assert_eq!(first.timing.error_ns, 500_000_000);
+            assert_eq!(first.unusable_for_control(), None);
+            assert!(
+                first
+                    .fresh_for(receiver.now_ns(), 100_000_000)
+                    .unwrap_err()
+                    .contains("the limit is 100 ms")
+            );
+            first.fresh_for(receiver.now_ns(), 1_000_000_000).unwrap();
+
+            clock.set_time(1_900_000_002_250).unwrap();
+            let repeat = receiver.receive("a", 1, 1, 1_900_000_000);
+            assert_eq!(repeat.order, Order::Repeated);
+            assert_eq!(repeat.timing, first.timing, "a repeat keeps its capture time");
+            clock.set_time(1_900_000_004_250).unwrap();
+            let back = receiver.receive("a", 1, 2, 1_899_999_990);
+            assert!(back.clock_reset);
+            assert!(back.unusable_for_control().unwrap().contains("went backwards"));
+            clock.set_time(1_900_000_006_250).unwrap();
+            let next = receiver.receive("a", 1, 3, 1_899_999_992);
+            assert!(!next.clock_reset, "only the arrival that reset the fit is marked");
+            let again = receiver.receive("a", 1, 2, 1_899_999_992);
+            assert_eq!(again.order, Order::Repeated, "sequence 2 was recorded after the reset");
+            let lower = receiver.receive("a", 1, 1, 1_899_999_992);
+            assert_eq!(lower.order, Order::Reversed);
+            assert!(lower.unusable_for_control().unwrap().contains("sequence"));
+
+            // A new key epoch restarts the sequence with a fresh fit, which is not a reset.
+            let epoch = receiver.receive("a", 2, 1, 1_900_000_006);
+            assert_eq!(epoch.order, Order::Advanced);
+            assert!(!epoch.clock_reset);
+            // Another endpoint has its own mapping.
+            assert_eq!(receiver.receive("b", 1, 1, 1_900_000_006).order, Order::Advanced);
+            assert_eq!(epoch.json()["control"], json!(null));
+            assert_eq!(back.json()["order"], json!("advanced"));
+        });
+    }
+
+    /// Ailuros 16, "Map device capture times into the receiver's monotonic clock ... On clock
+    /// reset, missing bounds or sequence reversal mark the observation unusable for control and
+    /// explain why": a kept record places its capture only on the run of the clock that made it.
+    /// Another run (the Cell started again) reads no capture time from it, and a record with no
+    /// whole timing places none, each with its reason.
+    #[test]
+    fn a_kept_capture_time_is_read_only_on_the_run_of_the_clock_that_placed_it() {
+        let clock = nucleus::execution::Execution::new([4; 32], 1_900_000_000_250).unwrap();
+        clock.with(|| {
+            let this = Receiver::default();
+            let earlier = Receiver::default();
+            assert_ne!(this.run, earlier.run, "every run names its own clock");
+            let received = this.receive("a", 1, 1, 1_900_000_000);
+            let record = this.record(&received);
+            assert_eq!(record["clock"], json!(this.run));
+            assert_eq!(record["captured_ns"], json!(1_900_000_000_250_u64 * 1_000_000));
+            assert_eq!(this.placed(&record), Ok(received.timing));
+
+            assert_eq!(earlier.placed(&record), Err(ANOTHER_RUN));
+            // A record kept before records named their run is on no clock this run knows.
+            assert_eq!(this.placed(&received.json()), Err(ANOTHER_RUN));
+            let mut partial = record.clone();
+            partial.as_object_mut().unwrap().remove("error_ns");
+            assert_eq!(this.placed(&partial), Err(NO_CAPTURE));
+            assert!(ANOTHER_RUN.starts_with("unusable for control"));
+            assert!(NO_CAPTURE.starts_with("unusable for control"));
+        });
+    }
 
     #[test]
     fn receiver_settings_default_disabled_and_refuse_unknown_or_unusable_options() {
@@ -374,5 +684,34 @@ mod tests {
         assert!(!mapping.reset_seen());
         mapping.observe(5_000 * MS, 10_020 * MS);
         assert!(mapping.reset_seen());
+    }
+
+    /// Ailuros 03: a camera frame's capture is mapped at millisecond resolution, so its bound is
+    /// half a millisecond on a quiet link rather than the half second of a reading, and pictures
+    /// keep their own mapping beside the same device's readings.
+    #[test]
+    fn a_picture_is_placed_to_half_a_millisecond_and_keeps_its_own_mapping() {
+        let clock = nucleus::execution::Execution::new([4; 32], 1_900_000_000_250).unwrap();
+        clock.with(|| {
+            let receiver = Receiver::default();
+            // Captured 40 ms before it arrived.
+            let first = receiver.receive_picture("r_cam", 1, 1, 1_900_000_000_210);
+            assert_eq!(first.order, Order::Advanced);
+            assert_eq!(first.timing.offset_ns, 40_000_000);
+            assert_eq!(first.timing.error_ns, 500_000, "half of one millisecond");
+            assert!(first.fresh_for(receiver.now_ns(), 100_000_000).is_ok());
+            // The same device's reading is fitted apart, at its own one-second quantum.
+            let reading = receiver.receive("r_cam", 1, 1, 1_900_000_000);
+            assert_eq!(reading.timing.error_ns, 500_000_000);
+            // 60 ms later the next frame, captured 30 ms after the first and 70 ms before it
+            // arrived: the least delay is still 40 ms, so it is placed 30 ms after the first.
+            clock.set_time(1_900_000_000_310).unwrap();
+            let second = receiver.receive_picture("r_cam", 1, 2, 1_900_000_000_240);
+            assert_eq!(second.order, Order::Advanced);
+            assert_eq!(
+                second.timing.monotonic_ns - first.timing.monotonic_ns,
+                30_000_000
+            );
+        });
     }
 }

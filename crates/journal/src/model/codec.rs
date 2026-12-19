@@ -9,7 +9,7 @@
 //! numbers were written only on unmerged branches and are never assigned; "claimed" ones belong
 //! to an unmerged branch that will bring them.
 //!
-//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 46:
+//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 47:
 //!
 //! | tag    | op                                                      | stage     |
 //! |--------|---------------------------------------------------------|-----------|
@@ -43,6 +43,8 @@
 //! | 43     | mate two occurrences below a placement                  | 05        |
 //! | 44     | install a serialized physical unit                      | 01        |
 //! | 45     | the harness a placement carries                         | 05        |
+//! | 46     | what a placement keeps of its units (`DocOp::Service`)  | 01        |
+//! | 47     | a placement's local key (`DocOp::Key`)                  | 02        |
 //! | 50     | relate: a placement's joints and mates                  | 034       |
 //! | 51     | shape: a placement's exact part history                 | 062       |
 //!
@@ -50,7 +52,7 @@
 //! flags varint naming the optional fields that follow, then each field whose bit is set, in
 //! ascending bit order. A bit set for a field this version does not know is refused, and so is a
 //! bit naming an empty field. A placement with no optional field is written with ops 10 and 11,
-//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 11:
+//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 12:
 //!
 //! | bit | field                                      | stage | leaf column |
 //! |-----|--------------------------------------------|-------|-------------|
@@ -65,12 +67,18 @@
 //! | 8   | mates (`Vec<mount::Mate>`)                 | 05    | 19          |
 //! | 9   | the unit installed (`mount::Installation`) | 01    | 22          |
 //! | 10  | the harness carried (`mount::Harness`)     | 05    | 23          |
+//! | 11  | earlier intervals, wear (`mount::Service`) | 01    | 24          |
+//! | 12  | the local placement key (`Text`)           | 02    | 25          |
+//!
+//! Stage 01's installation (bit 9, op 44) writes its pose calibration as an optional pose. Its
+//! earlier layout, a calibration revision id, was written only on this unmerged branch and is
+//! never read.
 //!
 //! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
 //! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
 //! (005c); then one column per optional field, as in the table above, written only by a leaf one
 //! of whose placements holds that field. Columns 14 and 16 are free; a new optional field takes
-//! the next free column from 24. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
+//! the next free column from 26. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
 //! 5 sources, 6 requirements, 7 local only (005b); 8 slots (005c).
 //!
 //! **Definition kinds** ([`DefinitionKind`]); a new kind takes the next free tag from 7:
@@ -88,7 +96,7 @@
 //! device with a terminal or a stream is tag 5, a model with a required parameter tag 6: an
 //! older reader refuses that tag (a rejected downgrade), never a truncated interface.
 //!
-//! **Field tags** ([`Field`]); a new field takes the next free tag from 23:
+//! **Field tags** ([`Field`]); a new field takes the next free tag from 24:
 //!
 //! | tag | field                        | stage |
 //! |-----|------------------------------|-------|
@@ -112,13 +120,14 @@
 //! | 20  | a placement's relations      | 034   |
 //! | 21  | a placement's exact history  | 062   |
 //! | 22  | the harness it carries       | 05    |
+//! | 23  | what it keeps of its units   | 01    |
 
 use std::collections::BTreeMap;
 
 use lince_scene::doc::finish::{Anchor, Feature, Shape};
 use lince_scene::doc::mount::{
     Attachment, Bounded, Envelope, Frame, Harness, HarnessEnd, Installation, Limits as MateLimits,
-    Mate, MateKind, Tolerance,
+    Mate, MateKind, RatingReading, Service, Tolerance, Wear,
 };
 use lince_scene::doc::relation::Writer as RelationWriter;
 use lince_scene::doc::surface::{Chart, FaceId};
@@ -818,6 +827,8 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         mates: Vec::new(),
         installation: None,
         harness: None,
+        service: Service::default(),
+        key: None,
     })
 }
 
@@ -1034,6 +1045,11 @@ const WITH_MATES: u64 = 1 << 8;
 const WITH_INSTALLATION: u64 = 1 << 9;
 /// Bit 10: the harness the placement carries (stage 05).
 const WITH_HARNESS: u64 = 1 << 10;
+/// Bit 11: the earlier intervals and wear readings the placement keeps (stage 01).
+const WITH_SERVICE: u64 = 1 << 11;
+/// Bit 12: the placement's local key, which other editors bind its ports by (stage 02). A
+/// placement written before it holds none, so an older record reads as `key: None`.
+const WITH_KEY: u64 = 1 << 12;
 /// The bits this version reads.
 const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_UNIT
@@ -1045,7 +1061,9 @@ const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_SHAPE
     | WITH_MATES
     | WITH_INSTALLATION
-    | WITH_HARNESS;
+    | WITH_HARNESS
+    | WITH_SERVICE
+    | WITH_KEY;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -1082,6 +1100,12 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if p.harness.is_some() {
         flags |= WITH_HARNESS;
+    }
+    if !p.service.is_empty() {
+        flags |= WITH_SERVICE;
+    }
+    if p.key.is_some() {
+        flags |= WITH_KEY;
     }
     flags
 }
@@ -1125,6 +1149,12 @@ impl Codec for Placement {
         }
         if let Some(harness) = &self.harness {
             harness.put(w);
+        }
+        if flags & WITH_SERVICE != 0 {
+            self.service.put(w);
+        }
+        if let Some(key) = &self.key {
+            w.text(key);
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -1178,6 +1208,15 @@ impl Codec for Placement {
         }
         if flags & WITH_HARNESS != 0 {
             placement.harness = Some(r.get()?);
+        }
+        if flags & WITH_SERVICE != 0 {
+            placement.service = r.get()?;
+            if placement.service.is_empty() {
+                return Err(bad("empty placement field", 11));
+            }
+        }
+        if flags & WITH_KEY != 0 {
+            placement.key = Some(r.text()?);
         }
         Ok(placement)
     }
@@ -1627,8 +1666,8 @@ impl Codec for Harness {
 }
 
 /// The physical unit fitted at a placement (stage 01): its serial, the instant it was fitted, the
-/// instant it was taken out (as an option, the way every option is written) and the calibration
-/// of that interval.
+/// instant it was taken out (as an option, the way every option is written) and the pose
+/// calibration of that interval, as an optional pose.
 impl Codec for Installation {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.unit);
@@ -1659,6 +1698,67 @@ impl Codec for Installation {
     }
 }
 
+/// One wear reading (stage 01): the unit's serial, the instant, the quantity, the exact value and
+/// its symbol.
+impl Codec for Wear {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.unit);
+        w.var(self.at);
+        w.text(&self.quantity);
+        self.value.put(w);
+        w.text(&self.symbol);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Wear {
+            unit: r.text()?,
+            at: r.var()?,
+            quantity: r.text()?,
+            value: r.get()?,
+            symbol: r.text()?,
+        })
+    }
+}
+
+/// One measured rating (stage 01, for 09): the unit's serial, the instant, the quantity, the
+/// exact value, its symbol and the source it was measured with.
+impl Codec for RatingReading {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.unit);
+        w.var(self.at);
+        w.text(&self.quantity);
+        self.value.put(w);
+        w.text(&self.symbol);
+        w.text(&self.source);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(RatingReading {
+            unit: r.text()?,
+            at: r.var()?,
+            quantity: r.text()?,
+            value: r.get()?,
+            symbol: r.text()?,
+            source: r.text()?,
+        })
+    }
+}
+
+/// What a placement keeps of its units (stage 01): its earlier intervals, its wear readings,
+/// then its measured ratings.
+impl Codec for Service {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.earlier);
+        w.put(&self.wear);
+        w.put(&self.ratings);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Service {
+            earlier: r.get()?,
+            wear: r.get()?,
+            ratings: r.get()?,
+        })
+    }
+}
+
 impl Codec for CanvasLink {
     fn put(&self, w: &mut Writer<'_>) {
         self.slot.put(w);
@@ -1682,8 +1782,9 @@ impl Codec for CanvasLink {
 /// selection is tag 15 (stage 006); declaring a unit is tag 18 and calibrating the canvas tag
 /// 19 (stage 007); mounting is tag 22 (stage 022); shaping a wall is tag 42 (stage 028).
 /// A support edit is tag 34 (stage 013); a placement with a support is a placement record
-/// with flag bit 4. Mating two occurrences is tag 43, installing a physical unit tag 44 and
-/// editing a harness tag 45 (stages 01 and 05).
+/// with flag bit 4. Mating two occurrences is tag 43, installing a physical unit tag 44,
+/// editing a harness tag 45 and replacing what a placement keeps of its units tag 46 (stages 01
+/// and 05).
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -1813,6 +1914,18 @@ impl Codec for DocOp {
             }
             DocOp::Harness { slot, from, to } => {
                 w.u8(45);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Service { slot, from, to } => {
+                w.u8(46);
+                slot.put(w);
+                from.put(w);
+                to.put(w);
+            }
+            DocOp::Key { slot, from, to } => {
+                w.u8(47);
                 slot.put(w);
                 w.put(from);
                 w.put(to);
@@ -1968,6 +2081,16 @@ impl Codec for DocOp {
                 from: r.get()?,
                 to: r.get()?,
             },
+            46 => DocOp::Service {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            47 => DocOp::Key {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
@@ -2053,6 +2176,14 @@ impl Codec for Field {
                 w.u8(22);
                 slot.put(w);
             }
+            Field::Service(slot) => {
+                w.u8(23);
+                slot.put(w);
+            }
+            Field::Key(slot) => {
+                w.u8(24);
+                slot.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -2076,6 +2207,8 @@ impl Codec for Field {
             20 => Field::Relations(r.get()?),
             21 => Field::Shape(r.get()?),
             22 => Field::Harness(r.get()?),
+            23 => Field::Service(r.get()?),
+            24 => Field::Key(r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }
@@ -2119,45 +2252,80 @@ impl Edit {
 const EDIT_RECORD: u8 = 1;
 /// The kind byte of an edit record with the detail its client recorded beside it (02.T13).
 const EDIT_RECORD_DETAILED: u8 = 2;
+/// The kind byte of an edit record that also names the source root the edit left (Ailuros
+/// Authoring, [`super::sources`]): `0` and nothing, or `1` and the root chunk's hash.
+const EDIT_RECORD_SOURCED: u8 = 3;
 
-/// What a log record holds after its position: the edit, the revision it produced, and the
-/// detail its client recorded for its receipt.
-pub type Recorded = (Edit, Hash, Option<Text>);
+/// What a log record holds after its position: the edit, the revision it produced, the detail
+/// its client recorded for its receipt, and the source root it left.
+pub type Recorded = (Edit, Hash, Option<Text>, Option<Hash>);
 
 /// Appends the log record of an accepted edit: its log position, the edit, the revision it
-/// produced and the detail its client recorded beside it. The record is the edit's receipt.
+/// produced, the detail its client recorded beside it and the source root it left. The record is
+/// the edit's receipt.
 pub fn put_record(
     w: &mut Writer<'_>,
     seq: u64,
     edit: &Edit,
     revision: &Hash,
     detail: Option<&Text>,
+    sources: Option<&Hash>,
 ) {
-    w.u8(EDIT_RECORD_DETAILED);
+    w.u8(EDIT_RECORD_SOURCED);
     w.var(seq);
     edit.put(w);
     put_hash(w, revision);
     w.put(&detail.cloned());
+    put_optional_hash(w, sources);
 }
 
-/// Reads a log record: its log position, and separately the edit, its revision and its
-/// detail, so that a record of an unknown kind still yields its position.
+/// `0`, or `1` and the hash.
+pub fn put_optional_hash(w: &mut Writer<'_>, hash: Option<&Hash>) {
+    match hash {
+        None => w.u8(0),
+        Some(hash) => {
+            w.u8(1);
+            put_hash(w, hash);
+        }
+    }
+}
+
+/// See [`put_optional_hash`].
+pub fn get_optional_hash(r: &mut Reader<'_>) -> Decoded<Option<Hash>> {
+    match r.u8()? {
+        0 => Ok(None),
+        1 => Ok(Some(get_hash(r)?)),
+        tag => Err(bad("optional hash", tag)),
+    }
+}
+
+/// Reads a log record: its log position, and separately the edit, its revision, its detail and
+/// its source root, so that a record of an unknown kind still yields its position. A record
+/// written before source roots existed names none.
 pub fn get_record(payload: &[u8]) -> Decoded<(u64, Decoded<Recorded>)> {
     let mut r = Reader::new(payload);
     let kind = r.u8()?;
     let seq = r.var()?;
-    if kind != EDIT_RECORD && kind != EDIT_RECORD_DETAILED {
+    if !matches!(
+        kind,
+        EDIT_RECORD | EDIT_RECORD_DETAILED | EDIT_RECORD_SOURCED
+    ) {
         return Ok((seq, Err(bad("model record", kind))));
     }
     let rest = Edit::get(&mut r)
         .and_then(|edit| Ok((edit, get_hash(&mut r)?)))
         .and_then(|(edit, revision)| {
-            let detail: Option<Text> = if kind == EDIT_RECORD_DETAILED {
+            let detail: Option<Text> = if kind == EDIT_RECORD {
+                None
+            } else {
                 r.get()?
+            };
+            let sources = if kind == EDIT_RECORD_SOURCED {
+                get_optional_hash(&mut r)?
             } else {
                 None
             };
-            Ok((edit, revision, detail))
+            Ok((edit, revision, detail, sources))
         })
         .and_then(|parts| r.finish().map(|()| parts));
     Ok((seq, rest))
@@ -2239,8 +2407,11 @@ mod tests {
             }],
         };
         let mut buf = Vec::new();
-        put_record(&mut Writer { buf: &mut buf }, 7, &edit, &[9; 32], None);
-        assert_eq!(get_record(&buf), Ok((7, Ok((edit.clone(), [9; 32], None)))));
+        put_record(&mut Writer { buf: &mut buf }, 7, &edit, &[9; 32], None, None);
+        assert_eq!(
+            get_record(&buf),
+            Ok((7, Ok((edit.clone(), [9; 32], None, None))))
+        );
         let detail = Text::from("{\"effect\":\"moved\"}");
         let mut buf = Vec::new();
         put_record(
@@ -2249,10 +2420,22 @@ mod tests {
             &edit,
             &[9; 32],
             Some(&detail),
+            Some(&[4; 32]),
         );
         assert_eq!(
             get_record(&buf),
-            Ok((8, Ok((edit.clone(), [9; 32], Some(detail)))))
+            Ok((8, Ok((edit.clone(), [9; 32], Some(detail.clone()), Some([4; 32])))))
+        );
+        // A record of 02.T13's kind reads with its detail and no source root.
+        let mut detailed = vec![2u8];
+        let mut w = Writer { buf: &mut detailed };
+        w.var(10);
+        edit.put(&mut w);
+        put_hash(&mut w, &[9; 32]);
+        w.put(&Some(detail.clone()));
+        assert_eq!(
+            get_record(&detailed),
+            Ok((10, Ok((edit.clone(), [9; 32], Some(detail), None))))
         );
         // A record of stage 005b's kind reads with no detail.
         let mut old = vec![1u8];
@@ -2260,7 +2443,7 @@ mod tests {
         w.var(9);
         edit.put(&mut w);
         put_hash(&mut w, &[9; 32]);
-        assert_eq!(get_record(&old), Ok((9, Ok((edit, [9; 32], None)))));
+        assert_eq!(get_record(&old), Ok((9, Ok((edit, [9; 32], None, None)))));
     }
 
     /// Stage 006: a device, its behavior models, a placement that selects one and a selection

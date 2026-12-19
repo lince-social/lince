@@ -229,6 +229,18 @@ fn linearized(model: Model, across: f64) -> Result<(Model, bool), Error> {
                  value is a power on a thermal ladder and no two electrical terminals carry it",
             ));
         }
+        Model::Controlled { .. } => {
+            return Err(Error::Unsupported(
+                "a controlled source depends on another element's current: it has no \
+                 two-terminal equivalent of its own",
+            ));
+        }
+        Model::Regulator { .. } => {
+            return Err(Error::Unsupported(
+                "a regulator's output depends on the voltage across its input: it has no \
+                 two-terminal equivalent of its own",
+            ));
+        }
     })
 }
 

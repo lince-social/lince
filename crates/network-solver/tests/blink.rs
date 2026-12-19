@@ -214,23 +214,15 @@ fn blink_circuit_edges_power_and_a_doubled_resistance() {
     check_high(&g, NOMINAL_R1);
 
     // A different display rate: the run stops at every frame of a 60 Hz display, and at every
-    // frame of a 1 kHz one. The edges keep their order and their analytic intervals.
+    // frame of a 1 kHz one. A request's end never cuts a solver step, so the edges are the same
+    // instants to the nanosecond, the lamp ends in the same checkpoint, and each frame's reading
+    // is the one a single request to that instant gives.
     for frame_ns in [16_666_667, 1_000_000] {
         let mut shown = lamp(NOMINAL_R1);
         let framed = edges_framed(&mut shown, 20, frame_ns);
         check_edges(&framed, half, 2e-3);
-        let order = |marks: &[(u64, bool)]| marks.iter().map(|m| m.1).collect::<Vec<_>>();
-        assert_eq!(order(&framed), order(&reference), "{frame_ns} ns frames");
-        let worst = framed
-            .iter()
-            .zip(&reference)
-            .map(|(a, b)| a.0.abs_diff(b.0))
-            .max()
-            .unwrap();
-        // The solver's step, not the display, sets this: proposals as long as the reference's
-        // let it take steps that lose about 33 µs per half-cycle, frame-long ones about 3 µs.
-        // Both stay inside the 1 ms the Record allows each half-cycle.
-        assert!(worst <= 1_000_000, "{frame_ns} ns frames moved an edge by {worst} ns");
+        assert_eq!(framed, reference, "{frame_ns} ns frames moved an edge");
+        assert_eq!(shown.get_state(), g.get_state(), "{frame_ns} ns frames");
         check_high(&shown, NOMINAL_R1);
     }
 

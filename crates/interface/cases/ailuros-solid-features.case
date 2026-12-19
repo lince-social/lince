@@ -1,0 +1,263 @@
+# Ailuros 04 · solids evaluated by the packaged kernel (`04-solids.lingua`: "Build solids by
+# extrusion, revolution, Boolean operations, drilling, rounding, shelling and patterns. Support
+# several bodies, named datums and sections. Extend the sheet metal tools to relate a folded
+# carrier and its flat drawing to the same bends and stock."), through the installed controls
+# alone, evaluated by `lince-cad-brepkit` beside the installed `lince`.
+#
+# Tagged `ailuros-installed` only: `.github/ailuros-installed.sh` runs it on the packaged archive
+# (`--suite ailuros-installed`). `ailuros-solids.case` covers the sheet metal readouts in every
+# build; `crates/laboratory/tests/ailuros_cad_workers.rs` builds this same part in code.
+#
+# Features in order, as the editor numbers them (a drawing is one feature; its curves are not),
+# the order `the_released_kernel_builds_the_solid_features_to_their_closed_forms` builds in code:
+#   1 base · 2 drawing (80 × 40 outline) · 3 extrude → plate · 4 round p1 R 2 · 5 datum side
+#   (y = 20, upright) · 6 drawing on side (6 × 12 rectangle) · 7 revolve → boss · 8 union →
+#   carrier · 9 drill Ø10 at (20, 20) · 10 pattern 2 × 40 · 11 drawing (circle r 5 at (120, 20))
+#   · 12 extrude → pin · 13 shell 1 · 14 datum far (y = 100) · 15 sheet → strip · 16 flange ·
+#   17 section side → mid.
+# Closed forms worked by hand. Limits: 0.01 mm³ (04's), or 1e-6 of the volume where that is
+# larger; 0.001 mm² for a section:
+#   - carrier: 80 × 40 × 8 = 25,600; the round takes 8 × 2² (1 − π/4) = 32 − 8π; the boss
+#     π 6² × 12 = 432π; the two holes 2 × π 5² × 8 = 400π: 25,568 + 40π = 25,693.6637 mm³.
+#     Its section on y = 20: 80 × 8 − 2 × 10 × 8 + 12 × 12 = 624 mm².
+#   - pin: π 5² × 10 − π 4² × 9 = 106π = 333.0088 mm³; through its axis 10 × 10 − 8 × 9 = 28 mm².
+#   - strip: 40 × 2 × (60 + 30 + (3 + 1) π/2) = 7,702.6548 mm³; the plane y = 20 misses it: 0.
+case ailuros_solid_features
+tags ailuros-installed
+timeout 300
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Features"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Features*"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "carrier"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "carrier · mechanical/carrier.json*"
+
+# The plate: an 80 × 40 outline on the base, extruded 8 mm, one vertical corner rounded.
+click button "Start drawing" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 0,0 80,0"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 80,0 80,40"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 80,40 0,40"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 0,40 0,0"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "extrude 2 8 as plate"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "round plate/edge:p1 2"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+
+# A named upright datum, a profile drawn on it and turned into a boss, united with the plate.
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "datum plane side at 0,20,0 tilt 90"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Sketch plane" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click button "Choose plane" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Datum plane side (5) chosen: the next drawing goes on it."
+click button "Start drawing" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 40,8 46,8"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 46,8 46,20"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 46,20 40,20"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 40,20 40,8"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "revolve 6 about e4 as boss"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "union plate boss as carrier"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+
+# Two through holes: one drilled, one patterned from it.
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "drill plate/face:top 10 at 20,20"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "pattern 9/face:bore 2 40"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+
+# A second body, the pin: a circle on the base, extruded and shelled open at the top.
+click field "Sketch plane" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Choose plane" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Plane 1 chosen at *: the next sketch goes on it."
+click button "Start drawing" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "circle 120,20 r 5"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "extrude 11 10 as pin"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "shell pin/face:top 1"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+
+# A third body, sheet metal on another named datum, and a section through all three.
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "datum plane far at 0,100,0 tilt 90"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "sheet far thickness 2 width 40 length 60 k 0.44 as strip"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "flange strip length 30 radius 3 angle 90"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "section side as mid"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Bodies" in "Ailuros Project" value "3 body(ies): *carrier (8)*pin (12)*strip (15)* · sections mid (17)*"
+
+# The packaged kernel evaluates every step; each body and section against its closed form.
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "mechanical/carrier.json · kernel brepkit 4.12.9 | *"
+click field "Evaluated body" in "Ailuros Project"
+key Ctrl+A
+type "carrier"
+click field "Evaluated section" in "Ailuros Project"
+key Ctrl+A
+type "mid"
+click button "Show body" in "Ailuros Project"
+wait for label "Body volume" in "Ailuros Project" value "* · carrier (*) of mechanical/carrier.json · kernel brepkit 4.12.9"
+wait for label "Body volume" in "Ailuros Project" number 25693.6637 within 0.026
+wait for label "Section area" in "Ailuros Project" value "* mm² · section mid (17) through carrier (*)"
+wait for label "Section area" in "Ailuros Project" number 624 within 0.001
+click field "Evaluated body" in "Ailuros Project"
+key Ctrl+A
+type "pin"
+click field "Evaluated section" in "Ailuros Project"
+key Ctrl+A
+type "mid"
+click button "Show body" in "Ailuros Project"
+wait for label "Body volume" in "Ailuros Project" value "* · pin (*) of mechanical/carrier.json · kernel brepkit 4.12.9"
+wait for label "Body volume" in "Ailuros Project" number 333.0088 within 0.01
+wait for label "Section area" in "Ailuros Project" value "* mm² · section mid (17) through pin (*)"
+wait for label "Section area" in "Ailuros Project" number 28 within 0.001
+click field "Evaluated body" in "Ailuros Project"
+key Ctrl+A
+type "strip"
+click field "Evaluated section" in "Ailuros Project"
+key Ctrl+A
+type "mid"
+click button "Show body" in "Ailuros Project"
+wait for label "Body volume" in "Ailuros Project" value "* · strip (*) of mechanical/carrier.json · kernel brepkit 4.12.9"
+wait for label "Body volume" in "Ailuros Project" number 7702.6548 within 0.0078
+wait for label "Section area" in "Ailuros Project" value "* mm² · section mid (17) through strip (*)"
+wait for label "Section area" in "Ailuros Project" number 0 within 0.001

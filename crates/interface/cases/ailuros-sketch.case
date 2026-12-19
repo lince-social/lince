@@ -1,0 +1,290 @@
+# Ailuros 04 · drawing on a plane (`04-solids.lingua`: "Let people select a plane, draw and trim
+# lines, arcs and circles, constrain distances, angles, tangencies and symmetry, and name dimensions
+# with units. Show remaining freedoms directly on the sketch. Identify a conflicting constraint set
+# and offer reversible repairs."), through the installed controls alone.
+#
+# Every expected value is a hand calculation, not one the editor reported earlier:
+# - four drawn points have 8 freedoms; a fixed corner (2), four horizontal or vertical sides (4)
+#   and the named width (1) leave 1, the height, carried by p3 and p4; a 40 mm height leaves 0
+#   and puts the corners at (0, 0), (80, 0), (80, 40) and (0, 40);
+# - a second width of 82 mm contradicts the named 80 mm one through the two vertical sides, so the
+#   conflicting set is k3, k5, k6 and k8, and suppressing any one of them repairs it;
+# - a circle of radius 5 about (40, 10) crosses the line y = 10 at (35, 10) and (45, 10): trimmed
+#   at its top, the lower arc from (35, 10) to (45, 10) stays;
+# - 50 mm at 60 degrees from the origin ends at (25, 25 sqrt 3) = (25, 43.3013);
+# - a radius-10 circle on the axis of symmetry, tangent to the top side y = 40, has its centre at
+#   (40, 30); with width_mm at 100 mm the axis is x = 50, so the centre is (50, 30).
+case ailuros_sketch
+tags interface ailuros
+timeout 180
+recipient
+data "ailuros-sketch"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Sketcher"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Sketcher · unsaved draft"
+wait for group "Part" in "Ailuros Project"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "plate · mechanical/plate.json · 1 feature(s) · plane 1 chosen for the sketch"
+wait for label "Drawing freedoms" in "Ailuros Project" value "no drawing · press Start drawing"
+
+# Select the plane and start a drawing on it: feature 2.
+click field "Sketch plane" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Choose plane" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Plane 1 chosen at z = 0 mm*"
+click button "Start drawing" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · start a drawing on plane 1*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Drawing geometry" in "Ailuros Project" value "nothing drawn yet"
+
+# A rough rectangle, drawn end to end: every point free.
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 0,0 75,2"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · line 0,0 75,2 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 75,2 78,37"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · line 75,2 78,37 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 78,37 1,42"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · line 78,37 1,42 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 1,42 0,0"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · line 1,42 0,0 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Drawing freedoms" in "Ailuros Project" value "8 freedom(s) left · free: p1, p2, p3, p4 · curves that can still move: e1, e2, e3, e4"
+
+# A named width with its unit, then the constraints. The height is still free: p3 and p4 are the
+# points left amber on the drawing.
+click field "Dimension value" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click button "Edit dimension" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · set dimension width_mm to 80 mm*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "fix p1 = 0, 0"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · fix p1 = 0 mm, 0 mm in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "horizontal e1"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · horizontal e1 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "vertical e2"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · vertical e2 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "horizontal e3"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · horizontal e3 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "vertical e4"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · vertical e4 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "distance p1 p2 = width_mm"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · distance p1 p2 = width_mm in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Drawing freedoms" in "Ailuros Project" value "1 freedom(s) left · free: p3, p4 · curves that can still move: e2, e3, e4"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "distance p2 p3 = 40 mm"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · distance p2 p3 = 40 mm in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Drawing freedoms" in "Ailuros Project" value "0 freedoms: the drawing is fully constrained"
+wait for label "Drawing geometry" in "Ailuros Project" value "p1 (0, 0) | p2 (80, 0) | p3 (80, 40) | p4 (0, 40) · e1 line p1 p2 | e2 line p2 p3 | e3 line p3 p4 | e4 line p4 p1"
+wait for label "Drawing conflict" in "Ailuros Project" value "no conflict"
+
+# A second width contradicts the first: not acceptable, the set named, its repairs offered.
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "distance p4 p3 = 82 mm"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Not acceptable · distance p4 p3 = 82 mm in drawing 2 · failed constraints: feature 2 · its constraints k3, k5, k6, k8 contradict one another*"
+wait for label "Drawing conflict" in "Ailuros Project" value "constraints k3, k5, k6, k8 contradict one another · repairs: suppress k3 | suppress k5 | suppress k6 | suppress k8"
+wait for label "Repair choices" in "Ailuros Project" value "1 · suppress k3 | 2 · suppress k5 | 3 · suppress k6 | 4 · suppress k8"
+click button "Accept change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not accepted: Not acceptable*"
+
+# Repaired by suppressing the new width: acceptable, and the constraint is kept, suppressed.
+click field "Repair choice" in "Ailuros Project"
+key Ctrl+A
+type "suppress k8"
+click button "Choose repair" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · distance p4 p3 = 82 mm in drawing 2 · repair: suppress k8*"
+wait for label "Repair choices" in "Ailuros Project" value "no repair needed"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Drawing constraints" in "Ailuros Project" value "*| k7 distance p2 p3 = 40 mm | k8 distance p4 p3 = 82 mm (suppressed)"
+wait for label "Drawing conflict" in "Ailuros Project" value "no conflict"
+
+# Reversible: restoring k8 brings the conflict back, so that preview is refused and discarded;
+# the project's Undo takes the repair back, and Redo restores it.
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "restore k8"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Not acceptable · restore k8 in drawing 2*"
+wait for label "Repair choices" in "Ailuros Project" value "*suppress k6*"
+click button "Discard change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click button "Undo" in "Ailuros Project"
+wait for label "Drawing constraints" in "Ailuros Project" value "*| k7 distance p2 p3 = 40 mm"
+click button "Redo" in "Ailuros Project"
+wait for label "Drawing constraints" in "Ailuros Project" value "*| k8 distance p4 p3 = 82 mm (suppressed)"
+
+# A line and a circle across it, trimmed at the circle's top: the lower arc stays, its new ends
+# held on the line.
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 20,10 60,10"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · line 20,10 60,10 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "circle 40,10 r 5"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · circle 40,10 r 5 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "radius e6 = 5 mm"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · radius e6 = 5 mm in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "trim e6 at 40,15"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · trim e6 at 40,15 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Drawing geometry" in "Ailuros Project" value "*| p8 (35, 10) | p9 (45, 10) · *| e6 arc about p7 from p8 to p9"
+wait for label "Drawing constraints" in "Ailuros Project" value "*| k9 radius e6 = 5 mm | k10 on p8 e5 | k11 on p9 e5"
+
+# Symmetry, an angle and a tangency.
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 40,-5 40,45"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · line 40,-5 40,45 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "symmetric p1 p2 about e7"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · symmetric p1 p2 about e7 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 0,0 30,40"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · line 0,0 30,40 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "distance p1 p12 = 50 mm"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · distance p1 p12 = 50 mm in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "angle e1 e8 = 60 deg"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · angle e1 e8 = 60 deg in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Drawing geometry" in "Ailuros Project" value "*| p12 (25, 43.3013) · *"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "circle 40,25 r 10"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · circle 40,25 r 10 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "on p13 e7"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · on p13 e7 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "radius e9 = 10 mm"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · radius e9 = 10 mm in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "tangent e3 e9"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · tangent e3 e9 in drawing 2*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Drawing geometry" in "Ailuros Project" value "*| p12 (25, 43.3013) | p13 (40, 30) · *| e9 circle about p13 r 10"
+wait for label "Drawing conflict" in "Ailuros Project" value "no conflict"
+
+# The named width drives the drawing: at 100 mm the far side, the axis and the circle follow.
+click field "Dimension value" in "Ailuros Project"
+key Ctrl+A
+type "100 mm"
+click button "Edit dimension" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · set dimension width_mm to 100 mm*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Drawing geometry" in "Ailuros Project" value "p1 (0, 0) | p2 (100, 0) | p3 (100, 40) | p4 (0, 40) | *| p12 (25, 43.3013) | p13 (50, 30) · *"

@@ -38,12 +38,18 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+pub mod chain;
+pub mod emulation;
+pub mod host;
+
 use crate::{
     Result,
     profile::{BoardProfile, Chip, architecture},
 };
 
-use super::{Artifact, FirmwareMode, Image, digest, regular_bytes, source_digest};
+use super::{
+    Artifact, Built, DebugElf, FirmwareMode, Image, digest, regular_bytes, source_digest,
+};
 
 /// The descriptor that identifies a build target, from 14.
 pub const TARGET_SCHEMA: &str = "ailuros.firmware-target/1";
@@ -56,6 +62,44 @@ pub const BOARD: &str = "esp32-c3-devkitm-1";
 /// The pinned Rust toolchain. Stable Rust carries the C3 target; no vendor
 /// fork is required for the RISC-V path.
 pub const RUST_TOOLCHAIN: &str = "1.93.0";
+/// Refuses `program`, selected for the C3 job `id`, when it belongs to the S3's ESP Rust toolchain
+/// (Ailuros 14, existing projects: "Verify that a C3 request cannot silently use it"). That
+/// toolchain is the S3's own worker: the Xtensa compiler fork `espup` installs as
+/// [`super::iroh::RUST_TOOLCHAIN`] (or as `esp`, its default name), on which the S3's known
+/// codegen regression is run. Its `cargo` reports a 1.93 version too, so a stated version cannot
+/// tell them apart; its toolchain folder does: its name, and the Xtensa targets under
+/// `lib/rustlib`, which no upstream toolchain carries. Nothing is executed. Both the path as
+/// selected and its resolved form are checked, so a link to it is refused too.
+pub fn own_toolchain(id: &str, program: &Path) -> Result<()> {
+    let mut seen = vec![program.to_path_buf()];
+    if let Ok(real) = program.canonicalize() {
+        seen.push(real);
+    }
+    for path in seen {
+        let Some(toolchain) = path.parent().and_then(Path::parent) else {
+            continue;
+        };
+        let named = toolchain
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name == super::iroh::RUST_TOOLCHAIN || name == "esp");
+        let xtensa = fs::read_dir(toolchain.join("lib/rustlib"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|entry| entry.file_name().to_str().is_some_and(|n| n.starts_with("xtensa-")));
+        if named || xtensa {
+            return Err(format!(
+                "The program selected for {id} ({}) belongs to the S3's ESP Rust toolchain, the \
+                 S3's own worker. A C3 job never uses it: select the C3 project's own toolchain \
+                 ({RUST_TOOLCHAIN}) for {id} in Tools",
+                path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The pinned bare-metal board layer. It stands in the artifact's `idf` field
 /// the way ESP-IDF does for the S3, so one field names the platform SDK of
 /// whichever chip produced the image.
@@ -94,6 +138,10 @@ pub const PARTITION_TABLE: &str = "partition-table.bin";
 /// The application image, installed at offset `0x10000`: the third slice of [`MERGED`], and the
 /// one part of it that is what the ELF became.
 pub const APPLICATION: &str = "head.bin";
+/// The linked program the build left, with its debug sections, kept beside the images under this
+/// name and recorded in the artifact by digest. It is never installed; it is what a debugger
+/// reads against the running application.
+pub const DEBUG_ELF: &str = "head.elf";
 
 /// Where each installable image sits in the flash map, which is also where it sits in [`MERGED`].
 /// These are `crate::project::installable_offsets` for the C3, named here because the slicing in
@@ -250,11 +298,29 @@ impl TargetDescriptor {
 
 /// Read `target.json` from a Rust firmware project root.
 pub fn descriptor(root: &Path) -> Result<TargetDescriptor> {
-    let document: TargetDescriptor =
-        serde_json::from_slice(&regular_bytes(&root.join("target.json"), 16384)?)
-            .map_err(|_| "Invalid firmware target document")?;
-    document.validate()?;
-    Ok(document)
+    TargetDescriptor::read(&regular_bytes(&root.join("target.json"), 16384)?)
+}
+
+impl TargetDescriptor {
+    /// Reads and validates the bytes of a `target.json`, wherever they are kept: a project folder
+    /// on disk or a member of an `.ailuros` session.
+    pub fn read(bytes: &[u8]) -> Result<TargetDescriptor> {
+        if bytes.len() > 16384 {
+            return Err("Firmware target document exceeds 16 KiB".into());
+        }
+        let document: TargetDescriptor =
+            serde_json::from_slice(bytes).map_err(|_| "Invalid firmware target document")?;
+        document.validate()?;
+        Ok(document)
+    }
+
+    /// The document's bytes, pretty-printed with a final newline.
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        self.validate()?;
+        let mut bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        bytes.push(b'\n');
+        Ok(bytes)
+    }
 }
 
 /// How a mapped signal reaches the board.
@@ -311,7 +377,7 @@ fn reserved(chip: Chip) -> &'static [(u8, u8, &'static str)] {
     }
 }
 
-fn highest_gpio(chip: Chip) -> u8 {
+pub(super) fn highest_gpio(chip: Chip) -> u8 {
     match chip {
         Chip::Esp32C3 => 21,
         Chip::Esp32S3 => 48,
@@ -377,6 +443,64 @@ impl PinBindings {
         Ok(())
     }
 
+    /// Reads and validates the bytes of a `pins.json` for `chip`, wherever they are kept.
+    pub fn read(bytes: &[u8], chip: Chip) -> Result<PinBindings> {
+        if bytes.len() > 65536 {
+            return Err("Pin binding document exceeds 64 KiB".into());
+        }
+        let document: PinDocument =
+            serde_json::from_slice(bytes).map_err(|_| "Invalid pin binding document")?;
+        if document.schema != PIN_BINDINGS_SCHEMA {
+            return Err(format!(
+                "Pin binding document must declare `{PIN_BINDINGS_SCHEMA}`"
+            ));
+        }
+        let bindings = PinBindings {
+            by_signal: document.by_signal,
+        };
+        bindings.validate(chip)?;
+        Ok(bindings)
+    }
+
+    /// The document's bytes for `chip`. Validation happens first, so an unusable map is never
+    /// written.
+    pub fn bytes(&self, chip: Chip) -> Result<Vec<u8>> {
+        self.validate(chip)?;
+        let document = PinDocument {
+            schema: PIN_BINDINGS_SCHEMA.into(),
+            by_signal: self.by_signal.clone(),
+        };
+        serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())
+    }
+
+    /// Whether this map can drive a wired build over `nets`, the actual nets of the project's
+    /// sheet (10): every signal must name one of them. Each signal without a net, and each net
+    /// the sheet does not have, is named.
+    pub fn wired(&self, nets: &BTreeSet<String>) -> Result<()> {
+        if self.by_signal.is_empty() {
+            return Err("A wired build needs at least one mapped pin".into());
+        }
+        let mut problems = Vec::new();
+        for (signal, pin) in &self.by_signal {
+            match &pin.net {
+                None => problems.push(format!("`{signal}` (GPIO{}) names no net", pin.gpio)),
+                Some(net) if !nets.contains(net) => problems.push(format!(
+                    "`{signal}` (GPIO{}) names `{net}`, which the sheet does not have",
+                    pin.gpio
+                )),
+                Some(_) => {}
+            }
+        }
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "A wired build needs every pin on an actual net: {}",
+                problems.join("; ")
+            ))
+        }
+    }
+
     /// The nets referenced from 10, for the wired-build cross-check.
     pub fn nets(&self) -> BTreeSet<&str> {
         self.by_signal
@@ -408,32 +532,13 @@ pub fn bindings(root: &Path) -> Result<PinBindings> {
     if !path.exists() {
         return Ok(PinBindings::default());
     }
-    let document: PinDocument = serde_json::from_slice(&regular_bytes(&path, 65536)?)
-        .map_err(|_| "Invalid pin binding document")?;
-    if document.schema != PIN_BINDINGS_SCHEMA {
-        return Err(format!(
-            "Pin binding document must declare `{PIN_BINDINGS_SCHEMA}`"
-        ));
-    }
-    let bindings = PinBindings {
-        by_signal: document.by_signal,
-    };
-    bindings.validate(super::board(root)?.chip()?)?;
-    Ok(bindings)
+    PinBindings::read(&regular_bytes(&path, 65536)?, super::board(root)?.chip()?)
 }
 
 /// Save `pins.json`. Validation happens first so an unusable map never lands.
 pub fn write_bindings(root: &Path, bindings: &PinBindings) -> Result<()> {
-    bindings.validate(super::board(root)?.chip()?)?;
-    let document = PinDocument {
-        schema: PIN_BINDINGS_SCHEMA.into(),
-        by_signal: bindings.by_signal.clone(),
-    };
-    fs::write(
-        root.join("pins.json"),
-        serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())
+    let bytes = bindings.bytes(super::board(root)?.chip()?)?;
+    fs::write(root.join("pins.json"), bytes).map_err(|e| e.to_string())
 }
 
 /// The locked Cargo inputs the project carries: the pinned toolchain, the
@@ -725,6 +830,9 @@ pub fn build_request(root: &Path, chip: Chip) -> Result<BuildRequest> {
             chip.id()
         ));
     }
+    // The occurrence is bound to its board revision here, so a pin that reaches no connector,
+    // sits on a part the board already drives or names no net is explained before compiling.
+    super::revision::binding(root)?;
     let locked = locked(root)?;
     // Credentials never enter a build job. Only these variables are set, and
     // the adapter clears the rest of the environment.
@@ -909,11 +1017,12 @@ fn default_features_are_locked(root: &Path, locked: &[String]) -> Result<()> {
 /// `rust-toolchain.toml`, `.cargo/config.toml`, `src/**` and the pin bindings the board profile
 /// resolved. This is what a confined build is given; nothing else travels.
 ///
-/// **Nothing is walked.** Every path is named here or by [`controller_source`], read back as a
-/// bounded regular file and checked to be relative before it enters the map. `LICENSE`,
-/// `requirements/dependencies.json`, `target.json`, `board.json`, `build/`, `target/` and
-/// anything a builder left beside them are not named, so they cannot travel — the same reason a
-/// closure has no `from_dir`.
+/// **Only `src/` is walked, for Rust sources.** Every other path is named here, read back as a
+/// bounded regular file and checked to be relative before it enters the map; under `src/` every
+/// regular `.rs` file travels, so a module the builder adds builds, within the bounds of
+/// `rust_sources`. `LICENSE`, `requirements/dependencies.json`, `target.json`, `board.json`,
+/// `build/`, `target/` and anything a builder left beside them are not named, so they cannot
+/// travel — the same reason a closure has no `from_dir`.
 ///
 /// The project's own locked inputs are read first ([`locked`]), so a tree that would not have
 /// described a reproducible build is refused here rather than at the compiler. Nothing is
@@ -944,20 +1053,9 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
     for (path, limit) in TREE {
         named.push((path.to_owned(), regular_bytes(&root.join(path), limit)?));
     }
-    for (path, _) in controller_source() {
-        named.push((path.to_owned(), regular_bytes(&root.join(path), 1024 * 1024)?));
-    }
-    // The binary target's entry point, when the project has one. A library leaves no ELF and the
-    // image step has nothing to read, so a project that declares a binary must carry its entry
-    // point into the build job; one that declares none carries nothing extra, which is not an
-    // error here ([`steps`] is where that is refused). Named, never walked.
-    let main = root.join("src/main.rs");
-    if main.is_file() {
-        named.push((
-            "src/main.rs".to_owned(),
-            regular_bytes(&main, 1024 * 1024)?,
-        ));
-    }
+    // Every Rust source the builder keeps under `src/`, the entry point included when the
+    // project has one ([`steps`] refuses a project without), and modules the builder added.
+    named.extend(rust_sources(root)?);
     // The bindings travel as the document the project holds, already validated above. A project
     // with no pin map carries none, which is not an error: there is nothing to carry.
     let pins = root.join("pins.json");
@@ -965,6 +1063,12 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
         named.push(("pins.json".to_owned(), regular_bytes(&pins, 65536)?));
     }
 
+    if named.len() > TREE_FILES {
+        return Err(format!(
+            "A firmware project travels at most {TREE_FILES} files, and this one has {}",
+            named.len()
+        ));
+    }
     let mut tree = BTreeMap::new();
     for (path, bytes) in named {
         travels(&path)?;
@@ -973,6 +1077,57 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
         }
     }
     Ok(tree)
+}
+
+/// The most files a firmware project's tree may hold, its sources and manifests together. The
+/// tree travels to the Cargo jobs as one input, so this is its whole bound
+/// ([`chain`]'s tree limits), not the launcher's handle count.
+pub const TREE_FILES: usize = 256;
+
+/// The most Rust sources a firmware project's `src/` may hold, how deep its folders may nest and
+/// how large one source may be.
+const SOURCES: (usize, usize, u64) = (TREE_FILES, 8, 1024 * 1024);
+
+/// Every Rust source under `root/src`, by its project-relative path: regular `.rs` files only,
+/// within [`SOURCES`]. A link is refused by name rather than followed, and anything that is not a
+/// Rust source (notes, keys, build output) stays behind.
+fn rust_sources(root: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+    let (most, deepest, largest) = SOURCES;
+    let mut found = Vec::new();
+    let mut folders = vec![(root.join("src"), "src".to_owned(), 0usize)];
+    while let Some((folder, at, depth)) = folders.pop() {
+        let Ok(entries) = fs::read_dir(&folder) else {
+            if depth == 0 {
+                continue;
+            }
+            return Err(format!("Firmware source folder `{at}` cannot be read"));
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let name = entry
+                .file_name()
+                .into_string()
+                .map_err(|_| format!("A name in `{at}` is not UTF-8"))?;
+            let path = format!("{at}/{name}");
+            let kind = entry.file_type().map_err(|e| e.to_string())?;
+            if kind.is_symlink() {
+                return Err(format!("Firmware source `{path}` is a link, which never travels"));
+            }
+            if kind.is_dir() {
+                if depth + 1 >= deepest {
+                    return Err(format!("Firmware sources nest deeper than {deepest} folders"));
+                }
+                folders.push((entry.path(), path, depth + 1));
+            } else if kind.is_file() && name.ends_with(".rs") {
+                found.push((path, regular_bytes(&entry.path(), largest)?));
+                if found.len() > most {
+                    return Err(format!("A firmware project carries at most {most} Rust sources"));
+                }
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
 }
 
 /// Whether a project-relative path may travel in a staged tree: relative, `/`-separated, with no
@@ -1064,7 +1219,18 @@ fn split(merged: &[u8]) -> Result<Vec<(&'static str, u32, Vec<u8>)>> {
 /// flash can hold, and the boot ROM's own magic byte first. The three images
 /// recorded in the artifact are its slices at [`INSTALLED`]'s offsets, by
 /// [`split`].
-pub fn adopt_build(root: &Path, outputs: &BTreeMap<String, Vec<u8>>) -> Result<Artifact> {
+///
+/// **The build record.** `elf` is the linked program the `cargo.build` job left at
+/// [`BuildRequest`]'s `image.elf`, kept as [`DEBUG_ELF`] beside the images and never installed.
+/// The artifact records it by digest with the locked inputs (toolchain, target, lockfile, profile,
+/// features), the exact compiler the ELF names in its own `.comment` section, and the verified
+/// board revision the occurrence was bound to. The ELF must be the application's: its entry
+/// address is the one the application image header carries.
+pub fn adopt_build(
+    root: &Path,
+    outputs: &BTreeMap<String, Vec<u8>>,
+    elf: &[u8],
+) -> Result<Artifact> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let profile = super::board(&root)?;
     let chip = profile.chip()?;
@@ -1108,13 +1274,34 @@ pub fn adopt_build(root: &Path, outputs: &BTreeMap<String, Vec<u8>>) -> Result<A
             merged[0]
         ));
     }
+    let pieces = split(merged)?;
+    let locked = locked(&root)?;
+    let (compiler, entry) = debug_elf(elf, &locked.toolchain)?;
+    let application = pieces
+        .iter()
+        .find(|(_, offset, _)| *offset == APPLICATION_OFFSET)
+        .and_then(|(_, _, bytes)| bytes.get(4..8))
+        .ok_or("The application image has no header")?;
+    let image_entry = u32::from_le_bytes(
+        application
+            .try_into()
+            .map_err(|_| "The application image has no header")?,
+    );
+    if image_entry != entry {
+        return Err(format!(
+            "The build's ELF enters at {entry:#010x} but the application image enters at \
+             {image_entry:#010x}: they are not the same program"
+        ));
+    }
+    let revision = super::revision::binding(&root)?.map(|(bound, _)| bound);
     let build = root.join("build");
     fs::create_dir_all(&build).map_err(|e| e.to_string())?;
     // The adopted output is kept beside the images taken out of it, so what the tool wrote and
     // what an installation writes are both on disk and both reviewable.
     fs::write(build.join(MERGED), merged).map_err(|e| e.to_string())?;
+    fs::write(build.join(DEBUG_ELF), elf).map_err(|e| e.to_string())?;
     let mut images = Vec::new();
-    for (name, offset, bytes) in split(merged)? {
+    for (name, offset, bytes) in pieces {
         fs::write(build.join(name), &bytes).map_err(|e| e.to_string())?;
         images.push(Image {
             offset,
@@ -1132,6 +1319,15 @@ pub fn adopt_build(root: &Path, outputs: &BTreeMap<String, Vec<u8>>) -> Result<A
         bindings_sha384: bindings_sha384(&bindings)?,
         target: descriptor.target,
         images,
+        build: Some(Built {
+            locked,
+            compiler,
+            debug_elf: DebugElf {
+                path: DEBUG_ELF.to_owned(),
+                sha384: digest(elf),
+            },
+            revision,
+        }),
     };
     artifact.verify(&root)?;
     fs::write(
@@ -1140,6 +1336,79 @@ pub fn adopt_build(root: &Path, outputs: &BTreeMap<String, Vec<u8>>) -> Result<A
     )
     .map_err(|e| e.to_string())?;
     Ok(artifact)
+}
+
+/// Read the build's ELF for what an artifact records from it: that it is a 32-bit little-endian
+/// RISC-V program, the compiler that wrote it (rustc's own `.comment` entry, which must be the
+/// pinned `toolchain`) and that it kept its debug sections. Returns the compiler's entry and the
+/// program's entry address.
+pub fn debug_elf(elf: &[u8], toolchain: &str) -> Result<(String, u32)> {
+    const SECTION_HEADER: usize = 40;
+    /// `EM_RISCV`, the ELF machine number of a RISC-V program.
+    const EM_RISCV: usize = 243;
+    let field = |at: usize, width: usize| -> Result<usize> {
+        let bytes = at
+            .checked_add(width)
+            .and_then(|end| elf.get(at..end))
+            .ok_or("The build's ELF is truncated")?;
+        Ok(bytes
+            .iter()
+            .rev()
+            .fold(0, |value, byte| (value << 8) | usize::from(*byte)))
+    };
+    if elf.get(..4) != Some(b"\x7fELF".as_slice()) || elf.get(4) != Some(&1) || elf.get(5) != Some(&1)
+    {
+        return Err("The build did not leave a 32-bit little-endian ELF".into());
+    }
+    if field(18, 2)? != EM_RISCV {
+        return Err("The build's ELF is not a RISC-V program".into());
+    }
+    let entry = u32::try_from(field(24, 4)?).map_err(|_| "Invalid ELF entry")?;
+    let table = field(32, 4)?;
+    let count = field(48, 2)?;
+    let names_index = field(50, 2)?;
+    if field(46, 2)? != SECTION_HEADER || count == 0 || names_index >= count {
+        return Err("The build's ELF has no readable section table".into());
+    }
+    let section = |index: usize| -> Result<(usize, &[u8])> {
+        let base = table + index * SECTION_HEADER;
+        let (offset, size) = (field(base + 16, 4)?, field(base + 20, 4)?);
+        let bytes = offset
+            .checked_add(size)
+            .and_then(|end| elf.get(offset..end))
+            .ok_or("An ELF section lies outside the file")?;
+        Ok((field(base, 4)?, bytes))
+    };
+    let (_, names) = section(names_index)?;
+    let mut comment = None;
+    let mut debug = false;
+    for index in 1..count {
+        let (name, bytes) = section(index)?;
+        let name = names
+            .get(name..)
+            .and_then(|rest| rest.split(|byte| *byte == 0).next())
+            .unwrap_or_default();
+        match name {
+            b".comment" => comment = Some(bytes),
+            b".debug_info" => debug = !bytes.is_empty(),
+            _ => {}
+        }
+    }
+    let prefix = format!("rustc version {toolchain} (");
+    let compiler = comment
+        .ok_or("The build's ELF records no compiler: it has no `.comment` section")?
+        .split(|byte| *byte == 0)
+        .filter_map(|entry| std::str::from_utf8(entry).ok())
+        .find(|entry| entry.starts_with(&prefix) && entry.ends_with(')'))
+        .ok_or_else(|| format!("The build's ELF was not compiled by the pinned Rust {toolchain}"))?;
+    if !debug {
+        return Err(
+            "The build's ELF carries no debug information; keep `debug = true` in the release \
+             profile"
+                .into(),
+        );
+    }
+    Ok((compiler.to_owned(), entry))
 }
 
 const LIB_RS: &str = r#"//! The wired scalar head for the ESP32-C3.
@@ -1851,9 +2120,12 @@ pub fn starter_bindings() -> PinBindings {
     }
 }
 
-/// Create the editable Rust firmware project. It never overwrites existing
-/// work and contains no credentials, keys or enrollment state.
-pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
+/// Every file of the editable Rust firmware project for `board_id`, by its path inside the
+/// project, without touching a disk: the generated sources, `target.json`, the board profile as
+/// `board.json` and the starter pin map as `pins.json`. It carries no credentials, keys or
+/// enrollment state. [`export`] writes exactly these; an `.ailuros` session stages them under
+/// `firmware/<name>/`.
+pub fn starter(board_id: &str) -> Result<(BoardProfile, Vec<(String, Vec<u8>)>)> {
     let profile = crate::profile::builtin(board_id)?;
     if profile.chip()? != Chip::Esp32C3 {
         return Err(
@@ -1861,6 +2133,30 @@ pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
                 .into(),
         );
     }
+    let mut files: Vec<(String, Vec<u8>)> = source_files()
+        .into_iter()
+        .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
+        .collect();
+    files.push(("target.json".into(), target_json()?.into_bytes()));
+    files.push((
+        "board.json".into(),
+        serde_json::to_vec_pretty(&profile).map_err(|e| e.to_string())?,
+    ));
+    files.push(("pins.json".into(), starter_bindings().bytes(Chip::Esp32C3)?));
+    Ok((profile, files))
+}
+
+/// Create the editable Rust firmware project. It never overwrites existing
+/// work and contains no credentials, keys or enrollment state.
+pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
+    let (profile, files) = starter(board_id)?;
+    write_new(destination, files)?;
+    Ok(profile)
+}
+
+/// Writes `files`, each by its path inside the project, into `destination`, which must be empty
+/// or absent and not a link. No file is replaced: each is created new.
+pub fn write_new(destination: &Path, files: Vec<(String, Vec<u8>)>) -> Result<()> {
     if destination.exists()
         && fs::read_dir(destination)
             .map_err(|e| e.to_string())?
@@ -1877,11 +2173,8 @@ pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
     {
         return Err("Firmware export folder cannot be a symlink".into());
     }
-    let descriptor = target_json()?;
-    let mut files: Vec<(&str, &str)> = source_files();
-    files.push(("target.json", descriptor.as_str()));
-    for (name, text) in files {
-        let path = destination.join(name);
+    for (name, bytes) in files {
+        let path = destination.join(&name);
         fs::create_dir_all(path.parent().ok_or("Invalid firmware path")?)
             .map_err(|e| e.to_string())?;
         use std::io::Write;
@@ -1889,16 +2182,10 @@ pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
             .write(true)
             .create_new(true)
             .open(path)
-            .and_then(|mut file| file.write_all(text.as_bytes()))
+            .and_then(|mut file| file.write_all(&bytes))
             .map_err(|e| e.to_string())?;
     }
-    fs::write(
-        destination.join("board.json"),
-        serde_json::to_vec_pretty(&profile).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    write_bindings(destination, &starter_bindings())?;
-    Ok(profile)
+    Ok(())
 }
 
 #[cfg(test)]

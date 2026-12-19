@@ -362,6 +362,26 @@ pub fn inspect(elf: &[u8]) -> Result<Requirements, Unsupported> {
     Ok(requirements)
 }
 
+/// Why a document named `name` is not this assembler's to compile, if it is not (Ailuros 14: "Keep
+/// the in-process assembler … limited to its RV32I role"). A Rust source, a Cargo manifest or
+/// lockfile, and a C or C++ source belong to a Cargo or ESP-IDF project, which is built by the
+/// Program as explicit isolated jobs and never assembled here. Anything else is offered to
+/// [`compile`], which decides it line by line.
+pub fn refuses(name: &str) -> Option<String> {
+    let file = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let project = file == "Cargo.lock"
+        || matches!(
+            file.rsplit_once('.').map(|(_, extension)| extension),
+            Some("rs" | "toml" | "c" | "h" | "cc" | "cpp" | "hpp")
+        );
+    project.then(|| {
+        format!(
+            "{file} belongs to a Cargo or ESP-IDF project, which the Program builds as isolated \
+             jobs; {ROLE} assembles RV32I sources only"
+        )
+    })
+}
+
 /// Whether this adapter speaks for a chip at all. It certifies nothing about
 /// the C3: host tests and source editing stay available, but a C3 image and
 /// its peripherals are validated on the board, not here.
@@ -419,6 +439,12 @@ mod inspection_tests {
         let open = compile("sw x2,4(x1)\nebreak").unwrap();
         assert_eq!(inspect(open.elf()).unwrap().unresolved, 1);
         certifies("laboratory-rv32i").unwrap();
+        // A Cargo project's files are the Program's isolated jobs, never this assembler's.
+        for name in ["src/main.rs", "Cargo.toml", "firmware/head/Cargo.lock", "main.c"] {
+            assert!(refuses(name).unwrap().contains(ROLE), "{name}");
+        }
+        assert_eq!(refuses("blink.s"), None);
+        assert_eq!(refuses("bench"), None);
         let refused = certifies("esp32c3").unwrap_err();
         assert!(refused.reason().contains("esp32c3"));
         assert!(matches!(

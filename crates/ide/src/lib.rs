@@ -152,6 +152,11 @@ struct Shared {
     explorers: Rc<lince_files::explorer::Store>,
 }
 
+/// What the workspace hears when an IDE shows a tab ([`state::activate`]): the IDE's item and the
+/// tab's source. A World extension the interface sets; a project member's tab selects that member
+/// in its project's one selection.
+pub struct TabShown(pub Rc<dyn Fn(&mut World, ItemId, &str)>);
+
 /// The installed component and the state it keeps apart from its rows.
 #[derive(Clone)]
 pub struct Ide {
@@ -212,6 +217,37 @@ impl Ide {
         for item in self.shared.kept.items() {
             if let Some(k) = self.shared.kept.get(w, item) {
                 state::moved(w, &k, from, to);
+            }
+        }
+    }
+
+    /// Opens `source` (a granted file, or a project member's key) as a tab of IDE `item` and shows
+    /// it; false when `item` is not a built IDE.
+    pub fn open_tab(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        source: Arc<str>,
+        name: Arc<str>,
+    ) -> bool {
+        let Some(k) = self.shared.kept.get(w, item) else {
+            return false;
+        };
+        state::open(w, &k, source, name);
+        true
+    }
+
+    /// The IDEs built now.
+    pub fn items(&self) -> Vec<ItemId> {
+        self.shared.kept.items()
+    }
+
+    /// Every IDE with a tab of `source` shows it, without taking the keyboard: a selection made in
+    /// another view is followed.
+    pub fn follow(&self, w: &mut World, source: &str) {
+        for item in self.shared.kept.items() {
+            if let Some(k) = self.shared.kept.get(w, item) {
+                state::show(w, &k, source);
             }
         }
     }

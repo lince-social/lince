@@ -16,6 +16,15 @@
 //! - **Recording** (M5.R8): [`Master::snapshots`] and [`Master::restore`] are the periodic state
 //!   snapshots beside a command log.
 //!
+//! # One clock authority (Ailuros 17)
+//!
+//! [`Authority`] owns one master for a coupled run: inputs are scheduled at stamped instants
+//! (nanosecond, microstep, source) and journalled as delivered, and a checkpoint carries the
+//! model and assembly digests it was taken on, so a changed one refuses it (`clock.rs`). It goes
+//! point by point, records the outputs it is asked to watch with their stamps, and reports
+//! overruns, failed settles, how each domain's cycles map to time and where a timing comparison
+//! has no evidence.
+//!
 //! # Bounded batches and an honest clock (Fidelity, `detail_binding`)
 //!
 //! [`Master::advance_batched`] goes to an instant in batches of at most [`Batch::budget`] events.
@@ -48,7 +57,12 @@ use lince_wire::stepping::{
 use crate::activity::{compatible, cycle_through, strongly_connected};
 use crate::refusal::Refusal;
 
+mod clock;
 mod transaction;
+pub use clock::{
+    Accepted, Authority, ClockCheckpoint, ClockError, DeviceTime, Divergence, Incident, Lacking,
+    Reached, Sample, Scheduled, Timing, WallClock, first_divergence, settle_reason, wall_clock,
+};
 pub use transaction::{
     Checkpoint, Handover, Input, MAX_TRANSACTION_INPUTS, PreparedBoundary, SettleError, StateMap,
     Transaction,
@@ -135,7 +149,18 @@ pub struct Master {
     sources: Wakes,
     /// Rounds at one point before the guard moves on.
     max_rounds: u32,
+    /// Where a domain overran its own budget on the checked path: it did work at a point and
+    /// still had work due there, so the point needed another round. At most [`MAX_BEHIND`] since
+    /// last taken ([`Master::take_behind`]).
+    behind: Vec<(DomainId, Time)>,
+    /// Where a domain returned early on the checked path and the run agreed on that earlier
+    /// boundary (FMI 3 `earlyReturn`), master time. At most [`MAX_BEHIND`] since last taken
+    /// ([`Master::take_early`]).
+    early: Vec<(DomainId, Time)>,
 }
+
+/// Budget overruns a master keeps until they are taken.
+pub const MAX_BEHIND: usize = 256;
 
 impl std::fmt::Debug for Master {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -164,6 +189,8 @@ impl Master {
             wakes: 0,
             sources: Wakes::default(),
             max_rounds: 64,
+            behind: Vec::new(),
+            early: Vec::new(),
         }
     }
 
@@ -188,6 +215,20 @@ impl Master {
     /// Communication points the master has run: the wake-ups a real-time driver would make.
     pub fn wakes(&self) -> u64 {
         self.wakes
+    }
+
+    /// Each domain and communication point at which the domain overran its own budget on the
+    /// checked path, in order, since last taken; then the list starts empty again. A domain that
+    /// is still behind when the rounds at a point run out fails the point instead
+    /// ([`SettleError::Behind`]).
+    pub fn take_behind(&mut self) -> Vec<(DomainId, Time)> {
+        std::mem::take(&mut self.behind)
+    }
+
+    /// The early returns the checked path accepted since last asked: the domain and the earlier
+    /// boundary (master time) the run agreed on, each event once.
+    pub fn take_early(&mut self) -> Vec<(DomainId, Time)> {
+        std::mem::take(&mut self.early)
     }
 
     /// What woke it, by kind. The three kinds are the whole list: an input, a deadline, an output

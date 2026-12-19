@@ -1,0 +1,25 @@
+# Ailuros "Edit in IDE" (Devices 14, Authoring): a selected source of the open project opens as a
+# tab of the IDE Castle, read from the session with no file grant, and the IDE's Save hands the
+# text back to the project, which stages it (or says it is unchanged). Nothing is picked or
+# granted on the way.
+case ailuros_edit_in_ide
+tags interface ailuros
+timeout 60
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Members"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Members · unsaved draft"
+
+# The sheet's source opens in a new IDE Castle, read from the session.
+click button "Select source" #3 in "Ailuros Project"
+wait for label "Selected source" in "Ailuros Project" value "electronics/Members.kicad_sch*"
+click button "Edit in IDE" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened electronics/Members.kicad_sch in the IDE, read from this project with no file grant*"
+wait for button "Save" in "IDE Castle"
+
+# The IDE's Save reaches the project: the same text stages nothing and says so.
+click button "Save" in "IDE Castle"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "electronics/Members.kicad_sch is unchanged; the IDE's save staged nothing."

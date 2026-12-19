@@ -8,6 +8,7 @@
 # not there, the driver refuses the case by name (`suite::mint_grants`) rather than letting it pass
 # on whatever it happens to find.
 case ailuros_custom
+after "ailuros_commodity"
 tags ailuros-journey
 timeout 180
 recipient
@@ -18,9 +19,17 @@ relaunch
 place "Ailuros Project"
 wait for group "Ailuros Project"
 
-# Open the Commodity revision through the grant: no picker, no path named by the case.
+# Open the Commodity revision through the file picker, as a builder does: the only file this
+# installation holds is the fresh copy it was given.
 click button "Open" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-commodity/Head.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Head.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
 wait for label "Terminal groups" in "Ailuros Project" number 3
 wait for label "Unpublished changes" in "Ailuros Project" number 0
 
@@ -37,12 +46,12 @@ wait for label "Selected object" in "Ailuros Project" other ""
 # Repair the J1 clash: changing the connector updates the fit check and keeps the electrical
 # selection.
 click field "Contact" in "Ailuros Project"
+key Ctrl+A
 type "A1"
+click button "Compare wiring" in "Ailuros Project"
 wait for label "Selected object" in "Ailuros Project" value "*A1*"
 click button "Check" in "Ailuros Project"
 wait for label "Check findings" in "Ailuros Project" other ""
-click field "Component value" in "Ailuros Project"
-type "2.54 mm"
 click button "Check" in "Ailuros Project"
 wait for label "Check findings" in "Ailuros Project" other ""
 expect label "Selected object" in "Ailuros Project" value "*A1*"
@@ -82,8 +91,16 @@ wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
 click button "Check" in "Ailuros Project"
 wait for label "Check findings" in "Ailuros Project" other ""
 # Editing still works with the release blocked: the edit lands and the draft counts it.
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "D2"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" value "*D2*"
 click field "Component value" in "Ailuros Project"
-type "3.00 mm"
+key Ctrl+A
+type "2 kΩ"
+key Enter
+key Enter
 wait for label "Unpublished changes" in "Ailuros Project" number 1
 click button "Save a copy" in "Ailuros Project"
 wait for label "Save receipt" in "Ailuros Project" other ""

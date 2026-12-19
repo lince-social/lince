@@ -1,0 +1,176 @@
+# Ailuros 09 · New component, first half (`09-components.lingua`, the first checkbox of "Rust
+# implementation in Lince"): in a blank project, open New component in the project library, draw
+# the symbol, number the pins, sketch pads, measure the outline, enter a package limit, map the
+# terminals, preview the symbol on a new sheet and only then accept the library edit. Save it; the
+# reopen in a process of its own is `ailuros-new-component-reopen.case`.
+#
+# The part is the Record's J1_Test: a square first pad and two round pads, 1.8 mm lands, 1 mm
+# drills on a 2.54 mm pitch. The expected pin anchors are worked out by hand, not read from Lince:
+# a 5.08 × 10.16 mm body centred on the symbol origin puts three left pins one 2.54 mm pin length
+# outside its edge at y = 2.54, 0 and -2.54 mm (symbol y up); placed at (50.8, 50.8) mm on a
+# sheet, whose y grows downwards, they connect at (45.72, 48.26), (45.72, 50.8) and
+# (45.72, 53.34) mm.
+case ailuros_new_component
+tags interface ailuros
+timeout 90
+data "ailuros-new-component"
+grant create "ailuros-new-component/Divider.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Divider"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Divider · unsaved draft"
+wait for label "Project library" in "Ailuros Project" value "empty: no symbol or footprint yet"
+
+# Open New component in the project library.
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 5.08 mm · 0 pin(s) · 0 pad(s) · outline not measured · limits: none · *"
+wait for image "Component drawing" in "Ailuros Project"
+
+# Number the pins. The first body holds one pin a side, so the second is refused until the body
+# is drawn taller; a refused command changes nothing.
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Add pin" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 5.08 mm · 1 pin(s) · *"
+
+# Draw the symbol: 5.08 × 10.16 mm holds three pins a side.
+click button "Draw body" in "Ailuros Project"
+click button "Add pin" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 2 pin(s) · *"
+# RET is drawn as pin 10 and mapped onto its pad below.
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Add pin" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 3 pin(s) · 0 pad(s) · *"
+
+# Sketch the pads: the square first pad from the defaults, then two round ones.
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click button "Add pad" in "Ailuros Project"
+# A land that would touch its neighbours is refused.
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "4"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "1.27"
+click button "Add pad" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 3 pin(s) · 2 pad(s) · *"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click button "Add pad" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 3 pin(s) · 3 pad(s) · outline not measured · *"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 VIN → pad 1 · pin 2 SENSE → pad 2 · pins on no pad: 10 · pads with no pin: 3"
+
+# An unmeasured, unmapped part never reaches the library, previewed or not.
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "empty: no symbol or footprint yet"
+
+# Start from the measured outline, then a package limit: without its unit it is refused.
+click button "Measured outline" in "Ailuros Project"
+click field "Power limit" in "Ailuros Project"
+type "250"
+click button "Enter limits" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 3 pin(s) · 3 pad(s) · outline 2.54 × 7.62 mm measured · limits: none · *"
+click field "Power limit" in "Ailuros Project"
+key Ctrl+A
+type "250 mW"
+click button "Enter limits" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 3 pin(s) · 3 pad(s) · outline 2.54 × 7.62 mm measured · limits: power 250 mW · *"
+
+# Map terminals: RET lands on pad 3 and takes its number.
+click field "Map pin" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "Map pad" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click button "Map terminal" in "Ailuros Project"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 VIN → pad 1 · pin 2 SENSE → pad 2 · pin 3 RET → pad 3"
+
+# No solid exists yet, so the measured outline stands for the body.
+wait for label "Solid offer" in "Ailuros Project" value "no solid in this project yet: the measured outline stands for the body until a part from 04 is added"
+
+# Reserve room to place and remove J1: 0.25 mm around it and 12 mm above the board. With no body
+# linked the courtyard is the lands and the outline grown by 0.25 mm, worked out by hand: x ±1.27
+# and y -1.27 to 6.35 mm become (-1.52, -1.52) to (1.52, 6.6) mm.
+click field "Removal height" in "Ailuros Project"
+type "12"
+click button "Reserve space" in "Ailuros Project"
+wait for label "Land pattern" in "Ailuros Project" value "1 rect 1.8 × 1.8 mm at (0, 0), 2 circle 1.8 × 1.8 mm at (0, 2.54), 3 circle 1.8 × 1.8 mm at (0, 5.08) · pitch 1→2 2.54 mm, 2→3 2.54 mm · lands span 1.8 × 6.88 mm · courtyard (-1.52, -1.52)–(1.52, 6.6) mm with 0.25 mm clearance, 12 mm kept free above"
+
+# The draft changed since the last preview, so it is not accepted yet.
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "empty: no symbol or footprint yet"
+
+# Preview use in a new sheet: the anchors the sheet reads back are the hand-worked ones.
+click button "Preview in new sheet" in "Ailuros Project"
+wait for label "Sheet preview" in "Ailuros Project" value "J1 as Ailuros:J1_Test at (50.8, 50.8) mm · pin 1 VIN at (45.72, 48.26) mm → pad 1, pin 2 SENSE at (45.72, 50.8) mm → pad 2, pin 3 RET at (45.72, 53.34) mm → pad 3"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 3 pin(s) · 3 pad(s) · outline 2.54 × 7.62 mm measured · limits: power 250 mW · 0 findings · previewed in a new sheet, not yet accepted"
+wait for image "Sheet preview drawing" in "Ailuros Project"
+
+# Accept the library edit: one guarded journal edit writes the symbol and the footprint.
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "Ailuros.kicad_sym: symbol J1_Test (3 pins) · Ailuros.pretty/J1_Test.kicad_mod: footprint J1_Test (3 pads)"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 3 pin(s) · 3 pad(s) · outline 2.54 × 7.62 mm measured · limits: power 250 mW · 0 findings · accepted into the project library"
+
+# The explicit terminal map beyond one pin on one pad (09, "Map logical functions…"): VIN may be
+# configured as VREF, RET moves to a second unit, and RET is selected. Worked out by hand from the
+# draft: units are named once the symbol is split, and the alternate rides on its pin's terminal.
+click field "Alternate name" in "Ailuros Project"
+key Ctrl+A
+type "VREF"
+click field "Alternate type" in "Ailuros Project"
+key Ctrl+A
+type "power_in"
+click button "Add alternate" in "Ailuros Project"
+click field "Unit pin" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click button "Set unit" in "Ailuros Project"
+wait for label "Terminals" in "Ailuros Project" value "VIN passive, unit 1: pin 1 → pad 1 · also VREF power_in · SENSE passive, unit 1: pin 2 → pad 2 · RET passive, unit 2: pin 3 → pad 3"
+click field "Terminal number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click button "Select terminal" in "Ailuros Project"
+wait for label "Selected terminal" in "Ailuros Project" value "RET passive, unit 2: pin 3 → pad 3"
+wait for image "Component drawing" in "Ailuros Project"
+
+# Save. The reopen is the next case's.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-new-component"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-new-component"
+click field "Name" in "File picker"
+type "Divider.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Divider · revision * · digest *"

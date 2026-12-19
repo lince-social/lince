@@ -775,6 +775,41 @@ fn package_recovery_unsupported_version() {
     assert!(names.iter().any(|name| name == ENTRY));
 }
 
+/// A later contract may rename, add or drop fields. The declared version picks the reader before
+/// any entry is typed, so such a manifest is refused as the version it is, never as a malformed
+/// version 1 manifest, and its members stay listable. The same change under version 1 is refused
+/// by the version 1 reader as malformed: the dispatch, not a looser reader, decides.
+#[test]
+fn package_recovery_version_dispatch_precedes_typing() {
+    let (manifest, members) = parts(&divider("bench-1"));
+    let reshaped = manifest.replacen("\"entry\": ", "\"entries\": ", 1);
+    assert_ne!(reshaped, manifest, "the mutation applies");
+
+    let later = reshaped.replacen("\"version\": 1", "\"version\": 2", 1);
+    assert_ne!(later, reshaped, "the version changes");
+    assert_eq!(
+        agreed(&later, &members, Limits::DEFAULT),
+        Err(Error::UnsupportedVersion(2))
+    );
+    let mut archive = Archive::from_bytes(pack(&later, &members)).expect("the archive opens");
+    assert_eq!(inspect_version(&mut archive), Ok(2));
+    assert!(
+        archive
+            .members()
+            .expect("the members list")
+            .iter()
+            .any(|name| name == ENTRY)
+    );
+
+    match agreed(&reshaped, &members, Limits::DEFAULT) {
+        Err(Error::MalformedManifest(detail)) => assert!(
+            detail.contains("entries") || detail.contains("entry"),
+            "the version 1 reader names the field at fault: {detail}"
+        ),
+        other => panic!("a reshaped version 1 manifest is malformed, got {other:?}"),
+    }
+}
+
 #[test]
 fn package_recovery_unsupported_format() {
     let (manifest, members) = parts(&divider("bench-1"));

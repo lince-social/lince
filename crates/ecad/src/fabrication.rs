@@ -12,6 +12,12 @@
 //! exception is the IPC-D-356A `R` field, which KiCad states clockwise: a pad turned 30°
 //! counter-clockwise is `R330` there, and so it is here.
 //!
+//! IPC-D-356A states a test point to 1 µm. A point between micrometres, which any land off the
+//! origin of a part turned 30° gives, is rounded to the nearest one, as KiCad rounds its own to
+//! 0.0001 in. The export is refused only where rounding would change what a record says: a point
+//! carried off the land it tests, or two distinct points stated as one. Every other length this
+//! profile states in that file, and every placement, must still be whole micrometres.
+//!
 //! [`export`] is the two-layer case and keeps the legacy file set exactly. [`export_stack`] takes
 //! an ordered [`Layers`] stack and emits one Gerber X2 artwork per copper layer with its job
 //! file; [`export_ipc2581`] delivers the same parts, holes and stack as one IPC-2581 revision C
@@ -22,6 +28,14 @@
 //! face the land actually reaches: the package's layer set is flipped before its copper span, its
 //! mask opening and its test access are taken from it. That is the one rule `crate::pad_side` and
 //! [`crate::routing`] already read, spelled once here as `placed_layers`.
+//!
+//! A terminal is one function, not one land. Every package contact it joins, a repeated ground
+//! or an exposed thermal pad as much as its first pad, is delivered in every format: its own
+//! land, aperture, mask opening, hole and test record, on the terminal's net, from its own layer
+//! set and its own turn. The first contact keeps the terminal's symbol pin as its name, which is
+//! what a terminal of one contact has always been delivered as, byte for byte; each further
+//! contact follows it, in the order the part states them, named by its own package pad. Two
+//! contacts of one occurrence that would be stated under one name refuse the export by name.
 //!
 //! Every angle this profile states about a land is the angle that land has **on the board**, not
 //! the one it has inside its own footprint: the placement's turn with the land's own, the land's
@@ -111,6 +125,20 @@ fn micron(n: i64) -> Result<i64> {
         ));
     }
     Ok(n / 1000)
+}
+/// A test point coordinate at IPC-D-356's resolution of 1 µm, rounded half away from zero, as
+/// KiCad rounds its own test points to its 0.0001 in. A land the board turns to an angle that is
+/// not a quarter turn rarely sits on whole micrometres, and its probe needs no finer point.
+fn micron_rounded(n: i64) -> Result<i64> {
+    let um = if n >= 0 {
+        (n + 500) / 1000
+    } else {
+        -((500 - n) / 1000)
+    };
+    if um.abs() > 999_999 {
+        return Err(format!("coordinate {n} nm exceeds the IPC-D-356 field"));
+    }
+    Ok(um)
 }
 fn csv(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
@@ -372,18 +400,28 @@ fn land_rotation(i: &Instance, land_mdeg: i32) -> i32 {
     total.rem_euclid(360_000)
 }
 
-/// The layer set a terminal's land occupies on the board: the set its package states, on the
-/// facing side where the placement is mirrored. A surface land of a mirrored package is copper,
-/// mask and paste on the back, never on the front.
-fn placed_layers(i: &Instance, t: &Terminal) -> LayerSet {
-    let set = t.layers();
+/// The layer set one package contact's land occupies on the board: the set that contact states,
+/// on the facing side where the placement is mirrored. A surface land of a mirrored package is
+/// copper, mask and paste on the back, never on the front. Each contact of a terminal answers
+/// from its own set, so an exposed pad that states no paste is given none.
+fn placed_layers(i: &Instance, c: &Contact) -> LayerSet {
+    let set = c.layers.clone();
     if i.mirrored { set.flipped() } else { set }
 }
 
 /// The copper span that land occupies on `layers`. A hole through the board reaches every copper
 /// layer from either face, so a mirror leaves a through-hole land where it was.
-fn pad_span(layers: &Layers, i: &Instance, t: &Terminal) -> (usize, usize) {
-    layers.span_of_set(&placed_layers(i, t), t.hole().through())
+fn pad_span(layers: &Layers, i: &Instance, c: &Contact) -> (usize, usize) {
+    layers.span_of_set(&placed_layers(i, c), c.hole.through())
+}
+
+/// The name a delivery states contact `k` of terminal `t` by, after its reference. The first
+/// contact keeps the terminal's symbol pin, which every single-contact terminal has always been
+/// delivered as; each further contact, a repeated ground or an exposed pad, is named by its own
+/// package pad, so no two records of one terminal share a name. A contact left unused by design
+/// has no symbol pin: it is delivered under its own pad too, copper like any other.
+pub(crate) fn contact_name<'a>(t: &'a Terminal, k: usize, c: &'a Contact) -> &'a str {
+    if k == 0 && !t.pin.is_empty() { &t.pin } else { &c.pad }
 }
 
 /// The artwork file name of copper layer `index` of `count`.
@@ -416,7 +454,8 @@ pub fn export(doc: &Document, revision: u64) -> Result<Files> {
 }
 
 /// One Gerber per copper layer plus masks, profile, drill, netlist, placement, BOM, job file and
-/// revision note, from one checked revision on the stack `layers`.
+/// revision note, from one checked revision on the stack `layers`. Every package contact of every
+/// terminal is delivered: its land, mask opening, hole and test record, on its own net.
 pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Files> {
     if revision != doc.revision() {
         return Err("stale fabrication revision".into());
@@ -442,6 +481,9 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
     // Routed slots by width: the two ends of each slot's centre line.
     let mut slots: BTreeMap<i64, BTreeSet<[Point; 2]>> = BTreeMap::new();
     let mut ipc = "P  CODE 00\nP  UNITS CUST 1\n".to_owned();
+    // Every stated test point, by its rounded position: the exact board point it rounds from and
+    // the pad it tests.
+    let mut probes: BTreeMap<[i64; 2], (Point, String)> = BTreeMap::new();
     let mut placements = "reference,footprint,x_mm,y_mm,rotation_deg,side\n".to_owned();
     let mut bom = "library,version,symbol,footprint,quantity,references\n".to_owned();
     let mut quantity: BTreeMap<Id, Vec<String>> = BTreeMap::new();
@@ -485,8 +527,10 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
         )
         .unwrap();
         quantity.entry(i.part).or_default().push(name.into());
+        // Every name this occurrence's records state: two contacts stated under one name would
+        // be one land to every reader of these files.
+        let mut stated_names: BTreeSet<String> = BTreeSet::new();
         for (&term, t) in &part.terminals {
-            let pin_name = field(&t.pin, 4)?;
             let s = d
                 .select(Pin {
                     instance: id,
@@ -494,110 +538,152 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
                 })
                 .ok_or("invalid terminal")?;
             let net = s.net.map(|n| d.nets[&n].name.as_str()).unwrap_or("N/C");
-            let p = s.board_at;
-            let land = t.land();
-            let [xd, yd] = land.extent();
-            let diam = micron(land.min_extent())?;
-            let drill = micron(t.drill())?;
-            if !(1..=9999).contains(&diam) || !(0..diam).contains(&drill) {
-                return Err("unsupported IPC pad dimensions".into());
-            }
-            // A slot is routed along its own centre line, wherever its offset puts it; a round
-            // hole is drilled at its own centre, which a drill offset moves off the land.
-            let pin = Pin {
-                instance: id,
-                terminal: term,
-            };
-            let hole_at =
-                if t.hole().through() {
-                    Some(d.hole_at(pin).ok_or_else(|| {
-                        format!("pad {} has a hole outside the board frame", t.pad)
+            // Every package contact of the terminal is copper of its own and is delivered: the
+            // first from the terminal itself, then each repeated ground or exposed pad in the
+            // order the part states them, every one on the terminal's net. A terminal of one
+            // contact is written exactly as it always was.
+            let contacts = t.resolved_contacts();
+            for (k, c) in contacts.iter().enumerate() {
+                let pin_name = field(contact_name(t, k, c), 4)?;
+                if !stated_names.insert(pin_name.to_owned()) {
+                    return Err(format!(
+                        "{name}: package contact {} would be stated as {name}.{pin_name}, a name another contact of this part already takes",
+                        c.pad
+                    ));
+                }
+                let p = crate::contact_at(i, c.offset)
+                    .ok_or_else(|| format!("pad {} lies outside the board frame", c.pad))?;
+                let land = c.land.clone();
+                let [xd, yd] = land.extent();
+                let diam = micron(land.min_extent())?;
+                let drill = micron(c.hole.drill())?;
+                if !(1..=9999).contains(&diam) || !(0..diam).contains(&drill) {
+                    return Err("unsupported IPC pad dimensions".into());
+                }
+                // A slot is routed along its own centre line, wherever its offset puts it; a
+                // round hole is drilled at its own centre, which a drill offset moves off the
+                // land.
+                let hole_at = if c.hole.through() {
+                    Some(crate::contact_hole_at(i, c).ok_or_else(|| {
+                        format!("pad {} has a hole outside the board frame", c.pad)
                     })?)
                 } else {
                     None
                 };
-            if t.hole().routed() {
-                let slot = crate::placed_slot(i, t)
-                    .ok_or_else(|| format!("pad {} has a slot outside the board frame", t.pad))?;
-                slots.entry(slot.width).or_default().insert(slot.ends);
-            } else if let Some(at) = hole_at {
-                holes.entry(t.drill()).or_default().insert(at);
-            }
-            // An outlined land is written from its real board polygon about the flash point,
-            // so the aperture carries the placement transform the pad actually has, in the
-            // artwork's y-up frame like everything else in it.
-            let local: Vec<Point> = match land {
-                Land::Polygon { .. } => d
-                    .pad_outline(pin)
-                    .ok_or("invalid pad outline")?
-                    .into_iter()
-                    .map(|v| up([v[0] - p[0], v[1] - p[1]]))
-                    .collect(),
-                _ => Vec::new(),
-            };
-            let definition = aperture(
-                &land,
-                &local,
-                export_turn(land_rotation(i, t.rotation_mdeg)),
-                &t.pad,
-            )?;
-            let span = pad_span(layers, i, t);
-            for layer in span.0..=span.1.min(bottom) {
-                let a = &mut cu[layer];
-                a.apply(&definition);
-                writeln!(a.body, "%TO.N,{net}*%\n%TO.P,{name},{pin_name}*%").unwrap();
-                a.point(p, "03");
-                a.body.push_str("%TD*%\n");
-            }
-            // The mask opens on the faces the land's own copper reaches, so the flip the span
-            // already carries puts a mirrored land's opening on the back artwork with its copper.
-            for (index, face) in [(0usize, 0usize), (bottom, 1)] {
-                if span.0 <= index && index <= span.1 {
-                    let m = &mut mask[face];
-                    m.apply(&definition);
-                    m.point(p, "03");
+                if c.hole.routed() {
+                    let slot = crate::contact_slot(i, c).ok_or_else(|| {
+                        format!("pad {} has a slot outside the board frame", c.pad)
+                    })?;
+                    slots.entry(slot.width).or_default().insert(slot.ends);
+                } else if let Some(at) = hole_at {
+                    holes.entry(c.hole.drill()).or_default().insert(at);
                 }
-            }
-            // Test access names the face the probe reaches, which is the land's own face after
-            // the mirror: `pad_side` is `placed_layers(i, t).side()` under another name.
-            let access = if t.hole().through() {
-                0
-            } else {
-                match crate::pad_side(i, t) {
-                    Side::Top => 1,
-                    Side::Bottom => 2,
-                    Side::Both => 0,
+                // An outlined land is written from its real board polygon about the flash point,
+                // so the aperture carries the placement transform the pad actually has, in the
+                // artwork's y-up frame like everything else in it.
+                let local: Vec<Point> = match land {
+                    Land::Polygon { .. } => crate::contact_land_outline(i, c)
+                        .into_iter()
+                        .map(|v| up([v[0] - p[0], v[1] - p[1]]))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let definition = aperture(
+                    &land,
+                    &local,
+                    export_turn(land_rotation(i, c.rotation_mdeg)),
+                    &c.pad,
+                )?;
+                let span = pad_span(layers, i, c);
+                for layer in span.0..=span.1.min(bottom) {
+                    let a = &mut cu[layer];
+                    a.apply(&definition);
+                    writeln!(a.body, "%TO.N,{net}*%\n%TO.P,{name},{pin_name}*%").unwrap();
+                    a.point(p, "03");
+                    a.body.push_str("%TD*%\n");
                 }
-            };
-            // IPC-D-356A has one hole field: a diameter, at the land's own point. It has none for
-            // a slot's length, direction or offset, so a slot keeps its narrow width here and the
-            // release review refuses the board by pad rather than ship it as a round hole.
-            let hole = if drill > 0 {
-                format!("D{drill:04}P")
-            } else {
-                "      ".into()
-            };
-            let op = if drill > 0 { "317" } else { "327" };
-            // `X` and `Y` are the land's own extent and `R` turns it, clockwise as the board is
-            // seen from above: KiCad 10.0.3 writes `R330` for a pad it turns 30°
-            // counter-clockwise, `R270` for 90° and `R300` for a back pad at 60°. On the board's
-            // y-down numbers that is the land's own orientation, `land_rotation`, unreversed.
-            let rotation = (land_rotation(i, t.rotation_mdeg) / 1000) as u32;
-            // A round through hole is probed at its hole, which a drill offset moves off the
-            // land; a surface land at its own centre. KiCad states the drilled point too. A
-            // routed slot keeps the land's own point: the record cannot state a slot at all, so
-            // the release review refuses the board and names the pad (see the module notes).
-            let probe = up(if t.hole().routed() {
-                p
-            } else {
-                hole_at.unwrap_or(p)
-            });
-            let (xdim, ydim) = if matches!(land, Land::Circle { .. }) {
-                (diam, 0)
-            } else {
-                (micron(xd)?, micron(yd)?)
-            };
-            writeln!(ipc,"{op}{net:<14}   {name:<6}-{pin_name:<4} {hole}A{access:02}X{:+07}Y{:+07}X{xdim:04}Y{ydim:04}R{rotation:03} S0",micron(probe[0])?,micron(probe[1])?).unwrap();
+                // The mask opens on the faces the land's own copper reaches, so the flip the
+                // span already carries puts a mirrored land's opening on the back artwork with
+                // its copper.
+                for (index, face) in [(0usize, 0usize), (bottom, 1)] {
+                    if span.0 <= index && index <= span.1 {
+                        let m = &mut mask[face];
+                        m.apply(&definition);
+                        m.point(p, "03");
+                    }
+                }
+                // Test access names the face the probe reaches, which is the land's own face
+                // after the mirror: `contact_side` is `placed_layers(i, c).side()` under another
+                // name.
+                let access = if c.hole.through() {
+                    0
+                } else {
+                    match crate::contact_side(i, c) {
+                        Side::Top => 1,
+                        Side::Bottom => 2,
+                        Side::Both => 0,
+                    }
+                };
+                // IPC-D-356A has one hole field: a diameter, at the land's own point. It has none
+                // for a slot's length, direction or offset, so a slot keeps its narrow width
+                // here and the release review refuses the board by pad rather than ship it as a
+                // round hole.
+                let hole = if drill > 0 {
+                    format!("D{drill:04}P")
+                } else {
+                    "      ".into()
+                };
+                let op = if drill > 0 { "317" } else { "327" };
+                // `X` and `Y` are the land's own extent and `R` turns it, clockwise as the board
+                // is seen from above: KiCad 10.0.3 writes `R330` for a pad it turns 30°
+                // counter-clockwise, `R270` for 90° and `R300` for a back pad at 60°. On the
+                // board's y-down numbers that is the land's own orientation, `land_rotation`,
+                // unreversed.
+                let rotation = (land_rotation(i, c.rotation_mdeg) / 1000) as u32;
+                // A round through hole is probed at its hole, which a drill offset moves off the
+                // land; a surface land at its own centre. KiCad states the drilled point too. A
+                // routed slot keeps the land's own point: the record cannot state a slot at all,
+                // so the release review refuses the board and names the pad (see the module
+                // notes).
+                let exact = if c.hole.routed() {
+                    p
+                } else {
+                    hole_at.unwrap_or(p)
+                };
+                let probe = up(exact);
+                let stated = [micron_rounded(probe[0])?, micron_rounded(probe[1])?];
+                // Rounding may move a probe by up to half a micrometre on each axis. That is
+                // refused only where it changes what the record means: a point carried off the
+                // land it tests, or two distinct points stated as one.
+                let tested = format!("{name}.{pin_name}");
+                let on_board = [stated[0] * 1000, -(stated[1] * 1000)];
+                let outline = crate::contact_land_outline(i, c);
+                let inside = |q| crate::routing::physical::inside(&outline, q);
+                if inside(exact) && !inside(on_board) {
+                    return Err(format!(
+                        "pad {tested}: its IPC-D-356 test point rounds to ({}, {}) µm, off its land",
+                        stated[0], stated[1]
+                    ));
+                }
+                match probes.get(&stated) {
+                    Some((other_at, other)) if *other_at != exact => {
+                        return Err(format!(
+                            "pads {other} and {tested}: their IPC-D-356 test points round to the same ({}, {}) µm",
+                            stated[0], stated[1]
+                        ));
+                    }
+                    Some(_) => {}
+                    None => {
+                        probes.insert(stated, (exact, tested));
+                    }
+                }
+                let (xdim, ydim) = if matches!(land, Land::Circle { .. }) {
+                    (diam, 0)
+                } else {
+                    (micron(xd)?, micron(yd)?)
+                };
+                writeln!(ipc,"{op}{net:<14}   {name:<6}-{pin_name:<4} {hole}A{access:02}X{:+07}Y{:+07}X{xdim:04}Y{ydim:04}R{rotation:03} S0",stated[0],stated[1]).unwrap();
+            }
         }
     }
     for (id, labels) in quantity {
@@ -900,7 +986,10 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
     let mut drilled: BTreeMap<(usize, usize), Vec<Drilled>> = BTreeMap::new();
     for (&instance, i) in &d.instances {
         for (&terminal, t) in &d.parts[&i.part].terminals {
-            if !t.hole().through() {
+            // Every contact of the terminal with a hole through the board is drilled, a repeated
+            // ground's hole as much as the first, each named by its own contact.
+            let contacts = t.resolved_contacts();
+            if !contacts.iter().any(|c| c.hole.through()) {
                 continue;
             }
             let pin = Pin { instance, terminal };
@@ -909,32 +998,41 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
                 .and_then(|s| s.net)
                 .map(|n| d.nets[&n].name.clone())
                 .unwrap_or_default();
-            let span = pad_span(layers, i, t);
-            let name = xml(&format!("{}.{}", i.label, t.pin));
-            let text = if t.hole().routed() {
-                let slot = crate::placed_slot(i, t)
-                    .ok_or_else(|| format!("pad {} has a slot outside the board frame", t.pad))?;
-                // The schema's SlotCavityType: a Location, an Xform and one feature. The Oval is
-                // as wide as the slot is long, so its long axis is the slot's, at the slot's
-                // board angle reversed with the document's y.
-                format!(
-                    "<SlotCavity name=\"{name}\" platingStatus=\"PLATED\" plusTol=\"0\" minusTol=\"0\"><Location {}/><Xform rotation=\"{}\"/><Oval width=\"{}\" height=\"{}\"/></SlotCavity>",
-                    at(slot.centre),
-                    deg_trim(export_turn(slot.axis_mdeg)),
-                    mm_trim(slot.length),
-                    mm_trim(slot.width)
-                )
-            } else {
-                let centre = d
-                    .hole_at(pin)
-                    .ok_or_else(|| format!("pad {} has a hole outside the board frame", t.pad))?;
-                format!(
-                    "<Hole name=\"{name}\" diameter=\"{}\" platingStatus=\"PLATED\" plusTol=\"0\" minusTol=\"0\" {}/>",
-                    mm_trim(t.drill()),
-                    at(centre)
-                )
-            };
-            drilled.entry(span).or_default().push(Drilled { net, text });
+            for (k, c) in contacts.iter().enumerate() {
+                if !c.hole.through() {
+                    continue;
+                }
+                let span = pad_span(layers, i, c);
+                let name = xml(&format!("{}.{}", i.label, contact_name(t, k, c)));
+                let text = if c.hole.routed() {
+                    let slot = crate::contact_slot(i, c).ok_or_else(|| {
+                        format!("pad {} has a slot outside the board frame", c.pad)
+                    })?;
+                    // The schema's SlotCavityType: a Location, an Xform and one feature. The Oval
+                    // is as wide as the slot is long, so its long axis is the slot's, at the
+                    // slot's board angle reversed with the document's y.
+                    format!(
+                        "<SlotCavity name=\"{name}\" platingStatus=\"PLATED\" plusTol=\"0\" minusTol=\"0\"><Location {}/><Xform rotation=\"{}\"/><Oval width=\"{}\" height=\"{}\"/></SlotCavity>",
+                        at(slot.centre),
+                        deg_trim(export_turn(slot.axis_mdeg)),
+                        mm_trim(slot.length),
+                        mm_trim(slot.width)
+                    )
+                } else {
+                    let centre = crate::contact_hole_at(i, c).ok_or_else(|| {
+                        format!("pad {} has a hole outside the board frame", c.pad)
+                    })?;
+                    format!(
+                        "<Hole name=\"{name}\" diameter=\"{}\" platingStatus=\"PLATED\" plusTol=\"0\" minusTol=\"0\" {}/>",
+                        mm_trim(c.hole.drill()),
+                        at(centre)
+                    )
+                };
+                drilled.entry(span).or_default().push(Drilled {
+                    net: net.clone(),
+                    text,
+                });
+            }
         }
     }
     for (index, (&id, c)) in d.board.copper.iter().enumerate() {
@@ -1075,7 +1173,11 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
     // Placements. The side is the layer the body sits on; a mirrored package sits on the back.
     for i in d.instances.values() {
         let part = &d.parts[&i.part];
-        let mount = if part.terminals.values().any(|t| t.hole().through()) {
+        let mount = if part
+            .terminals
+            .values()
+            .any(|t| t.resolved_contacts().iter().any(|c| c.hole.through()))
+        {
             "THMT"
         } else {
             "SMT"
@@ -1101,43 +1203,51 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
         let mut sets: BTreeMap<&str, String> = BTreeMap::new();
         for (&instance, i) in &d.instances {
             for (&terminal, t) in &d.parts[&i.part].terminals {
-                let span = pad_span(layers, i, t);
-                if index < span.0 || index > span.1 {
-                    continue;
-                }
+                // Every contact of the terminal is a pad of its own on the terminal's net, named
+                // by its own contact: an exposed pad stands beside the pin it shares a function
+                // with rather than vanishing into it.
                 let pin = Pin { instance, terminal };
-                let s = d.select(pin).ok_or("invalid terminal")?;
-                let net = s.net.map(|n| d.nets[&n].name.as_str()).unwrap_or("N/C");
-                let land = t.land();
-                // The primitive is the land's own axis-aligned shape and the `Xform` turns it,
-                // so the angle stated here is the land's orientation on the board — the
-                // placement's turn with the land's own, the land's own reversed where the package
-                // is mirrored — reversed with the document's y as the pad's position is. The
-                // land's shape is symmetric about its own axes, so no mirror is stated for it. An
-                // outlined land is written as its board polygon instead, already turned.
-                let (feature, turn) = match land {
-                    Land::Polygon { .. } => {
-                        let outline = d.pad_outline(pin).ok_or("invalid pad outline")?;
-                        let local: Vec<Point> = outline
-                            .iter()
-                            .map(|v| up([v[0] - s.board_at[0], v[1] - s.board_at[1]]))
-                            .collect();
-                        (ipc2581_feature(&land, &local), 0)
+                let contacts = t.resolved_contacts();
+                for (k, c) in contacts.iter().enumerate() {
+                    let span = pad_span(layers, i, c);
+                    if index < span.0 || index > span.1 {
+                        continue;
                     }
-                    _ => (
-                        ipc2581_feature(&land, &[]),
-                        export_turn(land_rotation(i, t.rotation_mdeg)),
-                    ),
-                };
-                writeln!(
-                    sets.entry(net).or_default(),
-                    "            <Pad>{}<Location {}/>{feature}<PinRef componentRef=\"{}\" pin=\"{}\"/></Pad>",
-                    ipc2581_xform(turn),
-                    at(s.board_at),
-                    xml(&i.label),
-                    xml(&t.pin)
-                )
-                .unwrap();
+                    let s = d.select(pin).ok_or("invalid terminal")?;
+                    let net = s.net.map(|n| d.nets[&n].name.as_str()).unwrap_or("N/C");
+                    let centre = crate::contact_at(i, c.offset)
+                        .ok_or_else(|| format!("pad {} lies outside the board frame", c.pad))?;
+                    let land = &c.land;
+                    // The primitive is the land's own axis-aligned shape and the `Xform` turns
+                    // it, so the angle stated here is the land's orientation on the board — the
+                    // placement's turn with the land's own, the land's own reversed where the
+                    // package is mirrored — reversed with the document's y as the pad's position
+                    // is. The land's shape is symmetric about its own axes, so no mirror is
+                    // stated for it. An outlined land is written as its board polygon instead,
+                    // already turned.
+                    let (feature, turn) = match land {
+                        Land::Polygon { .. } => {
+                            let local: Vec<Point> = crate::contact_land_outline(i, c)
+                                .iter()
+                                .map(|v| up([v[0] - centre[0], v[1] - centre[1]]))
+                                .collect();
+                            (ipc2581_feature(land, &local), 0)
+                        }
+                        _ => (
+                            ipc2581_feature(land, &[]),
+                            export_turn(land_rotation(i, c.rotation_mdeg)),
+                        ),
+                    };
+                    writeln!(
+                        sets.entry(net).or_default(),
+                        "            <Pad>{}<Location {}/>{feature}<PinRef componentRef=\"{}\" pin=\"{}\"/></Pad>",
+                        ipc2581_xform(turn),
+                        at(centre),
+                        xml(&i.label),
+                        xml(contact_name(t, k, c))
+                    )
+                    .unwrap();
+                }
             }
         }
         for (&id, c) in &d.board.copper {
@@ -1283,6 +1393,10 @@ mod tests {
         t.drill = 1_000_000;
         t
     }
+    /// A terminal's own contact, resolved, as every writer here reads it.
+    fn first(t: Terminal) -> Contact {
+        t.resolved_contacts().remove(0)
+    }
     fn occurrence(mirrored: bool) -> Instance {
         let mut i = Instance::placed(1, 1, "R1".into(), [0, 0], [0, 0]);
         i.mirrored = mirrored;
@@ -1294,18 +1408,18 @@ mod tests {
     /// front, and a land that passes through the board is the same land from either face.
     #[test]
     fn a_mirrored_surface_land_takes_the_facing_copper_mask_and_paste() {
-        let front = placed_layers(&occurrence(false), &surface(Side::Top));
+        let front = placed_layers(&occurrence(false), &first(surface(Side::Top)));
         assert_eq!(front.copper, ["F.Cu"]);
         assert_eq!(front.mask, ["F.Mask"]);
         assert_eq!(front.paste, ["F.Paste"]);
 
-        let back = placed_layers(&occurrence(true), &surface(Side::Top));
+        let back = placed_layers(&occurrence(true), &first(surface(Side::Top)));
         assert_eq!(back.copper, ["B.Cu"], "the copper is on the back");
         assert_eq!(back.mask, ["B.Mask"], "and so is the mask opening");
         assert_eq!(back.paste, ["B.Paste"], "and so is the paste");
         assert_eq!(back.side(), Side::Bottom);
 
-        let hole = placed_layers(&occurrence(true), &through());
+        let hole = placed_layers(&occurrence(true), &first(through()));
         assert_eq!(
             hole.copper,
             ["*.Cu"],
@@ -1317,13 +1431,13 @@ mod tests {
         // index 1 the back, and a through hole spans both.
         let layers = Layers::two_sided();
         assert_eq!(
-            pad_span(&layers, &occurrence(false), &surface(Side::Top)),
+            pad_span(&layers, &occurrence(false), &first(surface(Side::Top))),
             (0, 0)
         );
         assert_eq!(
-            pad_span(&layers, &occurrence(true), &surface(Side::Top)),
+            pad_span(&layers, &occurrence(true), &first(surface(Side::Top))),
             (1, 1)
         );
-        assert_eq!(pad_span(&layers, &occurrence(true), &through()), (0, 1));
+        assert_eq!(pad_span(&layers, &occurrence(true), &first(through())), (0, 1));
     }
 }

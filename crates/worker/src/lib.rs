@@ -37,6 +37,11 @@
 //! domain and the system-call filter across the exec; its exit status comes from `wait`, and a
 //! non-zero one is a finding, not a failure.
 //!
+//! **An FMI 3 host** ([`fmi`], [`launcher::Launcher::open_fmi`]): a worker that unpacks an FMU,
+//! loads its library after confining itself and answers one call per frame — initialize, set and
+//! get values, step with early return, capture and restore state — for a session, keeping the
+//! binary and its state handles inside the worker.
+//!
 //! **Guests** ([`guest`]): the runner seam; the runtime linked today is a small interpreter of a
 //! WebAssembly subset, written in the tree, until a full runtime is added.
 
@@ -45,6 +50,7 @@ pub mod cache;
 pub mod cgroup;
 pub mod child;
 pub mod closure;
+pub mod fmi;
 pub mod frame;
 pub mod guest;
 pub mod landlock;

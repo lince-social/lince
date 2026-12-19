@@ -232,3 +232,35 @@ fn footprints_keep_their_terminals_and_the_outline() {
     assert!(place(&mut design, 6, [29_800_000, 0], 0).is_err());
     assert!(place(&mut design, 6, [26_000_000, 0], 4).is_err());
 }
+
+/// 06 line 27: the copper reference resolves exactly as `track_resistance`; the synthetic strip of
+/// `material_to_light` (10 mm × 1 mm × 10 µm, σ 13.8629436112 S/m at 20 °C) resolves to
+/// 72,134.752 Ω with its revision and dimensions recorded; zero conductivity and a flat strip
+/// are refused.
+#[test]
+fn a_conductor_resolves_from_its_accepted_property_and_keeps_copper_as_the_reference() {
+    let copper = Conductor::copper(0.1, 0.25e-3, 35e-6).resolve().expect("copper");
+    assert!((copper.ohms - track_resistance(0.1, 0.25e-3, 35e-6)).abs() < 1e-12);
+    assert_eq!(copper.source, "annealed copper (IEC 60028)");
+
+    let strip = Conductor {
+        material: extract::Material::from_conductivity(13.862_943_611_2, 20.0, 0.0)
+            .expect("a conductor"),
+        source: "sense-strip@A".to_owned(),
+        length_m: 10e-3,
+        width_m: 1e-3,
+        thickness_m: 10e-6,
+        celsius: 20.0,
+    };
+    let resolved = strip.resolve().expect("the strip");
+    assert!((resolved.ohms - 72_134.752).abs() <= 0.01, "{}", resolved.ohms);
+    assert_eq!(resolved.source, "sense-strip@A");
+    assert_eq!(resolved.dimensions, "10 mm long, 1 mm wide, 10 µm thick, at 20 °C");
+
+    assert!(extract::Material::from_conductivity(0.0, 20.0, 0.0).is_err());
+    let flat = Conductor {
+        thickness_m: 0.0,
+        ..strip
+    };
+    assert!(flat.resolve().is_err());
+}

@@ -24,13 +24,23 @@ use lince_ailuros_package::{Inventory, Item};
 use lince_ailuros_project::dependencies::{Decision, Obligation, ObligationKind, Review};
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef, Quantity};
 use lince_ailuros_project::release::{
-    Accepted, Blocking, DIRECTORY, Delivery, DeliveryKind, Drill, Firmware, Frame, Geometry,
+    Accepted, Basis, Blocking, DIRECTORY, Delivery, DeliveryKind, Drill, Exception, Firmware,
+    Frame, Geometry,
     InspectionStep, Installation, Ipc2581, LineItem, Movement, PadCentre, PlacementCheck, Produced,
     ReadbackResult, Reader, Sensitive, Side, SourceCheck, ToleranceNote, UnitChange,
     check_readback, confirmed, digest, leaked_path, read_back, resolve_quantities, restore,
     unresolved_occurrences,
 };
 use lince_ailuros_project::{Error, ProjectId, RevisionId};
+
+/// The units, origin and process every synthetic output here is produced under.
+fn basis() -> Basis {
+    Basis::new(
+        "mm",
+        "the board's source origin, top view, y up",
+        "two-layer FR-4 board from the project's stack",
+    )
+}
 
 fn project() -> ProjectId {
     ProjectId("head".to_owned())
@@ -180,7 +190,7 @@ fn delivery() -> Delivery {
             ],
             "kicad-cli 10.0 pcb export ipc2581 --version C --units mm",
             &at,
-        ),
+        ).based_on(basis()),
     );
     delivery.parts = parts();
     delivery.placements = vec![
@@ -266,7 +276,7 @@ fn exported_delivery() -> (Delivery, Vec<u8>) {
             ],
             "lince-ecad fabrication::export_ipc2581 revision C, mm",
             &at,
-        ),
+        ).based_on(basis()),
     );
     delivery.readback = Some(
         read_back(Some(&Ipc2581::two_sided()), &bytes)
@@ -504,7 +514,7 @@ fn a_missing_review_blocks_publication() {
             vec![source("electronics/divider.kicad_pcb")],
             "lince-ecad 1 export_stack",
             &at,
-        )
+        ).based_on(basis())
         .depending_on(&["supplier-footprints"]),
     );
 
@@ -610,7 +620,7 @@ fn staging_refuses_a_foreign_revision() {
             vec![source("electronics/divider.kicad_pcb")],
             "lince-ecad 1 export_stack",
             &earlier,
-        ),
+        ).based_on(basis()),
     );
 
     match delivery.stage() {
@@ -685,7 +695,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             vec![source("electronics/divider.kicad_pcb")],
             "lince-ecad 1 export_stack",
             &at,
-        )
+        ).based_on(basis())
         .depending_on(&["supplier-footprints"]),
     );
     // Derived data that read that stack, which a recipient must review.
@@ -699,7 +709,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             ],
             "lince-ecad 1 placement",
             &at,
-        ),
+        ).based_on(basis()),
     );
     // Provisioning state, which stage 19 excludes outright.
     delivery.files.insert(
@@ -709,7 +719,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             vec![source("firmware/head/Cargo.toml")],
             "lince-worker 1 provision",
             &at,
-        )
+        ).based_on(basis())
         .restricted(Sensitive::ProvisioningState),
     );
     // A path carrying a home reference, which never travels at all.
@@ -720,7 +730,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             vec![source("electronics/divider.kicad_pcb")],
             "kicad-cli 10.0",
             &at,
-        ),
+        ).based_on(basis()),
     );
 
     let mut review = Review::from_inventory(&Inventory::new(vec![
@@ -950,7 +960,7 @@ fn a_preview_precedes_any_write() {
             vec![source("firmware/head/Cargo.toml")],
             "lince-worker 1 provision",
             &at,
-        )
+        ).based_on(basis())
         .restricted(Sensitive::Credential),
     );
 
@@ -1027,3 +1037,188 @@ fn a_drawing_carries_dimensions_and_notes_with_no_view() {
         drawing.notes
     );
 }
+
+/// 19, "keep planning separate from `crates/store/src/inventory.rs` postings", by construction:
+/// no crate this library is built from depends on `store`, the crate that owns the inventory
+/// postings, so no plan, preview or simulation here can reach one. Walks every normal and build
+/// dependency given by path, directly or through `[workspace.dependencies]`, from this crate's
+/// manifest down, and reads each manifest as written.
+#[test]
+fn no_crate_the_planning_is_built_from_depends_on_the_store() {
+    use std::collections::BTreeSet;
+    use std::path::{Path, PathBuf};
+
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = here.join("../..");
+    let read = |manifest: &Path| {
+        std::fs::read_to_string(manifest)
+            .unwrap_or_else(|why| panic!("{} reads: {why}", manifest.display()))
+    };
+    // `name = { … path = "…" … }` in a table, the path as written.
+    let path_of = |value: &str| -> Option<String> {
+        let at = value.find("path")?;
+        let rest = value[at + 4..].trim_start().strip_prefix('=')?.trim_start();
+        let rest = rest.strip_prefix('"')?;
+        Some(rest[..rest.find('"')?].to_owned())
+    };
+    let workspace: Vec<(String, String)> = {
+        let mut out = Vec::new();
+        let mut inside = false;
+        for line in read(&root.join("Cargo.toml")).lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                inside = line == "[workspace.dependencies]";
+                continue;
+            }
+            if let (true, Some((name, value))) = (inside, line.split_once('='))
+                && let Some(path) = path_of(value)
+            {
+                out.push((name.trim().to_owned(), path));
+            }
+        }
+        out
+    };
+    assert!(
+        workspace.iter().any(|(name, _)| name == "store"),
+        "the workspace names the store crate, so the walk below would find it"
+    );
+
+    let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut walk = vec![here.to_path_buf()];
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    while let Some(dir) = walk.pop() {
+        let dir = dir
+            .canonicalize()
+            .unwrap_or_else(|why| panic!("{} exists: {why}", dir.display()));
+        if !seen.insert(dir.clone()) {
+            continue;
+        }
+        let mut section = String::new();
+        for line in read(&dir.join("Cargo.toml")).lines() {
+            let line = line.trim();
+            if line.starts_with('#') || line.is_empty() {
+                continue;
+            }
+            if let Some(header) = line.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+                section = header.trim().to_owned();
+                continue;
+            }
+            if section == "package" {
+                if let Some(("name", value)) = line.split_once('=').map(|(k, v)| (k.trim(), v)) {
+                    names.insert(value.trim().trim_matches('"').to_owned());
+                }
+                continue;
+            }
+            let built = ["dependencies", "build-dependencies"]
+                .iter()
+                .any(|kind| section == *kind || section.ends_with(&format!(".{kind}")));
+            if !built {
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let name = key.trim().trim_end_matches(".workspace").to_owned();
+            let renamed = value.contains("package") && value.contains("\"store\"");
+            assert!(
+                name != "store" && !renamed,
+                "{} depends on store, which posts inventory: planning must stay apart from it",
+                dir.display()
+            );
+            if let Some(path) = path_of(value) {
+                walk.push(dir.join(path));
+            } else if (value.contains("workspace") || key.trim().ends_with(".workspace"))
+                && let Some((_, path)) = workspace.iter().find(|(n, _)| *n == name)
+            {
+                walk.push(root.join(path));
+            }
+        }
+    }
+    assert!(names.contains("lince-ailuros-project"), "{names:?}");
+    // The walk went past this crate: its own dependencies were read too.
+    assert!(names.contains("lince-ailuros-package") && names.contains("lince-kernel"), "{names:?}");
+    assert!(!names.contains("store"), "{names:?}");
+}
+
+/// 19, "Bind every output to the input revisions, units, origins, process assumptions and tool
+/// versions. Include approved exceptions": an output that states no basis blocks publication by
+/// name, and an exception travels only when it says what departs, who approved it and why.
+#[test]
+fn an_unbound_output_blocks_and_an_exception_needs_its_approver() {
+    let at = revision();
+    let mut delivery = delivery();
+    assert!(delivery.blocks(&at, &Review::new()).iter().all(|b| !matches!(b, Blocking::Unbound { .. })));
+
+    delivery.files.insert(
+        path("release/stack.json"),
+        Produced::new(
+            b"{\"layers\":2}".to_vec(),
+            vec![source("electronics/divider.kicad_pcb")],
+            "lince-ecad 1 export_stack",
+            &at,
+        ),
+    );
+    let blocked = delivery.blocks(&at, &Review::new());
+    assert!(
+        blocked.contains(&Blocking::Unbound {
+            path: "release/stack.json".to_owned()
+        }),
+        "{blocked:?}"
+    );
+    assert!(
+        blocked
+            .iter()
+            .any(|b| b.to_string().contains("states no units, origin or process")),
+        "{blocked:?}"
+    );
+    // A basis with a blank part binds nothing either.
+    let half = Basis::new("mm", " ", "two-layer FR-4");
+    assert!(!half.stated());
+    let stack = delivery
+        .files
+        .get_mut(&path("release/stack.json"))
+        .expect("the stack is there");
+    stack.basis = Some(half);
+    assert!(delivery.blocks(&at, &Review::new()).contains(&Blocking::Unbound {
+        path: "release/stack.json".to_owned()
+    }));
+    let stack = delivery
+        .files
+        .get_mut(&path("release/stack.json"))
+        .expect("the stack is there");
+    stack.basis = Some(basis());
+    assert!(
+        delivery
+            .blocks(&at, &Review::new())
+            .iter()
+            .all(|b| !matches!(b, Blocking::Unbound { .. }))
+    );
+
+    let exception = Exception {
+        what: "J1 courtyard overlaps the mounting hole keepout by 0.2 mm".to_owned(),
+        approved_by: "builder".to_owned(),
+        reason: "the hole carries a nylon spacer, checked on the first unit".to_owned(),
+    };
+    for unexplained in [
+        Exception { approved_by: " ".to_owned(), ..exception.clone() },
+        Exception { reason: String::new(), ..exception.clone() },
+        Exception { what: String::new(), ..exception.clone() },
+        Exception { reason: "see /home/builder/notes.txt".to_owned(), ..exception.clone() },
+    ] {
+        assert!(matches!(delivery.approve(unexplained), Err(Error::Refused(_))));
+    }
+    delivery.approve(exception.clone()).expect("an explained exception is approved");
+    assert!(matches!(delivery.approve(exception.clone()), Err(Error::Refused(_))), "once");
+    assert_eq!(delivery.exceptions, vec![exception.clone()]);
+    assert!(exception.text().contains("approved by builder"));
+    // An exception blocks nothing: it is the reason something is accepted.
+    assert_eq!(
+        delivery.blocks(&at, &Review::new()),
+        {
+            let mut without = delivery.clone();
+            without.exceptions.clear();
+            without.blocks(&at, &Review::new())
+        }
+    );
+}
+

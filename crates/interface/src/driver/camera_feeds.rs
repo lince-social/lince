@@ -23,7 +23,9 @@ use std::path::Path;
 use lince_av::feed::decode::SYNTHETIC_MAGIC;
 use lince_av::feed::fixture::{self, DOORWAY, FULL_HD, SURFACES, TABLE};
 use lince_av::feed::ingress::room_frame;
-use lince_av::feed::observation::{self, Change, MountPose, SensorRef, Usable};
+use lince_av::feed::observation::{
+    self, Change, MountPose, ReferencePoint, SensorRef, Usable,
+};
 use lince_av::feed::{Access, Descriptor, Feeds, Pose as FeedPose, Status, Viewer};
 use lince_journal::model::{Edit, ModelStore};
 use lince_scene::doc::{
@@ -254,11 +256,28 @@ fn run() -> Result<(String, Vec<String>), String> {
     }
     // A moved mount invalidates the camera-to-base pose; no spatial observation is supplied
     // until independent reference points are checked against the new one.
-    let mut pose = MountPose::unchecked("room", [[0.0; 4]; 4]);
+    //
+    // The camera hangs 2.5 m above the base, looking straight down its own −z: its pose carries a
+    // camera-frame point to the base by adding 2.5 m of height. Three surveyed floor points,
+    // seen by the camera, are carried through it and must land within 5 mm of their survey.
+    let mut pose = MountPose::unchecked(
+        "room",
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 2.5],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+    );
     let before_check = pose.supplies_spatial();
-    pose.checked_at([0.0, 0.0, 0.0]);
-    pose.checked_at([0.5, 0.0, 0.0]);
-    let after_check = pose.supplies_spatial();
+    let surveyed = [[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, 0.5, 0.0]].map(|base: [f64; 3]| {
+        ReferencePoint {
+            base,
+            observed: [base[0], base[1], base[2] - 2.5],
+        }
+    });
+    let verified = pose.verify(&surveyed, 0.005);
+    let after_check = verified.is_ok() && pose.supplies_spatial();
     let invalidated = observation::invalidate_on(Change::MountMoved {
         installation: "room".into(),
     });

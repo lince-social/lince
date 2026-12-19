@@ -153,5 +153,41 @@ fn release(arguments: &[OsString]) -> Result<()> {
             .args(["--", "--build-info"])
             .env("LINCE_REVISION", revision)
             .env("RUST_MIN_STACK", "33554432"),
-    )
+    )?;
+    released_kernel(target)
+}
+
+/// The solid evaluator Lince releases (Ailuros 04, `kernels::RELEASED_DRIVER` in
+/// `lince-laboratory`): a separate workspace, built for the same target and placed beside
+/// `target/<target>/release/lince`, where the application looks for its `lince-cad-<slug>`
+/// workers (`kernels::worker_path` beside `current_exe`). Cargo writes only to stderr here, so the
+/// build information on stdout stays the application's alone.
+const RELEASED_KERNEL: &str = "brepkit";
+
+fn released_kernel(target: &OsString) -> Result<()> {
+    let program = format!("lince-cad-{RELEASED_KERNEL}");
+    let mut command = cargo_command();
+    command
+        .args(["build", "--release", "--manifest-path"])
+        .arg(format!("crates/laboratory/cad-workers/{RELEASED_KERNEL}/Cargo.toml"))
+        .arg("--target")
+        .arg(target)
+        .args(["--target-dir", "target/cad"]);
+    checked(&mut command)?;
+    let built = std::path::Path::new("target/cad")
+        .join(target)
+        .join("release")
+        .join(&program);
+    let beside = std::path::Path::new("target")
+        .join(target)
+        .join("release")
+        .join(&program);
+    std::fs::copy(&built, &beside).map_err(|error| {
+        format!(
+            "could not place {} beside the application at {}: {error}",
+            built.display(),
+            beside.display()
+        )
+    })?;
+    Ok(())
 }

@@ -124,8 +124,6 @@ fn install_restage(session: &mut Session) {
 
 // --- fixtures ---------------------------------------------------------------------------------
 
-/// A valid, empty board.
-const BOARD: &[u8] = b"(kicad_pcb (version 20260206) (generator \"lince\"))\n";
 /// A valid, empty local symbol library.
 const SYMBOLS: &[u8] = b"(kicad_symbol_lib (version 20251024) (generator \"lince\"))\n";
 /// The header `bench/contacts.csv` must carry.
@@ -716,8 +714,12 @@ fn completed(running: &Running) -> Reply {
 fn edit_impact() {
     let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
     install_restage(&mut session);
+    // The published card's board, so moving J1 is a real placement edit through the KiCad codec.
+    let card_board = members_of(std::path::Path::new(CARD_ARCHIVE))
+        .remove("electronics/divider.kicad_pcb")
+        .expect("the card carries its board");
     for (path, bytes) in [
-        ("electronics/Head.kicad_pcb", BOARD.to_vec()),
+        ("electronics/Head.kicad_pcb", card_board),
         ("bench/contacts.csv", CONTACTS.to_vec()),
         (
             "assembly/model-selections.json",
@@ -801,7 +803,49 @@ fn edit_impact() {
     ];
 
     for (row, path, must_change, must_survive) in rows {
-        let applied = touch(&mut session, path, "-next");
+        // KiCad boards and model selections are written by their native codecs; every other
+        // family by the discipline writer this test installs.
+        let applied = match *path {
+            "electronics/Head.kicad_pcb" => {
+                let preview = session
+                    .preview(&Edit::Sheet(lince_ecad::kicad::edit::Edit {
+                        file: "Head.kicad_pcb".to_owned(),
+                        target: lince_ecad::kicad::edit::Target::Placement {
+                            uuid: "9a510d2b-744a-40a6-aaeb-000000000100".to_owned(),
+                        },
+                        change: lince_ecad::kicad::edit::Change::MoveFootprint {
+                            to: [11_000_000, 5_000_000],
+                            rotation_mdeg: 0,
+                            side: lince_ecad::kicad::Side::Front,
+                        },
+                    }))
+                    .expect("moving J1 previews");
+                assert_eq!(preview.sources, vec![path.to_string()]);
+                session.apply(preview).expect("moving J1 applies")
+            }
+            "assembly/model-selections.json" => {
+                let selection = lince_ailuros_project::sources::ModelSelection {
+                    occurrence: "head-1".to_owned(),
+                    variant: "timed".to_owned(),
+                    interface_revision: "1".to_owned(),
+                    model: "timing-strip".to_owned(),
+                    model_revision: "2".to_owned(),
+                    file: "experiments/timing.json".to_owned(),
+                    digest: "5f0e0b3a9c4d2e1f00112233445566778899aabbccddeeff0011223344556677".to_owned(),
+                    ports: BTreeMap::new(),
+                    overrides: BTreeMap::new(),
+                };
+                let preview = session
+                    .preview(&Edit::Model {
+                        occurrence: "head-1".to_owned(),
+                        selection,
+                    })
+                    .expect("forking the strip previews");
+                assert_eq!(preview.sources, vec![path.to_string()]);
+                session.apply(preview).expect("forking the strip applies")
+            }
+            _ => touch(&mut session, path, "-next"),
+        };
         let expected: Vec<ObjectRef> = must_change
             .iter()
             .map(|name| targets[*name].clone())
@@ -1091,6 +1135,43 @@ fn study_limits() {
             .any(|reason| reason.starts_with("capability")),
         "the open capabilities are listed: {reasons:?}"
     );
+
+    // A temperature-dependent property with explicit bounds: two rows, each valid over its own
+    // interval. An endpoint is answered by its row; a point outside every interval, or in the gap
+    // between them, is out of domain — never extrapolated or interpolated.
+    use lince_specimen::properties::pack::{Kind, Pack, Resolution};
+    let row = |id: &str, kelvin: [f64; 2], ohm_m: f64| {
+        serde_json::json!({
+            "id": id, "material": "track", "source": "synthetic", "source_revision": "1",
+            "license": "CC0-1.0", "retrieved": "2026-12-18", "method": "four-wire",
+            "uncertainty": 1e-9, "basis": "measured",
+            "kelvin": kelvin, "pressure_pa": [90000.0, 110000.0],
+            "value": { "Resistivity": { "value": ohm_m, "unit": "Ω·m" } }
+        })
+    };
+    let pack = serde_json::json!({
+        "schema": 1,
+        "revision": "track@1",
+        "entries": [
+            row("cold", [273.15, 323.15], 1.0e-6),
+            row("warm", [323.25, 373.15], 1.2e-6),
+        ]
+    });
+    let pack = Pack::import(&serde_json::to_vec(&pack).unwrap()).expect("the bounded pack reads");
+    let at = |kelvin: f64| pack.resolve("track", Kind::Resistivity, kelvin, 101_325.);
+    match at(373.15) {
+        Resolution::Supported(c) => assert_eq!(c.id, "warm", "the endpoint belongs to its row"),
+        other => panic!("the endpoint is inside the interval: {other:?}"),
+    }
+    for outside in [400.0, 323.2, 250.0] {
+        match at(outside) {
+            Resolution::OutOfDomain(rejected) => assert!(
+                rejected.iter().all(|(_, why)| why == "outside evidence conditions"),
+                "{outside} K: {rejected:?}"
+            ),
+            other => panic!("{outside} K must not be extrapolated: {other:?}"),
+        }
+    }
 }
 
 // --- independent_handoff ------------------------------------------------------------------------
@@ -1671,9 +1752,154 @@ fn a_same_identity_archive_with_other_content_is_a_conflict() {
     );
 }
 
+/// 01-project.lingua: "Opening a different archive with the same project and revision IDs but
+/// different content must surface a conflict." Also for a revision saved earlier in this home,
+/// not only the one last exported.
+#[test]
+fn an_earlier_saved_revision_with_other_content_is_a_conflict() {
+    use lince_ailuros_package::read::Package;
+    use lince_ailuros_package::write::{Snapshot, write_snapshot};
+
+    let scratch = tempdir().expect("a scratch directory");
+    let first_path = scratch.path().join("Head.ailuros");
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
+    let first = match session
+        .save_revision(&first_path, Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => revision,
+        other => panic!("expected a saved revision, got {other:?}"),
+    };
+
+    // Another program rewrites the first revision's bytes under the same labels.
+    let mut archive = Archive::open_path(&first_path).expect("our archive opens");
+    let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
+    let mut theirs = Snapshot::from_package(&package, &mut archive).expect("it reads whole");
+    drop(archive);
+    theirs
+        .members
+        .get_mut(
+            &lince_ailuros_package::PackagePath::new("electronics/sym-lib-table").expect("a path"),
+        )
+        .expect("the table is a member")
+        .bytes
+        .extend_from_slice(b"# added elsewhere\n");
+    let forged = scratch.path().join("Head-elsewhere.ailuros");
+    write_snapshot(&theirs, &forged, &Expectation::absent(), Limits::DEFAULT)
+        .expect("the other archive is written");
+
+    // This home moves on to a second revision, so the first is no longer the exported one.
+    session
+        .stage_source(
+            "electronics/Local.kicad_sym",
+            SYMBOLS.to_vec(),
+            Role::Source,
+        )
+        .expect("a local edit stages");
+    let second_path = scratch.path().join("Head-2.ailuros");
+    let second = match session
+        .save_revision(&second_path, Expectation::absent())
+        .expect("the second save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => revision,
+        other => panic!("expected a saved revision, got {other:?}"),
+    };
+    assert_ne!(first, second);
+    assert_eq!(session.exported(), Some(&second));
+
+    // Our own first revision is no conflict; the rewritten one is, naming the differing file.
+    let mut ours = Archive::open_path(&first_path).expect("our first archive opens");
+    let listed = Session::inspect(&mut ours, Limits::DEFAULT).expect("it inspects");
+    assert_eq!(listed.revision, first);
+    assert_eq!(session.conflict_with(&listed), None, "our own bytes are no conflict");
+    let mut elsewhere = Archive::open_path(&forged).expect("the other archive opens");
+    let listed = Session::inspect(&mut elsewhere, Limits::DEFAULT).expect("it inspects");
+    assert_eq!(listed.revision, first, "the same labels");
+    match session.conflict_with(&listed) {
+        Some(Conflict::Destination {
+            revision, digest, ..
+        }) => {
+            assert_eq!(revision, first);
+            assert!(digest.contains("electronics/sym-lib-table"), "{digest}");
+        }
+        other => panic!("expected a conflict, got {other:?}"),
+    }
+}
+
+/// 01-project.lingua: "Preserve older projects and report unavailable capabilities when opening
+/// them." A sheet from a KiCad generation before the supported one is inspected with its editing
+/// reported unavailable and the reason, opens, and travels byte for byte through another save.
+#[test]
+fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
+    use lince_ailuros_package::read::Package;
+    use lince_ailuros_package::write::{Snapshot, write_snapshot};
+
+    let scratch = tempdir().expect("a scratch directory");
+    let path = scratch.path().join("Head.ailuros");
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
+    session
+        .save_revision(&path, Expectation::absent())
+        .expect("the save runs");
+
+    // The same project with its sheet declaring a KiCad 5 file version.
+    let mut archive = Archive::open_path(&path).expect("our archive opens");
+    let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
+    let mut older = Snapshot::from_package(&package, &mut archive).expect("it reads whole");
+    drop(archive);
+    let sheet_path = older
+        .members
+        .keys()
+        .find(|member| member.as_str().ends_with(".kicad_sch"))
+        .cloned()
+        .expect("the sheet is a member");
+    let member = older.members.get_mut(&sheet_path).expect("the sheet");
+    let text = String::from_utf8(member.bytes.clone()).expect("UTF-8");
+    let at = text.find("(version ").expect("a declared version") + "(version ".len();
+    let end = at + text[at..].find(')').expect("a closed version");
+    member.bytes = format!("{}20171130{}", &text[..at], &text[end..]).into_bytes();
+    let original = member.bytes.clone();
+    let sheet = sheet_path.as_str().to_owned();
+    let older_path = scratch.path().join("Head-older.ailuros");
+    write_snapshot(&older, &older_path, &Expectation::absent(), Limits::DEFAULT)
+        .expect("the older archive is written");
+
+    // Inspected: editing that sheet is reported unavailable, with the reason.
+    let mut archive = Archive::open_path(&older_path).expect("it opens");
+    let listed = Session::inspect(&mut archive, Limits::DEFAULT).expect("it inspects");
+    assert!(
+        listed
+            .unavailable
+            .iter()
+            .any(|why| why.contains(&sheet) && why.contains("predates")),
+        "{:?}",
+        listed.unavailable
+    );
+
+    // Opened: kept byte for byte, and the only member this build reads without editing.
+    let mut archive = Archive::open_path(&older_path).expect("it opens");
+    let (mut opened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    assert_eq!(opened.bytes_of(&sheet), Some(original.as_slice()));
+    let read_only = opened.read_only_members();
+    assert!(
+        matches!(read_only.as_slice(), [(path, why)] if *path == sheet && why.contains("predates")),
+        "{read_only:?}"
+    );
+
+    // Saved by this build: the older sheet travels unchanged.
+    let again = scratch.path().join("Head-again.ailuros");
+    opened
+        .save_revision(&again, Expectation::absent())
+        .expect("it saves");
+    let mut archive = Archive::open_path(&again).expect("it opens");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    assert_eq!(reopened.bytes_of(&sheet), Some(original.as_slice()));
+}
+
 /// One container version admits a protoboard alone, a board alone and both, and a design an
 /// earlier writer saved survives being opened and saved by this one: the same member bytes, the
-/// same project and the same revision.
+/// same project and the same revision. What a project holds never moves its format version or
+/// its identity: one project saved with both, then without its bench map, then without its
+/// board, stays the same project at the same version, each save its own revision.
 #[test]
 fn one_package_version_admits_protoboard_board_and_both() {
     let scratch = tempdir().expect("a scratch directory");
@@ -1696,6 +1922,17 @@ fn one_package_version_admits_protoboard_board_and_both() {
         .save_revision(&board_path, Expectation::absent())
         .expect("the board saves");
 
+    // The same project with its bench map and without its board.
+    let mut archive = Archive::open_path(std::path::Path::new(CARD_ARCHIVE)).expect("the card");
+    let (mut unboarded, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    unboarded
+        .unstage_source("electronics/divider.kicad_pcb")
+        .expect("the board was staged");
+    let unboarded_path = scratch.path().join("Unboarded.ailuros");
+    unboarded
+        .save_revision(&unboarded_path, Expectation::absent())
+        .expect("the protoboard without a board saves");
+
     // Both: the card exactly as the earlier writer published it, saved by this one untouched.
     let mut archive = Archive::open_path(std::path::Path::new(CARD_ARCHIVE)).expect("the card");
     let (mut both, opened) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
@@ -1715,13 +1952,27 @@ fn one_package_version_admits_protoboard_board_and_both() {
         "every member of the earlier design survives byte for byte"
     );
 
+    let mut card_revisions = std::collections::BTreeSet::new();
     for (path, bench_files, boards) in [
         (&bench_path, true, false),
         (&board_path, false, true),
         (&both_path, true, true),
+        (&unboarded_path, true, false),
     ] {
         let mut archive = Archive::open_path(path).expect("the archive opens");
         let listed = Session::inspect(&mut archive, Limits::DEFAULT).expect("it inspects");
+        if path != &bench_path {
+            assert_eq!(
+                listed.project, opened.project,
+                "{}: changing what it holds keeps the project",
+                path.display()
+            );
+            assert!(
+                card_revisions.insert(listed.revision.clone()),
+                "{}: each content set is its own revision",
+                path.display()
+            );
+        }
         assert_eq!(listed.format_version, 1, "{}", path.display());
         assert!(listed.verified);
         let has = |suffix: &str| listed.files.iter().any(|file| file.path.ends_with(suffix));
@@ -1821,6 +2072,99 @@ fn an_unpacked_revision_is_edited_saved_and_reopened_offline() {
         reopened.bytes_of("materials/copper.json"),
         Some(json("ailuros.materials/1", "properties").as_slice()),
         "the edit travelled"
+    );
+}
+
+/// 01-project.lingua line 36: the chosen revision is unpacked into a working directory at the
+/// same paths, opened and edited there, packed atomically as a new revision, and written back into
+/// the same directory, which stays editable: it reopens at the new revision, and a file no
+/// manifest names is untouched. A member changed outside Lince is refused by name, not overwritten.
+#[test]
+fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
+    use lince_ailuros_package::read::Directory;
+
+    let scratch = tempdir().expect("a scratch directory");
+    let workspace = scratch.path().join("study");
+    let mut archive = Archive::open_path(std::path::Path::new(STUDY_ARCHIVE)).expect("the study");
+    let (study, opened) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    let chosen = opened.base.clone().expect("a saved revision");
+    study
+        .unpack_revision(&chosen, &workspace, Expectation::absent())
+        .expect("the chosen revision unpacks");
+    for (path, bytes) in members_of(std::path::Path::new(STUDY_ARCHIVE)) {
+        assert_eq!(
+            std::fs::read(workspace.join(&path)).expect("unpacked"),
+            bytes,
+            "{path} is at its logical path"
+        );
+    }
+    // A file a tool keeps beside the project, which no manifest names.
+    let local = workspace.join("electronics/divider.kicad_prl");
+    std::fs::write(&local, b"{ \"board\": {} }\n").expect("a local file");
+
+    // Opened and edited in the workspace, packed as a new revision.
+    let mut directory = Directory::new(&workspace).expect("the working directory");
+    let (mut session, reopened) = Session::open(&mut directory, Limits::DEFAULT).expect("opens");
+    assert_eq!(reopened.base.as_ref(), Some(&chosen));
+    let copper = json("ailuros.materials/1", "properties");
+    session
+        .stage_source("materials/copper.json", copper.clone(), Role::Source)
+        .expect("an edit stages");
+    let packed = scratch.path().join("Study.ailuros");
+    let revision = match session
+        .save_revision(&packed, Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => revision,
+        other => panic!("expected a saved revision, got {other:?}"),
+    };
+
+    // Written back: the workspace names the new revision, holds the edit, keeps the local file.
+    let project = session.project().0.clone();
+    session
+        .unpack_revision(&revision, &workspace, Expectation::at(&project, &chosen.0))
+        .expect("the new revision is written into the workspace");
+    assert_eq!(
+        std::fs::read(workspace.join("materials/copper.json")).expect("written"),
+        copper
+    );
+    assert_eq!(
+        std::fs::read(&local).expect("kept"),
+        b"{ \"board\": {} }\n".to_vec()
+    );
+    let mut directory = Directory::new(&workspace).expect("the working directory");
+    let (mut again, reopened) = Session::open(&mut directory, Limits::DEFAULT).expect("reopens");
+    assert_eq!(reopened.base.as_ref(), Some(&revision), "it stays editable at the new revision");
+
+    // A member edited outside Lince is refused by name, and nothing is written.
+    let sheet = workspace.join("electronics/divider.kicad_sch");
+    let mut outside = std::fs::read(&sheet).expect("the sheet");
+    outside.extend_from_slice(b"\n");
+    std::fs::write(&sheet, &outside).expect("an external edit");
+    again
+        .stage_source(
+            "materials/copper.json",
+            json("ailuros.materials/1", "conductivity"),
+            Role::Source,
+        )
+        .expect("another edit stages");
+    let third = match again
+        .save_revision(&scratch.path().join("Study-3.ailuros"), Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => revision,
+        other => panic!("expected a saved revision, got {other:?}"),
+    };
+    match again.unpack_revision(&third, &workspace, Expectation::at(&project, &revision.0)) {
+        Err(Error::Package(why)) => {
+            assert!(why.contains("electronics/divider.kicad_sch"), "{why}")
+        }
+        other => panic!("an external change is refused, got {other:?}"),
+    }
+    assert_eq!(std::fs::read(&sheet).expect("kept"), outside);
+    assert_eq!(
+        std::fs::read(workspace.join("materials/copper.json")).expect("unchanged"),
+        copper
     );
 }
 
@@ -1961,4 +2305,252 @@ fn package_recovery_a_changed_pad_and_a_changed_resistor_invalidate_their_result
         other => panic!("a stale copy cannot replace newer work, got {other:?}"),
     }
     assert_eq!(std::fs::read(&destination).expect("reads"), before);
+}
+
+/// Workbench#11: two model links in one batch both survive, because the second builds on the
+/// first instead of on the staged file, and one undo takes both back.
+#[test]
+fn two_model_links_in_one_batch_both_survive_and_one_undo_removes_both() {
+    use lince_ailuros_project::sources::{ModelSelection, read_model_selections};
+
+    const PATH: &str = "assembly/model-selections.json";
+    let (mut session, _) = Session::new_project("Head", Seed::Assembly).expect("a blank project");
+    let link = |occurrence: &str, model: &str| Edit::Model {
+        occurrence: occurrence.to_owned(),
+        selection: ModelSelection {
+            occurrence: occurrence.to_owned(),
+            variant: "3-pin".to_owned(),
+            interface_revision: "1".to_owned(),
+            model: model.to_owned(),
+            model_revision: "1".to_owned(),
+            file: format!("experiments/{model}.json"),
+            digest: "5f0e0b3a9c4d2e1f00112233445566778899aabbccddeeff0011223344556677".to_owned(),
+            ports: BTreeMap::new(),
+            overrides: BTreeMap::new(),
+        },
+    };
+    let before = session.bytes_of(PATH).map(<[u8]>::to_vec);
+
+    let preview = session
+        .preview(&Edit::Batch(vec![
+            link("head-1", "divider-connector"),
+            link("head-2", "sense-connector"),
+        ]))
+        .expect("the batch previews");
+    session.apply(preview).expect("the batch applies");
+    let selections =
+        read_model_selections(session.bytes_of(PATH).expect("the selections are written"))
+            .expect("they read back");
+    let linked: std::collections::BTreeSet<(&str, &str)> = selections
+        .iter()
+        .map(|one| (one.occurrence.as_str(), one.model.as_str()))
+        .collect();
+    assert_eq!(
+        linked,
+        std::collections::BTreeSet::from([
+            ("head-1", "divider-connector"),
+            ("head-2", "sense-connector"),
+        ]),
+        "neither link of the batch is lost"
+    );
+
+    session.undo().expect("one undo");
+    assert_eq!(
+        session.bytes_of(PATH).map(<[u8]>::to_vec),
+        before,
+        "one undo takes both links back"
+    );
+}
+
+/// Behavior, "Use the manifest digest to pin the file": a model selection pins its file by the
+/// SHA-256 of the bytes, and after a save and a reopen from the archive alone the selection keeps
+/// that digest, which equals the digest the package manifest records for the member. A selection
+/// that pins nothing is refused before anything is written.
+#[test]
+fn a_reopened_model_selection_keeps_the_digest_the_manifest_records() {
+    use lince_ailuros_project::session::sha256_hex;
+    use lince_ailuros_project::sources::{ModelSelection, read_model_selections};
+
+    const MODEL: &str = "experiments/resistor-1000-ohm.json";
+    const PATH: &str = "assembly/model-selections.json";
+    let destinations = tempdir().expect("a scratch directory");
+    let path = destinations.path().join("Head.ailuros");
+    let (mut session, _) = Session::new_project("Head", Seed::Assembly).expect("a blank project");
+    let bytes = json("ailuros.behavior/1", "resistor");
+    session
+        .stage_source(MODEL, bytes.clone(), Role::Source)
+        .expect("the model stages");
+    let selection = |digest: String| ModelSelection {
+        occurrence: "r1-place".to_owned(),
+        variant: "R_TH".to_owned(),
+        interface_revision: "1".to_owned(),
+        model: "resistor-1000-ohm".to_owned(),
+        model_revision: "1".to_owned(),
+        file: MODEL.to_owned(),
+        digest,
+        ports: BTreeMap::new(),
+        overrides: BTreeMap::new(),
+    };
+    let unpinned = session.preview(&Edit::Model {
+        occurrence: "r1-place".to_owned(),
+        selection: selection(String::new()),
+    });
+    assert!(unpinned.is_err(), "a selection with no digest is refused");
+    assert_eq!(session.bytes_of(PATH).and_then(|b| read_model_selections(b).ok()).map(|s| s.len()).unwrap_or(0), 0);
+
+    let pinned = sha256_hex(&bytes);
+    let preview = session
+        .preview(&Edit::Model {
+            occurrence: "r1-place".to_owned(),
+            selection: selection(pinned.clone()),
+        })
+        .expect("the pinned selection previews");
+    session.apply(preview).expect("it applies");
+    session
+        .save_revision(&path, Expectation::absent())
+        .expect("the revision saves");
+    drop(session);
+
+    let mut archive = Archive::open_path(&path).expect("the archive opens");
+    let listed = Session::inspect(&mut archive, Limits::DEFAULT).expect("it inspects");
+    let recorded = listed
+        .files
+        .iter()
+        .find(|file| file.path == MODEL)
+        .map(|file| file.digest.clone())
+        .expect("the manifest lists the model");
+    let mut archive = Archive::open_path(&path).expect("the archive opens again");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    let read = read_model_selections(reopened.bytes_of(PATH).expect("the selections"))
+        .expect("they read");
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0].digest, pinned, "the reopened selection keeps its digest");
+    assert_eq!(read[0].digest, recorded, "the same digest the manifest records");
+}
+
+/// 01-project: changes on disk are detected against the opened base before export, and an
+/// external edit that conflicts shows both alternatives. Nothing is written until each conflict
+/// is chosen: Lince's version is kept only while the disk still holds what was shown, and the
+/// outside version is taken into the draft as one undoable edit.
+#[test]
+fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen() {
+    use lince_ailuros_package::read::Directory;
+    use lince_ailuros_project::session::sha256_hex;
+
+    let scratch = tempdir().expect("a scratch directory");
+    let workspace = scratch.path().join("study");
+    let mut archive = Archive::open_path(std::path::Path::new(STUDY_ARCHIVE)).expect("the study");
+    let (study, opened) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    let chosen = opened.base.clone().expect("a saved revision");
+    study
+        .unpack_revision(&chosen, &workspace, Expectation::absent())
+        .expect("the chosen revision unpacks");
+
+    // Edited in Lince and saved as a new revision.
+    let mut directory = Directory::new(&workspace).expect("the working directory");
+    let (mut session, _) = Session::open(&mut directory, Limits::DEFAULT).expect("opens");
+    let project = session.project().0.clone();
+    let ours_copper = json("ailuros.materials/1", "conductivity");
+    session
+        .stage_source("materials/copper.json", ours_copper.clone(), Role::Source)
+        .expect("an edit stages");
+    let second = session
+        .save_revision(&scratch.path().join("Study-2.ailuros"), Expectation::absent())
+        .expect("the save runs")
+        .receipt()
+        .expect("a receipt")
+        .revision
+        .clone();
+    let second = lince_ailuros_project::RevisionId(second);
+
+    // Meanwhile another program edits the sheet and writes its own copper file.
+    let sheet = workspace.join("electronics/divider.kicad_sch");
+    let ours_sheet = std::fs::read(&sheet).expect("the sheet");
+    let mut theirs_sheet = ours_sheet.clone();
+    theirs_sheet.extend_from_slice(b"\n");
+    std::fs::write(&sheet, &theirs_sheet).expect("an external edit");
+    let theirs_copper = json("ailuros.materials/1", "density");
+    std::fs::write(workspace.join("materials/copper.json"), &theirs_copper)
+        .expect("an external file");
+
+    // Both conflicts, each with both alternatives and the digests they were judged by.
+    let expect = || Expectation::at(&project, &chosen.0);
+    let conflicts = session
+        .unpack_conflicts(&second, &workspace, expect())
+        .expect("the workspace is read");
+    let by_path: BTreeMap<&str, &lince_ailuros_project::session::Alternatives> =
+        conflicts.iter().map(|one| (one.path.as_str(), one)).collect();
+    assert_eq!(
+        by_path.keys().copied().collect::<Vec<_>>(),
+        vec!["electronics/divider.kicad_sch", "materials/copper.json"],
+        "every external change, and nothing else"
+    );
+    let sheet_choice = by_path["electronics/divider.kicad_sch"];
+    assert_eq!(sheet_choice.ours.as_deref(), Some(ours_sheet.as_slice()));
+    assert_eq!(sheet_choice.theirs.as_deref(), Some(theirs_sheet.as_slice()));
+    assert_eq!(sheet_choice.diverged.opened, Some(sha256_hex(&ours_sheet)));
+    assert_eq!(sheet_choice.diverged.theirs, Some(sha256_hex(&theirs_sheet)));
+    let copper_choice = by_path["materials/copper.json"];
+    assert_eq!(copper_choice.diverged.opened, None, "the opened revision had no copper file");
+    assert_eq!(copper_choice.ours.as_deref(), Some(ours_copper.as_slice()));
+    assert_eq!(copper_choice.theirs.as_deref(), Some(theirs_copper.as_slice()));
+
+    // Unchosen, nothing is written; keeping only one still writes nothing.
+    assert!(matches!(
+        session.unpack_revision(&second, &workspace, expect()),
+        Err(Error::Package(_))
+    ));
+    assert!(matches!(
+        session.unpack_revision_keeping(&second, &workspace, expect(), &[sheet_choice.clone()]),
+        Err(Error::Package(_))
+    ));
+    assert_eq!(std::fs::read(&sheet).expect("kept"), theirs_sheet);
+
+    // The outside copper is taken into the draft as one undoable edit and saved.
+    let copper_choice = copper_choice.clone();
+    let sheet_choice = sheet_choice.clone();
+    session
+        .take_theirs(&[copper_choice])
+        .expect("the outside version is taken");
+    assert_eq!(
+        session.bytes_of("materials/copper.json"),
+        Some(theirs_copper.as_slice())
+    );
+    let third = session
+        .save_revision(&scratch.path().join("Study-3.ailuros"), Expectation::absent())
+        .expect("the save runs")
+        .receipt()
+        .expect("a receipt")
+        .revision
+        .clone();
+    let third = lince_ailuros_project::RevisionId(third);
+
+    // The sheet moves again after it was shown: keeping Lince's version over it is refused.
+    let mut again = theirs_sheet.clone();
+    again.extend_from_slice(b"\n");
+    std::fs::write(&sheet, &again).expect("another external edit");
+    assert!(matches!(
+        session.unpack_revision_keeping(&third, &workspace, expect(), &[sheet_choice]),
+        Err(Error::Package(_))
+    ));
+    assert_eq!(std::fs::read(&sheet).expect("kept"), again);
+
+    // Shown again and kept: Lince's sheet is written, the taken copper stays, and the workspace
+    // names the new revision.
+    let conflicts = session
+        .unpack_conflicts(&third, &workspace, expect())
+        .expect("the workspace is read");
+    assert_eq!(conflicts.len(), 1, "only the sheet still differs: {conflicts:?}");
+    assert_eq!(conflicts[0].theirs.as_deref(), Some(again.as_slice()));
+    session
+        .unpack_revision_keeping(&third, &workspace, expect(), &conflicts)
+        .expect("the chosen version is written");
+    assert_eq!(std::fs::read(&sheet).expect("written"), ours_sheet);
+    assert_eq!(
+        std::fs::read(workspace.join("materials/copper.json")).expect("kept"),
+        theirs_copper
+    );
+    let mut directory = Directory::new(&workspace).expect("the working directory");
+    let (_, reopened) = Session::open(&mut directory, Limits::DEFAULT).expect("reopens");
+    assert_eq!(reopened.base.as_ref(), Some(&third));
 }

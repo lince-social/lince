@@ -1,0 +1,105 @@
+# Ailuros 01 · `blank_project` through the store, second of three: the archive
+# `ailuros-blank-project.case` saved, reopened through Files in a process of its own. One root
+# sheet and no board, as saved. Then a component is added, write access to the destination is
+# revoked and a save is tried: it is refused, the draft keeps the unsaved component and the last
+# readable file at the destination still holds the revision before it, whole. A new destination is
+# granted and the edit is recovered there.
+#
+# A project opened through Files is opened through a read grant, and a read grant never becomes a
+# place to write. So this process's destination is granted by the builder first, with a save of
+# the reopened revision as it is; that is the destination whose access is then revoked.
+#
+# `revoke "place"` (the driver, outside the edit path) withdraws write permission from one prepared
+# place of the run's scratch HOME, as an owner removing access would; reading stays allowed, so the
+# destination can still be read back.
+case ailuros_blank_project_reopen
+after "ailuros_blank_project"
+tags interface ailuros
+timeout 120
+data "ailuros-blank"
+grant write "ailuros-blank"
+grant create "ailuros-blank-site/Head.ailuros"
+grant create "ailuros-blank-granted/Head.ailuros"
+
+# A new process over the same data directory, not another view of the old one.
+relaunch
+
+# Reopen via Files: the File Explorer shows the folder it is given, and opening the archive offers
+# the project before anything is read.
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-blank"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-blank"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Head.ailuros"
+click row "Head.ailuros"
+key Enter
+wait for button "Open as project" in "Ailuros Project"
+click button "Open as project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened Head *"
+
+# One root sheet and no board, read from the reopened sources.
+wait for label "Project structure" in "Ailuros Project" value "1 root sheet · 0 sub-sheets · no board"
+wait for label "Project library" in "Ailuros Project" value "empty: no symbol or footprint yet"
+wait for label "Unpublished changes" in "Ailuros Project" value "* · 0 unsaved source(s)"
+
+# This process's destination, granted by the builder: the reopened revision saved as it is.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-blank-site"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-blank-site"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+
+# Add a component: one pin, one pad, a measured body, previewed on a new sheet, then accepted
+# into the project library as one guarded edit.
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 5.08 mm · 0 pin(s) · 0 pad(s) · *"
+click button "Add pin" in "Ailuros Project"
+click button "Add pad" in "Ailuros Project"
+click button "Measured outline" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · * · 1 pin(s) · 1 pad(s) · outline 2.54 × 7.62 mm measured · *"
+click button "Preview in new sheet" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · * · 0 findings · previewed in a new sheet, not yet accepted"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "Ailuros.kicad_sym: symbol J1_Test (1 pin*) · Ailuros.pretty/J1_Test.kicad_mod: footprint J1_Test (1 pad*)"
+wait for label "Unpublished changes" in "Ailuros Project" value "* unsaved source(s): *Ailuros.kicad_sym*"
+expect label "Project structure" in "Ailuros Project" value "1 root sheet · 0 sub-sheets · no board"
+
+# Revoke write access to the destination and try to save. Nothing is written there, nothing
+# staged is left beside it, and nothing is adopted: the component is still an unsaved edit.
+revoke "ailuros-blank-site"
+click button "Save revision" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "Not written (*). The destination is as it was and the draft is intact.*"
+wait for label "Unpublished changes" in "Ailuros Project" value "* unsaved source(s): *Ailuros.kicad_sym*"
+expect label "Project library" in "Ailuros Project" value "Ailuros.kicad_sym: symbol J1_Test (1 pin*) · *"
+
+# The last readable file is whole: read back through its grant, the destination holds the revision
+# saved before the component, and the candidate with the component was not published.
+click button "Check destination" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "The destination holds complete revision * · digest * · matches the last accepted save, revision * · the interrupted candidate revision * · digest * was not published · nothing was deleted or promoted.*"
+
+# Grant a new destination and recover the edit there.
+click button "Choose destination" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-blank-granted"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-blank-granted"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+wait for label "Unpublished changes" in "Ailuros Project" value "* · 0 unsaved source(s)"

@@ -220,11 +220,17 @@ fn divider_equivalent_measures_work_before_claiming_a_saving() {
     let inner = BTreeSet::from([SUPPLY, UPPER, LOWER]);
     equivalent::substitute(&mut substitute, 1, &inner, &thevenin).unwrap();
     let measured = Measured::of(&original, &substitute);
-    assert_eq!(measured.original.unknowns, 3, "VIN, SENSE and the source current");
+    assert_eq!(
+        measured.original.unknowns, 3,
+        "VIN, SENSE and the source current"
+    );
     assert_eq!(measured.substitute.unknowns, 3);
     assert_eq!(measured.original.elements, 3);
     assert_eq!(measured.substitute.elements, 2);
-    assert_eq!(measured.switch, measured.original, "one solve of the original's size");
+    assert_eq!(
+        measured.switch, measured.original,
+        "one solve of the original's size"
+    );
     assert_eq!(
         measured.saving(),
         None,
@@ -256,8 +262,16 @@ fn divider_equivalent_measures_work_before_claiming_a_saving() {
                 .insert(group.revision(), element(load, SENSE, RET, r(ohms)))
                 .unwrap();
         }
-        close(substitute.volts(SENSE).unwrap(), plain.volts(SENSE).unwrap(), 1e-3);
-        close(substitute.amps(load).unwrap(), plain.amps(load).unwrap(), 1e-6);
+        close(
+            substitute.volts(SENSE).unwrap(),
+            plain.volts(SENSE).unwrap(),
+            1e-3,
+        );
+        close(
+            substitute.amps(load).unwrap(),
+            plain.amps(load).unwrap(),
+            1e-6,
+        );
         for group in [&mut plain, &mut substitute] {
             group.remove(group.revision(), load).unwrap();
         }

@@ -5876,7 +5876,7 @@ impl<H: Host> Stage<H> {
 
     /// P-3: the session became inactive (another virtual terminal) or active again. Going
     /// inactive ends what the pointer, the touch points and the tools held: a move or resize ends
-    /// where it is (and is saved), a native press is cancelled, a program gets its button back, a
+    /// where it is (and is saved), except one a hand holds, which is cancelled back to its start, a native press is cancelled, a program gets its button back, a
     /// program's drag is cancelled. The host releases held keys and buttons itself.
     pub(crate) fn host_session(&mut self, active: bool) {
         if !active {
@@ -5885,6 +5885,11 @@ impl<H: Host> Stage<H> {
         self.seat.session_inactive = !active;
         if active {
             return;
+        }
+        // A drag a hand holds is cancelled, not ended where it is: losing the focus must not
+        // commit a move nobody released (Ailuros 16, "Cancel a drag on … loss of focus").
+        if self.seat.hand_owner.is_some() {
+            self.cancel_manipulation();
         }
         let now = now_ns();
         let (o, pos) = (self.seat.output, self.seat.pos);
@@ -6914,6 +6919,51 @@ pub fn native_scroll(frame: &AxisFrame, shift: bool) -> [f32; 2] {
 #[cfg(test)]
 mod tests {
     use super::figure_scaling;
+
+    /// Ailuros 16, "Cancel a drag on … loss of focus": a move a hand holds goes back to where it
+    /// started when the session loses the focus, instead of ending (and being saved) where it is.
+    #[test]
+    fn going_inactive_cancels_a_hand_drag_back_to_its_start() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::{Authority, Pose};
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, (ended, owner, pos)) =
+            spawn_null(NullStageConfig::default(), ends, |s| {
+                let ws = s.add_workspace();
+                let view = s.add_view(0, ws);
+                let item = s
+                    .add_item(
+                        ws,
+                        Pose::flat(10.0, 20.0),
+                        [100.0, 50.0, 0.0],
+                        0,
+                        Authority::Authored,
+                    )
+                    .unwrap();
+                let row = s.item_row(item).unwrap();
+                s.seat.grab = super::Grab::Move {
+                    row,
+                    view,
+                    offset: [0.0, 0.0],
+                    start: [10.0, 20.0],
+                };
+                s.seat.hand_owner = Some(item);
+                s.move_row(row, 60.0, 70.0);
+                s.host_session(false);
+                let p = s.shell.placements.resolved[row as usize].pos;
+                (
+                    matches!(s.seat.grab, super::Grab::None),
+                    s.seat.hand_owner,
+                    [p[0], p[1]],
+                )
+            })
+            .unwrap();
+        stage.stop().unwrap();
+        assert!(ended, "the grab ended");
+        assert_eq!(owner, None, "no hand holds anything");
+        assert_eq!(pos, [10.0, 20.0], "the item went back to where the hand took it");
+    }
 
     #[test]
     fn panel_scroll_damages_its_translated_viewport() {

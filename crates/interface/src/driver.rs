@@ -63,6 +63,7 @@
 pub(crate) mod acoustic_duct;
 pub(crate) mod action_binding;
 pub mod ailuros_project;
+mod archive;
 pub mod anatomy_reference;
 pub mod articulated;
 mod behavior_detail;
@@ -83,6 +84,9 @@ pub mod coax_field;
 pub(crate) mod cohesive_opening;
 pub(crate) mod compare_behaviors;
 pub mod corridor;
+mod cost;
+mod trials;
+pub mod verification;
 pub(crate) mod coupon_press;
 pub mod crystal_cell;
 pub mod crystal_tensor;

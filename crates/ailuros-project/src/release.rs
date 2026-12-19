@@ -231,6 +231,65 @@ pub struct Produced {
     pub depends: Vec<String>,
     /// Why this output must not travel in a shared copy, when it must not.
     pub sensitive: Option<Sensitive>,
+    /// The units, origin and process assumptions it was produced under. An output that states
+    /// none is not bound to them and blocks publication ([`Blocking::Unbound`]).
+    pub basis: Option<Basis>,
+}
+
+/// What an output's numbers mean (19, "Bind every output to the input revisions, units, origins,
+/// process assumptions and tool versions"): the revision, inputs and tool are on [`Produced`]
+/// already; these are the rest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Basis {
+    /// The units its coordinates and sizes are in: `mm`.
+    pub units: String,
+    /// Where its coordinates are measured from and which way they run.
+    pub origin: String,
+    /// The process assumptions it was made for: the stack, the tolerance class, the profile.
+    pub process: String,
+}
+
+impl Basis {
+    /// A basis; each part must be stated.
+    pub fn new(units: &str, origin: &str, process: &str) -> Basis {
+        Basis {
+            units: units.to_owned(),
+            origin: origin.to_owned(),
+            process: process.to_owned(),
+        }
+    }
+
+    /// Whether every part is stated.
+    pub fn stated(&self) -> bool {
+        [&self.units, &self.origin, &self.process]
+            .iter()
+            .all(|part| !part.trim().is_empty())
+    }
+
+    /// The basis in a builder's words.
+    pub fn text(&self) -> String {
+        format!("{} · origin {} · process {}", self.units, self.origin, self.process)
+    }
+}
+
+/// A departure from a limit or a requirement that a named person approved for this delivery
+/// (19, "Include approved exceptions and inspection instructions"). It travels with the set and
+/// blocks nothing: it is the reason something that would otherwise be questioned is accepted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Exception {
+    /// What departs: the feature, limit or check.
+    pub what: String,
+    /// Who approved it. Never an account or a credential: a name.
+    pub approved_by: String,
+    /// Why it is acceptable.
+    pub reason: String,
+}
+
+impl Exception {
+    /// The exception in a builder's words.
+    pub fn text(&self) -> String {
+        format!("{} — approved by {}: {}", self.what, self.approved_by, self.reason)
+    }
 }
 
 impl Produced {
@@ -252,7 +311,14 @@ impl Produced {
             at: at.clone(),
             depends: Vec::new(),
             sensitive: None,
+            basis: None,
         }
+    }
+
+    /// The same output, bound to the units, origin and process assumptions it was made under.
+    pub fn based_on(mut self, basis: Basis) -> Produced {
+        self.basis = Some(basis);
+        self
     }
 
     /// The same output, declared to rely on these dependency inventory items.
@@ -322,6 +388,9 @@ pub struct MaterialUse {
     pub material: String,
     /// The property-set revision the assignment was made against.
     pub revision: String,
+    /// The finish the part is delivered in: the treatment of the lot the revision is linked to
+    /// (06), `none` for untreated stock; `None` when the revision links no grade.
+    pub finish: Option<String>,
 }
 
 /// One dimension with its nominal value and its limits, in one unit.
@@ -1072,6 +1141,12 @@ pub enum Blocking {
     },
     /// The Openness review blocks the release, naming the operation and the dependency.
     Unresolved(Blocked),
+    /// An output states no units, origin or process assumptions, so a recipient cannot tell what
+    /// its numbers mean.
+    Unbound {
+        /// The output path.
+        path: String,
+    },
 }
 
 impl fmt::Display for Blocking {
@@ -1106,6 +1181,11 @@ impl fmt::Display for Blocking {
                 "{reference} substitutes {replaces}; a design substitution produces a new release"
             ),
             Blocking::Unresolved(blocked) => write!(f, "{blocked}"),
+            Blocking::Unbound { path } => write!(
+                f,
+                "{path} states no units, origin or process assumptions, so what its numbers mean \
+                 does not travel with it"
+            ),
         }
     }
 }
@@ -1232,6 +1312,8 @@ pub struct Delivery {
     pub firmware: Option<Firmware>,
     /// Changes made to what was delivered after acceptance.
     pub changes: Vec<UnitChange>,
+    /// The exceptions approved for this delivery, travelling with it ([`Delivery::approve`]).
+    pub exceptions: Vec<Exception>,
 }
 
 impl Delivery {
@@ -1251,7 +1333,38 @@ impl Delivery {
             sources: Vec::new(),
             firmware: None,
             changes: Vec::new(),
+            exceptions: Vec::new(),
         }
+    }
+
+    /// Record an approved exception. Refused unless it names what departs, who approved it and
+    /// why; a local path, credential or confidential term in it is refused, because the exception
+    /// travels with every copy of the set.
+    pub fn approve(&mut self, exception: Exception) -> Result<(), Error> {
+        for (field, value) in [
+            ("what departs", &exception.what),
+            ("who approved it", &exception.approved_by),
+            ("why it is acceptable", &exception.reason),
+        ] {
+            if value.trim().is_empty() {
+                return Err(Error::Refused(format!(
+                    "an exception must say {field}; an unexplained exception is not an approval"
+                )));
+            }
+            if let Some(leak) = leaked_path(value) {
+                return Err(Error::Refused(format!(
+                    "the exception carries the local path {leak}; it travels with every copy"
+                )));
+            }
+        }
+        if self.exceptions.contains(&exception) {
+            return Err(Error::Refused(format!(
+                "{} is already approved for this delivery",
+                exception.what
+            )));
+        }
+        self.exceptions.push(exception);
+        Ok(())
     }
 
     /// Every dependency inventory item this delivery includes or relies on.
@@ -1369,6 +1482,11 @@ impl Delivery {
                 blocking.push(Blocking::ForeignRevision {
                     path: path.to_string(),
                     revision: produced.at.clone(),
+                });
+            }
+            if !produced.basis.as_ref().is_some_and(Basis::stated) {
+                blocking.push(Blocking::Unbound {
+                    path: path.to_string(),
                 });
             }
         }

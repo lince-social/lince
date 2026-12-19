@@ -4,7 +4,7 @@
 use lince_mixed_signal::behavior::{
     Analysis, ControlSpec, Definition, Dimension, Error, Expansion, Initial, Inputs, Limits,
     OccurrenceKey, Origin, Setting, Supplied, Table, admit, aggregate_check, aggregate_check_with,
-    parse, parse_with,
+    inspect, inspect_with, parse, parse_with,
 };
 use lince_mixed_signal::dialect::{EVALUATOR, NATIVE_DIALECT, Profile, SPICE_DIALECT};
 use lince_network_solver::{Element, ElementId, Model, Node};
@@ -1152,6 +1152,78 @@ fn the_three_source_profiles_stay_distinct() {
     );
 }
 
+/// Behavior, "Preserve unsupported versions for inspection": a document naming an
+/// evaluator this installation does not run, or a later schema version with a field
+/// this reader has never seen, is still refused by `parse`, and its header reads
+/// back exactly as written for the builder to inspect. Only bytes that are not a
+/// JSON object, or more bytes than the cap, have no header.
+#[test]
+fn an_unsupported_version_is_refused_and_still_inspectable() {
+    let foreign = LINEAR_TRACK.replace("lince-network-solver/0.1.0", "ngspice/42");
+    assert_eq!(
+        parse(foreign.as_bytes()),
+        Err(Error::UnsupportedEvaluator("ngspice/42".into()))
+    );
+    let header = inspect(foreign.as_bytes()).expect("the header reads");
+    assert_eq!(header.schema.as_deref(), Some("ailuros.behavior/1"));
+    assert_eq!(header.id.as_deref(), Some("linear-track"));
+    assert_eq!(header.revision.as_deref(), Some("1"));
+    assert_eq!(header.interface.as_deref(), Some("track/1"));
+    assert_eq!(header.evaluator.as_deref(), Some("ngspice/42"));
+    assert_eq!(
+        header.admitted(),
+        Err(Error::UnsupportedEvaluator("ngspice/42".into()))
+    );
+    assert_eq!(
+        header.to_string(),
+        "schema ailuros.behavior/1, model linear-track revision 1, interface track/1, \
+         evaluator ngspice/42"
+    );
+
+    // A later version: another schema and a field version 1 does not know.
+    let later = LINEAR_TRACK
+        .replace("ailuros.behavior/1", "ailuros.behavior/2")
+        .replace(
+            "\"revision\": \"1\",",
+            "\"revision\": \"4\", \"wear\": {\"cycles\": 10000},",
+        );
+    assert!(later.contains("\"wear\""), "the later field is in the document");
+    assert!(matches!(parse(later.as_bytes()), Err(Error::Schema(_))));
+    let header = inspect(later.as_bytes()).expect("the later header reads");
+    assert_eq!(header.schema.as_deref(), Some("ailuros.behavior/2"));
+    assert_eq!(header.revision.as_deref(), Some("4"));
+    assert_eq!(header.evaluator.as_deref(), Some(EVALUATOR));
+    assert!(matches!(header.admitted(), Err(Error::Schema(_))));
+
+    // The admitted document's header agrees with what parse reads.
+    let header = inspect(LINEAR_TRACK.as_bytes()).expect("reads");
+    assert_eq!(header.admitted(), Ok(()));
+    assert_eq!(header.id.as_deref(), Some(track().id.as_str()));
+
+    // A missing field is said as missing, never guessed.
+    let bare = inspect(br#"{"schema":"ailuros.behavior/9"}"#).expect("reads");
+    assert_eq!(bare.id, None);
+    assert!(bare.to_string().contains("model not stated revision not stated"));
+
+    // Only what is not a JSON object, or is over the cap, has no header.
+    assert!(matches!(inspect(b"not json"), Err(Error::Schema(_))));
+    assert!(matches!(inspect(b"[1, 2]"), Err(Error::Schema(_))));
+    assert_eq!(
+        inspect_with(
+            LINEAR_TRACK.as_bytes(),
+            &Limits {
+                document_bytes: 64,
+                ..Limits::default()
+            }
+        ),
+        Err(Error::Budget {
+            budget: "document bytes",
+            limit: 64,
+            found: LINEAR_TRACK.len(),
+        })
+    );
+}
+
 #[test]
 fn units_and_dimensions_are_inferred_through_an_expression() {
     assert_eq!(Dimension::parse("at", "ohm"), Ok(Dimension::OHM));
@@ -1188,4 +1260,64 @@ fn units_and_dimensions_are_inferred_through_an_expression() {
             unit: "kiloohm".into(),
         })
     );
+}
+
+/// `diode_curve` (Behavior.lingua): the native diode against `I = Is × (exp(V / Vt) − 1)` with
+/// the synthetic Is = 1 nA and Vt = 25 mV, at −0.10, 0 and +0.10 V across anode and cathode,
+/// signed current within 1 pA, then with the orientation reversed. By hand: e^4 = 54.598150,
+/// so +0.10 V carries 53.598150 nA and −0.10 V carries (e^−4 − 1) nA = −0.981684 nA. Optical
+/// output, reverse breakdown and self-heating are outside this claim and the model says so.
+#[test]
+fn diode_curve() {
+    use lince_mixed_signal::behavior::curve;
+    let text = r#"{"schema":"ailuros.behavior/1","id":"signal-diode","revision":"1",
+        "interface":"diode/1","evaluator":"lince-network-solver/0.1.0",
+        "ports":["ANODE","CATHODE"],
+        "elements":[{"id":"d1","kind":"diode","pins":["ANODE","CATHODE"],
+            "saturation_amps":{"value":1e-9,"unit":"ampere"},
+            "thermal_volts":{"value":0.025,"unit":"volt"}}],
+        "analyses":["dc"],
+        "limits":{"optical":"unmodeled","breakdown":"unmodeled","self_heating":"unmodeled"},
+        "provenance":{"origin":"synthetic","validation":"analytic only"}}"#;
+    let diode = parse(text.as_bytes()).expect("the diode parses");
+    diode.check(&Limits::default()).expect("the diode checks");
+    let inputs = Inputs::new(&diode, 1, Analysis::Dc);
+    let shockley = |v: f64| 1e-9 * ((v / 0.025).exp() - 1.);
+    let volts = [-0.10, 0., 0.10];
+
+    let forward = curve(&diode, &inputs, ("ANODE", "CATHODE"), &volts).expect("it solves");
+    assert_eq!(forward.len(), 3);
+    for point in &forward {
+        let expected = shockley(point.volts);
+        assert!(
+            (point.amps - expected).abs() <= 1e-12,
+            "{} V: {} A against {expected} A",
+            point.volts,
+            point.amps
+        );
+    }
+    // The hand values, so the formula above is checked too.
+    assert!((forward[2].amps - 53.598150e-9).abs() <= 1e-12, "{:?}", forward[2]);
+    assert!((forward[0].amps + 0.981684e-9).abs() <= 1e-12, "{:?}", forward[0]);
+    assert!(forward[1].amps.abs() <= 1e-12, "{:?}", forward[1]);
+
+    // Reversed: the stimulus holds the cathode V above the anode, so the diode sees −V and the
+    // current entering the cathode is the diode's own current reversed.
+    let reverse = curve(&diode, &inputs, ("CATHODE", "ANODE"), &volts).expect("it solves");
+    for point in &reverse {
+        let expected = -shockley(-point.volts);
+        assert!(
+            (point.amps - expected).abs() <= 1e-12,
+            "reversed, {} V: {} A against {expected} A",
+            point.volts,
+            point.amps
+        );
+    }
+    assert!((reverse[2].amps - 0.981684e-9).abs() <= 1e-12, "{:?}", reverse[2]);
+
+    // A port outside the stimulus, or one the model lacks, is refused.
+    assert!(curve(&diode, &inputs, ("ANODE", "GATE"), &volts).is_err());
+    assert!(curve(&diode, &inputs, ("ANODE", "ANODE"), &volts).is_err());
+    let limits = diode.limits.get("breakdown").map(String::as_str);
+    assert_eq!(limits, Some("unmodeled"), "outside the claim, and said");
 }

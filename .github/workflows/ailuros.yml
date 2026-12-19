@@ -8,6 +8,53 @@ name: Ailuros tests
 # The `cases` and `scale` groups build the application and run its Ailuros `.case` files through
 # `lince-interface drive` instead of `cargo test`.
 #
+# `cad-workers` is a job of its own, outside the matrix: it builds all six kernel workers (OCCT,
+# truck, monstertruck, SolidCraft, arris, brepkit) from their own manifests in Ubuntu 26.04 (whose
+# OCCT has TKDESTEP) and runs the ignored 04 tests `lince-laboratory --test ailuros_cad_workers`
+# against them: brepkit's qualification, and the release rule that must select the packaged
+# kernel (`kernels::RELEASED_DRIVER`) on the trials of all six.
+#
+# `firmware-target` is a job of its own too: it installs the C3 project's pinned toolchain beside
+# the repository's, builds espflash 3.3.0 and the bounded-worker shim, and runs the ignored 14 test
+# `lince-ailuros --test firmware_chain` (host test, RISC-V library, board image through isolated
+# jobs, stale and S3 images refused before any device).
+#
+# `s3-regression` is the S3's own worker, apart from `firmware-target`: in `nix develop
+# .#ailuros-rust` (ESP-IDF 5.5.2, espup) it runs the ignored 14 test that links the S3's iroh
+# qualification image in full with ESP Rust esp-1.93.0.0, the optimized link where ESP Rust 1.97's
+# known codegen regression shows and `cargo check` did not, beside the compiler gate that refuses
+# that compiler. Then it gives the ESP Rust `cargo` it installed to the C3 chain, stated as a
+# reviewed 1.93.0, and requires refusal before any job (`iroh_sdk`
+# `a_c3_request_refuses_the_s3_workers_own_toolchain`).
+#
+# `ngspice-reference` is a job of its own as well: it takes ngspice from `nix develop
+# .#ailuros-tools`, builds the bounded-worker shim and runs the ignored 13 tests
+# `lince-interface --lib _with_ngspice`: `loaded_probe_with_ngspice` (the reference comparison
+# with ngspice present, through the confined worker the Castle dispatches) and
+# `circuit_study_with_ngspice` (a circuit study's operating point, transistor, zener, NTC and
+# motor included, solved again by ngspice through the same worker).
+#
+# `fmi-reference` is a job of its own (FMI, "the Dahlquist reference … in an `#[ignore]` job"): it
+# downloads the Reference FMUs v0.0.42 release and runs the ignored `lince-worker --test fmi_host`
+# test, which steps `3.0/Dahlquist.fmu` through the confined FMI host and reports the exchange
+# check (0.9¹⁰ = 0.34867844) apart from the numerical one (e⁻¹ = 0.36787944).
+#
+# `kicad-reference` is a job of its own: it takes `kicad-cli`, `xmllint` and the IPC-2581C schema
+# from `nix develop .#ailuros-tools` and runs every ignored lince-ecad test that compares with
+# KiCad itself (`--test kicad_reference --test kicad -- --ignored`), among them 09's `local_part`
+# read back by KiCad.
+#
+# `graph` is a job of its own (Authoring, "Check the resolved graph with `cargo metadata`"): it runs
+# `.github/ailuros-graph.py`, first against graphs that break each rule, then against the
+# workspace's resolved graph with the packaged application's features.
+#
+# `installed` is a job of its own (Authoring, "Retest the packaged binary with those providers absent
+# and with a separately configured provider"): it builds the release as `build.yml` does, packages
+# its `bin/lince`, and runs `.github/ailuros-installed.sh` twice in a container holding only that
+# binary: once with no external provider, once with ngspice and Icarus installed outside Lince. The
+# `regressions` and `karma` groups run the existing Files, IDE, Karma, Workspace and component
+# crates' tests beside it; the Edit and store cases run inside the installed retest.
+#
 # `build_root` builds at that absolute path instead of the runner's workspace, so paths the
 # binaries were compiled with (`env!("CARGO_MANIFEST_DIR")`) also hold in a checkout there.
 
@@ -45,6 +92,15 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      tests: ${{ steps.select.outputs.tests }}
+      cad: ${{ steps.select.outputs.cad }}
+      firmware: ${{ steps.select.outputs.firmware }}
+      s3: ${{ steps.select.outputs.s3 }}
+      ngspice: ${{ steps.select.outputs.ngspice }}
+      fmi: ${{ steps.select.outputs.fmi }}
+      kicad: ${{ steps.select.outputs.kicad }}
+      graph: ${{ steps.select.outputs.graph }}
+      installed: ${{ steps.select.outputs.installed }}
     steps:
       - id: select
         env:
@@ -53,7 +109,8 @@ jobs:
         run: |
           import json, os
           # name: (packages, cargo test arguments after the package list, extra Ubuntu packages)
-          # or, for a drive group: (package, "", extra Ubuntu packages, drive arguments, features)
+          # or, for a drive group: (package, "", extra Ubuntu packages, drive arguments, features,
+          # cargo test arguments whose log the drive counts in its verification tally)
           groups = {
               "ecad": ("lince-ecad", "", ""),
               "project": ("lince-ailuros lince-ailuros-package lince-ailuros-project lince-firmware-build", "", ""),
@@ -62,30 +119,52 @@ jobs:
               # --lib: every Ailuros change is in src/. The Geist tests in tests/ share one branch
               # lock and fail at random with "branch busy", which is unrelated to Ailuros.
               "laboratory": ("lince-laboratory lince-ide", "--lib", ""),
+              # The existing Files, IDE, Karma, Workspace and component store examples, whole, as
+              # regressions of the Ailuros wiring (Authoring, the fourth "Fit the existing
+              # Workspace" checkbox). The Edit and store cases run in the `installed` job.
+              "regressions": ("lince-files lince-ide lince-karma lince-workspace lince-components", "", ""),
+              "karma": ("engine", "--test karma_actions --test karma_editor", ""),
               "engine": ("engine", "--lib ailuros", ""),
               "cell": ("lince-cell", "--test geist_coverage", ""),
               "interface": ("lince-interface", "--lib", "ffmpeg"),
               # The checked-in bench ELF rebuilds byte for byte from its Rust source.
-              "riscv": ("lince-ailuros", "--test ailuros_c3 -- --ignored bench_firmware_rebuilds_from_its_rust_source firmware_target_runs_the_host_test_and_builds_the_same_source_for_risc_v", ""),
+              "riscv": ("lince-ailuros", "--test ailuros_c3 -- --ignored bench_firmware_rebuilds_from_its_rust_source", ""),
               # The null host: the runners' llvmpipe lacks the Vulkan fences the headless Stage
               # needs, so `painted` checks run only on a machine with a GPU.
-              "cases": ("lince-interface", "", "ffmpeg", "--suite ailuros --host null", ""),
+              # The Rust tests run first at this revision; the drive counts their log with the cases'
+              # results in its Ailuros verification tally (`Verification.lingua`, line 7).
+              "cases": ("lince-interface", "", "ffmpeg", "--suite ailuros --host null", "", "--lib"),
               "scale": ("lince-interface", "", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock"),
           }
-          wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or list(groups)
-          unknown = sorted(set(wanted) - set(groups))
+          # Groups that are jobs of their own, outside the matrix.
+          separate = {"cad-workers", "firmware-target", "s3-regression", "ngspice-reference", "fmi-reference", "kicad-reference", "graph", "installed"}
+          wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or [*groups, *sorted(separate)]
+          unknown = sorted(set(wanted) - set(groups) - separate)
           if unknown:
-              raise SystemExit(f"Unknown groups: {unknown}; known: {sorted(groups)}")
+              raise SystemExit(f"Unknown groups: {unknown}; known: {sorted([*groups, *separate])}")
           include = []
           for g in wanted:
+              if g in separate:
+                  continue
               packages, args, apt, *drive = groups[g]
-              drive, features = drive or ("", "")
-              include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features})
+              drive, features, tests = (list(drive) + ["", "", ""])[:3]
+              include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features, "tests": tests})
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print(f"matrix={json.dumps({'include': include})}", file=out)
+              print(f"tests={'true' if include else 'false'}", file=out)
+              print(f"cad={'true' if 'cad-workers' in wanted else 'false'}", file=out)
+              print(f"firmware={'true' if 'firmware-target' in wanted else 'false'}", file=out)
+              print(f"s3={'true' if 's3-regression' in wanted else 'false'}", file=out)
+              print(f"ngspice={'true' if 'ngspice-reference' in wanted else 'false'}", file=out)
+              print(f"fmi={'true' if 'fmi-reference' in wanted else 'false'}", file=out)
+              print(f"kicad={'true' if 'kicad-reference' in wanted else 'false'}", file=out)
+              print(f"graph={'true' if 'graph' in wanted else 'false'}", file=out)
+              print(f"installed={'true' if 'installed' in wanted else 'false'}", file=out)
 
   test:
     needs: plan
+    # An empty matrix is an error, so a run of only separate jobs skips this one.
+    if: ${{ needs.plan.outputs.tests == 'true' }}
     name: ${{ matrix.group }}
     strategy:
       fail-fast: false
@@ -135,6 +214,8 @@ jobs:
           DRIVE: ${{ matrix.drive }}
           GROUP: ${{ matrix.group }}
           FEATURES: ${{ matrix.features }}
+          TESTS: ${{ matrix.tests }}
+          REVISION: ${{ github.sha }}
           WGPU_BACKEND: vulkan
         run: |
           # Keep going after a failing package: every package gets its log and status line.
@@ -158,6 +239,15 @@ jobs:
             features=()
             [[ -n $FEATURES ]] && features=(--features "$FEATURES")
             name=drive-$GROUP
+            if [[ -n $TESTS ]]; then
+              # The test log the tally reads, headed by the revision it ran at: a log for any
+              # other revision is counted stale.
+              read -ra tests <<< "$TESTS"
+              log=$out/verification-tests.log
+              { echo "revision $REVISION"; cargo test --locked --no-fail-fast -p "$PACKAGES" "${tests[@]}" 2>&1; } | tee "$log"
+              echo "verification-tests ${PIPESTATUS[0]}" >> "$out/status.txt"
+              drive+=(--tests "$log" --revision "$REVISION" --report "$out/$name-report.json")
+            fi
             cargo build --locked -p "$PACKAGES" "${features[@]}" 2>&1 | tee "$out/$name.log"
             build=${PIPESTATUS[0]}
             if (( build == 0 )); then
@@ -261,6 +351,7 @@ jobs:
           name: ailuros-logs-${{ matrix.group }}
           path: |
             ${{ runner.temp }}/out/*.log
+            ${{ runner.temp }}/out/*-report.json
             ${{ runner.temp }}/out/status.txt
             ${{ runner.temp }}/out/summary.md
           retention-days: 14
@@ -277,3 +368,510 @@ jobs:
         run: |
           status=$RUNNER_TEMP/out/status.txt
           [[ -s $status ]] && ! grep -qv ' 0$' "$status"
+
+  # Ailuros 04: "Evaluate the brepkit adapter against analytical shapes and the optional OCCT
+  # reference. Qualify topology, precision, STEP readback and redistribution before selecting a
+  # kernel for release." The workers are built exactly as stage-checks.yml's "CAD comparison
+  # worker" builds them, then the ignored test runs the comparison against them.
+  cad-workers:
+    needs: plan
+    if: ${{ needs.plan.outputs.cad == 'true' }}
+    name: cad-workers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    # The OCCT adapter uses TKDESTEP, available from 7.8 onward.
+    container: ubuntu:26.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install compiler prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          # sudo: the shared linux-build action installs through it, and the container is root.
+          apt-get install -y --no-install-recommends sudo ca-certificates curl git build-essential \
+            pkg-config python3 libocct-data-exchange-dev
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      # Before linux-build sets the workspace RUSTFLAGS: the workers are separate workspaces built
+      # as stage-checks.yml builds them.
+      - name: Build the six kernel workers
+        shell: bash
+        run: |
+          set -euo pipefail
+          for adapter in occt truck monstertruck solidcraft arris brepkit; do
+            cargo build --release --manifest-path "crates/laboratory/cad-workers/$adapter/Cargo.toml" \
+              --target-dir "$PWD/target/cad"
+            ls -l "target/cad/release/lince-cad-$adapter"
+          done
+      # lince-laboratory's own build inputs, as the `laboratory` group installs them.
+      - uses: ./.github/actions/linux-build
+      - name: Qualify brepkit and select the released kernel on all six workers' trials
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The log stays in the workspace: runner.temp names a host path inside a container job.
+          export LINCE_CAD_WORKERS="$PWD/target/cad/release"
+          cargo test --locked -p lince-laboratory --test ailuros_cad_workers -- --ignored --nocapture \
+            2>&1 | tee target/cad-workers.log
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-cad-workers
+          path: target/cad-workers.log
+          retention-days: 14
+
+  # Ailuros 14: "Test `firmware_target` with the host test below, a RISC-V library build and a
+  # separately linked board image. Change a pin after compilation and reject the stale image. Feed
+  # an S3 artifact to the C3 selection and require refusal before any device write."
+  # The `riscv` group's targets are added to the repository toolchain; this test needs the C3
+  # project's own pin, so that toolchain is installed beside it.
+  firmware-target:
+    needs: plan
+    if: ${{ needs.plan.outputs.firmware == 'true' }}
+    name: firmware-target
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      # The toolchain the generated C3 project pins (`rust-toolchain.toml`, 1.93.0) with the C3's
+      # target. The chain's build job is given the `rustc` beside this `cargo`.
+      - name: Install the C3 project's pinned toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.93.0 --profile minimal --target riscv32imc-unknown-none-elf
+          cargo_path=$(rustup which --toolchain 1.93.0 cargo)
+          echo "LINCE_C3_TOOLCHAIN=$(dirname "$(dirname "$cargo_path")")" >> "$GITHUB_ENV"
+      # Before linux-build sets the workspace RUSTFLAGS: espflash is built as a builder installs it.
+      # 3.3.0: the 4.x releases refuse an esp-hal program without an ESP-IDF app descriptor. Built
+      # here, its loader and libudev live under /lib and /usr/lib, which the confined job grants.
+      - name: Build espflash 3.3.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/actions/linux-build/ubuntu.sh pkg-config libudev-dev
+          cargo +1.93.0 install --locked espflash --version 3.3.0 --root "$RUNNER_TEMP/espflash"
+          echo "LINCE_ESPFLASH=$RUNNER_TEMP/espflash/bin/espflash" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/linux-build
+      # The confined jobs unshare a user and a network namespace; Ubuntu 24.04's AppArmor denies
+      # an unprivileged process those unless this is lifted.
+      - name: Allow unprivileged user namespaces
+        shell: bash
+        run: |
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Build the bounded-worker shim
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p lince-worker --bin lince-bounded-worker
+          echo "LINCE_BOUNDED_WORKER=$PWD/target/debug/lince-bounded-worker" >> "$GITHUB_ENV"
+      # Network stays on: the chain's one `cargo.vendor` job fetches the locked dependencies.
+      - name: Run firmware_target
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          cargo test --locked -p lince-ailuros --test firmware_chain -- --ignored --nocapture \
+            2>&1 | tee "$RUNNER_TEMP/out/firmware-target.log"
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-firmware-target
+          path: ${{ runner.temp }}/out/firmware-target.log
+          retention-days: 14
+
+  # Ailuros 14, existing projects: "Run the known S3 regression on its own worker. Verify that a C3
+  # request cannot silently use it." ESP Rust 1.97 miscompiles the S3's iroh dependency set at full
+  # optimization, and `cargo check` alone did not catch it (crates/ailuros/TESTING.txt). Its own
+  # worker is the `ailuros-rust` shell with the ESP Rust esp-1.93.0.0 that espup installs here;
+  # nothing of the C3's `firmware-target` job is shared with it. The tests are built outside the
+  # shell with the repository's toolchain and Ubuntu libraries, as `ngspice-reference` builds its
+  # test, and run inside it.
+  s3-regression:
+    needs: plan
+    if: ${{ needs.plan.outputs.s3 == 'true' }}
+    name: s3-regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - name: Refuse the regressed and unpinned compilers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          cargo test --locked -p lince-ailuros --lib \
+            compiler_gate_rejects_the_known_codegen_regression_and_unpinned_versions \
+            2>&1 | tee "$RUNNER_TEMP/out/s3-regression.log"
+      - name: Build the S3 SDK tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary=$(cargo test --locked -p lince-ailuros --test iroh_sdk --no-run \
+            --message-format=json | jq -r \
+            'select(.profile.test == true and .target.name == "iroh_sdk") | .executable')
+          test -x "$binary"
+          echo "IROH_SDK=$binary" >> "$GITHUB_ENV"
+      - name: Link the S3 qualification image on the S3's own worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          nix develop .#ailuros-rust --command "$IROH_SDK" --ignored --exact --nocapture \
+            exported_iroh_qualification_links_and_produces_guarded_images \
+            2>&1 | tee -a "$RUNNER_TEMP/out/s3-regression.log"
+      - name: Refuse the S3 worker's toolchain for a C3 request
+        shell: bash
+        run: |
+          set -euo pipefail
+          LINCE_S3_CARGO=$(nix develop .#ailuros-rust --command \
+            rustup which --toolchain esp-1.93.0.0 cargo)
+          export LINCE_S3_CARGO
+          "$IROH_SDK" --ignored --exact --nocapture \
+            a_c3_request_refuses_the_s3_workers_own_toolchain \
+            2>&1 | tee -a "$RUNNER_TEMP/out/s3-regression.log"
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-s3-regression
+          path: ${{ runner.temp }}/out/s3-regression.log
+          retention-days: 14
+
+  # Ailuros 13: "Test `loaded_probe` through the editor. … Repeat the reference comparison with
+  # ngspice absent and present." The absent half runs in the `interface` group; this is the present
+  # half. ngspice comes from the tools shell the plan names, and only ngspice: the test is built
+  # with the same toolchain and Ubuntu libraries as the `interface` group, because the shell's own
+  # compiler wrapper would link against libraries the runner installs outside it.
+  ngspice-reference:
+    needs: plan
+    if: ${{ needs.plan.outputs.ngspice == 'true' }}
+    name: ngspice-reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Take ngspice from the tools shell
+        shell: bash
+        run: |
+          set -euo pipefail
+          ngspice=$(nix develop .#ailuros-tools --command bash -c 'command -v ngspice')
+          "$ngspice" -v || true
+          echo "$(dirname "$ngspice")" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - name: Install the tools these tests run
+        run: bash .github/actions/linux-build/ubuntu.sh ffmpeg
+      # The confined job unshares a user and a network namespace; Ubuntu 24.04's AppArmor denies an
+      # unprivileged process those unless this is lifted.
+      - name: Allow unprivileged user namespaces
+        shell: bash
+        run: |
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Build the bounded-worker shim
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p lince-worker --bin lince-bounded-worker
+          echo "LINCE_BOUNDED_WORKER=$PWD/target/debug/lince-bounded-worker" >> "$GITHUB_ENV"
+      - name: Run loaded_probe_with_ngspice and circuit_study_with_ngspice
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          export RUST_MIN_STACK=33554432
+          cargo test --locked -p lince-interface --lib _with_ngspice -- --ignored \
+            --nocapture 2>&1 | tee "$RUNNER_TEMP/out/ngspice-reference.log"
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-ngspice-reference
+          path: ${{ runner.temp }}/out/ngspice-reference.log
+          retention-days: 14
+
+  # Ailuros FMI: "the Dahlquist reference (0.9¹⁰ = 0.34867844 vs e⁻¹ = 0.36787944) in an `#[ignore]`
+  # job". The released Reference FMUs v0.0.42 run in the confined FMI host of `lince-worker`, as the
+  # app runs an FMU; the in-tree insulated body runs in the `motion` group.
+  fmi-reference:
+    needs: plan
+    if: ${{ needs.plan.outputs.fmi == 'true' }}
+    name: fmi-reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      # The confined host unshares a user and a network namespace; Ubuntu 24.04's AppArmor denies
+      # an unprivileged process those unless this is lifted.
+      - name: Allow unprivileged user namespaces
+        shell: bash
+        run: |
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Fetch the Reference FMUs v0.0.42
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/reference-fmus"
+          mkdir -p "$dir"
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/reference-fmus.zip" \
+            https://github.com/modelica/Reference-FMUs/releases/download/v0.0.42/Reference-FMUs.zip
+          echo "b6b4a195b9c0f6bdd3459cd949cbb35fc21ee2049d6dab4cb7a3ba7da63b1e97  $RUNNER_TEMP/reference-fmus.zip" \
+            | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/reference-fmus.zip" -d "$dir"
+          test -f "$dir/3.0/Dahlquist.fmu"
+          echo "LINCE_REFERENCE_FMUS=$dir" >> "$GITHUB_ENV"
+      - name: Run the Dahlquist reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          cargo test --locked -p lince-worker --test fmi_host -- --ignored --nocapture 2>&1 \
+            | tee "$RUNNER_TEMP/out/fmi-reference.log"
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-fmi-reference
+          path: ${{ runner.temp }}/out/fmi-reference.log
+          retention-days: 14
+
+  # Ailuros 09, 10, 11 and 19 against KiCad itself: "Verify numbering, sizes and drills in the
+  # editor and independently in KiCad" (09 `local_part`), the sheet partitions KiCad's netlist and
+  # ERC derive, and the fabrication outputs KiCad delivers for the same boards. The ecad group runs
+  # these binaries without `--ignored`; this job runs exactly their ignored tests:
+  #   kicad_reference: the_divider_is_delivered_where_kicad_delivers_it,
+  #     turned_offset_and_back_side_lands_are_delivered_where_kicad_delivers_them,
+  #     every_ipc2581_delivery_validates_against_the_published_schema (also xmllint and the schema),
+  #     j1_reads_back_in_kicad_as_lince_imports_it
+  #   kicad: every_sheet_partition_is_the_one_kicad_derives,
+  #     a_split_symbol_with_stacked_pads_partitions_as_kicad_derives (09's explicit terminal map)
+  # The tools come from the shell; the tests are built with the `ecad` group's toolchain and
+  # Ubuntu libraries, as `ngspice-reference` builds its test.
+  kicad-reference:
+    needs: plan
+    if: ${{ needs.plan.outputs.kicad == 'true' }}
+    name: kicad-reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Take kicad-cli, xmllint and the IPC-2581C schema from the tools shell
+        shell: bash
+        run: |
+          set -euo pipefail
+          found=$(nix develop .#ailuros-tools --command bash -c \
+            'command -v kicad-cli; command -v xmllint; printf "%s\n" "$LINCE_IPC2581_XSD"')
+          kicad_cli=$(sed -n 1p <<<"$found")
+          xmllint=$(sed -n 2p <<<"$found")
+          schema=$(sed -n 3p <<<"$found")
+          "$kicad_cli" version
+          "$xmllint" --version
+          test -f "$schema"
+          echo "$(dirname "$kicad_cli")" >> "$GITHUB_PATH"
+          echo "$(dirname "$xmllint")" >> "$GITHUB_PATH"
+          echo "LINCE_IPC2581_XSD=$schema" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - name: Run lince-ecad's KiCad comparisons
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          cargo test --locked -p lince-ecad --test kicad_reference --test kicad -- --ignored \
+            --nocapture 2>&1 | tee "$RUNNER_TEMP/out/kicad-reference.log"
+      # Authoring, "Support independent checks with KiCad CLI": the Castle's own check, run by the
+      # confined worker. The confined job unshares a user and a network namespace; Ubuntu 24.04's
+      # AppArmor denies an unprivileged process those unless this is lifted.
+      - name: Allow unprivileged user namespaces
+        shell: bash
+        run: |
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Install the tools the interface test links
+        run: bash .github/actions/linux-build/ubuntu.sh ffmpeg
+      - name: Build the bounded-worker shim
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p lince-worker --bin lince-bounded-worker
+          echo "LINCE_BOUNDED_WORKER=$PWD/target/debug/lince-bounded-worker" >> "$GITHUB_ENV"
+      - name: Run the Castle's KiCad check with kicad-cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUST_MIN_STACK=33554432
+          cargo test --locked -p lince-interface --lib \
+            the_divider_checked_with_kicad_cli_agrees_with_its_sheet -- --ignored --nocapture \
+            2>&1 | tee "$RUNNER_TEMP/out/kicad-check.log"
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-kicad-reference
+          path: |
+            ${{ runner.temp }}/out/kicad-reference.log
+            ${{ runner.temp }}/out/kicad-check.log
+          retention-days: 14
+
+  # Ailuros Authoring: "Wire the new crates into the root Cargo workspace and the relevant
+  # application and test targets. Check the resolved graph with `cargo metadata`."
+  graph:
+    needs: plan
+    if: ${{ needs.plan.outputs.graph == 'true' }}
+    name: graph
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - name: The checker refuses each graph that breaks a rule
+        run: python3 .github/ailuros-graph.py --self-test
+      - name: Check the resolved graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          # The features the packaged application is built with (`cargo xtask park release`).
+          cargo metadata --locked --format-version 1 --features lince/instinct,lince/park \
+            > "$RUNNER_TEMP/out/metadata.json"
+          python3 .github/ailuros-graph.py < "$RUNNER_TEMP/out/metadata.json" 2>&1 \
+            | tee "$RUNNER_TEMP/out/graph.log"
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-graph
+          path: ${{ runner.temp }}/out/graph.log
+          retention-days: 14
+
+  # Ailuros Authoring: "Keep the normal installed build usable without Laboratory fixtures,
+  # measurement flags, a compiler or external CAD providers. Retest the packaged binary with those
+  # providers absent and with a separately configured provider. Run the existing store, Edit, Files,
+  # IDE, Karma and Workspace examples as regressions."
+  installed:
+    needs: plan
+    if: ${{ needs.plan.outputs.installed == 'true' }}
+    name: installed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      BUILD_TARGET: x86_64-unknown-linux-gnu
+      CARGO_PROFILE_RELEASE_LTO: thin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+          targets: ${{ env.BUILD_TARGET }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: ailuros-installed
+          target: ${{ env.BUILD_TARGET }}
+          fallback-scope: linux-release
+      # Exactly as `build.yml`'s "Build native Lince" builds the release.
+      - name: Build the release
+        timeout-minutes: 105
+        shell: bash
+        env:
+          LINCE_REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p target
+          cargo xtask park release --target "$BUILD_TARGET" > target/release-build-info.json
+      # The archive keeps `build.yml`'s "Package Linux binary" layout: the retest reads
+      # `lince/bin/lince` from it, the compiled ELF itself, with the released solid evaluator
+      # (04, `kernels::RELEASED_DRIVER`) beside it, which `cargo xtask park release` built for the
+      # target and placed beside the application.
+      - name: Package the binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          executable=$(realpath "target/$BUILD_TARGET/release/lince")
+          [[ $(od -An -tx1 -N4 "$executable" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected an ELF executable' >&2; exit 1; }
+          root=$RUNNER_TEMP/package
+          install -Dm755 "$executable" "$root/lince/bin/lince"
+          kernel=$(dirname "$executable")/lince-cad-brepkit
+          [[ $(od -An -tx1 -N4 "$kernel" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected the lince-cad-brepkit ELF beside the application' >&2; exit 1; }
+          install -Dm755 "$kernel" "$root/lince/bin/lince-cad-brepkit"
+          tar -I 'gzip -1' -cf "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" -C "$root" lince
+      - name: Retest with no external provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          bash .github/ailuros-installed.sh "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" absent 2>&1 \
+            | tee "$RUNNER_TEMP/out/installed-absent.log"
+      - name: Retest with ngspice and Icarus selected, verified and self-tested in Tools
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          bash .github/ailuros-installed.sh "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" provided 2>&1 \
+            | tee "$RUNNER_TEMP/out/installed-provided.log"
+      - name: Save compiled inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ steps.cache.outputs.key }}
+      - name: Upload the logs and the binary
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-installed
+          path: |
+            ${{ runner.temp }}/out/installed-*.log
+            ${{ runner.temp }}/lince-${{ env.BUILD_TARGET }}.tar.gz
+          retention-days: 14

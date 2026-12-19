@@ -1,0 +1,95 @@
+# Ailuros 04 · New part, second half: the carrier `ailuros-new-part.case` saved, reopened in a clean
+# installation of its own (`recipient`: a HOME and XDG folders holding nothing but a fresh copy of
+# the granted archive). The part comes back from `mechanical/carrier.json` alone, with its feature
+# list, its held face and its bore in both frames, and it is still editable.
+#
+# Ailuros 04 `editable_carrier`, its last sentence through the installed controls: a 2 mm chamfer
+# on the left-front edge (2²/2 × 8 = 16 mm³ less), then removing that referenced edge, which is not
+# accepted until a repair is chosen; the repaired removal is accepted and the project's Undo takes
+# it back with every original feature identity. Narrowing the plate back to 80 mm then returns
+# (3200 − 25π) × 8 − 16 = 24,955.6815 mm³ and the bore to assembly x = 40 mm.
+case ailuros_new_part_reopen
+after "ailuros_new_part"
+tags interface ailuros
+timeout 90
+recipient
+data "ailuros-new-part-reopen"
+grant read "ailuros-new-part/Carrier.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-new-part/Carrier.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Carrier.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Carrier · revision *"
+
+# The part, as it was saved: 100 × 40 × 8 mm less the Ø10 mm bore.
+wait for label "Part" in "Ailuros Project" value "carrier · mechanical/carrier.json · 4 feature(s) · no plane chosen"
+wait for label "Part features" in "Ailuros Project" value "1 plane · offset_mm 0 mm | 2 sketch on plane 1 · width_mm 100 mm · depth_mm 40 mm | 3 extrude on profile of 2 · height_mm 8 mm | 4 hole on top of 3 · diameter_mm 10 mm · x_mm 0 mm · y_mm 0 mm"
+wait for label "Part volume" in "Ailuros Project" number 31371.6815 within 0.01
+wait for label "Part mounts" in "Ailuros Project" value "hole Ø10 mm 4/face:bore · local (0, 0, 4) mm · assembly (50, 0, 4) mm | held left face 3/face:left*"
+
+# Chamfer the left-front vertical edge 2 mm: the chamfer references 3/edge:left-front.
+click field "Chamfer edge" in "Ailuros Project"
+key Ctrl+A
+type "left-front"
+click field "Chamfer distance" in "Ailuros Project"
+key Ctrl+A
+type "2 mm"
+click button "Add chamfer" in "Ailuros Project"
+wait for label "Preview volume" in "Ailuros Project" number 31355.6815 within 0.01
+click button "Accept change" in "Ailuros Project"
+wait for label "Part features" in "Ailuros Project" value "*| 5 chamfer on left-front of 3 · distance_mm 2 mm"
+wait for label "Part volume" in "Ailuros Project" number 31355.6815 within 0.01
+
+# Remove the referenced edge: the preview names the chamfer that needs it and offers the repairs,
+# and it cannot be accepted until one is chosen.
+click field "Removed reference" in "Ailuros Project"
+key Ctrl+A
+type "3/edge:left-front"
+click button "Remove reference" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Not acceptable · remove 3/edge:left-front · failed constraints: feature 5*needs a repair choice*"
+wait for label "Repair choices" in "Ailuros Project" value "*suppress feature 5*"
+wait for label "Repair choices" in "Ailuros Project" value "*retarget feature 5 to 3/edge:right-front*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not accepted: Not acceptable*"
+wait for label "Part volume" in "Ailuros Project" number 31355.6815 within 0.01
+
+# Choose the repair: suppress the chamfer. The removal becomes acceptable and is accepted.
+click field "Repair choice" in "Ailuros Project"
+key Ctrl+A
+type "suppress feature 5"
+click button "Choose repair" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · remove 3/edge:left-front · repair: suppress feature 5*"
+wait for label "Repair choices" in "Ailuros Project" value "no repair needed"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part features" in "Ailuros Project" value "*| 5 chamfer on left-front of 3 · distance_mm 2 mm · suppressed | removed: 3/edge:left-front"
+wait for label "Part volume" in "Ailuros Project" number 31371.6815 within 0.01
+
+# Undo: the original features come back with their identities, the chamfer on its edge.
+click button "Undo" in "Ailuros Project"
+wait for label "Part features" in "Ailuros Project" value "1 plane · offset_mm 0 mm | 2 sketch on plane 1 · width_mm 100 mm · depth_mm 40 mm | 3 extrude on profile of 2 · height_mm 8 mm | 4 hole on top of 3 · diameter_mm 10 mm · x_mm 0 mm · y_mm 0 mm | 5 chamfer on left-front of 3 · distance_mm 2 mm"
+wait for label "Part volume" in "Ailuros Project" number 31355.6815 within 0.01
+wait for label "Part mounts" in "Ailuros Project" value "hole Ø10 mm 4/face:bore · local (0, 0, 4) mm · assembly (50, 0, 4) mm | held left face 3/face:left*"
+
+# Still editable after the reopen, through the same preview.
+click field "Feature" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Dimension" in "Ailuros Project"
+key Ctrl+A
+type "width"
+click field "Dimension value" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click button "Edit dimension" in "Ailuros Project"
+wait for label "Dependent mounts" in "Ailuros Project" value "hole Ø10 mm 4/face:bore moves · local (0, 0, 4) → (0, 0, 4) mm · assembly (50, 0, 4) → (40, 0, 4) mm*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 24955.6815 within 0.01
+tree

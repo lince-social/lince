@@ -10,6 +10,7 @@ pub mod elastic;
 pub mod grade;
 pub mod library;
 pub mod material;
+pub mod predict;
 
 use crate::Result;
 

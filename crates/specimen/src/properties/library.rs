@@ -572,7 +572,8 @@ pub struct PropertyOf {
 
 /// `property` of the material assigned to `region`, along `direction` (in the material's own
 /// axes; `None` for an isotropic question) at `at`. A region with no material, or a revision the
-/// document does not hold, is answered as unavailable with that reason — never with a zero.
+/// document does not hold, is answered as unavailable with that reason — never with a zero. A
+/// value estimated from a specimen answers only beside agreeing coupon evidence (`coupon_gate`).
 pub fn property_of(
     library: &Library,
     region: &str,
@@ -592,7 +593,7 @@ pub fn property_of(
                 "{region} is assigned {}, which the document does not hold",
                 a.identity()
             )),
-            Some(m) => query_at(m, property, direction, at),
+            Some(m) => coupon_gate(m, property, direction, at, query_at(m, property, direction, at)),
         },
     };
     PropertyOf {
@@ -600,6 +601,89 @@ pub fn property_of(
         assigned,
         answer,
     }
+}
+
+/// The name a query of `property` along `direction` is answered from: `<property>.transverse`
+/// across a declared axis, otherwise `property` itself (an oblique direction is refused before).
+fn answering(m: &MaterialRevision, property: &str, direction: Option<[f64; 3]>) -> String {
+    match (direction, m.directions.get(property)) {
+        (Some(d), Some(axis)) => {
+            let dot = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+            let lengths = (d.iter().map(|v| v * v).sum::<f64>()
+                * axis.iter().map(|v| v * v).sum::<f64>())
+            .sqrt();
+            if lengths > 0. && (dot / lengths).abs() <= 1e-9 {
+                format!("{property}.transverse")
+            } else {
+                property.to_owned()
+            }
+        }
+        _ => property.to_owned(),
+    }
+}
+
+/// 06, "Require independent coupon evidence before applying that estimate to a manufactured
+/// part": a value a specimen computation estimated ([`Source::Specimen`]) answers for a region only
+/// when the same revision holds a measured `<name>.coupon` that agrees with it within twice
+/// their combined uncertainty at the same operating point. Any other value passes unchanged.
+fn coupon_gate(
+    m: &MaterialRevision,
+    property: &str,
+    direction: Option<[f64; 3]>,
+    at: OperatingPoint,
+    answer: Answer,
+) -> Answer {
+    let Answer::Value {
+        value, uncertainty, ..
+    } = &answer
+    else {
+        return answer;
+    };
+    let name = answering(m, property, direction);
+    let Some(estimate) = m.properties.get(&name) else {
+        return answer;
+    };
+    if !matches!(estimate.source, Source::Specimen { .. }) {
+        return answer;
+    }
+    let coupon_name = format!("{name}.coupon");
+    let refused = |reason: String| Answer::Unavailable {
+        property: name.clone(),
+        reason,
+    };
+    let Some(coupon) = m.properties.get(&coupon_name) else {
+        return refused(format!(
+            "{name} is estimated from the specimen run {}; it is not applied to a manufactured \
+             part without independent coupon evidence: measure {coupon_name} on coupons",
+            estimate.source.evidence()
+        ));
+    };
+    if !matches!(coupon.source, Source::Measured { .. }) {
+        return refused(format!(
+            "{coupon_name} is {}, not measured on coupons, so it cannot confirm the estimate",
+            coupon.source.word()
+        ));
+    }
+    let measured = match query_at(m, &coupon_name, None, at) {
+        Answer::Value {
+            value, uncertainty, ..
+        } => (value, uncertainty.unwrap_or(0.)),
+        Answer::Unavailable { reason, .. } => {
+            return refused(format!(
+                "the coupon evidence {coupon_name} does not hold here ({reason}), so the \
+                 estimate is not applied"
+            ));
+        }
+    };
+    let allowed = 2. * uncertainty.unwrap_or(0.).hypot(measured.1);
+    if (value - measured.0).abs() > allowed {
+        return refused(format!(
+            "the coupons measure {} where the specimen estimate is {value}, more than twice \
+             their combined uncertainty ({allowed}) apart: the estimate is not applied",
+            measured.0
+        ));
+    }
+    answer
 }
 
 impl PropertyOf {
@@ -1414,6 +1498,107 @@ mod tests {
             .unwrap();
         let refused = library.apply(&Change::Start(alone)).expect_err("friction of one");
         assert!(refused.contains("record friction for the pair"), "{refused}");
+    }
+
+    /// 06, "Follow a prediction from unit cell or grain to a macroscopic property, stating the
+    /// averaging assumptions and length scale. Require independent coupon evidence before applying
+    /// that estimate to a manufactured part."
+    #[test]
+    fn a_specimen_estimate_reaches_a_part_only_beside_agreeing_coupons() {
+        use crate::properties::elastic::Stiffness;
+        use crate::properties::predict;
+
+        let grain = Stiffness::cubic(168.4, 121.4, 75.4, "GPa").expect("copper-like grain");
+        let revision = |r: &str, coupon: Option<(f64, Source)>| {
+            let mut m = MaterialRevision::new("copper", r).unwrap();
+            let predicted = predict::elastic(
+                &grain,
+                "C11 168.4, C12 121.4, C44 75.4 GPa",
+                "evidence/cu-elastic-run.json",
+                r,
+                (250., 350.),
+                30e-6,
+            )
+            .expect("predicted");
+            for imported in &predicted {
+                m.accept_imported(imported).expect("accepted");
+            }
+            if let Some((value, source)) = coupon {
+                m.accept(
+                    entered("youngs_modulus.coupon", value, "Pa", Some(2e9), (250., 350.), source, r)
+                        .unwrap(),
+                )
+                .unwrap();
+            }
+            m
+        };
+
+        let first = revision("1", None);
+        assert_eq!(first.properties.len(), 3);
+        let young = &first.properties["youngs_modulus"];
+        assert_eq!(young.basis, Basis::Estimated);
+        assert!(young.uncertainty.unwrap() > 0., "the Voigt–Reuss gap is the uncertainty");
+        let original = &first.originals["youngs_modulus"];
+        assert!(original.preparation.contains("Hill average"), "{}", original.preparation);
+        assert!(original.preparation.contains("Voigt") && original.preparation.contains("Reuss"));
+        assert!(original.limits.contains("length scale"), "{}", original.limits);
+        let estimate = young.value;
+        assert!(estimate > 1e11 && estimate < 1.5e11, "{estimate}");
+        assert!(
+            predict::elastic(&grain, "x", "run", "1", (250., 350.), 0.).is_err(),
+            "a grain has a size"
+        );
+
+        let mut library = Library::default();
+        library.apply(&Change::Start(first.clone())).unwrap();
+        let region = "mechanical/plate.json";
+        let assign = |library: &mut Library, r: &str| {
+            library
+                .apply(&Change::Assign {
+                    region: region.into(),
+                    assigned: Assigned::parse(&format!("copper@{r}")).unwrap(),
+                })
+                .unwrap();
+        };
+        assign(&mut library, "1");
+        let at = OperatingPoint::at(293.15);
+        // The material alone answers the estimate; the part does not, without coupons.
+        assert!(query(&first, "youngs_modulus", None, 293.15).value().is_some());
+        let alone = property_of(&library, region, "youngs_modulus", None, at);
+        assert!(alone.answer.value().is_none());
+        assert!(alone.summary().contains("independent coupon evidence"), "{}", alone.summary());
+
+        let measured = || Source::Measured {
+            coupon: "evidence/cu-tensile.csv".into(),
+        };
+        library
+            .apply(&Change::Revise(revision("2", Some((estimate + 1e9, measured())))))
+            .unwrap();
+        assign(&mut library, "2");
+        let agreed = property_of(&library, region, "youngs_modulus", None, at);
+        assert_eq!(agreed.answer.value(), Some(estimate), "{}", agreed.summary());
+
+        library
+            .apply(&Change::Revise(revision("3", Some((estimate * 0.5, measured())))))
+            .unwrap();
+        assign(&mut library, "3");
+        let apart = property_of(&library, region, "youngs_modulus", None, at);
+        assert!(apart.summary().contains("more than twice"), "{}", apart.summary());
+
+        let supplier = Source::Supplier {
+            reference: "datasheet".into(),
+        };
+        library
+            .apply(&Change::Revise(revision("4", Some((estimate, supplier)))))
+            .unwrap();
+        assign(&mut library, "4");
+        let unmeasured = property_of(&library, region, "youngs_modulus", None, at);
+        assert!(unmeasured.summary().contains("not measured"), "{}", unmeasured.summary());
+        // A value that is not a specimen estimate passes as before.
+        assert!(property_of(&library, region, "youngs_modulus.coupon", None, at)
+            .answer
+            .value()
+            .is_some());
     }
 }
 

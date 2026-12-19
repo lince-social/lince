@@ -90,6 +90,17 @@
 //! `Query friction` answers for the pair at the operating temperature, in either order, with the
 //! conditions of each record; one material alone never answers ([`Library::friction`]).
 //!
+//! **From grain to part** (06, "Where a structure is known, link an atomic or crystal specimen
+//! from `crates/specimen` to the material. Follow a prediction from unit cell or grain to a
+//! macroscopic property, stating the averaging assumptions and length scale. Require independent
+//! coupon evidence before applying that estimate to a manufactured part."). `Crystal constants`
+//! (a cubic grain's `C11, C12, C44 GPa`), `Grain size` and `Specimen run` (the project member
+//! holding the specimen's run), then `Predict moduli`: the draft takes the Young's, shear and bulk
+//! moduli of an untextured aggregate ([`predict::elastic`]), each an estimate with the Voigt and
+//! Reuss bounds, the averaging assumption and the length scale kept as its original. `Query
+//! property`, and every study reading a part, answers such an estimate only beside an agreeing
+//! measured `<name>.coupon` in the same revision ([`library::property_of`]).
+//!
 //! **Read by delivery.** [`material_of`] is the one reading of a region's assignment.
 
 use std::cell::RefCell;
@@ -114,6 +125,7 @@ use lince_specimen::properties::material::{
     Basis, Imported, MaterialRevision, OperatingPoint, OriginalValue, Relation, Source, Standing,
 };
 use lince_specimen::properties::pack::Pack;
+use lince_specimen::properties::predict;
 use lince_world::cad::history as cad;
 
 use super::super::{Castle, Shared, caption};
@@ -246,6 +258,54 @@ fn direction(text: &str) -> Result<Option<[f64; 3]>, String> {
 }
 
 /// A temperature as typed: kelvin (`293.15`, `293.15 K`) or Celsius (`20 °C`, `20 C`).
+/// `Crystal constants`: a cubic grain's `C11, C12, C44` in `GPa` or `Pa`, such as
+/// `168.4, 121.4, 75.4 GPa`.
+fn crystal(text: &str) -> Result<lince_specimen::properties::elastic::Stiffness, String> {
+    let t = text.trim();
+    let (numbers, unit) = if let Some(n) = t.strip_suffix("GPa") {
+        (n, "GPa")
+    } else if let Some(n) = t.strip_suffix("Pa") {
+        (n, "Pa")
+    } else {
+        return Err(format!("{text:?}: give C11, C12, C44 with their unit, GPa or Pa"));
+    };
+    let values = numbers
+        .split(',')
+        .map(|n| {
+            n.trim()
+                .parse::<f64>()
+                .map_err(|_| format!("{text:?}: {:?} is no number", n.trim()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let [c11, c12, c44] = values[..] else {
+        return Err(format!("{text:?}: a cubic grain states three constants, C11, C12, C44"));
+    };
+    lince_specimen::properties::elastic::Stiffness::cubic(c11, c12, c44, unit)
+}
+
+/// `Grain size`: a length in `µm`, `um`, `mm` or `m`.
+fn metres(text: &str) -> Result<f64, String> {
+    let t = text.trim();
+    let (number, factor) = if let Some(n) = t.strip_suffix("µm").or_else(|| t.strip_suffix("um")) {
+        (n, 1e-6)
+    } else if let Some(n) = t.strip_suffix("mm") {
+        (n, 1e-3)
+    } else if let Some(n) = t.strip_suffix('m') {
+        (n, 1.)
+    } else {
+        return Err(format!("{text:?}: give the length with its unit, µm, mm or m"));
+    };
+    let v: f64 = number
+        .trim()
+        .parse()
+        .map_err(|_| format!("{text:?} is no length"))?;
+    let m = v * factor;
+    if !(m.is_finite() && m > 0.) {
+        return Err(format!("{text:?} is no length"));
+    }
+    Ok(m)
+}
+
 /// `Friction pair`: two revisions, `<material>@<revision> + <material>@<revision>`.
 fn pair(text: &str) -> Result<(Assigned, Assigned), String> {
     let (a, b) = text
@@ -601,6 +661,90 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     v.say(w, format!("Entered, not accepted: {said}"));
                 }
                 Err(why) => v.say(w, format!("Refused: {why}. The value is not entered.")),
+            }
+        });
+    }
+
+    // From grain to part: a crystal specimen's elastic constants predict the aggregate's moduli.
+    let crystal_row = look::wrap_row(w, section);
+    caption(w, crystal_row, "Crystal constants");
+    let constants_field = field(w, crystal_row, "Crystal constants", "", 160.);
+    caption(w, crystal_row, "Grain size");
+    let grain_field = field(w, crystal_row, "Grain size", "50 µm", 70.);
+    caption(w, crystal_row, "Specimen run");
+    let run_field = wide(w, crystal_row, "Specimen run", 220.);
+    {
+        let (v, m) = (view.clone(), m.clone());
+        look::button(w, crystal_row, "Predict moduli", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let (id, revision) = (text(w, id_field), text(w, revision_field));
+            let (from, to) = (text(w, from_field), text(w, to_field));
+            let (constants, grain, run) =
+                (text(w, constants_field), text(w, grain_field), text(w, run_field));
+            let made = (|| -> Result<(MaterialRevision, String), String> {
+                if !library::valid_id(&id) {
+                    return Err(format!(
+                        "{id:?} is no material id: lower-case letters, digits and dashes"
+                    ));
+                }
+                let mut draft = match m.draft.borrow().clone() {
+                    Some(d) if d.id == id && d.revision == revision => d,
+                    _ => MaterialRevision::new(&id, &revision)?,
+                };
+                // The run is a project member, as any specimen value's evidence is.
+                let Source::Specimen { run } = source(&shared.session.borrow(), "specimen", &run)?
+                else {
+                    return Err("the specimen run does not read".into());
+                };
+                let stiffness = crystal(&constants)?;
+                let valid_k = (kelvin(&from)?, kelvin(&to)?);
+                let predicted = predict::elastic(
+                    &stiffness,
+                    &constants,
+                    &run,
+                    &revision,
+                    valid_k,
+                    metres(&grain)?,
+                )?;
+                let mut said = Vec::new();
+                for imported in &predicted {
+                    draft.accept_imported(imported)?;
+                    draft.directions.remove(&imported.si.name);
+                    draft.relations.remove(&imported.si.name);
+                    said.push(format!(
+                        "{} {:.4e} ± {:.2e} Pa",
+                        imported.si.name,
+                        imported.si.value,
+                        imported.si.uncertainty.unwrap_or(0.)
+                    ));
+                }
+                Ok((draft, said.join(", ")))
+            })();
+            match made {
+                Ok((draft, said)) => {
+                    let continuing = m
+                        .draft
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|d| d.id == draft.id && d.revision == draft.revision);
+                    if !continuing {
+                        m.evidence.borrow_mut().clear();
+                    }
+                    *m.draft.borrow_mut() = Some(draft);
+                    show_draft(w, &m);
+                    v.say(
+                        w,
+                        format!(
+                            "Predicted, not accepted: {said} — Hill averages of an untextured \
+                             aggregate, each an estimate from the specimen; a part uses them only \
+                             beside agreeing <name>.coupon measurements."
+                        ),
+                    );
+                }
+                Err(why) => v.say(w, format!("Refused: {why}. Nothing is predicted.")),
             }
         });
     }

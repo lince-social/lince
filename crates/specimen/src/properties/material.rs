@@ -887,6 +887,10 @@ pub struct Observations {
     pub revision: u32,
     pub temperature_c: f64,
     pub bounds: Bounds,
+    /// How the samples were conditioned before measuring (`48 h at 23 °C, 50 % RH`), when stated.
+    pub conditioning: Option<String>,
+    /// The instruments and their calibration (`caliper C-12 calibrated 2026-03-01`), when stated.
+    pub calibration: Option<String>,
 }
 
 /// A coupon's density as an interval, rounded outwards to whole kg/m³.
@@ -1028,6 +1032,11 @@ pub fn read_metadata(bytes: &[u8]) -> Result<Observations> {
         #[serde(rename = "temperature_C")]
         temperature_c: f64,
         absolute_bounds: WireBounds,
+        /// Optional, so metadata written before them still reads.
+        #[serde(default)]
+        conditioning: Option<String>,
+        #[serde(default)]
+        calibration: Option<String>,
     }
     let wire: Wire = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     if wire.source.trim().is_empty() || !wire.temperature_c.is_finite() {
@@ -1043,6 +1052,8 @@ pub fn read_metadata(bytes: &[u8]) -> Result<Observations> {
             thickness_mm: wire.absolute_bounds.thickness_mm,
             mass_g: wire.absolute_bounds.mass_g,
         },
+        conditioning: wire.conditioning.filter(|t| !t.trim().is_empty()),
+        calibration: wire.calibration.filter(|t| !t.trim().is_empty()),
     })
 }
 

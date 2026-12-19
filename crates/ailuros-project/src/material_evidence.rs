@@ -4,13 +4,15 @@
 //! | Path | Holds | Read by |
 //! | --- | --- | --- |
 //! | `evidence/materials/<name>.csv` | a coupon table: UTF-8 CSV, units in the numeric headers | [`lince_specimen::properties::material::read_csv`] |
-//! | `evidence/materials/<name>.json` | the table's metadata (source, revision, temperature, absolute bounds), or an offline supplier pack | [`lince_specimen::properties::material::read_metadata`], [`lince_specimen::properties::pack::Pack::import`] |
+//! | `evidence/materials/<name>.json` | the table's metadata (source, revision, temperature, absolute bounds, conditioning, calibration), or an offline supplier pack | [`lince_specimen::properties::material::read_metadata`], [`lince_specimen::properties::pack::Pack::import`] |
+//! | `evidence/materials/<name>.fit.json` | a density fitted on some coupons and tested on the rest, kept passed or failed | [`lince_specimen::properties::coupons::Fit::from_json`] |
 //!
 //! A member is written whole through `Edit::Source` and versioned by its SHA-256, so the revision
 //! a material's source cites is the exact bytes it was imported from. Bytes neither reader takes
 //! are refused, naming the path. Other `evidence/` files stay unclaimed and are kept as they are.
 
 use lince_ailuros_package::manifest::Role;
+use lince_specimen::properties::coupons::Fit;
 use lince_specimen::properties::material::{read_csv, read_metadata};
 use lince_specimen::properties::pack::Pack;
 
@@ -50,6 +52,10 @@ fn read(path: &str, bytes: &[u8]) -> Result<&'static str, Error> {
                 .map_err(|_| refuse("a coupon table is UTF-8 text".to_owned()))?;
             read_csv(text).map_err(|why| refuse(format!("not a coupon table: {why}")))?;
             Ok("coupon table")
+        }
+        "json" if stem.ends_with(".fit") => {
+            Fit::from_json(bytes).map_err(|why| refuse(format!("not a coupon fit: {why}")))?;
+            Ok("coupon fit")
         }
         "json" => match Pack::import(bytes) {
             Ok(_) => Ok("supplier pack"),
@@ -112,9 +118,10 @@ impl SourceHandler for MaterialEvidence {
     fn support(&self, bytes: &[u8]) -> Support {
         let as_csv = read(&format!("{FOLDER}any.csv"), bytes);
         let as_json = read(&format!("{FOLDER}any.json"), bytes);
-        match (as_csv, as_json) {
-            (Ok(_), _) | (_, Ok(_)) => Support::Writable,
-            (Err(_), Err(error)) => Support::read_only(error.to_string()),
+        let as_fit = read(&format!("{FOLDER}any.fit.json"), bytes);
+        match (as_csv, as_json, as_fit) {
+            (Ok(_), _, _) | (_, Ok(_), _) | (_, _, Ok(_)) => Support::Writable,
+            (Err(_), Err(error), Err(_)) => Support::read_only(error.to_string()),
         }
     }
 }

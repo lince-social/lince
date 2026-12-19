@@ -101,6 +101,18 @@
 //! property`, and every study reading a part, answers such an estimate only beside an agreeing
 //! measured `<name>.coupon` in the same revision ([`library::property_of`]).
 //!
+//! **A coupon study as a reusable experiment** (06, "Turn the coupon studies into reusable
+//! experiments. Record sample dimensions, conditioning, instrument calibration and raw
+//! observations. Fit a model on one set of samples and test it on others. Show residuals, sample
+//! variation and the effect of extrapolation. Keep a failed fit available for inspection.").
+//! `Observation metadata` may state `conditioning` and `calibration`; `Fit density` requires
+//! both. With the entered `Sample row`s and `Held-out samples` (`C4; C5`), it fits one density on
+//! the rest and tests it on those ([`coupons::fit_density`]); `Coupon fit` shows the verdict, the
+//! fitted density and variation, each residual with its allowance, which held-out samples were
+//! extrapolations, and the mean residual inside and outside the fitted range. The table, its
+//! metadata and the fit (`<Evidence name>.fit.json`) are kept under `evidence/materials/` in one
+//! guarded edit, passed or failed.
+//!
 //! **Read by delivery.** [`material_of`] is the one reading of a region's assignment.
 
 use std::cell::RefCell;
@@ -125,7 +137,7 @@ use lince_specimen::properties::material::{
     Basis, Imported, MaterialRevision, OperatingPoint, OriginalValue, Relation, Source, Standing,
 };
 use lince_specimen::properties::pack::Pack;
-use lince_specimen::properties::predict;
+use lince_specimen::properties::{coupons, predict};
 use lince_world::cad::history as cad;
 
 use super::super::{Castle, Shared, caption};
@@ -965,6 +977,74 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             }
         });
     }
+    // A coupon study as a reusable experiment: fitted on some samples, tested on the rest, and
+    // kept under evidence/ whether it passed or failed.
+    let fit_text = w.signal(Arc::<str>::from("no coupon fit"));
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Held-out samples");
+    let held_field = field(w, row, "Held-out samples", "", 120.);
+    {
+        let (v, m) = (view.clone(), m.clone());
+        look::button(w, row, "Fit density", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let name = text(w, evidence_name);
+            let rows = m.samples.borrow().clone();
+            let metadata = text(w, metadata_field);
+            let held = text(w, held_field);
+            let made = (|| -> Result<(coupons::Fit, Vec<(String, Vec<u8>)>), String> {
+                if rows.is_empty() {
+                    return Err("enter the Sample rows and press Add sample first".into());
+                }
+                let table = coupon_table(&rows);
+                let read = lince_specimen::properties::material::read_csv(&table)?;
+                let observations =
+                    lince_specimen::properties::material::read_metadata(metadata.as_bytes())?;
+                let held: Vec<&str> = held
+                    .split([';', ','])
+                    .map(str::trim)
+                    .filter(|id| !id.is_empty())
+                    .collect();
+                let fit = coupons::fit_density(&read, &observations, &held)?;
+                let files = vec![
+                    (evidence_path(&name, "csv")?, table.into_bytes()),
+                    (evidence_path(&name, "json")?, metadata.into_bytes()),
+                    (evidence_path(&name, "fit.json")?, fit.to_json()),
+                ];
+                Ok((fit, files))
+            })();
+            match made {
+                Ok((fit, files)) => {
+                    let said = fit.text();
+                    let paths: Vec<String> = files.iter().map(|(p, _)| p.clone()).collect();
+                    let edit = Edit::Batch(
+                        files
+                            .into_iter()
+                            .map(|(path, bytes)| Edit::Source { path, bytes })
+                            .collect(),
+                    );
+                    let what = format!("Fit density on coupons: {}", paths.join(", "));
+                    super::super::apply_edit(w, &v, &shared, &what, edit);
+                    w.set(fit_text, Arc::from(said.as_str()));
+                    v.say(
+                        w,
+                        format!(
+                            "Coupon fit {}, kept as {}. Undo takes it back.",
+                            if fit.passed { "passed" } else { "failed" },
+                            paths.join(", ")
+                        ),
+                    );
+                }
+                Err(why) => {
+                    w.set(fit_text, Arc::from(format!("Refused: {why}.").as_str()));
+                    v.say(w, format!("Refused: {why}. Nothing was fitted or kept."));
+                }
+            }
+        });
+    }
+    look::status(w, section, "Coupon fit", move |w| w.get(fit_text));
     let row = look::wrap_row(w, section);
     caption(w, row, "Evidence file");
     let file_field = look::input(

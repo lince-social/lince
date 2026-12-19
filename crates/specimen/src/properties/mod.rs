@@ -5,6 +5,7 @@
 //! a revision describes ([`grade`]).
 pub mod binding;
 pub mod bulk;
+pub mod coupons;
 pub mod density;
 pub mod elastic;
 pub mod grade;

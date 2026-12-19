@@ -24,6 +24,7 @@ serde.workspace = true
 # byte-identical (Ailuros Package.lingua).
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 nalgebra = { version = "=0.32.6", default-features = false, features = ["std"] }
+parry3d-f64 = { version = "=0.31.1", default-features = false, features = ["required-features", "std", "alloc"] }
 # The saved scene's typed 3D records (J-24), which `records` converts (pure data).
 lince-scene = { path = "../scene" }
 # GPU layouts shared with WGSL (same version as the Stage).

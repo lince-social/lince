@@ -45,6 +45,8 @@
 //! endpoints still finds a contact in between. A placement that tilts the extrusion axis is not
 //! representable ([`Transform::from_matrix`] refuses it) rather than approximated.
 
+pub mod spatial;
+
 use std::f64::consts::FRAC_PI_2;
 
 use crate::exact_finish::{Edge, Solid};

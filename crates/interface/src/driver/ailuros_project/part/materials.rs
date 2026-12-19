@@ -142,6 +142,7 @@ use lince_world::cad::history as cad;
 
 use super::super::{Castle, Shared, caption};
 use super::{Editor, current, field, status};
+mod layups;
 
 /// What this group holds besides the project's bytes.
 struct Materials {
@@ -1094,6 +1095,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     let row = look::wrap_row(w, section);
     caption(w, row, "Material part");
     let part_field = field(w, row, "Material part", "", 110.);
+    layups::controls(w, section, view, editor, part_field);
+    caption(w, row, "Assigned scope");
+    let scope_field = field(w, row, "Assigned scope", "", 140.);
     caption(w, row, "Queried property");
     let query_field = field(w, row, "Queried property", "density", 150.);
     caption(w, row, "Query direction");
@@ -1111,7 +1115,12 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             let text = |w: &World, f: NodeIdx| look::field_text(w, f);
             let asked = (|| -> Result<String, String> {
                 let shared = v.shared(w).ok_or("open or start a project first")?;
-                let path = target(&shared, &e, &text(w, part_field))?;
+                let mut path = target(&shared, &e, &text(w, part_field))?;
+                let scope = text(w, scope_field);
+                if !scope.trim().is_empty() {
+                    path.push('#');
+                    path.push_str(scope.trim());
+                }
                 let property = text(w, query_field);
                 if property.is_empty() {
                     return Err("name the property in Queried property".into());
@@ -1121,6 +1130,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     pascal: pascal(&text(w, pressure_field))?,
                 };
                 let toward = direction(&text(w, direction_field))?;
+                let toward = layups::local_axis(&shared.session.borrow(), &path, toward)?;
                 let answer = property_of(&shared.session.borrow(), &path, &property, toward, at);
                 Ok(answer.summary())
             })();

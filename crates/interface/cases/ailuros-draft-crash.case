@@ -22,14 +22,6 @@ type "Draft"
 click button "New project" in "Ailuros Project"
 wait for label "Project revision" in "Ailuros Project" value "Draft · unsaved draft"
 wait for label "Draft head" in "Ailuros Project" value "No revision exported yet · * edit(s) · *"
-click button "Add" in "Ailuros Project"
-wait for button "Add protoboard" in "Ailuros Project"
-click button "Add protoboard" in "Ailuros Project"
-wait for group "Bench" in "Ailuros Project"
-click field "Contact" in "Ailuros Project"
-type "B1"
-click field "Component value" in "Ailuros Project"
-type "1 kΩ"
 
 # The first save asks where through the file picker and is granted exactly that one new file.
 click button "Save revision" in "Ailuros Project"
@@ -45,11 +37,17 @@ wait gone group "File picker"
 wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Draft · revision * · digest *"
 wait for label "Draft head" in "Ailuros Project" value "Revision * · * edit(s) since · *"
 
-# An edit the archive does not hold.
-click field "Component value" in "Ailuros Project"
-key Ctrl+A
-type "2k"
-key Enter
+# An edit the archive does not hold: a component accepted into the project library.
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 5.08 mm · 0 pin(s) · 0 pad(s) · *"
+click button "Add pin" in "Ailuros Project"
+click button "Add pad" in "Ailuros Project"
+click button "Measured outline" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · * · 1 pin(s) · 1 pad(s) · outline 2.54 × 7.62 mm measured · *"
+click button "Preview in new sheet" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · * · 0 findings · previewed in a new sheet, not yet accepted"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "Ailuros.kicad_sym: symbol J1_Test (1 pin*) · *"
 wait for label "Draft head" in "Ailuros Project" value "Revision * · * edit(s) since · * source(s) changed: *"
 
 # The next save stops before the replacement: the destination keeps the first revision, and the

@@ -236,6 +236,33 @@ wait for label "Removal steps" in "Ailuros Project" value "step 1: along (1, 0, 
 click button "Check removal" in "Ailuros Project"
 wait for label "Removal" in "Ailuros Project" value "occurrence 2 along (1, 0, 0) for 60 mm: first collision after 20 mm of travel*"
 
+# Route the cable between anchors in base and post frames, via a guide on the base.
+# 35 mm seated and 45 mm at full stroke exceed the 40 mm cut by 5 mm at full extension.
+click field "Harness name" in "Ailuros Project"
+type "head"
+click field "Harness anchors" in "Ailuros Project"
+type "1@0,0,8;1@15,0,8;3@0,0,0"
+click field "Cut length" in "Ailuros Project"
+type "40"
+click field "Radius, relief, diameter" in "Ailuros Project"
+type "5,3,2"
+click field "Plug stroke" in "Ailuros Project"
+key Ctrl+A
+type "10,0,0"
+click button "Route harness" in "Ailuros Project"
+wait for label "Harness routes" in "Ailuros Project" value "head · route 35.000 mm · slack 5.000 mm*stretching by 5.000 mm*swept loop*"
+click field "Dimensional limits" in "Ailuros Project"
+type "1=0.2,2=0.3"
+click button "Save limits" in "Ailuros Project"
+click button "Inspect contacts" in "Ailuros Project"
+wait for label "Contact intervals" in "Ailuros Project" value "*unresolved contact*limits ±0.2 + ±0.3 mm*witnesses*"
+wait for label "Motion input" in "Ailuros Project" value "3 bodies · 1 joints*prismatic*0.03*"
+click field "Assembly order" in "Ailuros Project"
+type "1,3,2"
+click button "Save order" in "Ailuros Project"
+wait for label "Installation sequence" in "Ailuros Project" value "1. Install occurrence 1*2. Install occurrence 3*3. Install occurrence 2*replaceable via cap out*insert 60 mm*"
+wait for label "Motion input" in "Ailuros Project" value "Inspect contacts at the current pose."
+
 # The 3D view: same assembly, another camera; the picks still work there.
 click button "Assembly 3D" in "Ailuros Project"
 wait for label "Assembly status" in "Ailuros Project" value "Assembly 3D · orbit yaw 25°, pitch 35° · *"

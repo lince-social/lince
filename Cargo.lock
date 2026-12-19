@@ -8102,6 +8102,7 @@ dependencies = [
  "memmap2",
  "naga",
  "nalgebra 0.32.6",
+ "parry3d-f64",
  "serde",
  "serde_json",
  "tempfile",

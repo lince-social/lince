@@ -23,7 +23,9 @@
 //! both occurrences. Touching is not a collision; overlapping by more than [`OVERLAP_MM`] is.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use lince_ailuros_project::board_measurements::{self, Height, Measurements};
 use lince_ailuros_project::session::Session;
 use lince_ecad::kicad::Side;
 use lince_ecad::kicad::board::BoardFile;
@@ -38,7 +40,10 @@ use lince_scene::doc::{
 use lince_scene::ids::{ObjectId, RevisionId, SlotId};
 use lince_scene::model::Text;
 use lince_world::cad::history as cad;
-use lince_world::interference::{self, Body, Transform};
+use lince_world::interference::{
+    self, Body, Transform,
+    spatial::{self, Geometry},
+};
 
 /// A point or a direction, millimetres where it is a point.
 pub(crate) type V3 = [f64; 3];
@@ -55,9 +60,9 @@ pub(crate) const MAX_NESTING: usize = 8;
 const MAX_NAME: usize = 64;
 const MECHANICAL: &str = "mechanical/";
 const ELECTRONICS: &str = "electronics/";
-/// A board's thickness, assumed: a board file states its outline, not its laminate.
+/// Fallback dimensions only where neither a stack nor a measurement states them.
 const BOARD_MM: f64 = 1.6;
-/// A component body's height above its face, assumed: a footprint states no body height.
+/// Display height when there is no measurement or footprint height.
 const BODY_MM: f64 = 2.5;
 /// The most occurrences one assembly holds.
 pub(crate) const MAX_OCCURRENCES: usize = 256;
@@ -77,6 +82,10 @@ pub(crate) struct Block {
     /// How it is turned in the occurrence's frame: about z for a design's own block, any way for
     /// one a subassembly holds turned over.
     pub(crate) rotation: Rotation,
+    /// Board outlines, holes and rule areas relative to the block centre.
+    pub(crate) path: Vec<SlotId>,
+    pub(crate) geometry: Geometry,
+    pub(crate) contours: Arc<[super::boards::Contour]>,
 }
 
 impl Block {
@@ -88,6 +97,9 @@ impl Block {
             centre,
             half,
             rotation: [0.0, 0.0, half_turn.sin(), half_turn.cos()],
+            path: Vec::new(),
+            geometry: Geometry::Box,
+            contours: Arc::default(),
         }
     }
 
@@ -161,7 +173,38 @@ pub(crate) fn design(
         && key.ends_with(".json")
         && !lince_world::cad::exchange::is_record(key);
     let board = key.starts_with(ELECTRONICS) && key.ends_with(".kicad_pcb");
-    if !part && !board {
+    if board {
+        let measured = Measurements::read(session.bytes_of(board_measurements::PATH))
+            .map_err(|e| e.to_string())?;
+        // Once present, a broken board must be repaired, never hidden by the earlier box.
+        return match session.bytes_of(key) {
+            Some(bytes) => match measured.heights.get(key) {
+                Some(heights) => board_with_heights(key, bytes, Some(heights)),
+                None => board_design(key, bytes),
+            },
+            None => {
+                let envelope = measured
+                    .envelopes
+                    .get(key)
+                    .ok_or_else(|| format!("the project holds no {key} or measured envelope"))?;
+                Ok(Design {
+                    key: key.to_owned(),
+                    blocks: vec![Block::upright(
+                        "measured board",
+                        scale(add(envelope.min_mm, envelope.max_mm), 0.5),
+                        scale(sub(envelope.max_mm, envelope.min_mm), 0.5),
+                        0.0,
+                    )],
+                    holes: Vec::new(),
+                    assumed: vec![format!(
+                        "measured envelope from {} · layout pending",
+                        envelope.source
+                    )],
+                })
+            }
+        };
+    }
+    if !part {
         return Err(what());
     }
     let bytes = session
@@ -169,16 +212,10 @@ pub(crate) fn design(
         .get(key)
         .map(|staged| staged.bytes.clone())
         .ok_or_else(|| format!("the project holds no {key}"))?;
-    if part {
-        // The kernel's record of the part, when one was exported: what places a part that has
-        // no closed form, at the revision the project holds now.
-        let record = lince_world::cad::exchange::part_of(key)
-            .map(lince_world::cad::exchange::record_path)
-            .and_then(|path| session.sources().get(&path).map(|s| s.bytes.clone()));
-        part_design_with(key, &bytes, record.as_deref())
-    } else {
-        board_design(key, &bytes)
-    }
+    let record = lince_world::cad::exchange::part_of(key)
+        .map(lince_world::cad::exchange::record_path)
+        .and_then(|path| session.sources().get(&path).map(|s| s.bytes.clone()));
+    part_design_with(key, &bytes, record.as_deref())
 }
 
 /// Every design of the open project an occurrence can be made of, with what it is or why not.
@@ -200,6 +237,14 @@ pub(crate) fn designs(
             })
             .cloned(),
     );
+    if let Ok(measured) = Measurements::read(session.bytes_of(board_measurements::PATH)) {
+        keys.extend(
+            measured
+                .envelopes
+                .into_keys()
+                .filter(|key| session.bytes_of(key).is_none()),
+        );
+    }
     let subassemblies: BTreeSet<String> = session
         .scene()
         .definitions
@@ -303,9 +348,11 @@ pub(crate) fn part_design_with(
             "{key}: boxed by its extent; its holes, finishes, pocket and taper are not subtracted"
         ));
     }
+    let mut body = Block::upright("body", centre, half, 0.);
+    body.geometry = Geometry::from_program(&built.program, sub(centre, built.offset_mm));
     Ok(Design {
         key: key.to_owned(),
-        blocks: vec![Block::upright("body", centre, half, 0.0)],
+        blocks: vec![body],
         holes: Vec::new(),
         assumed,
     })
@@ -321,6 +368,14 @@ pub(crate) fn part_design_with(
 /// - **Placements.** A body over each placement's pads, turned by the placement's angle and on
 ///   its face; unplated holes are no pads, so a mounting hole has no body.
 pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
+    board_with_heights(key, bytes, None)
+}
+
+fn board_with_heights(
+    key: &str,
+    bytes: &[u8],
+    heights: Option<&BTreeMap<String, Height>>,
+) -> Result<Design, String> {
     let name = key.strip_prefix(ELECTRONICS).unwrap_or(key);
     let board = BoardFile::parse(name, bytes).map_err(|e| format!("{key} does not read: {e}"))?;
     let frame = board_frame::frame(&board).map_err(|e| format!("{key} has no accepted outline: {e}"))?;
@@ -329,14 +384,23 @@ pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
     let Some((lo, hi)) = extent(&outline) else {
         return Err(format!("{key}'s outline encloses no area"));
     };
+    let (thickness, basis) = super::boards::thickness(&board, BOARD_MM)?;
     let mut blocks = vec![Block::upright(
         "board",
-        [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, -BOARD_MM / 2.0],
-        [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, BOARD_MM / 2.0],
+        [
+            (lo[0] + hi[0]) / 2.0,
+            (lo[1] + hi[1]) / 2.0,
+            -thickness / 2.0,
+        ],
+        [
+            (hi[0] - lo[0]) / 2.0,
+            (hi[1] - lo[1]) / 2.0,
+            thickness / 2.0,
+        ],
         0.0,
     )];
     let mut assumed = vec![format!(
-        "board: {BOARD_MM} mm thick; boxed over its accepted outline"
+        "board: {thickness} mm thick ({basis}), boxed over its accepted outline"
     )];
     if !frame.cutouts.is_empty() {
         assumed.push(format!(
@@ -368,6 +432,8 @@ pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
             plated: hole.plated,
         });
     }
+    blocks[0].geometry = Geometry::Envelope;
+    blocks[0].contours = super::boards::contours(&board, &frame, &holes, blocks[0].centre);
     for placement in board.placements() {
         // The frame's seat gives the placement's face and angle, as 12 and 19 read them.
         let Some(seat) = frame.seats.iter().find(|s| s.uuid == placement.uuid) else {
@@ -397,9 +463,11 @@ pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
             continue;
         };
         let label = seat.reference.clone().unwrap_or_else(|| seat.uuid.clone());
+        let (height, source) =
+            super::boards::height(placement, heights.and_then(|h| h.get(&seat.uuid)), BODY_MM)?;
         let z = match seat.side {
-            Side::Back => -BOARD_MM - BODY_MM / 2.0,
-            Side::Front => BODY_MM / 2.0,
+            Side::Back => -thickness - height / 2.0,
+            Side::Front => height / 2.0,
         };
         let middle = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
         blocks.push(Block::upright(
@@ -409,10 +477,12 @@ pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
                 anchor[1] + sin * middle[0] + cos * middle[1],
                 z,
             ],
-            [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, BODY_MM / 2.0],
+            [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, height / 2.0],
             yaw,
         ));
-        assumed.push(format!("{label}: {BODY_MM} mm high, sized over its pads"));
+        assumed.push(format!(
+            "{label}: {height} mm high ({source}), sized over its pads"
+        ));
     }
     Ok(Design {
         key: key.to_owned(),
@@ -545,7 +615,7 @@ pub(crate) fn subassembly_design(
     let (_, definition) = sub_definition(doc, key)?;
     let mut blocks = Vec::new();
     let mut assumed: Vec<String> = Vec::new();
-    for slot in definition.slots.values() {
+    for (child, slot) in &definition.slots {
         let inner = doc
             .definitions
             .get(&slot.definition)
@@ -566,6 +636,9 @@ pub(crate) fn subassembly_design(
                 centre: scale(pose.apply(scale(b.centre, 1e-3)), 1e3),
                 half: b.half,
                 rotation: normalized(multiply(pose.rotation, b.rotation)),
+                path: std::iter::once(*child).chain(b.path).collect(),
+                geometry: b.geometry,
+                contours: b.contours,
             });
         }
         for a in made.assumed {
@@ -1046,19 +1119,19 @@ pub(crate) fn mm(value: f64) -> String {
     if text == "-0" { "0".to_owned() } else { text.to_owned() }
 }
 
-fn add(a: V3, b: V3) -> V3 {
+pub(super) fn add(a: V3, b: V3) -> V3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
-fn sub(a: V3, b: V3) -> V3 {
+pub(super) fn sub(a: V3, b: V3) -> V3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
-fn scale(a: V3, k: f64) -> V3 {
+pub(super) fn scale(a: V3, k: f64) -> V3 {
     [a[0] * k, a[1] * k, a[2] * k]
 }
-fn dot(a: V3, b: V3) -> f64 {
+pub(super) fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-fn cross(a: V3, b: V3) -> V3 {
+pub(super) fn cross(a: V3, b: V3) -> V3 {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -1672,6 +1745,9 @@ pub(crate) fn joint(doc: &Document, placement: SlotId, number: usize) -> Result<
 /// One block of one occurrence where it stands, millimetres.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct WorldBox {
+    pub(crate) path: Vec<SlotId>,
+    pub(crate) geometry: Geometry,
+    pub(crate) contours: Arc<[super::boards::Contour]>,
     pub(crate) slot: SlotId,
     pub(crate) number: usize,
     pub(crate) design: String,
@@ -1682,7 +1758,7 @@ pub(crate) struct WorldBox {
     pub(crate) half: V3,
     /// When one of its axes stands vertical: its turn about the root z axis and its half sizes
     /// along that turned x, y and z. A box laid on a side or turned over is still such a block;
-    /// `None` when it is tilted.
+    /// `None` for a tilted box or a profile needing a spatial sweep.
     pub(crate) square: Option<(f64, V3)>,
 }
 
@@ -1696,6 +1772,17 @@ fn squared(axes: &[V3; 3], half: V3) -> Option<(f64, V3)> {
 }
 
 impl WorldBox {
+    pub(super) fn spatial(&self) -> Result<spatial::Body, String> {
+        spatial::Body::placed(
+            self.path.clone(),
+            self.name.clone(),
+            self.centre,
+            self.axes,
+            self.half,
+            &self.geometry,
+        )
+    }
+
     /// The eight corners, corner `i` on the + side of axis `k` where bit `k` of `i` is set.
     pub(crate) fn corners(&self) -> [V3; 8] {
         let mut out = [[0.0; 3]; 8];
@@ -1757,6 +1844,11 @@ pub(crate) fn world_boxes(
         for (i, block) in design.blocks.iter().enumerate() {
             let axes = block.axes().map(|a| rotate(q, a));
             out.push(WorldBox {
+                path: std::iter::once(m.slot)
+                    .chain(block.path.iter().copied())
+                    .collect(),
+                geometry: block.geometry.clone(),
+                contours: block.contours.clone(),
                 slot: m.slot,
                 number: m.number,
                 design: m.design.clone(),
@@ -1765,7 +1857,11 @@ pub(crate) fn world_boxes(
                 centre: scale(pose.apply(scale(block.centre, 1e-3)), 1e3),
                 axes,
                 half: block.half,
-                square: squared(&axes, block.half),
+                square: if block.geometry.needs_profile_sweep(block.half) {
+                    None
+                } else {
+                    squared(&axes, block.half)
+                },
             });
         }
     }
@@ -1895,8 +1991,7 @@ pub(crate) const MAX_STEPS: usize = 16;
 
 /// Carries occurrence `moving` along `steps` (a direction, any length but not zero, and a
 /// distance in millimetres, in order) from where it stands, past every block of every other
-/// occurrence: the first collision and the least clearance. A tilted block is refused by name:
-/// the interference check carries upright blocks.
+/// occurrence. Tilted blocks use the 3D solver in the solved assembly frame.
 pub(crate) fn removal(
     boxes: &[WorldBox],
     moving: usize,
@@ -1924,14 +2019,6 @@ pub(crate) fn removal(
     if others.is_empty() {
         return Err("nothing else stands in the assembly to collide with".to_owned());
     }
-    let upright = |b: &WorldBox| {
-        b.square.ok_or_else(|| {
-            format!(
-                "occurrence {} {} is tilted: the removal check carries upright blocks",
-                b.number, b.name
-            )
-        })
-    };
     // Where the mover's origin stands after each step, from where it starts.
     let mut corners = vec![[0.0; 3]];
     for (d, distance) in &unit {
@@ -1942,9 +2029,30 @@ pub(crate) fn removal(
     let mut minimum = f64::INFINITY;
     let mut minimum_bound = 0.0;
     for m in &mine {
-        let (ym, mh) = upright(m)?;
         for o in &others {
-            let (yo, oh) = upright(o)?;
+            let (Some((ym, mh)), Some((yo, oh))) = (m.square, o.square) else {
+                let found =
+                    spatial::along_path(&m.spatial()?, &o.spatial()?, &corners, -OVERLAP_MM)?;
+                if found.minimum.gap_mm < minimum {
+                    minimum = found.minimum.gap_mm;
+                    minimum_bound = found.minimum.bound_mm;
+                }
+                if let (Some(t), Some((_, hit))) = (found.travel_mm, found.first_collision)
+                    && first.as_ref().is_none_or(|f| t < f.travel_mm)
+                {
+                    first = Some(Collision {
+                        travel_mm: t,
+                        moving_block: m.name.clone(),
+                        against: o.number,
+                        against_design: o.design.clone(),
+                        against_block: o.name.clone(),
+                        gap_mm: hit.gap_mm,
+                        bound_mm: hit.bound_mm,
+                        witness_mm: hit.witness.map(|w| w.point_mm),
+                    });
+                }
+                continue;
+            };
             // In the obstacle's own turned frame, where it stands square.
             let back = |p: V3| {
                 let xy = turned([p[0], p[1]], -yo);
@@ -2079,6 +2187,9 @@ pub(crate) fn reach(
     let engaged = sub(at, scale(u, lead));
     let start = sub(engaged, scale(u, distance_mm));
     let body = WorldBox {
+        path: Vec::new(),
+        geometry: Geometry::Box,
+        contours: Arc::default(),
         slot: SlotId::NIL,
         number: FREE,
         design: name.to_owned(),

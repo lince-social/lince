@@ -248,6 +248,11 @@ fn installed_unit(session: &Session, object: &ObjectRef) -> Result<String, Strin
     let placed = session.scene().placements.get(slot).ok_or_else(|| {
         format!("{} is not placed in this revision of the project", describe(object))
     })?;
+    if session.service_phase(*slot).map_err(|e| e.to_string())?
+        .is_some_and(|phase| !phase.in_service())
+    {
+        return Err("Out of service. Finish the exchange in Physical units first.".to_owned());
+    }
     placed
         .installed()
         .map(|installation| (*installation.unit).to_owned())
@@ -353,6 +358,11 @@ fn bind_in(
 /// its replay. Lists the staged member in Project contents and moves every view's labels.
 fn bound_anew(w: &mut World, shared: &Shared, placement: &str) {
     *shared.work.contents.borrow_mut() = super::project::staged_contents(&shared.session.borrow());
+    end_observations(w, shared, placement);
+}
+
+/// Powering down a placement also ends its active observations in every view.
+pub(super) fn end_observations(w: &mut World, shared: &Shared, placement: &str) {
     let bench = bench(w);
     stop_placement(&bench, &shared.project, placement);
     bench
@@ -383,9 +393,23 @@ fn current(shared: &Shared) -> Result<(String, ObjectRef, Binding), String> {
     let (id, object) = placement(shared)?;
     let all = bindings(shared)?;
     match all.of(&id) {
-        Some(binding) => Ok((id, object, binding.clone())),
+        Some(binding) => {
+            check_unit(&shared.session.borrow(), &object, binding)?;
+            Ok((id, object, binding.clone()))
+        }
         None => Err(format!("none · no unit is bound to {}", describe(&object))),
     }
+}
+
+fn check_unit(session: &Session, object: &ObjectRef, binding: &Binding) -> Result<(), String> {
+    let serial = installed_unit(session, object)?;
+    if serial != binding.unit {
+        return Err(format!(
+            "The binding belongs to {}. Bind the installed unit {serial} before watching live.",
+            binding.unit
+        ));
+    }
+    Ok(())
 }
 
 /// The live session this view runs for `placement` under `session`, if it is still running.
@@ -594,6 +618,9 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 }
                 Err(why) => return v.say(w, why),
             };
+            if let Err(why) = check_unit(&shared.session.borrow(), &object, &binding) {
+                return v.say(w, why);
+            }
             let bench = bench(w);
             if bench
                 .live
@@ -2149,6 +2176,43 @@ mod tests {
             panic!("not a placement")
         };
         id_of(object, slot)
+    }
+
+    #[test]
+    fn replacement_pauses_binding_until_return_and_requires_the_new_serial() {
+        use lince_ailuros_project::service::Action;
+        use lince_ailuros_project::session::Edit;
+
+        let offered = karma::choices(&karma_rows());
+        let camera = device_of(offered.iter().find(|c| c.name == "A").unwrap());
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).unwrap();
+        let here = place(&mut session, 1).pop().unwrap();
+        let ObjectKey::Placement(slot) = &here.key else {
+            panic!("expected a placement")
+        };
+        let record = |s: &mut Session, at, action| {
+            let preview = s.preview(&Edit::Service { slot: *slot, at, action }).unwrap();
+            s.apply(preview).unwrap();
+        };
+        record(&mut session, 1, Action::Fit("A".into()));
+        let first = bind_in(&mut session, &here, CAM, &camera).unwrap();
+        check_unit(&session, &here, &first).unwrap();
+        for (at, action) in [
+            (2, Action::PowerDown),
+            (3, Action::Remove),
+            (4, Action::Fit("B".into())),
+            (5, Action::Identify("B".into())),
+        ] {
+            record(&mut session, at, action);
+            assert!(check_unit(&session, &here, &first).is_err());
+            assert!(bind_in(&mut session, &here, CAM, &camera).is_err());
+        }
+        record(&mut session, 6, Action::Return);
+        assert!(check_unit(&session, &here, &first).unwrap_err().contains("unit B"));
+        let camera = device_of(offered.iter().find(|c| c.name == "B").unwrap());
+        let next = bind_in(&mut session, &here, CAM, &camera).unwrap();
+        assert_eq!(next.unit, "B");
+        check_unit(&session, &here, &next).unwrap();
     }
 
     /// Ailuros 03, Bind device and Replay observations on a placement: the device is chosen from

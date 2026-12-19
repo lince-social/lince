@@ -436,6 +436,33 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     .expect("the contacts read"),
                 }))
             }
+            ("assembly-routing", FamilyWriter::Native("source")) => Edit::Source {
+                path: "assembly/routing.json".into(),
+                bytes: br#"{"schema":"ailuros.routing/1","routes":{},"limits":{},"order":[]}"#.to_vec(),
+            },
+            ("material-layups", FamilyWriter::Native("source")) => Edit::Source {
+                path: "materials/layups.json".into(),
+                bytes: br#"{"schema":"ailuros.layups/1","parts":{}}"#.to_vec(),
+            },
+            ("assembly-board-measurements", FamilyWriter::Native("source")) => Edit::Source {
+                path: lince_ailuros_project::board_measurements::PATH.to_owned(),
+                bytes: lince_ailuros_project::board_measurements::Measurements::read(None)
+                    .unwrap().write().unwrap(),
+            },
+            ("assembly-service", FamilyWriter::Native("service")) => {
+                use lince_scene::doc::{DocOp, Placement, Pose};
+                let slot = lince_scene::ids::SlotId::generate();
+                let design = *session.scene().definitions.keys().next().expect("a design");
+                apply(&mut session, &Edit::Scene(vec![DocOp::Place {
+                    slot,
+                    placement: Placement::new(design, Pose::IDENTITY),
+                }]));
+                Edit::Service {
+                    slot,
+                    at: 1,
+                    action: lince_ailuros_project::service::Action::PowerDown,
+                }
+            }
             ("assembly-scene", FamilyWriter::Native("scene")) => {
                 Edit::Scene(vec![lince_scene::doc::DocOp::Define {
                     key: lince_scene::ids::RevisionId::generate(),
@@ -638,8 +665,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        29,
-        "twenty-nine families have a writer: {written:?}"
+        33,
+        "thirty-three families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

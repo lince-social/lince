@@ -1613,6 +1613,11 @@ impl Session {
     /// back after a reopen. The path must lie under one of the eleven version 1 directories, and
     /// the bytes are kept exactly as given.
     pub fn stage_source(&mut self, path: &str, bytes: Vec<u8>, role: Role) -> Result<(), Error> {
+        if self.protects_observation(path) {
+            return Err(Error::Refused(
+                "record observed steps through Physical units".into(),
+            ));
+        }
         let path = PackagePath::new(path)?;
         let path = path.as_str().to_owned();
         if crate::objects::discipline_of(&path).is_none() {
@@ -1639,6 +1644,11 @@ impl Session {
         inputs: Vec<String>,
         producer: String,
     ) -> Result<(), Error> {
+        if self.protects_observation(path) {
+            return Err(Error::Refused(
+                "a physical observation cannot be derived".into(),
+            ));
+        }
         let path = PackagePath::new(path)?;
         let path = path.as_str().to_owned();
         if crate::objects::discipline_of(&path).is_none() {
@@ -1699,6 +1709,10 @@ impl Session {
 
     /// Remove one staged source, for a caller restoring a revision that no longer carries it.
     pub fn unstage_source(&mut self, path: &str) -> Option<Staged> {
+        // An older drawing cannot erase the observations that keep a unit out of service.
+        if self.protects_observation(path) {
+            return None;
+        }
         self.drop_staged(path)
     }
 

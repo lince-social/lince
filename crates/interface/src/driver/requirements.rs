@@ -99,10 +99,15 @@ const MAPPINGS: &[(&str, &str, &str)] = &[
 /// A tied case that is only the first part of its journey, then the cases that finish it, in the
 /// order they run. `ailuros_project_round_trip` saves the project and `ailuros_project_reopen`
 /// reopens it in a process of its own: [ailuros-project-format] asks for both, so the first half
-/// alone is a partial journey. A selection that runs the head without the rest after it is refused
+/// alone is a partial journey. The bench and the unfamiliar part are the same: their rows ask to
+/// save, reopen and repeat, which their `_reopen` cases do. A selection that runs the head without the rest after it is refused
 /// before it starts ([`tie`]), and a run credits the requirement only when every case of the
 /// journey ran in order and passed ([`report`]).
-const JOURNEYS: &[(&str, &[&str])] = &[("ailuros_project_round_trip", &["ailuros_project_reopen"])];
+const JOURNEYS: &[(&str, &[&str])] = &[
+    ("ailuros_project_round_trip", &["ailuros_project_reopen"]),
+    ("ailuros_native_bench", &["ailuros_native_bench_reopen"]),
+    ("ailuros_component_behavior", &["ailuros_component_behavior_reopen"]),
+];
 
 /// The cases that check a requirement tied to `case`, in the order they must run: the case itself,
 /// then the rest of its journey.

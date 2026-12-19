@@ -481,14 +481,17 @@ fn removal_finds_the_first_collision_with_witnesses_on_both_occurrences() {
     }
 }
 
-/// A tilted block is refused by name rather than checked as if upright.
 #[test]
-fn a_tilted_block_is_refused_by_the_removal_check() {
-    let (doc, _) = mated(MateKind::Fixed, None);
+fn a_tilted_block_is_checked_in_its_own_frame() {
+    let (mut doc, _) = mated(MateKind::Fixed, None);
+    add(&mut doc, C, ["35", "0", "8"], "0");
     let mut all = boxes(&doc, &Travel::new());
-    all[0].square = None;
-    let refused = model::removal(&all, 2, &[([1.0, 0.0, 0.0], 60.0)]).unwrap_err();
-    assert!(refused.contains("tilted"), "{refused}");
+    let q = std::f64::consts::FRAC_1_SQRT_2;
+    let b = all.iter_mut().find(|b| b.number == 3).unwrap();
+    b.axes = [[1., 0., 0.], [0., q, q], [0., -q, q]];
+    b.square = None;
+    let r = model::removal(&all, 2, &[([1.0, 0.0, 0.0], 60.0)]).unwrap();
+    assert!(near(r.first.unwrap().travel_mm, 20., 0.001));
 }
 
 /// Removal steps are taken in order: lifted 10 mm clear of C's top (z 18) first, B then passes
@@ -1091,4 +1094,36 @@ fn release_checks_the_tool_fingers_plug_and_leaving_part_at_each_step() {
     early.steps.remove(0);
     let refused = model::release(&all(&doc), 2, &up, &early, &number_of).unwrap_err();
     assert!(refused.contains("screw-1"), "{refused}");
+}
+
+#[test]
+fn motion_receives_the_solved_joint_and_contact_pair() {
+    let (doc, _) = mated(MateKind::Prismatic, Some(("0", "30")));
+    let placement = placement(&doc);
+    let travel = Travel::new();
+    let scene = super::Scene {
+        placement,
+        designs: designs(),
+        members: model::members(&doc, placement),
+        boxes: boxes(&doc, &travel),
+    };
+    let (s, _) = lince_ailuros_project::session::Session::new_project(
+        "Contact",
+        lince_ailuros_project::session::Seed::Sheet,
+    )
+    .unwrap();
+    let mut plan = super::routing::read(&s).unwrap();
+    for (m, d) in scene.members.iter().zip([0.2, 0.3]) {
+        plan.limits.insert(m.slot.to_string(), d);
+    }
+    let (report, k) = super::handoff::inspect(&doc, &scene, &travel, &plan).unwrap();
+    assert!(report[0].contains("unresolved contact"));
+    assert_eq!(k.constraints.len(), 1);
+    let joint = &k.constraints[0];
+    assert_eq!(joint.limits, Some((0., 0.03)));
+    assert!(near(joint.anchor_a.origin_m[2], 0.008, 1e-9));
+    assert!(near(joint.anchor_b.origin_m[2], 0.008, 1e-9));
+    assert_eq!(k.contacts.len(), 1);
+    assert!(near(k.contacts[0].bound_m, 0.0005, 1e-8));
+    assert!(near(k.contacts[0].points_m[0][2], 0.008, 1e-8));
 }

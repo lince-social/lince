@@ -350,6 +350,7 @@ impl Session {
             token,
             PendingEdit {
                 edit: Edit::Batch(adds.into_iter().map(Edit::Sheet).collect()),
+                scene: Vec::new(),
                 generation: self.generation,
                 bytes,
                 // Every sheet the board was derived from must still be the one the preview read.

@@ -4,8 +4,8 @@
 //! A design revision, a placement and a physical unit stay apart here as they do in the scene:
 //! the selection names a placement (`Select placement` by its number in the design, `Select
 //! copy`, or a placement chosen in any view), and the unit is typed by its serial.
-//! `Install unit` fits it there, ending its interval wherever it stood and the interval of any
-//! unit it replaces, each kept in that placement's history. `Remove unit` ends its interval.
+//! The observed exchange in [`service`] requires power off, removal, fitting, fresh identification
+//! and an explicit return. A new placement and new serial can record an initial installation.
 //! `Calibrate installation` records the measured pose of the fitted unit, which belongs to that
 //! installation. `Record wear` adds a reading of the unit fitted now. Each is one guarded scene
 //! edit through [`apply_edit`](super::apply_edit), answered by `lince_ailuros_project::units`,
@@ -14,6 +14,8 @@
 //!
 //! `At instant` is the count an interval and a reading are stamped with; left blank it is now, in
 //! Unix seconds.
+
+mod service;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -34,7 +36,7 @@ use lince_scene::ids::SlotId;
 
 use super::{Castle, NO_PROJECT, Shared, apply_edit, caption, group};
 
-/// The editor: the selected placement's unit and history, and the four commands.
+/// The editor: the selected placement's unit and history, and the installation commands.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Physical units");
     {
@@ -95,25 +97,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             max,
         )
     });
-    {
-        let v = view.clone();
-        look::button(w, row, "Install unit", move |w| {
-            let typed = look::field_text(w, serial);
-            let at = look::field_text(w, instant);
-            run(w, &v, "Install unit", |doc, slot| {
-                units::fit(doc, slot, &typed, when(&at)?).map_err(words)
-            });
-        });
-    }
-    {
-        let v = view.clone();
-        look::button(w, row, "Remove unit", move |w| {
-            let at = look::field_text(w, instant);
-            run(w, &v, "Remove unit", |doc, slot| {
-                units::remove(doc, slot, when(&at)?).map_err(words)
-            });
-        });
-    }
+    service::controls(w, section, view, serial, instant);
     let row = look::wrap_row(w, section);
     let pose = ["Calibrated x (m)", "Calibrated y (m)", "Calibrated z (m)"].map(|name| {
         let column = look::column(w, row, 2.);

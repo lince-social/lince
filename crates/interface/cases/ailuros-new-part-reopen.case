@@ -9,6 +9,7 @@
 # it back with every original feature identity. Narrowing the plate back to 80 mm then returns
 # (3200 − 25π) × 8 − 16 = 24,955.6815 mm³ and the bore to assembly x = 40 mm.
 case ailuros_new_part_reopen
+after "ailuros_new_part"
 tags interface ailuros
 timeout 90
 recipient

@@ -278,6 +278,10 @@ impl Session {
             design,
         )?;
         for (path, staged) in &self.staged {
+            // The observation log belongs to the original installations, like their intervals.
+            if path == crate::service::PATH {
+                continue;
+            }
             fork.put_staged(path, staged.clone());
         }
         if let Some(bytes) = scene {

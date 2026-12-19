@@ -20,8 +20,8 @@ wait for group "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Views"
-click button "New project" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" value "Views · unsaved draft"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Views*"
 wait for label "Session views" in "Ailuros Project" number 1
 wait for label "Project imports" in "Ailuros Project" number 1
 wait for label "Bench solves" in "Ailuros Project" number 1
@@ -31,7 +31,7 @@ wait for label "Continuing work" in "Ailuros Project" value "nothing continuing*
 place "Ailuros Project"
 wait for button "Join Views" in "Ailuros Project"
 click button "Join Views" in "Ailuros Project"
-wait for label "Project revision" #2 in "Ailuros Project" value "Views · unsaved draft"
+wait for label "Project revision" #2 in "Ailuros Project" value "Views · *"
 wait for label "Session views" #2 in "Ailuros Project" number 2
 wait for label "Session views" #1 in "Ailuros Project" number 2
 expect label "Project imports" #2 in "Ailuros Project" number 1

@@ -669,6 +669,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-assembly-nested.case"),
     ),
     (
+        "ailuros-measured-board.case",
+        include_str!("../../cases/ailuros-measured-board.case"),
+    ),
+    (
         "ailuros-connector-clearance.case",
         include_str!("../../cases/ailuros-connector-clearance.case"),
     ),
@@ -2271,6 +2275,7 @@ mod tests {
             "ailuros_solids",
             "ailuros_assembly",
             "ailuros_assembly_nested",
+            "ailuros_measured_board",
             "ailuros_connector_clearance",
             "ailuros_connector_clearance_reopen",
             "ailuros_parts_library",

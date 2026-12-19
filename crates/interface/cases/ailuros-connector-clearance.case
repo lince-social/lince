@@ -69,6 +69,59 @@ wait for label "Right gap" in "Ailuros Project" value "−0.500 mm · interferen
 wait for label "Left gap" in "Ailuros Project" value "+1.500 mm · clear · plug left edge x 8.5 mm − left wall x 7 mm · J1 x 11 mm"
 wait for label "Board terminals" in "Ailuros Project" value "electronics/divider.kicad_pcb: 7 pads · 3 connected group(s): J1.1 R1.1 on VIN | J1.2 R1.2 R2.1 on SENSE | J1.3 R2.2 on RET · 0 pad(s) alone"
 
+# Follow the obstructed plug to J1.2. Measure its height on the board's front face.
+click button "Select plug footprint" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected the plug in Board · board-pad(electronics/divider.kicad_pcb, 9a510d2b-744a-40a6-aaeb-000000000100, 2)"
+click field "Board measurement source" in "Ailuros Project"
+type "gauge C7"
+click field "Measured height" in "Ailuros Project"
+type "5.6"
+click button "Measure selected part" in "Ailuros Project"
+wait for label "Assembly assumptions" in "Ailuros Project" value "*J1: 5.6 mm high (measured from gauge C7)*"
+
+# Preview a board correction, publish only the layout, then take it back.
+click field "Corrected centre x" in "Ailuros Project"
+type "10"
+click button "Preview board correction" in "Ailuros Project"
+wait for label "Correction preview" in "Ailuros Project" value "electronics/divider.kicad_pcb · J1 x 10 mm · opening x 10 mm · left +0.500 mm · right +0.500 mm · *"
+expect label "Right gap" in "Ailuros Project" value "−0.500 mm · interference*"
+click button "Publish correction" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Publish correction · 1 source(s) restaged: electronics/divider.kicad_pcb · *"
+wait for label "Right gap" in "Ailuros Project" value "+0.500 mm · clear*"
+click button "Undo" in "Ailuros Project"
+wait for label "Right gap" in "Ailuros Project" value "−0.500 mm · interference*"
+
+# Moving the housing to 10.5 only reaches contact. At 11 it clears both walls.
+click field "Corrected centre x" in "Ailuros Project"
+key Ctrl+A
+type "10.5"
+click button "Preview housing correction" in "Ailuros Project"
+wait for label "Correction preview" in "Ailuros Project" value "Cannot publish*both walls need positive clearance"
+click field "Corrected centre x" in "Ailuros Project"
+key Ctrl+A
+type "11"
+# At entry on the left the gap is 0.5 - 0.4 = 0.1 mm. A combined limit of
+# 0.1 mm touches zero. An offset of -0.2 leaves 0.3 ± 0.1 mm throughout.
+click field "Combined gap limit" in "Ailuros Project"
+key Ctrl+A
+type "0.1"
+click field "Entry offset x" in "Ailuros Project"
+key Ctrl+A
+type "-0.4"
+click button "Preview housing correction" in "Ailuros Project"
+wait for label "Correction preview" in "Ailuros Project" value "Cannot publish*unresolved, refine the fit*"
+click field "Entry offset x" in "Ailuros Project"
+key Ctrl+A
+type "-0.2"
+click button "Preview housing correction" in "Ailuros Project"
+wait for label "Correction preview" in "Ailuros Project" value "mechanical/opening.json · J1 x 11 mm · opening x 11 mm · left +0.500 mm · right +0.500 mm · *minimum gap +0.200 mm to +0.400 mm · clear*"
+expect label "Right gap" in "Ailuros Project" value "−0.500 mm · interference*"
+click button "Publish correction" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Publish correction · 1 source(s) restaged: mechanical/opening.json · *"
+wait for label "Right gap" in "Ailuros Project" value "+0.500 mm · clear*"
+click button "Undo" in "Ailuros Project"
+wait for label "Right gap" in "Ailuros Project" value "−0.500 mm · interference*"
+
 # Change only the opening: its centre to 11 mm, one source restaged, +0.50 mm again. The board
 # keeps J1 where it was moved and its own place in the assembly.
 click field "Opening centre x" in "Ailuros Project"

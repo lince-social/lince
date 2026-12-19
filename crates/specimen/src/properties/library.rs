@@ -251,6 +251,39 @@ pub fn valid_region(region: &str) -> bool {
         .is_some_and(|part| valid_id(part))
 }
 
+/// Scoped material keys are library selections, never package paths. A single
+/// part can have assignments on multiple live solids, planar regions and layers.
+fn valid_assignment(key: &str) -> bool {
+    let mut fields = key.split('#');
+    if !valid_region(fields.next().unwrap_or("")) {
+        return false;
+    }
+    let Some(scope) = fields.next() else {
+        return true;
+    };
+    if !(scope == "solid"
+        || scope
+            .strip_prefix("solid:")
+            .is_some_and(|n| n.parse::<u32>().is_ok())
+        || scope.strip_prefix("region:").is_some_and(|name| {
+            !name.is_empty() && name.len() <= 256 && !name.chars().any(char::is_control)
+        }))
+    {
+        return false;
+    }
+    let Some(layer) = fields.next() else {
+        return true;
+    };
+    fields.next().is_none()
+        && (layer.starts_with("ply-") || layer.starts_with("coat-"))
+        && library_layer_name(layer)
+}
+fn library_layer_name(layer: &str) -> bool {
+    layer
+        .split_once('-')
+        .is_some_and(|(_, name)| valid_id(name))
+}
+
 /// Refuses a source that names no evidence.
 fn check_source(name: &str, source: &Source) -> Result<()> {
     if source.evidence().trim().is_empty() {
@@ -301,7 +334,7 @@ impl Library {
             library.materials.insert(id, read);
         }
         for (region, assigned) in wire.assignments {
-            if !valid_region(&region) {
+            if !valid_assignment(&region) {
                 return Err(format!("{PATH}: {region:?} is no region from 04"));
             }
             if library.revision(&assigned).is_none() {
@@ -495,7 +528,7 @@ impl Library {
                 }
             }
             Change::Assign { region, assigned } => {
-                if !valid_region(region) {
+                if !valid_assignment(region) {
                     return Err(format!(
                         "{region:?} is no region from 04: a region is a part, \
                          mechanical/<part>.json"

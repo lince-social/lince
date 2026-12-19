@@ -39,6 +39,7 @@ use lince_ailuros_project::bindings::{self, Bindings};
 use lince_ailuros_project::objects::ObjectKey;
 use lince_ailuros_project::opening::{self, Opening};
 use lince_ailuros_project::session::{Edit, Session};
+use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
@@ -706,7 +707,9 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     line(w, "Left gap", |s| gap_text(s, Wall::Left));
     line(w, "Board terminals", terminals_text);
     line(w, "Board placement", placement_text);
+    correction::controls(w, section, view);
 }
 
 #[cfg(test)]
 mod tests;
+mod correction;

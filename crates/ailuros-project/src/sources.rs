@@ -161,8 +161,12 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         | "kicad-library-table" => Some(FamilyWriter::Native("sheet")),
         "assembly-model-selections" => Some(FamilyWriter::Native("model")),
         "assembly-scene" => Some(FamilyWriter::Native("scene")),
+        "assembly-service" => Some(FamilyWriter::Native("service")),
         "assembly-connectors" => Some(FamilyWriter::Native("connectors")),
-        "assembly-removals" => Some(FamilyWriter::Native("source")),
+        "assembly-routing"
+        | "material-layups"
+        | "assembly-removals"
+        | "assembly-board-measurements" => Some(FamilyWriter::Native("source")),
         "kept-part"
         | "kept-part-file"
         | "bench-devices"
@@ -237,8 +241,12 @@ impl Registry {
             &[crate::bindings::SCHEMA, EARLIER_BINDINGS_SCHEMA],
         )));
         registry.register(Box::new(ModelSelections));
+        registry.register(Box::new(Json(&ROUTING, &["ailuros.routing/1"])));
+        registry.register(Box::new(Json(&LAYUPS, &["ailuros.layups/1"])));
         registry.register(Box::new(SceneSource));
         registry.register(Box::new(crate::removals::RemovalsSource));
+        registry.register(Box::new(crate::board_measurements::MeasurementSource));
+        registry.register(Box::new(crate::service::ServiceSource));
         registry.register(Box::new(crate::opening::OpeningSource));
         registry.register(Box::new(crate::schema1::OriginalSource));
         registry.register(Box::new(crate::exchange::ImportSource));
@@ -653,6 +661,22 @@ pub static REQUIREMENT_DECISIONS: Family = Family {
     extensions: &["decisions.json"],
     role: Role::Source,
     operations: &["read", "record-decision", "invalidate"],
+};
+
+static ROUTING: Family = Family {
+    id: "assembly-routing",
+    directory: "assembly/",
+    extensions: &["/routing.json"],
+    role: Role::Source,
+    operations: &["read", "route", "set-limits", "plan-assembly"],
+};
+
+static LAYUPS: Family = Family {
+    id: "material-layups",
+    directory: "materials/",
+    extensions: &["/layups.json"],
+    role: Role::Source,
+    operations: &["read", "assign", "compare-processes"],
 };
 
 /// Property sets, units, ranges and material assignments.

@@ -2,6 +2,7 @@
 # process of its own (`relaunch`), still holds the accepted part. The symbol and the footprint are
 # read back from the reopened KiCad files, not from the session that wrote them.
 case ailuros_new_component_reopen
+after "ailuros_new_component"
 tags interface ailuros
 timeout 60
 data "ailuros-new-component"

@@ -66,6 +66,9 @@
 //! Below it, **Connector clearance** ([`clearance`]) measures the board's plug against the housing
 //! opening in `mechanical/opening.json`, reading the plug's x from the PCB each time.
 
+mod boards;
+mod clearance;
+pub(super) mod handoff;
 mod clearance;
 pub(crate) mod model;
 mod picture;
@@ -381,6 +384,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     let design = field(w, row, "Occurrence design", model::BENCH, 220.);
     let at = field(w, row, "Occurrence at", "0, 0, 0", 120.);
     let turn = field(w, row, "Occurrence turn", "0", 60.);
+    boards::controls(w, section, view, design);
     {
         let v = view.clone();
         look::button(w, row, "Add occurrence", move |w| {
@@ -1192,6 +1196,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                                 let marks = Marks {
                                     selected,
                                     spots,
+                                    routes: routing::overlay(&shared.session.borrow(), &s.travel),
                                     ..marks_of(&s, turn)
                                 };
                                 picture::render(&scene.boxes, s.camera(), &marks)
@@ -1270,6 +1275,8 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     export(w, section, view);
     explode(w, section, view, state.clone(), bump);
 
+    routing::controls(w, column, view, state.clone(), tick);
+    handoff::controls(w, column, view, state.clone(), tick);
     clearance::controls(w, column, view);
     // 15: the computer this assembly is, and a planned exchange of one of its modules.
     super::system::controls(w, column, view);

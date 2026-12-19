@@ -181,10 +181,15 @@ fn length(what: &str, text: &str) -> Result<i64, String> {
 /// `None` while the project has none.
 fn board_of(shared: &Shared) -> Option<Result<(String, String, BoardFile), String>> {
     let session = shared.session.borrow();
+    let selected = shared.selected().and_then(|object| match object.key {
+        ObjectKey::BoardPad { board, .. } => Some(board),
+        _ => None,
+    });
     let (path, staged) = session
         .sources()
         .iter()
-        .find(|(p, _)| p.starts_with(ELECTRONICS) && p.ends_with(".kicad_pcb"))?;
+        .find(|(p, _)| p.starts_with(ELECTRONICS) && p.ends_with(".kicad_pcb")
+            && selected.as_ref().is_none_or(|s| s == *p))?;
     let name = path[ELECTRONICS.len()..].to_owned();
     Some(BoardFile::parse(&name, &staged.bytes).map(|b| (path.clone(), name, b)))
 }

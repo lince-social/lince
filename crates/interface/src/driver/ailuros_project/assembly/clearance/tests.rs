@@ -341,3 +341,70 @@ fn the_opening_occurrence_is_resolved_once_from_a_reference_or_the_selection_to_
     let plug = plug_of(&session, &made).expect("the plug resolves through the stored key");
     assert_eq!((plug.reference.as_str(), plug.uuid.as_str()), ("J1", J1));
 }
+
+#[test]
+fn connector_clearance_corrections() {
+    use correction::{Owner, preview, select_plug};
+
+    let mut session = open(EXAMPLE.to_vec());
+    let selected = select_plug(&session).unwrap();
+    assert_eq!(
+        selected.key,
+        ObjectKey::BoardPad {
+            board: PCB.into(),
+            footprint: J1.into(),
+            pad: "2".into(),
+        }
+    );
+    let original = session.bytes_of(opening::PATH).unwrap().to_vec();
+    let file = BoardFile::parse("divider.kicad_pcb", session.bytes_of(PCB).unwrap()).unwrap();
+    let shift = super::super::super::board::move_part(
+        &file,
+        "divider.kicad_pcb",
+        "J1",
+        [11_000_000, 5_000_000],
+    )
+    .unwrap();
+    apply(
+        &mut session,
+        Edit::Batch(shift.into_iter().map(Edit::Sheet).collect()),
+    );
+    let shifted = session.bytes_of(PCB).unwrap().to_vec();
+    assert!(preview(&session, Owner::Board, ["90", "0", "0"]).is_err());
+    for x in ["", "10", "10.5", "90"] {
+        assert!(preview(&session, Owner::Housing, [x, "0", "0"]).is_err());
+    }
+    for (limit, offset) in [("-1", "0"), ("0.5", "0"), ("0.1", "-0.4"), ("0", "0.7")] {
+        assert!(preview(&session, Owner::Housing, ["11", limit, offset]).is_err());
+    }
+    let opening_fields = ["11", "0.1", "-0.2"];
+    let layout_fields = ["10", "0", "0"];
+    let stale = preview(&session, Owner::Housing, opening_fields).unwrap();
+    let changed = preview(&session, Owner::Board, layout_fields).unwrap();
+    assert!(changed.publish(&session, ["10", "0.5", "0"]).is_err());
+    let board = preview(&session, Owner::Board, layout_fields).unwrap();
+    assert!(board.text.contains("left +0.500 mm · right +0.500 mm"));
+    assert_eq!(read_now(&session), (-0.5, 11.0), "previews publish nothing");
+    let edit = board.publish(&session, layout_fields).unwrap();
+    assert_eq!(apply(&mut session, edit), [PCB]);
+    assert_eq!(read_now(&session), (0.5, 10.0));
+    assert_eq!(session.bytes_of(opening::PATH), Some(original.as_slice()));
+    assert_eq!(terminals_text(&session), format!("{PCB}: {GROUPS}"));
+    assert!(
+        stale.publish(&session, opening_fields).is_err(),
+        "a stale proposal cannot land"
+    );
+
+    session.undo().unwrap();
+    let housing = preview(&session, Owner::Housing, opening_fields).unwrap();
+    assert!(
+        housing
+            .text
+            .contains("minimum gap +0.200 mm to +0.400 mm · clear")
+    );
+    let edit = housing.publish(&session, opening_fields).unwrap();
+    assert_eq!(apply(&mut session, edit), [opening::PATH]);
+    assert_eq!(read_now(&session), (0.5, 11.0));
+    assert_eq!(session.bytes_of(PCB), Some(shifted.as_slice()));
+    assert_eq!(terminals_text(&session), format!("{PCB}: {GROUPS}"));
+}

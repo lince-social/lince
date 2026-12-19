@@ -734,6 +734,7 @@ pub(crate) fn prepare(
         for path in [
             lince_ailuros_project::connectors::PATH,
             lince_ailuros_project::removals::PATH,
+            super::assembly::handoff::PATH,
         ] {
             if session.bytes_of(path).is_some() {
                 inspected.insert(path.to_owned());
@@ -791,6 +792,7 @@ pub(crate) fn prepare(
                 lince_ailuros_project::scene::PATH,
                 lince_ailuros_project::connectors::PATH,
                 lince_ailuros_project::removals::PATH,
+                super::assembly::handoff::PATH,
             ] {
                 if present(path) {
                     inputs.push(source(path)?);

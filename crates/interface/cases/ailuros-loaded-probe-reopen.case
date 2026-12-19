@@ -9,6 +9,7 @@
 # By hand: R2 = 2 kΩ in parallel with the 1 kΩ meter is 666.7 Ω, so 5 V × 666.7 / 1666.7 =
 # 2.000 V, and the source draws 5 V / 1666.7 Ω = 3.000 mA.
 case ailuros_loaded_probe_reopen
+after "ailuros_loaded_probe"
 tags interface ailuros
 timeout 120
 recipient

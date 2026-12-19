@@ -271,6 +271,26 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         BENCH_DEVICES.as_bytes().to_vec(),
     );
 
+    valid.insert(
+        "assembly/routing.json".into(),
+        br#"{"schema":"ailuros.routing/1","routes":{},"limits":{},"order":[]}"#.to_vec(),
+    );
+    valid.insert(
+        "materials/layups.json".into(),
+        br#"{"schema":"ailuros.layups/1","parts":{}}"#.to_vec(),
+    );
+    valid.insert(
+        lince_ailuros_project::board_measurements::PATH.to_owned(),
+        lince_ailuros_project::board_measurements::Measurements::read(None)
+            .unwrap()
+            .write()
+            .unwrap(),
+    );
+    valid.insert(
+        "assembly/service.json".to_owned(),
+        br#"{"schema":"ailuros.service/1","placements":{}}"#.to_vec(),
+    );
+
     // The removal steps of an assembly that names none yet, as `removals::Removals::write` writes
     // an empty set.
     valid.insert(
@@ -521,7 +541,17 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
 
     // Broken samples: each family refuses one, naming the file.
     let build = plate_3mf();
-    let broken: [(&str, &[u8]); 43] = [
+    let broken: [(&str, &[u8]); 47] = [
+        ("assembly/routing.json", b"{}"),
+        ("materials/layups.json", b"[]"),
+        (
+            "assembly/board-measurements.json",
+            br#"{"schema":"ailuros.board-measurements/2"}"#,
+        ),
+        (
+            "assembly/service.json",
+            br#"{"schema":"ailuros.service/1","placements":[]}"#,
+        ),
         // Material evidence: a table without its units, metadata with no bounds, and a file of
         // another kind under the evidence folder.
         (

@@ -103,6 +103,12 @@ pub enum Edit {
     /// published as the ops of the one guarded journal edit, with `assembly/scene.json`
     /// restaged from the design they leave.
     Scene(Vec<DocOp>),
+    /// One observed service step. A drawing or a batch cannot publish one incidentally.
+    Service {
+        slot: lince_scene::ids::SlotId,
+        at: u64,
+        action: crate::service::Action,
+    },
     /// A connector of a design, a mating of a placement or a kept replacement trial
     /// (`assembly/connectors.json`, [`crate::connectors`]).
     Connector(crate::connectors::Change),
@@ -156,7 +162,7 @@ impl Edit {
             Edit::Part { .. } => {
                 out.insert(Discipline::Mechanical);
             }
-            Edit::Scene(_) | Edit::Connector(_) => {
+            Edit::Scene(_) | Edit::Service { .. } | Edit::Connector(_) => {
                 out.insert(Discipline::Assembly);
             }
             Edit::Source { path, .. } => {
@@ -192,6 +198,7 @@ impl Edit {
             Edit::Criterion(_) => "criterion",
             Edit::Part { .. } => "part",
             Edit::Scene(_) => "scene",
+            Edit::Service { .. } => "service",
             Edit::Connector(_) => "connector",
             Edit::Requirement(_) => "requirement",
             Edit::Source { .. } => "source",
@@ -314,6 +321,8 @@ impl fmt::Display for Conflict {
 
 /// What the session holds between a preview and its application.
 pub(super) struct PendingEdit {
+    /// The exact ops previewed, including the intervals derived from an observation.
+    pub(super) scene: Vec<DocOp>,
     /// The edit itself, kept so `apply` publishes exactly what was previewed.
     pub(super) edit: Edit,
     /// The generation it was built at.
@@ -347,11 +356,19 @@ impl Session {
     /// [`Session::apply`] must match. Nothing is published and nothing is staged: the bytes are
     /// computed and held aside until the matching `apply`.
     pub fn preview(&self, edit: &Edit) -> Result<Preview, Error> {
-        let mut bytes = self.compose(edit)?;
+        let (mut bytes, ops) = match edit {
+            Edit::Service { slot, at, action } => {
+                let path = crate::service::PATH;
+                self.may_write(path, &[FamilyWriter::Native("service")])?;
+                let (log, ops) = self.observe(*slot, *at, action)?;
+                let staged = Staged::new(log, self.registry.role_of(path));
+                (BTreeMap::from([(path.to_owned(), staged)]), ops)
+            }
+            _ => (self.compose(edit)?, scene_ops(edit)),
+        };
         // The scene ops are checked against a copy of the document, as one unit: an op the
         // document refuses is named here, before anything is issued. The design as the edit
         // leaves it must be valid whole and encodable, and its source is restaged with it.
-        let ops = scene_ops(edit);
         if !ops.is_empty() {
             let mut copy = self.store.document().clone();
             apply_all(&mut copy, &ops).map_err(|(at, why)| {
@@ -364,6 +381,18 @@ impl Session {
             copy.validate().map_err(|why| {
                 Error::Refused(format!("the scene edit would leave the design invalid: {why}"))
             })?;
+            if let Some(log) = bytes.get(crate::service::PATH)
+                .or_else(|| self.staged.get(crate::service::PATH))
+            {
+                crate::service::check_scene(&log.bytes, &copy)?;
+            }
+            if ops.iter().any(|op| matches!(op, DocOp::Remove { was, .. }
+                if was.installed().is_some() || !was.service.is_empty()))
+            {
+                return Err(Error::Refused(
+                    "removing a drawing would discard a physical installation or its history".into(),
+                ));
+            }
             self.may_write(crate::scene::PATH, &[FamilyWriter::Native("scene")])?;
             let role = self.registry.role_of(crate::scene::PATH);
             bytes.insert(
@@ -418,7 +447,7 @@ impl Session {
             }
         }
         let targets = self.targets_of(edit)?;
-        let stale = self.stale_after(&bytes, &scene_ops(edit));
+        let stale = self.stale_after(&bytes, &ops);
         let changes = targets
             .iter()
             .map(|object| Change {
@@ -436,6 +465,7 @@ impl Session {
             token,
             PendingEdit {
                 edit: edit.clone(),
+                scene: ops,
                 generation: self.generation,
                 bytes,
                 base,
@@ -501,6 +531,17 @@ impl Session {
 
     /// Undo the complete edit: restore every source it touched and publish one guarded edit.
     pub fn undo(&mut self) -> Result<Applied, Error> {
+        // Keep the boundary on the stack. Repeated Undo cannot reach a pre-exchange scene.
+        if self.undo.last().is_some_and(|last| {
+            matches!(last.edit, Edit::Service { .. }) || last.scene.iter().any(|op| {
+                matches!(op, DocOp::Install { from, to, .. }
+                    if from.as_ref().map(|i| (&i.unit, i.from)) != to.as_ref().map(|i| (&i.unit, i.from)))
+            })
+        }) {
+            return Err(Error::Refused(
+                "Undo cannot change an observed installation. Record the next physical step in Physical units".into(),
+            ));
+        }
         let Some(mut undoable) = self.undo.pop() else {
             return Err(Error::Refused("there is nothing to undo".to_owned()));
         };
@@ -649,7 +690,7 @@ impl Session {
             self.generation.0,
             pending.edit.field()
         ));
-        let ops = scene_ops(&pending.edit);
+        let ops = pending.scene.clone();
         let undo_ops = inverses(&ops);
         let journal = JournalEdit {
             request,
@@ -908,6 +949,9 @@ impl Session {
                     return Err(refuse("not under one of the eleven version 1 directories"));
                 }
                 // The scene's file is written from the design's own ops; text cannot move it.
+                if path == crate::service::PATH {
+                    return Err(refuse("record observed steps through Physical units"));
+                }
                 if path == crate::scene::PATH {
                     return Err(refuse(
                         "written from the design itself; change the design with its scene edits",
@@ -946,6 +990,9 @@ impl Session {
             // The scene's ops travel in the journal edit itself; its source is encoded at preview
             // from the design they leave, once for the whole tree.
             Edit::Scene(_) => Ok(()),
+            Edit::Service { .. } => Err(Error::Refused(
+                "record a physical observation separately from other edits".into(),
+            )),
             Edit::Batch(edits) => {
                 for one in edits {
                     self.compose_into(one, out)?;
@@ -1192,6 +1239,14 @@ impl Session {
             }
             Edit::Material { region, .. } => {
                 out.insert(region.clone());
+            }
+            Edit::Service { slot, .. } => {
+                out.insert(ObjectRef::new(
+                    self.project.clone(),
+                    Vec::new(),
+                    Discipline::Assembly,
+                    ObjectKey::Placement(*slot),
+                )?);
             }
             Edit::Scene(ops) => {
                 for op in ops {

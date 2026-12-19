@@ -201,3 +201,139 @@ fn a_selection_comes_back_after_reopen_through_its_text_form_when_it_still_resol
     assert_eq!(restored, vec![sheet]);
     assert_eq!(lost, vec![board, inside]);
 }
+
+/// 02: a drawing and a physical exchange share the journal but have different undo rules.
+#[test]
+fn observed_replacement() {
+    use lince_ailuros_project::service::{Action, PATH, Phase};
+    use lince_ailuros_project::units;
+
+    let (mut session, _) = Session::new_project("Service", Seed::Sheet).unwrap();
+    let (key, slot, mut ops) = define_and_place("Drive pod");
+    let other = SlotId::generate();
+    ops.push(DocOp::Place {
+        slot: other,
+        placement: Placement::new(key, Pose::IDENTITY),
+    });
+    let submit = |s: &mut Session, edit| {
+        let preview = s.preview(&edit)?;
+        s.apply(preview)
+    };
+    submit(&mut session, Edit::Scene(ops)).unwrap();
+    let step = |at, action| Edit::Service { slot, at, action };
+    submit(&mut session, step(10, Action::Fit("A".into()))).unwrap();
+    submit(
+        &mut session,
+        Edit::Service {
+            slot: other,
+            at: 10,
+            action: Action::Fit("C".into()),
+        },
+    )
+    .unwrap();
+    let neighbor = session.scene().placements[&other].clone();
+    assert!(session.preview(&step(11, Action::Remove)).is_err());
+    assert!(session.preview(&step(11, Action::Fit("B".into()))).is_err());
+    let stale = session.preview(&step(12, Action::PowerDown)).unwrap();
+    submit(&mut session, step(12, Action::PowerDown)).unwrap();
+    assert!(session.apply(stale).is_err());
+    assert!(session.preview(&step(11, Action::Remove)).is_err());
+    assert!(session.preview(&step(13, Action::Return)).is_err());
+    submit(&mut session, step(13, Action::Remove)).unwrap();
+    assert_eq!(session.scene().installed_at("A"), None);
+    assert!(session.preview(&step(14, Action::Fit("C".into()))).is_err());
+    let fit = session.preview(&step(14, Action::Fit("B".into()))).unwrap();
+    assert_eq!(
+        fit.sources,
+        ["assembly/scene.json", "assembly/service.json"]
+    );
+    session.apply(fit).unwrap();
+    assert!(session.undo().is_err());
+    assert!(session.undo().is_err());
+    assert!(
+        session
+            .preview(&step(15, Action::Identify("A".into())))
+            .is_err()
+    );
+    assert!(session.preview(&step(15, Action::Return)).is_err());
+
+    // Neither whole-file replacement nor an ordinary drawing may bypass service.
+    assert!(session.unstage_source(PATH).is_none());
+    assert!(session.unstage_source("assembly/scene.json").is_none());
+    assert!(
+        session
+            .preview(&Edit::Scene(vec![DocOp::Remove {
+                slot,
+                was: session.scene().placements[&slot].clone(),
+            }]))
+            .is_err()
+    );
+    let raw = units::fit(session.scene(), slot, "X", 15).unwrap();
+    assert!(session.preview(&Edit::Scene(raw)).is_err());
+    assert!(
+        session
+            .preview(&Edit::Source {
+                path: PATH.into(),
+                bytes: br#"{"schema":"ailuros.service/1","placements":{}}"#.to_vec(),
+            })
+            .is_err()
+    );
+    assert!(
+        session
+            .preview(&Edit::Batch(vec![step(15, Action::Identify("B".into()))]))
+            .is_err()
+    );
+    let (_, _, drawing) = define_and_place("Another drawing");
+    submit(&mut session, Edit::Scene(drawing)).unwrap();
+    session.undo().unwrap();
+    session.redo().unwrap();
+    assert_eq!(session.scene().installed_at("B"), Some(slot));
+
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("Service.ailuros");
+    session
+        .save_revision(&path, Expectation::absent())
+        .unwrap()
+        .receipt()
+        .unwrap();
+    drop(session);
+    let mut archive = Archive::open_path(&path).unwrap();
+    let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();
+    assert_eq!(session.service_phase(slot).unwrap(), Some(Phase::Fitted));
+    assert!(session.preview(&step(16, Action::Return)).is_err());
+    submit(&mut session, step(16, Action::Identify("B".into()))).unwrap();
+    assert_eq!(
+        session.service_phase(slot).unwrap(),
+        Some(Phase::Identified)
+    );
+    submit(&mut session, step(17, Action::Return)).unwrap();
+    assert_eq!(session.service_phase(slot).unwrap(), Some(Phase::Returned));
+    let log: serde_json::Value = serde_json::from_slice(session.bytes_of(PATH).unwrap()).unwrap();
+    let events = log["placements"][slot.to_string()].as_array().unwrap();
+    let timeline: Vec<_> = events
+        .iter()
+        .map(|e| {
+            (
+                e["at"].as_u64().unwrap(),
+                e["phase"].as_str().unwrap(),
+                e["unit"]["serial"].as_str().unwrap(),
+                e["unit"]["since"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        timeline,
+        [
+            (10, "commissioned", "A", 10),
+            (12, "powered_down", "A", 10),
+            (13, "removed", "A", 10),
+            (14, "fitted", "B", 14),
+            (16, "identified", "B", 14),
+            (17, "returned", "B", 14),
+        ]
+    );
+    assert_eq!(session.scene().placements[&other], neighbor);
+    let fork = session.fork("Spare").unwrap();
+    assert!(fork.bytes_of(PATH).is_none());
+    assert!(fork.scene().installed_at("B").is_none());
+}

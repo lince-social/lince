@@ -1016,6 +1016,10 @@ pub(crate) fn assembly(session: &Session, delivery: &Delivery, slot: SlotId) -> 
     notes.extend(contacts(session));
     notes.extend(harnesses(session));
     notes.extend(removal_paths(session));
+    match super::super::assembly::handoff::instructions(session) {
+        Ok(lines) => notes.extend(lines),
+        Err(why) => notes.push(format!("Installation unresolved · {why}")),
+    }
     notes.append(&mut sheet.notes);
     sheet.notes = notes;
     sheet

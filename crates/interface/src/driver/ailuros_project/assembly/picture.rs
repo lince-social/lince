@@ -143,6 +143,8 @@ pub(crate) fn bounds(boxes: &[WorldBox]) -> Option<(V3, V3)> {
 
 const BACKGROUND: [u8; 3] = [24, 27, 31];
 const EDGE: [u8; 3] = [12, 12, 12];
+const KEEPOUT: [u8; 3] = [255, 136, 32];
+const BOARD_EDGE: [u8; 3] = [25, 74, 65];
 const PICKED: [[u8; 3]; 2] = [[230, 160, 40], [60, 200, 120]];
 const MOVING: [u8; 3] = [230, 70, 40];
 const WITNESS: [u8; 3] = [250, 250, 250];
@@ -236,7 +238,25 @@ impl Canvas {
 
     fn line(&mut self, a: (f64, f64, f64), b: (f64, f64, f64), rgb: [u8; 3], test: bool) {
         let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil().max(1.0) as i64;
-        for i in 0..=steps {
+        // Clip in parameter space so a long cable outside the fitted assembly
+        // never takes more than one viewport of raster work.
+        let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+        for (start, end, extent) in [(a.0, b.0, f64::from(W)), (a.1, b.1, f64::from(H))] {
+            if start == end {
+                if start < 0.0 || start >= extent {
+                    return;
+                }
+                continue;
+            }
+            let enter = -start / (end - start);
+            let exit = (extent - start) / (end - start);
+            lo = lo.max(enter.min(exit));
+            hi = hi.min(enter.max(exit));
+        }
+        if lo > hi {
+            return;
+        }
+        for i in (lo * steps as f64).floor() as i64..=(hi * steps as f64).ceil() as i64 {
             let t = i as f64 / steps as f64;
             self.put(
                 (a.0 + (b.0 - a.0) * t).floor() as i64,
@@ -304,12 +324,28 @@ impl Canvas {
                 }
             }
         }
+        // Draw the actual face contours in the same transformed frame as the slab.
+        for contour in b.contours.iter() {
+            let project = |p: &V3| {
+                let mut world = b.centre;
+                for k in 0..3 {
+                    world = add(world, scale(b.axes[k], p[k]));
+                }
+                camera.project(world)
+            };
+            let colour = if contour.keepout { KEEPOUT } else { BOARD_EDGE };
+            let points = &contour.points;
+            for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
+                self.line(project(a), project(b), colour, true);
+            }
+        }
     }
 }
 
 /// What the picture marks beside the blocks.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Marks {
+    pub(crate) routes: Vec<(Vec<V3>, bool)>,
     /// The picked faces, first then second: occurrence number, block and face.
     pub(crate) picked: Vec<(usize, usize, Face)>,
     /// The moving occurrence's blocks where they stand at the first collision.
@@ -344,6 +380,19 @@ pub(crate) fn render(boxes: &[WorldBox], camera: &Camera, marks: &Marks) -> Vec<
     }
     for g in &marks.ghost {
         c.block(camera, g, MOVING, 0.45, &[]);
+    }
+    for (points, extended) in marks.routes.iter().rev() {
+        let ink = if *extended {
+            [239, 120, 30]
+        } else {
+            [20, 105, 229]
+        };
+        for span in points.windows(2) {
+            c.line(camera.project(span[0]), camera.project(span[1]), ink, false);
+        }
+        for point in points.first().into_iter().chain(points.last()) {
+            c.dot(camera.project(*point), 3, ink);
+        }
     }
     for p in &marks.witness {
         c.dot(camera.project(*p), 3, WITNESS);

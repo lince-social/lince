@@ -2,7 +2,7 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 223. Open `[ ]`: 142. Validated `[x]`: 0 (counted again after the sixth round of 2, which coded 2).
+- Boxes: 365. Coded `[/]`: 225. Open `[ ]`: 140. Validated `[x]`: 0 (counted again after the seventh round of 2, which coded 2).
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
@@ -19,12 +19,12 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - 23-silicon.lingua: 7 — lines 6,7,8,27,28,29,30
 - 19-manufacturing.lingua: 5 — lines 12,13,14,15,21
 - 05-assembly.lingua: 4 — lines 14,15,19,20
-- 06-materials.lingua: 4 — lines 13,15,19,20
 - Behavior.lingua: 4 — lines 18,39,66,96
 - Commodity.lingua: 4 — lines 39,43,44,45
 - Package.lingua: 4 — lines 153,154,155,174
 - 16-sensing.lingua: 3 — lines 15,21,22
 - Openness.lingua: 3 — lines 77,80,84
+- 06-materials.lingua: 2 — lines 19,20
 - 09-components.lingua: 2 — lines 52,56
 - 12-power.lingua: 2 — lines 27,28
 - Ailuros.lingua: 2 — lines 96,97
@@ -90,6 +90,8 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - 19 line 22: the board export's and drawings' `Basis` text is written by hand beside the exporter; check it still matches `lince_ecad::fabrication` (millimetres, y reversed, source origin). A delivery output built anywhere else must call `based_on` or it blocks as unbound.
 - Behavior 93: `lamps::follow` runs after the Castle's Undo and Redo only; it assumes Undo removes the newest placements (linear undo). A copy placed again by Redo starts fresh from now. Other paths that change the scene do not call it.
 - 06 line 14: `materials/library.json` gains an optional `friction` list (absent when empty, so older documents stay byte-identical). A revision with a property whose name starts with `friction` is now refused on Start and Revise. `Test conditions` keeps a hand-entered value's conditions as its `OriginalValue`.
+- 06 line 13: `library::property_of` now refuses a specimen-sourced value for a region unless a measured `<name>.coupon` in the same revision agrees within twice the combined uncertainty; check that 07, 08 and 12 callers say why. `predict::elastic` takes cubic grains only (Castle `Crystal constants`).
+- 06 line 15: `evidence/materials/<name>.fit.json` is read by `coupons::Fit` (schema `lince.coupon-fit/1`); coupon metadata gains optional `conditioning` and `calibration`. The fit's acceptance rule (half band plus twice the fitted variation) is a choice to review.
 - `library.rs` `Kept part changes` reads `Session::journal_sources()` on every turn; if that is slow on a large project, cache it per saved revision.
 
 ## Checked and left open on 2026-12-18 (code exists, not whole or not wired)
@@ -119,7 +121,6 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - 21 line 19: no reassignment of a bound unit with access removal and recalibration.
 - 09 lines 52 and 56: too wide to verify in one round.
 - Package 153: the experiment recipe is free JSON; no typed study record (mesh, loads, time grid, omitted results), and 07/08 are open.
-- 06 line 15: no coupon fit, held-out test or residuals; the coupon metadata has no conditioning or calibration fields.
 - 21 line 8: the ledger is tested; "no inherited permissions" after a unit exchange needs a link from scene unit slots to bench binding placements, which does not exist.
 - Authoring 99: 9 of its 17 named tests are missing (bridge_from_blank, bench_source, divider_tolerance, bench_scope, bench_limits, detail_transfer, detail_budget, blink_drift, drive_rail), and it covers every named test in 01–23.
 - 16 line 22: hand motions use Stage hit testing and cancellation, and the trace names causes, but there is no visible hand pointer (Hover is dropped) and no Stage drawing for one.

@@ -532,10 +532,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
             let tool = tool_named(&w.get(chosen));
             let providers = Providers::of(w);
             providers.set(tool, Provider::default());
-            crate::firmware_tools::withdraw(tool);
-            if let Some(shared) = v.shared(w) {
-                shared.changed(w);
-            }
+            withdraw(w, tool);
             v.say(
                 w,
                 format!("Cleared the local {tool} selection. Its jobs are unavailable again."),
@@ -565,8 +562,8 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
             provider.pins = None;
             provider.digest = None;
             provider.last_test = None;
-            crate::firmware_tools::withdraw(tool);
             providers.set(tool, provider);
+            withdraw(w, tool);
             verify(w, &v, tool, &source);
             v.say(
                 w,
@@ -1068,15 +1065,37 @@ fn self_test(tool: &str, program: &Path, version: Option<&str>) -> Result<String
     ))
 }
 
+/// Installation grants are shared across this World. Stop every affected
+/// dispatch, including work whose starting view has since been closed.
+/// Session::deliver independently rechecks access at publication.
+fn withdraw(w: &mut World, tool: &'static str) {
+    crate::firmware_tools::withdraw(tool);
+    let current = runner(w);
+    for shared in super::open_projects(w) {
+        let withdrawn = shared.session.borrow_mut().refresh_access(current.as_ref());
+        for (run, result) in withdrawn {
+            if shared.running.borrow().as_ref() == Some(&run) {
+                shared.running.borrow_mut().take();
+            }
+            stopped(w, &shared, &run);
+            let outcome = match result {
+                Ok(()) => "stopping the worker".to_owned(),
+                Err(why) => format!("the worker could not confirm the stop: {why}"),
+            };
+            w.notices.push(Arc::from(format!(
+                "Access to {} changed, {outcome}. Nothing from this run can be adopted.", run.kind
+            )));
+        }
+        shared.changed(w);
+    }
+}
+
 /// The file picker granted `source` (named `name`) as the local installation of `tool`: it is
 /// selected with the version stated when the picker was asked. A changed selection drops the
 /// earlier verification and self-test: trust is not inherited by a different installation.
 pub(crate) fn selected(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str, name: &str) {
     Providers::of(w).picked(tool, source, name);
-    crate::firmware_tools::withdraw(tool);
-    if let Some(shared) = view.shared(w) {
-        shared.changed(w);
-    }
+    withdraw(w, tool);
     view.say(
         w,
         format!(
@@ -1275,11 +1294,11 @@ fn tested(
     providers.set(tool, provider);
     if result.is_ok() {
         crate::firmware_tools::admit(tool, source, version.as_deref(), pins);
+        for shared in super::open_projects(w) {
+            shared.changed(w);
+        }
     } else {
-        crate::firmware_tools::withdraw(tool);
-    }
-    if let Some(shared) = view.shared(w) {
-        shared.changed(w);
+        withdraw(w, tool);
     }
     view.say(
         w,
@@ -1343,10 +1362,7 @@ fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
                         provider.verified = agreed;
                         provider.self_tested = false;
                         providers.set(tool, provider);
-                        crate::firmware_tools::withdraw(tool);
-                        if let Some(shared) = view.shared(w) {
-                            shared.changed(w);
-                        }
+                        withdraw(w, tool);
                         view.say(
                             w,
                             if agreed {
@@ -1365,7 +1381,7 @@ fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
                     Err(why) => {
                         provider.verified = false;
                         providers.set(tool, provider);
-                        crate::firmware_tools::withdraw(tool);
+                        withdraw(w, tool);
                         view.say(
                             w,
                             format!("The {tool} installation could not be read: {why}"),

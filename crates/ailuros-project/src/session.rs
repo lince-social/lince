@@ -942,6 +942,31 @@ impl Session {
         }
     }
 
+    fn provider_changed(&self, spec: &jobs::JobSpec) -> bool {
+        spec.settings.get("_provider").and_then(serde_json::Value::as_str)
+            != self.job_providers.get(&spec.kind).map(String::as_str)
+    }
+
+    /// Reconcile the jobs that froze a grant with the runner's new offer.
+    /// Withdrawn work loses its place in the ledger immediately. Even if
+    /// the old installation is selected again before a late reply, that
+    /// reply cannot publish. Unaffected jobs keep their leases.
+    pub fn refresh_access(&mut self, runner: &dyn Jobs) -> Vec<(Running, Result<(), Error>)> {
+        self.offer(runner);
+        let withdrawn: Vec<_> = self.specs.iter()
+            .filter(|(_, spec)| !self.has(spec.kind.id()) || self.provider_changed(spec))
+            .map(|(&id, spec)| Running {
+                id,
+                kind: spec.kind,
+                read_digest: spec.read_digest(),
+            })
+            .collect();
+        withdrawn.into_iter().map(|running| {
+            let stopped = self.stop_with(&running, runner);
+            (running, stopped)
+        }).collect()
+    }
+
     /// Whether one capability is available here.
     pub fn has(&self, id: &str) -> bool {
         self.capabilities
@@ -1573,10 +1598,7 @@ impl Session {
                 reason: "The reply differs from the pending job or its frozen inputs.".into(),
             });
         }
-        let changed = pending.is_some_and(|spec| {
-            spec.settings.get("_provider").and_then(serde_json::Value::as_str)
-                != self.job_providers.get(&spec.kind).map(String::as_str)
-        });
+        let changed = pending.is_some_and(|spec| self.provider_changed(spec));
         if !self.has(reply.running.kind.id()) || changed {
             // Access is rechecked at publication, not only at execution: a grant revoked between
             // completion and adoption must not adopt. The lease is returned and the last good

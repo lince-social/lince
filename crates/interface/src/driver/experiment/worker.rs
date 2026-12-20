@@ -569,6 +569,9 @@ fn arrive(w: &mut World, reply: Reply) {
 }
 
 #[cfg(test)]
+mod revocation;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use lince_worker::limits::Interfaces;

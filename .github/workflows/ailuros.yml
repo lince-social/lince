@@ -759,7 +759,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           export RUST_MIN_STACK=33554432
           # Both comparisons reserve the process's full external-tool budget.
-          bash .github/ailuros-workers.sh cargo test --locked -p lince-interface --lib _with_ngspice -- --ignored \
+          bash .github/ailuros-workers.sh cargo test --locked -p lince-interface --lib -- --ignored \
+            _with_ngspice driver::experiment::worker::revocation:: \
             --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/out/ngspice-reference.log"
       - name: Compare the divider, RC, thermal noise, transistor, thermistor and regulator with ngspice
         if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}

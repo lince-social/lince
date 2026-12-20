@@ -910,6 +910,84 @@ fn refreeze(session: &mut Session, graph: &[(&str, &[&str])]) -> BTreeMap<String
 // --- worker_failure ---------------------------------------------------------------------------
 
 #[test]
+fn revoked_or_replaced_providers_stop_only_their_own_runs_before_a_regrant() {
+    use std::cell::{Cell, RefCell};
+
+    struct Selection {
+        jobs: Only,
+        kicad: Cell<Option<&'static str>>,
+        stops: RefCell<Vec<Running>>,
+    }
+    impl Jobs for Selection {
+        fn capabilities(&self) -> Vec<Capability> {
+            let mut offers = self.jobs.capabilities();
+            if self.kicad.get().is_none() {
+                for c in &mut offers {
+                    if c.id == JobKind::KicadNetlist.id() {
+                        *c = Capability::unavailable(c.id, "grant withdrawn");
+                    }
+                }
+            }
+            offers
+        }
+
+        fn provider_key(&self, kind: JobKind) -> Option<String> {
+            if kind == JobKind::KicadNetlist {
+                self.kicad.get().map(str::to_owned)
+            } else {
+                None
+            }
+        }
+
+        fn dispatch(&self, spec: &JobSpec) -> Result<Running, Error> {
+            self.jobs.dispatch(spec)
+        }
+
+        fn cancel(&self, running: &Running) -> Result<(), Error> {
+            self.stops.borrow_mut().push(running.clone());
+            Ok(())
+        }
+    }
+
+    for changed in [None, Some("replacement")] {
+        let mut session = Session::new_project("Head", Seed::Sheet).unwrap().0;
+        let runner = Selection {
+            jobs: Only::new(&[JobKind::NativeDc, JobKind::KicadNetlist]),
+            kicad: Cell::new(Some("original")),
+            stops: RefCell::default(),
+        };
+        session.offer(&runner);
+        let spec = |kind: JobKind| JobSpec::new(
+            kind, BTreeMap::new(), serde_json::json!({"experiment":kind.id()}),
+        );
+        let active = session.run(spec(JobKind::NativeDc), &runner).unwrap();
+        let old = session.run(spec(JobKind::KicadNetlist), &runner).unwrap();
+        assert!(session.refresh_access(&runner).is_empty());
+        runner.kicad.set(changed);
+        let mut withdrawn = session.refresh_access(&runner);
+        assert_eq!(withdrawn.len(), 1);
+        let (stopped, outcome) = withdrawn.pop().unwrap();
+        outcome.unwrap();
+        assert_eq!(stopped, old);
+        assert_eq!(&*runner.stops.borrow(), std::slice::from_ref(&old));
+        assert_eq!(session.ledger().in_flight(), [active.id]);
+        if changed.is_none() {
+            assert!(session.run(spec(JobKind::KicadNetlist), &runner).is_err());
+            assert_eq!(runner.jobs.next.get(), 2);
+        }
+
+        runner.kicad.set(Some("original"));
+        assert!(session.refresh_access(&runner).is_empty());
+        let current = session.run(spec(JobKind::KicadNetlist), &runner).unwrap();
+        assert!(matches!(session.deliver(completed(&old)), Ok(Landed::Stale { .. })));
+        for run in [active, current] {
+            assert!(matches!(session.deliver(completed(&run)), Ok(Landed::Current { .. })));
+        }
+        assert!(session.ledger().in_flight().is_empty());
+    }
+}
+
+#[test]
 fn worker_failure() {
     let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
     install_restage(&mut session);

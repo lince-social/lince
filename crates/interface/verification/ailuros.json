@@ -15419,6 +15419,42 @@
      "tolerance": "exact",
      "evidence": "the drive report",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Stop only the requests made under the displaced installation",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/session.rs",
+       "name": "revoked_or_replaced_providers_stop_only_their_own_runs_before_a_regrant"
+      }
+     },
+     "positive": "Change or clear a KiCad grant while an independent native solve remains active",
+     "failure": "Reply from the old grant after restoring it and requesting a fresh check",
+     "expected": "The original dispatch is cancelled once and stays stale after regrant. The native solve and fresh KiCad check can both land current.",
+     "independent": "Compare the runner's recorded cancellation ids with the session's remaining ledger and delivery outcomes",
+     "units": "jobs, IDs",
+     "tolerance": "Exactly the affected job, no late adoption",
+     "evidence": "Project test log",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Return the worker lease on selection withdrawal at every dispatch stage",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/experiment/worker/revocation.rs",
+       "name": "revoking_a_grant_cancels_queued_evaluating_and_staging_workers"
+      }
+     },
+     "positive": "Withdraw through the session and the simulator cancellation registry under real process confinement five times per phase",
+     "failure": "Withdraw before dispatch, while evaluating, and after a partial declared output",
+     "expected": "The queued process never starts. A running process exits and releases its lease. No result is adopted, no staging file survives and a fresh dispatch stays forbidden.",
+     "independent": "Measure elapsed time around grant withdrawal and check the child PID, on-disk output, free budget and the session ledger",
+     "units": "ms, processes, bytes",
+     "tolerance": "Within the launcher cancellation budget of 250 ms, no outstanding reservation",
+     "evidence": "Confined simulator test log with acknowledgement, dispatch stop, exit, lease release and worker peak",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

@@ -14,13 +14,17 @@ wait for group "Ailuros Project"
 click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 
-# A selection to keep: one contact of the header.
+# A selection to keep: one contact on the offered board.
 click button "Add" in "Ailuros Project"
 wait for button "Add protoboard" in "Ailuros Project"
 click button "Add protoboard" in "Ailuros Project"
 wait for group "Bench" in "Ailuros Project"
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "*420 holes*"
 click field "Contact" in "Ailuros Project"
+key Ctrl+A
 type "A2"
+click button "Compare wiring" in "Ailuros Project"
 wait for label "Selected object" in "Ailuros Project" value "*A2*"
 
 # The Edit panel keeps its bounds at this width, above the bottom controls.

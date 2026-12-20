@@ -2158,9 +2158,26 @@ impl Ext {
             done,
             world,
         } = request;
-        let centre = at
+        let mut centre = at
             .filter(|p| p.iter().all(|v| v.is_finite()))
             .unwrap_or_else(|| stage.view_camera(view).map_or([0.0, 0.0], |(c, _)| c));
+        // Size a newly placed Ailuros editor before both placement and persistence.
+        // Its controls wrap vertically. A desktop-sized frame centred on a phone
+        // leaves the fields at either edge unreachable even after scrolling.
+        if let [item] = items.as_mut_slice()
+            && let lince_scene::Content::Native { kind } = &item.placement.content
+            && kind.as_ref() == crate::driver::ailuros_project::ENTRY.kind
+            && item.placement.pin.is_none()
+            && let Some((offset, size)) = stage.view_work_area(view)
+        {
+            for axis in 0..2 {
+                let length = &mut item.placement.natural[axis];
+                *length = length.min(size[axis] as f32);
+                if at.is_none() {
+                    centre[axis] -= offset[axis];
+                }
+            }
+        }
         let canvas = stage
             .shown_workspace(0)
             .or_else(|| self.spaces.first())

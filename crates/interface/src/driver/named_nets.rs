@@ -447,7 +447,7 @@ pub(crate) fn view(
             let bound = match &built {
                 Ok(bound) => bound,
                 Err(why) => {
-                    w.set(selected, Arc::from(format!("unavailable: {why}")));
+                    w.set(selected, Arc::from(format!("contact {hole} · unavailable: {why}")));
                     w.set(findings, Arc::from(format!("unavailable: {why}")));
                     return;
                 }

@@ -254,13 +254,17 @@ impl<H: Host> Stage<H> {
     /// covers. Zero when nothing of the work rectangle is left in the view (a panel as wide as
     /// the viewport): the item then centres in the view.
     pub(crate) fn follow_offset(&self, v: u32) -> [f64; 2] {
-        let Some(view) = self.shell.views.get(v as usize) else {
-            return [0.0; 2];
-        };
+        self.view_work_area(v).map_or([0.0; 2], |(offset, _)| offset)
+    }
+
+    /// Camera centre minus the centre of the visible work area in world units,
+    /// and its width and height along the view's axes. New editors can fit the
+    /// same rectangle camera-follow uses, including reserved bars and panels.
+    pub fn view_work_area(&self, v: u32) -> Option<([f64; 2], [f64; 2])> {
+        let view = self.shell.views.get(v as usize)?;
         let o = view.output as usize;
-        let (Some(r), Some(out)) = (self.work_rect(o), self.outputs.get(o)) else {
-            return [0.0; 2];
-        };
+        let r = self.work_rect(o)?;
+        let out = self.outputs.get(o)?;
         let s = f64::from(out.desc.scale.max(1e-3));
         let t = view.target;
         let x0 = (f64::from(r[0]) * s).max(f64::from(t.x0));
@@ -268,7 +272,7 @@ impl<H: Host> Stage<H> {
         let x1 = (f64::from(r[0] + r[2]) * s).min(f64::from(t.x1));
         let y1 = (f64::from(r[1] + r[3]) * s).min(f64::from(t.y1));
         if x1 - x0 < 1.0 || y1 - y0 < 1.0 {
-            return [0.0; 2];
+            return None;
         }
         let ppu = view.px_per_unit().max(1e-12);
         let (u, w) = (
@@ -276,7 +280,10 @@ impl<H: Host> Stage<H> {
             (f64::from(t.y0) + f64::from(t.height()) * 0.5 - (y0 + y1) * 0.5) / ppu,
         );
         let (sn, c) = f64::from(view.camera.rot).sin_cos();
-        [c * u - sn * w, sn * u + c * w]
+        Some((
+            [c * u - sn * w, sn * u + c * w],
+            [(x1 - x0) / ppu, (y1 - y0) / ppu],
+        ))
     }
 
     /// The edit mode or a usable rectangle changed: a camera that follows an item slides to its

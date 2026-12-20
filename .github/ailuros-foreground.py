@@ -61,7 +61,7 @@ def read_version(report, temp, qualify):
             f"{label}: invalid duration")
         require(entry["instrumentation"] == report["instrumentation"],
                 f"{label}: inconsistent counters")
-        if temp == "mixed" and entry["instrumentation"] == "on":
+        if temp == "mixed":
             require(entry["background"]["passed"] and entry["background"]["edges"] > 0,
                     f"{label}: no progressing room")
         if qualify:

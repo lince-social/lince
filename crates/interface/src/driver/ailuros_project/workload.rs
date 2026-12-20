@@ -251,7 +251,13 @@ pub(crate) fn check(
         {
             gaps.push(format!("{id} at line {line} lacks its interval or clock readings"));
         }
+        if result["temperature"] == "mixed" && row["background"]["passed"] != true {
+            gaps.push(format!("{id} needs an observed, advancing room of 256 timed lamps"));
+        }
         if !instrumented {
+            if !row["events"].is_null() || !row["jobs"].is_null() || !row["presses"].is_null() {
+                gaps.push(format!("{id} at line {line} kept counters on during the cross-check"));
+            }
             continue;
         }
         if !row["events"].is_u64() || !row["jobs"].is_u64() {
@@ -259,9 +265,6 @@ pub(crate) fn check(
         }
         if id == "ailuros.meter-response" && row["meter"]["passed"] != true {
             gaps.push("meter needs 100 distinct ordered presentations and p95 below 100 ms".into());
-        }
-        if result["temperature"] == "mixed" && row["background"]["passed"] != true {
-            gaps.push(format!("{id} needs an observed, advancing room of 256 timed lamps"));
         }
         if id == "ailuros.workspace-interaction" && painted && row["frames"]["passed"] != true {
             gaps.push(format!(
@@ -294,6 +297,33 @@ mod tests {
         assert!(!compare(Background { timers: 255, ..end }));
         assert!(!compare(Background { observed: false, ..end }));
         assert!(!compare(Background { running: false, ..end }));
+    }
+
+    #[test]
+    fn a_mixed_cross_check_keeps_the_room_and_drops_the_instrumentation() {
+        let case = crate::driver::case::parse(
+            "w.case",
+            "workload begin \"ailuros.workspace-interaction\"\nworkload end \"ailuros.workspace-interaction\"",
+        ).unwrap();
+        let start = Background {
+            copies: 256, edges: 0, steps: 0, timers: 256, solvers: 0, running: true, observed: true,
+        };
+        let end = Background { edges: 256, ..start };
+        let check_run = |room, events: Option<u64>| {
+            let mut run = json!({
+                "passed": true, "temperature": "mixed", "steps": [{"line": 2, "detail": {
+                    "workload": "ailuros.workspace-interaction", "t1_ns": 10, "ms": 8.,
+                    "cpu_ms": 4., "instrumentation": "off", "events": events,
+                    "background": mixed(Some(start), room)
+                }}]
+            });
+            check(&case, &mut run, false, true);
+            run["passed"] == true
+        };
+        assert!(check_run(Some(end), None));
+        assert!(!check_run(Some(start), None));
+        assert!(!check_run(None, None));
+        assert!(!check_run(Some(end), Some(0)));
     }
 
     #[test]

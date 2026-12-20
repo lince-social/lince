@@ -2311,7 +2311,10 @@ impl Run<'_> {
                     return Err(format!("workload {id} had already begun"));
                 }
                 use crate::driver::ailuros_project::workload;
-                let background = if self.mixed && workload::counting() {
+                // These are two reads of the existing, observable lamp state,
+                // both outside the interval. Even an uninstrumented comparison
+                // must actually run the mixed workload.
+                let background = if self.mixed {
                     find::ask(self.poster()?, workload::background)?
                 } else {
                     None
@@ -2329,6 +2332,10 @@ impl Run<'_> {
                 let mut row = workload::end(id, begun);
                 row["sim_ns"] = json!(begun.simulation_ns.zip(self.clock.as_ref())
                     .and_then(|(start, clock)| clock.now().checked_sub(start)));
+                if self.mixed {
+                    let after = find::ask(self.poster()?, workload::background)?;
+                    row["background"] = workload::mixed(begun.background, after);
+                }
                 #[cfg(feature = "measure")]
                 if matches!(id.as_str(), "ailuros.workspace-interaction" | "ailuros.room")
                     && row["instrumentation"] == "on"
@@ -2342,10 +2349,6 @@ impl Run<'_> {
                     if id == "ailuros.workspace-interaction" {
                         row["frames"] = workload::frames::report(&row, &trace, self.r.picture);
                     }
-                }
-                if self.mixed && workload::counting() {
-                    let after = find::ask(self.poster()?, workload::background)?;
-                    row["background"] = workload::mixed(begun.background, after);
                 }
                 Ok(Some(row))
             }

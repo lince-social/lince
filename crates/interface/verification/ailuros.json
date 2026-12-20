@@ -22520,6 +22520,24 @@
      "tolerance": "exact counts",
      "evidence": "Revision, compiled test identity, input, observed result and first failing comparison",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Keep the mixed workload identical when counters are off",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/workload.rs",
+       "name": "a_mixed_cross_check_keeps_the_room_and_drops_the_instrumentation"
+      }
+     },
+     "positive": "Read the observer outside the interval with counting disabled",
+     "failure": "Pause the room, remove it, or keep a counter on",
+     "expected": "Require 256 live timers, increasing edges and no new solver steps with the counters absent",
+     "independent": "Check the foreground ledger against the project observer at both boundaries",
+     "units": "timers, lamp edges and solver steps",
+     "tolerance": "exact timer and solver counts and positive progress",
+     "evidence": "Mixed run report with both snapshots, interval, clocks and null counters",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

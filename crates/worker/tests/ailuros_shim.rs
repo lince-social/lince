@@ -1050,6 +1050,23 @@ fn worker_failure_cancels_before_dispatch_during_execution_and_during_output() {
     use lince_worker::launcher::{CANCELLATION_BUDGET, Cause};
     use std::time::Instant;
 
+    // In Actions this process is alone in its leaf, beside the workers,
+    // under a fresh, capped parent. The parent measures simultaneous use
+    // including charges for the kernel and cache. Separate high-water marks
+    // cannot be added to obtain this number.
+    let measured = std::env::var_os("LINCE_STOP_TRIAL").is_some();
+    let group = cgroup::own_cgroup().expect("cgroup v2");
+    let parent = group.parent().expect("a delegated cgroup");
+    let bytes = |dir: &Path, what: &str| -> u64 {
+        fs::read_to_string(dir.join(what)).unwrap().trim().parse().unwrap()
+    };
+    if measured {
+        assert!(!cfg!(debug_assertions), "measure the release harness");
+        assert_eq!(Some(parent), std::env::var_os("LINCE_WORKER_CGROUP").as_deref().map(Path::new));
+        assert_eq!(bytes(&group, "memory.max"), 256 * MIB);
+        assert_eq!(bytes(parent, "memory.max"), 320 * MIB);
+    }
+    let mut worker_peak = 0;
     for phase in ["queued", "evaluating", "staging"] {
         for trial in 1..=5 {
             let dir = tempfile::tempdir().unwrap();
@@ -1122,6 +1139,28 @@ fn worker_failure_cancels_before_dispatch_during_execution_and_during_output() {
             assert_eq!(ending.cause, Cause::Cancelled);
             assert!(ending.events().windows(2).all(|w| w[0].1 <= w[1].1));
             assert!(ending.within_budget(), "{ending:?} exceeds {CANCELLATION_BUDGET:?}");
+            if measured {
+                let used = report.counters.worker_memory_peak.expect("worker memory.peak");
+                assert!(used > 0 && used <= 64 * MIB);
+                worker_peak = worker_peak.max(used);
+            }
+        }
+    }
+    if measured {
+        let status = fs::read_to_string("/proc/self/status").unwrap();
+        let high = status.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap();
+        let rss = high.split_whitespace().next().unwrap().parse::<u64>().unwrap() * 1024;
+        let runner = bytes(&group, "memory.peak");
+        let combined = bytes(parent, "memory.peak");
+        println!("ailuros.stop bytes · process RSS peak {rss} · runner cgroup {runner} · \
+                  worker peak {worker_peak} · combined cgroup peak {combined}");
+        assert!(rss > 0 && runner > 0 && worker_peak > 0);
+        assert!(combined >= runner.max(worker_peak));
+        for line in fs::read_to_string(parent.join("memory.events")).unwrap().lines() {
+            let (event, count) = line.split_once(' ').unwrap();
+            if matches!(event, "oom" | "oom_kill" | "max") {
+                assert_eq!(count, "0", "{line}");
+            }
         }
     }
 }

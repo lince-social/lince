@@ -116,12 +116,28 @@ pub struct Saturated {
 
 impl fmt::Display for Saturated {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let resource = match (
+            self.wanted.memory > self.free.memory,
+            self.wanted.cores > self.free.cores,
+        ) {
+            (true, true) => "memory and core limits",
+            (true, false) => "memory limit",
+            (false, true) => "core limit",
+            (false, false) => "reservation",
+        };
+        let size = |bytes: u64| {
+            if bytes.is_multiple_of(MIB) {
+                format!("{} MiB", bytes / MIB)
+            } else {
+                format!("{bytes} bytes")
+            }
+        };
         write!(
             f,
-            "the worker pool is full: {} MiB and {} core(s) wanted, {} MiB and {} core(s) free",
-            self.wanted.memory / MIB,
+            "the worker pool is full ({resource}): {} and {} core(s) wanted, {} and {} core(s) free",
+            size(self.wanted.memory),
             self.wanted.cores,
-            self.free.memory / MIB,
+            size(self.free.memory),
             self.free.cores
         )
     }
@@ -133,6 +149,42 @@ impl std::error::Error for Saturated {}
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn admission_checks_both_edges_before_a_worker_can_start() {
+        let cap = 64 * MIB;
+        let pool = Budget::new(cap, 2);
+        let before = pool.free();
+        let limits = Limits {
+            memory: cap,
+            cores: 2,
+            processes: 8,
+            wall: std::time::Duration::from_secs(30),
+        };
+        let refused = pool.reserve(&Limits { memory: cap + 1, ..limits }).unwrap_err();
+        assert!(refused.to_string().contains("memory limit"));
+        assert!(refused.to_string().contains(&format!("{} bytes", cap + 1)));
+        assert_eq!(pool.free(), before);
+        let over = pool.reserve(&Limits { cores: 3, ..limits }).unwrap_err();
+        assert!(over.to_string().contains("core limit"));
+        assert_eq!(pool.free(), before);
+
+        // An unrelated reservation stays usable while another is refused.
+        let held = pool.reserve(&Limits { memory: cap - 1, cores: 1, ..limits }).unwrap();
+        assert_eq!(pool.free(), Free { memory: 1, cores: 1 });
+        let refused = pool.reserve(&limits).unwrap_err();
+        assert!(refused.to_string().contains("memory and core limits"));
+        let last = pool.reserve(&Limits { memory: 1, cores: 1, ..limits }).unwrap();
+        assert_eq!(pool.free(), Free { memory: 0, cores: 0 });
+        drop(last);
+        assert_eq!(pool.free(), Free { memory: 1, cores: 1 });
+        drop(held);
+        assert_eq!(pool.free(), before);
+        let exact = pool.reserve(&limits).unwrap();
+        assert_eq!(pool.free(), Free { memory: 0, cores: 0 });
+        drop(exact);
+        assert_eq!(pool.free(), before);
+    }
 
     #[test]
     fn a_lease_is_reserved_before_dispatch_and_given_back_when_dropped() {

@@ -8,6 +8,9 @@ if [[ $1 != --delegated ]]; then
     # Pass the build environment explicitly. Avoid a shell command string:
     # the service manager would expand Bash array references before Bash runs.
     settings=()
+    if [[ ${LINCE_STOP_TRIAL:-} == 1 ]]; then
+        settings+=(--property=MemoryMax=320M --property=MemorySwapMax=0 --setenv=LINCE_STOP_TRIAL=1)
+    fi
     for key in GITHUB_ACTIONS PATH HOME RUNNER_TEMP CARGO_HOME RUSTUP_HOME RUSTUP_TOOLCHAIN \
         CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG CARGO_TERM_COLOR \
         XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR WGPU_BACKEND LINCE_GEIST_TEST_WORKER \
@@ -30,4 +33,7 @@ mkdir "$LINCE_WORKER_CGROUP/test-runner"
 echo "$$" > "$LINCE_WORKER_CGROUP/test-runner/cgroup.procs"
 echo '+cpu +memory +pids' > "$LINCE_WORKER_CGROUP/cgroup.subtree_control"
 cat "$LINCE_WORKER_CGROUP/cgroup.subtree_control"
+if [[ ${LINCE_STOP_TRIAL:-} == 1 ]]; then
+    echo "$((256 * 1024 * 1024))" > "$LINCE_WORKER_CGROUP/test-runner/memory.max"
+fi
 exec "$@"

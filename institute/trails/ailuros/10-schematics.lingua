@@ -12,7 +12,7 @@ Use the parts from 09 and module interfaces from 02. Choose KiCad 10.0 project s
 Implement [the native bench](Workbench.lingua) on this contact graph. Create the same seven terminals twice in independent blank projects. In the first, draw the sheet before placing the parts. In the second, place the parts and wires first, then review and accept a proposed sheet. Ask for intended names and roles where the physical layout cannot supply them. Compare the three sets below by their corresponding component pins, allowing independent UUIDs.
 
 - [x] Propose a sheet from a partly wired board with one isolated pin. Show the open connection, leave it unresolved and allow saving. Undo acceptance as one edit. Confirm that all placements, jumper endpoints and the physical discrepancy survive.
-- [/] After acceptance, move W1 only on the bench. Compare the resulting [two simulation inputs](13-circuits.lingua) and trace a selected discrepancy to both sockets. In Custom compare a third independent graph extracted from copper.
+- [x] After acceptance, move W1 only on the bench. Compare the resulting [two simulation inputs](13-circuits.lingua) and trace a selected discrepancy to both sockets. In Custom compare a third independent graph extracted from copper.
 
 ## The first three nets
 
@@ -38,7 +38,7 @@ Excerpt from a `divider.kicad_sch` sheet with J1.2 at (38.1, 50.8) mm. The wire 
 ## Draw and revise a circuit
 
 - [x] Turn Laboratory’s Named nets into an editor over the selected `lince_ecad::Document`. Keep B43 as a regression case. Support placement, annotation, rotation, connection, deletion, copy, undo and reopen. Preserve embedded symbols, sheet instance paths and UUIDs. Detect external edits before publishing. Reject edits that would discard unsupported fields.
-- [/] Give a wire a visible endpoint and an electrical net. Distinguish crossings, junctions, labels, buses, intentional open pins and dangling ends. Preview the exact terminals affected by joining or splitting a net. Rerouting a line on the page should preserve electrical membership.
+- [x] Give a wire a visible endpoint and an electrical net. Distinguish crossings, junctions, labels, buses, intentional open pins and dangling ends. Preview the exact terminals affected by joining or splitting a net. Rerouting a line on the page should preserve electrical membership.
 - [x] Make a selection into a reusable sheet with named ports. Place two drive pods with separate local feedback nets. Show both affected occurrences before editing a shared sheet. Fork a sheet to change one pod independently. Trace a flattened connection back through its sheet path.
 - [x] Run electrical rules as the design changes. Explain missing supply or return paths, incompatible pin roles, voltage domains, conflicting drivers and missing pull-ups. Attach each finding to its pins and show the basis for any exception. Recheck when a substituted part changes the limits.
 

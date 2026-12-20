@@ -3,7 +3,7 @@ Follow a scalar observation from a purchased sensor through a Rust driver to a S
 
 ## Rust implementation in Lince
 
-- [/] After 02 and 09, choose **Add Rust firmware** on the controller. Create a Cargo project under `firmware/` and edit it in IDE. Select a target and map pins in the Inspector. Reference actual nets from 10 for a wired build. Display separate results for host tests, target build, simulation, installation and enrollment.
+- [x] After 02 and 09, choose **Add Rust firmware** on the controller. Create a Cargo project under `firmware/` and edit it in IDE. Select a target and map pins in the Inspector. Reference actual nets from 10 for a wired build. Display separate results for host tests, target build, simulation, installation and enrollment.
 - [x] Extend `crates/ailuros/src/profile.rs` and `crates/ailuros/src/project.rs` with a distinct C3 profile, locked Cargo build, artifact validation and recovery provider. Integrate `crates/ide/src/firmware.rs` and `crates/life/src/karma/firmware.rs` through Program requests. Keep the in-process assembler in `crates/firmware-build` limited to its RV32I role. Run Cargo and build scripts as explicit isolated jobs. Enable installation only through the authorized device adapter.
 - [x] Test `firmware_target` with the host test below, a RISC-V library build and a separately linked board image. Change a pin after compilation and reject the stale image. Feed an S3 artifact to the C3 selection and require refusal before any device write.
 
@@ -67,7 +67,7 @@ rustc --edition=2024 --crate-type=lib --target riscv32imc-unknown-none-elf sampl
 
 ## Build the missing Lince path
 
-- [/] Extend the firmware controls in Karma and the project support in `crates/ailuros`. Open the Cargo project in IDE Castle. Bind the selected occurrence to the verified board revision, pin map, bus, clock, memory and voltage domains. Follow a source assignment through the package pin, pad and net to its connector. Explain conflicts before compiling.
+- [x] Extend the firmware controls in Karma and the project support in `crates/ailuros`. Open the Cargo project in IDE Castle. Bind the selected occurrence to the verified board revision, pin map, bus, clock, memory and voltage domains. Follow a source assignment through the package pin, pad and net to its connector. Explain conflicts before compiling.
 - [x] Keep `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, sources, linker configuration and approved dependency revisions. Build for the selected target with locked dependencies. Capture features, compiler version, build inputs, debug ELF and the target-specific installation images, offsets and digests. Link them to the exact project and board revision. Keep credentials out of the archive.
 - [x] Separate pure Rust tests, target compilation, emulation, authorized installation and enrollment. Give simulated devices independent memory and reset history. Reproduce a known sample sequence on a host. Describe unsupported peripherals and timing differences. The Laboratory RV32I loop cannot certify a C3 image or its peripherals.
 - [x] Check the detected board and image again before a physical write. Reject a swapped device, mismatched chip or changed image. Test recovery after interruption. Verify the running image before recording success. Moving to Custom requires fresh pin validation and new physical evidence even when the same source builds.
@@ -81,5 +81,5 @@ The C3 needs a new reader for the descriptor above. Pin a compatible Rust toolch
 The subset in `crates/laboratory/src/firmware_mcu.rs` exercises RV32I and Laboratory peripherals. Check the image's instruction and peripheral requirements before offering emulation. Reject unsupported images with a reason. Keep host tests and hardware validation independently accessible.
 
 - [x] Preserve the old projects, camera profile, signing protocol and S3 worker as compatibility tests. Open old sources without rewriting them. Offer a reviewed port to Rust with explicit gaps in drivers and tests. Keep board-specific memory, boot and calibration data with the original device.
-- [x] Run the known S3 regression on its own worker. Verify that a C3 request cannot silently use it. A missing emulator must leave source editing and host tests available.
+- [/] Run the known S3 regression on its own worker. Verify that a C3 request cannot silently use it. A missing emulator must leave source editing and host tests available.
 } r_7F8QN3FDCKMEZNY6HVAGBC4YES

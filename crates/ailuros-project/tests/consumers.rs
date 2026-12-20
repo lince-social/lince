@@ -405,14 +405,31 @@ fn a_late_result_is_inspectable_against_its_inputs_and_replaces_no_newer_one() {
         )
         .expect("starts");
     let second = session.run(spec(&session), &runner).expect("starts");
+    let mut unrelated = completed(&second);
+    unrelated.running.read_digest.push('0');
+    assert!(matches!(
+        session.deliver(unrelated).expect("answers"),
+        Landed::Stale { .. }
+    ));
+    assert!(session.pending_spec(&second).is_some());
     let second_result = match session.deliver(completed(&second)).expect("lands") {
         Landed::Current { result } => result,
         other => panic!("the newest run is current, got {other:?}"),
     };
-    assert!(matches!(
-        session.deliver(completed(&first)).expect("lands"),
-        Landed::Superseded { .. }
-    ));
+    let first_result = match session.deliver(completed(&first)).expect("lands") {
+        Landed::Superseded { result, newer } => {
+            assert_eq!(newer, second_result);
+            result
+        }
+        other => panic!("only the newer settings can be current, got {other:?}"),
+    };
+    assert_ne!(first_result, second_result, "identical outputs have distinct evidence");
+    let earlier = session.inspect_result(&first_result).expect("earlier settings");
+    assert_eq!(earlier.evidence.settings["supply"], "3.3 V");
+    assert!(!earlier.current);
+    let latest = session.inspect_result(&second_result).expect("current settings");
+    assert_eq!(latest.evidence.settings["supply"], "5 V");
+    assert!(latest.current);
     assert_eq!(session.ledger().current(&target), Some(&second_result));
 
     // Reuse: the same kind, files, digests and settings reuse the current result; other

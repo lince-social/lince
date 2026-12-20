@@ -1509,6 +1509,13 @@ impl Session {
         self.track(&target, &experiment, spec.read.clone());
         let evidence = self.evidence_for(&target, &spec);
         let running = runner.dispatch(&spec)?;
+        if running.kind != spec.kind || running.read_digest != spec.read_digest() {
+            runner.cancel(&running)?;
+            return Err(Error::Refused("The runner did not freeze the requested job and inputs.".into()));
+        }
+        if self.specs.contains_key(&running.id) {
+            return Err(Error::Refused(format!("Run {} is already in flight.", running.id)));
+        }
         // The newest run is what the target's work now waits for: an earlier stop or failure is
         // no longer its newest word.
         self.failed.remove(&target);
@@ -1517,7 +1524,7 @@ impl Session {
         // started may land current, so an earlier one arriving late never replaces it.
         self.ledger.advance(&target);
         self.ledger
-            .start(&running, &target, &experiment, &spec.expect);
+            .start(&running, &target, &experiment, &spec);
         self.runs.insert(running.id, evidence);
         self.specs.insert(running.id, spec);
         Ok(running)
@@ -1561,6 +1568,11 @@ impl Session {
     /// [`jobs::Landed::Superseded`] — inspectable, and changing no newer verdict.
     pub fn deliver(&mut self, reply: Reply) -> Result<jobs::Landed, Error> {
         let pending = self.specs.get(&reply.running.id);
+        if pending.is_some() && self.pending_spec(&reply.running).is_none() {
+            return Ok(jobs::Landed::Stale {
+                reason: "The reply differs from the pending job or its frozen inputs.".into(),
+            });
+        }
         let changed = pending.is_some_and(|spec| {
             spec.settings.get("_provider").and_then(serde_json::Value::as_str)
                 != self.job_providers.get(&spec.kind).map(String::as_str)

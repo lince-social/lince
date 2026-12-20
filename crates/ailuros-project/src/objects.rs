@@ -405,7 +405,7 @@ impl ObjectRef {
         )
     }
 
-    /// A reference to one saved result of `experiment` against the read set digest `digest`.
+    /// A reference to one saved result of `experiment` by its complete evidence digest.
     pub fn result(project: &ProjectId, experiment: &str, digest: &str) -> Result<ObjectRef, Error> {
         ObjectRef::new(
             project.clone(),

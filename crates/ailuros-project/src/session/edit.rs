@@ -661,6 +661,14 @@ impl Session {
                      never written by an edit, so to an edit its files are read-only"
                 ),
             }),
+            None if known.role == Role::Evidence || matches!(
+                family, "acceptance-plan" | "experiment-physical-trial" | "experiment-attempt"
+            ) => Err(Error::Unsupported {
+                what: family.to_owned(),
+                reason: format!(
+                    "{family} is a recorded observation or frozen input. Its original is read-only. Record another through its own operation."
+                ),
+            }),
             None => Err(Error::Unsupported {
                 what: family.to_owned(),
                 reason: format!(
@@ -748,10 +756,12 @@ impl Session {
         for path in pending.bytes.keys() {
             before.insert(path.clone(), self.staged.get(path).cloned());
         }
+        // A recovered draft can restart the in-memory generation. Journal
+        // request IDs must stay unique across that boundary (including undo).
         let request = Text::from(format!(
-            "{}/{}/{}",
+            "{}/edit/{}/{}",
             self.project.0,
-            self.generation.0,
+            self.store.next_seq(),
             pending.edit.field()
         ));
         let ops = pending.scene.clone();
@@ -823,9 +833,9 @@ impl Session {
                 .map(|(path, staged)| (path.as_str(), staged.as_ref())),
         )?;
         let request = Text::from(format!(
-            "{}/{}/undo/{}",
+            "{}/undo/{}/{}",
             self.project.0,
-            self.generation.0,
+            self.store.next_seq(),
             undoable.edit.field()
         ));
         // The scene ops that undo what last applied; their own inverses redo it next time.

@@ -161,6 +161,7 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     edit(&mut session, "4k7");
     let head = session.head();
     assert!(head.journal > exported_at, "the head moved on");
+    assert_eq!(session.journal_sources().unwrap()[SHEET_PATH], session.bytes_of(SHEET_PATH).unwrap());
     assert_eq!(head.exported_at, Some(exported_at), "the export did not");
     assert_eq!(head.unsaved, vec![SHEET_PATH.to_owned()]);
 

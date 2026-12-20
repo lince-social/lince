@@ -600,6 +600,9 @@ pub enum Landed {
 /// What the ledger remembers about a dispatched run until its reply arrives.
 #[derive(Clone, Debug)]
 struct Pending {
+    /// Frozen run identity and settings, including the selected provider.
+    running: Running,
+    settings: String,
     /// The internal target id of the object this run produces a result for.
     target: u64,
     /// The source generation of that target when the run started.
@@ -680,7 +683,7 @@ impl Ledger {
     /// Record that `running` produces a result for `target` under `experiment`, capturing the
     /// target's current generation.
     ///
-    /// `expect` is the output names the caller will adopt; a reply missing one of them is
+    /// `spec` fixes the settings and outputs the caller will adopt. A reply missing one is
     /// malformed and publishes nothing.
     ///
     /// Returns the captured generation. A reply for a run that was never started here lands
@@ -690,7 +693,7 @@ impl Ledger {
         running: &Running,
         target: &ObjectRef,
         experiment: &str,
-        expect: &[&'static str],
+        spec: &JobSpec,
     ) -> u64 {
         let id = self.intern(target);
         let captured = self.heads.generation(id);
@@ -699,8 +702,10 @@ impl Ledger {
             Pending {
                 target: id,
                 captured,
+                running: running.clone(),
+                settings: spec.settings.to_string(),
                 experiment: experiment.to_owned(),
-                expect: expect.to_vec(),
+                expect: spec.expect.clone(),
             },
         );
         captured
@@ -714,6 +719,11 @@ impl Ledger {
     /// nothing at all and lands [`Landed::Stale`] with the reason, which is what keeps the last
     /// good result readable and keeps a partial output out of the project.
     pub fn land(&mut self, reply: Reply, now_current: bool) -> Landed {
+        if self.pending.get(&reply.running.id).is_some_and(|p| p.running != reply.running) {
+            return Landed::Stale {
+                reason: "the reply does not match the job and inputs dispatched under this id".into(),
+            };
+        }
         let Some(pending) = self.pending.remove(&reply.running.id) else {
             return Landed::Stale {
                 reason: format!(
@@ -748,11 +758,11 @@ impl Ledger {
                 reason: "the target this run answered for is no longer read".to_owned(),
             };
         };
-        let key = reply_key(&reply);
+        let key = reply_key(&pending, &reply);
         let result = match ObjectRef::result(
             &self.project,
             &pending.experiment,
-            &reply.running.read_digest,
+            &key.0.to_hex(),
         ) {
             Ok(result) => result,
             Err(error) => {
@@ -761,7 +771,8 @@ impl Ledger {
                 };
             }
         };
-        if !now_current {
+        if !now_current && self.heads.generation(pending.target) == pending.captured {
+            // An already superseded reply must not invalidate a newer pending job.
             self.heads.advance(pending.target);
         }
         let placed = self.heads.offer(pending.target, pending.captured, key);
@@ -816,15 +827,15 @@ impl Ledger {
     }
 }
 
-/// The key of a landed reply: the kind, the frozen read set digest and every adopted output.
-///
-/// This is not a [`lince_incremental::products::product_key`], because no `Operator` ran in this
-/// process — a reviewed tool adapter did, outside it. The key is still the hash of what made the
-/// bytes, in this crate's own domain, so two replies from the same inputs and the same outputs
-/// share it and anything else does not.
-fn reply_key(reply: &Reply) -> ProductKey {
+/// Evidence belongs to an individual request. Different settings or captures
+/// can yield identical output bytes, even for the same frozen source files.
+/// Reuse is decided against the current evidence before starting a new job.
+fn reply_key(pending: &Pending, reply: &Reply) -> ProductKey {
     let mut hasher = ContentHasher::new(REPLY_DOMAIN);
     hasher
+        .str(&pending.experiment)
+        .u64(pending.captured)
+        .str(&pending.settings)
         .str(reply.running.kind.id())
         .str(&reply.running.read_digest);
     if let Some(outputs) = reply.outcome.outputs() {

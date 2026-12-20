@@ -423,6 +423,9 @@ pub(crate) struct Lamps {
     /// alternative proposes it.
     half_ns: u64,
     lamps: Vec<Lamp>,
+    /// Sorted occurrence indices, updated at model switches. No scan of
+    /// the other 255 timed lights when one circuit advances.
+    active: Vec<usize>,
     agenda: Agenda,
     /// Agenda entries processed: due edges, and retired entries dropped at the head.
     events: u64,
@@ -837,6 +840,7 @@ impl Lamps {
             guard: contacts::Guard::default(),
             half_ns: rounded_half(&circuit),
             lamps: Vec::new(),
+            active: Vec::new(),
             agenda: Agenda::default(),
             events: 0,
             steps: 0,
@@ -1513,6 +1517,13 @@ impl Lamps {
         let Some(lamp) = self.lamps.get_mut(index) else {
             return;
         };
+        let detailed = matches!(lamp.behavior, Behavior::Detailed { .. });
+        debug_assert_eq!(model == Model::Detailed, detailed);
+        match (self.active.binary_search(&index), detailed) {
+            (Err(at), true) => self.active.insert(at, index),
+            (Ok(at), false) => { self.active.remove(at); }
+            _ => {}
+        }
         let model=if model==Model::Timed && lamp.equivalent {Model::Equivalent}else{model};
         if lamp.intervals.last().map(|(_, m)| *m) == Some(model) {
             return;
@@ -1642,13 +1653,15 @@ impl Lamps {
     }
 
     /// The lamps from `len` on go, for copies that were never placed (a later lamp or the scene
-    /// edit was refused). A timer one of them armed is dropped when it comes due: no lamp holds
-    /// its index, or the lamp that does holds a timer of its own with its own deadline.
+    /// edit was refused). Reusing a slot must not inherit an old deadline
+    /// or a retired generation number.
     pub(crate) fn retire_from(&mut self, len: usize) {
+        if len >= self.lamps.len() {
+            return;
+        }
+        self.agenda.discard_timers_from(len as u32);
+        self.active.truncate(self.active.partition_point(|&i| i < len));
         for index in len..self.lamps.len() {
-            if let Behavior::Timed{generation,..}=self.lamps[index].behavior {
-                self.agenda.retire_timer(index as u32,TIMER,generation);
-            }
             self.accounting.release(&Self::object(index), false);
         }
         self.lamps.truncate(len);
@@ -1656,10 +1669,7 @@ impl Lamps {
 
     /// Lamps solved in detail: one electrical group each.
     pub(crate) fn solvers(&self) -> usize {
-        self.lamps
-            .iter()
-            .filter(|l| matches!(l.behavior, Behavior::Detailed { .. }))
-            .count()
+        self.active.len()
     }
 
     /// Whether lamp `index` is solved in detail.
@@ -1796,6 +1806,15 @@ impl Lamps {
 
     /// The earliest instant a timed lamp is due.
     pub(crate) fn next_due(&self) -> Option<u64> {
+        if self.live_timers() == 0 {
+            return None;
+        }
+        if let Some(head) = self.agenda.peek()
+            && self.due(head.node as usize) == Some(head.stamp.time)
+        {
+            return Some(head.stamp.time);
+        }
+        // A cancelled edge at the head must not wake the room.
         self.lamps
             .iter()
             .filter_map(|l| match l.behavior {
@@ -1928,14 +1947,15 @@ impl Lamps {
             );
         }
         after_timers();
-        for lamp in &mut self.lamps {
+        for &index in &self.active {
+            let lamp = &mut self.lamps[index];
             let Behavior::Detailed {
                 group,
                 trigger,
                 origin_ns,
             } = &mut lamp.behavior
             else {
-                continue;
+                return Err(format!("Copy {} lost its active circuit", index + 1));
             };
             let target = reached.saturating_sub(*origin_ns);
             if group.time_ns() >= target {
@@ -3644,6 +3664,39 @@ mod tests {
 
         lamps.time(lamp, 0).unwrap();
         assert!(lamps.internal_current(lamp).is_err(), "timed again, refused again");
+    }
+
+    #[test]
+    fn cancelled_placement_reuses_the_timer_slot_without_inheriting_its_generation() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let first = lamps.add_timed(0);
+        let slot = lamps.add_timed(0);
+        lamps.detail(slot, 0).unwrap();
+        lamps.time(slot, 0).unwrap();
+        lamps.add(0).unwrap();
+        assert_eq!(lamps.solvers(), 1);
+        lamps.retire_from(1);
+        assert_eq!(lamps.solvers(), 0);
+        assert_eq!(lamps.live_timers(), 1);
+        assert_eq!(lamps.agenda.len(), 1);
+        assert_eq!(lamps.advance(100 * MS).unwrap(), 0);
+        let replacement = lamps.add_timed(100 * MS);
+        assert_eq!(replacement, slot);
+        assert_eq!(lamps.live_timers(), 2);
+        assert_eq!(lamps.advance(500 * MS).unwrap(), 1);
+        assert_eq!(lamps.on(first), Some(false));
+        assert_eq!(lamps.on(replacement), Some(true));
+        assert_eq!(lamps.next_due(), Some(600 * MS));
+        assert_eq!(lamps.advance(600 * MS).unwrap(), 1);
+        assert_eq!(lamps.events(), 2);
+        lamps.detail(first, 600 * MS).unwrap();
+        lamps.stop(first, 600 * MS).unwrap();
+        lamps.start_detailed(first, 600 * MS).unwrap();
+        lamps.cut(first, 600 * MS).unwrap();
+        assert_eq!(lamps.solvers(), 0);
+        lamps.stop(replacement, 600 * MS).unwrap();
+        assert_eq!(lamps.next_due(), None);
+        assert_eq!(lamps.live_timers(), 0);
     }
 
     /// The room: 256 copies, all on at time zero, each changes 120 times in `0 < t ≤ 60 s` and

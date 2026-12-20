@@ -287,6 +287,21 @@ impl Agenda {
         retired as usize
     }
 
+    /// Forget the timer slots owned by discarded nodes. Their indices may be
+    /// reused starting at generation one, so remove both the generation
+    /// records and *all* their pending edges, including retired generations.
+    /// Other jobs, ids and the history of cancellations remain untouched.
+    pub fn discard_timers_from(&mut self, first: u32) {
+        self.heap.retain(|Reverse(p)| {
+            p.node < first || !matches!(p.job, Job::Fire { .. })
+        });
+        for edge in self.timers.split_off(&(first, TimerIx::MIN)).into_values() {
+            let retired = u64::from(edge.pending);
+            self.live -= retired;
+            self.cancelled += retired;
+        }
+    }
+
     /// Takes the entry made with id `id` out of the agenda, if it is still pending; whether it
     /// was there. For a known future input withdrawn before its instant: one pass over the
     /// entries, which is what a binary heap costs to amend anywhere but at its head.

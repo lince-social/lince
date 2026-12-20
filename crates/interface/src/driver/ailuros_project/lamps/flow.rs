@@ -101,6 +101,7 @@ impl Lamps {
         if !matches!(&lamp.behavior, Behavior::Stopped | Behavior::Unpowered) {
             return Err("Use Run in detail for a running lamp".into());
         }
+        super::budget::admit(self.len(), self.solvers() + 1, super::budget::allowance())?;
         let (group, trigger) = self
             .circuit_of(index)
             .group(LOWER, true, 13 + index as u64)?;

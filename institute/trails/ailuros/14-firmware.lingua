@@ -81,5 +81,5 @@ The C3 needs a new reader for the descriptor above. Pin a compatible Rust toolch
 The subset in `crates/laboratory/src/firmware_mcu.rs` exercises RV32I and Laboratory peripherals. Check the image's instruction and peripheral requirements before offering emulation. Reject unsupported images with a reason. Keep host tests and hardware validation independently accessible.
 
 - [x] Preserve the old projects, camera profile, signing protocol and S3 worker as compatibility tests. Open old sources without rewriting them. Offer a reviewed port to Rust with explicit gaps in drivers and tests. Keep board-specific memory, boot and calibration data with the original device.
-- [/] Run the known S3 regression on its own worker. Verify that a C3 request cannot silently use it. A missing emulator must leave source editing and host tests available.
+- [x] Run the known S3 regression on its own worker. Verify that a C3 request cannot silently use it. A missing emulator must leave source editing and host tests available.
 } r_7F8QN3FDCKMEZNY6HVAGBC4YES

@@ -13,7 +13,7 @@ What happens to the camera when both wheels start turning? Connect the mass, con
 - [x] Bind each solver's inputs and outputs to the local port indices of its `Stepping` adapter. Preserve dimensions, frames, signs, delays and feedthrough. Reuse the mixed-signal and Dynamics adapters. Add explicit adapters for firmware and thermal models. Schedule frame timestamps through the master and keep image bytes in the media service.
 - [x] Order events by nanoseconds, microstep and source. Schedule both edges of a short pulse even between mechanical updates. Report overruns, failed convergence and the first divergent signal. Show how device cycles map to time and where a timing comparison lacks evidence.
 - [x] Extend the [Commodity simulation detail controls](Fidelity.lingua) to coupled studies. Let a person replace one detailed model with a measured response or a simpler equivalent. Show exactly what becomes unobservable. Transfer compatible state at a recorded boundary. Offer a compatible replay or explicit restart when state cannot be mapped. Mark injected signals, externally supplied energy and hypothetical material properties throughout the report.
-- [/] Compare supplied energy with stored energy changes, useful mechanical work and losses over the same boundary and interval. Avoid counting electrical losses a second time when they enter the thermal model. Inspect residuals beside numerical tolerances and measurement uncertainty.
+- [x] Compare supplied energy with stored energy changes, useful mechanical work and losses over the same boundary and interval. Avoid counting electrical losses a second time when they enter the thermal model. Inspect residuals beside numerical tolerances and measurement uncertainty.
 
 ## Exchanging a model
 

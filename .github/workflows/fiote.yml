@@ -61,17 +61,14 @@ jobs:
         with:
           scope: fiote-${{ matrix.part }}
           fallback-scope: ${{ matrix.fallback }}
-      - name: Install the software Vulkan driver for Fiote pictures
-        if: matrix.part == 'cases'
-        run: sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
       - name: Run the part
         run: bash .github/test-fiote.sh ${{ matrix.part }}
-      - name: Keep the Fiote pictures and reports
+      - name: Keep a small copy of the case report for review
         if: matrix.part == 'cases' && !cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: fiote-review-${{ github.sha }}
-          path: fiote-review/
+          name: fiote-report-${{ github.sha }}
+          path: fiote-out/fiote-cases.json
           if-no-files-found: ignore
           retention-days: 7
       - name: Keep the interface and the case report for local testing

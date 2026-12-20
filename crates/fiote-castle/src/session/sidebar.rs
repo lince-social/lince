@@ -555,9 +555,19 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     } else {
         r.title.as_str()
     };
+    // A wrapped title used to push the activity (or source) out of the
+    // 44 px row. Keep both labels to one line, with the full text still
+    // available in the accessible name and tooltip.
+    let font = w.theme_of(p.item).font();
+    let one_line = |size: f32| {
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fixed((size * font * look::LINE_HEIGHT).ceil()))
+            .clip()
+    };
     let name = w.label(
         first,
-        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        one_line(look::BODY),
         look::text(look::BODY, look::INK),
         title,
     );
@@ -580,7 +590,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     };
     w.label(
         words,
-        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        one_line(look::SMALL),
         look::text(look::SMALL, SECONDARY),
         &second,
     );

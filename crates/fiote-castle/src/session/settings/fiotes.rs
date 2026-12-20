@@ -283,7 +283,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                     },
                     Some(Rc::new(move |w: &mut World| open_fiote(&p, w, &open))),
                 );
-                // The one step that makes it ready, beside its state.
+                // One repair, or direct access to the model of a configured Fiote.
                 let (p, r) = (panel.clone(), record.clone());
                 match now {
                     "Off" => {
@@ -307,17 +307,16 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                             move |w| connect_for(&p, w, &r),
                         );
                     }
-                    "Choose a model" | "Off · Choose a model" => {
-                        action_named(
-                            w,
-                            slot,
-                            "Choose",
-                            &format!("Choose a model for {shown_name}"),
-                            move |w| {
-                                p.settings.choose_model.replace(Some(r.clone()));
-                                open_fiote(&p, w, &r);
-                            },
-                        );
+                    "Ready" | "Working" | "Choose a model" | "Off · Choose a model" => {
+                        let (label, name) = if matches!(now, "Ready" | "Working") {
+                            ("Change model", format!("Change model for {shown_name}"))
+                        } else {
+                            ("Choose", format!("Choose a model for {shown_name}"))
+                        };
+                        action_named(w, slot, label, &name, move |w| {
+                            p.settings.choose_model.replace(Some(r.clone()));
+                            open_fiote(&p, w, &r);
+                        });
                     }
                     _ => (),
                 }

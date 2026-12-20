@@ -229,7 +229,18 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     // Choose from its row in the list: the page opens at its Model picker.
     if p.settings.choose_model.borrow().as_deref() == Some(record) {
         p.settings.choose_model.replace(None);
-        open_picker(w, model_at.get());
+        // Populate the draft before selecting a model. Defer until layout so
+        // the popup is anchored to the actual field, including in narrow views.
+        let accounts = p.settings.accounts;
+        let ready = w.memo(move |w| w.read(stored).0.is_object() && !w.get(accounts).is_null());
+        w.effect(move |w| {
+            if !w.read(ready) {
+                return;
+            }
+            let at = model_at.get();
+            let id = w.after(16_000_000, move |w| open_picker(w, at));
+            w.on_cleanup(move |w| w.cancel_timer(id));
+        });
     }
     touches(p, w, body, record, status, &picking);
     doing(p, w, body, record, status);

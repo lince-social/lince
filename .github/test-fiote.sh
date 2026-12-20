@@ -38,6 +38,8 @@ case "${1:-}" in
         run cargo test --locked -p lince-fiote --lib
         # Every Fiote request has a control in the Castle that sends it, or a reason none does.
         run cargo test --locked -p lince-fiote --test castle_ledger
+        run cargo test --locked -p lince-fiote --test acp -- \
+            private_urls questions_validate stopping_permission
         run cargo test --locked -p lince-boards --test threads
         run cargo test --locked -p lince-fiote-castle
         run cargo test --locked -p engine --lib presence
@@ -49,6 +51,7 @@ case "${1:-}" in
         run cargo test --locked -p lince-stage --lib scene::table::tests::a_whole_flush_fills_the_buffer_past_the_shadow
         ;;
     interface)
+        run python3 -B .github/scripts/geist_inventory_cases.py PrivateButton
         run cargo test --locked -p lince-interface --lib -- \
             geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote driver::case::tests:: driver::provider::tests::
         ;;
@@ -64,6 +67,9 @@ case "${1:-}" in
         run bash -c 'target/debug/lince-interface drive --host headless --pictures "$PWD"/fiote-review/pictures \
             institute/trails/design/evidence/fiote/look-*.case \
             crates/interface/cases/protein-filter.case > fiote-review/walks.json'
+        run python3 institute/trails/design/evidence/fiote/review.py "$scratch/review"
+        run bash -c 'target/debug/lince-interface drive --host headless --pictures "$PWD/fiote-review/pictures" \
+            "$HOME"/review/*.case > fiote-review/review.json'
         ;;
     *)
         echo "Unknown part: ${1:-}" >&2

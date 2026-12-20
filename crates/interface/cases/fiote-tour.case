@@ -577,6 +577,22 @@ wait for label "Scripted Careful answers*Back to defaults*" in "Fiote"
 click field "Message" in "Fiote"
 type "An unsent note"
 
+# Five clicks from the conversation to a saved model. Reopen to read it back.
+click button "Settings" in "Fiote"
+click button "Fiotes" in "Fiote"
+wait for button "Change model for Design" in "Fiote"
+click button "Change model for Design" in "Fiote"
+wait for field "Search Model" in "Model choices" focused
+click row "*risk*" in "Model choices"
+wait for button "Save changes" in "Fiote"
+click button "Save changes" in "Fiote"
+wait for label "Save state" in "Fiote" value "Saved*"
+click button "Back to fiotes" in "Fiote"
+click button "Design" in "Fiote"
+wait for combo "Model" in "Fiote" value "Scripted Brisk*"
+click button "← Where does adding a contact*" in "Fiote"
+wait for field "Message" in "Fiote" value "An unsent note"
+
 # 22. Compact Sand: … → Place on canvas puts the thread beside the work, 420 × 520, no sidebar,
 #     the same draft (two views of one thread share one draft). ⤢ opens the Castle on this
 #     thread with the draft and the caret where they were; the Sand stays.

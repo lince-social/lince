@@ -1,0 +1,149 @@
+"""Build drawing-only F4 cases in a scratch directory from the checked-in journeys."""
+
+import sys
+from pathlib import Path
+
+out = Path(sys.argv[1])
+out.mkdir(parents=True, exist_ok=True)
+here = Path(__file__).parent
+cases = Path("crates/interface/cases")
+tour = (cases / "fiote-tour.case").read_text()
+
+
+def insert(text, anchor, extra):
+    assert text.count(anchor) == 1, anchor
+    return text.replace(anchor, anchor + "\n" + extra)
+
+
+def write(name, text):
+    (out / f"{name}.case").write_text(text)
+
+
+protein = (cases / "fiote-protein.case").read_text()
+protein = insert(protein, 'expect button "Any Protein" shown',
+                 'expect button "Review rules" painted\nwait rest\nsnapshot "protein-open"')
+protein = insert(protein, 'expect button "Thread 1*" in "Fiote Castle" absent',
+                 'wait rest\nexpect label "Review rules" in "Fiote Castle" painted\nsnapshot "protein-selected"')
+write("protein", protein)
+
+override = tour
+for state, name in [("shown", "override"), ("absent", "reverted")]:
+    override = insert(override, f'''expect button "Use Fiote's settings again" in "Fiote" {state}\ntree''',
+                      f'wait rest\nsnapshot "thread-{name}"')
+write("override", override)
+
+for name, width, height in [("compact", 520, 510), ("wide", 1200, 722)]:
+    write(name, f'''case {name}
+tags fiote-look
+output 2000x1100
+timeout 60
+place "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+click button "Thread 1*" in "Fiote Castle"
+wait rest
+edit on
+wait for group "Edit panel"
+settle 1
+drag group "Fiote Castle" from 878 658 to {width-2} {height-2} over 0.45
+settle 1
+click button "Done editing"
+wait gone group "Edit panel"
+wait rest
+expect group "Fiote Castle" width {width} within 2
+expect group "Fiote Castle" height {height} within 2
+tree
+snapshot "rest"
+click button "Thread menu" in "Fiote Castle"
+wait for button "Thread details" in "Thread menu"
+settle 0.5
+snapshot "menu"
+click button "Thread details" in "Thread menu"
+wait rest
+tree
+snapshot "details"
+''')
+
+for theme in ("dark", "light", "moss", "pink"):
+    look = (here / f"look-{theme}.case").read_text()
+    start = look[:look.index("snapshot")]
+    settings = start.replace("fiote_look_", "instructions_") + '''click button "Settings" in "Fiote Castle"
+wait for button "Fiotes" in "Fiote Castle"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Lince Fiote" in "Fiote Castle"
+click button "Lince Fiote" in "Fiote Castle"
+wait for field "Instructions" in "Fiote Castle"
+wait rest
+click field "Instructions" in "Fiote Castle"
+'''
+    for label, text in [("narrow", "iiii " * 75), ("wide", "WWWW " * 75),
+                        ("six", r"\n".join(["Line"] * 6)), ("seven", r"\n".join(["Line"] * 7))]:
+        settings += f'''key Ctrl+A
+type "{text}"
+wait for field "Instructions" in "Fiote Castle" value "{text}"
+sleep 0.3
+wait rest
+tree
+snapshot "{theme}-{label}"
+'''
+    write(f"instructions-{theme}", settings)
+
+    # Keep setup and the first Design turn, then stop, failure and retry.
+    active = (tour[:tour.index("# 7.")] + tour[tour.index("# 8."):tour.index("# 9.")]
+              + tour[tour.index("# 14."):tour.index("# 16.")])
+    active = active.replace("case fiote_tour", "case active_" + theme)
+    if theme != "dark":
+        preset = start[start.index("edit on"):].replace('click button "Done editing"',
+            'click button "Workspace, canvas and interface"\nclick button "Done editing"')
+        active = active.replace('place "Record Castle"', preset + 'place "Record Castle"')
+    active = insert(active, 'expect button "Stop" in "Fiote" shown', '''sleep 1
+snapshot "work"
+sample 2
+snapshot "work2"''')
+    active = insert(active, 'expect label "One more thing." in "Fiote" shown', 'sleep 0.3\nsnapshot "waiting"')
+    active = insert(active, 'wait for label "Needs you" in "Fiote"', 'wait rest\nsnapshot "failed"')
+    active += '''wait rest
+idle 2
+click field "Message" in "Fiote"
+type "Take it slow in the background"
+key Enter
+wait for label "Who is writing" in "Fiote" value "Design is working…"
+click button "Thread 1*" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Thread 1"
+wait for button "Where does adding a contact* · Design is working · *" in "Fiote"
+sleep 1
+snapshot "sidebar"
+sample 2
+snapshot "sidebar2"
+camera 10000 10000
+settle 1
+idle 1
+camera 0 0
+settle 1
+click button "Where does adding a contact*" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
+wait gone button "Stop" in "Fiote"
+edit on
+click button "Customization"
+wait for button "Workspace, canvas and interface"
+click button "Workspace, canvas and interface"
+click button "Interface controls and effects"
+click button "Shader reduced motion: Off"
+wait for button "Shader reduced motion: On"
+click button "Done editing"
+wait gone group "Edit panel"
+wait rest
+click field "Message" in "Fiote"
+type "Take it slow and keep still"
+key Enter
+wait for label "Who is writing" in "Fiote" value "Design is working…"
+wait for button "Where does adding a contact* · Design is working · *" in "Fiote"
+sleep 1
+snapshot "still"
+sample 2
+snapshot "still2"
+click button "Stop" in "Fiote"
+wait gone button "Stop" in "Fiote"
+wait rest
+idle 2
+'''
+    write(f"active-{theme}", active)

@@ -517,3 +517,58 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         },
     ))));
 }
+
+#[cfg(test)]
+#[test]
+fn fiote_new_thread_tracks_the_preset_without_reopening() {
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+        vocab::Lod,
+    };
+    use lince_controls::theme::{self, ColorScheme, SandStyleKind, ThemeSettings};
+
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut stage = StageDouble::new(content, block, SIZE);
+    let scope = stage.w().kept_scope(1);
+    let panel = stage
+        .w()
+        .within(scope, |w| Panel::new(w, 1, "", "", "test"));
+    stage.w().add_item(1, "Fiote", panel.builder());
+    stage.place(1, [0., 0.], SIZE, Lod::Live);
+    stage.attach();
+    stage.pump();
+    for scheme in ColorScheme::ALL {
+        let theme = theme::table(
+            &ThemeSettings {
+                scheme,
+                ..Default::default()
+            },
+            Some(SandStyleKind::Fiote),
+            &Default::default(),
+        );
+        let gap = 8. * theme.spacing();
+        let size = 12. * theme.font();
+        stage.w().set_theme(theme);
+        stage.pump();
+        let within = stage.find(Role::ComboBox, "In").unwrap();
+        let to = stage.find(Role::Button, "To").unwrap();
+        let search = stage.find(Role::TextInput, "Search").unwrap();
+        let message = stage.find(Role::TextInput, "Message").unwrap();
+        let w = stage.w();
+        let marker = w.rows.children(within).last().unwrap();
+        let text = &w.rows.text[&marker];
+        assert_eq!(&*text.text, "▼");
+        let actual = w.styles.text[text.style.0 as usize].size;
+        assert!(
+            (actual - size).abs() < 0.01,
+            "{scheme:?} marker {actual} vs {size}"
+        );
+        assert_eq!(w.layout_of(within).gap[0], gap, "{scheme:?}");
+        let heights = [within, to, search, message].map(|n| w.rows.lbox[n as usize].h);
+        println!("{scheme:?} gap {gap}, marker {actual}, control heights {heights:?}");
+        assert!(heights[0] >= 34.);
+        assert_eq!(heights, [heights[0]; 4], "{scheme:?}");
+    }
+}

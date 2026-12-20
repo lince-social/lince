@@ -358,6 +358,9 @@ impl fiote::provider::Provider for Sketch {
         use fiote::provider::{Message, Reply, ToolCall};
         assert!(tools.iter().any(|tool| tool.name == "lince_workspace"));
         let request = match messages.last().unwrap() {
+            Message::User(text) if text.contains("Check the copy") => {
+                json!({"op":"inspect","request_id":"verify"})
+            }
             Message::User(_) => json!({"op":"inspect"}),
             Message::Tool { id, name, result } => {
                 assert_eq!(name, "lince_workspace");
@@ -381,6 +384,12 @@ impl fiote::provider::Provider for Sketch {
                         "group":"entry","name":"Contact entry"}),
                     "publish" => json!({"op":"add","revision":revision,"request_id":"instance",
                         "name":"Contact entry"}),
+                    "verify" => {
+                        return Ok(Reply {
+                            text: "The copy is here.".into(),
+                            ..Default::default()
+                        });
+                    }
                     "instance" => {
                         return Ok(Reply {
                             text: "Saved and copied the sketch.".into(),
@@ -584,11 +593,40 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     assert_eq!(results[2]["count"], 2);
     assert_eq!(results[3]["verified"], true);
     assert_eq!(results[3]["pieces"].as_array().unwrap().len(), 6);
-    // Inspect in a separate turn using the original conversation's grant.
-    let latest = engine
-        .ask_workspace(&record, &record, &thread, json!({"op":"inspect"}))
-        .await
-        .unwrap();
+    // Ask in a new turn. Inspection is completed on the Content thread,
+    // so keep it moving, without granting access a second time.
+    tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            let state = host
+                .handle(FioteRequest::InspectThread {
+                    thread: thread.clone(),
+                })
+                .await
+                .unwrap();
+            if state.running.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    host.send(&thread, "Check the copy").await.unwrap().unwrap();
+    let checked = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            tokio::select! {
+                reply = receipts.recv() => break reply.unwrap(),
+                _ = tokio::time::sleep(Duration::from_millis(2)) => {
+                    stage.pump();
+                    assert!(stage.find(Role::Button, "Allow here").is_none());
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(checked["ok"], true, "{checked}");
+    let latest = &checked["result"];
     assert_eq!(latest["revision"], results[3]["revision"]);
     let mut edit = edit;
     edit["revision"] = latest["revision"].clone();

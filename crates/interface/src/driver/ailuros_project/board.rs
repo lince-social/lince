@@ -179,23 +179,23 @@ fn length(what: &str, text: &str) -> Result<i64, String> {
 
 /// The project's board: its member path, its name in the KiCad project and its parsed file.
 /// `None` while the project has none.
-fn board_of(shared: &Shared) -> Option<Result<(String, String, BoardFile), String>> {
+fn board_of(shared: &Shared) -> Option<Result<(String, String, Arc<BoardFile>), String>> {
     let session = shared.session.borrow();
     let selected = shared.selected().and_then(|object| match object.key {
         ObjectKey::BoardPad { board, .. } => Some(board),
         _ => None,
     });
-    let (path, staged) = session
+    let (path, _) = session
         .sources()
         .iter()
         .find(|(p, _)| p.starts_with(ELECTRONICS) && p.ends_with(".kicad_pcb")
             && selected.as_ref().is_none_or(|s| s == *p))?;
     let name = path[ELECTRONICS.len()..].to_owned();
-    Some(BoardFile::parse(&name, &staged.bytes).map(|b| (path.clone(), name, b)))
+    Some(session.board_file(path).map(|b| (path.clone(), name, b)))
 }
 
 /// The board, or why there is none to act on.
-fn the_board(shared: &Shared) -> Result<(String, String, BoardFile), String> {
+fn the_board(shared: &Shared) -> Result<(String, String, Arc<BoardFile>), String> {
     board_of(shared).unwrap_or_else(|| {
         Err("this project has no board yet: press Add board from sheet first".to_owned())
     })

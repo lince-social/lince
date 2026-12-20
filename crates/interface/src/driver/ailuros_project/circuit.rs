@@ -41,7 +41,6 @@ use lince_content::world::World;
 use lince_controls::look;
 use std::cell::RefCell;
 
-use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::circuit::{Divergence, ProjectSheet, Projection, Realized, compare};
 use lince_ecad::kicad::sheet::PinId;
 use lince_ecad::prototype::Prototype;
@@ -68,8 +67,8 @@ pub(crate) fn kicad_files(session: &Session) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// The session's sheet, read and flattened as it stands now.
-pub(crate) fn sheet(session: &Session) -> Result<ProjectSheet, String> {
-    ProjectSheet::read(&kicad_files(session))
+pub(crate) fn sheet(session: &Session) -> Result<Arc<ProjectSheet>, String> {
+    session.project_sheet().cloned()
 }
 
 /// The sheet's actual net names: every label that names a group of terminals, a sub-sheet's local
@@ -113,7 +112,7 @@ pub(crate) fn derive_prototype(
 /// [`lince_ecad::Document`] with the prototype and wiring derived from it, the actual graph when a
 /// bench exists, and every terminal whose group differs.
 pub(crate) struct Circuit {
-    pub(crate) sheet: ProjectSheet,
+    pub(crate) sheet: Arc<ProjectSheet>,
     /// The read-only projection, or why the sheet does not project (a symbol with no footprint,
     /// a library the tables do not name).
     pub(crate) projection: Result<Projection, String>,
@@ -129,7 +128,7 @@ pub(crate) struct Circuit {
 /// from the projection, and compare the two graphs.
 pub(crate) fn bind(session: &Session) -> Result<Circuit, String> {
     let files = kicad_files(session);
-    let sheet = ProjectSheet::read(&files)?;
+    let sheet = self::sheet(session)?;
     let projection = sheet.project(&files, PROJECTED);
     let bench = bench(session)?;
     let realized = bench
@@ -393,10 +392,11 @@ pub(crate) fn copper(
     else {
         return Ok(None);
     };
-    let Some(bytes) = session.bytes_of(&format!("{ELECTRONICS}{name}")) else {
+    let path = format!("{ELECTRONICS}{name}");
+    if session.bytes_of(&path).is_none() {
         return Ok(None);
-    };
-    let board = BoardFile::parse(&name, bytes)?;
+    }
+    let board = session.board_file(&path)?;
     let pins = sheet.pins_on(&board)?;
     let mut groups: Vec<BTreeSet<PinId>> = board
         .islands()?

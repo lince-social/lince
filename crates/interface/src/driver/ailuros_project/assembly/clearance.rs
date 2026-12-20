@@ -283,10 +283,10 @@ pub(crate) fn plug_of(session: &Session, opening: &Opening) -> Result<Plug, Stri
             ));
         }
     };
-    let bytes = session
-        .bytes_of(&board)
-        .ok_or_else(|| format!("{pair} is bound to {board}, which the project does not hold"))?;
-    let file = BoardFile::parse(&board[ELECTRONICS.len()..], bytes)
+    if session.bytes_of(&board).is_none() {
+        return Err(format!("{pair} is bound to {board}, which the project does not hold"));
+    }
+    let file = session.board_file(&board)
         .map_err(|e| format!("{board} does not read: {e}"))?;
     let (placement, through) = match (&binding.footprint_uuid, &binding.symbol_uuid) {
         (Some(uuid), _) => (
@@ -487,12 +487,12 @@ pub(crate) fn terminals_text(session: &Session) -> String {
     // board independently so identical pad names never merge across boards.
     let focus = opening_of(session).and_then(|o| plug_of(session, &o)).ok();
     let mut lines = Vec::new();
-    for (path, staged) in session.sources() {
+    for path in session.sources().keys() {
         let Some(name) = path.strip_prefix(ELECTRONICS) else { continue };
         if !name.ends_with(".kicad_pcb") || focus.as_ref().is_some_and(|p| &p.board != path) {
             continue;
         }
-        let line = BoardFile::parse(name, &staged.bytes)
+        let line = session.board_file(path)
             .and_then(|file| terminals_of(&file))
             .map(|said| format!("{path}: {said}"))
             .unwrap_or_else(|why| format!("{path} does not read: {why}"));

@@ -149,7 +149,7 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) {
             let make = || -> Result<String, String> {
                 let session = shared.session.borrow();
                 if key == "Trace flattened terminal" {
-                    return codec::trace(&circuit::sheet(&session)?, &values[10]);
+                    return codec::trace(session.project_sheet()?, &values[10]);
                 }
                 let plan = codec::preview(
                     &circuit::kicad_files(&session),

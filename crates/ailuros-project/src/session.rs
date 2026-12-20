@@ -34,6 +34,7 @@ mod board;
 mod consumers;
 mod derivation;
 mod drafts;
+mod drawings;
 mod edit;
 mod history;
 mod impact;
@@ -447,6 +448,7 @@ pub struct Session {
     review: Review,
     staged: BTreeMap<String, Staged>,
     member_version: u64,
+    drawings: drawings::Drawings,
     entry: String,
     ledger: Ledger,
     views: Arc<AtomicUsize>,
@@ -2026,6 +2028,7 @@ impl Session {
             review: Review::new(),
             staged: BTreeMap::new(),
             member_version: 0,
+            drawings: drawings::Drawings::default(),
             entry: String::new(),
             ledger,
             views: Arc::new(AtomicUsize::new(0)),
@@ -2062,6 +2065,7 @@ impl Session {
         self.engine.set(slot, Fact(staged.digest.clone()));
         self.review.bind_payload(path, &staged.digest);
         self.staged.insert(path.to_owned(), staged);
+        self.drawings.changed(path);
         self.member_version = self.member_version.wrapping_add(1);
     }
 
@@ -2156,6 +2160,7 @@ impl Session {
             self.engine.set(slot, Fact(String::new()));
         }
         let previous = self.staged.remove(path)?;
+        self.drawings.changed(path);
         self.member_version = self.member_version.wrapping_add(1);
         Some(previous)
     }

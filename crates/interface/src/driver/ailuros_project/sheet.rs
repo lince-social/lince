@@ -66,6 +66,7 @@ use super::{Castle, caption, group};
 
 mod hierarchy;
 
+#[cfg(test)]
 const ELECTRONICS: &str = "electronics/";
 
 /// A jumper's identity, derived from the two holes it joins, so moving a jumper keeps its identity
@@ -94,13 +95,10 @@ impl Sheet {
 }
 
 /// The root sheet's file name and its parsed file.
-fn root(session: &Session) -> Result<(String, SheetFile), String> {
-    let sheet = circuit::sheet(session)?;
+fn root(session: &Session) -> Result<(String, &SheetFile), String> {
+    let sheet = session.project_sheet()?;
     let name = sheet.root().to_owned();
-    let bytes = session
-        .bytes_of(&format!("{ELECTRONICS}{name}"))
-        .ok_or_else(|| format!("the root sheet {name} is not in the project"))?;
-    let file = SheetFile::parse(&name, bytes)?;
+    let file = sheet.at("/").ok_or_else(|| format!("the root sheet {name} is not in the project"))?;
     Ok((name, file))
 }
 
@@ -260,7 +258,7 @@ pub(crate) fn copy(
     ids: &mut Identities,
 ) -> Result<(kicad_edit::Edit, String), String> {
     let (name, _, symbol) = selected_symbol(session, selected)?;
-    let reference = free_reference(&circuit::sheet(session)?, &symbol.reference);
+    let reference = free_reference(session.project_sheet()?, &symbol.reference);
     let unit = u8::try_from(symbol.unit)
         .map_err(|_| format!("{} is unit {}, past what a copy places", symbol.reference, symbol.unit))?;
     let said = format!("Copy {} as {reference}", symbol.reference);

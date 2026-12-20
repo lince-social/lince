@@ -391,7 +391,7 @@ fn groups_text(
 ) -> String {
     match session_bound(project, turn, session) {
         Ok(bound) => match bound.partition(which) {
-            Ok(p) => format!("{} · {}", p.source, p.text(bound.document.design())),
+            Ok(p) => format!("{} · {} group(s) · {}", p.source, p.groups.len(), p.text(bound.document.design())),
             Err(why) => format!("{which} is unavailable: {why}"),
         },
         Err(why) => format!("unavailable: {why}"),

@@ -35,11 +35,17 @@ wait for label "Unpublished changes" in "Ailuros Project" number 0
 # Select J1.2 by its socket and verify the three terminal sets and the ideal reading.
 click button "Inspector" in "Ailuros Project"
 click field "Contact" in "Ailuros Project"
+key Ctrl+A
 type "A2"
+click button "Compare wiring" in "Ailuros Project"
 wait for label "Selected object" in "Ailuros Project" value "*J1*"
 wait for label "Terminal groups" in "Ailuros Project" number 3
 workload end "ailuros.open-and-edit"
 click button "As drawn" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
 click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 

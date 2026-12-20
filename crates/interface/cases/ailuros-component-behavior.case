@@ -134,6 +134,9 @@ click button "Apply typed entry" in "Ailuros Project"
 wait for label "Parsed quantity" in "Ailuros Project" value "Control position: 0.5 is 0.5 of travel · committed*position=0.5 of travel*"
 click button "As wired" in "Ailuros Project"
 click button "Reset bench run" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
 click button "Attach meter" in "Ailuros Project"
 click field "Contact" in "Ailuros Project"
 key Ctrl+A

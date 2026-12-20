@@ -55,8 +55,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 DOCKERFILE
 
+reports=${RUNNER_TEMP:-$PWD/target}/out
+mkdir -p "$reports"
 docker run --rm -i --network none --user "$(id -u):$(id -g)" --env HOME=/tmp/home \
-    --env "MODE=$mode" --env "PROVIDERS=$providers" \
+    --env "MODE=$mode" --env "PROVIDERS=$providers" --env "REVISION=${GITHUB_SHA:-unknown}" \
+    --mount "type=bind,source=$(realpath "$reports"),target=/reports" \
     --mount "type=bind,source=$(realpath "$bin"),target=/opt/lince/bin,readonly" \
     "$image" bash -s <<'INSIDE'
 set -euo pipefail
@@ -118,7 +121,8 @@ PY
 status=0
 run() {
     echo "::group::$MODE: lince drive $*"
-    "$lince" drive "$@" --host null || status=1
+    "$lince" drive "$@" --host null --revision "$REVISION" --needs logic,silicon,fmi,sensing \
+        --report "/reports/installed-$MODE-$2-report.json" || status=1
     echo "::endgroup::"
 }
 # Ailuros through the installed controls, on the bundled evaluators.

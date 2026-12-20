@@ -5,15 +5,19 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true ]] || { echo "For GitHub-hosted runners only" >&2; exit 1; }
 
 if [[ $1 != --delegated ]]; then
-    # Preserve the runner toolchain, grants and scratch paths without putting the
-    # environment in argv or the systemd journal. systemd reaps the entire unit.
-    env -0 | sudo systemd-run --quiet --wait --pipe --collect \
+    # Pass the build environment explicitly. Avoid a shell command string:
+    # the service manager would expand Bash array references before Bash runs.
+    settings=()
+    for key in GITHUB_ACTIONS PATH HOME RUNNER_TEMP CARGO_HOME RUSTUP_HOME RUSTUP_TOOLCHAIN \
+        CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG CARGO_TERM_COLOR \
+        RUSTFLAGS RUSTC_WORKSPACE_WRAPPER RUST_MIN_STACK LINCE_CI_LINKER LINCE_BUILD_ENVIRONMENT \
+        LINCE_C3_TOOLCHAIN LINCE_ESPFLASH LINCE_BOUNDED_WORKER LINCE_REFERENCE_FMUS LINCE_IPC2581_XSD
+    do
+        [[ -v $key ]] && settings+=("--setenv=$key=${!key}")
+    done
+    exec sudo systemd-run --quiet --wait --pipe --collect \
         --uid="$(id -u)" --gid="$(id -g)" --working-directory="$PWD" \
-        --property=Delegate=yes /bin/bash -c '
-            mapfile -d "" -t vars
-            exec env -i "${vars[@]}" /bin/bash "$@"
-        ' bash "$0" --delegated "$@"
-    exit
+        --property=Delegate=yes "${settings[@]}" /bin/bash "$0" --delegated "$@"
 fi
 shift
 

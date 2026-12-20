@@ -2269,8 +2269,9 @@ impl Run<'_> {
                 let samples = crate::driver::ailuros_project::workload::edits::projects()?;
                 Ok(Some(json!({"sample_for":"ailuros.open-and-edit","observation":samples})))
             }
-            Step::CompareBoards => {
-                let samples = crate::driver::ailuros_project::workload::edits::boards::compare()?;
+            Step::CompareBoards { warm } => {
+                let root = super::suite::mesh_cache()?;
+                let samples = crate::driver::ailuros_project::workload::edits::boards::compare(&root, *warm)?;
                 Ok(Some(json!({"sample_for":"ailuros.board-and-assembly","observation":samples})))
             }
             Step::ObserveRoom(count, paused) => {

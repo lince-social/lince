@@ -277,6 +277,15 @@ fn profile_root(case: &Case, dir: &Path, o: &Options) -> PathBuf {
     }
 }
 
+/// Only the product cache survives a priming run. The projects, ledger and
+/// destination still start afresh in the measured process.
+pub(super) fn mesh_cache() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)
+        .filter(|h| made_here(&h.join("x")))
+        .ok_or("meshes can only be cached in a drive scratch profile")?;
+    Ok(home.join(".cache/ailuros/meshes"))
+}
+
 /// What the application cache folder under `home` holds before a case starts.
 fn cache_state(home: &Path) -> &'static str {
     let populated = std::fs::read_dir(home.join(".cache"))
@@ -1647,6 +1656,11 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     }
     // Off: the owners count nothing, and each workload interval is timed alone.
     super::ailuros_project::workload::instrument(o.instrumented);
+    for line in &mut case.steps {
+        if let case::Step::CompareBoards { warm } = &mut line.step {
+            *warm = o.temperature != Temperature::Cold;
+        }
+    }
     // Mixed: the background room comes first, then the case's own steps, unchanged.
     if o.temperature == Temperature::Mixed && measured(&case) {
         let prelude = case::parse("cases/background-room", BACKGROUND_PRELUDE)?;
@@ -1888,6 +1902,12 @@ fn spawn_as(
         command.env(var, hosts);
     }
     lince_stage::gpu::driver_env::remove_from(&mut command);
+    if measured(case) {
+        // A fresh case directory resets the scene, but the measured
+        // process needs its own priming run's actual Stage caches.
+        command.env_remove("LINCE_STAGE_PIPELINE_CACHE");
+        command.env("LINCE_STAGE_CACHE_DIR", home.join(".cache/stage"));
+    }
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => return failed(format!("the case's process did not start: {e}")),
@@ -2108,7 +2128,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 if o.temperature != Temperature::Cold {
                     let priming = root.join(format!("case-{i}-a{attempt}-t{trial}-{word}-priming"));
                     let primed = std::fs::create_dir_all(&priming)
-                        .map(|()| spawn_as(&program, own.as_deref(), file, &priming, case, o, Temperature::Warm));
+                        .map(|()| spawn_as(&program, own.as_deref(), file, &priming, case, o, Temperature::Cold));
                     if !primed.as_ref().is_ok_and(|r| r["passed"] == json!(true)) {
                         return json!({ "case": case.name, "passed": false, "failure": { "reason": format!("the {} run's priming run failed", o.temperature.word()) } });
                     }
@@ -2163,7 +2183,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             let priming = root.join(format!("case-{i}-priming"));
             let primed = std::fs::create_dir_all(&priming)
                 .map_err(|e| format!("{}: {e}", priming.display()))
-                .map(|()| spawn(file, &priming, case, o, Temperature::Warm));
+                .map(|()| spawn(file, &priming, case, o, Temperature::Cold));
             let passed = primed
                 .as_ref()
                 .is_ok_and(|r| r["passed"] == json!(true));

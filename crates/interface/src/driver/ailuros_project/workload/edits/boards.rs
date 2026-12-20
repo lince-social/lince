@@ -120,7 +120,7 @@ fn fit(session: &Session, expected: [f64; 2]) -> Measured<[f64; 2]> {
     Ok(gaps.map(|g| g.gap_mm))
 }
 
-fn sample(copies: usize) -> Measured<Value> {
+fn sample(copies: usize, root: &std::path::Path, warm: bool) -> Measured<Value> {
     let scratch = tempfile::tempdir()?;
     let from = scratch.path().join("card-2.ailuros");
     let mut snapshot = populated(&divider(true)?, copies)?;
@@ -134,7 +134,11 @@ fn sample(copies: usize) -> Measured<Value> {
     }
     write_snapshot(&snapshot, &from, &Expectation::absent(), Limits::DEFAULT)?;
     let (mut session, _) = Session::open(&mut Archive::open_path(&from)?, Limits::DEFAULT)?;
-    let cache = Products::open(scratch.path().join("meshes"))?;
+    // Keep the two sizes independent. Warm profiles must hit the products
+    // written by the same exercise in the priming process, for both the
+    // original mesh and the repaired one. A cold profile must build each.
+    let cache = Products::open(root.join(copies.to_string()))?;
+    let expected_builds = u64::from(!warm);
     let mut targets = Vec::new();
     let mut original = Vec::new();
     for i in 0..copies {
@@ -149,9 +153,13 @@ fn sample(copies: usize) -> Measured<Value> {
         targets.push(session.track_result(&format!("fit-{i}"), read)?);
         let product = mesh(&session, &cache, i)?;
         check_mesh(&product, 10.)?;
+        let cached = warm || i != 0;
+        if product.source != if cached { Source::Cache } else { Source::Computed } {
+            return Err(format!("Unexpected initial mesh source at {}: {product:?}", slot(i)).into());
+        }
         original.push(product.key);
     }
-    if cache.computed() != 1 || !session.refresh().is_empty() {
+    if cache.computed() != expected_builds || !session.refresh().is_empty() {
         return Err("Equal placements did not share a current product".into());
     }
     fit(&session, [0.5, 0.5])?;
@@ -214,7 +222,8 @@ fn sample(copies: usize) -> Measured<Value> {
     let before_mesh = cache.computed();
     let (product, refresh_mesh) = timed(|| mesh(&session, &cache, 0))?;
     check_mesh(&product, 11.)?;
-    if product.key == original[0] || product.source != Source::Computed {
+    let expected = if warm { Source::Cache } else { Source::Computed };
+    if product.key == original[0] || product.source != expected {
         return Err("Stale mesh after repair".into());
     }
     for (i, key) in original.iter().enumerate().skip(1) {
@@ -234,7 +243,7 @@ fn sample(copies: usize) -> Measured<Value> {
     let jobs = super::super::counts()
         .zip(counters)
         .map(|(end, start)| end.1.wrapping_sub(start.1));
-    if rebuilt != 1
+    if rebuilt != expected_builds
         || jobs.is_some_and(|n| n != 0)
         || !prepared.unread.is_empty()
         || !prepared.findings.is_empty()
@@ -252,6 +261,7 @@ fn sample(copies: usize) -> Measured<Value> {
     }
     Ok(
         json!({"occurrences":copies,"affected":affected.len(),"rebuilt":rebuilt,
+        "primed":warm,"initial_mesh_builds":before_mesh,"refreshed_from_cache":warm,
         "query_evaluations":stats.ran,"query_hits":stats.hits,"jobs":jobs,
         "obstruction_mm":obstruction,"repaired_mm":repaired,"time_to_preview":time_to_preview,
         "move":move_time,"exact_fit":exact_fit,"copper":copper,"repair_preview":repair_preview,
@@ -260,10 +270,10 @@ fn sample(copies: usize) -> Measured<Value> {
     )
 }
 
-pub(crate) fn compare() -> Result<Value, String> {
+pub(crate) fn compare(root: &std::path::Path, warm: bool) -> Result<Value, String> {
     let mut samples = Vec::new();
     for n in [1, 100] {
-        samples.push(sample(n).map_err(|e| format!("{n} assembly placements: {e}"))?);
+        samples.push(sample(n, root, warm).map_err(|e| format!("{n} assembly placements: {e}"))?);
     }
     Ok(json!({"samples": samples}))
 }

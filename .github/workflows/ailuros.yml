@@ -141,7 +141,7 @@ jobs:
               "cases": ("lince-interface", "", "ffmpeg", "--suite ailuros --host null --needs logic,silicon,fmi,sensing", "", "--lib"),
               "scale": ("lince-interface", "", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock"),
               "scale-release": ("lince-interface", "--release", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock"),
-              "scale-audit": ("lince-interface", "--release", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock,measure"),
+              "scale-audit": ("lince-interface", "--release", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock,heap-audit"),
           }
           # Groups that are jobs of their own, outside the matrix.
           separate = {"cad-workers", "firmware-target", "s3-regression", "ngspice-reference", "fmi-reference", "kicad-reference", "graph", "installed"}
@@ -282,8 +282,20 @@ jobs:
               program="target/$profile/$PACKAGES"
               { echo "revision $REVISION"; rustc -Vv; echo "features $FEATURES"; sha256sum "$program"; } > "$out/program.log"
               echo "$program" > "$out/driver"
-              "$program" drive "${drive[@]}" 2>&1 | tee -a "$out/$name.log"
-              build=${PIPESTATUS[0]}
+              worker=()
+              if [[ $GROUP == cases ]]; then
+                # Dimensioned solid and native worker journeys must see the
+                # same delegated limits as an installed desktop.
+                worker=(bash .github/ailuros-workers.sh)
+              fi
+              "${worker[@]}" "$program" drive "${drive[@]}" >> "$out/$name.log" 2>&1
+              build=$?
+              if [[ -s "$out/$name-report.json" ]]; then
+                jq -r '.cases[] | select(.failure) | "\(.case):\(.failure.line) \(.failure.reason[:300])"' "$out/$name-report.json"
+              else
+                tail -c 3000 "$out/$name.log"
+                build=1
+              fi
             fi
             echo "$name $build" >> "$out/status.txt"
             exit 0
@@ -296,6 +308,11 @@ jobs:
               > "$out/$package.json" 2>/dev/null || true
             echo "::endgroup::"
           done
+          if [[ $GROUP == interface ]]; then
+            cargo test --locked -p lince-interface --lib --features test-clock,heap-audit \
+              heap_audit:: -- --test-threads=1 2>&1 | tee "$out/heap-audit.log"
+            echo "heap-audit ${PIPESTATUS[0]}" >> "$out/status.txt"
+          fi
 
       - name: Summarize
         if: ${{ !cancelled() }}

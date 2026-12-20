@@ -207,6 +207,15 @@ jobs:
       - name: Test the release executable before packaging
         run: bash .github/test-desktop.sh "target/$BUILD_TARGET/release/lince"
 
+      - name: Keep release desktop evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop
+          path: ${{ runner.temp }}/desktop-reports/*.json
+          retention-days: 5
+          if-no-files-found: warn
+
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         continue-on-error: true

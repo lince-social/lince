@@ -12,14 +12,44 @@ unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
 export RUST_MIN_STACK=33554432
 
 if (( $# )); then
-    "$1" drive --suite all --host headless
-    # "all" selects interface cases only. Keep the saved-scene pairs in
-    # one design run so each readback sees the preceding case's data.
-    "$1" drive --suite design --host headless
-    "$1" drive --suite geist --host headless --limit 600
-    "$1" drive --suite health --host null
-    python3 crates/radio/tests/serial.py "$1"
-    exit
+    application=$1
+    failed=0
+    desktop_suite() {
+        local suite=$1
+        shift
+        if [[ -z ${LINCE_DESKTOP_REPORTS:-} ]]; then
+            "$application" drive --suite "$suite" "$@" || failed=1
+            return
+        fi
+        local report="$LINCE_DESKTOP_REPORTS/$suite.json"
+        echo "::group::Desktop suite $suite"
+        # Preserve the full report as an artifact. Printing a tree for every
+        # mismatch can otherwise bury the first divergence in gigabytes of logs.
+        if ! "$application" drive --suite "$suite" "$@" --revision "$REVISION" \
+            --report "$report" >"$scratch/$suite.stdout"; then
+            failed=1
+            if [[ ! -s $report ]]; then tail -c 3000 "$scratch/$suite.stdout"; fi
+        fi
+        if [[ -s $report ]]; then
+            python3 - "$report" <<'REPORT' || failed=1
+import json, sys
+result = json.load(open(sys.argv[1]))
+print(result["passed"], "passed,", result["failed"], "failed")
+for case in result["cases"]:
+    failure = case.get("failure")
+    if failure:
+        print(case["case"], failure.get("line"), failure.get("reason", "")[:360])
+REPORT
+        fi
+        echo "::endgroup::"
+    }
+    desktop_suite all --host headless
+    # Keep saved-scene pairs together so each readback sees the preceding case's data.
+    desktop_suite design --host headless
+    desktop_suite geist --host headless --limit 600
+    desktop_suite health --host null
+    python3 crates/radio/tests/serial.py "$application" || failed=1
+    exit "$failed"
 fi
 
 case "${TEST_SUITE:-all}" in

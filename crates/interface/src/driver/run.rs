@@ -993,7 +993,23 @@ impl Run<'_> {
             }
             let p = self.middle(&seen);
             self.pointer(p, PointerCtl::Motion);
+            // A selection may replace a long history with one short row.
+            // Content already locates the next field in the new layout,
+            // while the Stage routes a press through the last flipped one.
+            // Wait for that particular layout, not merely any newer frame.
+            let (turn, shown) = self.hit_turn(seen.found.item)?;
             thread::sleep(Duration::from_millis(40));
+            if let Some(turn) = turn.filter(|t| *t > shown) {
+                self.send(StageCtl::Redraw { output: 0 });
+                self.watched(t, |r| {
+                    let (_, shown) = r.hit_turn(seen.found.item)?;
+                    if shown < turn {
+                        Err(format!("{t} needs layout {turn}, the output still shows {shown}"))
+                    } else {
+                        Ok(())
+                    }
+                })?;
+            }
             let again = self.one(t)?;
             let moved = seen
                 .visible
@@ -1004,6 +1020,15 @@ impl Run<'_> {
             }
         }
         Err(format!("{t} kept moving"))
+    }
+
+    fn hit_turn(&mut self, item: u32) -> Result<(Option<u64>, u64), String> {
+        let (reply, rx) = std::sync::mpsc::channel();
+        self.send(StageCtl::HitProbe { item, reply });
+        let probe = rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| "the Stage did not answer the hit map probe")?;
+        let shown = probe.flipped_turn.first().copied().ok_or("no primary output")?;
+        Ok((probe.maps.first().map(|(turn, _)| *turn), shown))
     }
 
     /// Keys go to the focused control: before they are sent, the input before them (the press

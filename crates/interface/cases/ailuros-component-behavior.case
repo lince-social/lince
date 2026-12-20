@@ -227,6 +227,15 @@ key Enter
 wait for label "Parsed quantity" in "Ailuros Project" value "Track resistance: 1 MΩ is 1000000 Ω · shown, not committed*track_ohm=10000 Ω*"
 wait for label "Meter reading" in "Ailuros Project" number 2.0 within 0.001
 
+# Run simulation above checked the initial state. Complete an experiment
+# now so the refusal below has an actual result to preserve.
+click button "Run" in "Ailuros Project"
+wait for label "Run status" in "Ailuros Project" value "planned · * · nothing has started"
+click button "Start run" in "Ailuros Project"
+wait for label "Run status" in "Ailuros Project" value "completed · digest *"
+wait for label "Last valid result" in "Ailuros Project" value "digest * on revision * · current"
+expect label "Last valid result" in "Ailuros Project" remember "loaded result"
+
 # An unsupported model is refused by name, and the placement it was bound to stays usable: the
 # previous model revision and its link are kept, and the last valid result keeps its own inputs.
 click field "Component family" in "Ailuros Project"
@@ -235,6 +244,7 @@ type "Wiper contact"
 click button "Behavior" in "Ailuros Project"
 wait for label "Library model" in "Ailuros Project" value "Refused: *"
 wait for label "Last valid result" in "Ailuros Project" other "no result yet"
+expect label "Last valid result" in "Ailuros Project" same "loaded result"
 click button "Part RV_10k · project library Ailuros" in "Ailuros Project"
 wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: behavior model linear-track-10000-ohm revision 1*"
 key Escape

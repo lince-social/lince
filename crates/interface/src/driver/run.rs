@@ -304,6 +304,7 @@ struct Run<'a> {
     /// The mixed trial placed a separate Castle before the first foreground action.
     mixed: bool,
     /// The Ailuros workloads begun and not yet ended, by identifier.
+    remembered: std::collections::BTreeMap<String, String>,
     workloads: std::collections::BTreeMap<String, crate::driver::ailuros_project::workload::Begun>,
     /// The places `detach` moved out of reach, to be put back.
     detached: Detached,
@@ -1434,6 +1435,24 @@ impl Run<'_> {
                         s.found.value.as_deref().unwrap_or("")
                     ),
                 ),
+                State::Remember(key) | State::Same(key) => {
+                    let value = s.found.value.as_deref()
+                        .filter(|text| !text.trim().is_empty())
+                        .ok_or_else(|| format!("{t} has no value to compare"))?;
+                    if matches!(state, State::Remember(_)) {
+                        if r.remembered.contains_key(key) {
+                            return Err(format!("a value is already remembered as {key}"));
+                        }
+                        r.remembered.insert(key.clone(), value.to_owned());
+                    } else {
+                        let before = r.remembered.get(key)
+                            .ok_or_else(|| format!("no value remembered as {key}"))?;
+                        if before != value {
+                            return Err(format!("{t} changed from “{before}” to “{value}”"));
+                        }
+                    }
+                    Ok(Some(json!({ "box": at, "shows": value, "name": key })))
+                }
                 State::Other(v) => match s
                     .found
                     .value
@@ -2565,6 +2584,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         recipient: case.recipient,
         revoked: Revoked::default(),
         mixed: false,
+        remembered: Default::default(),
         workloads: Default::default(),
         detached: Detached::default(),
         grants: granted(case),

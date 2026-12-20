@@ -147,6 +147,10 @@ pub enum State {
     /// `other "…"`: it shows some text, and not this one — a status line that moved on from a
     /// line the case knows to an answer it cannot know (`other ""`: it shows anything at all).
     Other(String),
+    /// Save nonempty displayed text, then require byte-for-byte equality
+    /// after an operation. Wildcards in the saved text remain literal.
+    Remember(String),
+    Same(String),
     Focused,
     /// `ringed`: it has the keyboard and its focus is visible, the ring drawn around it.
     Ringed,
@@ -647,6 +651,8 @@ impl Reader {
             "absent" => State::Absent,
             "value" => State::Value(self.text("the value")?),
             "other" => State::Other(self.text("the text it must no longer show")?),
+            "remember" => State::Remember(self.text("the name for this value")?),
+            "same" => State::Same(self.text("a remembered value")?),
             "focused" => State::Focused,
             "ringed" => State::Ringed,
             "checked" => State::Checked(true),

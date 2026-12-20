@@ -2,13 +2,13 @@
 
 <a id="stage-0"></a>
 
-**Next task · 20 December 2026 · Open.** Start here on the other PC. This file combines the handoff, current test queue and full design specification. F1–F3 landed in `main` with merge `7c1e8680c` on 18 December. Finish **F4** against the current checkout. Fix confirmed Fiote defects, retain reproducible evidence and give the owner a tested build for the signed-in trial. The earlier Phase 0 in Design.md describes the workspace features already built.
+**20 December 2026 · Stage 0 tested.** [F4 results and Linux build](#results) are ready for the owner's [signed-in trial](30-Direction.md#doit). The scripted runs use disposable participants. F1–F3 landed in main with `7c1e8680c`. This branch continues F4. The earlier Phase 0 in Design.md describes the workspace features already built.
 
-[Start testing](#run) · [Open issues](#queue) · [Record results](#results) · [Previous evidence](#evidence) · [Code map](#code)
+[Start testing](#run) · [Verification queue](#queue) · [Record results](#results) · [Previous evidence](#evidence) · [Code map](#code)
 
 [Design work order](Design.md#plan) · [Original symptoms](#wrong) · [Settled choices](#settled) · [Pages](#pages) · [Parts](#parts) · [Faces and activity](#faces) · [Where everything goes](#ledger) · [F1 Setup](#f1) · [F2 Conversation](#f2) · [F3 Collaboration](#f3) · [F4 Verification](#f4) · [Code map](#code)
 
-**Read this first.** The open queue below is authoritative for progress. F1–F3 and the control ledger are acceptance criteria. Their original imperative wording describes the intended behavior. An empty box there does not by itself mean missing code. Use the relevant page and control descriptions as you test. No need to replay earlier implementation cycles, open a worktree, recover a scratchpad or start an HTML design exercise.
+**Read this first.** The [results](#results) record the build, measured outcomes and limits of this review. F1–F3 and the control ledger are acceptance criteria. Their original imperative wording describes the intended behavior. An empty box there does not by itself mean missing code. Use the relevant page and control descriptions as you test. No need to replay earlier implementation cycles, open a worktree, recover a scratchpad or start an HTML design exercise.
 
 **What success feels like.** I open Fiote beside Organ, choose my existing account once, start a thread in the Design Record with Design as my usual collaborator and type “Where does adding a contact get confusing?” Design can ask for scoped workspace access and start working here. I can add Research as a regular participant, bring in @Fiote-3 for one message, stop a single reply, pin the conversation and return to the same work tomorrow. After setup and thread creation I think about people, tasks and Records. Model names appear in setup and in New thread. In an existing thread they wait in Thread details. A glance down the sidebar tells me who is in each thread, which ones are moving and which wait for me, before I open any.
 
@@ -67,11 +67,11 @@ The [four walks](evidence/fiote/) currently request 13 pictures per preset. Comp
 
 <a id="queue"></a>
 
-## Open queue in execution order
+## Verification queue in execution order
 
 ### 1. Verify the nine fixes from cycle 6
 
-The last visual review covered cycle 5. Confirm each change on the new build. Capture long instructions, an unconfigured account, a Fiote that cannot reply and an overflowing provider list explicitly if the default walk skips them.
+Cycle 5 preceded these changes. Confirm each change on a fresh build. Capture long instructions, an unconfigured account, a Fiote that cannot reply and an overflowing provider list explicitly if the default walk skips them.
 
 | ID | Pass condition | Where to look |
 |---|---|---|
@@ -87,18 +87,18 @@ The last visual review covered cycle 5. Confirm each change on the new build. Ca
 
 ### 2. Resolve known defects and missing evidence
 
-- [ ] **Combo spacing.** In [quiet_combo](../../../crates/fiote-castle/src/session.rs), reading `layout_of` and setting the scaled layout again can scale the gap twice. Compare a preset with a non-unit padding ratio against [Settings parts](../../../crates/fiote-castle/src/session/settings/parts.rs). Construct the layout from unscaled values. Check measured gaps in all presets.
-- [ ] **Dropdown marker.** Share the duplicated `MARKER` and `MARKER_GLYPH` constants between those two files. Keep the 12 px marker aligned and verify it once per preset.
-- [ ] **D5.** Add a `tree` step while Voice is open. Measure actual text button hit areas against the 30 px target. A screenshot cannot establish pointer reach.
-- [ ] **Item 25.** Follow [the scripted tour](../../../crates/interface/cases/fiote-tour.case) to give a thread its own model. Capture **Use Fiote's settings again** in Thread details. Activate it and verify the effective choice reverts for that thread only after reopening.
-- [ ] **Original save complaint.** Follow [F1](#f1) with a scripted account. Compare the edited field, durable value after restart and next request independently. Check rejection and recovery. Check that the [Protein filter](#f2) opens with readable choices, selects and clears, including repeated history refreshes.
+- [x] **Combo spacing.** In [quiet_combo](../../../crates/fiote-castle/src/session.rs), reading `layout_of` and setting the scaled layout again can scale the gap twice. Compare a preset with a non-unit padding ratio against [Settings parts](../../../crates/fiote-castle/src/session/settings/parts.rs). Construct the layout from unscaled values. Check measured gaps in all presets.
+- [x] **Dropdown marker.** Share the duplicated `MARKER` and `MARKER_GLYPH` constants between those two files. Keep the 12 px marker aligned and verify it once per preset.
+- [x] **D5.** Add a `tree` step while Voice is open. Measure actual text button hit areas against the 30 px target. A screenshot cannot establish pointer reach.
+- [x] **Item 25.** Follow [the scripted tour](../../../crates/interface/cases/fiote-tour.case) to give a thread its own model. Capture **Use Fiote's settings again** in Thread details. Activate it and verify the effective choice reverts for that thread only after reopening.
+- [x] **Original save complaint.** Follow [F1](#f1) with a scripted account. Compare the edited field, durable value after restart and next request independently. Check rejection and recovery. Check that the [Protein filter](#f2) opens with readable choices, selects and clears, including repeated history refreshes.
 
 ### 3. Finish F4 with disposable participants
 
-- [ ] Check the [F4 matrix](#f4) against this SHA, including keyboard navigation, idle frames, control inventory, failure and retry, separate participant cancellation, persistence and the prepared learning route. Use the [code map](#code) to find existing coverage before adding fixtures.
-- [ ] On a drawing session measure the face redraw area, rate and idle behavior. Exercise reduced motion and the four presets. Check peer writing visibility with one authorized and one unauthorized prepared peer.
-- [ ] Exercise the asking strip with questions and permissions together. Verify actor, scope, answering one independently, expiry, Stop and revocation. Keep person-only choices under human control.
-- [ ] Rehearse the [workspace scenario](Design.md#acceptance) with a scripted tool-capable provider and disposable Cell. Reuse the [native field guide](30-Direction.md#contract). Verify two editable notes, neighboring sketch, interruption, preservation of human edits, save, independent copy and targeted undo. If the existing scripted tour cannot invoke tools, add a focused fixture or record the precise missing capability. A normal text reply does not prove this path.
+- [x] Check the [F4 matrix](#f4) against this SHA, including keyboard navigation, idle frames, control inventory, failure and retry, separate participant cancellation, persistence and the prepared learning route. Use the [code map](#code) to find existing coverage before adding fixtures.
+- [x] On a drawing session measure the face redraw area, rate and idle behavior. Exercise reduced motion and the four presets. Check peer writing visibility with one authorized and one unauthorized prepared peer.
+- [x] Exercise the asking strip with questions and permissions together. Verify actor, scope, answering one independently, expiry, Stop and revocation. Keep person-only choices under human control.
+- [x] Rehearse the [workspace scenario](Design.md#acceptance) with a scripted tool-capable provider and disposable Cell. Reuse the [native field guide](30-Direction.md#contract). Verify two editable notes, neighboring sketch, interruption, preservation of human edits, save, independent copy and targeted undo. If the existing scripted tour cannot invoke tools, add a focused fixture or record the precise missing capability. A normal text reply does not prove this path.
 
 **Scope.** M10 is accepted. At 1600 × 900 a 420-wide Sand plus 24 gap cannot fit beside the centered 880-wide Castle without a small pan. Keep the Sand beside the Castle. Track the common window edge (N25), bottom toolbar, accent frame and lower-left triangle separately. The dark backdrop behind transparent animated GIFs belongs to [media](../../../crates/interface/src/adapter/media/video.rs), where the handoff suggested checking `MediaSource::transparent`. Leave unrelated rendering work outside this stage.
 
@@ -110,7 +110,57 @@ Append dated entries here. Include the tested SHA, Actions link, six job results
 
 **Exit.** Verify the agent-testable items above on the candidate build. Fix reproducible Fiote failures and repeat affected tests. Report any remaining blockers explicitly. Give the owner the exact build and [signed-in steps](30-Direction.md#doit) for **stage B**. The personal account, real-provider workspace acceptance and [Organ pilot](Design.md#pilot) belong to the owner. Leave [Geist and physical Park verification](Design.md#deferred-geist) deferred. Neither is required to start this work.
 
-**20 December · Planning checkpoint.** Source reviewed on `1fbef68fe`. The merge is present, the duplicated markers and layout readback remain, and the four walks are available. No fresh build or captures were run in this documentation update. Continue at [Start on a second PC](#run).
+### 20 December 2026 · F4 verification
+
+**Build and reports.** Started from `d6fe5f866f12f26395b915022791760b72fdf0df` on main ([baseline](https://github.com/lince-social/lince/actions/runs/50670960637)). The baseline passed the five build and test jobs. The JSON report showed 7 of 11 cases passing. Cases failed at Record selection in steps, back and tour, and the dependent reopen failed. The revised paths wait for the matching Record to settle and use Enter to open it. The [first review binary](https://github.com/lince-social/lince/actions/runs/50673492615) at `457eb4340` passed check, Cell and coverage. Its `fiote-cases.json` passed 12/12 cases and 1,149 steps. Castle exposed a faulty revocation fixture, interface exposed an unpumped inspection and cases failed during picture capture. The Ubuntu runner's llvmpipe lacked `VK_KHR_external_fence_fd` and exportable SYNC_FD fences. Keep the null suite on Actions and draw on hardware. Intermediate pushes on the same branch supersede earlier runs.
+
+**[Candidate ab202a1ed](https://github.com/lince-social/lince/actions/runs/50678160471)** · `ab202a1ed2ef0a3249f0c8d20795d453a123fc45` · [Linux debug binary](https://github.com/lince-social/lince/actions/runs/50678160471/artifacts/17388495722) · [JSON report](https://github.com/lince-social/lince/actions/runs/50678160471/artifacts/17387922570). Artifacts expire 27 December at 21:15 UTC. The report and the local Nix build agree on 12/12 cases, 1,165 steps, zero failures. Request 28, frame 56, settings 94, quiet 91, Protein 39, history 62, few steps 74 and reopen 12, back 67, keys 86, Sand 46, tour 510. The drawing tour adds four steps for the two override pictures. For a ready Fiote, **Settings → Fiotes → Change model → model choice → Save changes** shows Saved. Selecting Fiotes explicitly now opens its roster even after a prior visit to another Fiote. Reopening Design confirms the choice and the unsent message survives.
+
+| Candidate job | Observed result |
+|---|---|
+| Check | Passed both builds with warnings denied |
+| Cell | 129 passed, 10 ignored, including the three mock agent fixtures run separately |
+| Coverage | 3 passed |
+| Castle | 224 passed, 5 ignored. Includes both Fiote ledger tests and the two-peer test. The ACP command selected zero tests in this run |
+| Interface | 35 passed, 1 ignored. Four private-button inventory tests also passed |
+| Cases | 12 passed. No skipped steps or stopped cases |
+
+The peer fixture keeps the owner's visibility rule while withdrawing the reader's grant. Removing the final rule would have restored general visibility. Only the authorized reader saw the content-free writing signal. The other peer could neither join nor receive an update. Revocation cleared the reader's cursor while the writer was still active.
+
+**[Test harness rerun](https://github.com/lince-social/lince/actions/runs/50683019281)** · `21637c82f4f4bc629125ae3e68a33e8a1e098146` · [Linux binary](https://github.com/lince-social/lince/actions/runs/50683019281/artifacts/17389089674) · [JSON report](https://github.com/lince-social/lince/actions/runs/50683019281/artifacts/17389344125). These artifacts expire 27 December at 21:59 UTC. Only the test script and drawing fixture generator changed. Enabling the test-agent feature actually ran all three ACP tests for expiry and private URLs, exactly one answer and Stop during permission. The Cell job also built the mock agent and separately ran three of the ten ignored tests. Check passed, Cell passed 132, coverage passed 3, Castle passed 227, interface passed 35 plus four inventory checks, and cases again passed 12/12 with 1,165 steps. The two Rust test totals for Cell and Castle include the new tests. Use the earlier candidate for the exact binary reviewed on the GPU.
+
+**Drawing host.** Arch Linux, AMD Radeon Graphics (RADV RENOIR), Mesa 26.3.1-arch1.3. The downloaded binaries ran unchanged. The `ab202a1ed` artifact matched GitHub's SHA-256 digest and its bundled JSON matched the separate report byte for byte. The GPU review used the first review binary and the candidate after the Ubuntu software Vulkan failure. The candidate passed 17 headless cases and 2,160 steps. The 114 PNGs comprise 52 original views, 16 Instructions states, 32 activity views, six compact and wide views, two override views, two Fiote filter views and four Protein Area captures. Initial Castle 880 × 660, compact 520 × 510, wide 1200 × 722, Sand 420 × 520. The local reports and captures are under `target/fiote-stage/ci-{fields,tour,motion,looks}` with adjacent JSON files.
+
+**Activity.** In Dark, Light, Pink and Moss, a single sidebar face changed 18, 18, 18 and 19 times in two seconds, within the ten per second ceiling. Pixel differences stayed inside 28 × 27, 28 × 27, 28 × 24 and 28 × 27 px respectively. Long titles now stay clear of the second line and timestamp. Reduced motion kept the ring stationary in all presets while text streamed. Each idle sample after retry, while hidden and after Stop measured zero frames, run requests and progress reports. Wait for Stop to disappear after retry before sampling, since the final text can arrive ahead of turn completion.
+
+**How to repeat the pictures.** Set the run ID to `50678160471` in the download instructions. Use the scratch environment and binary above. The [extra cases](evidence/fiote/review.py) reuse the tour and the walks. Generate them inside the same scratch subshell before its closing parenthesis. Run these alongside the 52 standard pictures. Inspect the trees and compare the pixels of each pair of sidebar captures.
+
+```bash
+python3 institute/trails/design/evidence/fiote/review.py "$HOME/review"
+"$bin" drive --host headless --pictures "$out/pictures" \
+  "$HOME"/review/*.case crates/interface/cases/protein-filter.case > "$out/review.json"
+```
+
+**Measurements.** Dimensions are in logical pixels. The mounted test changes the preset without closing New thread. The walks read the actual control boxes, including Voice, and the face tests compare foreground and background colours.
+
+| Check | Dark | Light | Comfy Pink | Moss |
+|---|---:|---:|---:|---:|
+| D12 · Instructions inner height with six / seven lines | 124 / 124 | 124 / 124 | 134 / 134 | 125 / 125 |
+| M5 · Search, To, In, Message, Name and pickers | 34 | 34 | 42 | 38 |
+| Combo gap from 8, scaled once | 8 | 8 | 10 | 9 |
+| Shared 12 px marker after font scaling | 12 | 12 | 12.75 | 12 |
+| D5 · Check microphone / Download height, minimum 30 | 30 / 30 | 30 / 30 | 33 / 33 | 30 / 30 |
+| D7 · Placeholder to page contrast | 8.31 | 6.09 | 3.66 | 6.04 |
+| D7 · Typed to placeholder contrast | 2.15 | 2.94 | 2.42 | 1.94 |
+
+- **D12.** The clipped field hid real overflow. Measuring wrapped paragraphs fixed this, then a rerun found the detached hint still had accessible bounds. The label now exists only during overflow. Equal character counts of narrow and wide text exercise different wrapping. The hint is absent for narrow text and exactly six explicit lines, painted for wide text and seven lines in every theme.
+- **M5, combo and marker.** Initially Pink Search, In, To and Message measured 41, 38, 34 and 40. Moss measured 38, 35, 34 and 37. Rebuild layouts from unscaled values and follow the active theme in mounted fields, including the Boards composer. Both pickers now share their marker. **D5** measured 30 px for the import buttons in all themes. Hidden zero-sized controls are excluded. **D7** uses the same placeholder mix throughout. Pink has the lowest page contrast.
+- **D6, E1–E5.** In Advanced and Thread details the last button row leaves the normal section gap. Repair text lines up with the text column. Disabled rows say “Off · Needs a provider”. The empty conversation offers one connection action and the explanation that people can still talk. The menu masks the text beneath it. The overflow entry “37 more not installed ›” was in Advanced on this installation, aligned with the list at x = 8, 8, 12 and 10 respectively.
+- **Item 25 and the original save report.** The tour checks the model in the editor, Saved, reopening, a thread-only change to Scripted Brisk and the reset in `thread-override` and `thread-reverted`. After the reset the next reply uses Scripted Careful. The [loopback test](../../../crates/interface/src/driver/provider.rs) reopens the Host twice and compares stored endpoint and model with the following request. The rejected ID fails on use and `careful-2` succeeds. A late Check stays with its account. The owner's particular model and provider remain unverified. The Protein case selects Review rules, clears, selects again and restores Any Protein. The open and selected pictures check glyphs as well as semantic values.
+- **Conversations and authority.** The previous strip missed requests from other participants. Thread inspection now collects pending requests across actors, including mentions, and binds the reply to the requesting Fiote. Mixed permission and private question fixtures, stale choices, wrong actor, wrong thread, Stop and operator-only controls are covered by the agent, ACP and mounted interface tests. The lesson now seeds its proposed change and preserves it across reopen without an account. The request ledger and private-button inventory run with the workflow. Three normally ignored Cell tests passed locally with the repository's synthetic ACP agent. They cover login and conversation, answering a question and cancelling on Stop, and reopening after an inherited directory change.
+- **Workspace.** The [scripted provider](../../../crates/interface/src/canvas_host/desk/tests.rs) uses the ordinary thread and `lince_workspace`. One Allow here covers the initial inspection, two notes, a linked sketch, save, instantiation and a second turn. Pumping the Content thread during inspection fixed the fixture timeout. Another thread and a write after Revoke access are refused. Journal reopen verifies six pieces in total and two independent groups, each with its own local target. Separate tests cover interruption of dispatched work, moving a piece, preserving a human edit, replay and targeted undo. Those checks use the workspace operations directly.
+
+**Owner handoff.** Use the [GPU-tested binary](https://github.com/lince-social/lince/actions/runs/50678160471/artifacts/17388495722) for [stage B](30-Direction.md#doit) in a chosen workspace, then run the [Organ pilot](Design.md#pilot). The simulated evidence cannot establish account entitlement, live inference or the cause of the original save report on the owner's machine. Live and model-dependent voice fixtures require their own credentials, models or recordings. The independently assigned Geist journey needs its bounded worker. Leave that verification and physical Park testing with their separate owners. M10 remains accepted and N25 remains outside Fiote.
 
 ## Design specification and regression reference
 
@@ -651,7 +701,7 @@ Record evidence and unrun checks here. Update [the field guide](30-Direction.md)
 The [Fiote workflow](../../../.github/workflows/fiote.yml) runs [six jobs](../../../.github/test-fiote.sh). These are recorded results from the former `fiote-cell` branch.
 
 - **Cycle 5 · [50330707917](https://github.com/lince-social/lince/actions/runs/50330707917) · `ab956c72c`.** Five jobs green. Ten of eleven cases passed. Clear filter intermittently left “0 threads” in `fiote_history`. The scripted tour passed. Four GPU walks passed. Picture review reported zero blockers, one visible issue and nine minor issues. M10 was accepted.
-- **Cycle 6 · [50337414436](https://github.com/lince-social/lince/actions/runs/50337414436) · `09f53812b`.** All six jobs passed including the history fix in `sidebar.rs`. The nine visual corrections still need the [picture checks](#queue). The merge into main was `7c1e8680c`.
+- **Cycle 6 · [50337414436](https://github.com/lince-social/lince/actions/runs/50337414436) · `09f53812b`.** All six jobs passed including the history fix in `sidebar.rs`. The [F4 results](#results) cover the nine subsequent picture checks. The merge into main was `7c1e8680c`.
 - **Provider and persistence.** [Cell tests](../../../crates/cell/src/fiote/tests.rs) for an account checked without a model, an endpoint with no model list, a second Fiote using a signed-in account, a disabled Fiote keeping every typed setting, display names kept from a model list, refusals without the engine prefix. Restart: [fiote-steps-reopen](../../../crates/interface/cases/fiote-steps-reopen.case).
 - **Castle and Sand cases.** Eleven [native cases](../../../crates/interface/cases/) named `fiote-*`, all passing: frame, settings, steps and reopen, back, keys, history, sand, request, quiet, and the [tour](../../../crates/interface/cases/fiote-tour.case) — 446 steps over every part of this plan with a scripted local provider (two models, a failing reply, a slow one, a reply that mentions another Fiote).
 - **Threads and Cell.** [Thread tests](../../../crates/cell/src/fiote/tests/threads.rs): stored recipients, a mention without recipients, Fiote-to-Fiote replies limited per message, side threads, waiting and per-Fiote Stop, a failed participant asked again alone, the ninth run waiting, list order, Protein and workspace filters, the change counter for threads the Cell makes.

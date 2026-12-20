@@ -68,7 +68,8 @@ const PERIOD: u64 = 10_000;
 const STOP: u64 = 4_100_000;
 const SWEEP: [f64; 4] = [470., 1000., 2200., 4700.];
 /// The step limit of the run that is stopped early.
-const SHORT_STEPS: u64 = 50;
+// The solver can interpolate many samples in one accepted step.
+const SHORT_STEPS: u64 = 8;
 /// How far a sample may be from the analytic response.
 const ANALYTIC_VOLTS: f64 = 1e-3;
 
@@ -584,7 +585,7 @@ mod tests {
         );
         assert!(begins("Reopened · the same samples and verdicts "));
         assert!(lines.contains(&"Revision 2 · 1 kΩ alone · passes 3 of 3".to_string()));
-        assert!(begins("Step limit of 50 · every run stopped by "));
+        assert!(begins("Step limit of 8 · every run stopped by "));
     }
 
     /// The fixture divider built from its selected sources, reported line by line.

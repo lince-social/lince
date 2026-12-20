@@ -2665,7 +2665,11 @@ mod tests {
 
         redraw(&mut session, "1k", true);
         let stale = session.stale_results();
-        assert!(stale.contains(&result), "{stale:?}");
+        for kept in [&result, &run] {
+            let target = &session.evidence(kept).expect("recorded").target;
+            assert!(stale.contains(target), "{stale:?}");
+            assert!(session.inspect_result(kept).is_ok_and(|i| !i.current));
+        }
         assert!(
             session
                 .inspect_result(&result)
@@ -2693,10 +2697,8 @@ mod tests {
             "D(IS=1e-12 N=1e0 BV=3.3e0",
             "temper+273.15",
             // U1's law as supplied: regulated, dropout and limited, the least of them.
-            "V=min((3.3e0)+(1e-3)*(v(",
-            ")-(5e0))-(2e-1)*i(VR",
-            ")-(1e0),min(",
-            "-(5e-1)))",
+            "V=min((3.3e0)+(1e-3)*(v(n1,0)-(5e0))-(2e-1)*i(VR4),\
+             min(v(n1,0)-(1e0),v(x4,0)-(i(VR4)-(5e-1))))",
             "DC 1e-3",
             "option reltol=1e-6",
         ] {

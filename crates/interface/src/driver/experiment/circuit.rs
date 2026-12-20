@@ -471,10 +471,14 @@ fn authored(
         reference: 0,
         elements,
     };
+    // The physical reference group was checked above. It can touch only a port
+    // and a model gap, so it may be absent from the two-terminal projection.
+    // Diagnosis must still check every projected island for a return.
+    let references = parts.iter().any(|p| p.a == 0 || p.b == 0).then_some(0);
     let circuit = Circuit {
         authority: AUTHORITY,
         parts,
-        references: vec![0],
+        references: references.into_iter().collect(),
     };
     Ok(Authored {
         revision,

@@ -670,16 +670,16 @@ impl Compiled {
     /// Every finding in one line, by kind.
     pub fn findings_line(&self) -> String {
         let mut sections = Vec::new();
-        for (heading, lines) in [
-            ("floating references", &self.floating),
-            ("contradictory sources", &self.contradictory),
-            ("missing models", &self.missing),
-            ("left out of simulation", &self.checked.excluded),
-            ("other findings", &self.other),
-            ("model gaps", &self.gaps),
+        for (heading, lines, separator) in [
+            ("floating references", &self.floating, "; "),
+            ("contradictory sources", &self.contradictory, "; "),
+            ("missing models", &self.missing, "; "),
+            ("left out of simulation", &self.checked.excluded, ", "),
+            ("other findings", &self.other, "; "),
+            ("model gaps", &self.gaps, "; "),
         ] {
             if !lines.is_empty() {
-                sections.push(format!("{heading}: {}", lines.join("; ")));
+                sections.push(format!("{heading}: {}", lines.join(separator)));
             }
         }
         if sections.is_empty() {

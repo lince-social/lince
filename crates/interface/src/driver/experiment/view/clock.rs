@@ -850,7 +850,7 @@ impl Run {
             String::new()
         } else if self.backlog > OVERLOAD_NS {
             format!(
-                " · overloaded: running at {} real time, {} behind; every electrical event is                  still solved, in order",
+                " · overloaded: running at {} real time, {} behind; every electrical event is still solved, in order",
                 self.speed()
                     .map_or_else(|| "an unmeasured fraction of".to_owned(), |v| format!("{v:.2}×")),
                 seconds(self.backlog)
@@ -1926,9 +1926,9 @@ mod tests {
             },
             "elements": [
                 {"id": "near", "kind": "resistor", "pins": ["A", "tap"],
-                 "ohms": ["mul", 1000, "position"]},
+                 "ohms": ["mul", {"value": 1000, "unit": "ohm"}, "position"]},
                 {"id": "far", "kind": "resistor", "pins": ["tap", "B"],
-                 "ohms": ["mul", 1000, "position"]}
+                 "ohms": ["mul", {"value": 1000, "unit": "ohm"}, "position"]}
             ],
             "analyses": ["dc", "transient"],
             "limits": {"taper": "linear", "temperature": "unmodeled"},

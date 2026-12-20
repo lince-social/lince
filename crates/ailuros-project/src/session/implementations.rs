@@ -82,10 +82,19 @@ impl Session {
         {
             let layout = LayoutDoc::read(&layout.bytes)?;
             let contacts = Contacts::read(&contacts.bytes)?;
-            let drawn: Vec<BTreeSet<String>> = sheet.intended().iter()
+            let mut drawn: Vec<BTreeSet<String>> = sheet.intended().iter()
                 .map(|pins| pins.iter().filter_map(|pin| sheet.label(pin)).collect())
                 .collect();
             let wired = groups(&layout, &contacts);
+            // An unwired pin has no graph group. When it is present on
+            // the bench it must stay isolated there too. Otherwise even
+            // a completely unwired schematic would agree with a short.
+            let mut named: BTreeSet<_> = drawn.iter().flatten().cloned().collect();
+            for lead in wired.iter().flatten() {
+                if named.insert(lead.clone()) && sheet.terminal(lead).is_ok() {
+                    drawn.push(BTreeSet::from([lead.clone()]));
+                }
+            }
             let mut differences = sheet.realized(&wired).unknown;
             differences.extend(partition_differences(&drawn, &wired));
             out.push(answer("protoboard", CONTACTS, differences));

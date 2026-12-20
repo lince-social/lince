@@ -1006,6 +1006,15 @@ fn bench_portability() {
     );
 }
 
+#[test]
+fn the_empty_bench_reads_back_before_a_sheet_has_any_seated_leads() {
+    let bytes = Contacts::new().write(&|_| unreachable!());
+    assert_eq!(bytes, b"part,pin,socket\n");
+    assert!(Contacts::read(&bytes).expect("the empty table").is_empty());
+    assert!(Contacts::read(b"").is_err());
+    assert!(Contacts::read(b"part,pin,socket\nJ1,1,\n").is_err());
+}
+
 /// The two value dialects: `1 MΩ` is one megohm in the Lince field, `1M` is one milliohm in the
 /// passive SPICE reader, and the import preview shows both.
 #[test]

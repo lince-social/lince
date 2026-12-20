@@ -2139,7 +2139,7 @@ pub(crate) fn view(
                         } else {
                             match written_value(&shared.session.borrow(), &part) {
                                 Some((text, read))
-                                    if text == written && same_value(read, quantity) =>
+                                    if text == written && read == quantity =>
                                 {
                                     Ok(format!(
                                         "{what} on the sheet · its Value {text} reads back as \
@@ -2910,11 +2910,6 @@ fn held(w: &mut World) -> Rc<Held> {
 /// was read against.
 type ShownValue = (String, String, lince_ailuros_project::Generation);
 
-/// Whether two readings of one value are the same number, to the last few bits.
-fn same_value(a: f64, b: f64) -> bool {
-    (a - b).abs() <= 4. * f64::EPSILON * a.abs().max(b.abs())
-}
-
 /// A value typed in the Lince value field, with its unit, and the sheet `Value` text it is written
 /// as: the convention of the bench's `Component value`.
 ///
@@ -2932,7 +2927,7 @@ pub(super) fn sheet_value(text: &str, unit: &str) -> Result<(f64, String), Strin
         return Err(format!("{text} is not a positive value in {unit}"));
     }
     let reads_back =
-        |written: &str| super::circuit::value(written).is_some_and(|v| same_value(v, q.value));
+        |written: &str| super::circuit::value(written) == Some(q.value);
     let scaled = engineering(q.value);
     let written = if reads_back(&scaled) {
         scaled
@@ -4203,6 +4198,11 @@ pub(super) mod tests {
         assert_eq!(sheet_value("1 mΩ", "Ω"), Ok((1e-3, "1m".to_owned())));
         assert_eq!(sheet_value("4.7 µF", "F"), Ok((4.7e-6, "4.7u".to_owned())));
         assert_eq!(sheet_value("100 nH", "H"), Ok((1e-7, "100n".to_owned())));
+        for (entry, ohms) in [("72134.752 Ω", 72134.752), ("144269.504 Ω", 144269.504), ("2.2e-3 kΩ", 2.2)] {
+            let (quantity, written) = sheet_value(entry, "Ω").unwrap();
+            assert_eq!(quantity, ohms);
+            assert_eq!(super::super::circuit::value(&written), Some(ohms));
+        }
         // Every digit typed is kept: the scaled form carries them all.
         assert_eq!(
             sheet_value("1.0000000001 kΩ", "Ω"),

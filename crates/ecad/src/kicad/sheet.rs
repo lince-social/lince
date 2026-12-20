@@ -20,6 +20,9 @@ use crate::kicad::{
 use crate::{Point, Result};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod routes;
+pub use routes::WireRoutes;
+
 /// Maximum symbol instances on one sheet.
 pub const MAX_INSTANCES: usize = 8192;
 /// Maximum wire and bus segments on one sheet.

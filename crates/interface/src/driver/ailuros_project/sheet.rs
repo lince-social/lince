@@ -751,6 +751,7 @@ pub(crate) fn accept(session: &Session, ids: &mut Identities) -> Result<Acceptan
         ));
     }
     let graph = sheet.graph();
+    let mut routes = lince_ecad::kicad::sheet::WireRoutes::new(&file)?;
     let mut edits = Vec::new();
     for group in &parts {
         // One run: each terminal the sheet does not already join to an earlier one is wired to
@@ -768,15 +769,17 @@ pub(crate) fn accept(session: &Session, ids: &mut Identities) -> Result<Acceptan
             let (reference, number) = terminal_name(terminal)?;
             let at = file.terminal_at(reference, number)?;
             if let Some(from) = previous {
-                edits.push(kicad_edit::Edit {
-                    file: name.clone(),
-                    target: Target::Root,
-                    change: Change::AddWire {
-                        from,
-                        to: at,
-                        uuid: ids.next(),
-                    },
-                });
+                for (start, end) in routes.between(from, at)? {
+                    edits.push(kicad_edit::Edit {
+                        file: name.clone(),
+                        target: Target::Root,
+                        change: Change::AddWire {
+                            from: start,
+                            to: end,
+                            uuid: ids.next(),
+                        },
+                    });
+                }
             }
             previous = Some(at);
         }
@@ -1602,6 +1605,11 @@ mod tests {
         let placed = placements(&session);
         assert_eq!(placed.len(), 3, "J1, R1 and R2 are drawn");
 
+        let unwired = session.implementations().unwrap();
+        assert_eq!(unwired.len(), 1);
+        assert!(unwired[0].differences.iter().any(|d| d.contains("short: J1.1, R1.1")),
+            "unconnected pins may not silently share a conductor: {unwired:?}");
+
         // The proposal: three groups to wire and R1.2 shown open.
         let acceptance = accept(&session, &mut ids).unwrap();
         assert_eq!(acceptance.wires, 3, "one wire for each group of two terminals");
@@ -1633,6 +1641,7 @@ mod tests {
             set(&["J1.3", "R2.2"]),
         ];
         assert_eq!(read(&session), (accepted.clone(), true), "R1.2 is left open");
+        assert!(session.implementations().unwrap()[0].passed());
         let again = accept(&session, &mut ids).unwrap();
         assert_eq!(again.wires, 0, "an accepted sheet has nothing left to propose");
         assert_eq!(again.open, vec!["R1.2".to_owned()], "and still shows R1.2 open");

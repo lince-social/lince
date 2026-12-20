@@ -531,11 +531,9 @@ impl Contacts {
                 object: None,
             });
         }
-        if rows.is_empty() {
-            return Err(Error::Package(
-                "bench/contacts.csv holds no contact rows".to_string(),
-            ));
-        }
+        // Add protoboard writes the header before a builder seats the first
+        // lead. That is a valid empty contact table, including when a sheet
+        // is imported later. A missing header is still an invalid document.
         Ok(Contacts { rows })
     }
 
@@ -1488,6 +1486,8 @@ impl Proposal {
             )));
         }
 
+        let mut routes = lince_ecad::kicad::sheet::WireRoutes::new(file)
+            .map_err(Error::Refused)?;
         let mut edits = Vec::new();
         for group in parts.iter().filter(|part| part.len() > 1) {
             let mut joined: BTreeSet<String> = BTreeSet::new();
@@ -1504,11 +1504,13 @@ impl Proposal {
                     .terminal_at(reference, number)
                     .map_err(Error::Refused)?;
                 if let Some(from) = previous {
-                    edits.push(SheetEdit::Wire {
-                        file: sheet.to_string(),
-                        from,
-                        to: at,
-                    });
+                    for (start, end) in routes.between(from, at).map_err(Error::Refused)? {
+                        edits.push(SheetEdit::Wire {
+                            file: sheet.to_string(),
+                            from: start,
+                            to: end,
+                        });
+                    }
                 }
                 previous = Some(at);
             }
@@ -2006,6 +2008,22 @@ const UNITS: [(&str, &str); 13] = [
     ("s", "s"),
 ];
 
+/// Read a decimal with an additional power of ten in one rounding, shared by
+/// typed quantities and the KiCad sheet value field. The text can itself
+/// include an exponent, as in `2.2e-3 kΩ`.
+pub fn scaled_decimal(text: &str, scale: i32) -> Option<f64> {
+    let value = if scale == 0 {
+        text.parse::<f64>().ok()?
+    } else {
+        let (digits, power) = match text.split_once(['e', 'E']) {
+            None => (text, scale),
+            Some((digits, exponent)) => (digits, exponent.parse::<i32>().ok()?.checked_add(scale)?),
+        };
+        format!("{digits}e{power}").parse::<f64>().ok()?
+    };
+    value.is_finite().then_some(value)
+}
+
 /// Parse a typed value as the Lince value field reads it: a number, an optional SI prefix and a
 /// unit. **`1 MΩ` is one megohm.**
 ///
@@ -2018,7 +2036,7 @@ pub fn parse_quantity(text: &str) -> Result<Quantity, Error> {
     }
     let digits: String = trimmed
         .chars()
-        .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-' || *c == '+' || *c == 'e')
+        .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-' || *c == '+' || matches!(c, 'e' | 'E'))
         .collect();
     // Checked for shape here; the exponent is folded in before it is parsed for real below.
     if digits.parse::<f64>().is_err() {
@@ -2051,12 +2069,8 @@ pub fn parse_quantity(text: &str) -> Result<Quantity, Error> {
     };
     // One decimal parse of the whole written value, prefix included, so the result is the double
     // nearest what the builder typed rather than that value multiplied by a rounded factor.
-    let scaled: f64 = format!("{digits}e{exponent}")
-        .parse()
-        .map_err(|_| Error::Refused(format!("{trimmed}: value out of range")))?;
-    if !scaled.is_finite() {
-        return Err(Error::Refused(format!("{trimmed}: value out of range")));
-    }
+    let scaled = scaled_decimal(&digits, exponent)
+        .ok_or_else(|| Error::Refused(format!("{trimmed}: value out of range")))?;
     Ok(Quantity {
         value: scaled,
         unit: (*canonical).to_string(),

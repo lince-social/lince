@@ -199,16 +199,16 @@ pub fn device(symbol: &str) -> Option<Device> {
 }
 
 /// The scale a trailing letter means in the Lince value field.
-fn scale(suffix: char) -> Option<f64> {
+fn scale(suffix: char) -> Option<i32> {
     Some(match suffix {
-        'p' => 1e-12,
-        'n' => 1e-9,
-        'u' | 'µ' | 'μ' => 1e-6,
-        'm' => 1e-3,
-        'k' => 1e3,
-        'M' => 1e6,
-        'G' => 1e9,
-        'T' => 1e12,
+        'p' => -12,
+        'n' => -9,
+        'u' | 'µ' | 'μ' => -6,
+        'm' => -3,
+        'k' => 3,
+        'M' => 6,
+        'G' => 9,
+        'T' => 12,
         _ => return None,
     })
 }
@@ -216,12 +216,11 @@ fn scale(suffix: char) -> Option<f64> {
 /// A typed quantity in the Lince value field: a decimal with an optional scale letter.
 pub fn value(text: &str) -> Option<f64> {
     let text = text.trim();
-    let (number, factor) = match text.chars().next_back().and_then(scale) {
-        Some(factor) => (text[..text.char_indices().next_back()?.0].trim_end(), factor),
-        None => (text, 1.),
+    let (number, exponent) = match text.chars().next_back().and_then(scale) {
+        Some(power) => (text[..text.char_indices().next_back()?.0].trim_end(), power),
+        None => (text, 0),
     };
-    let parsed = number.parse::<f64>().ok()? * factor;
-    parsed.is_finite().then_some(parsed)
+    lince_ailuros_project::bench::scaled_decimal(number, exponent)
 }
 
 /// What `symbol` and the occurrence's stated `value` declare together.

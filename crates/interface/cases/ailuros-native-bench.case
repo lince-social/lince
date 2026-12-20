@@ -280,9 +280,13 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
 wait for label "Wire ends" in "Ailuros Project" value "W2 · end 1 at C3* · end 2 at C7*"
 
 # Propose the sheet and accept it: only explicit acceptance writes the wires, junctions and labels.
+wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · *short: J1.1, R1.1*"
 click button "Propose sheet from bench" in "Ailuros Project"
 wait for button "Accept sheet" in "Ailuros Project"
 click button "Accept sheet" in "Ailuros Project"
+wait for label "Sheet groups" in "Ailuros Project" value "*: J1.1, R1.1*"
+wait for label "Sheet groups" in "Ailuros Project" value "*: J1.2, R1.2, R2.1*"
+wait for label "Sheet groups" in "Ailuros Project" value "*: J1.3, R2.2*"
 wait for group "Sheet" in "Ailuros Project"
 wait for label "Terminal groups" in "Ailuros Project" value "As drawn · *"
 # Each physical implementation answers alone against the sheet (`01-project.lingua` line 37):
@@ -298,6 +302,7 @@ expect group "Edit panel" left 0 within 0.1
 expect group "Edit panel" width 420 within 0.1
 expect group "Edit panel" above button "Done editing" gap 8 within 0.1
 expect group "Edit panel" inside
+snapshot "bench-edit-panel"
 click button "Done editing"
 wait for button "Edit mode"
 wait gone group "Edit panel"
@@ -351,6 +356,7 @@ wait for label "Check findings" in "Ailuros Project" other ""
 wait for label "Terminal groups" in "Ailuros Project" value "As wired · *{R1.2}*"
 wait for label "Meter reading" in "Ailuros Project" number 0 within 0.001
 wait for label "Meter reading" in "Ailuros Project" value "*J1.2* against J1.3*"
+snapshot "wrong-row-reading"
 # Only the protoboard's line moved: it names the terminals the moved lead changed.
 wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · *R1*"
 # The sheet was not edited, so As drawn still answers 2.500 V.

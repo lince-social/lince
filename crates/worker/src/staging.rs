@@ -85,15 +85,57 @@ pub fn adopt_outputs(
     outputs: &[Output],
     store: &mut dyn Adopt,
 ) -> Result<Vec<Adopted>, String> {
-    let mut adopted = Vec::with_capacity(outputs.len());
+    adopt_unless(staging, outputs, store, &|| false)?
+        .ok_or_else(|| "output adoption was cancelled".to_string())
+}
+
+/// Recheck the grant while reading each bounded chunk of staged data.
+/// Nothing has left the worker's directory when cancellation is observed.
+pub(crate) fn hash_unless(
+    mut file: File,
+    cancelled: &dyn Fn() -> bool,
+) -> io::Result<Option<blake3::Hash>> {
+    use io::Read;
+    let mut hasher = blake3::Hasher::new();
+    let mut buffer = [0_u8; 32 * 1024];
+    loop {
+        if cancelled() {
+            return Ok(None);
+        }
+        match file.read(&mut buffer) {
+            Ok(0) => return Ok(Some(hasher.finalize())),
+            Ok(n) => { hasher.update(&buffer[..n]); }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Validate the entire private set before the first call to the store.
+/// A cancellation up to the publication boundary or an invalid last file
+/// cannot leave a prefix adopted. After that point finish the whole set.
+pub(crate) fn adopt_unless(
+    staging: &Path,
+    outputs: &[Output],
+    store: &mut dyn Adopt,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Option<Vec<Adopted>>, String> {
+    let mut verified = Vec::with_capacity(outputs.len());
+    let mut names = std::collections::BTreeSet::new();
     for output in outputs {
+        if cancelled() {
+            return Ok(None);
+        }
+        if !names.insert(&output.name) {
+            return Err(format!("duplicate staged name {:?}", output.name));
+        }
         if !plain_name(&output.name) {
             return Err(format!("output {:?} is not a plain file name", output.name));
         }
         let path = staging.join(&output.name);
         let file: File = OpenOptions::new()
             .read(true)
-            .custom_flags(libc::O_NOFOLLOW)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(&path)
             .map_err(|e| format!("output {}: {e}", output.name))?;
         let meta = file
@@ -105,15 +147,24 @@ pub fn adopt_outputs(
                 output.name, output.len
             ));
         }
-        let mut hasher = blake3::Hasher::new();
-        io::copy(&mut &file, &mut hasher).map_err(|e| format!("output {}: {e}", output.name))?;
-        let hash = hasher.finalize();
+        let Some(hash) = hash_unless(file, cancelled)
+            .map_err(|e| format!("output {}: {e}", output.name))?
+        else {
+            return Ok(None);
+        };
         if hash.as_bytes() != &output.hash {
             return Err(format!(
                 "output {} does not have the hash the worker gave",
                 output.name
             ));
         }
+        verified.push((output, path, hash));
+    }
+    if cancelled() {
+        return Ok(None);
+    }
+    let mut adopted = Vec::with_capacity(outputs.len());
+    for (output, path, hash) in verified {
         let kept = store
             .adopt(&output.name, &hash, &path)
             .map_err(|e| format!("output {} was not adopted: {e}", output.name))?;
@@ -124,12 +175,37 @@ pub fn adopt_outputs(
             kept,
         });
     }
-    Ok(adopted)
+    Ok(Some(adopted))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_or_a_bad_tail_during_staging_cannot_publish_the_first_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut store = ContentDir::new(root.join("store")).unwrap();
+        let bytes = vec![7; 128 * 1024];
+        let mut files: Vec<_> = ["one", "two"].into_iter().map(|name| {
+            fs::write(root.join(name), &bytes).unwrap();
+            Output { name: name.into(), hash: *blake3::hash(&bytes).as_bytes(), len: bytes.len() as u64 }
+        }).collect();
+        let both_staged = || root.join("two").exists() && root.join("one").exists();
+        // Interrupt a read of the second file, with the first already verified.
+        let polls = std::cell::Cell::new(0);
+        let result = adopt_unless(root, &files, &mut store, &|| {
+            polls.set(polls.get() + 1);
+            polls.get() >= 9
+        });
+        assert_eq!(result.unwrap(), None);
+        assert!(both_staged());
+        files[1].hash = [0; 32];
+        assert!(adopt_outputs(root, &files, &mut store).is_err());
+        assert!(both_staged());
+        assert_eq!(fs::read_dir(root.join("store")).unwrap().count(), 0);
+    }
 
     #[test]
     fn outputs_are_adopted_by_hash_and_a_wrong_one_is_refused() {

@@ -1460,7 +1460,7 @@ impl Staged {
         if revoked() {
             return Err(Refused::Revoked);
         }
-        let outcome = self.write_and_adopt(hold, store);
+        let outcome = self.write_and_adopt(hold, revoked, store);
         let _ = fs::remove_dir_all(hold);
         outcome
     }
@@ -1468,6 +1468,7 @@ impl Staged {
     fn write_and_adopt(
         &self,
         hold: &Path,
+        revoked: &dyn Fn() -> bool,
         store: &mut dyn Adopt,
     ) -> Result<Vec<Adopted>, Refused> {
         if let Err(e) = fs::create_dir_all(hold) {
@@ -1479,10 +1480,18 @@ impl Staged {
         let mut outputs = Vec::with_capacity(self.items.len());
         for item in &self.items {
             let path = hold.join(&item.name);
-            fs::write(&path, &item.bytes).map_err(|e| Refused::MalformedOutput {
+            use std::io::Write;
+            let failed = |e| Refused::MalformedOutput {
                 name: item.name.clone(),
                 reason: format!("it could not be held: {e}"),
-            })?;
+            };
+            let mut file = fs::File::create_new(&path).map_err(failed)?;
+            for chunk in item.bytes.chunks(32 * 1024) {
+                if revoked() {
+                    return Err(Refused::Revoked);
+                }
+                file.write_all(chunk).map_err(failed)?;
+            }
             outputs.push(Output {
                 name: item.name.clone(),
                 hash: *item.hash.as_bytes(),
@@ -1492,10 +1501,9 @@ impl Staged {
         // The crate's own adoption: each file re-hashed, opened `O_NOFOLLOW`, its name checked
         // plain, and renamed into the store. Writing the held bytes back out costs one copy and
         // keeps that audited path as the only way anything reaches a store.
-        staging::adopt_outputs(hold, &outputs, store).map_err(|reason| Refused::MalformedOutput {
-            name: "(all)".into(),
-            reason,
-        })
+        staging::adopt_unless(hold, &outputs, store, revoked)
+            .map_err(|reason| Refused::MalformedOutput { name: "(all)".into(), reason })?
+            .ok_or(Refused::Revoked)
     }
 }
 

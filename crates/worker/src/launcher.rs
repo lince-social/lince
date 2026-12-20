@@ -320,6 +320,19 @@ pub struct Ending {
 }
 
 impl Ending {
+    /// Only a cancellation discovered after reaping the worker. Dispatch
+    /// and exit are already confirmed at acknowledgement, while the lease
+    /// still covers removal of the staging directory.
+    fn during_staging(requested: Instant, acknowledged: Duration) -> Self {
+        Self {
+            cause: Cause::Cancelled,
+            acknowledged,
+            dispatch_stopped: acknowledged,
+            worker_ended: acknowledged,
+            lease_released: requested.elapsed(),
+        }
+    }
+
     pub fn events(&self) -> [(CancelEvent, Duration); 4] {
         [
             (CancelEvent::Acknowledged, self.acknowledged),
@@ -680,14 +693,16 @@ impl Launcher {
                 let outputs = staging_outputs(&result)
                     .map(|outputs| outputs.to_vec())
                     .unwrap_or_default();
-                match staging::adopt_outputs(&worker.staging, &outputs, store) {
-                    Ok(adopted) => (completed(result), adopted),
+                match staging::adopt_unless(&worker.staging, &outputs, store, &|| cancel.is_cancelled()) {
+                    Ok(Some(adopted)) => (completed(result), adopted),
+                    Ok(None) => (Outcome::Cancelled, Vec::new()),
                     Err(why) => (Outcome::Failed(why), Vec::new()),
                 }
             }
             Pending::Exited(status) => (classify(status, worker.counters(), &stderr), Vec::new()),
             Pending::Decided(outcome) => (outcome, Vec::new()),
         };
+        let cancelled = late_cancellation(cancel, cause, &outcome.0);
         counters.worker_memory_peak = worker.counters().memory_peak;
         worker.remove();
         drop(lease);
@@ -702,13 +717,13 @@ impl Launcher {
             enforcement,
             counters,
             adopted: outcome.1,
-            ending: Some(Ending {
+            ending: Some(cancelled.map_or(Ending {
                 cause,
                 acknowledged,
                 dispatch_stopped,
                 worker_ended,
                 lease_released,
-            }),
+            }, |(at, ack)| Ending::during_staging(at, ack))),
             elapsed: started.elapsed(),
         }
     }
@@ -927,13 +942,14 @@ impl Launcher {
         let staged = staged_names(&worker.staging, &[job.stdout.as_str(), job.stderr.as_str()]);
         let (mut outcome, status, adopted) = match ran {
             Ran::Exited(exit) => {
-                let outputs = declared_outputs(&worker.staging, &request.outputs);
+                let outputs = declared_outputs_unless(&worker.staging, &request.outputs, &|| cancel.is_cancelled());
                 match tool_outcome(exit, worker.counters(), &shim_stderr, outputs) {
                     // Any exit the tool reached completed, and this is the one place a tool's
                     // outputs are adopted.
                     (Outcome::Completed(JobResult::Tool { status, outputs }), _) => {
-                        match staging::adopt_outputs(&worker.staging, &outputs, store) {
-                            Ok(adopted) => (
+                        match staging::adopt_unless(&worker.staging, &outputs, store, &|| cancel.is_cancelled()) {
+                            Ok(None) => (Outcome::Cancelled, None, Vec::new()),
+                            Ok(Some(adopted)) => (
                                 Outcome::Completed(JobResult::Tool { status, outputs }),
                                 Some(status),
                                 adopted,
@@ -960,6 +976,7 @@ impl Launcher {
         {
             outcome = Outcome::Failed(why);
         }
+        let cancelled = late_cancellation(cancel, cause, &outcome);
         counters.worker_memory_peak = worker.counters().memory_peak;
         worker.remove();
         drop(lease);
@@ -974,13 +991,13 @@ impl Launcher {
             enforcement,
             counters,
             adopted,
-            ending: Some(Ending {
+            ending: Some(cancelled.map_or(Ending {
                 cause,
                 acknowledged,
                 dispatch_stopped,
                 worker_ended,
                 lease_released,
-            }),
+            }, |(at, ack)| Ending::during_staging(at, ack))),
             elapsed: started.elapsed(),
             status,
             staged,
@@ -1171,6 +1188,10 @@ fn input_slots(inputs: &[Input]) -> Vec<InputSlot> {
 }
 
 /// When a cancellation was asked for, and how long the acknowledgement took.
+fn late_cancellation(cancel: &Cancel, cause: Cause, outcome: &Outcome) -> Option<(Instant, Duration)> {
+    (cause != Cause::Cancelled && *outcome == Outcome::Cancelled).then(|| cancellation(cancel))
+}
+
 fn cancellation(cancel: &Cancel) -> (Instant, Duration) {
     let now = Instant::now();
     let requested = cancel.requested().unwrap_or(now);
@@ -1319,9 +1340,17 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
 ///
 /// A declared name the tool did not leave, or left as something other than a regular file, is
 /// simply absent. Whether that is a failure is the adapter layer's decision, not this one's.
+#[cfg(test)]
 fn declared_outputs(staging: &Path, names: &[String]) -> Vec<Output> {
+    declared_outputs_unless(staging, names, &|| false)
+}
+
+fn declared_outputs_unless(staging: &Path, names: &[String], cancelled: &dyn Fn() -> bool) -> Vec<Output> {
     let mut outputs = Vec::with_capacity(names.len());
     for name in names {
+        if cancelled() {
+            break;
+        }
         let path = staging.join(name);
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
@@ -1329,16 +1358,17 @@ fn declared_outputs(staging: &Path, names: &[String]) -> Vec<Output> {
         if !meta.is_file() {
             continue;
         }
-        let Ok(mut file) = fs::File::open(&path) else {
+        let Ok(file) = fs::File::open(&path) else {
             continue;
         };
-        let mut hasher = blake3::Hasher::new();
-        if io::copy(&mut file, &mut hasher).is_err() {
-            continue;
-        }
+        let hash = match staging::hash_unless(file, cancelled) {
+            Ok(Some(hash)) => hash,
+            Ok(None) => break,
+            Err(_) => continue,
+        };
         outputs.push(Output {
             name: name.clone(),
-            hash: *hasher.finalize().as_bytes(),
+            hash: *hash.as_bytes(),
             len: meta.len(),
         });
     }

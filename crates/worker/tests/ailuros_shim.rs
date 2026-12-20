@@ -1040,3 +1040,88 @@ fn a_registered_method_can_never_obtain_the_socket_exception() {
         "the hold a method reports is the one it always reported: {words}"
     );
 }
+
+/// Use the real confined shim. The worker signals the phase by writing its
+/// own PID only after it starts running or after writing a partial output.
+/// No timing assumption about process startup is needed.
+#[test]
+#[ignore = "needs the delegated cgroup and mandatory confinement of the Actions runner"]
+fn worker_failure_cancels_before_dispatch_during_execution_and_during_output() {
+    use lince_worker::launcher::{CANCELLATION_BUDGET, Cause};
+    use std::time::Instant;
+
+    for phase in ["queued", "evaluating", "staging"] {
+        for trial in 1..=5 {
+            let dir = tempfile::tempdir().unwrap();
+            let workers = dir.path().join("workers");
+            let output = dir.path().join("kept");
+            let mut store = ContentDir::new(&output).unwrap();
+            let mut request = tool_request("stop", vec![], vec!["result".into()]);
+            request.requirement = Requirement::Confined;
+            request.readable = system_paths();
+            let stage = if phase == "staging" { "echo partial > result" } else { ":" };
+            request.job = Job::Tool(ToolJob {
+                argv: vec![
+                    "-c".into(),
+                    format!("set -eu; {stage}; echo $$ > ready; while :; do :; done"),
+                ],
+                ..job()
+            });
+            let pool = Budget::new(request.limits.memory, request.limits.cores);
+            let before = pool.free();
+            let lease = pool.reserve(&request.limits).unwrap();
+            let cancel = Cancel::new().unwrap();
+            let launcher = launcher(&workers);
+            let (report, pid, elapsed) = std::thread::scope(|scope| {
+                let token = &cancel;
+                let root = &workers;
+                let watch = (phase != "queued").then(|| scope.spawn(move || {
+                    let until = Instant::now() + Duration::from_secs(12);
+                    loop {
+                        for child in fs::read_dir(root).into_iter().flatten().flatten() {
+                            if let Ok(text) = fs::read_to_string(child.path().join("ready"))
+                                && text.ends_with('\n')
+                                && let Ok(pid) = text.trim().parse::<u32>()
+                            {
+                                token.cancel();
+                                return Some(pid);
+                            }
+                        }
+                        if Instant::now() >= until {
+                            token.cancel();
+                            return None;
+                        }
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                }));
+                let start = Instant::now();
+                if phase == "queued" {
+                    cancel.cancel();
+                }
+                let report = launcher.run_tool(request, lease, token, &mut store);
+                let elapsed = start.elapsed();
+                (report, watch.and_then(|w| w.join().unwrap()), elapsed)
+            });
+            assert_eq!(report.outcome, Outcome::Cancelled, "{:?}", report.lines());
+            assert_eq!(pool.free(), before);
+            assert!(report.adopted.is_empty());
+            assert_eq!(fs::read_dir(&output).unwrap().count(), 0);
+            assert!(!workers.exists() || fs::read_dir(&workers).unwrap().count() == 0);
+            if phase == "queued" {
+                assert!(!workers.exists());
+                assert!(report.enforcement.is_none() && report.ending.is_none());
+                println!("ailuros.stop {phase} trial {trial} returned in {elapsed:?} without dispatch");
+                continue;
+            }
+            let pid = pid.expect("the worker reached the requested phase");
+            assert!(!PathBuf::from(format!("/proc/{pid}")).exists());
+            assert_eq!(report.staged.iter().any(|s| s == "result"), phase == "staging");
+            let ending = report.ending.expect("worker ending");
+            println!("ailuros.stop {phase} trial {trial} {:?} worker peak {:?}",
+                     ending.events(), report.counters.worker_memory_peak);
+            assert_eq!(ending.cause, Cause::Cancelled);
+            assert!(ending.events().windows(2).all(|w| w[0].1 <= w[1].1));
+            assert!(ending.within_budget(), "{ending:?} exceeds {CANCELLATION_BUDGET:?}");
+        }
+    }
+}

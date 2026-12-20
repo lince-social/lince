@@ -584,6 +584,22 @@ fn an_oversized_a_malformed_and_a_revoked_result_each_adopt_nothing() {
 }
 
 #[test]
+fn withdrawal_while_the_result_is_held_for_publication_clears_the_holding_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let adapter = tool::adapter("kicad.sch.netlist").unwrap();
+    let inv = prepared(dir.path(), adapter);
+    fs::write(inv.output_dir().join("netlist.xml"), DIVIDER_NETLIST).unwrap();
+    let staged = Staged::collect(adapter, inv.output_dir()).unwrap();
+    let hold = dir.path().join("temporary-hold");
+    let root = dir.path().join("kept");
+    let mut store = ContentDir::new(&root).unwrap();
+    let revoked = || hold.join("netlist.xml").metadata().is_ok_and(|m| m.len() > 0);
+    assert_eq!(staged.adopt_into(&hold, &revoked, &mut store), Err(Refused::Revoked));
+    assert!(!hold.exists());
+    assert!(store_contents(&root).is_empty());
+}
+
+#[test]
 fn an_undeclared_staged_file_is_discarded_and_never_adopted() {
     let scratch = tempfile::tempdir().expect("scratch");
     let netlist = tool::adapter("kicad.sch.netlist").expect("registered");

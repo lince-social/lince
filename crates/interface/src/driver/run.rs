@@ -2330,6 +2330,11 @@ impl Run<'_> {
                 let begun = self.workloads.remove(id)
                     .ok_or_else(|| format!("workload {id} was not begun"))?;
                 let mut row = workload::end(id, begun);
+                if id == "ailuros.meter-response" {
+                    let (readings, refusal) = find::ask(self.poster()?, workload::meter::displayed)?
+                        .ok_or("the measured foreground bench is unavailable or ambiguous")?;
+                    workload::meter::compare_display(&mut row, &readings, refusal);
+                }
                 row["sim_ns"] = json!(begun.simulation_ns.zip(self.clock.as_ref())
                     .and_then(|(start, clock)| clock.now().checked_sub(start)));
                 if self.mixed {

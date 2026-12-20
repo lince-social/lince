@@ -92,7 +92,6 @@ impl Latency {
     }
 
     /// The raw latencies, ns, in input order.
-    #[cfg(test)]
     pub(crate) fn samples(&self) -> &[u64] {
         &self.samples
     }

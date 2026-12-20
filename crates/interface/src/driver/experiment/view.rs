@@ -232,6 +232,13 @@ pub struct Bench {
 }
 
 impl Bench {
+    /// The samples behind the builder's Bench latency verdict. These exist
+    /// even when the separate workload counters are disabled.
+    pub(crate) fn displayed_latencies(&self) -> (Vec<u64>, Option<String>) {
+        let run = self.run.borrow();
+        (run.latency.samples().to_vec(), run.latency.verdict().err())
+    }
+
     /// The session's bench, made in `root` so it outlives every view: its signals and the one
     /// effect that solves the readings when the topology, the session, the typed values or an
     /// instrument changes.

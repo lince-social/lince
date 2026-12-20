@@ -71,6 +71,43 @@ pub(super) fn finish() -> Value {
     summarize(&samples)
 }
 
+/// Read the ordinary bench display after the timed interval. Never turn on
+/// an owner counter or retain arbitrary field text for the off cross-check.
+pub(crate) fn displayed(w: &mut lince_content::world::World) -> Option<(Vec<u64>, Option<String>)> {
+    let views = w.ext::<super::super::Sessions>()?.views.borrow().clone();
+    let mut front = views.iter().filter(|v| {
+        !v.gone.get() && v.is_attached() && !super::super::is_background(w, v.item)
+    });
+    let view = front.next()?;
+    if front.next().is_some() {
+        return None;
+    }
+    Some(view.shared(w)?.work.experiment.displayed_latencies())
+}
+
+/// Verify the audit against the values behind the on-screen verdict. In
+/// the non-audited build the display alone provides the latency series.
+pub(crate) fn compare_display(row: &mut Value, latencies: &[u64], refusal: Option<String>) {
+    let ms: Vec<_> = latencies.iter().map(|&n| n as f64 / 1e6).collect();
+    let p95 = crate::driver::trials::rank95(&ms);
+    let complete = refusal.is_none() && ms.len() == 100 && p95.is_some_and(|t| t < 100.);
+    if row["instrumentation"] == "off" {
+        row["meter"] = json!({
+            "source": "bench display", "samples": ms.iter().map(|v| json!({"ms": v})).collect::<Vec<_>>(),
+            "p95_ms": p95, "passed": complete,
+        });
+    } else {
+        let agrees = row["meter"]["samples"].as_array().is_some_and(|samples| {
+            samples.len() == ms.len() && samples.iter().zip(&ms).all(|(s, &v)| s["ms"].as_f64() == Some(v))
+        });
+        let passed = row["meter"]["passed"] == true;
+        row["meter"]["display_agrees"] = json!(agrees);
+        row["meter"]["passed"] = json!(passed && agrees && complete);
+    }
+    row["meter"]["display_ns"] = json!(latencies);
+    row["meter"]["display_refusal"] = json!(refusal);
+}
+
 fn summarize(samples: &[Reading]) -> Value {
     let mut elapsed = Vec::new();
     let mut last = None;
@@ -125,6 +162,25 @@ fn summarize(samples: &[Reading]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_builds_report_the_actual_display_series_and_refuse_mismatches() {
+        let mut data = vec![15_000_000; 100];
+        let mut row = json!({"instrumentation": "off"});
+        compare_display(&mut row, &data, None);
+        assert!(row["events"].is_null() && row["presses"].is_null());
+        assert_eq!(row["meter"]["p95_ms"], 15.);
+        assert_eq!(row["meter"]["passed"], true);
+        row["instrumentation"] = json!("on");
+        compare_display(&mut row, &data, None);
+        assert_eq!(row["meter"]["display_agrees"], true);
+        data[6] += 1;
+        compare_display(&mut row, &data, None);
+        assert_eq!(row["meter"]["passed"], false);
+        row["instrumentation"] = json!("off");
+        compare_display(&mut row, &data, Some("superseded".into()));
+        assert_eq!(row["meter"]["passed"], false);
+    }
 
     #[test]
     fn a_missing_or_superseded_answer_cannot_pass_a_fast_meter() {

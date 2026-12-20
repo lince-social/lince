@@ -22862,6 +22862,24 @@
      "tolerance": "exact timer and solver counts and positive progress",
      "evidence": "Mixed run report with both snapshots, interval, clocks and null counters",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Retain callback enforcement in the release cross-check",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/workload.rs",
+       "name": "a_trace_free_workspace_still_needs_the_callback_deadline"
+      }
+     },
+     "positive": "Complete at least 99% of the actual callbacks on time without the optional traces",
+     "failure": "Miss nine of 859 callbacks, give no counts or leave a callback unknown",
+     "expected": "851 of 859 and 99 of 100 pass. 850 of 859 and incomplete evidence fail",
+     "independent": "Integer comparison of on-time callbacks to total known presentations",
+     "units": "callbacks",
+     "tolerance": "At least 99% on time, no unknown outcomes",
+     "evidence": "Test result and per-run workspace deadlines or the meter series in the workload report",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"
@@ -24631,6 +24649,24 @@
      "units": "turns and stamp identifiers",
      "tolerance": "exact",
      "evidence": "Returned stamps in order, then the empty presentation queue",
+     "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
+    },
+    {
+     "claim": "Compare the benchmark and the ordinary bench latency display",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/workload/meter.rs",
+       "name": "both_builds_report_the_actual_display_series_and_refuse_mismatches"
+      }
+     },
+     "positive": "Read all 100 samples behind the percentile after closing the workload",
+     "failure": "Change a single duration without changing the percentile, or supersede the reading",
+     "expected": "Either disagreement fails. The uninstrumented path retains the displayed series with counters absent",
+     "independent": "The ordinary bench display and a separate controlled list of times",
+     "units": "ns and ms",
+     "tolerance": "Exact samples and p95 below 100 ms",
+     "evidence": "Test result and per-run workspace deadlines or the meter series in the workload report",
      "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
     }
    ],

@@ -219,7 +219,8 @@ pub(crate) fn gathered(results: &[Value]) -> Vec<Value> {
 
 /// Check the interval ledger even when all the control assertions passed.
 /// The null host exercises the script, but cannot qualify visible feedback.
-/// With instrumentation disabled there is deliberately no latency ledger.
+/// With instrumentation disabled, use the ordinary callback counters and
+/// the bench display. Neither requires the separate tracing hooks.
 pub(crate) fn check(
     case: &crate::driver::case::Case,
     result: &mut Value,
@@ -254,7 +255,28 @@ pub(crate) fn check(
         if result["temperature"] == "mixed" && row["background"]["passed"] != true {
             gaps.push(format!("{id} needs an observed, advancing room of 256 timed lamps"));
         }
+        if id == "ailuros.meter-response" && row["meter"]["passed"] != true {
+            gaps.push(format!(
+                "meter needs 100 distinct ordered loaded readings and p95 below 100 ms, first divergence {}, display refusal {}",
+                row["meter"]["first_divergence"], row["meter"]["display_refusal"]
+            ));
+        }
         if !instrumented {
+            // Presentation callbacks are part of normal Stage accounting.
+            // Disabling the detailed trace cannot excuse a missed deadline.
+            if painted && id == "ailuros.workspace-interaction" {
+                let timing = row["on_time"].as_u64().zip(row["late"].as_u64());
+                let enough = timing.is_some_and(|(on, late)| {
+                    let total = u128::from(on) + u128::from(late);
+                    total > 0 && u128::from(on) * 100 >= total * 99
+                });
+                if row["unknown"] != 0 || !enough {
+                    gaps.push(format!(
+                        "workspace needs at least 99% on-time callbacks even with tracing off, on time {}, late {}, unknown {}",
+                        row["on_time"], row["late"], row["unknown"]
+                    ));
+                }
+            }
             if !row["events"].is_null() || !row["jobs"].is_null() || !row["presses"].is_null() {
                 gaps.push(format!("{id} at line {line} kept counters on during the cross-check"));
             }
@@ -262,12 +284,6 @@ pub(crate) fn check(
         }
         if !row["events"].is_u64() || !row["jobs"].is_u64() {
             gaps.push(format!("{id} at line {line} lacks its owner counts"));
-        }
-        if id == "ailuros.meter-response" && row["meter"]["passed"] != true {
-            gaps.push(format!(
-                "meter needs 100 distinct ordered loaded readings with clock evidence and p95 below 100 ms, first divergence {}",
-                row["meter"]["first_divergence"]
-            ));
         }
         if id == "ailuros.workspace-interaction" && painted && row["frames"]["passed"] != true {
             gaps.push(format!(
@@ -317,6 +333,7 @@ mod tests {
                 "passed": true, "temperature": "mixed", "steps": [{"line": 2, "detail": {
                     "workload": "ailuros.workspace-interaction", "t1_ns": 10, "ms": 8.,
                     "cpu_ms": 4., "instrumentation": "off", "events": events,
+                    "on_time": 99, "late": 1, "unknown": 0,
                     "background": mixed(Some(start), room)
                 }}]
             });
@@ -327,6 +344,25 @@ mod tests {
         assert!(!check_run(Some(start), None));
         assert!(!check_run(None, None));
         assert!(!check_run(Some(end), Some(0)));
+    }
+
+    #[test]
+    fn a_trace_free_workspace_still_needs_the_callback_deadline() {
+        let case = crate::driver::case::parse(
+            "w.case",
+            "workload begin \"ailuros.workspace-interaction\"\nworkload end \"ailuros.workspace-interaction\"",
+        ).unwrap();
+        for (on, late, unknown, passed) in [
+            (99, 1, 0, true), (850, 9, 0, false), (851, 8, 0, true),
+            (0, 0, 0, false), (100, 0, 1, false),
+        ] {
+            let mut run = json!({"passed":true, "steps":[{"line":2, "detail":{
+                "workload":"ailuros.workspace-interaction", "t1_ns":10, "ms":8., "cpu_ms":4.,
+                "instrumentation":"off", "on_time":on, "late":late, "unknown":unknown
+            }}]});
+            check(&case, &mut run, false, true);
+            assert_eq!(run["passed"], passed, "{run}");
+        }
     }
 
     #[test]

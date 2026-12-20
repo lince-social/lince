@@ -304,7 +304,9 @@ impl Session {
             .cloned()
             .ok_or_else(|| Error::Unresolved(result.clone()))?;
         let now = self.ledger.current(&evidence.target);
-        let current = now == Some(result);
+        // A ledger head may still name the last successful run while
+        // externally staged files or their producing recipes have changed.
+        let current = now == Some(result) && self.evidence_is_current(&evidence);
         let newer = now.filter(|now| *now != result).cloned();
         let moved = evidence
             .read

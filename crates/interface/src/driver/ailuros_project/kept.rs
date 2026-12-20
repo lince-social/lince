@@ -615,7 +615,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lince-kept-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
         let file = dir.join("kept.ailuros");
-        session.save_copy(&file).expect("saved");
+        session.save_revision(&file, lince_ailuros_package::write::Expectation::absent())
+            .expect("save the draft including the decision")
+            .receipt()
+            .expect("a new revision");
         let bytes = std::fs::read(&file).expect("read back");
         let _ = std::fs::remove_dir_all(&dir);
         let mut reopened = super::super::validated(bytes, "kept.ailuros")

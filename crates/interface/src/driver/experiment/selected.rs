@@ -12,7 +12,8 @@
 //! | Thing | Where it lives | Role |
 //! | --- | --- | --- |
 //! | [`Setup`], the recipe | `experiments/<id>.json` | source |
-//! | [`Trace`]s, one per native run | `experiments/<id>.traces.json` | derived from the recipe and the sheet |
+//! | The recipe and sheets read for each run | `experiments/inputs/<digest>.ref` | reference copies, shared by digest |
+//! | [`Trace`]s, one per native run | `experiments/<id>.traces.json` | derived from those exact copies |
 //! | The reference deck | `experiments/<id>.reference.cir` | derived from the recipe and the sheet |
 //! | The `spice-passive/1` feed of `lince-mixed-signal` | `experiments/<id>.passive.cir` | derived from the recipe and the sheet |
 //! | The reference comparison, with the solver's version ([`receive`]) | `experiments/<id>.reference.json` | derived from the recipe, the sheet and the deck |
@@ -907,6 +908,8 @@ impl Setup {
         let source = self.source.as_ref();
         let trace = Trace {
             run,
+            revision: None,
+            inputs: BTreeMap::new(),
             observed: sheet.display(&self.observed),
             reference: reference.unwrap_or_default(),
             source: source.map(|s| sheet.display(&s.plus)).unwrap_or_default(),
@@ -976,6 +979,10 @@ impl Setup {
 pub struct Trace {
     /// Its sequence number within the experiment.
     pub run: u64,
+    /// The revision the draft was based on when the run started.
+    pub revision: Option<String>,
+    /// Original paths and digests, pointing to the exact bytes of each kept run.
+    pub inputs: BTreeMap<String, String>,
     /// The observed terminal, as the builder reads it.
     pub observed: String,
     /// The reference, as the builder reads it.
@@ -1149,13 +1156,59 @@ pub fn save(session: &mut Session, setup: &Setup) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// The experiment's saved traces, oldest first.
+fn input_path(digest: &str) -> String {
+    format!("experiments/inputs/{digest}.ref")
+}
+
+fn trace_inputs(kept: &[Trace]) -> BTreeSet<String> {
+    kept.iter().flat_map(|t| t.inputs.values()).map(|d| input_path(d)).collect()
+}
+
+/// The experiment's saved traces, oldest first. A trace can be stale for the
+/// open design while still being a valid answer to its original question.
 pub fn traces(session: &Session, id: &str) -> Result<Vec<Trace>, String> {
-    match session.bytes_of(&traces_path(id)) {
-        None => Ok(Vec::new()),
-        Some(bytes) => serde_json::from_slice(bytes)
-            .map_err(|e| format!("{} could not be read: {e}", traces_path(id))),
+    let path = traces_path(id);
+    if session.bytes_of(&path).is_none() {
+        return Ok(Vec::new());
     }
+    let file = session.require_current(&path)?;
+    let kept: Vec<Trace> = serde_json::from_slice(&file.bytes)
+        .map_err(|e| format!("{path} could not be read: {e}"))?;
+    if file.role != Role::Derived
+        || file.inputs.iter().cloned().collect::<BTreeSet<_>>() != trace_inputs(&kept)
+        || kept.iter().any(|t| !t.inputs.contains_key(&recipe_path(id)))
+    {
+        return Err(format!("{path} does not identify the inputs of each run"));
+    }
+    for input in &file.inputs {
+        if !session.sources().get(input).is_some_and(|f| {
+            f.role == Role::Reference && input_path(&f.digest) == *input
+        }) {
+            return Err(format!("The original input at {input} is missing or changed"));
+        }
+    }
+    Ok(kept)
+}
+
+/// Freeze only the bytes actually read, once per distinct content. Live sheet
+/// edits can then invalidate the deck and feed without deleting past readings.
+fn keep_inputs(session: &mut Session, trace: &Trace) -> Result<(), String> {
+    for (source, digest) in &trace.inputs {
+        let input = input_path(digest);
+        if let Some(copy) = session.sources().get(&input) {
+            if copy.role != Role::Reference || copy.digest != *digest {
+                return Err(format!("Cannot preserve {source} because {input} is occupied"));
+            }
+            continue;
+        }
+        let file = session.require_current(source)?;
+        if file.digest != *digest {
+            return Err(format!("{source} changed during the run"));
+        }
+        session.stage_source(&input, file.bytes.clone(), Role::Reference)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// The experiment's one operating point, solved by `lince-network-solver` through
@@ -1263,14 +1316,16 @@ pub fn start_native(session: &mut Session, id: &str) -> Result<NativeStart, Stri
         .get(&recipe_path(id))
         .map(|staged| staged.digest.clone())
         .ok_or_else(|| format!("{} is not in this project", recipe_path(id)))?;
-    let (circuit, trace) = setup.start(&sheet, 0)?;
+    let (circuit, mut trace) = setup.start(&sheet, 0)?;
     let read: BTreeMap<String, String> = std::iter::once(recipe_path(id))
         .chain(sheet.members())
-        .filter_map(|path| {
-            let digest = session.sources().get(&path)?.digest.clone();
-            Some((path, digest))
+        .map(|path| {
+            let digest = session.require_current(&path)?.digest.clone();
+            Ok::<_, String>((path, digest))
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
+    trace.inputs = read.clone();
+    trace.revision = session.base().map(|r| r.0.clone());
     let spec = JobSpec::new(
         JobKind::NativeDc,
         read,
@@ -1348,6 +1403,7 @@ pub fn land_native(
         );
     }
     let mut kept = traces(session, &id)?;
+    keep_inputs(session, &trace)?;
     trace.run = kept.last().map_or(1, |t| t.run + 1);
     kept.push(trace.clone());
     let bytes = serde_json::to_vec_pretty(&kept)
@@ -1366,7 +1422,12 @@ pub fn land_native(
             .map_err(|e| e.to_string())?;
     }
     session
-        .stage_derived(&traces_path(&id), bytes, inputs, PRODUCER.to_owned())
+        .stage_derived(
+            &traces_path(&id),
+            bytes,
+            trace_inputs(&kept).into_iter().collect(),
+            PRODUCER.to_owned(),
+        )
         .map_err(|e| e.to_string())?;
     Ok(NativeLanded::Kept(trace))
 }
@@ -3953,6 +4014,13 @@ pub(super) mod tests {
         // The earlier results are kept and identified as stale for the new input.
         let kept = traces(&reopened, &id).expect("the traces reopen");
         assert_eq!(kept, vec![ideal.clone(), loaded.clone()]);
+        assert_ne!(ideal.inputs[&recipe_path(&id)], loaded.inputs[&recipe_path(&id)]);
+        let original = &ideal.inputs[&reopened_sheet.path];
+        assert_eq!(original, &loaded.inputs[&reopened_sheet.path]);
+        let copy = &reopened.sources()[&input_path(original)];
+        assert_eq!(copy.role, Role::Reference);
+        assert_eq!(&copy.digest, original);
+        assert_ne!(original, &reopened.sources()[&reopened_sheet.path].digest);
         let conditions = open(&reopened, &id).expect("the recipe reopens").conditions();
         for row in compare(&kept, &reopened_sheet.digest, &conditions) {
             assert!(row.ends_with("stale for the present inputs, kept with its own"), "{row}");

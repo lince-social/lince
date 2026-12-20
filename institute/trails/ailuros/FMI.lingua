@@ -7,7 +7,7 @@ The [Functional Mock-up Interface](https://fmi-standard.org/docs/3.0.2/) defines
 
 - [x] Within 17 choose **Add external model**. Inspect interface, variables, units, permitted use and missing capabilities before running. Connect typed ports and compare the native and external traces on one time axis. Keep all existing native experiments available without an FMU.
 - [x] Add a bounded metadata reader to the project adapter and a distinct Co-Simulation job to `crates/worker`. Keep the FMU binary and its state handles inside the worker. Bridge messages to `lince_wire::stepping::Stepping` and extend `crates/kernel/src/master/transaction.rs` for validated early returns. Negotiate state capture before allowing rollback. Persist a replay recipe when a portable checkpoint is unavailable.
-- [/] Test `fmi_thermal_comparison` first with a deterministic test worker. Verify the 350 ms boundary and final temperature below. Reject a bad unit, simulate worker loss and reopen without the model. Run the reference FMU separately and report exchange accuracy and numerical accuracy independently.
+- [x] Test `fmi_thermal_comparison` first with a deterministic test worker. Verify the 350 ms boundary and final temperature below. Reject a bad unit, simulate worker loss and reopen without the model. Run the reference FMU separately and report exchange accuracy and numerical accuracy independently.
 
 ## Where to connect it
 

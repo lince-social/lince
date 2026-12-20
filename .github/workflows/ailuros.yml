@@ -304,9 +304,11 @@ jobs:
             if [[ -f $out/driver && ( $GROUP == scale-audit || $GROUP == scale-release ) ]]; then
               instrumentation=on
               [[ $GROUP == scale-release ]] && instrumentation=off
-              for temp in warm mixed; do
-                label=drive-workspace-$temp
-                "$program" drive --suite ailuros-workspace --host null --limit 300 \
+              for spec in authoring-cost:cold authoring-cost:warm workspace:warm workspace:mixed; do
+                suite=${spec%:*}
+                temp=${spec#*:}
+                label=drive-$suite-$temp
+                "$program" drive --suite "ailuros-$suite" --host null --limit 300 \
                   --instrumentation "$instrumentation" --temperature "$temp" \
                   --revision "$REVISION" --report "$out/$label-report.json" > "$out/$label.log" 2>&1
                 status=$?

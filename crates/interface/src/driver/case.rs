@@ -329,6 +329,7 @@ pub enum Step {
     /// under its own title, so a case's lookups in "Ailuros Project" never reach it.
     BackgroundRoom,
     CompareRoom,
+    CompareEdits,
     /// `relaunch`: this process must be a new one over the data folder a preceding case saved —
     /// not a second window of the same process, which proves neither a reopen nor a transfer.
     Relaunch,
@@ -1183,6 +1184,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "relaunch" => Some(Step::Relaunch),
             "background" if r.word("room") => Some(Step::BackgroundRoom),
             "compare" if r.word("room") => Some(Step::CompareRoom),
+            "compare" if r.word("edits") => Some(Step::CompareEdits),
             "revoke" => {
                 let place = r.text("the place, relative to HOME").map_err(at)?;
                 if !inside_home(&place) {

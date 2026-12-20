@@ -2208,6 +2208,9 @@ impl Run<'_> {
                 phase,
                 self.clock.as_ref().map(|clock| clock.now()),
             ))),
+            Step::CompareEdits => {
+                crate::driver::ailuros_project::workload::edits::projects().map(Some)
+            }
             Step::CompareRoom => {
                 use crate::driver::ailuros_project::lamps::budget;
                 let circuit = find::ask(self.poster()?, budget::source)??;

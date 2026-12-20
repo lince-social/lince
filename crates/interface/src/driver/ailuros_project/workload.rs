@@ -24,6 +24,7 @@ use crate::driver::workflow_record::{Accounted, Accounting};
 
 #[cfg(feature = "measure")]
 pub(crate) mod frames;
+pub(crate) mod edits;
 pub(crate) mod meter;
 
 /// The Ailuros workloads of `Performance.lingua`'s table, plus the room on a budget.

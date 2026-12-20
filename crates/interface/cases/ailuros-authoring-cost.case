@@ -1,0 +1,10 @@
+# The portable archive reader and journal, on fresh copies of each input.
+# Keep this outside the fast interactive suite. Run both optimized drivers.
+case ailuros_authoring_cost
+tags ailuros-authoring-cost
+timeout 300
+cost "before divider grants"
+workload begin "ailuros.open-and-edit"
+compare edits
+workload end "ailuros.open-and-edit"
+cost "reopened, moved W1, undid and saved"

@@ -589,6 +589,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-bench-timing.case"),
     ),
     (
+        "ailuros-authoring-cost.case",
+        include_str!("../../cases/ailuros-authoring-cost.case"),
+    ),
+    (
         "ailuros-workspace.case",
         include_str!("../../cases/ailuros-workspace.case"),
     ),
@@ -2494,6 +2498,7 @@ mod tests {
             "fiote",
             "ailuros-scale",
             "ailuros-workspace",
+            "ailuros-authoring-cost",
             "ailuros-timing",
             "ailuros-provider",
             "ailuros-kicad",

@@ -284,9 +284,11 @@ fn a_press_on_a_match_opens_it() {
 fn a_match_keeps_the_field_focused_through_a_separate_press_and_release() {
     use lince_wire::{Mods, PointerKind, PointerSource, UiEvent, button};
 
-    for cancel in [true, false] {
-        let (mut d, _r) = matched();
-        let title = d.find(Role::TextInput, "Title").unwrap();
+    // One popup chain belongs to the Content thread. After cancellation
+    // the next click must work in that same open Castle.
+    let (mut d, _r) = matched();
+    let title = d.find(Role::TextInput, "Title").unwrap();
+    for (seq, cancel) in [(1, true), (3, false)] {
         let milk = d.find(Role::Button, "Buy milk  @milk").unwrap();
         let [x, y, w, h] = d.node_rect(milk).unwrap();
         let (item, node, bind_gen, local, _) = d.hit([x + w / 2., y + h / 2.]).unwrap();
@@ -303,7 +305,7 @@ fn a_match_keeps_the_field_focused_through_a_separate_press_and_release() {
             pen: None,
             time: 0,
         };
-        d.send(event(1, PointerKind::Press { button: button::LEFT, clicks: 1 }));
+        d.send(event(seq, PointerKind::Press { button: button::LEFT, clicks: 1 }));
         pump(&mut d);
         assert_eq!(focused(&d), Some(title));
         assert_eq!(d.c.w.pressed, Some((item, milk)));
@@ -313,7 +315,7 @@ fn a_match_keeps_the_field_focused_through_a_separate_press_and_release() {
         } else {
             PointerKind::Release { button: button::LEFT }
         };
-        d.send(event(2, end));
+        d.send(event(seq + 1, end));
         pump(&mut d);
         assert!(d.c.w.pressed.is_none());
         let opened = subscriptions(&d).iter().any(|(s, q)| {
@@ -321,6 +323,10 @@ fn a_match_keeps_the_field_focused_through_a_separate_press_and_release() {
         });
         assert_eq!(opened, !cancel);
         assert_eq!(d.find(Role::List, "Matches").is_some(), cancel);
+        if cancel {
+            assert_eq!(focused(&d), Some(title));
+            assert!(actions(&d).is_empty());
+        }
     }
 }
 

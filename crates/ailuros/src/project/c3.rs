@@ -105,7 +105,11 @@ pub fn own_toolchain(id: &str, program: &Path) -> Result<()> {
 fn pinned_program(id: &str, provider: &lince_worker::tool::profile::Provider) -> Result<()> {
     own_toolchain(id, &provider.path)?;
     if id.starts_with("cargo.") && provider.version.as_deref() != Some(RUST_TOOLCHAIN) {
-        return Err(format!("Select the C3 toolchain {RUST_TOOLCHAIN} for {id} in Tools."));
+        let reported = provider.version.as_deref().unwrap_or("unknown");
+        return Err(format!(
+            "{id} reports version {reported}, which is not reviewed for this C3 project. \
+             Select the C3 toolchain {RUST_TOOLCHAIN} for {id} in Tools."
+        ));
     }
     Ok(())
 }

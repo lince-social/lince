@@ -530,6 +530,7 @@ mod tests {
             "components/lince_core/verification.c",
             "protocol/Cargo.toml",
             "protocol/src/lib.rs",
+            "protocol/src/modules.rs",
             "iroh/src/bin/transport_check.rs",
             "iroh/licenses/rusty-esp-iroh-MIT.txt",
         ] {

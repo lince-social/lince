@@ -6,7 +6,8 @@ rust-version = "1.91"
 license = "MIT"
 
 [dependencies]
-serde.workspace = true
+# Also exported beside firmware/iroh, outside of Lince's workspace.
+serde = { version = "1.0.229", features = ["derive"] }
 bytes = "=1.12.2"
 tokio-util = { version = "=0.7.20", default-features = false, features = ["codec"] }
 

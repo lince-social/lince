@@ -2349,6 +2349,7 @@ name = "lince-ailuros-protocol"
 version = "0.8.0"
 dependencies = [
  "bytes",
+ "serde",
  "tokio-util",
 ]
 

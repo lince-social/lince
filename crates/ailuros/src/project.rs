@@ -108,6 +108,10 @@ pub fn source_files() -> Vec<(&'static str, &'static str)> {
             include_str!("../protocol/src/lib.rs"),
         ),
         (
+            "protocol/src/modules.rs",
+            include_str!("../protocol/src/modules.rs"),
+        ),
+        (
             "protocol/.gitignore",
             include_str!("../protocol/.gitignore"),
         ),
@@ -115,6 +119,10 @@ pub fn source_files() -> Vec<(&'static str, &'static str)> {
         (
             "protocol/CREDITS.txt",
             include_str!("../protocol/CREDITS.txt"),
+        ),
+        (
+            "protocol/licenses/serde-MIT.txt",
+            include_str!("../protocol/licenses/serde-MIT.txt"),
         ),
         (
             "protocol/licenses/bytes-MIT.txt",

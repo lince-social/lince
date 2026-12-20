@@ -320,6 +320,11 @@ jobs:
                 fi
                 echo "$label $status" >> "$out/status.txt"
               done
+              # The null host can confirm comparable work and report timings.
+              # Only the paired, painted comparison can qualify the 1.25 limit.
+              python3 .github/ailuros-foreground.py "$out/drive-workspace-warm-report.json" \
+                "$out/drive-workspace-mixed-report.json" | tee "$out/foreground.json"
+              echo "foreground ${PIPESTATUS[0]}" >> "$out/status.txt"
             fi
             exit 0
           fi

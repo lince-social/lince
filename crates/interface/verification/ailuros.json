@@ -22268,6 +22268,24 @@
      "tolerance": "exact",
      "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Require monotonic CPU, elapsed and simulated intervals",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/cost.rs",
+       "name": "a_lone_mark_or_lost_clock_cannot_measure_a_case"
+      }
+     },
+     "positive": "Close a measured phase after one simulated minute",
+     "failure": "Leave a mark alone, lose one clock or go backwards",
+     "expected": "Accept only a complete interval for each case",
+     "independent": "Remove one recorded field at a time and compare the verdict to the clock order",
+     "units": "ms, KiB and trial index",
+     "tolerance": "exact classification of every incomplete interval",
+     "evidence": "Interval records, comparison reasons and Rust test result at the named revision",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"
@@ -22369,6 +22387,24 @@
      "units": "paired runs and bytes",
      "tolerance": "zero missing peaks",
      "evidence": "Both attempts and the missing metric named in the comparison",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Check all the raw cost intervals of both executables",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/trials.rs",
+       "name": "every_trial_needs_its_own_interval_even_if_the_final_peak_is_complete"
+      }
+     },
+     "positive": "Preserve both sets of five trials, including all complete peaks",
+     "failure": "Omit a resident reading from a middle phase in the third baseline trial",
+     "expected": "Repeat the comparison and identify the baseline trial, even when its totals look complete",
+     "independent": "Compare the named omission against the retained raw baseline phases",
+     "units": "ms, KiB and trial index",
+     "tolerance": "exact classification of every incomplete interval",
+     "evidence": "Interval records, comparison reasons and Rust test result at the named revision",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],

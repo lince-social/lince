@@ -287,6 +287,7 @@ pub(super) fn phases(results: &[Value]) -> Vec<Value> {
                 "phase": phase,
                 "cpu_ms": cpu,
                 "elapsed_ms": since("elapsed_ms"),
+                "simulated": mark["sim_ms"].is_number() || before.is_some_and(|b| b["sim_ms"].is_number()),
                 "sim_ms": since("sim_ms"),
                 "rss_kib": mark["rss_kib"],
                 "rust_live_bytes": mark["rust_live_bytes"],
@@ -300,6 +301,52 @@ pub(super) fn phases(results: &[Value]) -> Vec<Value> {
     out
 }
 
+/// Diagnose the raw intervals of one process. Each run in a paired
+/// comparison must supply its own clocks and peaks, including the baseline
+/// executable and runs other than the one whose UI steps the report keeps.
+pub(super) fn phase_gaps(phases: &[Value], audited: bool) -> Vec<String> {
+    let mut open: Vec<String> = Vec::new();
+    if phases.is_empty() {
+        open.push("no case of this run took a cost mark".to_owned());
+    }
+    for (index, phase) in phases.iter().enumerate() {
+        let name = phase["phase"].as_str().unwrap_or_default();
+        let case = phase["case"].as_str().unwrap_or_default();
+        if phase["baseline"] == true {
+            if phases.get(index + 1).is_none_or(|next| {
+                next["baseline"] == true || next["case"] != phase["case"]
+            }) {
+                open.push(format!("{case} · {name}: the initial mark has no closing mark"));
+            }
+            continue;
+        }
+        if phase["elapsed_ms"].as_f64().is_none_or(|ms| ms <= 0.) {
+            open.push(format!("{case} · {name}: the elapsed clock is missing or did not advance"));
+        }
+        if phase["simulated"] == true && phase["sim_ms"].as_f64().is_none_or(|ms| ms < 0.) {
+            open.push(format!("{case} · {name}: the simulation clock is missing or reversed"));
+        }
+        if phase["cpu_ms"].as_f64().is_none_or(|ms| ms < 0.) {
+            open.push(format!("{case} · {name}: the CPU time could not be read"));
+        }
+        if phase["peak_kib"].is_null() {
+            open.push(format!(
+                "{case} · {name}: the peak could not be isolated from the process's lifetime peak \
+                 (/proc/self/clear_refs was not writable)"
+            ));
+        }
+        if audited
+            && (phase["rust_live_bytes"].is_null() || phase["rust_peak_bytes"].is_null())
+        {
+            open.push(format!("{case} · {name}: the Rust heap peak or settled size is missing"));
+        }
+        if phase["rss_kib"].is_null() {
+            open.push(format!("{case} · {name}: the resident memory could not be read"));
+        }
+    }
+    open
+}
+
 /// Whether the run measured its phases on the recorded reference installation, and every reason
 /// it did not. `reference` is the file `--reference` names, read here; `None` when none was given.
 ///
@@ -310,31 +357,7 @@ pub(super) fn verdict(
     phases: &[Value],
     competing: &[String],
 ) -> Value {
-    let mut open: Vec<String> = Vec::new();
-    if phases.is_empty() {
-        open.push("no case of this run took a cost mark".to_owned());
-    }
-    for phase in phases.iter().filter(|p| p["baseline"] != json!(true)) {
-        let name = phase["phase"].as_str().unwrap_or_default();
-        let case = phase["case"].as_str().unwrap_or_default();
-        if phase["cpu_ms"].is_null() {
-            open.push(format!("{case} · {name}: the CPU time could not be read"));
-        }
-        if phase["peak_kib"].is_null() {
-            open.push(format!(
-                "{case} · {name}: the peak could not be isolated from the process's lifetime peak \
-                 (/proc/self/clear_refs was not writable)"
-            ));
-        }
-        if here["heap_audit"] == json!(true)
-            && (phase["rust_live_bytes"].is_null() || phase["rust_peak_bytes"].is_null())
-        {
-            open.push(format!("{case} · {name}: the Rust heap peak or settled size is missing"));
-        }
-        if phase["rss_kib"].is_null() {
-            open.push(format!("{case} · {name}: the resident memory could not be read"));
-        }
-    }
+    let mut open = phase_gaps(phases, here["heap_audit"] == true);
     if here["build"] != json!("release") {
         open.push("a debug build measures the debug build, not the product".to_owned());
     }
@@ -415,6 +438,7 @@ mod tests {
         json!({
             PHASE: phase,
             "cpu_ms": cpu,
+            "elapsed_ms": cpu * 2.,
             "rss_kib": rss,
             "peak_kib": peak,
             "peak_reset": reset,
@@ -526,6 +550,29 @@ mod tests {
         assert_eq!((p[1]["cpu_ms"].clone(), p[1]["elapsed_ms"].clone()), (json!(5.0), json!(800.0)));
         assert_eq!(p[1]["sim_ms"], json!(60_000.0));
         assert_eq!(p[2]["sim_ms"], Value::Null, "no virtual clock at the mark: no simulated time");
+    }
+
+    #[test]
+    fn a_lone_mark_or_lost_clock_cannot_measure_a_case() {
+        let mut start = marked("ready", 3., 10, 11, true);
+        start["sim_ms"] = json!(0.);
+        let mut end = marked("saved", 6., 12, 13, true);
+        end["sim_ms"] = json!(60_000.);
+        let result = json!({ "case": "lamp", "steps": [step(1, start), step(2, end)] });
+        let complete = phases(std::slice::from_ref(&result));
+        assert!(phase_gaps(&complete, false).is_empty());
+        assert!(phase_gaps(&complete[..1], false)[0].contains("closing mark"));
+        for (clock, invalid) in [
+            ("cpu_ms", json!(1.)),
+            ("elapsed_ms", Value::Null),
+            ("elapsed_ms", json!(2.)),
+            ("sim_ms", Value::Null),
+            ("sim_ms", json!(-1.)),
+        ] {
+            let mut lost = result.clone();
+            lost["steps"][1]["detail"][clock] = invalid;
+            assert_eq!(phase_gaps(&phases(&[lost]), false).len(), 1, "{clock}");
+        }
     }
 
     #[test]

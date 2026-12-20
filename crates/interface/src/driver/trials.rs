@@ -257,6 +257,11 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     let detail = authoring::compare(&candidate["authoring"], &baseline["authoring"], &mut repeat);
     for (word, s) in [("candidate", candidate), ("baseline", baseline)] {
         for run in s["runs"].as_array().into_iter().flatten() {
+            let phases = run["phases"].as_array().map_or(&[][..], Vec::as_slice);
+            let heap = run["measurement"]["heap_audit"] == true;
+            for gap in super::cost::phase_gaps(phases, heap) {
+                repeat.push(format!("{word}, trial {}: {gap}", run["trial"]));
+            }
             if &run["measurement"] != expected {
                 repeat.push(format!("{word}: inputs, features, or host changed"));
             }
@@ -436,6 +441,21 @@ mod tests {
         assert_eq!(r["elapsed_ms"], 2900.);
         run["steps"][1]["detail"]["meter"] = Value::Null;
         assert!(figures(Version::Candidate, 0, 0, &run)["latency_p95_ms"].is_null());
+    }
+
+    #[test]
+    fn every_trial_needs_its_own_interval_even_if_the_final_peak_is_complete() {
+        let report = paired(TRIALS, |version, trial, _| {
+            let mut r = result(true, &[10., 10.], 5.);
+            if version == Version::Baseline && trial == 2 {
+                r["steps"][1]["detail"]["rss_kib"] = Value::Null;
+            }
+            r
+        });
+        assert_eq!(report["comparison"]["state"], "repeat");
+        let reason = report["comparison"]["repeat"].to_string();
+        assert!(reason.contains("baseline, trial 2") && reason.contains("resident memory"), "{reason}");
+        assert_eq!(report["attempts"].as_array().unwrap().len(), 2);
     }
 
     #[test]

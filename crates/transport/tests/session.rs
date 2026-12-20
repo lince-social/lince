@@ -155,6 +155,15 @@ async fn fiote_writing_reaches_only_readers_of_the_thread() {
         allow_person(&engine, &person, "record", "read").await;
         peers.push(person);
     }
+    // Removing the last grant would restore local visibility for everyone.
+    // Keep the owner's rule while withdrawing the reader's individual grant.
+    let owner = store::auth::ensure_role(pool, "thread-owner")
+        .await
+        .unwrap()
+        .to_string();
+    store::visibility::grant(pool, "role", Some(&owner), &thread)
+        .await
+        .unwrap();
     let grant = store::visibility::grant(pool, "actor", Some(&peers[0]), &thread)
         .await
         .unwrap();
@@ -204,6 +213,9 @@ async fn fiote_writing_reaches_only_readers_of_the_thread() {
         .execute(pool)
         .await
         .unwrap();
+    for peer in &peers {
+        assert!(!engine.may_read_record(Some(peer), &thread).await.unwrap());
+    }
     assert!(matches!(reader.tick_ephemeral().await.as_slice(),
         [ServerMessage::CollabCursors { cursors, .. }] if cursors.is_empty()));
     assert_eq!(engine.presence.cursors(&thread).len(), 1);

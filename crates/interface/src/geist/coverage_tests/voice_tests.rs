@@ -535,3 +535,87 @@ fn all_nine_voice_actions_need_a_separate_local_choice_and_review() {
     exercise(&mut cases);
     assert_eq!(cases.receipts.len(), 9);
 }
+
+#[test]
+fn fiote_switching_accounts_keeps_a_late_check_on_its_own_account() {
+    use lince_fiote_castle::session::{PREFIX, Status};
+
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut d = StageDouble::new(content, block, [1340., 1460.]);
+    install(d.w());
+    let scope = d.w().kept_scope(ITEM);
+    let panel = d
+        .w()
+        .within(scope, |w| Panel::new(w, ITEM, "reference", "thread", VIEW));
+    d.w().add_item(ITEM, "Fiote", panel.builder());
+    d.place(ITEM, [0., 0.], [1300., 1400.], Lod::Live);
+    d.attach();
+    d.pump();
+    let pending = |d: &mut StageDouble, operation: &str| {
+        d.w()
+            .store
+            .out
+            .drain(..)
+            .filter_map(|row| match row {
+                Bus::Run { id, spec, .. }
+                    if spec.starts_with(PREFIX) && spec.contains(operation) =>
+                {
+                    Some(id)
+                }
+                _ => None,
+            })
+            .last()
+            .unwrap_or_else(|| panic!("missing {operation}"))
+    };
+    let answer = |d: &mut StageDouble, id, visible| {
+        reply(
+            d.w(),
+            id,
+            Reply::new(Arc::new(Status {
+                visible,
+                tokens: BTreeMap::new(),
+            })),
+        );
+        d.pump();
+    };
+    click(&mut d, "Settings");
+    click(&mut d, "Providers");
+    let list = pending(&mut d, "\"Accounts\"");
+    answer(
+        &mut d,
+        list,
+        json!({"accounts":[
+            {"id":"openai:none:first:","route":"model","provider_label":"First account","used_by":["reference"],"state":"ready"},
+            {"id":"openai:none:second:","route":"model","provider_label":"Second account","used_by":["reference"],"state":"ready"}
+        ]}),
+    );
+    click(&mut d, "First account");
+    click(&mut d, "Check");
+    let inspect = pending(&mut d, "\"operation\":\"inspect\"");
+    answer(
+        &mut d,
+        inspect,
+        json!({"connections":{"profiles":{"selected":"one","entries":[
+            {"id":"one","connection":{"route":"model","settings":{"provider":"openai","auth_method":"none","endpoint":"first"}}}
+        ]}}}),
+    );
+    let check = pending(&mut d, "\"operation\":\"check\"");
+    click(&mut d, "Back to providers");
+    click(&mut d, "Second account");
+    click(&mut d, "Check");
+    let note = d.find(Role::Label, "Account status").unwrap();
+    assert_eq!(
+        d.w().text_of(note).as_deref(),
+        Some("Waiting for the provider…")
+    );
+    answer(
+        &mut d,
+        check,
+        json!({"connections":{"check":{"detail":"First account answered"}}}),
+    );
+    assert_eq!(
+        d.w().text_of(note).as_deref(),
+        Some("Waiting for the provider…")
+    );
+}

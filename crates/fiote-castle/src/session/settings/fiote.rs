@@ -748,8 +748,8 @@ fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     }
 }
 
-/// Compare the same laid-out boxes the scroll area uses. Character counts
-/// cannot distinguish wide letters, narrow letters or actual word breaks.
+/// Measure the editor's wrapped paragraphs. The field box itself is already
+/// clipped to the viewport, and character counts miss real word breaks.
 fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) {
     let item = w.rows.item[frame as usize];
     let edited = w.fields[&field].changed;
@@ -761,9 +761,22 @@ fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) 
         // Effects run before layout. Coalesce edits and resizes and read the
         // resulting extent once, without polling while the page is at rest.
         let id = w.after(50_000_000, move |w| {
-            let height = w.rows.lbox[frame as usize].h;
-            let content = lince_content::list::content_size(w, frame)[1];
-            w.set(more, height > 0. && content > height);
+            let Some(state) = w.fields.get_mut(&field) else { return };
+            let area = state.field.area_mut();
+            let count = area.para_count();
+            if count > INSTRUCTIONS_LINES as u32 {
+                w.set(more, true);
+                return;
+            }
+            // The editor estimates paragraphs outside its viewport. With at
+            // most six paragraphs we can resolve all of them at the real width.
+            for i in 0..count {
+                area.ensure(&mut w.text, i);
+            }
+            let style = area.style();
+            let cap = (INSTRUCTIONS_LINES * style.size * style.line_height).round();
+            let overflow = area.height() > cap;
+            w.set(more, overflow);
         });
         w.on_cleanup(move |w| w.cancel_timer(id));
     });

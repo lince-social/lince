@@ -56,6 +56,8 @@ enum Leave {
 /// What the settings pages keep while the Castle is open.
 pub(super) struct State {
     providers: Signal<Providers>,
+    /// Only the last operation on the current provider page owns its status.
+    provider_action: Cell<u64>,
     /// The Fiote whose page is open on Fiotes.
     open: Signal<Option<String>>,
     /// The last Accounts answer: accounts, providers and provider diagnostics.
@@ -104,6 +106,7 @@ impl State {
     pub(super) fn new(w: &mut World) -> Self {
         Self {
             providers: w.signal(Providers::List),
+            provider_action: Cell::new(0),
             open: w.signal(None),
             accounts: w.signal(Arc::new(Value::Null)),
             list: w.signal(None),

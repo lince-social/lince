@@ -29,6 +29,17 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let panel = p.clone();
     w.effect(move |w| {
         let which = w.get(panel.settings.providers);
+        let owner = panel.clone();
+        let generation = owner.settings.provider_action.get();
+        w.on_cleanup(move |w| {
+            // A late Check still refreshes the accounts, but its progress and
+            // result do not belong to the next account or section.
+            let st = &owner.settings;
+            if st.provider_action.get() != generation {
+                w.set(st.note, "".into());
+                st.provider_action.set(st.provider_action.get().wrapping_add(1));
+            }
+        });
         w.untrack(|w| match which {
             Providers::List => list(&panel, w, body),
             Providers::Connect => connect(&panel, w, body),
@@ -306,6 +317,8 @@ fn saved(
 ) {
     let record = owner(p, w, a);
     let account = text(a, "id").to_owned();
+    let panel = p.clone();
+    let action = p.settings.provider_action.get();
     let note = p.settings.note;
     ask(
         p,
@@ -330,7 +343,8 @@ fn saved(
             });
             match found {
                 Ok((id, active)) => then(w, record, id, active),
-                Err(e) => w.set(note, e),
+                Err(e) if panel.settings.provider_action.get() == action => w.set(note, e),
+                Err(_) => (),
             }
         },
     );
@@ -341,10 +355,12 @@ fn saved(
 fn operation(p: &Rc<Panel>, w: &mut World, a: &Value, op: &'static str) {
     let note = p.settings.note;
     let panel = p.clone();
+    let action = p.settings.provider_action.get().wrapping_add(1);
+    p.settings.provider_action.set(action);
     w.set(note, "Waiting for the provider…".into());
     saved(p, w, a, move |w, record, id, active| {
         if op != "remove" || !active {
-            on_connection(&panel, w, record, id, op);
+            on_connection(&panel, w, record, id, op, action);
             return;
         }
         let fields = json!({"record":record,"request":{"operation":"deselect"}});
@@ -355,15 +371,23 @@ fn operation(p: &Rc<Panel>, w: &mut World, a: &Value, op: &'static str) {
             "Connections",
             fields,
             move |w, reply| match reply {
-                Ok(_) => on_connection(&panel, w, record, id, op),
-                Err(e) => w.set(note, e),
+                Ok(_) => on_connection(&panel, w, record, id, op, action),
+                Err(e) if panel.settings.provider_action.get() == action => w.set(note, e),
+                Err(_) => (),
             },
         );
     });
 }
 
 /// Sends `op` on saved connection `id` of Fiote `record` and says what it answered.
-fn on_connection(p: &Rc<Panel>, w: &mut World, record: String, id: String, op: &'static str) {
+fn on_connection(
+    p: &Rc<Panel>,
+    w: &mut World,
+    record: String,
+    id: String,
+    op: &'static str,
+    action: u64,
+) {
     let note = p.settings.note;
     let panel = p.clone();
     ask(
@@ -372,6 +396,10 @@ fn on_connection(p: &Rc<Panel>, w: &mut World, record: String, id: String, op: &
         "Connections",
         json!({"record":record,"request":{"operation":op,"id":id}}),
         move |w, reply| {
+            if panel.settings.provider_action.get() != action {
+                refresh(&panel, w);
+                return;
+            }
             let done = match op {
                 "check" => "Checked.",
                 "test" => "Sent a test message.",

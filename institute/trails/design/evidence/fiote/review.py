@@ -77,11 +77,13 @@ click field "Instructions" in "Fiote Castle"
 '''
     for label, text in [("narrow", "iiii " * 75), ("wide", "WWWW " * 75),
                         ("six", r"\n".join(["Line"] * 6)), ("seven", r"\n".join(["Line"] * 7))]:
+        hint = "painted" if label in ("wide", "seven") else "showing 0"
         settings += f'''key Ctrl+A
 type "{text}"
 wait for field "Instructions" in "Fiote Castle" value "{text}"
 sleep 0.3
 wait rest
+expect label "More below: scroll inside Instructions" in "Fiote Castle" {hint}
 tree
 snapshot "{theme}-{label}"
 '''

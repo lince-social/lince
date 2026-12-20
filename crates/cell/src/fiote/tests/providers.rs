@@ -711,3 +711,22 @@ async fn the_fiotes_list_names_each_parent_and_whether_it_is_on() {
     assert_eq!(wire["parent"], parent.as_str());
     assert_eq!(wire["dashboard"]["enabled"], false);
 }
+
+#[tokio::test]
+async fn fiote_keeps_the_model_when_discovery_is_unsupported() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    // The loopback service answers this models path with HTTP 404.
+    let base = named_endpoint().await;
+    let endpoint = base.replace("/v1/", "/without-catalog/v1/");
+    let status = connect(&host, &record, &endpoint).await;
+    assert_eq!(status.settings.model, "test-model");
+    let label = endpoint_label(&base);
+    let account = status
+        .accounts
+        .iter()
+        .find(|a| a.provider_label == label)
+        .unwrap();
+    assert!(account.models.is_empty());
+    assert!(account.used_by.is_empty());
+    assert!(!status.saved.unwrap().starts_with("Saved"));
+}

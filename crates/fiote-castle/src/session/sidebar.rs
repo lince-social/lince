@@ -558,19 +558,24 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     // A wrapped title used to push the activity (or source) out of the
     // 44 px row. Keep both labels to one line, with the full text still
     // available in the accessible name and tooltip.
-    let font = w.theme_of(p.item).font();
-    let one_line = |size: f32| {
-        LayoutStyle::default()
-            .w(Sizing::Fill(1.))
-            .h(Sizing::Fixed((size * font * look::LINE_HEIGHT).ceil()))
-            .clip()
+    // A clip applies to descendants, so put it on the line, not the text.
+    let one_line = |w: &mut World, parent, size: f32, colour, text: &str| {
+        let layout = LayoutStyle::column().w(Sizing::Fill(1.)).clip();
+        let slot = w.node(parent, NodeKind::Box, layout, Visual::NONE);
+        let item = p.item;
+        w.effect(move |w| {
+            w.track_theme();
+            let height = size * w.theme_of(item).font() * look::LINE_HEIGHT;
+            w.set_layout(slot, layout.h(Sizing::Fixed(height.ceil())));
+        });
+        w.label(
+            slot,
+            LayoutStyle::default().w(Sizing::Fill(1.)),
+            look::text(size, colour),
+            text,
+        )
     };
-    let name = w.label(
-        first,
-        one_line(look::BODY),
-        look::text(look::BODY, look::INK),
-        title,
-    );
+    let name = one_line(w, first, look::BODY, look::INK, title);
     if attention {
         w.set_text_faces(name, Some(Arc::from([(0..title.len(), face_bits::BOLD)])));
     }
@@ -588,12 +593,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     } else {
         r.said()
     };
-    w.label(
-        words,
-        one_line(look::SMALL),
-        look::text(look::SMALL, SECONDARY),
-        &second,
-    );
+    one_line(w, words, look::SMALL, SECONDARY, &second);
     let (source, id) = (r.source.clone().unwrap_or_default(), r.thread.clone());
     let panel = p.clone();
     look::make_button(w, line, Some(title.into()), move |w| {

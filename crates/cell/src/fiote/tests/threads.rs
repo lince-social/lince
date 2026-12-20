@@ -1365,3 +1365,29 @@ async fn two_fiotes_in_one_thread_keep_their_own_tool_connections() {
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].token.0, researchs[0].token.0);
 }
+
+#[tokio::test]
+async fn fiote_recipients_with_duplicate_names_keep_their_own_replies() {
+    let (host, _, _root, base, thread) = fixture(false).await;
+    let first = add_fiote(&host, &base, "Review").await;
+    let second = add_fiote(&host, &base, "Review").await;
+    assert_ne!(first, second);
+    let mut session = local(&host);
+    for (recipient, body) in [(&first, "Check the form"), (&second, "Check the copy")] {
+        host.handle(Request::Recipients {
+            thread: thread.clone(),
+            recipients: vec![always(recipient)],
+        })
+        .await
+        .unwrap();
+        let reply = session.handle(send(&thread, body)).await;
+        assert!(matches!(&reply[0], ServerMessage::ActionOk { .. }));
+        settle(&host).await;
+        let seen = authors(&host, &thread).await;
+        assert_eq!(seen.last(), Some(recipient));
+    }
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &first), 1);
+    assert_eq!(count(&seen, &second), 1);
+    assert_eq!(by_people(&seen, &[&first, &second, &base]), 2);
+}

@@ -158,6 +158,9 @@ impl Cables {
             }
         }
         for o in &self.observations {
+            if !self.cables.contains_key(&o.cable) {
+                return Err(refuse(format!("no cable {} is authored", o.cable)));
+            }
             if o.serial.trim().is_empty() || o.leg.iter().any(|l| l.trim().is_empty()) {
                 return Err(refuse("an observation names no serial or leg"));
             }
@@ -190,8 +193,13 @@ impl Cables {
 
     /// Record one reading on the physical cable `serial` of design `cable`.
     pub fn observe(&mut self, observation: Observation) -> Result<(), Error> {
-        if !self.cables.contains_key(&observation.cable) {
-            return Err(refuse(format!("no cable {} is authored", observation.cable)));
+        let id = &observation.cable;
+        let authored = self.cables.get(id).ok_or_else(|| refuse(format!("no cable {id} is authored")))?;
+        // Preserve earlier readings when the design changes. Only a leg
+        // on the current checklist can receive a new observation.
+        let [from, to] = &observation.leg;
+        if !authored.cable.continuity_checklist().iter().any(|(a, b)| a == from && b == to) {
+            return Err(refuse(format!("{from} → {to} is not a leg on cable {id}")));
         }
         let mut next = self.clone();
         next.observations.push(observation);

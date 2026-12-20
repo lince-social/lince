@@ -87,3 +87,44 @@ wait for label "Bench view status" in "Ailuros Project" value "*see through off*
 # None of it moved the selection or the circuit.
 wait for label "Selected object" in "Ailuros Project" value "*B3*"
 wait for label "Fit" in "Ailuros Project" value "Fit: not claimed. No detailed solid is linked to J1, R1, R2, W1, W2; *"
+
+# Wire the cable in the same project after exercising the views. One return,
+# a shield and a splice produce distinct checklist legs and a routing handoff.
+click field "From placement" in "Ailuros Project"
+type "head"
+click field "To placement" in "Ailuros Project"
+type "base"
+click field "Shield" in "Ailuros Project"
+key Ctrl+A
+type "yes"
+click field "Cavities" in "Ailuros Project"
+key Ctrl+A
+type "1:J5.1>P5.1; 2:J5.2>P5.2 return 1; 3:J5.3>P5.3 via S1"
+click button "Author cable" in "Ailuros Project"
+wait for label "Continuity checklist" in "Ailuros Project" value "C1 (head to base, 3 cavities, 0.25 m, shielded): *J5.3 → S1: unmeasured*S1 → P5.3: unmeasured*"
+expect label "Continuity checklist" in "Ailuros Project" value "*J5 shield → shield return: unmeasured*"
+expect label "Harnesses" in "Ailuros Project" value "C1: head to base, 0.25 m, 3 conductor(s), shielded"
+
+# Two physical cables have different readings. A new reading for a leg
+# outside this checklist must not be recorded as an earlier design.
+click field "Cable serial" in "Ailuros Project"
+type "SN-1"
+click field "Reading (Ω or open)" in "Ailuros Project"
+type "0.05"
+click button "Record cable reading" in "Ailuros Project"
+wait for label "Continuity checklist" in "Ailuros Project" value "*J5.1 → P5.1: SN-1 0.05 Ω*"
+click field "Cable serial" in "Ailuros Project"
+key Ctrl+A
+type "SN-2"
+click field "Reading (Ω or open)" in "Ailuros Project"
+key Ctrl+A
+type "open"
+click button "Record cable reading" in "Ailuros Project"
+wait for label "Continuity checklist" in "Ailuros Project" value "*J5.1 → P5.1: SN-1 0.05 Ω, SN-2 open*"
+expect label "Continuity checklist" in "Ailuros Project" remember "both-units"
+click field "Leg" in "Ailuros Project"
+key Ctrl+A
+type "J5.1>P5.9"
+click button "Record cable reading" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*J5.1 → P5.9 is not a leg on cable C1*"
+expect label "Continuity checklist" in "Ailuros Project" same "both-units"

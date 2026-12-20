@@ -5958,6 +5958,39 @@
      "tolerance": "exact recorded values",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Operate the cavity editor and read two physical cables on the bench",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_bench_views"
+     },
+     "positive": "Enter a shielded cable with a return and a splice. Record resistance and an open on separate serial numbers",
+     "failure": "Attempt to measure a leg that does not occur on the checklist",
+     "expected": "The controls have separate boxes. The three-conductor harness and split checklist agree, and the rejected input leaves both serials unchanged",
+     "independent": "Hand-count three conductors, two splice legs and one shield return on a 250 mm cable",
+     "units": "m and Ω",
+     "tolerance": "Exact mapping, serials, measured value and open circuit",
+     "evidence": "Bench case geometry, snapshots, routing handoff and continuity text",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Allocate distinct hit boxes in wrapping forms",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/content/src/layout.rs",
+       "name": "wrapping_columns_keep_wide_fields_clear_of_the_next_button"
+      }
+     },
+     "positive": "Lay out a narrow field, a wide field and an action with competing upper and lower bounds",
+     "failure": "An equal share would put the action over the wide field",
+     "expected": "The action moves to another line when necessary and never covers the editor",
+     "independent": "Sum the fixed input widths, gaps and button width at three viewport sizes",
+     "units": "logical px",
+     "tolerance": "Exact widths and positions",
+     "evidence": "Content layout test and the Cavities and Author cable boxes in the bench case",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
     }
    ]
   },

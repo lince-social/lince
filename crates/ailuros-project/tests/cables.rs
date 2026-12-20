@@ -55,6 +55,14 @@ fn a_cable_is_authored_checked_measured_per_unit_and_handed_to_routing() {
     assert!(text.contains("kept from an earlier design of this cable"), "{text}");
     assert_eq!(cables.observations.len(), 2);
 
+    // An observation of that removed leg cannot be entered as new.
+    let before = cables.clone();
+    assert!(cables.observe(cables.observations[0].clone()).is_err());
+    assert_eq!(cables, before);
+    let mut orphaned = cables.clone();
+    orphaned.observations[0].cable = "C9".into();
+    assert!(Cables::read(Some(&serde_json::to_vec(&orphaned).unwrap())).is_err());
+
     // It writes, reads back and hands 05 its ends and length.
     let read = Cables::read(Some(&cables.write().unwrap())).unwrap();
     assert_eq!(read, cables);

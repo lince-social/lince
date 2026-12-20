@@ -275,8 +275,21 @@ click button "Measured outline" #1 in "Ailuros Project"
 wait for label "Component draft" #1 in "Ailuros Project" value "* · 1 pin(s) · 1 pad(s) · outline * measured · *"
 click button "Preview in new sheet" #1 in "Ailuros Project"
 wait for label "Component draft" #1 in "Ailuros Project" value "* · previewed in a new sheet, not yet accepted"
-# The other view changes the shared draft after that preview.
+# Both editors start at pin 1. A duplicate must leave the preview valid.
 front group "Ailuros Project" #2
+click button "Add pin" #2 in "Ailuros Project"
+wait for label "Ailuros Project notice" #2 in "Ailuros Project" value "Refused, and the draft is unchanged: pin 1 is already drawn*"
+expect label "Component draft" #1 in "Ailuros Project" value "* · 1 pin(s) · 1 pad(s) · * · previewed in a new sheet, not yet accepted"
+# The other view changes the shared draft with a distinct pin.
+click field "Symbol pin number" #2 in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" #2 in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click field "Symbol pin side" #2 in "Ailuros Project"
+key Ctrl+A
+type "right"
 click button "Add pin" #2 in "Ailuros Project"
 wait for label "Component draft" #1 in "Ailuros Project" value "* · 2 pin(s) · *"
 front group "Ailuros Project" #1

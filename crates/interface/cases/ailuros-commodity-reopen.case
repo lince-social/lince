@@ -259,5 +259,10 @@ expect label "Observation source" in "Ailuros Project" value "replay"
 expect label "Observation source" in "Ailuros Project" other "live"
 expect button "Watch live" in "Ailuros Project" enabled
 expect label "What supports it?" in "Ailuros Project" value "*recording*"
-wait for label "Tool availability" in "Ailuros Project" other ""
+# Query the recipient's actual Tools page, with no inherited local installation.
+click button "Tools" in "Ailuros Project"
+wait for group "Tools" in "Ailuros Project"
+click button "Select ngspice for job.ngspice" in "Ailuros Project"
+wait for label "Local installation" in "Ailuros Project" value "ngspice · none selected"
+wait for label "Tool availability" in "Ailuros Project" value "ngspice · * · provider not detected · verified false · self-test never run · *no local ngspice installation has been selected here"
 tree

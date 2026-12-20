@@ -1703,6 +1703,24 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
         (slot("Bench"), slot("Riser"), "P1")
     );
     assert!(detail("adapter failure modes").contains("contact wear, open circuit when bent"));
+    let socket = "adapter J1: current on contact 1";
+    assert!(detail(socket).contains("current 0.50 A"));
+    assert!(detail(socket).contains("the host states no current there"));
+
+    // A local rating resolves that uncertainty, independently of the drop at the host.
+    let mut rated = defined.clone();
+    let rating = rated.connectors.iter()
+        .find(|c| c.design == doc.placements[&slot("Bench")].definition && c.name == "J1")
+        .unwrap().contacts[0].limits.iter().find(|l| l.quantity == "current").unwrap().clone();
+    let output = rated.connectors.iter_mut()
+        .find(|c| c.design == doc.placements[&slot("Riser")].definition && c.name == "J1")
+        .unwrap();
+    output.contacts[0].limits.push(rating);
+    let checked = connectors::trial_through(
+        &doc, &rated, slot("Old head"), slot("New head"), slot("Riser"),
+    ).expect("a rated output");
+    assert_eq!(checked.counts(), (15, 1, 1));
+    assert!(checked.conditions.iter().any(|c| c.what == socket && c.verdict == Verdict::Met));
     // What the riser carries is the head's: its supply, so all of it.
     assert_eq!(
         risen.lost,

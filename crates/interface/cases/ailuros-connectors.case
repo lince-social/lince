@@ -233,8 +233,11 @@ wait for label "Replacement conditions" in "Ailuros Project" value "* · functio
 click field "Through adapter" in "Ailuros Project"
 type "Riser"
 click button "Try replacement" in "Ailuros Project"
-wait for label "Replacement conditions" in "Ailuros Project" value "placement * (Hungry head) in place of placement * (Sense head): 19 met · 1 violated · 1 unverified · * · functions lost: placement * (Hungry head) P1 (all of it) (lost: current on contact 1) · through placement * (Riser) · adapter P1 to J2 · *"
+wait for label "Replacement conditions" in "Ailuros Project" value "placement * (Hungry head) in place of placement * (Sense head): 19 met · 1 violated · 2 unverified · * · functions lost: placement * (Hungry head) P1 (all of it) (lost: current on contact 1) · through placement * (Riser) · adapter P1 to J2 · *"
 wait for label "Replacement conditions" in "Ailuros Project" value "*current on contact 1 [physical] violated: host placement * (Bench host) J1 contact 1 (V5, supply) · candidate placement * (Riser) P1 contact 1 (V5, supply) · the candidate draws current 2.120 A, range 0 to 2.120 A (supplier datasheet 7a through the adapter's current (supplier datasheet 7a), revision 1), 0.120 A more than the host supplies*"
+# J2 has no stated current limit. Preserve the candidate's draw and
+# distinguish the absent rating from the overload at the bench.
+wait for label "Replacement conditions" in "Ailuros Project" value "*adapter J2: current on contact 1 [physical] unverified: host placement * (Riser) J2 contact 1 (V5, supply) · candidate placement * (Hungry head) P1 contact 1 (V5, supply) · the candidate states current 2.10 A, range 0 to 2.10 A (supplier datasheet 7a, revision 1); the host states no current there*"
 wait for label "Replacement conditions" in "Ailuros Project" value "*adapter J2: contact 3 [message] met*adapter failure modes [physical] unverified: *the adapter can fail by contact wear, open circuit when bent; this comparison verifies none of them*"
 click field "Through adapter" in "Ailuros Project"
 key Ctrl+A

@@ -1979,13 +1979,13 @@ fn trial_with(
                     *slot,
                     &carried,
                 ));
-                // The adapter's candidate side and the candidate's connector, as metal: what
-                // they carry was judged at the host.
+                // The output contacts carry the candidate's draw even if
+                // the host can also provide the adapter's own consumption.
                 for mut condition in matching::compare_connectors(
                     *slot,
-                    &matching::bare(candidate_side),
+                    &matching::mating_end(candidate_side),
                     candidate,
-                    &matching::bare(plug),
+                    &matching::mating_end(plug),
                 ) {
                     condition.what = format!("adapter {}: {}", candidate_side.name, condition.what);
                     conditions.push(condition);

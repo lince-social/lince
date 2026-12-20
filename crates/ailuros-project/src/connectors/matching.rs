@@ -993,14 +993,17 @@ fn moved(limit: &Limit, by: &Limit, b: &Based, add: [Decimal; 3]) -> Option<Limi
     })
 }
 
-/// `connector` as metal only: its contacts' limits, protocols and its terms left out.
-pub(super) fn bare(connector: &Connector) -> Connector {
+/// At the adapter's output the socket must carry the plug's own draw.
+/// Compare that contact rating here, separately from the input draw plus
+/// adapter losses at the host. The protocol and end-to-end budgets are
+/// checked once on the carried connection.
+pub(super) fn mating_end(connector: &Connector) -> Connector {
     Connector {
         contacts: connector
             .contacts
             .iter()
             .map(|c| Contact {
-                limits: Vec::new(),
+                limits: c.limits.iter().filter(|l| l.quantity == "current").cloned().collect(),
                 protocol: None,
                 ..c.clone()
             })

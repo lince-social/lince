@@ -5,7 +5,7 @@
 //! fields, popovers and the main button; the accent marks the chosen row's bar, keyboard focus
 //! (the World's focus ring) and the main button. These are Fiote's own: other Castles keep the
 //! shared look of `lince_controls`.
-use crate::session::{PREFIX, Panel, Status, WATCH, Watch};
+use crate::session::{MARKER, MARKER_GLYPH, PREFIX, Panel, Status, WATCH, Watch};
 use lince_content::{
     reactive::{Memo, RtExt, Signal},
     rows::{NIL, NodeIdx, NodeKind, Role, Semantics, dirty},
@@ -52,10 +52,6 @@ const CAPTION: f32 = 112.;
 const CAPTION_GAP: f32 = 8.;
 /// A field's text from its left and right edges, as the composer's message.
 pub(in crate::session) const FIELD_PAD: f32 = 10.;
-/// A picker's or combo's marker and its size in px, as the conversation's: the font's full
-/// triangle (its ▾ is a few px across at any size), 8–9 px wide.
-const MARKER: f32 = 12.;
-const MARKER_GLYPH: &str = "▼";
 /// A field's text from its top and bottom edges: with 20 px of text and its edges, 34.
 pub(in crate::session) const FIELD_PAD_Y: f32 = 6.;
 /// A value's control height: every field, picker and short list of Settings is this high at
@@ -814,7 +810,7 @@ pub(in crate::session) fn value_height(w: &World, at: NodeIdx) -> f32 {
 
 /// A picker's or combo's box: a field's padding and [`value_height`], its words and marker on
 /// one line.
-fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
+pub(in crate::session) fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
     LayoutStyle {
         padding: [FIELD_PAD, FIELD_PAD_Y, FIELD_PAD, FIELD_PAD_Y],
         ..LayoutStyle::row()
@@ -1777,20 +1773,7 @@ pub(in crate::session) fn combo(
         };
         w.untrack(|w| showing(w, toggle, now));
     });
-    w.set_visual(toggle, FIELD);
-    // The shared dropdown's own box, as high as every other value.
-    let boxed = value_box(w, toggle);
-    w.set_layout(toggle, boxed);
-    // The marker is the toggle's last label: the conversation's ▼, in secondary ink.
-    let marker = w.rows.children(toggle).last();
-    if let Some(marker) = marker {
-        let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
-        let quiet = w
-            .styles
-            .intern_text_in(scope, look::text(MARKER, SECONDARY));
-        w.set_text_style(marker, quiet);
-        w.set_text(marker, Arc::from(MARKER_GLYPH));
-    }
+    crate::session::quiet_combo(w, toggle);
     toggle
 }
 

@@ -570,10 +570,8 @@ fn popover_look() -> Visual {
 /// as the way to open it.
 fn quiet_combo(w: &mut World, toggle: NodeIdx) {
     w.set_visual(toggle, field_look());
-    let mut layout = w.layout_of(toggle);
-    layout.min[1] = layout.min[1].max(field_h(w, toggle));
-    layout.padding = FIELD_PAD;
-    w.set_layout(toggle, layout);
+    // set_layout applies the theme once, including the gap between text and marker.
+    w.set_layout(toggle, settings::parts::value_box(w, toggle));
     if let Some(marker) = w.rows.children(toggle).last() {
         let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
         let style = w

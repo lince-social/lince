@@ -17895,6 +17895,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "Camera motion can reveal the timer controls while the simulation is frozen",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/content/tests/protocol.rs",
+       "name": "a_frozen_simulation_does_not_freeze_returning_controls"
+      }
+     },
+     "positive": "Bring the controller into view during motion and allow its display dwell to expire",
+     "failure": "Freeze the simulation sixty seconds ahead of the display clock",
+     "expected": "The controller waits during the pan then becomes live without another simulated tick",
+     "independent": "Compare live demand with the monotonic clock before and after the pan and read the virtual clock separately",
+     "units": "nanoseconds and live demand",
+     "tolerance": "exactly zero change to simulated time",
+     "evidence": "Build, camera demand, both clock readings and live state",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
     }
    ]
   },

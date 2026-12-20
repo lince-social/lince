@@ -1,7 +1,7 @@
 //! The Content thread (`02a` §1.2 "Content loop", `05e` §1, `04c` C12).
 //!
 //! Content sleeps until something arrives, then runs one turn, always in this order: every
-//! waiting input event; dependents of what changed; changes from the backend (bounded, and it
+//! waiting input through the next button press; dependents of changes; the backend (bounded, and it
 //! stops as soon as input arrives); dependents again; layout of what is marked, for items being
 //! shown; encoding of the changed chunks into GPU-mapped memory; one transaction, applied whole by
 //! the Stage. Then, while no input waits, one unit of deferred work at a time (building an item
@@ -17,6 +17,7 @@ use crate::text::TextSys;
 use crate::text::field::{Edit, Source};
 use crate::text::keys::keysym;
 use crate::world::World;
+use lince_wire::time::{real_ns, timer_ns};
 use lince_wire::dynamics::{
     AreaId, Conflict, DynContentEvent, PauseReason, QuantityOp, RecordKey, WorldId,
 };
@@ -337,8 +338,11 @@ impl Content {
                     }
                     it.scale = scale;
                     if level == Lod::Live && it.demand != Lod::Live {
+                        // Camera motion and the delay before painting a newly
+                        // visible control belong to the display clock. A frozen
+                        // simulation must not strand a view at Summary.
                         it.live_at = if moving && !w.immediate.contains(&item) {
-                            Some(now_ns())
+                            Some(real_ns())
                         } else {
                             None
                         };
@@ -1493,7 +1497,7 @@ impl Content {
     /// Returns whether more items wait.
     pub fn unit(&mut self) -> bool {
         self.take_wanted();
-        let t0 = now_ns();
+        let t0 = real_ns();
         let mut waiting = Vec::new();
         while let Some(item) = self.deferred.pop_front() {
             match self.due(item, t0) {
@@ -1507,7 +1511,7 @@ impl Content {
                     self.ran = true;
                 }
             }
-            if now_ns() - t0 >= UNIT_NS {
+            if real_ns() - t0 >= UNIT_NS {
                 break;
             }
         }
@@ -1529,7 +1533,7 @@ impl Content {
 
     /// Whether some deferred item can be built (or dropped) now.
     fn items_due(&self) -> bool {
-        let now = now_ns();
+        let now = real_ns();
         self.deferred
             .iter()
             .any(|&i| self.due(i, now) != Some(false))
@@ -1541,7 +1545,7 @@ impl Content {
         self.items_due() || self.w.lists_owe() || self.w.fields_owe()
     }
 
-    /// When the next waiting item's dwell ends.
+    /// When the next waiting item's dwell ends on CLOCK_MONOTONIC.
     fn next_due(&self) -> Option<u64> {
         self.deferred
             .iter()
@@ -1550,7 +1554,7 @@ impl Content {
                     .items
                     .get(i)?
                     .live_at
-                    .map(|t| t + self.sched.promote_dwell_ns)
+                    .map(|t| t.saturating_add(self.sched.promote_dwell_ns))
             })
             .min()
     }
@@ -1601,14 +1605,15 @@ impl Content {
                     .releasing
                     .iter()
                     .filter_map(|i| self.w.items.get(i)?.release_at)
-                    .chain(self.next_due())
                     .chain(self.w.next_timer())
                     .chain(spilled)
                     .chain(self.w.images.down_at)
+                    .map(timer_ns)
+                    .chain(self.next_due())
                     .min()
                 {
                     Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(
-                        t.saturating_sub(now_ns()).max(1_000_000),
+                        t.saturating_sub(real_ns()).max(1_000_000),
                     )),
                     None => std::thread::park(),
                 }

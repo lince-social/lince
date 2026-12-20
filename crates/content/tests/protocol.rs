@@ -2285,6 +2285,45 @@ fn strokes_are_drawn_as_lines_over_their_node() {
     assert!(lines(&d).is_empty(), "an empty list removes them");
 }
 
+/// Camera dwell keeps running between virtual steps. The 256-lamp room
+/// must show its Pause control when the builder pans back to it.
+#[test]
+fn a_frozen_simulation_does_not_freeze_returning_controls() {
+    use lince_wire::time::{real_ns, test_clock};
+
+    struct Clear;
+    impl Drop for Clear {
+        fn drop(&mut self) {
+            test_clock::install(None);
+        }
+    }
+
+    let mut d = double();
+    let clock = test_clock::VirtualClock::new();
+    clock.advance(60_000_000_000);
+    test_clock::install(Some(clock.clone()));
+    let _clear = Clear;
+    let frozen = clock.now();
+    assert_eq!(lince_wire::now_ns(), frozen);
+    d.w().add_item(1, "Room", Rc::new(|w: &mut World, _, root| {
+        w.label(root, LayoutStyle::default(), ink(14.0), "Pause");
+    }));
+    d.moving = true;
+    d.c.sched.promote_dwell_ns = 10_000_000_000;
+    let start = real_ns();
+    d.place(1, [0.0, 0.0], [200.0, 80.0], Lod::Live);
+    d.pump();
+    let since = d.c.w.items[&1].live_at.unwrap();
+    assert!((start..=real_ns()).contains(&since));
+    assert!(!d.c.w.items[&1].is_live());
+    // Advance the camera dwell independently, without a wall-clock sleep.
+    d.c.sched.promote_dwell_ns = real_ns() - since;
+    assert!(d.c.deferred_due());
+    d.pump();
+    assert!(d.c.w.items[&1].is_live());
+    assert_eq!(lince_wire::now_ns(), frozen);
+}
+
 /// The promotion dwell (C-61) is for cards that sweep through a view in motion (`Demand::moving`).
 /// A card shown while the view is still, and an element shown by request, are built as soon as
 /// they are asked for: one Content declared, pinned to the screen or opened as a popup, or one a

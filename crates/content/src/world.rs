@@ -233,7 +233,7 @@ pub struct Item {
     pub serial_dirty: bool,
     /// Live demand ended at this time; released 2 s later.
     pub release_at: Option<u64>,
-    /// When its Live demand began (it is built once that demand has lasted the promotion dwell).
+    /// When its Live demand began on the monotonic display clock, for the promotion dwell.
     pub live_at: Option<u64>,
     /// Marked when the size changes, made by the first tracked read ([`World::item_size`]).
     pub size_sig: Option<crate::reactive::SignalId>,

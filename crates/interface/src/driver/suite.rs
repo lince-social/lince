@@ -1971,6 +1971,13 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     if o.one.is_some() {
         return one(config, o);
     }
+    // A child may be the other half of a paired comparison. Only the
+    // candidate driving the report is expected to carry this revision.
+    if let (Some(expected), Some(actual)) = (o.revision.as_deref(), option_env!("LINCE_REVISION"))
+        && expected != actual
+    {
+        return Err(format!("the driver was built at {actual}, the report requested {expected}"));
+    }
     let root = &config.data_dir;
     if !made_here(&root.join("case")) {
         return Err(format!(

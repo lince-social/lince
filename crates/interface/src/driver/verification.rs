@@ -649,6 +649,15 @@ impl Status {
 const TRIAL: &str = "a trial in Trials.lingua: a person closes it, no agent can, and delivery never \
                      counts it";
 
+/// A null output can complete all the controls of a journey while leaving
+/// its visual assertion open. The host's success is still useful, but
+/// credit for the claim needs a run with the missing observation.
+pub(super) fn missing_observation(case: &serde_json::Value) -> Option<&str> {
+    case["steps"].as_array()?.iter().find_map(|step| {
+        step["skipped"].as_str().or_else(|| step["detail"]["skipped"].as_str())
+    })
+}
+
 /// One test's outcomes from every source that reported it, in order.
 fn outcomes(test: &Test, evidence: &Evidence) -> (String, Vec<bool>) {
     match test {
@@ -661,7 +670,7 @@ fn outcomes(test: &Test, evidence: &Evidence) -> (String, Vec<bool>) {
                 .filter(|r| r["refused"] != serde_json::json!(true))
                 // Only runs a step decided: a pass, or a failure at a line.
                 .filter_map(|r| match r["passed"].as_bool() {
-                    Some(true) => Some(true),
+                    Some(true) if missing_observation(r).is_none() => Some(true),
                     Some(false) if r["failure"]["line"].is_number() => Some(false),
                     _ => None,
                 })
@@ -731,7 +740,9 @@ pub fn status(entry: &Entry, claim: &Claim, evidence: &Evidence) -> Status {
             if r["refused"] == serde_json::json!(true) {
                 Status::Blocked(reason)
             } else if r["passed"] == serde_json::json!(true) {
-                Status::Passed
+                missing_observation(r)
+                    .map(|reason| Status::Inconclusive(reason.to_owned()))
+                    .unwrap_or(Status::Passed)
             } else if r["failure"]["line"].is_number() {
                 Status::Failed
             } else {
@@ -1342,6 +1353,13 @@ mod tests {
         assert_eq!(tally(&passing, &[], &ev)["milestones"]["commodity"]["closes"], true);
         let open = tally(&passing, &["X.lingua:3 is not mapped".to_owned()], &ev);
         assert_eq!(open["milestones"]["commodity"]["closes"], false);
+        let skipped = [serde_json::json!({
+            "case": "good", "passed": true,
+            "steps": [{ "detail": { "skipped": "this host gives no picture" } }]
+        })];
+        let partial = tally(&passing, &[], &Evidence { cases: &skipped, ..ev });
+        assert_eq!(row(&partial, "calculation")["inconclusive"], 1);
+        assert_eq!(partial["milestones"]["commodity"]["closes"], false);
         let twice = [
             serde_json::json!({ "case": "good", "passed": false, "failure": { "line": 2 } }),
             serde_json::json!({ "case": "good", "passed": true }),

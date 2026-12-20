@@ -128,7 +128,9 @@ fn credited(path: &[&str], ran: &[serde_json::Value]) -> bool {
             .iter()
             .position(|r| r["case"].as_str() == Some(*case));
         match at {
-            Some(i) if ran[from + i]["passed"].as_bool() == Some(true) => {
+            Some(i) if ran[from + i]["passed"].as_bool() == Some(true)
+                && super::verification::missing_observation(&ran[from + i]).is_none() =>
+            {
                 from += i + 1;
                 true
             }
@@ -749,6 +751,9 @@ mod tests {
             let format = row(results, "ailuros-project-format");
             assert_eq!(format["credited"], serde_json::json!(false), "{results:?}");
         }
+        let mut skipped = ran(&[(head, true), (rest, true)]);
+        skipped[0]["steps"] = serde_json::json!([{"detail":{"skipped":"no picture"}}]);
+        assert!(!credited(&[head, rest], &skipped));
         // Both halves, in order, passed: the requirement is credited, even with cases between.
         let whole = [(head, true), ("ailuros_native_bench", false), (rest, true)];
         let format = row(&whole, "ailuros-project-format");

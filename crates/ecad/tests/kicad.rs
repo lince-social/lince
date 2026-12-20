@@ -2810,9 +2810,17 @@ fn a_split_symbol_with_stacked_pads_partitions_as_kicad_derives() {
     let graph = agrees_with_kicad("split", &staged.bytes[&file]);
     assert_eq!(graph.unwired_stacks.len(), 1);
     assert_eq!(graph.unwired_stacks[0].number, "3");
-    assert_eq!(graph.names[&0], "S");
-    assert_eq!(graph.net_names[&0], BTreeSet::from(["/S".to_owned()]));
     let sheet = SheetFile::parse(&file, &staged.bytes[&file]).expect("reparses");
+    // Preorder within one symbol does not order units with distinct UUIDs.
+    let signal = graph.groups.iter().position(|pins| {
+        pins.iter().map(|p| sheet.display(p)).collect::<BTreeSet<_>>()
+            == set(&["U1.1", "U1.2"])
+    }).expect("IN and OUT form the S net");
+    assert_eq!(graph.names, BTreeMap::from([(signal, "S".to_owned())]));
+    assert_eq!(
+        graph.net_names,
+        BTreeMap::from([(signal, BTreeSet::from(["/S".to_owned()]))])
+    );
     let groups: BTreeSet<BTreeSet<String>> = graph
         .groups
         .iter()

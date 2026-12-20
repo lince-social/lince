@@ -104,6 +104,8 @@ pub fn tests(log: &str, record: &Record) -> Tests {
     }
     let mut result = Tests::default();
     let mut target = None;
+    let mut isolated = false;
+    let mut pending: Option<String> = None;
     for (line_number, line) in log.lines().enumerate() {
         let line = line.trim();
         if let Some(revision) = line.strip_prefix("revision ") {
@@ -114,25 +116,48 @@ pub fn tests(log: &str, record: &Record) -> Tests {
                 result.revision = None;
             }
             target = None;
+            isolated = false;
+            pending = None;
             continue;
         }
         if let Some(heading) = line.strip_prefix("Running ") {
             target = Some(heading.replace('\\', "/"));
+            isolated = false;
+            pending = None;
+            continue;
+        }
+        if line.starts_with("running ") {
+            isolated = line == "running 1 test";
+            pending = None;
             continue;
         }
         if line.starts_with("test result:") || line.starts_with("Doc-tests ") {
+            // With --nocapture, B43, B54 and the study print observations
+            // between the test's name and the verdict. Only an isolated
+            // harness summary can disambiguate such a line. A stray "ok"
+            // in the worker output or an interrupted run proves nothing.
+            if let Some(id) = pending.take() {
+                let pass = line.starts_with("test result: ok. 1 passed; 0 failed; 0 ignored;");
+                if pass || line.starts_with("test result: FAILED. 0 passed; 1 failed; 0 ignored;") {
+                    result.outcomes.entry(id).or_default().push(pass);
+                }
+            }
             target = None;
+            isolated = false;
             continue;
         }
         let Some((path, outcome)) = line
             .strip_prefix("test ")
-            .and_then(|s| s.rsplit_once(" ... "))
+            .and_then(|s| s.split_once(" ..."))
         else {
             continue;
         };
+        let only = std::mem::take(&mut isolated);
+        pending = None;
         let pass = match outcome.trim() {
-            "ok" => true,
-            "FAILED" => false,
+            "ok" => Some(true),
+            "FAILED" => Some(false),
+            other if only && !other.starts_with("ignored") => None,
             _ => continue,
         };
         let path = path.trim();
@@ -146,11 +171,12 @@ pub fn tests(log: &str, record: &Record) -> Tests {
         if let Some(only) = matches.next()
             && matches.next().is_none()
         {
-            result
-                .outcomes
-                .entry(format!("{}::{name}", only.file))
-                .or_default()
-                .push(pass);
+            let id = format!("{}::{name}", only.file);
+            if let Some(pass) = pass {
+                result.outcomes.entry(id).or_default().push(pass);
+            } else {
+                pending = Some(id);
+            }
         } else if owners.len() > 1 {
             result.unresolved.insert(name.to_owned());
         }

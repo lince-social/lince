@@ -23063,6 +23063,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
+    },
+    {
+     "claim": "Attribute isolated release measurements with interleaved output to the correct Rust test",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/verification.rs",
+       "name": "isolated_cost_logs_require_a_complete_matching_harness_summary"
+      }
+     },
+     "positive": "Read B43 timings printed between the libtest header and its verdict",
+     "failure": "Truncate the log, supply a failed summary, change targets, ignore the test or run a group",
+     "expected": "Only the matching single-test summary credits the measurement and a failed summary records a failure",
+     "independent": "Compare the verified file and function against an actual cargo target heading with a separate result line",
+     "units": "test outcomes",
+     "tolerance": "exact identity and status",
+     "evidence": "Revision-prefixed test logs, final libtest summary and verification tally",
+     "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
     }
    ],
    "release": "commodity"

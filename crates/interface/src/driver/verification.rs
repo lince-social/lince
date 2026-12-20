@@ -1283,6 +1283,30 @@ mod tests {
     }
 
     #[test]
+    fn isolated_cost_logs_require_a_complete_matching_harness_summary() {
+        let record: Record = serde_json::from_str(EMBEDDED).unwrap();
+        let start = "revision abc123\n\
+            Running tests/b43.rs (target/release/deps/b43-1234)\n\
+            running 1 test\n\
+            test b43_frame_budget ... B43 copies=1 elapsed=49.172µs\n\
+            B43 copies=10 elapsed=599.547µs\nok\n";
+        let passed = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out\n";
+        let failed = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out\n";
+        let id = "crates/ecad/tests/b43.rs::b43_frame_budget";
+        let read = |s: &str| tests(s, &record).outcomes;
+        assert_eq!(read(&format!("{start}{passed}"))[id], [true]);
+        assert_eq!(read(&format!("{start}{failed}"))[id], [false]);
+        assert!(read(start).is_empty());
+        assert!(read(&format!("{start}Running tests/other.rs\n{passed}")).is_empty());
+        let group = start.replace("running 1 test", "running 2 tests");
+        assert!(read(&format!("{group}{passed}")).is_empty());
+        let ignored = start.replace("B43 copies=1", "ignored, needs a release,");
+        assert!(read(&format!("{ignored}{passed}")).is_empty());
+        let split = start.replace(" ... B43", " ... \nB43");
+        assert_eq!(read(&format!("{split}{passed}"))[id], [true]);
+    }
+
+    #[test]
     fn optional_capabilities_have_comma_free_selectors() {
         let record: Record = serde_json::from_str(EMBEDDED).unwrap();
         let one = |name: &str| record.items.iter().find(|e| {

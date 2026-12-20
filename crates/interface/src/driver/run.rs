@@ -2208,6 +2208,11 @@ impl Run<'_> {
                 phase,
                 self.clock.as_ref().map(|clock| clock.now()),
             ))),
+            Step::CompareRoom => {
+                use crate::driver::ailuros_project::lamps::budget;
+                let circuit = find::ask(self.poster()?, budget::source)??;
+                budget::compare(circuit).map(Some)
+            }
             Step::BackgroundRoom => {
                 let placed = self.background_room()?;
                 self.mixed = true;
@@ -2237,13 +2242,18 @@ impl Run<'_> {
                 row["sim_ns"] = json!(begun.simulation_ns.zip(self.clock.as_ref())
                     .and_then(|(start, clock)| clock.now().checked_sub(start)));
                 #[cfg(feature = "measure")]
-                if id == "ailuros.workspace-interaction" && row["instrumentation"] == "on" {
+                if matches!(id.as_str(), "ailuros.workspace-interaction" | "ailuros.room")
+                    && row["instrumentation"] == "on"
+                {
                     let (reply, rx) = std::sync::mpsc::channel();
                     self.send(StageCtl::FrameEvidence { reply });
                     let trace = rx.recv_timeout(Duration::from_secs(5))
                         .map_err(|_| "Stage did not return its workload trace")?
                         .ok_or("Stage has no primary output")?;
-                    row["frames"] = workload::frames::report(&row, &trace, self.r.picture);
+                    row["render"] = workload::frames::render(&row, &trace, self.r.picture);
+                    if id == "ailuros.workspace-interaction" {
+                        row["frames"] = workload::frames::report(&row, &trace, self.r.picture);
+                    }
                 }
                 if self.mixed && workload::counting() {
                     let after = find::ask(self.poster()?, workload::background)?;

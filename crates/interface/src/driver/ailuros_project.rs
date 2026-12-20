@@ -83,7 +83,7 @@ pub(crate) mod karma;
 pub(crate) mod convert;
 pub(crate) mod kicad;
 pub(crate) mod workload;
-mod lamps;
+pub(crate) mod lamps;
 mod library;
 mod members;
 mod operating;

@@ -105,6 +105,9 @@ cost "room before cost comparison"
 click button "Measure cost" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Cost: 10 s simulated*timed is cheaper*after 100 entries and returns: 0 solved circuit(s), 1 live timer(s), 1 queued, 1 estimate(s), 0 load(s)*"
 cost "five pairs and 100 returns"
+# Run three equal-size versions of this circuit away from the live room.
+compare room
+cost "whole room comparison"
 wait for label "Edge count" in "Ailuros Project" value "123 light change(s) emitted by copy 17 * 31233 across 256 copy(ies)*"
 wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
 

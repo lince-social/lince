@@ -35,6 +35,20 @@ pub(crate) fn interval() -> Option<(usize, usize)> {
     }
 }
 
+/// Live payload and high-water bytes since the previous mark for just this
+/// owner. Looking at one scope never resets the enclosing process peak.
+pub(crate) fn scope_interval(name: &'static str) -> Option<(usize, usize)> {
+    #[cfg(feature = "heap-audit")]
+    {
+        counting::scope_interval(name)
+    }
+    #[cfg(not(feature = "heap-audit"))]
+    {
+        let _ = name;
+        None
+    }
+}
+
 /// Runs `f` with what it allocates counted under `name` instead of the calling thread's name.
 pub fn scope<R>(name: &'static str, f: impl FnOnce() -> R) -> R {
     #[cfg(feature = "heap-audit")]
@@ -59,7 +73,7 @@ mod counting {
     use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
 
     /// Slots for thread names and scopes; the last one takes what does not fit.
-    const SLOTS: usize = 64;
+    const SLOTS: usize = 128;
     const OTHER: u8 = (SLOTS - 1) as u8;
     /// A thread whose slot is not known yet.
     const UNSET: u8 = u8::MAX;
@@ -72,6 +86,26 @@ mod counting {
     /// Slots taken so far.
     static TAKEN: AtomicUsize = AtomicUsize::new(0);
     static LIVE: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
+    static HIGH: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
+
+    fn change_live(slot: usize, delta: i64) {
+        let now = LIVE[slot].fetch_add(delta, Ordering::Relaxed) + delta;
+        if delta > 0 {
+            HIGH[slot].fetch_max(now, Ordering::Relaxed);
+        }
+    }
+
+    pub(super) fn scope_interval(name: &'static str) -> Option<(usize, usize)> {
+        let slot = slot_of(name16(name));
+        if slot == OTHER {
+            return None;
+        }
+        let i = usize::from(slot);
+        let live = LIVE[i].load(Ordering::Relaxed);
+        let high = HIGH[i].swap(live, Ordering::Relaxed);
+        Some((live.try_into().ok()?, high.max(live).try_into().ok()?))
+    }
+
     static BLOCKS: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
 
     // One total across threads. Adding each thread's separate maximum would
@@ -278,7 +312,7 @@ mod counting {
                 p.sub(1).write(slot);
                 p.sub(3).cast::<[u8; 2]>().write(pair.to_ne_bytes());
                 resized(0, layout.size());
-                LIVE[slot as usize].fetch_add(layout.size() as i64, Ordering::Relaxed);
+                change_live(slot as usize, layout.size() as i64);
                 BLOCKS[slot as usize].fetch_add(1, Ordering::Relaxed);
                 p
             }
@@ -304,7 +338,7 @@ mod counting {
                 p.sub(1).write(slot);
                 p.sub(3).cast::<[u8; 2]>().write(pair.to_ne_bytes());
                 resized(0, layout.size());
-                LIVE[slot as usize].fetch_add(layout.size() as i64, Ordering::Relaxed);
+                change_live(slot as usize, layout.size() as i64);
                 BLOCKS[slot as usize].fetch_add(1, Ordering::Relaxed);
                 p
             }
@@ -345,7 +379,7 @@ mod counting {
                     return raw;
                 }
                 resized(layout.size(), new_size);
-                LIVE[slot].fetch_add(new_size as i64 - layout.size() as i64, Ordering::Relaxed);
+                change_live(slot, new_size as i64 - layout.size() as i64);
                 let pair = pair_of(slot as u8, heap_of(raw));
                 pair_add(old_pair, -(layout.size() as i64));
                 pair_add(pair, new_size as i64);
@@ -434,6 +468,20 @@ mod counting {
 
     #[cfg(test)]
     mod tests {
+        #[test]
+        fn a_scope_keeps_a_released_peak_apart_from_the_live_payload() {
+            let mark = || super::scope_interval("scope-payload").unwrap();
+            let (initial, _) = mark();
+            let mut bytes = super::scope("scope-payload", || vec![0u8; 4096]);
+            bytes.resize(16384, 1);
+            let capacity = bytes.capacity();
+            drop(bytes);
+            let (live, peak) = mark();
+            assert_eq!(live, initial);
+            assert!(peak >= initial + capacity);
+            assert_eq!(mark(), (initial, initial));
+        }
+
         #[test]
         fn counts_by_thread_and_scope() {
             let before = |name: &str| {

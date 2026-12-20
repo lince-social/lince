@@ -328,6 +328,7 @@ pub enum Step {
     /// `background room`: the driver's background Castle (`drive --temperature mixed`) is placed
     /// under its own title, so a case's lookups in "Ailuros Project" never reach it.
     BackgroundRoom,
+    CompareRoom,
     /// `relaunch`: this process must be a new one over the data folder a preceding case saved —
     /// not a second window of the same process, which proves neither a reopen nor a transfer.
     Relaunch,
@@ -1181,6 +1182,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             }
             "relaunch" => Some(Step::Relaunch),
             "background" if r.word("room") => Some(Step::BackgroundRoom),
+            "compare" if r.word("room") => Some(Step::CompareRoom),
             "revoke" => {
                 let place = r.text("the place, relative to HOME").map_err(at)?;
                 if !inside_home(&place) {

@@ -21,6 +21,7 @@
 
 pub(crate) mod sheet;
 pub(crate) mod source;
+pub(crate) mod budget;
 mod comparison;
 mod flow;
 mod checkpoint;
@@ -1476,6 +1477,7 @@ impl Lamps {
     pub(crate) fn add(&mut self, now: u64) -> Result<usize, String> {
         self.refuse_without_solver()?;
         let index = self.lamps.len();
+        budget::admit(index + 1, self.solvers() + 1, budget::allowance())?;
         let (group, trigger) = self.circuit.group(LOWER, true, 13 + index as u64)?;
         self.accounting.add_electrical(&Self::object(index));
         self.lamps.push(Lamp {
@@ -1805,6 +1807,11 @@ impl Lamps {
 
     /// Arms lamp `index`'s timer at `due` with a fresh generation.
     fn arm(&mut self, index: usize, due: u64) {
+        // Editing faster than simulated time advances must not grow the
+        // queue forever. Leave a small batch to drain at normal speed.
+        if self.agenda.len() >= self.lamps.len().saturating_add(budget::STALE) {
+            self.agenda.compact_retired();
+        }
         let lamp = &mut self.lamps[index];
         lamp.generations = lamp.generations.wrapping_add(1);
         let generation = lamp.generations;
@@ -1834,6 +1841,17 @@ impl Lamps {
     /// [`Reached::backlog`] counts what is still due. The next batch resumes from there, in the
     /// same order an unbounded advance takes.
     pub(crate) fn advance_bounded(&mut self, now: u64, budget: usize) -> Result<Reached, String> {
+        self.advance_observed(now, budget, || {})
+    }
+
+    /// The comparison takes one thread clock reading at the boundary. The
+    /// usual path has neither a clock read nor a counter inside either loop.
+    fn advance_observed(
+        &mut self,
+        now: u64,
+        budget: usize,
+        after_timers: impl FnOnce(),
+    ) -> Result<Reached, String> {
         if now < self.at_ns || now > u64::MAX - checkpoint::MAX_GAP {
             return Err("Advance to an ordered instant with room for another deadline".into());
         }
@@ -1909,6 +1927,7 @@ impl Lamps {
                 Some(head.id),
             );
         }
+        after_timers();
         for lamp in &mut self.lamps {
             let Behavior::Detailed {
                 group,
@@ -2002,6 +2021,16 @@ impl Lamps {
     /// spent in the current half-cycle and the timer's pending edge is retired. Returns the
     /// rebuilt voltage. A lamp already in detail is left as it is.
     pub(crate) fn detail(&mut self, index: usize, now: u64) -> Result<f64, String> {
+        self.detail_unless(index, now, budget::allowance(), || false)
+    }
+
+    fn detail_unless(
+        &mut self,
+        index: usize,
+        now: u64,
+        available: usize,
+        cancelled: impl FnOnce() -> bool,
+    ) -> Result<f64, String> {
         self.refuse_without_solver()?;
         self.advance(now)?;
         let (due, generation, on) = match self.lamps.get(index) {
@@ -2035,12 +2064,16 @@ impl Lamps {
             }
             None => return Err(format!("there is no lamp {}", index + 1)),
         };
+        budget::admit(self.len(), self.solvers() + 1, available)?;
         let remaining = due.saturating_sub(now) as f64;
         let circuit = self.circuit_of(index);
         // A pending edge armed on an earlier timing part can lie further off than this half-cycle.
         let elapsed = (circuit.half_ns() - remaining).max(0.0);
         let sense = circuit.voltage_after(elapsed, on);
         let (group, trigger) = circuit.group(sense, on, 13 + index as u64)?;
+        if cancelled() {
+            return Err(budget::CANCELLED.to_owned());
+        }
         self.agenda.retire_timer(index as u32, TIMER, generation);
         // The circuit takes the lamp back: the interval estimate leaves, the load returns.
         self.accounting.release(&Self::object(index), true);

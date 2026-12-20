@@ -224,6 +224,21 @@ impl Agenda {
         self.heap.is_empty()
     }
 
+    /// Discard superseded and cancelled timer edges without consuming ids,
+    /// running jobs, or changing the order or accounting of any live entry.
+    /// A caller that records stale deliveries may instead drain them normally.
+    pub fn compact_retired(&mut self) -> usize {
+        let before = self.heap.len();
+        self.heap.retain(|Reverse(p)| match p.job {
+            Job::Fire { timer, generation } => self
+                .timers
+                .get(&(p.node, timer))
+                .is_none_or(|edge| !edge.retired && edge.generation == generation),
+            _ => true,
+        });
+        before - self.heap.len()
+    }
+
     /// The id the next entry will take.
     pub fn next_id(&self) -> u64 {
         self.next_id
@@ -346,6 +361,49 @@ mod tests {
         let head = a.pop().expect("the input");
         assert_eq!(head.rank(), Rank::External);
         assert!(matches!(head.job, Job::Deliver { .. }));
+    }
+
+    #[test]
+    fn compaction_preserves_live_timers_and_same_instant_inputs() {
+        let mut a = Agenda::default();
+        let fire = |generation| Job::Fire {
+            timer: 0,
+            generation,
+        };
+        let stamp = Stamp::new(SECOND, 0, 7);
+        a.push(stamp, 0, fire(1), None);
+        a.push(stamp, 1, fire(1), None);
+        let first = a.push(stamp, 0, fire(2), None);
+        let next = a.push(stamp, 0, fire(2), Some(first));
+        let input = a.push(
+            Stamp::new(SECOND, 0, SOURCE_INPUT),
+            1,
+            Job::Deliver {
+                port: 0,
+                value: Value::Bool(true),
+            },
+            None,
+        );
+        assert_eq!(a.retire_timer(1, 0, 1), 1);
+        assert_eq!(a.compact_retired(), 2);
+        assert_eq!(a.compact_retired(), 0);
+        assert_eq!(
+            a.generations(),
+            Generations {
+                live: 2,
+                cancelled: 1
+            }
+        );
+        assert_eq!(a.next_id(), input + 1);
+        let ids: Vec<_> = std::iter::from_fn(|| a.pop()).map(|p| p.id).collect();
+        assert_eq!(ids, [input, first, next]);
+        assert_eq!(
+            a.generations(),
+            Generations {
+                live: 0,
+                cancelled: 1
+            }
+        );
     }
 
     #[test]

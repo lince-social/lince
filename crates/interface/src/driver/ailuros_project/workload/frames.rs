@@ -7,6 +7,33 @@ use serde_json::{Value, json};
 
 use crate::driver::trials::{median, rank95};
 
+/// Keep the cost of drawing the observed room separate from solving the
+/// same circuit. A null output or missing timestamp query gives no GPU cost.
+pub(crate) fn render(interval: &Value, trace: &FrameEvidence, painted: bool) -> Value {
+    let window = interval["t0_ns"].as_u64().unwrap_or(0)..interval["t1_ns"].as_u64().unwrap_or(0);
+    let mut cpu = Vec::new();
+    let mut gpu = Vec::new();
+    for f in trace
+        .frames
+        .iter()
+        .filter(|f| window.contains(&f.t_presented))
+    {
+        cpu.push(f.cpu_ns);
+        gpu.push(f.gpu_total_ns);
+    }
+    let callbacks =
+        interval["on_time"].as_u64().unwrap_or(0) + interval["late"].as_u64().unwrap_or(0);
+    let complete = painted
+        && callbacks > 0
+        && callbacks == cpu.len() as u64
+        && interval["unknown"] == 0
+        && !cpu.contains(&0);
+    json!({
+        "complete": complete, "stage_cpu_ns": cpu,
+        "gpu_complete": complete && !gpu.contains(&0), "gpu_ns": gpu,
+    })
+}
+
 pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> Value {
     let start = interval["t0_ns"].as_u64().unwrap_or(0);
     let end = interval["t1_ns"].as_u64().unwrap_or(0);

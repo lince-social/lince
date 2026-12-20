@@ -345,6 +345,7 @@ fn sheet_with_u(u: &ComponentDraft) -> BTreeMap<String, Source> {
         target: Target::Root,
         change: Change::AddSymbol {
             lib_id: lib_id.to_owned(),
+            footprint: None,
             reference: "U1".to_owned(),
             value: "U_Test".to_owned(),
             at: [x, 50_800_000],

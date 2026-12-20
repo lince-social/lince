@@ -1130,6 +1130,8 @@ pub struct SymbolChoice {
     /// names, so the placement has its pin anchors; a symbol neither defines is refused, because
     /// the partition would silently lose its terminals.
     pub lib_id: String,
+    /// The selected package, when the bench resolved one.
+    pub footprint: Option<String>,
     /// The `Value` property the placement carries.
     pub value: String,
     /// Which unit of a multi-unit symbol. At least one: the codec refuses zero by name.
@@ -1221,6 +1223,7 @@ impl SheetEdit {
                         target: Target::Root,
                         change: Change::AddSymbol {
                             lib_id: choice.lib_id.clone(),
+                            footprint: choice.footprint.clone(),
                             reference: part.clone(),
                             value: choice.value.clone(),
                             at: *at,

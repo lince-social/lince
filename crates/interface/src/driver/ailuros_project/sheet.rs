@@ -137,6 +137,7 @@ pub(crate) fn place(
         target: Target::Root,
         change: Change::AddSymbol {
             lib_id: lib_id.to_owned(),
+            footprint: None,
             reference: reference.to_owned(),
             value: value.to_owned(),
             at,
@@ -269,6 +270,7 @@ pub(crate) fn copy(
             target: Target::Root,
             change: Change::AddSymbol {
                 lib_id: symbol.lib_id,
+                footprint: symbol.footprint,
                 reference,
                 value: symbol.value,
                 at: [symbol.at[0] + 5_080_000, symbol.at[1]],
@@ -1395,7 +1397,7 @@ mod tests {
         assert!(wire_text(&session, "2").contains("no wire 2"));
         let elements = elements_text(&session);
         assert!(elements.contains("1 wire(s)"), "{elements}");
-        assert!(elements.contains("dangling: R2.2"), "{elements}");
+        assert!(elements.ends_with("dangling: R1.1, R2.2"), "{elements}");
         let preview = join_text(&session, "R1.2", "R2.2");
         assert!(preview.contains("into one net of 3 terminal(s): R1.2, R2.1, R2.2"), "{preview}");
         assert!(join_text(&session, "R2.1", "R1.2").contains("already one net"));

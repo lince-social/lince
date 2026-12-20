@@ -1458,6 +1458,7 @@ mod tests {
                 target: Target::Root,
                 change: Change::AddSymbol {
                     lib_id: "Ailuros:LED-RED-0603".into(),
+                    footprint: None,
                     reference: "D1".into(),
                     value: "Red".into(),
                     at: [50_800_000, 50_800_000],

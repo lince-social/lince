@@ -2378,6 +2378,7 @@ impl ComponentDraft {
                 target: Target::Root,
                 change: Change::AddSymbol {
                     lib_id: lib_id.clone(),
+                    footprint: None,
                     reference: reference.clone(),
                     value: self.nominal.clone().unwrap_or_else(|| self.name.clone()),
                     at: [PREVIEW_AT[0] + i as i64 * step, PREVIEW_AT[1]],

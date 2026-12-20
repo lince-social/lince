@@ -414,6 +414,8 @@ struct Occurrence {
     lib_id: String,
     footprint: String,
     schematic_at: crate::Point,
+    rotation_mdeg: i32,
+    properties: BTreeMap<String, String>,
     /// Sheet terminals of this occurrence, by pin number.
     pins: BTreeMap<String, PinId>,
 }
@@ -445,10 +447,26 @@ impl ProjectSheet {
                     lib_id: symbol.lib_id.clone(),
                     footprint: footprint.clone(),
                     schematic_at: symbol.at,
+                    rotation_mdeg: symbol.rotation_mdeg,
+                    properties: BTreeMap::new(),
                     pins: BTreeMap::new(),
                 });
             if occurrence.lib_id != symbol.lib_id || occurrence.footprint != footprint {
                 return Err(format!("{reference}: its units name different symbols or footprints"));
+            }
+            // Value and model selections belong to the occurrence, not
+            // its shared part. Resolve a reused sheet's actual reference.
+            for property in &symbol.properties {
+                let value = if property.key == "Reference" { &reference } else { &property.value };
+                if let Some(previous) = occurrence.properties.get(&property.key) {
+                    if previous != value {
+                        return Err(format!(
+                            "{reference}: its units disagree on property {}", property.key
+                        ));
+                    }
+                } else {
+                    occurrence.properties.insert(property.key.clone(), value.clone());
+                }
             }
             occurrence.pins.insert(pin.number.clone(), pin.clone());
         }
@@ -535,13 +553,14 @@ impl ProjectSheet {
             let (part_id, part) = &parts[&(o.lib_id.clone(), o.footprint.clone())];
             design.parts.insert(*part_id, part.clone());
             let instance = n as Id + 1;
-            let placed = Instance::placed(
+            let mut placed = Instance::placed(
                 *part_id,
                 1,
                 o.reference.clone(),
                 o.schematic_at,
                 o.schematic_at,
-            );
+            ).turned_on_sheet(o.rotation_mdeg);
+            placed.properties.clone_from(&o.properties);
             design.instances.insert(instance, placed);
             instances.insert(
                 instance,

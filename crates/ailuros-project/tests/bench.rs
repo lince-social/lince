@@ -238,6 +238,7 @@ fn chosen() -> [(&'static str, SymbolChoice); 3] {
             "J1",
             SymbolChoice {
                 lib_id: "Ailuros:Conn_01x03".to_string(),
+                footprint: None,
                 value: "Conn_01x03".to_string(),
                 unit: 1,
             },
@@ -246,6 +247,7 @@ fn chosen() -> [(&'static str, SymbolChoice); 3] {
             "R1",
             SymbolChoice {
                 lib_id: "Ailuros:R_Test".to_string(),
+                footprint: None,
                 value: "1 kΩ".to_string(),
                 unit: 1,
             },
@@ -254,6 +256,7 @@ fn chosen() -> [(&'static str, SymbolChoice); 3] {
             "R2",
             SymbolChoice {
                 lib_id: "Ailuros:R_Test".to_string(),
+                footprint: None,
                 value: "1 kΩ".to_string(),
                 unit: 1,
             },

@@ -253,6 +253,8 @@ pub enum Change {
     AddSymbol {
         /// `Nickname:Name` of the library symbol.
         lib_id: String,
+        /// The explicitly selected package. Without one, use the embedded definition.
+        footprint: Option<String>,
         /// Reference designator.
         reference: String,
         /// Value text.
@@ -1845,6 +1847,7 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
         (
             Change::AddSymbol {
                 lib_id,
+                footprint,
                 reference,
                 value,
                 at: anchor,
@@ -1875,7 +1878,7 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                     source.file()
                 ));
             };
-            let footprint = footprint_of(defined);
+            let footprint = footprint.clone().or_else(|| footprint_of(defined));
             // A split symbol places each of its units under one reference: a second placement
             // of a reference is allowed only as another unit of the same symbol.
             let unit_text = unit.to_string();
@@ -3992,7 +3995,9 @@ fn verify(
         }
         Change::AddSymbol {
             lib_id,
+            footprint,
             reference,
+            value,
             at: anchor,
             rotation_mdeg,
             uuid,
@@ -4007,14 +4012,21 @@ fn verify(
                     .and_then(|i| source.node(i))
                     .and_then(|n| n.text(1))
                     .unwrap_or_default();
-                let found_reference = source
-                    .children_named(index, "property")
-                    .into_iter()
-                    .find_map(|i| {
+                let property = |name: &str| {
+                    source.children_named(index, "property").into_iter().find_map(|i| {
                         let node = source.node(i)?;
-                        (node.text(1) == Some("Reference")).then(|| node.text(2))?
+                        (node.text(1) == Some(name)).then(|| node.text(2))?
                     })
-                    .unwrap_or_default();
+                };
+                let found_reference = property("Reference").unwrap_or_default();
+                if property("Value") != Some(value.as_str()) {
+                    return Err(format!("{key}: value differs after reopen"));
+                }
+                if let Some(package) = footprint
+                    && property("Footprint") != Some(package.as_str())
+                {
+                    return Err(format!("{key}: selected footprint differs after reopen"));
+                }
                 if found != *anchor || angle != rotation_mdeg.rem_euclid(360_000) {
                     return Err(format!("{key}: symbol pose differs after reopen"));
                 }

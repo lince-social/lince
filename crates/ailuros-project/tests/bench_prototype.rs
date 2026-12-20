@@ -387,6 +387,7 @@ fn a_new_symbol_that_shifts_the_numbering_seats_the_part_it_names() {
         symbol: None,
         choice: Some(SymbolChoice {
             lib_id: "Ailuros:J1_Test".to_owned(),
+            footprint: None,
             value: "J1_Test".to_owned(),
             unit: 1,
         }),

@@ -174,6 +174,11 @@ fn the_sheet_projects_as_a_document_and_follows_a_kicad_edit() {
         .project(&files, 1)
         .unwrap_or_else(|why| panic!("{why}"));
     let design = projection.document.design();
+    for label in ["R1", "R2"] {
+        let placed = design.instances.values().find(|i| i.label == label).unwrap();
+        assert_eq!(placed.value(), Some("1k"));
+        assert_eq!(placed.property("Footprint"), Some("Ailuros:R_Test"));
+    }
 
     let expected = BTreeMap::from([
         ("VIN".to_string(), labels(&["J1.1", "R1.1"])),

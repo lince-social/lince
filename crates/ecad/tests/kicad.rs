@@ -1681,6 +1681,7 @@ fn divider_edits() -> Vec<Edit> {
     ] {
         sheet_edit(Change::AddSymbol {
             lib_id: lib_id.into(),
+            footprint: None,
             reference: reference.into(),
             value: value.into(),
             at: [mm(x), mm(y)],
@@ -1878,6 +1879,7 @@ fn a_reused_identity_is_refused_by_name() {
             target: Target::Root,
             change: Change::AddSymbol {
                 lib_id: "Ailuros:R_Test".into(),
+                footprint: None,
                 reference: "R9".into(),
                 value: "1k".into(),
                 at: [mm("60"), mm("60")],
@@ -1897,6 +1899,7 @@ fn a_reused_identity_is_refused_by_name() {
             target: Target::Root,
             change: Change::AddSymbol {
                 lib_id: "Ailuros:R_Test".into(),
+                footprint: None,
                 reference: "R1".into(),
                 value: "1k".into(),
                 at: [mm("60"), mm("60")],
@@ -1919,6 +1922,7 @@ fn a_reused_identity_is_refused_by_name() {
             target: Target::Root,
             change: Change::AddSymbol {
                 lib_id: "Ailuros:Nonexistent".into(),
+                footprint: None,
                 reference: "U9".into(),
                 value: "?".into(),
                 at: [mm("60"), mm("60")],
@@ -1946,6 +1950,7 @@ fn a_non_quarter_rotation_is_refused_and_never_rounded() {
             Target::Root,
             Change::AddSymbol {
                 lib_id: "Ailuros:R_Test".into(),
+                footprint: None,
                 reference: "R9".into(),
                 value: "1k".into(),
                 at: [mm("60"), mm("60")],
@@ -2115,6 +2120,7 @@ fn removing_an_authored_symbol_undoes_an_accepted_proposal() {
             target: Target::Root,
             change: Change::AddSymbol {
                 lib_id: "Ailuros:R_Test".into(),
+                footprint: None,
                 reference: "R3".into(),
                 value: "2k2".into(),
                 at: [mm("120"), mm("50.8")],

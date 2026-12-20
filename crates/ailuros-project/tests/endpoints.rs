@@ -784,6 +784,7 @@ fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
             target: Target::Root,
             change: SheetChange::AddSymbol {
                 lib_id: "Ailuros:J1_Test".to_owned(),
+                footprint: None,
                 reference: "J1".to_owned(),
                 value: "J1_Test".to_owned(),
                 at: [30_480_000, 50_800_000],

@@ -183,6 +183,7 @@ mod tests {
                 target: Target::Root,
                 change: Change::AddSymbol {
                     lib_id: "Ailuros:RV".to_owned(),
+                    footprint: None,
                     reference: "RV1".to_owned(),
                     value: "10k".to_owned(),
                     at: [50_800_000, 50_800_000],

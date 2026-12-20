@@ -52,6 +52,7 @@ fn place(lib_id: &str, reference: &str, x: i64, uuid: String) -> Edit {
         target: Target::Root,
         change: Change::AddSymbol {
             lib_id: lib_id.to_owned(),
+            footprint: None,
             reference: reference.to_owned(),
             value: reference.to_owned(),
             at: [x, 50_800_000],

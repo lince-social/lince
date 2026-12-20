@@ -498,6 +498,7 @@ pub(crate) fn insertion_beyond(
             symbol: None,
             choice: Some(SymbolChoice {
                 lib_id: candidate.lib_id.clone(),
+                footprint: (!candidate.footprint.is_empty()).then(|| candidate.footprint.clone()),
                 value: candidate.value.clone(),
                 unit: *unit,
             }),
@@ -1167,6 +1168,7 @@ pub(crate) mod tests {
             .find(|s| s.reference == "J2")
             .expect("J2 is on the sheet");
         assert_eq!(j2.lib_id, "Ailuros:J1_Test");
+        assert_eq!(j2.footprint.as_deref(), Some("Ailuros:J1_Test"));
         assert_eq!(j2.at, [119_380_000, 50_800_000]);
         // No pin of J2 lands on anything already drawn.
         let mut drawn: BTreeSet<Point> = BTreeSet::new();

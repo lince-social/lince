@@ -1362,6 +1362,23 @@ pub fn blank_files(project: &str, ids: &mut Identities) -> Result<BTreeMap<Strin
     ]))
 }
 
+/// Open a new project for editing. The project metadata uses JSON. Only
+/// the sheet, symbol library and library tables accept S-expression edits.
+pub fn blank_sources(
+    project: &str,
+    ids: &mut Identities,
+) -> Result<(ProjectFile, BTreeMap<String, Source>)> {
+    let mut files = blank_files(project, ids)?;
+    let name = format!("{project}.kicad_pro");
+    let bytes = files.remove(&name).ok_or_else(|| format!("Missing {name}"))?;
+    let metadata = ProjectFile::parse(&name, &bytes)?;
+    let sources = files
+        .into_iter()
+        .map(|(path, bytes)| Source::parse(&path, &bytes).map(|source| (path, source)))
+        .collect::<Result<_>>()?;
+    Ok((metadata, sources))
+}
+
 fn text_child(source: &Source, parent: usize, head: &str) -> Option<String> {
     source
         .child_named(parent, head)

@@ -36,13 +36,7 @@ async fn kept(keys: &[(&str, &str)]) -> Vec<Package> {
 
 fn blank() -> BTreeMap<String, Source> {
     let mut ids = Identities::seeded("kept-part-library");
-    ok(sheet::blank_files("divider", &mut ids))
-        .into_iter()
-        .map(|(name, bytes)| {
-            let source = ok(Source::parse(&name, &bytes));
-            (name, source)
-        })
-        .collect()
+    ok(sheet::blank_sources("divider", &mut ids)).1
 }
 
 fn files(project: &BTreeMap<String, Source>) -> LibraryFiles {

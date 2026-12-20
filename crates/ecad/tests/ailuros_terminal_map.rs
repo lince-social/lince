@@ -186,13 +186,7 @@ fn a_stacked_pin_an_unused_pad_and_a_unit_gap_are_refused_by_name() {
 /// The blank project's KiCad files, as **New project** seeds them, opened by name.
 fn blank_project() -> BTreeMap<String, Source> {
     let mut ids = Identities::seeded("terminal-map");
-    ok(sheet::blank_files("divider", &mut ids))
-        .into_iter()
-        .map(|(name, bytes)| {
-            let source = ok(Source::parse(&name, &bytes));
-            (name, source)
-        })
-        .collect()
+    ok(sheet::blank_sources("divider", &mut ids)).1
 }
 
 fn bytes(project: &BTreeMap<String, Source>) -> BTreeMap<String, Vec<u8>> {

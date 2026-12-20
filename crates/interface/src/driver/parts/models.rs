@@ -146,7 +146,6 @@ mod tests {
     use super::*;
     use lince_ecad::kicad::Identities;
     use lince_ecad::kicad::edit::{self, Change, Edit, Target};
-    use lince_ecad::kicad::sexpr::Source;
     use lince_ecad::kicad::sheet;
 
     /// A two-pin symbol that links `link`, as New component saves a variant's behavior.
@@ -163,14 +162,7 @@ mod tests {
     /// A blank project whose library keeps `RV` linking `link`, placed as RV1.
     fn placed(link: &str) -> BTreeMap<String, Vec<u8>> {
         let mut ids = Identities::seeded("model-gaps");
-        let mut project: BTreeMap<String, Source> = sheet::blank_files("gaps", &mut ids)
-            .unwrap()
-            .into_iter()
-            .map(|(name, bytes)| {
-                let source = Source::parse(&name, &bytes).unwrap();
-                (name, source)
-            })
-            .collect();
+        let (metadata, mut project) = sheet::blank_sources("gaps", &mut ids).unwrap();
         edit::apply(
             &mut project,
             &[Edit {
@@ -204,6 +196,7 @@ mod tests {
         project
             .into_iter()
             .map(|(name, source)| (name, source.bytes().to_vec()))
+            .chain([(metadata.file().to_owned(), metadata.write())])
             .collect()
     }
 

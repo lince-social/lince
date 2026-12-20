@@ -197,12 +197,14 @@ fn a_missing_part_is_added_in_free_room_with_its_nets() {
         )],
     );
     let proposal = propose(&files);
+    // R_Test pad 2 is 2.54 mm above the front-side anchor and has a
+    // 0.6 mm half-width. Row 3 is the first 1.27 mm grid row that fits.
     assert_eq!(
         proposal.items,
         [Item::Add {
             reference: "R2".to_owned(),
             lib_id: "Ailuros:R_Test".to_owned(),
-            at: [1_270_000, 1_270_000],
+            at: [1_270_000, 3_810_000],
         }]
     );
     write(&mut files, &proposal.edits);
@@ -212,7 +214,12 @@ fn a_missing_part_is_added_in_free_room_with_its_nets() {
         .iter()
         .find(|p| p.reference() == Some("R2"))
         .expect("R2 is back");
-    assert_eq!((r2.at, r2.side), ([1_270_000, 1_270_000], Side::Front));
+    assert_eq!((r2.at, r2.side), ([1_270_000, 3_810_000], Side::Front));
+    let centres: BTreeMap<_, _> = r2.footprint.pads.iter()
+        .map(|pad| (pad.number.as_str(), r2.pad_at(pad)))
+        .collect();
+    assert_eq!(centres["1"], [1_270_000, 3_810_000]);
+    assert_eq!(centres["2"], [1_270_000, 1_270_000]);
     assert_eq!(r2.path.as_deref(), Some(format!("/{R2_SYMBOL}").as_str()));
     assert_eq!(
         r2.nets,

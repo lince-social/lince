@@ -32,14 +32,9 @@ fn mm(text: &str) -> i64 {
 /// A blank project's KiCad files, as `New project` seeds them, opened by name.
 fn blank_project() -> BTreeMap<String, Source> {
     let mut ids = Identities::seeded("new-component-test");
-    sheet::blank_files("divider", &mut ids)
+    sheet::blank_sources("divider", &mut ids)
         .unwrap_or_else(|why| panic!("{why}"))
-        .into_iter()
-        .map(|(name, bytes)| {
-            let source = Source::parse(&name, &bytes).unwrap_or_else(|why| panic!("{why}"));
-            (name, source)
-        })
-        .collect()
+        .1
 }
 
 /// J1 drawn the way the Record describes it: three passive pins on the left of the body, a

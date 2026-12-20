@@ -521,6 +521,9 @@ pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'stat
         }
         id if id == cargo::VENDOR.id => cargo::VENDOR_STAGING_ENVIRONMENT,
         id if id == espflash::SAVE_IMAGE.id => espflash::STAGING_ENVIRONMENT,
+        // iverilog writes its preprocessor and compiler configuration to
+        // TMPDIR. Neither can see or write the host's temporary directory.
+        id if id == icarus::COMPILE.id || id == icarus::ELABORATE.id => &[("TMPDIR", "tmp")],
         // Resolving ~ without HOME can invoke a host account lookup through
         // a socket. No account service, network or startup file is granted.
         id if id == ngspice::BATCH.id || kicad::engine(adapter).is_some() => &[("HOME", "home")],

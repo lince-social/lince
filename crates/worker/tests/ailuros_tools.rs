@@ -1498,6 +1498,16 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
             continue;
         }
         assert!(tool::environment(adapter).is_empty(), "{}", adapter.id);
+        if matches!(adapter.id, "icarus.compile" | "icarus.elaborate") {
+            assert!(!adapter.needs_network());
+            assert_eq!(tool::staging_environment(adapter), [("TMPDIR", "tmp")]);
+            assert!(declared_readable(adapter).contains(&"/bin/sh"));
+            assert!(!declared_readable(adapter).contains(&"/tmp"));
+            continue;
+        }
+        if adapter.id == "icarus.simulate" {
+            assert!(!declared_readable(adapter).contains(&"/bin/sh"));
+        }
         if matches!(adapter.id, "espflash.save-image" | "ngspice.batch")
             || kicad::engine(adapter).is_some()
         {

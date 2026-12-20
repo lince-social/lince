@@ -24,11 +24,10 @@
 //! where the declared output is collected, and nowhere else is writable.
 //!
 //! **Both programs start other programs.** `iverilog` runs its own preprocessor and code
-//! generator, and `vvp` loads the VPI modules of the same installation, so
-//! [`Adapter::runtime`](crate::tool::Adapter::runtime) names that installation's library tree by
-//! path: the shim grants read **and execute** over it and over nothing else. A tree this host
-//! does not have is not granted, and the tool then fails to start rather than running
-//! half-confined.
+//! generator via system(3), and `vvp` loads VPI modules. Both get their own
+//! installation's helper directory from [`helpers`]. Only the compiler needs
+//! the system command interpreter and a private TMPDIR for intermediate files.
+//! Lince supplies fixed arguments, never program text as a command.
 //!
 //! **The helper directory comes from the selected installation.** Distributions put it in
 //! different places: `lib/ivl` on most, `lib/x86_64-linux-gnu/ivl` (multiarch) on Debian and
@@ -42,17 +41,6 @@ use std::path::{Path, PathBuf};
 
 use crate::limits::{Limits, Requirement};
 use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, supported, text};
-
-/// Where an Icarus installation keeps `ivlpp`, `ivl`, the VPI modules and the system include
-/// files. Read and execute: `iverilog` execs the first two.
-const RUNTIME: &[&str] = &[
-    "/usr/lib/ivl",
-    "/usr/lib64/ivl",
-    "/usr/lib/x86_64-linux-gnu/ivl",
-    "/usr/lib/aarch64-linux-gnu/ivl",
-    "/usr/local/lib/ivl",
-    "/usr/include/iverilog",
-];
 
 /// Where an installation keeps its helper directory, relative to its prefix: the plain layout,
 /// the 64-bit library folder, and the Debian and Ubuntu multiarch folders.
@@ -122,7 +110,7 @@ pub const COMPILE: Adapter = Adapter {
     ],
     inputs: &["source", "testbench"],
     needs: &["the Icarus system task and VPI modules its own installation ships"],
-    runtime: RUNTIME,
+    runtime: &["/bin/sh", "/usr/include/iverilog"],
     stdout: STDOUT,
     stderr: STDERR,
     from_stdout: None,
@@ -159,7 +147,9 @@ pub const SIMULATE: Adapter = Adapter {
     arguments: &[Arg::Input("design.vvp")],
     inputs: &["design.vvp"],
     needs: &["the Icarus system task and VPI modules its own installation ships"],
-    runtime: RUNTIME,
+    // The selected VPI directory is granted by helpers(), without the
+    // compiler's shell or any other installation's helper tree.
+    runtime: &[],
     stdout: STDOUT,
     stderr: STDERR,
     from_stdout: None,

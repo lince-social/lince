@@ -2636,7 +2636,12 @@ fn agrees_with_kicad(name: &str, bytes: &[u8]) -> SheetGraph {
     let theirs: BTreeSet<BTreeSet<String>> = kicad.nets.values().cloned().collect();
     assert_eq!(ours, theirs, "{name}: the partition KiCad's netlist states");
 
-    for (index, label) in &graph.names {
+    // Compare the exact exported names. The drawing shows the text S,
+    // while KiCad exports a root-local S as /S and a global S as S.
+    assert_eq!(graph.names.len(), graph.net_names.len());
+    for (index, names) in &graph.net_names {
+        assert_eq!(names.len(), 1, "{name}: one exported name per labelled net");
+        let label = names.first().unwrap();
         let members: BTreeSet<String> = graph.groups[*index]
             .iter()
             .map(|p| sheet.display(p))
@@ -2762,6 +2767,8 @@ fn a_split_symbol_with_stacked_pads_partitions_as_kicad_derives() {
         .collect();
     let staged = edit::apply(&mut files, &labels).expect("labels on IN and OUT");
     let graph = agrees_with_kicad("split", &staged.bytes[&file]);
+    assert_eq!(graph.names[&0], "S");
+    assert_eq!(graph.net_names[&0], BTreeSet::from(["/S".to_owned()]));
     let sheet = SheetFile::parse(&file, &staged.bytes[&file]).expect("reparses");
     let groups: BTreeSet<BTreeSet<String>> = graph
         .groups

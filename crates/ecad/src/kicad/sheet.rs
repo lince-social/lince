@@ -259,9 +259,9 @@ pub struct SheetGraph {
     /// Group index to net name, for groups a label names.
     pub names: BTreeMap<usize, String>,
     /// Group index to every net name its labels give it, one entry per label text, never joined:
-    /// a global label or a label of the root sheet by its own text, a local or hierarchical label
-    /// of a sub-sheet qualified by its sheet instance path (`/<sheet-uuid>/FB`), so two pods'
-    /// local `FB` nets stay two names.
+    /// a global label by its own text, a local or hierarchical label qualified by its
+    /// sheet instance path (`/FB` on the root sheet or `/<sheet-uuid>/FB` below it).
+    /// A local `FB` and a global `FB` must stay distinct even on the root sheet.
     pub net_names: BTreeMap<usize, BTreeSet<String>>,
     /// Terminals that touch no wire and carry no label.
     pub dangling: Vec<PinId>,
@@ -1204,10 +1204,10 @@ impl GraphBuilder {
         let label_sites = std::mem::take(&mut self.label_sites);
         for (site, scope, _, text) in label_sites {
             let root = self.root(site);
-            let qualified = if scope.is_empty() || scope == "/" {
+            let qualified = if scope.is_empty() {
                 text.clone()
             } else {
-                format!("{scope}/{text}")
+                format!("{}/{text}", scope.trim_end_matches('/'))
             };
             qualified_by_root.entry(root).or_default().insert(qualified);
             names_by_root.entry(root).or_default().insert(text);

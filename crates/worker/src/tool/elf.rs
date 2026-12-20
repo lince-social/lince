@@ -44,6 +44,11 @@ use std::path::{Path, PathBuf};
 /// interpreter and its shared objects together.
 pub const MAX_OBJECTS: usize = 64;
 
+/// KiCad 10's CLI and its drawing engines link wxWidgets, GTK and WebKit.
+/// The pinned Nix build needs over 300 shared objects for a single engine.
+/// This separate ceiling applies only to the reviewed KiCad adapters.
+const MAX_KICAD_OBJECTS: usize = 512;
+
 /// The longest name, path or search list one dynamic entry may hold, in bytes (`PATH_MAX`).
 pub const MAX_STRING: u64 = 4096;
 
@@ -225,7 +230,7 @@ pub(super) fn loaded_with(
     program: &Path,
     engine: Option<&'static str>,
 ) -> Result<Vec<PathBuf>, String> {
-    let max_objects = if engine.is_some() { 256 } else { MAX_OBJECTS };
+    let max_objects = if engine.is_some() { MAX_KICAD_OBJECTS } else { MAX_OBJECTS };
     let exe = fs::canonicalize(program).map_err(|e| format!("{}: {e}", program.display()))?;
     let main = read(&exe)?;
     let Some(interpreter) = main.interpreter.clone() else {
@@ -514,6 +519,34 @@ mod tests {
         fs::remove_file(&engine).unwrap();
         std::os::unix::fs::symlink(library_path, &engine).unwrap();
         assert!(loaded_with(&program, Some("_eeschema.kiface")).is_err());
+    }
+
+    #[test]
+    fn kicad_can_load_a_graphical_engine_but_still_has_a_finite_closure() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(scratch.path()).unwrap();
+        let program = root.join("kicad-cli");
+        let engine = root.join("_eeschema.kiface");
+        let loader = root.join("ld.so");
+        put(&loader, &loader_searching(&[&root]));
+        put(&engine, &library(&[]));
+        let names: Vec<_> = (0..MAX_KICAD_OBJECTS).map(|i| format!("lib{i}.so")).collect();
+        for name in &names {
+            put(&root.join(name), &library(&[]));
+        }
+        let entries: Vec<_> = names.iter().map(|name| (DT_NEEDED, name.as_str())).collect();
+        put(&program, &object(ET_EXEC, X86_64, Some(&text(&loader)), &entries[..354]));
+        assert!(loaded_by(&program).is_err());
+        let files = loaded_with(&program, Some("_eeschema.kiface")).unwrap();
+        assert_eq!(files.len(), 356);
+        assert!(files.contains(&root.join("lib353.so")));
+        assert!(!files.contains(&root.join("lib354.so")));
+        put(&program, &object(ET_EXEC, X86_64, Some(&text(&loader)), &entries));
+        assert!(
+            loaded_with(&program, Some("_eeschema.kiface"))
+                .unwrap_err()
+                .contains(&format!("more than {MAX_KICAD_OBJECTS} objects"))
+        );
     }
 
     /// A store laid out the way Nix lays one out: a loader whose default folders are its own

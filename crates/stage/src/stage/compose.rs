@@ -115,24 +115,20 @@ fn frame_counts() -> FrameCounts {
     FrameCounts
 }
 
-/// The Stage thread's CPU clock when a frame began, for its record's `cpu_ns` (`measure`
-/// feature; nothing is read without it).
+/// Account for the whole composition, including any Content replies that
+/// land during the final mailbox drain. No extra clocks without measurement.
 #[derive(Clone, Copy)]
-struct CpuMark(#[cfg(feature = "measure")] Ns);
-
-impl CpuMark {
-    #[inline(always)]
-    fn now() -> CpuMark {
-        CpuMark(
-            #[cfg(feature = "measure")]
-            thread_cpu_ns(),
-        )
-    }
-
-    /// CPU time since the mark.
+struct FrameTiming {
     #[cfg(feature = "measure")]
-    fn since(self) -> u32 {
-        (thread_cpu_ns() - self.0).min(u32::MAX as u64) as u32
+    cpu_start: Ns,
+    #[cfg(feature = "measure")]
+    inputs: Ns,
+}
+
+impl FrameTiming {
+    #[cfg(feature = "measure")]
+    fn cpu_ns(self) -> u32 {
+        (thread_cpu_ns() - self.cpu_start).min(u32::MAX as u64) as u32
     }
 }
 
@@ -688,7 +684,8 @@ fn pieces_around(clip: IRect, holes: &[(IRect, Row)], out: &mut [IRect; MAX_PIEC
 impl<H: Host> Stage<H> {
     /// Composes output `o` for the vblank its clock is armed for.
     pub(crate) fn compose(&mut self, o: usize) {
-        let cpu0 = CpuMark::now();
+        #[cfg(feature = "measure")]
+        let cpu_start = thread_cpu_ns();
         let t_latch = now_ns();
         beat!(self, compose, t_latch);
         self.ensure_stage_arena();
@@ -735,6 +732,12 @@ impl<H: Host> Stage<H> {
         }
 
         self.on_mail();
+        let timing = FrameTiming {
+            #[cfg(feature = "measure")]
+            cpu_start,
+            #[cfg(feature = "measure")]
+            inputs: now_ns(),
+        };
         #[cfg(feature = "measure")]
         {
             n.txns_applied = std::mem::take(&mut self.txns_since_frame);
@@ -991,7 +994,7 @@ impl<H: Host> Stage<H> {
         };
         if self.surfaces.planes.overlay_due(o)
             && quiet(self)
-            && self.overlay_step(o, target_vblank, t_latch, cpu0, &views, continuous)
+            && self.overlay_step(o, target_vblank, t_latch, timing, &views, continuous)
         {
             return;
         }
@@ -1039,7 +1042,7 @@ impl<H: Host> Stage<H> {
             return;
         }
 
-        if self.plane_step(o, target_vblank, t_latch, cpu0, &views, continuous) {
+        if self.plane_step(o, target_vblank, t_latch, timing, &views, continuous) {
             return;
         }
 
@@ -1244,6 +1247,7 @@ impl<H: Host> Stage<H> {
             tier: spatial_tier.unwrap_or(out.governor.tier),
             target_age: acquired.image.age,
             t_latch,
+            t_inputs: timing.inputs,
             t_built,
             t_recorded: recorded.t_recorded,
             t_submitted,
@@ -1257,7 +1261,7 @@ impl<H: Host> Stage<H> {
             gpu_req_mhz: 0,
             gpu_act_mhz: 0,
             gpu_throttled: false,
-            cpu_ns: cpu0.since(),
+            cpu_ns: timing.cpu_ns(),
             n,
             late: false,
             continuous: false,
@@ -1322,7 +1326,7 @@ impl<H: Host> Stage<H> {
         o: usize,
         target_vblank: Ns,
         t_latch: Ns,
-        cpu0: CpuMark,
+        timing: FrameTiming,
         views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
         continuous: bool,
     ) -> bool {
@@ -1335,7 +1339,7 @@ impl<H: Host> Stage<H> {
                 tearing,
                 target_vblank,
                 t_latch,
-                cpu0,
+                timing,
                 views,
                 continuous,
             )
@@ -1360,12 +1364,12 @@ impl<H: Host> Stage<H> {
         tearing: bool,
         target_vblank: Ns,
         t_latch: Ns,
-        cpu0: CpuMark,
+        timing: FrameTiming,
         views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
         continuous: bool,
     ) -> bool {
         #[cfg(not(feature = "measure"))]
-        let _ = (t_latch, cpu0);
+        let _ = (t_latch, timing);
         let plan = {
             let crate::stage::Stage { host, surfaces, .. } = self;
             let Some(desc) = surfaces.dmabuf_desc(buffer) else {
@@ -1447,6 +1451,7 @@ impl<H: Host> Stage<H> {
             tier: 0,
             target_age: 0,
             t_latch,
+            t_inputs: timing.inputs,
             t_built: t_committed,
             t_recorded: t_committed,
             t_submitted: t_committed,
@@ -1460,7 +1465,7 @@ impl<H: Host> Stage<H> {
             gpu_req_mhz: 0,
             gpu_act_mhz: 0,
             gpu_throttled: false,
-            cpu_ns: cpu0.since(),
+            cpu_ns: timing.cpu_ns(),
             n: FrameCounts {
                 passes: 0,
                 ..FrameCounts::default()
@@ -1984,12 +1989,12 @@ impl<H: Host> Stage<H> {
         o: usize,
         target_vblank: Ns,
         t_latch: Ns,
-        cpu0: CpuMark,
+        timing: FrameTiming,
         views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
         continuous: bool,
     ) -> bool {
         #[cfg(not(feature = "measure"))]
-        let _ = (t_latch, cpu0);
+        let _ = (t_latch, timing);
         self.surfaces.planes.set_overlay_due(o, false);
         let mut cands = std::mem::take(&mut self.surfaces.planes.candidates);
         self.overlay_candidates(o, views, &mut cands);
@@ -2084,6 +2089,7 @@ impl<H: Host> Stage<H> {
             tier: 0,
             target_age: 0,
             t_latch,
+            t_inputs: timing.inputs,
             t_built: t_committed,
             t_recorded: t_committed,
             t_submitted: t_committed,
@@ -2097,7 +2103,7 @@ impl<H: Host> Stage<H> {
             gpu_req_mhz: 0,
             gpu_act_mhz: 0,
             gpu_throttled: false,
-            cpu_ns: cpu0.since(),
+            cpu_ns: timing.cpu_ns(),
             n: FrameCounts {
                 passes: 0,
                 ..FrameCounts::default()

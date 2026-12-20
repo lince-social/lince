@@ -148,7 +148,10 @@ pub struct FrameRec {
     pub tier: u8,
     /// Age of the target image the frame was drawn into (0: contents unknown, redrawn fully).
     pub target_age: u8,
+    /// Composition started, before the final drain of Content transactions.
     pub t_latch: Ns,
+    /// Input coverage froze after that drain, before sampling the scene.
+    pub t_inputs: Ns,
     /// Txns applied, dynamics sampled, views updated, damage gathered.
     pub t_built: Ns,
     /// Tables flushed, commands copied, passes recorded.

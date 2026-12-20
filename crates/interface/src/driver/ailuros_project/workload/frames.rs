@@ -96,8 +96,12 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
         let shown = frame.filter(|f| {
             press.t_stage <= press.t_routed
                 && press.t_routed <= press.t_answered
-                && press.t_answered <= f.t_latch
-                && f.t_latch <= f.t_submitted
+                // The Stage drains its last replies during composition. All inputs
+                // must be covered before the scene is sampled for this frame.
+                && press.t_answered <= f.t_inputs
+                && f.t_latch <= f.t_inputs
+                && f.t_inputs <= f.t_built
+                && f.t_built <= f.t_submitted
                 && f.t_submitted <= f.t_presented
                 && f.covers_input >= press.seq
                 && window.contains(&f.t_presented)
@@ -107,9 +111,12 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
         samples.push(json!({
             "seq": press.seq, "received_ns": press.t_stage, "routed_ns": press.t_routed,
             "answered_ns": press.t_answered, "serial": frame.map(|f| f.serial),
-            "latch_ns": shown.map(|f| f.t_latch),
-            "target_ns": shown.map(|f| f.target_vblank),
-            "submitted_ns": shown.map(|f| f.t_submitted),
+            "latch_ns": frame.map(|f| f.t_latch),
+            "inputs_ns": frame.map(|f| f.t_inputs),
+            "built_ns": frame.map(|f| f.t_built),
+            "covers_input": frame.map(|f| f.covers_input),
+            "target_ns": frame.map(|f| f.target_vblank),
+            "submitted_ns": frame.map(|f| f.t_submitted),
             "gpu_done_ns": shown.and_then(|f| (f.t_gpu_done != 0).then_some(f.t_gpu_done)),
             "presented_ns": shown.map(|f| f.t_presented), "ms": latency,
         }));
@@ -165,6 +172,8 @@ mod tests {
             serial: 8,
             covers_input: 17,
             t_latch: 201,
+            t_inputs: 201,
+            t_built: 202,
             t_submitted: 202,
             cpu_ns: 1_000_000,
             t_flip: 33_000_100,
@@ -207,6 +216,17 @@ mod tests {
         assert_eq!(late["misses"][0]["serial"], late["presses"][0]["serial"]);
         assert_eq!(late["misses"][0]["late"], true);
         assert_eq!(at_limits["misses"], json!([]));
+        // A turn can reach Stage between the start of composition and
+        // the last input drain. A later one cannot belong to this frame.
+        trace.frames[0].t_latch = 190;
+        let during = report(&interval, &trace, true);
+        assert_eq!(during["complete"], true);
+        assert_eq!(during["press_p95_ms"], 33.);
+        trace.frames[0].t_inputs = 199;
+        assert_eq!(report(&interval, &trace, true)["complete"], false);
+        trace.frames[0].t_inputs = 203;
+        assert_eq!(report(&interval, &trace, true)["complete"], false);
+        trace.frames[0].t_inputs = 201;
         trace.frames[0].covers_input -= 1;
         assert_eq!(report(&interval, &trace, true)["complete"], false);
     }

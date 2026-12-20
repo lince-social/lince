@@ -74,6 +74,7 @@ pub(super) mod wires;
 pub(crate) struct Work {
     /// Every member of the opened snapshot.
     pub(crate) contents: RefCell<Vec<Content>>,
+    pub(crate) member_panels: super::project::MemberPanels,
     /// The dependency inventory of the opened snapshot.
     pub(crate) dependencies: RefCell<Vec<Item>>,
     /// What the last save said.
@@ -156,6 +157,7 @@ impl Work {
         });
         Work {
             contents: RefCell::default(),
+            member_panels: super::project::MemberPanels::default(),
             dependencies: RefCell::default(),
             receipt: RefCell::default(),
             save_replies: Cell::new(0),

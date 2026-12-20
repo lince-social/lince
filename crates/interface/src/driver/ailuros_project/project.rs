@@ -141,9 +141,7 @@ fn staged_only(session: &Session) -> Vec<Content> {
                 (None, _) => arose(staged.role),
             },
             digest: staged.digest.clone(),
-            unavailable: read_only(
-                lince_ailuros_project::sources::Registry::standard().family_of(path),
-            ),
+            unavailable: read_only(session.registry().family_of(path)),
         })
         .collect()
 }
@@ -203,18 +201,14 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
     {
         // Each physical implementation compared with the sheet on its own (01-project line 37):
-        // a lead moved on the protoboard changes its line and no board's. Read on every turn.
+        // a lead moved on the protoboard changes its line and no board's.
         let v = view.clone();
         look::status(w, section, "Implementations", move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from(super::NO_PROJECT);
             };
             let _ = w.get(shared.turn);
-            let answered = shared.session.borrow().implementations();
-            Arc::from(match answered {
-                Ok(all) => implementation_lines(&all),
-                Err(e) => refusal("Comparing the implementations", &e),
-            })
+            shared.work.member_panels.implementations(&shared.session.borrow())
         });
     }
     lists(w, section, view);
@@ -236,6 +230,43 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Arc::from(format!("{} completed save request(s) in this session", shared.work.save_replies.get()))
         });
     }
+}
+
+/// The four member lists and the implementation comparison share a session.
+/// Selection changes on their own need neither package inspection nor a
+/// fresh comparison of the board's copper with the sheet.
+#[derive(Default)]
+pub(crate) struct MemberPanels {
+    inventory: std::cell::Cell<Option<u64>>,
+    comparison: std::cell::RefCell<Option<(u64, Arc<str>)>>,
+}
+
+impl MemberPanels {
+    fn refresh(&self, session: &Session, contents: &std::cell::RefCell<Vec<Content>>) {
+        if self.inventory.get() != Some(session.member_version()) {
+            *contents.borrow_mut() = staged_contents(session);
+            self.inventory.set(Some(session.member_version()));
+        }
+    }
+
+    fn implementations(&self, session: &Session) -> Arc<str> {
+        let mut previous = self.comparison.borrow_mut();
+        if let Some((version, label)) = &*previous
+            && *version == session.member_version()
+        {
+            return label.clone();
+        }
+        let label: Arc<str> = Arc::from(match session.implementations() {
+            Ok(all) => implementation_lines(&all),
+            Err(e) => refusal("Comparing the implementations", &e),
+        });
+        *previous = Some((session.member_version(), label.clone()));
+        label
+    }
+}
+
+fn refresh_contents(shared: &Shared) {
+    shared.work.member_panels.refresh(&shared.session.borrow(), &shared.work.contents);
 }
 
 /// One line per implementation: `kind · source · passed`, or its differences, each naming the
@@ -327,7 +358,7 @@ fn rows(w: &mut World, view: &Rc<Castle>, discipline: Option<Discipline>) -> Vec
     let _ = w.get(shared.turn);
     // The working draft, not the snapshot it was opened from: a source added since the last save
     // is listed, and a source removed since is not.
-    *shared.work.contents.borrow_mut() = staged_contents(&shared.session.borrow());
+    refresh_contents(&shared);
     shared
         .work
         .contents
@@ -1374,6 +1405,7 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
                 return Vec::new();
             };
             let _ = w.get(shared.turn);
+            refresh_contents(&shared);
             let unavailable: Vec<&'static str> = shared
                 .session
                 .borrow()
@@ -1434,6 +1466,7 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
             return Arc::from("no snapshot opened");
         };
         let _ = w.get(shared.turn);
+        refresh_contents(&shared);
         let contents = shared.work.contents.borrow();
         Arc::from(format!(
             "{} member(s) · {}",
@@ -1704,6 +1737,39 @@ mod tests {
 mod implementation_tests {
     use super::*;
     use lince_ailuros_project::session::Implementation;
+
+    #[test]
+    fn member_panels_reuse_a_read_and_follow_board_removal_and_restoration() {
+        use lince_ailuros_package::{Limits, read::Archive};
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        );
+        let mut archive = Archive::open_path(std::path::Path::new(path)).unwrap();
+        let (mut s, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();
+        let panels = MemberPanels::default();
+        let rows = std::cell::RefCell::default();
+        let board = "electronics/divider.kicad_pcb";
+        panels.refresh(&s, &rows);
+        let before = panels.implementations(&s);
+        assert!(before.contains(board), "{before}");
+        {
+            // Reading a second list in the same turn needs no mutable access.
+            let first = rows.borrow();
+            panels.refresh(&s, &rows);
+            assert_eq!(*first, staged_contents(&s));
+            assert!(Arc::ptr_eq(&before, &panels.implementations(&s)));
+        }
+        let removed = s.unstage_source(board).unwrap();
+        panels.refresh(&s, &rows);
+        assert_eq!(*rows.borrow(), staged_contents(&s));
+        assert!(!rows.borrow().iter().any(|row| row.path == board));
+        assert!(!panels.implementations(&s).contains(board));
+        s.stage_source(board, removed.bytes, removed.role).unwrap();
+        panels.refresh(&s, &rows);
+        assert_eq!(*rows.borrow(), staged_contents(&s));
+        assert_eq!(panels.implementations(&s), before);
+    }
 
     #[test]
     fn each_implementation_is_one_line_with_its_own_answer() {

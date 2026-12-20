@@ -446,6 +446,7 @@ pub struct Session {
     registry: Registry,
     review: Review,
     staged: BTreeMap<String, Staged>,
+    member_version: u64,
     entry: String,
     ledger: Ledger,
     views: Arc<AtomicUsize>,
@@ -1011,6 +1012,13 @@ impl Session {
     /// keeps its own revision.
     pub fn traced_paths(&self) -> Vec<(String, crate::power::PathGraph)> {
         crate::power::saved::traced(self)
+    }
+
+    /// Local invalidation token for views of this session's staged members.
+    /// Includes direct staging and removals outside the edit journal. Never
+    /// compare across sessions or use in a saved revision or evidence record.
+    pub fn member_version(&self) -> u64 {
+        self.member_version
     }
 
     /// The staged sources, by package-relative path.
@@ -2017,6 +2025,7 @@ impl Session {
             registry: Registry::standard(),
             review: Review::new(),
             staged: BTreeMap::new(),
+            member_version: 0,
             entry: String::new(),
             ledger,
             views: Arc::new(AtomicUsize::new(0)),
@@ -2053,6 +2062,7 @@ impl Session {
         self.engine.set(slot, Fact(staged.digest.clone()));
         self.review.bind_payload(path, &staged.digest);
         self.staged.insert(path.to_owned(), staged);
+        self.member_version = self.member_version.wrapping_add(1);
     }
 
     /// The journal changes that make its source root hold each `(path, member)` as given: new or
@@ -2145,7 +2155,9 @@ impl Session {
         if let Some(slot) = self.slots.get(path).copied() {
             self.engine.set(slot, Fact(String::new()));
         }
-        self.staged.remove(path)
+        let previous = self.staged.remove(path)?;
+        self.member_version = self.member_version.wrapping_add(1);
+        Some(previous)
     }
 
     /// The incremental input slot of one source path, assigning one on first sight.

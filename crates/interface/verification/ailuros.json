@@ -17686,7 +17686,7 @@
    "module": "crates/interface/src/driver/ailuros_project/lamps.rs",
    "ui": "Workspace → Ailuros Project → Simulation detail → Measure cost",
    "capability": "Matched detailed and timed runs",
-   "fixture": "v1 · Five paired six-second runs, idle interval and twenty transitions",
+   "fixture": "v2 · Five paired six-second runs and twenty transitions, then ten-second pairs and 100 returns through Measure cost",
    "release": "commodity",
    "claims": [
     {
@@ -17705,6 +17705,21 @@
      "units": "ns, steps, count",
      "tolerance": "strictly lower median and exact final counts",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "Exercise the comparison on the room's signal through Measure cost",
+     "kind": "process",
+     "test": {
+      "case": "blink_room"
+     },
+     "positive": "Compare five alternating pairs over ten seconds each with an unpowered interval",
+     "failure": "Lose the light, double-count a load, drift, retain a solver or alter the live room",
+     "expected": "Lower timed CPU median, one timer and one interval estimate after 100 returns, unchanged room",
+     "independent": "Match both implementations to the edge schedule and compare the room before and after",
+     "units": "ns, edges, steps, timers and owners",
+     "tolerance": "1 ms per interval, 2 ms cumulative, exact counts",
+     "evidence": "Measure cost notice, room readings and enclosing cost phase",
      "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
     },
     {

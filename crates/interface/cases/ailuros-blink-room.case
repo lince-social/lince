@@ -27,8 +27,8 @@
 # reported and `cost.open` lists why it is not the reference's. Passing establishes the
 # deterministic change and solver counts; it credits no cost.
 #
-# OPEN · what this case does not establish: the comparison of repeated detailed and timed runs over
-# the same simulated duration (`Blink.lingua`'s Cost bullet, `Performance.lingua`).
+# The final comparison observes a separate lamp with the same circuit. CPU samples
+# cover simulation only. The enclosing cost phase also includes the UI work.
 case blink_room
 tags ailuros-scale
 clock virtual
@@ -96,6 +96,15 @@ wait for label "Lamp phase" in "Ailuros Project" value "copy 17 · light off * u
 click button "Restore power" in "Ailuros Project"
 wait for label "Light scheduler" in "Ailuros Project" value "0 pending solver job(s) · 1 scheduled wake(s) · 256 timer(s) · running"
 advance 0.5
+wait for label "Edge count" in "Ailuros Project" value "123 light change(s) emitted by copy 17 * 31233 across 256 copy(ies)*"
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
+
+# The room remains on its original deadlines while the comparison uses separate
+# lamps. Each of five pairs covers ten seconds with the supply cut for the last 1.75.
+cost "room before cost comparison"
+click button "Measure cost" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Cost: 10 s simulated*timed is cheaper*after 100 entries and returns: 0 solved circuit(s), 1 live timer(s), 1 queued, 1 estimate(s), 0 load(s)*"
+cost "five pairs and 100 returns"
 wait for label "Edge count" in "Ailuros Project" value "123 light change(s) emitted by copy 17 * 31233 across 256 copy(ies)*"
 wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
 

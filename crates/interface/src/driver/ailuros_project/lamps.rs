@@ -2246,9 +2246,10 @@ pub(crate) struct Run {
     pub(crate) cpu_ns: u64,
     /// The greatest number of solved circuits held at once.
     pub(crate) peak_solvers: usize,
-    /// How far the next edge, handed back to the timer at the end, is from the ideal schedule,
-    /// ns.
+    /// Greatest absolute departure of an emitted edge from its scheduled instant, ns.
     pub(crate) edge_error_ns: f64,
+    /// Greatest error between adjacent edges, ns.
+    pub(crate) interval_error_ns: f64,
 }
 
 /// Blink, "Cost": repeated detailed and timed runs of one lamp over the same simulated duration,
@@ -2306,12 +2307,14 @@ impl Cost {
     pub(crate) fn text(&self) -> String {
         let line = |name: &str, runs: &[Run], median: u64| {
             let worst = runs.iter().map(|r| r.edge_error_ns).fold(0.0_f64, f64::max);
+            let interval = runs.iter().map(|r| r.interval_error_ns).fold(0.0_f64, f64::max);
+            let samples: Vec<_> = runs.iter().map(|r| r.cpu_ns).collect();
             let first = runs.first().copied();
             first.map_or_else(String::new, |r| {
                 format!(
                     "{name}: median CPU {:.3} ms over {} run(s) · {} solver step(s) · {} event(s) \
                      · {} edge(s) · {} idle tick(s) · peak {} solved circuit(s) · worst edge \
-                     error {:.3} ms",
+                     error {:.3} ms · worst interval error {:.3} ms · CPU samples {samples:?} ns",
                     median as f64 / 1e6,
                     runs.len(),
                     r.steps,
@@ -2319,12 +2322,23 @@ impl Cost {
                     r.edges,
                     r.idle_ticks,
                     r.peak_solvers,
-                    worst / 1e6
+                    worst / 1e6,
+                    interval / 1e6
                 )
             })
         };
         let (solvers, live, queued, counted, loads) = self.at_rest;
-        let cheaper = if self.median_timed_ns() < self.median_detailed_ns() {
+        let equivalent = self.detailed.iter().zip(&self.timed).all(|(d, t)| {
+            d.edges == t.edges
+                && t.steps == 0
+                && [d, t].iter().all(|run| {
+                    run.edge_error_ns <= COMPARE_TOLERANCE_NS
+                        && run.interval_error_ns <= 1e6
+                })
+        });
+        let cheaper = if !equivalent {
+            "incomparable output or timing"
+        } else if self.median_timed_ns() < self.median_detailed_ns() {
             "timed is cheaper"
         } else {
             "timed is NOT cheaper"
@@ -2346,6 +2360,36 @@ impl Cost {
     }
 }
 
+/// Observe each edge once, before the supply cut can add its own unscheduled change.
+/// Both versions use the same fixed tick and the same bounded trace.
+#[derive(Default)]
+struct Schedule {
+    observed: u64,
+    last: u64,
+    worst_edge: f64,
+    worst_interval: f64,
+}
+
+impl Schedule {
+    fn observe(&mut self, lamps: &Lamps, index: usize) -> Result<(), String> {
+        let lamp = &lamps.lamps[index];
+        let unseen = lamp.edges - self.observed;
+        if unseen > lamp.trace.len() as u64 {
+            return Err("The lamp changed more often than the observer could record.".into());
+        }
+        let half = lamps.half_of(index) as f64;
+        for &edge in &lamp.trace[lamp.trace.len() - unseen as usize..] {
+            self.observed += 1;
+            let interval = edge.checked_sub(self.last).ok_or("The lamp edges are out of order.")?;
+            self.worst_interval = self.worst_interval.max((interval as f64 - half).abs());
+            let expected = self.observed as f64 * half;
+            self.worst_edge = self.worst_edge.max((edge as f64 - expected).abs());
+            self.last = edge;
+        }
+        Ok(())
+    }
+}
+
 /// One lamp of `circuit`, detailed or timed from 0, ticked every [`TICK_NS`] to `duration_ns`;
 /// its supply cut `idle_ns` before the end so that stretch has nothing due.
 fn one_run(circuit: Circuit, timed: bool, duration_ns: u64, idle_ns: u64) -> Result<Run, String> {
@@ -2359,10 +2403,12 @@ fn one_run(circuit: Circuit, timed: bool, duration_ns: u64, idle_ns: u64) -> Res
     let start = cpu_ns();
     let mut now = 0;
     let mut cut = false;
+    let mut schedule = Schedule::default();
     while now < duration_ns {
         now = (now + TICK_NS).min(duration_ns);
         if !cut && now > cut_at {
             lamps.advance(cut_at)?;
+            schedule.observe(&lamps, lamp)?;
             lamps.time(lamp, cut_at)?;
             peak_solvers = peak_solvers.max(lamps.solvers());
             lamps.cut(lamp, cut_at)?;
@@ -2372,17 +2418,12 @@ fn one_run(circuit: Circuit, timed: bool, duration_ns: u64, idle_ns: u64) -> Res
         if lamps.advance(now)? == 0 && (lamps.events(), lamps.steps()) == work {
             idle_ticks += 1;
         }
+        if !cut {
+            schedule.observe(&lamps, lamp)?;
+        }
         peak_solvers = peak_solvers.max(lamps.solvers());
     }
     let cpu = cpu_ns().saturating_sub(start);
-    // The edge error: the last edge before the cut, handed to the timer, against the schedule.
-    let mut check = Lamps::new(circuit);
-    let index = check.add(0)?;
-    if timed {
-        check.time(index, 0)?;
-    }
-    check.advance(cut_at)?;
-    check.time(index, cut_at)?;
     Ok(Run {
         steps: lamps.steps(),
         events: lamps.events(),
@@ -2390,7 +2431,8 @@ fn one_run(circuit: Circuit, timed: bool, duration_ns: u64, idle_ns: u64) -> Res
         idle_ticks,
         cpu_ns: cpu,
         peak_solvers,
-        edge_error_ns: check.phase_error_ns(index).unwrap_or(f64::NAN),
+        edge_error_ns: schedule.worst_edge,
+        interval_error_ns: schedule.worst_interval,
     })
 }
 
@@ -2405,24 +2447,42 @@ pub(crate) fn cost(
     let mut detailed = Vec::with_capacity(repeats);
     let mut timed = Vec::with_capacity(repeats);
     // Alternated, so neither behavior always runs on a warmer cache.
-    for _ in 0..repeats {
-        detailed.push(one_run(circuit, false, duration_ns, idle_ns)?);
-        timed.push(one_run(circuit, true, duration_ns, idle_ns)?);
+    for pair in 0..repeats {
+        for is_timed in [pair % 2 == 1, pair % 2 == 0] {
+            let run = one_run(circuit, is_timed, duration_ns, idle_ns)?;
+            if is_timed {
+                timed.push(run);
+            } else {
+                detailed.push(run);
+            }
+        }
     }
     let mut lamps = Lamps::new(circuit);
     let lamp = lamps.add(0)?;
+    lamps.time(lamp, 0)?;
     let mut now = 0;
-    for _ in 0..returns {
+    for cycle in 0..returns {
         now += 100 * 1_000_000;
         lamps.advance(now)?;
-        lamps.time(lamp, now)?;
-        now += 100 * 1_000_000;
-        lamps.advance(now)?;
+        let on = lamps.on(lamp);
         lamps.detail(lamp, now)?;
+        if lamps.on(lamp) != on || lamps.solvers() != 1 || lamps.live_timers() != 0
+            || !lamps.accounting.counted().is_empty()
+            || lamps.accounting.electrical_loads().len() != 1
+        {
+            return Err(format!("Entry {} lost the light or its single electrical load", cycle + 1));
+        }
+        now += 100 * 1_000_000;
+        lamps.advance(now)?;
+        let on = lamps.on(lamp);
+        lamps.time(lamp, now)?;
+        if lamps.on(lamp) != on || lamps.solvers() != 0 || lamps.live_timers() != 1
+            || lamps.accounting.counted().len() != 1
+            || !lamps.accounting.electrical_loads().is_empty()
+        {
+            return Err(format!("Return {} lost the light or its single interval estimate", cycle + 1));
+        }
     }
-    now += 100 * 1_000_000;
-    lamps.advance(now)?;
-    lamps.time(lamp, now)?;
     // A retired edge leaves the queue when its instant passes; a period later none is left.
     now += 2 * lamps.half_ns;
     lamps.advance(now)?;
@@ -2447,7 +2507,7 @@ pub(crate) fn cost(
 /// the room, so the room's own lamps are not touched.
 pub(crate) fn measure_cost(shared: &Shared) -> Result<String, String> {
     let circuit = shared.work.lamps.borrow().circuit;
-    let cost = cost(circuit, 5, 10_000_000_000, 1_750_000_000, 20)?;
+    let cost = cost(circuit, 5, 10_000_000_000, 1_750_000_000, 100)?;
     shared.work.lamps.borrow_mut().measured = Some(cost.medians());
     Ok(cost.text())
 }
@@ -3673,6 +3733,14 @@ mod tests {
         assert!(cost.median_timed_ns() < cost.median_detailed_ns(), "{}", cost.text());
         assert!(t.edge_error_ns < 1.0, "{}", t.edge_error_ns);
         assert!(d.edge_error_ns < 2.0 * MS as f64, "{}", d.edge_error_ns);
+        for (pair, (d, t)) in cost.detailed.iter().zip(&cost.timed).enumerate() {
+            assert_eq!(d.edges, t.edges, "pair {pair}");
+            assert_eq!(t.steps, 0, "pair {pair}");
+            for run in [d, t] {
+                assert!(run.interval_error_ns <= MS as f64, "pair {pair}: {run:?}");
+                assert!(run.edge_error_ns <= 2.0 * MS as f64, "pair {pair}: {run:?}");
+            }
+        }
         assert_eq!(cost.at_rest, (0, 1, 1, 1, 0), "{}", cost.text());
         assert!(cost.text().contains("timed is cheaper"), "{}", cost.text());
     }

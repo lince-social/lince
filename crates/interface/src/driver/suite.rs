@@ -1115,8 +1115,8 @@ fn notes(cases: &[(PathBuf, Case)]) -> Vec<&'static str> {
              isolated; otherwise it is `open` and lists each reason. A passing `blink_room` \
              establishes the deterministic change and solver counts; its cost is credited only by \
              `cost.state`. The heap audit of the `resources` step needs `--features measure`, and \
-             the comparison of repeated detailed and timed runs (Blink.lingua's Cost bullet, \
-             Performance.lingua) is not made here.",
+             the five detailed and timed pairs report simulation thread CPU separately from the \
+             phase containing the interface work.",
         );
     }
     notes

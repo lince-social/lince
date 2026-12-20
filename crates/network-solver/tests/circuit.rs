@@ -64,6 +64,29 @@ fn divider_and_open_return() {
 }
 
 #[test]
+fn an_rc_step_bound_survives_a_checkpoint_and_is_independent_of_paint_times() {
+    let mut group = rc();
+    let default = group.fingerprint();
+    assert_eq!(group.limit_step_ns(0), Err(Error::TimeResolution));
+    assert_eq!(group.fingerprint(), default);
+    group.limit_step_ns(10_000).unwrap();
+    assert_ne!(group.fingerprint(), default);
+    let start = group.get_state();
+    let result = group.advance_to(1_000_000).unwrap();
+    assert!(result.steps >= 100);
+    let end = group.fingerprint();
+    assert_eq!(group.limit_step_ns(100), Err(Error::IncompatibleState));
+    assert_eq!(group.fingerprint(), end);
+    let mut replay = rc();
+    replay.set_state(&start).unwrap();
+    for t in [539, 333_333, 700_000, 1_000_000] {
+        replay.advance_to(t).unwrap();
+    }
+    assert_eq!(replay.fingerprint(), end);
+    close(replay.volts(2).unwrap(), 5. * (1. - (-1_f64).exp()), 0.00005);
+}
+
+#[test]
 fn b54_rc_charge_discharge_crossing_and_replay() {
     let mut g = rc();
     let initial = g.get_state();

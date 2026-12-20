@@ -625,7 +625,7 @@ fn take_step(
     armed: &[Armed],
     cancel: &impl Fn() -> bool,
 ) -> Result<Pending, Error> {
-    let mut h = s.next_step.clamp(1, u64::MAX - s.time);
+    let mut h = s.next_step.min(s.step_limit_ns).clamp(1, u64::MAX - s.time);
     loop {
         if cancel() {
             return Err(Error::Cancelled);

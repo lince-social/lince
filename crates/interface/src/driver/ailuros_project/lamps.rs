@@ -158,7 +158,13 @@ impl Circuit {
         let mut solved = groups(authority, 1, &parts, &[RET])
             .map_err(|e| format!("the lamp circuit does not solve: {e:?}"))?;
         if solved.len()!=1{return Err("The supply and lamp must form one electrical group".into())}
-        let mut group=solved.remove(0);
+        let mut group = solved.remove(0);
+        // Local voltage error alone accumulates phase drift on the slower
+        // material revision. Bound the step in units of the actual RC time
+        // constant, independently of view ticks, before the first crossing.
+        let limit = (self.tau_ns() / 32.) as u64;
+        group.limit_step_ns(limit.max(1))
+            .map_err(|e| format!("the lamp cannot resolve the RC interval: {e:?}"))?;
         let level = if high { Level::High } else { Level::Low };
         let trigger = Trigger::resume(bound, &mut group, level)
             .map_err(|e| format!("the lamp's trigger cannot drive: {e:?}"))?;

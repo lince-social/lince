@@ -453,6 +453,7 @@ pub struct State {
     revision: u64,
     time: u64,
     next_step: u64,
+    step_limit_ns: u64,
     x: Vec<f64>,
     equilibrium: Option<Vec<f64>>,
     asleep: bool,
@@ -586,6 +587,7 @@ impl Group {
             time: 0,
             revision,
             next_step: 1000,
+            step_limit_ns: u64::MAX,
             x: vec![0.; n],
             equilibrium: None,
             asleep: false,
@@ -613,6 +615,21 @@ impl Group {
     pub fn get_state(&self) -> State {
         self.state.clone()
     }
+    /// Bound each adaptive proposal for a circuit with a known fast time
+    /// scale. Set this before starting, independently of display cadence.
+    /// Error control may still choose any smaller step. A checkpoint keeps
+    /// the same bound so restoring inside a step cannot change the orbit.
+    pub fn limit_step_ns(&mut self, limit: u64) -> Result<(), Error> {
+        if limit == 0 {
+            return Err(Error::TimeResolution);
+        }
+        if self.state.time != 0 || self.state.pending.is_some() {
+            return Err(Error::IncompatibleState);
+        }
+        self.state.step_limit_ns = limit;
+        Ok(())
+    }
+
     pub fn set_state(&mut self, snapshot: &State) -> Result<(), Error> {
         let s = &self.state;
         if (s.authority, s.reference) != (snapshot.authority, snapshot.reference)
@@ -932,6 +949,7 @@ impl State {
             self.revision,
             self.time,
             self.next_step,
+            self.step_limit_ns,
             u64::from(self.asleep),
             self.nodes.len() as u64,
             self.ports.len() as u64,

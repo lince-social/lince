@@ -2083,7 +2083,7 @@ pub(crate) fn view(
         // the next press, with the same part, text and draft, commits only what was shown, and
         // the written `Value` is read back from the sheet.
         let row = look::wrap_row(w, body);
-        let part_field = field(w, row, "Part", "R2", 70.);
+        let part_field = field(w, row, "Experiment part", "R2", 70.);
         let value_field = field(w, row, "Part value", "", 80.);
         {
             let shared = shared.clone();

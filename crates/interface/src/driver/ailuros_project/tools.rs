@@ -15,11 +15,9 @@
 //! decision carried over, so a shared project can never arrive carrying somebody else's idea of
 //! which binary to run.
 //!
-//! **Unavailable is the default.** [`Composed`] serves the native evaluators bundled with Lince and
-//! refuses every external kind with the reason it is missing. With nothing configured at all,
-//! [`runner`] hands back [`NoJobs`], whose every capability is unavailable: a clean installation
-//! reports each external job unavailable instead of failing, and `check` still reports its checks
-//! unrun rather than claiming a verdict.
+//! **Bundled evaluators work on a clean installation.** The same composition reports
+//! capabilities to the session and Tools. External jobs still need a selected and
+//! verified provider. Each unavailable kind explains its own missing requirement.
 //!
 //! **Install guidance is on demand.** A capability that is unavailable here, and that this build
 //! has a reviewed adapter for, shows what to install on the detected system (Arch Linux or
@@ -49,7 +47,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use lince_ailuros_project::Error;
-use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, KINDS, Landed, NoJobs, Reply, Running};
+use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, KINDS, Landed, Reply, Running};
 use lince_ailuros_project::objects::ObjectRef;
 use lince_ailuros_project::session::{Capability, Started};
 use lince_content::jobs::Poster;
@@ -295,23 +293,9 @@ fn rights_of(tool: &str) -> String {
     }
 }
 
-/// The runner this installation composes.
-///
-/// `Composed` is handed back whenever the native evaluators can serve something; with no provider
-/// selected and no native kind admitted it is [`NoJobs`], so "report that job unavailable" is the
-/// default rather than a branch somebody has to remember.
+/// Always offer the native jobs, even before the first external tool is configured.
 pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
     let providers = Providers::of(w);
-    let configured = providers
-        .tools
-        .borrow()
-        .values()
-        .any(|p| p.source.is_some());
-    if !configured {
-        // Nothing configured at all: every capability unavailable, every dispatch refused, and
-        // `check` still reports its checks unrun rather than claiming a verdict.
-        return Box::new(NoJobs);
-    }
     // The reference ngspice run (Ailuros 13): the selection resolved to its program through the
     // builder's grant, with the version they stated, or why it cannot run.
     let spice = providers.get("ngspice");

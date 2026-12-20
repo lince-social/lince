@@ -618,6 +618,24 @@
      "tolerance": "set equality",
      "evidence": "Intent, contacts and both voltage readings",
      "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "Keep the inventory and the physical comparison synchronized with the current draft",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/project.rs",
+       "name": "member_panels_reuse_a_read_and_follow_board_removal_and_restoration"
+      }
+     },
+     "positive": "Inspect the same divider from two lists, remove the board and stage it again",
+     "failure": "Retain a board answer while the package lacks that board or fail to restore it",
+     "expected": "The board disappears from both panels on removal and its original result returns on restoration",
+     "independent": "Rebuild the inventory from the session after each edit and compare the PCB presence with the explicit removal and restoration",
+     "units": "paths and comparison text",
+     "tolerance": "exact",
+     "evidence": "The shared object identity before the edit and the fresh inventory and answer after each change",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
     }
    ]
   },
@@ -18218,24 +18236,6 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_88AFNTSN97Y8CPG0S46ESA5HN1"
-    },
-    {
-     "claim": "Lay out the lamp board from the measured leads",
-     "kind": "process",
-     "test": {
-      "rust": {
-       "file": "crates/interface/src/driver/ailuros_project/library.rs",
-       "name": "the_board_pattern_uses_the_measured_leads_and_refuses_a_partial_fit"
-      }
-     },
-     "positive": "Drill 1 mm holes for the two leads on a 2.54 mm pitch",
-     "failure": "Try a drill exactly as wide as the thicker lead, then try to overwrite a complete pattern",
-     "expected": "A rejected fit leaves zero pads, a valid one adds both, and later refusal preserves them",
-     "independent": "Convert the specified pitch and drill from millimetres to nanometres independently",
-     "units": "nm and pad count",
-     "tolerance": "exact",
-     "evidence": "The pad coordinates, hole diameter, counts and final findings",
-     "limits": "r_88AFNTSN97Y8CPG0S46ESA5HN1"
     }
    ],
    "open": [
@@ -18283,6 +18283,24 @@
      "units": "s",
      "tolerance": "1 ms",
      "evidence": "the drive report",
+     "limits": "r_88AFNTSN97Y8CPG0S46ESA5HN1"
+    },
+    {
+     "claim": "Lay out the lamp board from the measured leads",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/library.rs",
+       "name": "the_board_pattern_uses_the_measured_leads_and_refuses_a_partial_fit"
+      }
+     },
+     "positive": "Drill 1 mm holes for the two leads on a 2.54 mm pitch",
+     "failure": "Try a drill exactly as wide as the thicker lead, then try to overwrite a complete pattern",
+     "expected": "A rejected fit leaves zero pads, a valid one adds both, and later refusal preserves them",
+     "independent": "Convert the specified pitch and drill from millimetres to nanometres independently",
+     "units": "nm and pad count",
+     "tolerance": "exact",
+     "evidence": "The pad coordinates, hole diameter, counts and final findings",
      "limits": "r_88AFNTSN97Y8CPG0S46ESA5HN1"
     }
    ],
@@ -18428,24 +18446,6 @@
      "tolerance": "exact",
      "evidence": "the drive report",
      "limits": "r_88AFNTSN97Y8CPG0S46ESA5HN1"
-    },
-    {
-     "claim": "Reopen the disconnected rehearsal only at its chosen empty placement",
-     "kind": "process",
-     "test": {
-      "rust": {
-       "file": "crates/interface/src/driver/ailuros_project/devices/synthetic.rs",
-       "name": "the_saved_rehearsal_is_specific_to_one_empty_placement_and_carries_no_access"
-      }
-     },
-     "positive": "Attach and save five rows, reopen, and read the decisions back from the package",
-     "failure": "Select the second empty placement or install another unit at the first",
-     "expected": "One reading accepted at 90 ms and four distinct refusals, with no grants, device actions or live deliveries",
-     "independent": "Subtract capture from receive times and compare sequence, unit and session with the first row",
-     "units": "ms, rows and counts",
-     "tolerance": "exact",
-     "evidence": "The per-row verdicts, latest age, zero side effects and refusals after reselection and installation",
-     "limits": "r_88AFNTSN97Y8CPG0S46ESA5HN1"
     }
    ],
    "release": "commodity"
@@ -18487,6 +18487,24 @@
      "units": "none",
      "tolerance": "exact",
      "evidence": "the trial record",
+     "limits": "r_88AFNTSN97Y8CPG0S46ESA5HN1"
+    },
+    {
+     "claim": "Reopen the disconnected rehearsal only at its chosen empty placement",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/devices/synthetic.rs",
+       "name": "the_saved_rehearsal_is_specific_to_one_empty_placement_and_carries_no_access"
+      }
+     },
+     "positive": "Attach and save five rows, reopen, and read the decisions back from the package",
+     "failure": "Select the second empty placement or install another unit at the first",
+     "expected": "One reading accepted at 90 ms and four distinct refusals, with no grants, device actions or live deliveries",
+     "independent": "Subtract capture from receive times and compare sequence, unit and session with the first row",
+     "units": "ms, rows and counts",
+     "tolerance": "exact",
+     "evidence": "The per-row verdicts, latest age, zero side effects and refusals after reselection and installation",
      "limits": "r_88AFNTSN97Y8CPG0S46ESA5HN1"
     }
    ],

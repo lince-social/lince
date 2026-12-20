@@ -621,6 +621,42 @@ impl FrameClock {
         action: TimerAction,
         answered: bool,
     ) -> TimerAction {
+        if !self.at_once_when_idle || self.present_latency_ns == 0 {
+            return action;
+        }
+        self.advance_local(ctx, action, answered)
+    }
+
+    /// A new static Content turn is ready for a display plane. The ordinary
+    /// lead has already chosen a vblank. When the GPU tail takes a quarter
+    /// refresh or a miss has raised the margin, use the remaining time for
+    /// drawing this turn instead of waiting at the late latch. A second
+    /// output, a pending button reply or a paced client gets its slot first.
+    pub(crate) fn ready_turn_latch(
+        &mut self,
+        ctx: &ArmCtx,
+        action: TimerAction,
+        button_until: Option<Ns>,
+    ) -> TimerAction {
+        if self.present_latency_ns != 0
+            || self.at_once_when_idle
+            || ctx.other_outputs_cpu != 0
+            || (self.lead.safety_ns == SAFETY_MIN_NS
+                && u64::from(self.lead.gpu_tail[ctx.class as usize]) < self.period_ns / 4)
+        {
+            return action;
+        }
+        let mut ready = *ctx;
+        ready.paced_until = ready.paced_until.max(button_until.unwrap_or(0));
+        self.advance_local(&ready, action, true)
+    }
+
+    fn advance_local(
+        &mut self,
+        ctx: &ArmCtx,
+        action: TimerAction,
+        answered: bool,
+    ) -> TimerAction {
         let ClockState::Armed {
             latch,
             target,
@@ -630,8 +666,6 @@ impl FrameClock {
             return action;
         };
         if !self.phase_known
-            || !self.at_once_when_idle
-            || self.present_latency_ns == 0
             || self.unpaced
             || self.period_ns <= 2 * NS_PER_MS
             || class == FrameClass::Spatial
@@ -1374,6 +1408,45 @@ mod tests {
         assert!(c.phase_known);
         let lead = c.lead_for(&ctx(0, FrameClass::FullFlat));
         assert_eq!(act, TimerAction::Set(ts + P - lead));
+    }
+
+    #[test]
+    fn a_ready_flat_turn_spends_slack_without_moving_its_display_deadline() {
+        for class in [FrameClass::Partial, FrameClass::FullFlat] {
+            let mut c = clock(400, 2_500);
+            let mut work = ctx(c.last_vblank, class);
+            let action = c.on_damage(&work);
+            let target = c.target().unwrap();
+            let before = c.state;
+            assert_eq!(c.ready_turn_latch(&work, action, None), action);
+            c.lead.gpu_tail[class as usize] = 5_000_000;
+            work.other_outputs_cpu = 1;
+            assert_eq!(c.ready_turn_latch(&work, action, None), action);
+            work.other_outputs_cpu = 0;
+            let spatial = ctx(work.now, FrameClass::Spatial);
+            assert_eq!(c.ready_turn_latch(&spatial, action, None), action);
+            assert_eq!(c.state, before);
+
+            work.gpu_free_at = work.now + 2 * MS;
+            work.paced_until = work.now + 3 * MS;
+            let until = work.now + 4 * MS;
+            assert_eq!(c.ready_turn_latch(&work, action, Some(until)), TimerAction::Set(until));
+            assert_eq!(c.ready_turn_latch(&work, TimerAction::Keep, None),
+                       TimerAction::Set(work.paced_until));
+            work.paced_until = 0;
+            assert_eq!(c.ready_turn_latch(&work, TimerAction::Keep, None),
+                       TimerAction::Set(work.gpu_free_at));
+            assert_eq!(c.target(), Some(target));
+            c.frame_submitted(true);
+            assert_eq!(c.ready_turn_latch(&work, TimerAction::Keep, None), TimerAction::Keep);
+            work.now = target;
+            work.gpu_free_at = 0;
+            c.lead.gpu_tail[class as usize] = 0;
+            c.lead.record_flip(true);
+            let after = c.on_flip(target, &work);
+            assert_eq!(c.ready_turn_latch(&work, after, None), TimerAction::Set(target + MS));
+            assert_eq!(c.target(), Some(target + P));
+        }
     }
 
     #[test]

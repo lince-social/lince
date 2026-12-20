@@ -483,6 +483,24 @@ impl OutputState {
         self.flipped_turn != 0 && self.flipped_turn == turn
     }
 
+    /// Only an actual new Content transaction with visible damage can be
+    /// drawn early. Keep an unanswered button's original coalescing window.
+    fn ready_turn(
+        &mut self,
+        ctx: &ArmCtx,
+        action: TimerAction,
+        turn: u64,
+        button: ButtonReply,
+    ) -> TimerAction {
+        if turn <= self.flipped_turn || self.damage.current.is_empty() {
+            return action;
+        }
+        let period = self.clock.period_ns;
+        let until = button.waiting(ctx.now, period)
+            .then(|| button.sent_at.saturating_add(period / 4));
+        self.clock.ready_turn_latch(ctx, action, until)
+    }
+
     /// A button reply, a first picture or more damage to a turn already
     /// on screen can arrive on either side of the parent callback. A late
     /// repaint can block a new button for one whole extra parent refresh.
@@ -1536,11 +1554,13 @@ impl<H: Host> Stage<H> {
             let waiting = self.button_reply.waiting(now, period);
             let idle = out.clock.state == ClockState::Idle && out.flipped_turn != 0;
             let repeat = out.repeats(self.covers_turn);
-            let local = nested
-                && (repeat
-                    || waiting
-                    || first_upload
-                    || self.button_reply.ready(now, period, out.flipped_turn))
+            let turn = if nested {
+                repeat || waiting || first_upload
+                    || self.button_reply.ready(now, period, out.flipped_turn)
+            } else {
+                self.covers_turn > out.flipped_turn
+            };
+            let local = turn
                 && !cursor
                 && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. })
                 && self.surfaces.to_latch.is_empty()
@@ -1548,12 +1568,14 @@ impl<H: Host> Stage<H> {
                 && !self.surfaces.captures.wants_frame(o)
                 && (first_upload || !self.surfaces.images.wants_frame(o))
                 && !self.continuous(o);
-            let button_until = (local && idle && waiting)
+            let button_until = (nested && local && idle && waiting)
                 .then(|| self.button_reply.sent_at.saturating_add(period / 4));
             let out = &mut self.outputs[o];
             let mut action = out.clock.on_turn_damage(&ctx, local && repeat, button_until);
             if nested {
                 action = out.latch_local(&ctx, action, self.button_reply, first_upload, repeat, local);
+            } else if local {
+                action = out.ready_turn(&ctx, action, self.covers_turn, self.button_reply);
             }
             set_timer(&out.timer, action);
             self.status.idle[o].store(false, Ordering::Relaxed);
@@ -1946,15 +1968,20 @@ impl<H: Host> Stage<H> {
         let mut action = out.clock.on_flip(ts, &ctx);
         if !presentable {
             action = out.clock.compose_idle();
-        } else if !discarded && out.clock.present_latency_ns != 0 {
-            let first_upload = self.spatial.scale.first_upload();
+        } else if !discarded {
+            let nested = out.clock.present_latency_ns != 0;
+            let first_upload = nested && self.spatial.scale.first_upload();
             let repeat = out.repeats(self.covers_turn);
             let local = !continuous
                 && !external
                 && (first_upload || !callbacks)
                 && self.surfaces.to_latch.is_empty()
                 && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. });
-            action = out.latch_local(&ctx, action, self.button_reply, first_upload, repeat, local);
+            if nested {
+                action = out.latch_local(&ctx, action, self.button_reply, first_upload, repeat, local);
+            } else if local {
+                action = out.ready_turn(&ctx, action, self.covers_turn, self.button_reply);
+            }
         }
         set_timer(&out.timer, action);
         self.status.flips[o].fetch_add(1, Ordering::Relaxed);

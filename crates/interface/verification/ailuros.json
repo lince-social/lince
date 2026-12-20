@@ -22880,6 +22880,24 @@
      "tolerance": "At least 99% on time, no unknown outcomes",
      "evidence": "Test result and per-run workspace deadlines or the meter series in the workload report",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Spend available time on a ready flat redraw without moving the callback deadline",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/stage/src/present/clock.rs",
+       "name": "a_ready_flat_turn_spends_slack_without_moving_its_display_deadline"
+      }
+     },
+     "positive": "Schedule a new flat display update after a slow GPU tail and on the far side of a flip",
+     "failure": "An occupied queue, unanswered button, other output, spatial view or pending flip prevents advancing the timer",
+     "expected": "A ready redraw gets more rendering time at the same vblank. No new target or conflicting latch is created",
+     "independent": "Monotonic timer actions compared with the original 60 Hz phase and target",
+     "units": "ns",
+     "tolerance": "Exact target, latch no earlier than the GPU, client and input deadlines",
+     "evidence": "Stage clock test and all measured presentation callbacks from the workspace interval",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

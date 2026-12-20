@@ -14194,6 +14194,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Transport the sealed simulation image to Icarus and inspect the adopted waveform",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/external.rs",
+       "name": "logic_comparison_with_icarus"
+      }
+     },
+     "positive": "Compile the pixel study and simulate all 65536 pairs plus X and Z using the selected tools",
+     "failure": "Truncate the carry and simulate the same testbench",
+     "expected": "The correct waveform agrees at every pair. The truncated one fails 32640 times, beginning at vector 511 on source line 6 with a sum of 256 and result 0",
+     "independent": "Separate iverilog and vvp programs and Rust saturating and wrapping addition on the adopted VCD",
+     "units": "8-bit counts and ns",
+     "tolerance": "Exact vector and timestamp, including the first overflow and unknown states",
+     "evidence": "Provider versions and digests, source and VCD hashes, comparison and first difference in icarus-reference.log",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."
@@ -14242,6 +14260,24 @@
      "units": "bits, ns",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Locate the missing carry through an independent Icarus simulation",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/external.rs",
+       "name": "logic_comparison_with_icarus"
+      }
+     },
+     "positive": "Compile the pixel study and simulate all 65536 pairs plus X and Z using the selected tools",
+     "failure": "Truncate the carry and simulate the same testbench",
+     "expected": "The correct waveform agrees at every pair. The truncated one fails 32640 times, beginning at vector 511 on source line 6 with a sum of 256 and result 0",
+     "independent": "Separate iverilog and vvp programs and Rust saturating and wrapping addition on the adopted VCD",
+     "units": "8-bit counts and ns",
+     "tolerance": "Exact vector and timestamp, including the first overflow and unknown states",
+     "evidence": "Provider versions and digests, source and VCD hashes, comparison and first difference in icarus-reference.log",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],

@@ -249,6 +249,38 @@ fn comparison(
     ))
 }
 
+/// The same sealed source, compiled image, VCD and comparison are used in
+/// a saved Logic study and in the independent provider check.
+fn simulate(
+    compiler: &External,
+    runtime: &External,
+    c: &Spec,
+    source: String,
+    bench: String,
+    vectors: &[Vector],
+) -> Result<(Vec<u8>, String, bool), String> {
+    let model = Design::parse(&source, &c.top)?;
+    let out = &model.signals()[model.id(&c.ports[2])?];
+    let line = out.operation.unwrap_or(out.declaration);
+    let executable = compiler
+        .run(
+            vec![
+                ("source", source.into_bytes()),
+                ("testbench", bench.into_bytes()),
+            ],
+            BTreeMap::new(),
+        )?
+        .remove("design.vvp")
+        .ok_or("Icarus produced no simulation image.")?;
+    let trace = runtime
+        .run(vec![("design.vvp", executable)], BTreeMap::new())?
+        .remove("pixels.vcd")
+        .ok_or("Icarus produced no VCD.")?;
+    let capture = capture(&trace)?;
+    let (comparison, passed) = comparison(c, &capture, vectors, line)?;
+    Ok((trace, comparison, passed))
+}
+
 fn prepare(w: &mut World, s: &Session, id: &str, simulation: bool) -> Result<Job, String> {
     let key = Key::new(Native::KIND, id)?;
     let c = key.read::<Spec>(s)?;
@@ -268,25 +300,8 @@ fn prepare(w: &mut World, s: &Session, id: &str, simulation: bool) -> Result<Job
         let vectors = c.vectors(s)?;
         let producer = format!("{} · {}", compiler.pin(), runtime.pin());
         Ok(Box::new(move || {
-            let model = Design::parse(&source, &c.top)?;
-            let out = &model.signals()[model.id(&c.ports[2])?];
-            let line = out.operation.unwrap_or(out.declaration);
-            let executable = compiler
-                .run(
-                    vec![
-                        ("source", source.into_bytes()),
-                        ("testbench", bench.into_bytes()),
-                    ],
-                    BTreeMap::new(),
-                )?
-                .remove("design.vvp")
-                .ok_or("Icarus produced no simulation image.")?;
-            let trace = runtime
-                .run(vec![("design.vvp", executable)], BTreeMap::new())?
-                .remove("pixels.vcd")
-                .ok_or("Icarus produced no VCD.")?;
-            let capture = capture(&trace)?;
-            let (comparison, passed) = comparison(&c, &capture, &vectors, line)?;
+            let (trace, comparison, passed) =
+                simulate(&compiler, &runtime, &c, source, bench, &vectors)?;
             let facts = format!(
                 "{context}\n{comparison}\nSimulation only. Device timing remains unverified."
             );
@@ -479,4 +494,66 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::
             })
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_ailuros_project::session::Seed;
+
+    #[test]
+    #[ignore = "needs the reviewed Icarus package and a confined worker"]
+    fn logic_comparison_with_icarus() {
+        let (session, _) = Session::new_project("Pixel check", Seed::Assembly).unwrap();
+        let ports = ["pixel", "bias", "result"].map(str::to_owned);
+        let spec = Spec {
+            run: "exhaustive".into(),
+            host: "purchased".into(),
+            module: "pixel".into(),
+            slot: "camera".into(),
+            source: "logic/correct_pixel.sv".into(),
+            top: "correct_pixel".into(),
+            pins: ports.clone(),
+            ports,
+            mode: "all".into(),
+            tolerance: 0,
+            boundary: "logical outputs only".into(),
+        };
+        let vectors = spec.vectors(&session).unwrap();
+        assert_eq!(vectors.len(), 65_536);
+        let bench = testbench(&session, &spec).unwrap();
+        let compiler = External::icarus_reference("icarus.compile");
+        let runtime = External::icarus_reference("icarus.simulate");
+        println!("{}\n{}", compiler.pin(), runtime.pin());
+
+        let good = pixels::START;
+        let truncated = good.replace("total[8] ? 8'hff : total[7:0]", "total[7:0]");
+        assert_ne!(good, truncated);
+        for (source, correct) in [(good, true), (truncated.as_str(), false)] {
+            let (vcd, text, passed) = simulate(
+                &compiler, &runtime, &spec, source.to_owned(), bench.clone(), &vectors,
+            ).expect("compile, simulate and read the actual four-state trace");
+            println!("{} · {}\n{text}", sha256_hex(source.as_bytes()), sha256_hex(&vcd));
+            assert_eq!(passed, correct, "{text}");
+            assert!(text.contains("X/Z propagation observed"), "{text}");
+            let trace = capture(&vcd).unwrap();
+            for (i, v) in vectors.iter().enumerate() {
+                let actual = trace.at("tb.dut.result", v.ns).unwrap().number();
+                let expected = if correct {
+                    v.pixel.saturating_add(v.bias)
+                } else {
+                    v.pixel.wrapping_add(v.bias)
+                };
+                assert_eq!(actual, Some(expected.into()), "pair {i}");
+            }
+            if correct {
+                assert!(text.contains("65536 vectors · 0 differences"), "{text}");
+            } else {
+                assert!(text.contains("65536 vectors · 32640 differences"), "{text}");
+                assert!(text.contains("logic/correct_pixel.sv L6 · tb.dut.result · vector 511 at 511 ns · 1 + 255 expected 255"), "{text}");
+                assert_eq!(trace.at("tb.dut.total", 511).unwrap().number(), Some(256));
+                assert_eq!(trace.at("tb.dut.result", 511).unwrap().number(), Some(0));
+            }
+        }
+    }
 }

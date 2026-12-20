@@ -45,6 +45,18 @@ impl External {
                 .clone(),
         })
     }
+    #[cfg(test)]
+    pub(in crate::driver::ailuros_project) fn icarus_reference(id: &str) -> Self {
+        let adapter = lince_worker::tool::adapter(id).unwrap();
+        assert!(matches!(adapter.program, "iverilog" | "vvp"));
+        let version = std::env::var("LINCE_ICARUS_VERSION").expect("Icarus package version");
+        assert!(adapter.reviewed.contains(&version.as_str()));
+        let path = PathBuf::from("/usr/bin").join(adapter.program);
+        let digest = blake3::hash(&std::fs::read(&path).unwrap()).to_hex().to_string();
+        let shim = std::env::var_os("LINCE_BOUNDED_WORKER").expect("bounded worker").into();
+        Self { adapter, program: known::Program { path, version }, digest, shim }
+    }
+
     pub fn pin(&self) -> String {
         format!(
             "{} · {} {} · BLAKE3 {} · {}",

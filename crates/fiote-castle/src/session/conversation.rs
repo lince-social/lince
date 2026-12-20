@@ -1037,28 +1037,44 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
 /// The workspace access controls in a popover: what the strip shows, or each grant to revoke.
 fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
     let (panel, thread) = (p.clone(), thread.to_owned());
-    let build = move |w: &mut World, root: NodeIdx, _: &Rc<dyn Fn(&mut World)>| {
+    let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {
         let col = w.node(
             root,
-            NodeKind::Box,
+            NodeKind::Scroll,
             LayoutStyle::column()
                 .w(Sizing::Fill(1.))
                 .h(Sizing::Fill(1.))
                 .pad(8.)
-                .gap(8.),
+                .gap(8.)
+                .scroll_y(),
             Visual::NONE,
         );
         // Access is the operator's to share or take back.
         let body = operator_group(w, col);
+        let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() else {
+            return col;
+        };
+        let item = panel.item;
+        // The access mark goes away with the last grant. A popup can no
+        // longer return focus to it, so continue in this thread's composer.
+        let (p, id, close, live) = (panel.clone(), thread.clone(), close.clone(), grants.clone());
+        w.effect(move |w| {
+            if !(live.list)(w, item).iter().any(|g| g.thread == id) {
+                w.untrack(|w| {
+                    close(w);
+                    if *p.thread.borrow() == id
+                        && let Some(handle) = p.handle.borrow().clone()
+                    {
+                        (handle.focus)(w);
+                    }
+                });
+            }
+        });
         let controls = panel.access.borrow().clone();
         if let Some(controls) = controls {
             controls(w, body);
             return col;
         }
-        let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() else {
-            return col;
-        };
-        let item = panel.item;
         for g in (grants.list)(w, item)
             .into_iter()
             .filter(|g| g.thread == thread)
@@ -1069,7 +1085,7 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
                 line,
                 look::BODY,
                 look::INK,
-                &format!("{} · {}", g.target, g.allows),
+                &format!("{} · {} · {}", g.who, g.target, g.allows),
             );
             let (grants, key) = (grants.clone(), g.key.clone());
             plain(w, line, "Revoke", move |w| (grants.revoke)(w, &key));

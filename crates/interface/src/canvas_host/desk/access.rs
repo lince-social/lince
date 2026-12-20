@@ -80,7 +80,7 @@ pub(crate) fn turn(w: &mut World, key: Key, stop: bool) {
             .get(&key)
             .is_some_and(|b| b.pending.is_some())
         {
-            reject(w, &key);
+            remove(w, &key, "The operator stopped this turn");
         } else if let Some(b) = s.rows.borrow_mut().get_mut(&key) {
             b.grant.interrupt();
             b.text = "Stopped · completed edits kept".into();
@@ -149,11 +149,27 @@ pub(super) fn offer(w: &mut World, p: Prompt) {
     } else {
         p.work.call.who.clone()
     };
+    let order = w.peek(s.changed).unwrap_or(0);
+    // Expire the desktop decision even if the engine's own timer has
+    // not run yet. Neither side depends on the other waking first.
+    // An answer or a newer request for the same pair supersedes this timer.
+    let waiting = key.clone();
+    w.after(WorkspaceCall::TIMEOUT.as_nanos() as u64, move |w| {
+        let s = state(w);
+        let expired = s
+            .rows
+            .borrow()
+            .get(&waiting)
+            .is_some_and(|b| b.order == order && b.pending.is_some());
+        if expired {
+            remove(w, &waiting, "Workspace request expired");
+        }
+    });
     if let Some(old) = rows.insert(
         key,
         Banner {
             who,
-            order: w.peek(s.changed).unwrap_or(0),
+            order,
             pending: Some(p),
             grant,
             text: String::new(),
@@ -175,12 +191,12 @@ pub(super) fn status(w: &mut World, key: Key, grant: &Grant, text: String) {
     bump(w, &s);
 }
 
-fn reject(w: &mut World, key: &Key) {
+fn remove(w: &mut World, key: &Key, reason: &str) {
     let s = state(w);
     if let Some(b) = s.rows.borrow_mut().remove(key) {
         b.grant.revoke();
         if let Some(p) = b.pending {
-            p.work.fail("The operator declined workspace access");
+            p.work.fail(reason);
         }
     }
     bump(w, &s);
@@ -200,7 +216,7 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
     if !p.work.live() || crate::workspace::active(w) != Some(b.grant.ws) {
         p.work.fail("Request expired or workspace changed");
         drop(rows);
-        reject(w, key);
+        remove(w, key, "Request expired or workspace changed");
         return;
     }
     b.grant.subject = choice.filter(|c| c.existing.is_none()).map(|c| c.pid);
@@ -218,6 +234,21 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
     bump(w, &s);
 }
 
+/// The sidebar can signal a request even while another conversation is open.
+pub(crate) fn pending(w: &mut World, item: lince_content::vocab::ItemId) -> Vec<(String, String)> {
+    if w.cell_source(item).is_some() {
+        return Vec::new();
+    }
+    let s = state(w);
+    w.get(s.changed);
+    s.rows
+        .borrow()
+        .iter()
+        .filter(|(_, b)| b.pending.as_ref().is_some_and(|p| p.work.live()))
+        .map(|((record, thread), _)| (thread.clone(), record.clone()))
+        .collect()
+}
+
 /// The workspace access Fiotes hold on this computer now, for Fiote Settings → Permissions and
 /// a thread's access mark: a tracked read. A Castle of another Cell holds none here.
 pub(crate) fn grants(
@@ -231,7 +262,7 @@ pub(crate) fn grants(
     }
     let rows = s.rows.borrow();
     rows.iter()
-        .filter(|(_, b)| b.pending.is_none())
+        .filter(|(_, b)| b.pending.is_none() && b.grant.live.load(Ordering::Acquire))
         .map(|((record, thread), b)| lince_component_hosts::FioteGrant {
             key: format!("{record}\u{1f}{thread}"),
             who: b.who.clone(),
@@ -249,7 +280,11 @@ pub(crate) fn grants(
 /// Revokes the grant [`grants`] named `key`.
 pub(crate) fn revoke(w: &mut World, key: &str) {
     if let Some((record, thread)) = key.split_once('\u{1f}') {
-        reject(w, &(record.to_owned(), thread.to_owned()));
+        remove(
+            w,
+            &(record.to_owned(), thread.to_owned()),
+            "The operator revoked workspace access",
+        );
     }
 }
 
@@ -410,7 +445,7 @@ fn banner(w: &mut World, parent: NodeIdx, s: &Rc<Access>, key: &Key, b: &Banner,
                 .get(&k)
                 .is_some_and(|b| b.order == order)
             {
-                reject(w, &k)
+                remove(w, &k, "The operator declined workspace access")
             }
         },
     );

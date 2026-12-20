@@ -368,9 +368,33 @@ fn step(p: &Rc<Panel>, w: &mut World, nav: &Nav, from: &str, by: isize) -> bool 
 /// The list of threads: headings and rows, only the visible ones built.
 fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     let (rows, query) = (p.rows, p.query);
+    // A local desktop decision is visible only to this computer. Keep its
+    // indication out of the shared thread state and hold moves on hover.
+    let item = p.item;
+    let hovered = w.signal(false);
+    let requests = w.signal(Vec::new());
+    if let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() {
+        w.effect(move |w| {
+            if !w.get(hovered) {
+                let next = (grants.pending)(w, item);
+                w.set(requests, next);
+            }
+        });
+    }
     let lines = w.memo(move |w| {
         let group = w.get(query).group;
-        entries(&w.get(rows), group)
+        let mut rows = w.get(rows);
+        for (thread, record) in w.get(requests) {
+            if let Some(row) = Rc::make_mut(&mut rows)
+                .iter_mut()
+                .find(|r| r.thread == thread)
+                && let Some(who) = row.participants.iter_mut().find(|p| p.id == record)
+            {
+                who.activity = "asked".into();
+                row.words = format!("{} asks for access", who.name);
+            }
+        }
+        entries(&rows, group)
     });
     let cursor = p.cursor;
     let stop = w.memo(move |w| {
@@ -454,6 +478,7 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     let (p, arrival) = (p.clone(), arrival.clone());
     w.on_hover(list, move |w, _, over| {
         arrival.hovered.set(over);
+        w.set(hovered, over);
         if !over && let Some(rows) = arrival.waiting.take() {
             w.set(p.rows, rows);
         }

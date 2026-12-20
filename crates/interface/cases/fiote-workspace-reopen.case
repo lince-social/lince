@@ -1,0 +1,40 @@
+# The canvas and conversation survive a restart with the endpoint offline.
+case fiote_workspace_reopen
+after "fiote_workspace"
+tags fiote
+output 1600x900
+timeout 30
+patience 10
+data "fiote-workspace"
+
+relaunch
+wait for group "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+wait for label "Saved Project plan and added a copy*" in "Fiote Castle"
+wait for list "Threads" in "Fiote Castle" value "4 threads"
+expect button "Tool transcript*" in "Fiote Castle" absent
+wait for label "Done" in "Fiote Castle" count 5
+expect button "Workspace access" in "Fiote Castle" absent
+expect button "Allow here" in "Fiote Castle" absent
+wait for field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "Call Nora on Monday"
+expect field "Editable text in Sand" #2 value "Separate plan"
+expect button "Toggle details" count 2
+wait for label "Text in Sand" showing 6
+settle 0.35
+tree
+snapshot "reopened"
+click button "Toggle details" #1
+wait for label "Text in Sand" showing 5
+click button "Toggle details" #2
+wait for label "Text in Sand" showing 4
+click button "Toggle details" #1
+click button "Toggle details" #2
+wait for label "Text in Sand" showing 6
+click button "Settings" in "Fiote Castle"
+wait for button "Fiotes" in "Fiote Castle"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Design" in "Fiote Castle"
+click button "Design" in "Fiote Castle"
+wait for combo "Model" in "Fiote Castle" value "Scripted Careful*"
+tree

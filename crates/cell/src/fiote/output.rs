@@ -62,6 +62,10 @@ impl TextOutput for Output<'_> {
             save(path, &journal)?;
         }
         if let Some(timeline) = &self.timeline {
+            let title = match call.name.as_str() {
+                "lince_workspace" => workspace_tool::title(&call.arguments),
+                name => name,
+            };
             let input = match call.name.as_str() {
                 "create_file" | "write_file" | "edit_file" | "read_file" | "list_directory" => {
                     serde_json::json!({"path": call.arguments["path"]})
@@ -73,7 +77,7 @@ impl TextOutput for Output<'_> {
                 .native_activity(
                     &call.id,
                     &serde_json::json!({
-                        "title": call.name,
+                        "title": title,
                         "status": "in_progress",
                         "rawInput": input,
                     }),

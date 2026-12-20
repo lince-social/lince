@@ -433,7 +433,7 @@ impl Host {
         };
         let record = self.record(&intake.record).await?;
         let reason = match self.load(&intake.record)? {
-            None => format!("{}, the Fiote picked for it, is not set up.", record.head),
+            None => "No model was set when you sent this message.".into(),
             Some(config) if !config.settings.enabled => {
                 format!("{}, the Fiote picked for it, is off.", record.head)
             }

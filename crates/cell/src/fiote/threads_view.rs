@@ -524,6 +524,8 @@ impl Host {
                           WHERE b.object_uid = t.uid AND b.predicate_uid = ?2
                             AND b.retracted_at IS NULL
                             AND m.kind = 'message' AND m.deleted_at IS NULL
+                            AND NOT EXISTS (SELECT 1 FROM record_extension tool
+                                             WHERE tool.record_uid = m.uid AND tool.namespace = 'lince.tool-call')
                           ORDER BY m.created_at DESC, m.uid DESC LIMIT 1) AS last
                    FROM record t
                   WHERE t.kind = 'thread' AND t.deleted_at IS NULL
@@ -544,7 +546,10 @@ impl Host {
                         ON task.record_uid = th.uid AND task.namespace = 'lince.fiote-task'
                  LEFT JOIN record_extension handoff
                         ON handoff.record_uid = th.uid AND handoff.namespace = 'lince.fiote-handoff'
-                WHERE (?4 = '' OR th.head LIKE ?4 ESCAPE '\'
+                WHERE NOT EXISTS (SELECT 1 FROM record_extension tool
+                                   WHERE tool.record_uid = th.source AND tool.namespace = 'lince.tool-call'
+                                     AND json_extract(tool.fds, '$.thread') = th.uid)
+                  AND (?4 = '' OR th.head LIKE ?4 ESCAPE '\'
                        OR COALESCE(s.head, '') LIKE ?4 ESCAPE '\')
                   AND (?5 IS NULL OR EXISTS (SELECT 1 FROM record_assertion c
                          WHERE c.subject_uid = th.uid AND c.predicate_uid = ?1
@@ -1028,6 +1033,8 @@ impl Host {
                 "SELECT m.created_at, m.uid FROM record_assertion a
                    JOIN record m ON m.uid = a.subject_uid AND m.kind = 'message' AND m.deleted_at IS NULL
                   WHERE a.object_uid = ?1 AND a.predicate_uid = ?2 AND a.retracted_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM record_extension tool
+                                     WHERE tool.record_uid = m.uid AND tool.namespace = 'lince.tool-call')
                   ORDER BY m.created_at DESC, m.uid DESC LIMIT 1",
             )
             .bind(thread)

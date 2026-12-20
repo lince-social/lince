@@ -5,11 +5,12 @@
 # in a list, Escape closes the topmost layer and gives the keyboard back to what opened it.
 # The case runs in a new Cell of its own. The Castle's first look seeds its Fiotes (Lince Fiote,
 # Development Fiote) and the Development Fiote's one thread, "Thread 1" (fiote behavior.rs,
-# seed_hierarchy → seed_development): the list holds that one thread, and nothing here adds one.
+# seed_hierarchy → seed_development). Only sending the first message adds a thread.
 case fiote_frame
 tags fiote design
 output 1600x900
 timeout 30
+provider scripted
 
 # 1. The sidebar: Search, New thread and Settings; the page is New thread, ready to type. Until its
 # first answer the list says it is loading, never "0 threads"; then it holds the seeded thread.
@@ -24,15 +25,10 @@ wait for field "Message" in "Fiote Castle" focused
 wait for list "Threads" in "Fiote Castle" value "1 thread"
 expect button "Thread 1*" in "Fiote Castle" shown
 
-# 2. Enter sends, Shift+Enter breaks the line. To Automatic with no Record cannot start a thread:
-# the status says why, the text stays and no thread is made.
+# 2. Shift+Enter breaks the line. Keep this draft through Search and Settings.
 type "First line"
 key Shift+Enter
 type "second line"
-expect field "Message" in "Fiote Castle" value "First line\nsecond line"
-key Enter
-wait for label "Fiote status" in "Fiote Castle" other ""
-expect label "Fiote status" in "Fiote Castle" value "Choose the Record this thread belongs to, or a Fiote to talk to."
 expect field "Message" in "Fiote Castle" value "First line\nsecond line"
 expect list "Threads" in "Fiote Castle" value "1 thread"
 
@@ -86,4 +82,34 @@ wait for field "Search" in "Fiote Castle"
 wait for button "New thread" in "Fiote Castle"
 expect field "Message" in "Fiote Castle" value "First line\nsecond line"
 expect list "Threads" in "Fiote Castle" value "1 thread"
+
+# 10. Enter starts Automatic in the Fiote's own threads even without a
+# selected Record. The message is kept and the missing provider is repairable.
+click field "Message" in "Fiote Castle"
+key Enter
+wait for field "Thread title" in "Fiote Castle" value "First line second line"
+wait for label "First line second line" in "Fiote Castle"
+wait for list "Threads" in "Fiote Castle" value "2 threads"
+wait for button "Connect a provider" in "Fiote Castle"
+wait for button "Ask Lince Fiote again" in "Fiote Castle"
+expect field "Message" in "Fiote Castle" value ""
+expect label "Lince Fiote couldn't answer. No model was set*" in "Fiote Castle" shown
+
+# 11. Repair here, return to this thread and ask again without retyping it.
+click button "Connect a provider" in "Fiote Castle"
+wait for button "More ways" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+wait for field "Endpoint" in "Fiote Castle"
+click field "Endpoint" in "Fiote Castle"
+type "{provider}"
+click button "Connect endpoint" in "Fiote Castle"
+wait gone button "Connect endpoint" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "First line second line"
+click button "Ask Lince Fiote again" in "Fiote Castle"
+wait for label "Scripted Brisk answers*First line*second line*" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+expect button "Connect a provider" in "Fiote Castle" absent
+expect label "First line second line" in "Fiote Castle" count 1
+expect list "Threads" in "Fiote Castle" value "2 threads"
 tree

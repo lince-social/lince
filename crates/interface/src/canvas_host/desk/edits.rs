@@ -62,11 +62,7 @@ fn alias(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn style(old: Option<&str>, tone: &str) -> Result<Setting, String> {
-    let mut own = match old {
-        Some(s) => crate::theme::tokens_of(s).ok_or("Invalid existing style")?,
-        None => TokenOverrides::default(),
-    };
+fn apply_tone(own: &mut TokenOverrides, tone: &str) -> Result<(), String> {
     let (bg, ink, border) = match tone {
         "ink" => ([26, 31, 39, 255], [244, 247, 250, 255], [63, 72, 87, 255]),
         "paper" => (
@@ -88,9 +84,7 @@ fn style(old: Option<&str>, tone: &str) -> Result<Setting, String> {
     ] {
         own.set(key, TokenValue::Color(value));
     }
-    serde_json::to_string(&own)
-        .map(|s| Setting::Text(s.into()))
-        .map_err(|e| e.to_string())
+    Ok(())
 }
 
 pub(crate) fn free(scene: &Scene, ws: Pid, anchor: Option<Pid>, size: [f64; 2]) -> [f64; 2] {
@@ -290,8 +284,8 @@ impl Session {
             let mut n = if let Some(k) = &c.kind {
                 let (kind, title, size) = match k.as_str() {
                     "note" => (sands::EDITABLE, "Editable text", [280., 112.]),
-                    "square" => (sands::SQUARE, "Square", [128., 44.]),
-                    "text" => (sands::TEXT, "Plain text", [240., 52.]),
+                    "square" => (sands::SQUARE, "Square", [144., 56.]),
+                    "text" => (sands::TEXT, "Plain text", [240., 56.]),
                     _ => return Err("Choose note, text or square".into()),
                 };
                 let mut p = new_placement(
@@ -356,6 +350,10 @@ impl Session {
                     d.areas.push(TextArea::new(k == sands::EDITABLE, ""));
                 }
             }
+            // Match the Castle's reading scale without restyling shared text.
+            if new && let Some(area) = d.areas.first_mut() {
+                area.text_size = Some(if k == sands::SQUARE { 14. } else { 16. });
+            }
             if let Some(target) = &c.target {
                 if k != sands::SQUARE || target == "subject" || target == &c.id {
                     return Err("Link a Square to a different sketch piece".into());
@@ -383,12 +381,25 @@ impl Session {
                     changes.push((key, Some(v)));
                 }
             }
-            if let Some(tone) = &c.tone {
+            // Each Sand inset is twice the theme's Padding. Pink would leave
+            // only 4 px inside a 56 px label. Reserve a line and its border on
+            // short new pieces. Keep the theme's own padding on larger notes.
+            let compact = new && !d.areas.is_empty() && p.natural[1] < 80.;
+            if compact || c.tone.is_some() {
                 let key = crate::theme::ITEM_KEY;
-                changes.push((
-                    key.into(),
-                    Some(style(super::super::setting(scene, pid, key), tone)?),
-                ));
+                let mut own = match super::super::setting(scene, pid, key) {
+                    Some(s) => crate::theme::tokens_of(s).ok_or("Invalid existing style")?,
+                    None => TokenOverrides::default(),
+                };
+                if compact {
+                    let padding = ((p.natural[1] - 28.) / 4.).clamp(0., 8.);
+                    own.set(Token::Padding, TokenValue::Number(padding));
+                }
+                if let Some(tone) = &c.tone {
+                    apply_tone(&mut own, tone)?;
+                }
+                let json = serde_json::to_string(&own).map_err(|e| e.to_string())?;
+                changes.push((key.into(), Some(Setting::Text(json.into()))));
             }
             if new {
                 n.settings = changes

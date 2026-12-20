@@ -3445,6 +3445,16 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
     assert!(metadata["preview"].as_str().unwrap().contains("+2 lines"));
     let transcript = metadata["thread"].as_str().unwrap();
     assert_eq!(rows(&host, transcript).await.len(), 2);
+    // A transcript is reachable from its message. It must not crowd out
+    // conversations in the sidebar, even when names coincide.
+    let same_title = host.fiote_thread(&record, "Tool transcript").await.unwrap();
+    let sidebar = threads::list(&host, Default::default()).await;
+    assert!(!sidebar.iter().any(|r| r.thread == transcript));
+    assert!(sidebar.iter().any(|r| r.thread == same_title));
+    assert_eq!(
+        threads::row(&sidebar, &thread).preview,
+        "Finished verification."
+    );
     host.engine
         .act(
             Action::DeleteRecord {

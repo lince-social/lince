@@ -319,6 +319,9 @@ struct Adapter {
     /// packages, the Records with an effect).
     computed: HashMap<SubId, computed::Sub>,
     computed_tx: UnboundedSender<Computed>,
+    /// Content keeps field revisions when Fiote closes and reopens a thread.
+    /// A fresh subscription must continue past the last result it displayed.
+    computed_epoch: u64,
     /// Listening to the notice log while a board shows it; changes arrive on `notices_changed`.
     notices: Option<utils::diagnostics::Subscription>,
     notices_changed: UnboundedSender<()>,
@@ -1799,6 +1802,7 @@ pub fn start_at(
         saved,
         computed: HashMap::new(),
         computed_tx: computed,
+        computed_epoch: 0,
         notices: None,
         notices_changed,
         runs,

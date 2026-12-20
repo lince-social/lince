@@ -12,6 +12,8 @@
 //! The reserved identifier "rejected-id" returns a model error on inference.
 //!
 //! **Replies.** What it answers depends on the last user message of the request, ignoring case:
+//! - "Build a project card" and "Save the project card" exercise the desktop tool through
+//!   the real provider protocol. Neither reply succeeds without the expected tool receipts;
 //! - containing "fail once": an HTTP 500 the first time that text is asked, an ordinary reply
 //!   after (the failed reply, then Ask again);
 //! - else containing "fail": an HTTP 500, every time;
@@ -299,6 +301,83 @@ enum Answer {
     Fail,
     /// The reply's chunks and the pause after each.
     Reply(Vec<String>, Duration),
+    /// One ordinary OpenAI-compatible tool call.
+    Workspace(&'static str, Value),
+}
+
+/// The two turns of fiote-workspace.case. Read the revision back from the
+/// desktop on every call, including after the person changes the note.
+fn project_card(body: &Value, copy: bool) -> Answer {
+    let say = |text: &str| Answer::Reply(vec![text.to_owned()], Duration::ZERO);
+    let offered = body["tools"].as_array().is_some_and(|tools| {
+        tools
+            .iter()
+            .any(|t| t["function"]["name"] == "lince_workspace")
+    });
+    if !offered {
+        return say("The workspace tool is unavailable.");
+    }
+    let Some(last) = body["messages"].as_array().and_then(|m| m.last()) else {
+        return Answer::Fail;
+    };
+    if last["role"] == "user" {
+        return Answer::Workspace(
+            if copy {
+                "inspect_card"
+            } else {
+                "inspect_canvas"
+            },
+            json!({"op":"inspect"}),
+        );
+    }
+    let response: Value =
+        serde_json::from_str(last["content"].as_str().unwrap_or("")).unwrap_or(Value::Null);
+    let result = &response["result"];
+    if last["role"] != "tool" || response["ok"] != true || !result["revision"].is_string() {
+        return say("Workspace access or the change was refused.");
+    }
+    let revision = &result["revision"];
+    let pieces = result["pieces"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    match last["tool_call_id"].as_str() {
+        Some("inspect_canvas") if !copy && pieces.is_empty() => Answer::Workspace(
+            "make_card",
+            json!({"op":"edit","request_id":"make_card","revision":revision,"pieces":[
+                {"id":"heading","kind":"text","text":"Project plan","tone":"paper","group":"project","width":280,"y":-132},
+                {"id":"memo","kind":"note","text":"Review this week's priorities","group":"project","y":-40},
+                {"id":"toggle","kind":"square","text":"Toggle details","group":"project","target":"detail","tone":"accent","width":160,"y":60},
+                {"id":"detail","kind":"text","text":"Next review on Friday","group":"project","tone":"paper","width":280,"y":130}
+            ]}),
+        ),
+        Some("make_card") if result["verified"] == true && pieces.len() == 4 => {
+            say("Your project card is ready.")
+        }
+        Some("inspect_card")
+            if copy
+                && pieces
+                    .iter()
+                    .any(|p| p["id"] == "memo" && p["text"] == "Call Nora on Monday") =>
+        {
+            Answer::Workspace(
+                "save_card",
+                json!({
+                    "op":"save","group":"project","name":"Project plan","request_id":"save_card","revision":revision
+                }),
+            )
+        }
+        Some("save_card") if result["count"] == 4 => Answer::Workspace(
+            "add_card",
+            json!({
+                "op":"add","name":"Project plan","request_id":"add_card","revision":revision
+            }),
+        ),
+        Some("add_card") if result["verified"] == true && pieces.len() == 8 => {
+            say("Saved Project plan and added a copy.")
+        }
+        _ => say("The desktop returned an unexpected result."),
+    }
 }
 
 /// The reply rules (the module's doc), for the last user message `said` and model `model`.
@@ -363,7 +442,15 @@ fn chat(
         );
     }
     let said = last_user_text(body);
-    let (chunks, pause) = match answer(&said, &model, failed_once) {
+    let lower = said.to_ascii_lowercase();
+    let response = if lower.contains("build a project card") {
+        project_card(body, false)
+    } else if lower.contains("save the project card") {
+        project_card(body, true)
+    } else {
+        answer(&said, &model, failed_once)
+    };
+    let (chunks, pause, call) = match response {
         Answer::Fail => {
             return respond(
                 stream,
@@ -371,7 +458,21 @@ fn chat(
                 &error("The scripted provider failed on purpose."),
             );
         }
-        Answer::Reply(chunks, pause) => (chunks, pause),
+        Answer::Reply(chunks, pause) => (chunks, pause, None),
+        Answer::Workspace(id, request) => {
+            let arguments = json!({"request":request.to_string()}).to_string();
+            let mut call = json!({"id":id,"type":"function",
+                "function":{"name":"lince_workspace","arguments":arguments}});
+            if body["stream"] == true {
+                call["index"] = json!(0);
+            }
+            (vec![arguments], Duration::ZERO, Some(call))
+        }
+    };
+    let finish = if call.is_some() { "tool_calls" } else { "stop" };
+    let message = |text: &str| match &call {
+        Some(call) => json!({"role":"assistant","tool_calls":[call]}),
+        None => json!({"role":"assistant","content":text}),
     };
     let text = chunks.concat();
     let prompt_tokens = (body.to_string().len() / 4).max(1);
@@ -392,8 +493,8 @@ fn chat(
                 "model": model,
                 "choices": [{
                     "index": 0,
-                    "message": { "role": "assistant", "content": text },
-                    "finish_reason": "stop",
+                    "message": message(&text),
+                    "finish_reason": finish,
                 }],
                 "usage": usage,
             }),
@@ -410,7 +511,7 @@ fn chat(
     };
     for (i, piece) in chunks.iter().enumerate() {
         let delta = if i == 0 {
-            json!({ "role": "assistant", "content": piece })
+            message(piece)
         } else {
             json!({ "content": piece })
         };
@@ -434,7 +535,7 @@ fn chat(
             "object": "chat.completion.chunk",
             "created": 0,
             "model": model,
-            "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }],
+            "choices": [{ "index": 0, "delta": {}, "finish_reason": finish }],
             "usage": usage,
         }),
     )?;

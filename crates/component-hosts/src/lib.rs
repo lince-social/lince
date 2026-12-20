@@ -973,6 +973,9 @@ pub struct FioteGrant {
 }
 /// The grants a Fiote Castle's Cell holds, as a tracked read.
 pub type ListFioteGrants = dyn Fn(&mut World, lince_content::vocab::ItemId) -> Vec<FioteGrant>;
+/// Local workspace requests (thread, Fiote Record) waiting for a decision.
+pub type PendingFioteGrants =
+    dyn Fn(&mut World, lince_content::vocab::ItemId) -> Vec<(String, String)>;
 /// Revokes grant `key` at once.
 pub type RevokeFioteGrant = dyn Fn(&mut World, &str);
 /// Interrupt one Fiote in one thread, or revoke all local access on Stop everything.
@@ -981,6 +984,7 @@ pub type StopFioteGrants = dyn Fn(&mut World, Option<(&str, &str)>);
 /// lists only outside connections.
 pub struct FioteGrants {
     pub list: Rc<ListFioteGrants>,
+    pub pending: Rc<PendingFioteGrants>,
     pub revoke: Rc<RevokeFioteGrant>,
     pub stop: Rc<StopFioteGrants>,
 }

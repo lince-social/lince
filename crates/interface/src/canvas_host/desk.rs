@@ -9,7 +9,7 @@ pub(crate) use edits::free;
 mod view;
 use super::{Host, View, placement_id, saved, snapshot};
 use crate::{castles, sands};
-pub(crate) use access::{Controls, controls, grants, revoke, stop, switched, turn};
+pub(crate) use access::{Controls, controls, grants, pending, revoke, stop, switched, turn};
 use engine::canvas::WorkspaceCall;
 use lince_content::jobs::Poster;
 use lince_scene::{Content, Guarded, Pid, Scene, SceneOp};

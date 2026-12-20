@@ -151,6 +151,8 @@ fn a_new_sketch_stays_beside_the_centre_castle_and_copies_use_free_space() {
 
 #[test]
 fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
+    use lince_controls::theme::{Token, TokenValue};
+
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());
     let (mut d, mut s) = setup();
@@ -245,11 +247,19 @@ fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
             panic!()
         };
         assert_eq!(reopened.placements[&t].group, p.group);
-        assert!(
-            reopened
-                .settings
-                .contains_key(&(p.pid, crate::theme::ITEM_KEY.into()))
-        );
+        // Both copies need a full line even in Pink (26 px per inset
+        // without a local padding choice). Check the unstyled detail too.
+        for item in [p.pid, t] {
+            let json = super::super::setting(&reopened, item, crate::theme::ITEM_KEY).unwrap();
+            let style = crate::theme::tokens_of(json).unwrap();
+            if item == p.pid {
+                assert!(style.0.contains_key(&Token::SandBackground));
+            }
+            let TokenValue::Number(padding) = style.0[&Token::Padding] else {
+                panic!("Missing sketch padding");
+            };
+            assert!(reopened.placements[&item].natural[1] - 4. * padding >= 24.);
+        }
         links.insert(t);
     }
     assert_eq!(links.len(), 2);

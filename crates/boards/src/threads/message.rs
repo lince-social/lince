@@ -478,6 +478,11 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
             );
             return;
         }
+        // In Fiote a tool message's body is the step name. Show it with
+        // its status in tool(), keeping the ordinary editor above.
+        if s.single && !s.ids(w, r, s.f.transcript).is_empty() {
+            return;
+        }
         let look = look(w);
         let blocks: Signal<Arc<[Block]>> = w.signal(Arc::from([]));
         let cut: Rc<RefCell<Arc<str>>> = Rc::default();
@@ -1113,17 +1118,44 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
             return;
         };
         let v: J = serde_json::from_str(&text).unwrap_or(J::Null);
-        kit::label(
-            w,
-            slot,
-            13.0,
-            kit::INK,
-            &format!(
-                "{}\n{}",
-                v["status"].as_str().unwrap_or("working"),
-                v["preview"].as_str().unwrap_or("")
-            ),
-        );
+        let status = match v["status"].as_str().unwrap_or("working") {
+            "in_progress" | "working" => "Working…",
+            "completed" => "Done",
+            "failed" => "Failed",
+            "interrupted" => "Stopped",
+            state => state,
+        };
+        let preview = v["preview"].as_str().unwrap_or("");
+        if s.single {
+            let line = w.node(
+                slot,
+                NodeKind::Box,
+                LayoutStyle::wrap()
+                    .w(Sizing::Fill(1.0))
+                    .gaps(8.0, 2.0)
+                    .align(Align::Start, Align::Centre),
+                Visual::NONE,
+            );
+            if w.get(s.editing) != Some(r) {
+                let title = s.text(w, r, s.f.body);
+                kit::label(w, line, 13.0, kit::MUTED, &title);
+            }
+            let colour = if status == "Failed" {
+                kit::DANGER
+            } else {
+                kit::MUTED
+            };
+            kit::label(w, line, 13.0, colour, status);
+            // A desktop step has no transcript until output or a diff arrives.
+            if preview.is_empty() && v["has_diff"] != true {
+                return;
+            }
+            if !preview.is_empty() {
+                kit::label(w, slot, 13.0, kit::INK, preview);
+            }
+        } else {
+            kit::label(w, slot, 13.0, kit::INK, &format!("{status}\n{preview}"));
+        }
         let caption = if v["has_diff"] == J::Bool(true) {
             "Show / hide tool output and diff"
         } else {

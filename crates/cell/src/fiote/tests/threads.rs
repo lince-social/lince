@@ -908,8 +908,15 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
         .unwrap();
     assert_eq!(opened.opened_source.as_ref(), Some(&picked));
     let thread = opened.opened_thread.unwrap();
-    assert_eq!(host.thread_fiote(&thread).await.unwrap(), picked);
-    let status = host.handle(Request::InspectThread { thread }).await.unwrap();
+    // Check the saved parent independently of the routing choice. Automatic
+    // resolves at send time and has no fixed Fiote of its own.
+    let sidebar = list(&host, ThreadQuery::default()).await;
+    assert_eq!(row(&sidebar, &thread).source.as_ref(), Some(&picked));
+    assert_eq!(host.thread_fiote_of(&thread).await.unwrap(), None);
+    let status = host
+        .handle(Request::InspectThread { thread })
+        .await
+        .unwrap();
     assert_eq!(status.recipients, vec![always("automatic")]);
     assert!(
         host.handle(Request::NewThread {

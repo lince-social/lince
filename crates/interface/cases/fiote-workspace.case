@@ -1,0 +1,206 @@
+# Start on the canvas itself, without an existing Record or an account.
+# The loopback provider has to use the real tool, including the revision
+# from the desktop. There are no pre-placed notes and no camera moves.
+case fiote_workspace
+tags fiote
+output 1600x900
+timeout 30
+patience 10
+limit 480
+provider scripted
+data "fiote-workspace"
+
+place "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+wait for any "No provider is connected yet." in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+wait for button "More ways" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+wait for field "Endpoint" in "Fiote Castle"
+click field "Endpoint" in "Fiote Castle"
+type "{provider}"
+click button "Connect endpoint" in "Fiote Castle"
+wait gone button "Connect endpoint" in "Fiote Castle"
+# Automatic can start a conversation with no Record selected.
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect button "To" in "Fiote Castle" value "Automatic"
+type "Can we work here?"
+key Enter
+wait for field "Thread title" in "Fiote Castle" value "Can we work here?"
+wait for label "Scripted Brisk answers*Can we work here*" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+wait for button "Fiotes" in "Fiote Castle"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Lince Fiote" in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+wait for field "Name" in "Fiote Castle" focused
+type "Design"
+key Enter
+wait for combo "Model" in "Fiote Castle"
+click combo "Model" in "Fiote Castle"
+wait for row "Scripted Careful*" in "Model choices"
+click row "Scripted Careful*" in "Model choices"
+wait for combo "Model" in "Fiote Castle" value "Scripted Careful*"
+click button "Turn on" in "Fiote Castle"
+wait for button "Save changes" in "Fiote Castle"
+click button "Save changes" in "Fiote Castle"
+wait for label "Save state" in "Fiote Castle" value "Saved*"
+wait for any "Ready" in "Fiote Castle"
+
+# Choose a different Fiote from the one the Castle started with. The
+# title and request must appear on the first visit to the new thread.
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect button "To" in "Fiote Castle" value "Automatic"
+click button "To" in "Fiote Castle"
+wait for button "Automatic" in "To" checked
+wait for button "Design" in "To"
+click button "Design" in "To"
+key Escape
+wait gone button "Automatic" in "To"
+wait for combo "In" in "Fiote Castle" value "Design's own threads"
+click field "Message" in "Fiote Castle"
+type "Build a project card here with an editable note and a details button."
+key Enter
+wait for field "Thread title" in "Fiote Castle" value "Build a project card*"
+wait for label "Design asks to create, edit and save sketches*" in "Fiote Castle"
+wait for button "Allow here" in "Fiote Castle"
+expect button "Decline" in "Fiote Castle" inside
+expect button "Stop" in "Fiote Castle" inside
+expect field "Editable text in Sand" absent
+wait for label "Needs you" in "Fiote Castle"
+wait for button "Build a project card*Design asks for access*" in "Fiote Castle"
+click button "Thread 1*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Thread 1"
+expect button "Allow here" in "Fiote Castle" absent
+click button "Build a project card*Design asks for access*" in "Fiote Castle"
+wait for button "Allow here" in "Fiote Castle"
+tree
+settle 0.35
+snapshot "permission"
+click button "Allow here" in "Fiote Castle"
+wait gone button "Allow here" in "Fiote Castle"
+wait for label "Your project card is ready*" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait gone label "Working…" in "Fiote Castle"
+wait for label "Done" in "Fiote Castle" count 2
+wait for button "Workspace access" in "Fiote Castle"
+wait gone label "Needs you" in "Fiote Castle"
+expect label "Update the sketch" in "Fiote Castle" shown
+wait for list "Threads" in "Fiote Castle" value "3 threads"
+expect button "Tool transcript*" in "Fiote Castle" absent
+expect button "Show / hide tool transcript" in "Fiote Castle" absent
+wait for field "Editable text in Sand" value "Review this week's priorities"
+expect field "Editable text in Sand" inside
+expect button "Toggle details" inside
+expect label "Text in Sand" showing 3
+wait rest
+tree
+settle 0.35
+snapshot "card"
+
+# Use both controls. A second turn must see the user's own edit.
+click button "Toggle details"
+wait for label "Text in Sand" showing 2
+settle 0.35
+snapshot "collapsed"
+click button "Toggle details"
+wait for label "Text in Sand" showing 3
+click field "Editable text in Sand"
+key Ctrl+A
+type "Call Nora on Monday"
+wait for field "Editable text in Sand" value "Call Nora on Monday"
+click field "Message" in "Fiote Castle"
+type "Save the project card and add a copy here."
+key Enter
+wait for label "Saved Project plan and added a copy*" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait gone label "Working…" in "Fiote Castle"
+wait for label "Done" in "Fiote Castle" count 5
+wait for field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "Call Nora on Monday"
+expect field "Editable text in Sand" #2 value "Call Nora on Monday"
+expect button "Toggle details" count 2
+wait for list "Threads" in "Fiote Castle" value "3 threads"
+expect button "Tool transcript*" in "Fiote Castle" absent
+expect button "Allow here" in "Fiote Castle" absent
+tree
+settle 0.35
+snapshot "copy"
+click button "Toggle details" #2
+wait for label "Text in Sand" showing 5
+click button "Toggle details" #2
+wait for label "Text in Sand" showing 6
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "Separate plan"
+expect field "Editable text in Sand" #1 value "Call Nora on Monday"
+expect field "Editable text in Sand" #2 value "Separate plan"
+
+# Return through the sidebar and take access back from the title.
+click button "Thread 1*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Thread 1"
+expect button "Workspace access" in "Fiote Castle" absent
+click button "Build a project card*" in "Fiote Castle"
+wait for button "Workspace access" in "Fiote Castle"
+wait for label "Done" in "Fiote Castle" count 5
+expect label "Working…" in "Fiote Castle" absent
+click button "Workspace access" in "Fiote Castle"
+wait for button "Revoke access"
+wait for button "Share sketch view"
+settle 0.35
+snapshot "access"
+click button "Share sketch view"
+wait for button "Stop sharing view"
+click button "Stop sharing view"
+wait for button "Share sketch view"
+click button "Revoke access"
+wait gone button "Workspace access" in "Fiote Castle"
+wait gone button "Revoke access"
+wait for field "Message" in "Fiote Castle" focused
+
+# New thread, two speakers, independent decisions. Stopping Design
+# must leave Lince Fiote's prompt for the person to answer.
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect button "To" in "Fiote Castle" value "Design"
+click button "To" in "Fiote Castle"
+wait for button "Design" in "To" checked
+click button "Lince Fiote" in "To"
+wait for button "Lince Fiote" in "To" checked
+key Escape
+wait gone button "Automatic" in "To"
+click field "Message" in "Fiote Castle"
+type "Build a project card for the other team."
+key Enter
+wait for button "Allow here" in "Fiote Castle"
+wait for label "1 of 2" in "Fiote Castle"
+settle 0.35
+snapshot "two-decisions"
+wait for button "Stop" in "Fiote Castle"
+click button "Stop" in "Fiote Castle"
+wait for button "Stop Design"
+expect button "Stop Lince Fiote" shown
+click button "Stop Design"
+wait gone label "1 of 2" in "Fiote Castle"
+wait for label "Lince Fiote asks to create, edit and save sketches*" in "Fiote Castle"
+expect button "Allow here" in "Fiote Castle" inside
+expect button "Decline" in "Fiote Castle" inside
+click button "Decline" in "Fiote Castle"
+wait gone button "Allow here" in "Fiote Castle"
+wait for label "Workspace access or the change was refused*" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait gone label "Needs you" in "Fiote Castle"
+expect button "Workspace access" in "Fiote Castle" absent
+expect field "Editable text in Sand" count 2
+click button "Build a project card here*" in "Fiote Castle"
+wait for label "Saved Project plan and added a copy*" in "Fiote Castle"
+wait rest

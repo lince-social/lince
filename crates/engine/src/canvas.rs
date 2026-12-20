@@ -423,6 +423,11 @@ pub struct WorkspaceCall {
     pub reply: oneshot::Sender<Result<serde_json::Value, String>>,
 }
 
+impl WorkspaceCall {
+    /// Upper bound on the time an operator can answer a desktop prompt.
+    pub const TIMEOUT: Duration = Duration::from_secs(120);
+}
+
 impl Engine {
     pub fn attach_workspace(&self) -> mpsc::Receiver<WorkspaceCall> {
         let (tx, rx) = mpsc::channel(16);
@@ -485,7 +490,7 @@ impl Engine {
             reply,
         })
         .map_err(|_| "The desktop is unavailable")?;
-        tokio::time::timeout(Duration::from_secs(120), rx)
+        tokio::time::timeout(WorkspaceCall::TIMEOUT, rx)
             .await
             .map_err(|_| "Workspace request expired")?
             .map_err(|_| "Workspace closed")?

@@ -237,6 +237,17 @@ jobs:
           if [[ $GROUP == perf-* ]]; then
             { echo "revision $REVISION"; rustc -Vv; uname -a; lscpu; cat /proc/meminfo; } > "$out/machine.log"
           fi
+          # The design and scene owners call bounded-worker. A libtest
+          # executable cannot serve those calls. Use the same worker the
+          # Geist desktop checks exercise and the case group will drive.
+          if [[ $GROUP == interface || $GROUP == cases ]]; then
+            cargo build --locked -p lince-interface --bin lince-interface 2>&1 | tee "$out/desktop.log"
+            code=${PIPESTATUS[0]}
+            echo "desktop $code" >> "$out/status.txt"
+            if (( code == 0 )); then
+              export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-interface"
+            fi
+          fi
           read -ra args <<< "$ARGS"
           # Arguments after `--` go to the test binaries; the build alone takes those before it.
           build_args=()

@@ -292,11 +292,7 @@ impl Bench {
         let me = Rc::downgrade(&bench);
         w.within(root, move |w| {
             w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
-                let ShellEvent::Frame {
-                    item,
-                    time,
-                    interval,
-                } = *ev
+                let ShellEvent::Presented { item, stamp, time } = *ev
                 else {
                     return;
                 };
@@ -306,14 +302,11 @@ impl Bench {
                 if bench.shown_in.get() != Some(item) {
                     return;
                 }
-                let (again, line) = {
+                let line = {
                     let mut run = bench.run.borrow_mut();
-                    let again = run.latency.presented(time, interval);
-                    (again, run.latency.line())
+                    run.latency.presented(stamp, time);
+                    run.latency.line()
                 };
-                if again {
-                    w.request_frame(item);
-                }
                 w.set(bench.latency, Arc::from(line));
             }))
         });
@@ -530,8 +523,8 @@ impl Bench {
             run.shown();
             run.latency.drawn(lince_wire::now_ns())
         };
-        if frame && let Some(item) = self.shown_in.get() {
-            w.request_frame(item);
+        if let Some(stamp) = frame && let Some(item) = self.shown_in.get() {
+            w.watch_presentation(item, stamp);
         }
         w.set(self.findings, Arc::from(found));
         w.set(self.each, Rc::new(each));
@@ -1731,6 +1724,16 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
         "5 V",
         32,
     );
+    // Keep the matching voltage in view beside the edit even when the
+    // full instrument section is below the fold. Both read the same signal.
+    let readout = w.node(
+        typed_row,
+        lince_content::rows::NodeKind::Box,
+        look::column_layout().w(Sizing::Fixed(156.)),
+        lince_content::style::Visual::NONE,
+    );
+    let meter = bench.meter;
+    crate::driver::ailuros_project::value(w, readout, "Control reading", move |w| w.get(meter));
     // The text last shown for a control: Enter applies only what the previous Enter showed.
     let shown: Rc<RefCell<Option<(String, String)>>> = Rc::default();
     {

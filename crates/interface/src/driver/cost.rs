@@ -187,9 +187,8 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         "memory_allowance": lince_worker::cgroup::own_cgroup().ok()
             .and_then(|own| memory_allowance(Path::new("/sys/fs/cgroup"), &own)),
         "power_mode": power,
-        // The driver renders each case off screen at its `output` size and scale; it presents no
-        // frames, so there is no refresh rate to hold fixed.
-        "refresh": "off screen, no presented frames",
+        // Both driven hosts use this clock. Only headless paints the output.
+        "refresh": { "offscreen": true, "period_ns": crate::window::DRIVE_PERIOD_NS },
         "backend_threads": frozen.backend_threads,
         "cache_state": frozen.cache_state.clone(),
         "temperature": frozen.temperature,

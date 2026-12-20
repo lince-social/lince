@@ -26,6 +26,7 @@ click field "Location" in "File picker"
 type "~/ailuros-round-trip/Head.ailuros"
 key Enter
 wait for label "Chosen" in "File picker" value "Head.ailuros"
+workload begin "ailuros.open-and-edit"
 click button "Open" in "File picker"
 wait gone group "File picker"
 wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
@@ -37,6 +38,7 @@ click field "Contact" in "Ailuros Project"
 type "A2"
 wait for label "Selected object" in "Ailuros Project" value "*J1*"
 wait for label "Terminal groups" in "Ailuros Project" number 3
+workload end "ailuros.open-and-edit"
 click button "As drawn" in "Ailuros Project"
 click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
@@ -123,6 +125,7 @@ wait for label "Terminal groups" in "Ailuros Project" number 3
 
 # Save again, then read the archive back: inventory, roles, digests and the retained bench map,
 # independently of the session that wrote them.
+workload begin "ailuros.open-and-edit"
 click button "Save revision" in "Ailuros Project"
 wait for field "Name" in "File picker"
 click field "Location" in "File picker"
@@ -134,6 +137,7 @@ type "Head.ailuros"
 key Enter
 wait gone group "File picker"
 wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+workload end "ailuros.open-and-edit"
 click button "Project" in "Ailuros Project"
 wait for group "Project contents" in "Ailuros Project"
 wait for label "Project contents" in "Ailuros Project" value "*bench*"

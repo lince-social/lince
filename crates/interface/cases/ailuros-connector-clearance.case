@@ -61,6 +61,7 @@ type "11"
 click field "Move Y" in "Ailuros Project"
 key Ctrl+A
 type "5"
+workload begin "ailuros.board-and-assembly"
 click button "Move part" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Move J1 to (11, 5) mm · 1 source(s) restaged: electronics/divider.kicad_pcb · *applied as one guarded edit*"
 wait for label "Plug" in "Ailuros Project" value "J1 on electronics/divider.kicad_pcb at x 11 mm, read from the board now*"
@@ -68,6 +69,7 @@ wait for label "Right gap" in "Ailuros Project" number -0.5 within 0.001
 wait for label "Right gap" in "Ailuros Project" value "−0.500 mm · interference · right wall x 13 mm − plug right edge x 13.5 mm · J1 x 11 mm"
 wait for label "Left gap" in "Ailuros Project" value "+1.500 mm · clear · plug left edge x 8.5 mm − left wall x 7 mm · J1 x 11 mm"
 wait for label "Board terminals" in "Ailuros Project" value "electronics/divider.kicad_pcb: 7 pads · 3 connected group(s): J1.1 R1.1 on VIN | J1.2 R1.2 R2.1 on SENSE | J1.3 R2.2 on RET · 0 pad(s) alone"
+workload end "ailuros.board-and-assembly"
 
 # Follow the obstructed plug to J1.2. Measure its height on the board's front face.
 click button "Select plug footprint" in "Ailuros Project"
@@ -129,6 +131,7 @@ wait for label "Right gap" in "Ailuros Project" value "−0.500 mm · interferen
 click field "Opening centre x" in "Ailuros Project"
 key Ctrl+A
 type "11"
+workload begin "ailuros.board-and-assembly"
 click button "Save opening" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Save opening · 1 source(s) restaged: mechanical/opening.json · *applied as one guarded edit*"
 wait for label "Opening" in "Ailuros Project" value "mechanical/opening.json · occurrence head-test · frame board-top · port sense · opening centre x 11 mm, 6 mm wide · plug 5 mm wide"
@@ -137,6 +140,7 @@ wait for label "Right gap" in "Ailuros Project" value "+0.500 mm · clear · rig
 wait for label "Left gap" in "Ailuros Project" value "+0.500 mm · clear · plug left edge x 8.5 mm − left wall x 8 mm · J1 x 11 mm"
 wait for label "Plug" in "Ailuros Project" value "J1 on electronics/divider.kicad_pcb at x 11 mm, read from the board now*"
 wait for label "Board placement" in "Ailuros Project" value "occurrence 1 (electronics/divider.kicad_pcb) at (0, 0, 2) mm, turned 0° about z"
+workload end "ailuros.board-and-assembly"
 
 # Pressing it again with nothing new typed changes nothing and says so.
 click field "Opening centre x" in "Ailuros Project"

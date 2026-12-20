@@ -22,6 +22,10 @@ use serde_json::{Value, json};
 
 use crate::driver::workflow_record::{Accounted, Accounting};
 
+#[cfg(feature = "measure")]
+pub(crate) mod frames;
+pub(crate) mod meter;
+
 /// The Ailuros workloads of `Performance.lingua`'s table, plus the room on a budget.
 pub(crate) const WORKLOADS: [&str; 7] = [
     "ailuros.workspace-interaction",
@@ -68,6 +72,67 @@ fn counts() -> Option<(u64, u64)> {
 pub(crate) struct Begun {
     interval: Accounting,
     counts: Option<(u64, u64)>,
+    cpu_ms: f64,
+    pub(crate) simulation_ns: Option<u64>,
+    pub(crate) background: Option<Background>,
+    presses: u64,
+}
+
+/// Snapshot at an interval boundary, read directly from the project the
+/// background Castle owns. The observer must stay attached on both sides.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub(crate) struct Background {
+    copies: usize,
+    edges: u64,
+    steps: u64,
+    timers: u64,
+    solvers: usize,
+    running: bool,
+    observed: bool,
+}
+
+pub(crate) fn background(w: &mut lince_content::world::World) -> Option<Background> {
+    use lince_content::reactive::RtExt;
+    let views = w.ext::<super::Sessions>()?.views.borrow().clone();
+    let view = views.iter().find(|v| {
+        !v.gone.get() && v.is_attached() && super::is_background(w, v.item)
+    })?;
+    let shared = view.shared(w)?;
+    let room = shared.work.lamps.borrow();
+    Some(Background {
+        copies: room.len(),
+        edges: room.total_edges(),
+        steps: room.steps(),
+        timers: room.live_timers(),
+        solvers: room.solvers(),
+        running: shared.work.paused_at.get().is_none() && shared.work.wake.get().is_some(),
+        observed: w.peek(shared.work.edges) == Some(room.total_edges()),
+    })
+}
+
+pub(crate) fn mixed(start: Option<Background>, end: Option<Background>) -> Value {
+    let steady = |room: Background| {
+        room.copies == 256 && room.timers == 256 && room.solvers == 0 && room.running && room.observed
+    };
+    let edges = start.zip(end).and_then(|(a, b)| b.edges.checked_sub(a.edges));
+    let passed = start.zip(end).is_some_and(|(a, b)| {
+        steady(a) && steady(b) && a.steps == b.steps && edges.is_some_and(|n| n > 0)
+    });
+    json!({ "start": start, "end": end, "edges": edges, "passed": passed })
+}
+
+pub(crate) fn counting() -> bool {
+    INSTRUMENTED.load(Ordering::Relaxed)
+}
+
+impl Begun {
+    /// An independent count of scripted presses. A missing Stage trace for
+    /// a press must fail the comparison even if other traces were complete.
+    pub(crate) fn pressed(&mut self) {
+        if self.counts.is_some() {
+            self.presses += 1;
+        }
+    }
 }
 
 /// `workload begin "id"`: refuses an identifier that is not Ailuros's.
@@ -80,9 +145,16 @@ pub(crate) fn begin(id: &str) -> Result<Begun, String> {
     }
     // Counters first, then the clock: nothing read here falls inside the interval.
     let counts = counts();
+    if id == "ailuros.meter-response" && counts.is_some() {
+        meter::start();
+    }
     Ok(Begun {
-        interval: Accounting::begin(),
+        cpu_ms: super::super::run::cpu_ms(),
+        simulation_ns: None,
+        background: None,
+        presses: 0,
         counts,
+        interval: Accounting::begin(),
     })
 }
 
@@ -90,7 +162,14 @@ pub(crate) fn begin(id: &str) -> Result<Begun, String> {
 pub(crate) fn end(id: &str, begun: Begun) -> Value {
     let accounted = begun.interval.end();
     let now = counts();
-    record(id, &accounted, begun.counts, now)
+    let cpu = super::super::run::cpu_ms();
+    let mut row = record(id, &accounted, begun.counts, now);
+    row["cpu_ms"] = json!((begun.cpu_ms > 0. && cpu >= begun.cpu_ms).then_some(cpu - begun.cpu_ms));
+    row["presses"] = json!(begun.counts.map(|_| begun.presses));
+    if id == "ailuros.meter-response" && begun.counts.is_some() {
+        row["meter"] = meter::finish();
+    }
+    row
 }
 
 /// The record of one workload interval, composed after its end.
@@ -137,9 +216,109 @@ pub(crate) fn gathered(results: &[Value]) -> Vec<Value> {
     out
 }
 
+/// Check the interval ledger even when all the control assertions passed.
+/// The null host exercises the script, but cannot qualify visible feedback.
+/// With instrumentation disabled there is deliberately no latency ledger.
+pub(crate) fn check(
+    case: &crate::driver::case::Case,
+    result: &mut Value,
+    instrumented: bool,
+    painted: bool,
+) {
+    use crate::driver::case::Step;
+
+    if result["passed"] != true {
+        return;
+    }
+    let expected: Vec<_> = case.steps.iter().filter_map(|line| match &line.step {
+        Step::Workload(id, false) => Some((id.as_str(), line.line)),
+        _ => None,
+    }).collect();
+    if expected.is_empty() {
+        return;
+    }
+    let rows = gathered(std::slice::from_ref(result));
+    let mut gaps = Vec::new();
+    if rows.len() != expected.len() {
+        gaps.push(format!("{} completed intervals, expected {}", rows.len(), expected.len()));
+    }
+    for (row, &(id, line)) in rows.iter().zip(&expected) {
+        if row["workload"] != id || row["line"] != line
+            || row["ms"].as_f64().is_none_or(|ms| ms <= 0.)
+            || row["cpu_ms"].as_f64().is_none()
+            || row["instrumentation"] != if instrumented { "on" } else { "off" }
+        {
+            gaps.push(format!("{id} at line {line} lacks its interval or clock readings"));
+        }
+        if !instrumented {
+            continue;
+        }
+        if !row["events"].is_u64() || !row["jobs"].is_u64() {
+            gaps.push(format!("{id} at line {line} lacks its owner counts"));
+        }
+        if id == "ailuros.meter-response" && row["meter"]["passed"] != true {
+            gaps.push("meter needs 100 distinct ordered presentations and p95 below 100 ms".into());
+        }
+        if result["temperature"] == "mixed" && row["background"]["passed"] != true {
+            gaps.push(format!("{id} needs an observed, advancing room of 256 timed lamps"));
+        }
+        if id == "ailuros.workspace-interaction" && painted && row["frames"]["passed"] != true {
+            gaps.push(format!(
+                "workspace needs a complete 60 Hz frame trace within all limits, see frames: {}",
+                row["frames"]["open"]
+            ));
+        }
+    }
+    if !gaps.is_empty() {
+        result["passed"] = json!(false);
+        result["failure"] = json!({ "file": case.path, "reason": gaps.join(" · ") });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mixed_requires_an_advancing_observed_timer_room() {
+        let start = Background {
+            copies: 256, edges: 0, steps: 25, timers: 256, solvers: 0, running: true, observed: true,
+        };
+        let end = Background { edges: 256, ..start };
+        let compare = |b| mixed(Some(start), Some(b))["passed"] == true;
+        assert!(compare(end));
+        assert!(!compare(start));
+        assert!(!compare(Background { steps: 26, ..end }));
+        assert!(!compare(Background { timers: 255, ..end }));
+        assert!(!compare(Background { observed: false, ..end }));
+        assert!(!compare(Background { running: false, ..end }));
+    }
+
+    #[test]
+    fn a_script_that_finishes_without_presentation_evidence_does_not_qualify() {
+        let case = crate::driver::case::parse(
+            "w.case",
+            "workload begin \"ailuros.workspace-interaction\"\nworkload end \"ailuros.workspace-interaction\"",
+        ).unwrap();
+        let mut run = json!({"passed":true, "steps":[]});
+        check(&case, &mut run, true, true);
+        assert_eq!(run["passed"], false);
+        let activity = json!({"passed":true, "steps":[{"line":2,"detail":{
+            "workload":"ailuros.workspace-interaction","t1_ns":10,"ms":8.,"cpu_ms":4.,
+            "events":1,"jobs":0,"instrumentation":"on"
+        }}]});
+        let mut run = activity.clone();
+        check(&case, &mut run, true, false);
+        assert_eq!(run["passed"], true, "the unpainted script still checks correctness");
+        check(&case, &mut run, true, true);
+        assert_eq!(run["passed"], false);
+        let mut run = activity;
+        run["steps"][0]["detail"]["frames"] = json!({"passed":true});
+        check(&case, &mut run, true, true);
+        assert_eq!(run["passed"], true);
+        check(&case, &mut run, false, true);
+        assert_eq!(run["passed"], false, "a cross-check cannot silently leave counters on");
+    }
 
     /// Only Ailuros's identifiers begin; counts are the owner's increments between the boundaries;
     /// with instrumentation off the interval is still timed and its counts are `null`.

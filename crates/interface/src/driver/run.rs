@@ -301,6 +301,8 @@ struct Run<'a> {
     recipient: bool,
     /// The places `revoke` withdrew write permission from, with what they had.
     revoked: Revoked,
+    /// The mixed trial placed a separate Castle before the first foreground action.
+    mixed: bool,
     /// The Ailuros workloads begun and not yet ended, by identifier.
     workloads: std::collections::BTreeMap<String, crate::driver::ailuros_project::workload::Begun>,
     /// The places `detach` moved out of reach, to be put back.
@@ -947,6 +949,11 @@ impl Run<'_> {
     }
 
     fn pointer(&mut self, pos: [f64; 2], kind: PointerCtl) {
+        if matches!(kind, PointerCtl::Press { .. }) {
+            for interval in self.workloads.values_mut() {
+                interval.pressed();
+            }
+        }
         self.send(StageCtl::Pointer {
             output: 0,
             pos,
@@ -2201,18 +2208,49 @@ impl Run<'_> {
                 phase,
                 self.clock.as_ref().map(|clock| clock.now()),
             ))),
-            Step::BackgroundRoom => self.background_room(),
+            Step::BackgroundRoom => {
+                let placed = self.background_room()?;
+                self.mixed = true;
+                Ok(placed)
+            }
             Step::Workload(id, true) => {
-                let begun = crate::driver::ailuros_project::workload::begin(id)?;
-                if self.workloads.insert(id.clone(), begun).is_some() {
+                if self.workloads.contains_key(id) {
                     return Err(format!("workload {id} had already begun"));
                 }
+                use crate::driver::ailuros_project::workload;
+                let background = if self.mixed && workload::counting() {
+                    find::ask(self.poster()?, workload::background)?
+                } else {
+                    None
+                };
+                let mut begun = workload::begin(id)?;
+                begun.background = background;
+                begun.simulation_ns = self.clock.as_ref().map(|clock| clock.now());
+                self.workloads.insert(id.clone(), begun);
                 Ok(None)
             }
-            Step::Workload(id, false) => match self.workloads.remove(id) {
-                Some(begun) => Ok(Some(crate::driver::ailuros_project::workload::end(id, begun))),
-                None => Err(format!("workload {id} was not begun")),
-            },
+            Step::Workload(id, false) => {
+                use crate::driver::ailuros_project::workload;
+                let begun = self.workloads.remove(id)
+                    .ok_or_else(|| format!("workload {id} was not begun"))?;
+                let mut row = workload::end(id, begun);
+                row["sim_ns"] = json!(begun.simulation_ns.zip(self.clock.as_ref())
+                    .and_then(|(start, clock)| clock.now().checked_sub(start)));
+                #[cfg(feature = "measure")]
+                if id == "ailuros.workspace-interaction" && row["instrumentation"] == "on" {
+                    let (reply, rx) = std::sync::mpsc::channel();
+                    self.send(StageCtl::FrameEvidence { reply });
+                    let trace = rx.recv_timeout(Duration::from_secs(5))
+                        .map_err(|_| "Stage did not return its workload trace")?
+                        .ok_or("Stage has no primary output")?;
+                    row["frames"] = workload::frames::report(&row, &trace, self.r.picture);
+                }
+                if self.mixed && workload::counting() {
+                    let after = find::ask(self.poster()?, workload::background)?;
+                    row["background"] = workload::mixed(begun.background, after);
+                }
+                Ok(Some(row))
+            }
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::Components => self.components(),
             Step::Advance(seconds) => self.advance(*seconds),
@@ -2230,20 +2268,11 @@ impl Run<'_> {
     }
 }
 
-/// The process's CPU time so far, every thread, ended ones too (user and system), ms: from
-/// `/proc/self/stat`, in clock ticks of 10 ms (Linux's `USER_HZ` is 100).
+/// Process CPU across all threads, in ms. A /proc tick (10 ms) can
+/// cover several edits, so take the process clock at interval boundaries.
 pub(super) fn cpu_ms() -> f64 {
-    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
-    let fields: Vec<&str> = stat
-        .rsplit_once(')')
-        .map_or(Vec::new(), |(_, rest)| rest.split_whitespace().collect());
-    let ticks = |i: usize| {
-        fields
-            .get(i)
-            .and_then(|f| f.parse::<f64>().ok())
-            .unwrap_or(0.0)
-    };
-    (ticks(11) + ticks(12)) * 10.0
+    let t = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
+    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
 }
 
 /// What a case's run is shown of the program where a step failed: the accessible tree (`None`:
@@ -2507,6 +2536,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         origin: read_origin(case),
         recipient: case.recipient,
         revoked: Revoked::default(),
+        mixed: false,
         workloads: Default::default(),
         detached: Detached::default(),
         grants: granted(case),

@@ -1,0 +1,173 @@
+//! Presentation evidence for a scripted workspace interval on an off-screen output.
+//! The press starts at Stage receipt. Physical-device latency has its own KMS trace.
+use lince_stage::input::latency::TRACES;
+use lince_stage::measure::InputClass;
+use lince_stage::stage::proto::FrameEvidence;
+use serde_json::{Value, json};
+
+use crate::driver::trials::{median, rank95};
+
+pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> Value {
+    let start = interval["t0_ns"].as_u64().unwrap_or(0);
+    let end = interval["t1_ns"].as_u64().unwrap_or(0);
+    let window = start..end;
+    let on_time = interval["on_time"].as_u64().unwrap_or(0);
+    let late = interval["late"].as_u64().unwrap_or(0);
+    let known = on_time + late;
+    let mut gaps = Vec::new();
+    if !painted {
+        gaps.push("no painted output");
+    }
+    let hz = 1e9 / trace.period_ns as f64;
+    if (hz - 60.).abs() > 0.01 {
+        gaps.push("the output did not run at 60 Hz");
+    }
+    if trace.traces.len() == TRACES && trace.traces[0].0.t_stage >= start {
+        gaps.push("the input trace no longer covers the interval");
+    }
+    if trace.composed > trace.frames.len() as u64
+        && trace
+            .frames
+            .first()
+            .is_none_or(|frame| frame.t_latch >= start)
+    {
+        gaps.push("the frame trace no longer covers the interval");
+    }
+    let frames: Vec<_> = trace
+        .frames
+        .iter()
+        .filter(|f| window.contains(&f.t_presented))
+        .collect();
+    if known == 0
+        || interval["unknown"] != 0
+        || known != frames.len() as u64
+        || late != frames.iter().filter(|f| f.late).count() as u64
+    {
+        gaps.push("the callback counts do not match complete presentation records");
+    }
+    let cpu: Vec<_> = frames.iter().map(|f| f.cpu_ns as f64 / 1e6).collect();
+    if cpu.contains(&0.) {
+        gaps.push("a frame lacks a Stage CPU sample");
+    }
+    let mut samples = Vec::new();
+    let mut ms = Vec::new();
+    for (press, split) in &trace.traces {
+        if press.class != InputClass::Button
+            || press.stage_only
+            || press.output != 0
+            || !window.contains(&press.t_stage)
+        {
+            continue;
+        }
+        let frame = split.and_then(|s| {
+            let i = trace
+                .frames
+                .binary_search_by_key(&s.frame, |f| f.serial)
+                .ok()?;
+            Some(&trace.frames[i])
+        });
+        let shown = frame.filter(|f| {
+            press.t_stage <= press.t_routed
+                && press.t_routed <= press.t_answered
+                && press.t_answered <= f.t_latch
+                && f.t_latch <= f.t_submitted
+                && f.t_submitted <= f.t_presented
+                && f.covers_input >= press.seq
+                && window.contains(&f.t_presented)
+        });
+        let latency = shown.map(|f| (f.t_presented - press.t_stage) as f64 / 1e6);
+        ms.extend(latency);
+        samples.push(json!({
+            "seq": press.seq, "received_ns": press.t_stage, "routed_ns": press.t_routed,
+            "answered_ns": press.t_answered, "serial": frame.map(|f| f.serial),
+            "presented_ns": shown.map(|f| f.t_presented), "ms": latency,
+        }));
+    }
+    if samples.is_empty()
+        || samples.len() != ms.len()
+        || interval["presses"].as_u64() != Some(samples.len() as u64)
+    {
+        gaps.push("a scripted press lacks its matching presented frame");
+    }
+    let share = (known > 0).then(|| on_time as f64 / known as f64);
+    let p50 = median(&cpu);
+    let p95 = rank95(&ms);
+    let complete = gaps.is_empty();
+    let passes = complete
+        && share.is_some_and(|x| x >= 0.99)
+        && p50.is_some_and(|x| x <= 1.)
+        && p95.is_some_and(|x| x <= 33.)
+        && !trace.continuous;
+    json!({
+        "source": "scripted Stage press to presentation",
+        "refresh_hz": hz, "on_time_fraction": share,
+        "stage_cpu_ms": cpu, "stage_cpu_p50_ms": p50,
+        "serials": frames.iter().map(|f| f.serial).collect::<Vec<_>>(),
+        "presses": samples, "press_p95_ms": p95,
+        "continuous_at_rest": trace.continuous, "complete": complete,
+        "open": gaps, "passed": passes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_stage::input::latency::InputTrace;
+    use lince_stage::measure::FrameRec;
+
+    #[test]
+    fn each_press_needs_the_frame_that_answered_it_and_every_callback_must_be_known() {
+        let press = InputTrace {
+            seq: 17,
+            class: InputClass::Button,
+            stage_only: false,
+            output: 0,
+            t_dev: 90,
+            t_stage: 100,
+            t_routed: 101,
+            t_answered: 200,
+        };
+        let frame = FrameRec {
+            serial: 8,
+            covers_input: 17,
+            t_latch: 201,
+            t_submitted: 202,
+            cpu_ns: 1_000_000,
+            t_flip: 33_000_100,
+            t_presented: 33_000_100,
+            ..FrameRec::default()
+        };
+        let mut trace = FrameEvidence {
+            period_ns: 16_666_667,
+            composed: 1,
+            continuous: false,
+            frames: vec![frame],
+            traces: vec![(press, press.split(&[frame]))],
+        };
+        let mut interval = json!({
+            "t0_ns": 100, "t1_ns": 33_000_101, "on_time": 1,
+            "late": 0, "unknown": 0, "presses": 1,
+        });
+        let at_limits = report(&interval, &trace, true);
+        assert_eq!(at_limits["press_p95_ms"], 33.);
+        assert_eq!(at_limits["passed"], true, "{at_limits}");
+        assert_eq!(report(&interval, &trace, false)["complete"], false);
+        trace.continuous = true;
+        assert_eq!(report(&interval, &trace, true)["passed"], false);
+        trace.continuous = false;
+        interval["presses"] = json!(2);
+        assert_eq!(report(&interval, &trace, true)["complete"], false);
+        interval["presses"] = json!(1);
+        interval["unknown"] = json!(1);
+        assert_eq!(report(&interval, &trace, true)["complete"], false);
+        interval["unknown"] = json!(0);
+        interval["on_time"] = json!(0);
+        interval["late"] = json!(1);
+        trace.frames[0].late = true;
+        let late = report(&interval, &trace, true);
+        assert_eq!(late["complete"], true);
+        assert_eq!(late["passed"], false);
+        trace.frames[0].covers_input -= 1;
+        assert_eq!(report(&interval, &trace, true)["complete"], false);
+    }
+}

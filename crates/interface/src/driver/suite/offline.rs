@@ -43,7 +43,13 @@ fn image() -> Result<String, String> {
     lince_worker::seccomp::offline_interface()?;
     // The installation pathname can be replaced while the suite is
     // running. This handle still names the image the kernel started.
-    let mut file = File::open("/proc/self/exe")
+    digest(std::path::Path::new("/proc/self/exe"))
+}
+
+/// Read outside measured phases. The parent fingerprints both executables
+/// before a comparison, including when the program is not an offline case.
+pub(super) fn digest(path: &std::path::Path) -> Result<String, String> {
+    let mut file = File::open(path)
         .map_err(|e| format!("Cannot identify the installed executable · {e}"))?;
     let m = file.metadata().map_err(|e| e.to_string())?;
     if !m.is_file() || m.len() == 0 {

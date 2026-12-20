@@ -21,9 +21,11 @@ wait for label "Delivery accepted" in "Ailuros Project" value "No delivery accep
 
 # Review: the board delivery reads back three placements, three plated component holes, one via
 # and three connected groups, agreeing with the accepted layout in one frame.
+workload begin "ailuros.board-and-assembly"
 click button "Prepare handoff" in "Ailuros Project"
 wait for label "Delivery readback" in "Ailuros Project" value "3 placement(s) · 3 plated component hole(s) · 1 via(s) · 3 connected group(s) · 3 island(s) · 0 finding(s) · agrees with the accepted layout in one frame"
 wait for label "Delivery inspection" in "Ailuros Project" value "continuity: *3 group(s) continuous, zero unintended joins · no recorded observation | faces: *J1 top, R1 bottom, R2 bottom · no recorded observation | drills: *finished diameters 1, 1, 1, 0.4 mm, each within ±0.08 mm · no recorded observation"
+workload end "ailuros.board-and-assembly"
 
 # Uninspected, nothing is published and nothing is written.
 click button "Publish delivery" in "Ailuros Project"
@@ -90,10 +92,12 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded dri
 wait for label "Delivery blocked" in "Ailuros Project" value "publishable: nothing blocks this delivery"
 
 # Published: the exported bytes and the record, under release/.
+workload begin "ailuros.board-and-assembly"
 click button "Publish delivery" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Published board electronics/divider.kicad_pcb at revision *: release/divider.xml with its record release/delivery.json · set * · accepted * · 1 accepted in all. *"
 wait for label "Delivery accepted" in "Ailuros Project" value "board electronics/divider.kicad_pcb at revision * · accepted * · set * · 1 file(s) intact under release/ · 1 accepted in all · its sources are unchanged since"
 wait for label "Delivery blocked" in "Ailuros Project" value "published: the recipient holds this delivery, accepted * · its sources are unchanged since"
+workload end "ailuros.board-and-assembly"
 
 # Mirror the bottom placement after review: Flip part turns R1 onto the front. Publication is
 # blocked by name and writes nothing; editing goes on.

@@ -778,6 +778,9 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         offline: false,
         providers: Vec::new(),
     };
+    // Expand a bounded workload at parse time, retaining the source line
+    // of every action. The driver still accounts and reports every step.
+    let mut repeated: Option<(usize, usize, usize)> = None;
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
         let at = |e: String| format!("{path}:{line}: {e}");
@@ -792,8 +795,34 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 "a line starts with a step's word, not the text \"{verb}\""
             )));
         }
+        match verb.as_str() {
+            "repeat" => {
+                let count = r.number::<usize>("a repetition count").map_err(at)?;
+                r.done().map_err(at)?;
+                if repeated.is_some() || !(1..=100).contains(&count) {
+                    return Err(at("repeat needs 1 to 100 iterations and cannot nest".into()));
+                }
+                repeated = Some((line, case.steps.len(), count));
+                continue;
+            }
+            "end-repeat" => {
+                r.done().map_err(at)?;
+                let Some((_, start, count)) = repeated.take() else {
+                    return Err(at("end-repeat needs a repeat".into()));
+                };
+                let end = case.steps.len();
+                if start == end || (end - start) > 16_384usize.saturating_sub(start) / count {
+                    return Err(at("repeat needs steps and may expand to at most 16384 steps".into()));
+                }
+                for _ in 1..count {
+                    case.steps.extend_from_within(start..end);
+                }
+                continue;
+            }
+            _ => {}
+        }
         let head = |case: &Case| {
-            if case.steps.is_empty() {
+            if case.steps.is_empty() && repeated.is_none() {
                 Ok(())
             } else {
                 Err(format!("{verb} belongs before the first step"))
@@ -1370,6 +1399,27 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             });
         }
     }
+    if let Some((line, _, _)) = repeated {
+        return Err(format!("{path}:{line}: repeat needs an end-repeat"));
+    }
+    let mut active = std::collections::BTreeMap::new();
+    for line in &case.steps {
+        if let Step::Workload(id, begins) = &line.step {
+            if !super::ailuros_project::workload::WORKLOADS.contains(&id.as_str()) {
+                return Err(format!("{path}:{}: unknown workload {id}", line.line));
+            }
+            if *begins {
+                if let Some(at) = active.insert(id, line.line) {
+                    return Err(format!("{path}:{}: workload {id} already began at {at}", line.line));
+                }
+            } else if active.remove(id).is_none() {
+                return Err(format!("{path}:{}: workload {id} needs a begin", line.line));
+            }
+        }
+    }
+    if let Some((id, at)) = active.first_key_value() {
+        return Err(format!("{path}:{at}: workload {id} needs an end"));
+    }
     if case.steps.is_empty() {
         return Err(format!("{path}: the case has no steps"));
     }
@@ -1717,12 +1767,33 @@ mod tests {
         // `alter` and `detach` name places inside HOME too.
         let altered = parse("a.case", "alter \"site/Head.ailuros\"\n").expect("an alter");
         assert_eq!(altered.steps[0].step, Step::Alter("site/Head.ailuros".into()));
+        let repeat = parse("keys.case", "repeat 25\nkey Tab\nkey Enter\nend-repeat").unwrap();
+        assert_eq!(repeat.steps.len(), 50);
+        assert_eq!(repeat.steps[48].line, 2);
+        assert_eq!(repeat.steps[49], repeat.steps[1]);
+        for invalid in [
+            "repeat 0\nkey Tab\nend-repeat", "repeat 2\nend-repeat",
+            "repeat 2\nrepeat 2\nkey Tab\nend-repeat\nend-repeat",
+            "key Tab\nend-repeat", "repeat 2\nkey Tab",
+        ] {
+            assert!(parse("keys.case", invalid).is_err(), "{invalid}");
+        }
+
         // An Ailuros workload's two boundaries, and nothing else after `workload`.
         let bounded = parse("w.case", "workload begin \"ailuros.room\"\nworkload end \"ailuros.room\"\n")
             .expect("a workload");
         assert_eq!(bounded.steps[0].step, Step::Workload("ailuros.room".into(), true));
         assert_eq!(bounded.steps[1].step, Step::Workload("ailuros.room".into(), false));
         assert!(parse("w.case", "workload pause \"ailuros.room\"\n").is_err());
+        for invalid in [
+            "workload begin \"ailuros.room\"",
+            "workload end \"ailuros.room\"",
+            "workload begin \"ailuros.room\"\nworkload end \"ailuros.study\"",
+            "workload begin \"unknown\"\nworkload end \"unknown\"",
+            "repeat 2\nworkload begin \"ailuros.room\"\nend-repeat\nworkload end \"ailuros.room\"",
+        ] {
+            assert!(parse("w.case", invalid).is_err(), "{invalid}");
+        }
         let rewritten = parse("r.case", "rewrite \"f\" replace \"a\" with \"b\"\n").expect("a rewrite");
         assert_eq!(rewritten.steps[0].step, Step::Rewrite("f".into(), "a".into(), "b".into()));
         let detached = parse("d.case", "detach \"other\"\n").expect("a detach");

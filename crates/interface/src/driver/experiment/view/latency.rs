@@ -6,10 +6,9 @@
 //!   wall instant the clock accepted it.
 //! - **Drawn.** The bench reads its meter again after the input and writes the reading: every
 //!   input accepted before that reading is now in it. The bench then asks the Stage when an output
-//!   showing the bench presents a frame (`World::request_frame`).
-//! - **Presented.** The Stage answers with a vblank and its period. An answer at a vblank before
-//!   the reading was written means the reading makes the next one; an answer at a later vblank is
-//!   the flip that showed it. The latency is that instant minus the accepted one.
+//!   showing the bench presents that transaction (`World::watch_presentation`).
+//! - **Presented.** Only a real presentation whose frame covers that update
+//!   supplies its time. A superseded reading or missing flip is not a sample.
 //! - **Compared.** The 95th percentile is the sorted latency at rank `ceil(0.95 × n)`, counted from
 //!   one (Performance, "For latency use the sorted observation at rank `ceil(0.95 × n)` starting at
 //!   one"). Fewer than [`CHANGES`] changes leave the question open; a percentile at or above
@@ -25,13 +24,20 @@ pub(crate) const TARGET_NS: u64 = 100_000_000;
 /// The changes the target is measured over.
 pub(crate) const CHANGES: usize = 100;
 
+// Preserve every sample in a normal trial, including bursts. Keep the
+// desktop bounded even if a hidden bench never flips or runs indefinitely.
+const MAX_IN_FLIGHT: usize = 32;
+const MAX_OBSERVATIONS: usize = 4096;
+
 /// Accepted inputs on their way to a presented reading, and the latencies measured so far.
 #[derive(Debug, Default)]
 pub(crate) struct Latency {
     /// Accepted, wall ns, not yet in a reading written to the screen.
-    waiting: Vec<u64>,
-    /// In a reading written at the second wall instant, awaiting the frame that presents it.
-    drawn: Vec<(u64, u64)>,
+    waiting: Option<u64>,
+    /// Accepted time, written time and the identity of the reading on its way to the output.
+    drawn: Vec<(u64, u64, u64)>,
+    superseded: usize,
+    overflow: bool,
     /// Every latency measured, ns, in the order the inputs were accepted.
     samples: Vec<u64>,
 }
@@ -39,36 +45,45 @@ pub(crate) struct Latency {
 impl Latency {
     /// An input the clock accepted at wall instant `at`.
     pub(crate) fn accepted(&mut self, at: u64) {
-        self.waiting.push(at);
-    }
-
-    /// The bench wrote a reading at wall instant `at` that holds every input accepted so far.
-    /// Whether a frame must be asked for: some input awaits its presentation.
-    pub(crate) fn drawn(&mut self, at: u64) -> bool {
-        self.drawn
-            .extend(self.waiting.drain(..).map(|accepted| (accepted, at)));
-        !self.drawn.is_empty()
-    }
-
-    /// An output showing the bench presented a frame at vblank `time`, one every `interval` ns.
-    /// A reading written after `time` makes the next vblank; one written before it was shown at
-    /// `time`. Whether a reading still awaits a frame (asked for again).
-    pub(crate) fn presented(&mut self, time: u64, interval: u64) -> bool {
-        let mut left = Vec::new();
-        for (accepted, written) in self.drawn.drain(..) {
-            let shown = if written <= time {
-                time
-            } else if interval > 0 {
-                // The first vblank at or after the write: the reading cannot be shown sooner.
-                time + (written - time).div_ceil(interval) * interval
-            } else {
-                left.push((accepted, written));
-                continue;
-            };
-            self.samples.push(shown.saturating_sub(accepted));
+        if self.waiting.replace(at).is_some() {
+            self.superseded += 1;
         }
-        self.drawn = left;
-        !self.drawn.is_empty()
+        crate::driver::ailuros_project::workload::meter::accepted(at);
+    }
+
+    /// A reading has one identity, even if several inputs contributed to
+    /// it. Only its last input has a separately visible answer.
+    pub(crate) fn drawn(&mut self, at: u64) -> Option<u64> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let accepted = self.waiting.take()?;
+        if self.drawn.len() == MAX_IN_FLIGHT {
+            self.drawn.remove(0);
+            self.superseded += 1;
+        }
+        let stamp = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.drawn.push((accepted, at, stamp));
+        Some(stamp)
+    }
+
+    /// A later update may still be in flight. Do not credit it with an
+    /// earlier frame, or turn an intervening pacing tick into a result.
+    pub(crate) fn presented(&mut self, stamp: u64, time: u64) {
+        let Some(i) = self.drawn.iter().position(|&(_, _, id)| id == stamp) else {
+            return;
+        };
+        let (accepted, written, _) = self.drawn[i];
+        if time < written || written < accepted {
+            return;
+        }
+        self.superseded += i;
+        self.drawn.drain(..=i);
+        if self.samples.len() < MAX_OBSERVATIONS {
+            self.samples.push(time - accepted);
+        } else {
+            self.overflow = true;
+        }
+        crate::driver::ailuros_project::workload::meter::presented(accepted, written, time);
     }
 
     /// The raw latencies, ns, in input order.
@@ -106,6 +121,15 @@ impl Latency {
             ms(p95),
             ms(worst)
         );
+        if self.overflow {
+            return Err(format!("{figures} · open: the sample buffer filled"));
+        }
+        if self.waiting.is_some() || !self.drawn.is_empty() {
+            return Err(format!("{figures} · open: waiting for a presentation"));
+        }
+        if self.superseded != 0 {
+            return Err(format!("{figures} · {} superseded reading(s)", self.superseded));
+        }
         if p95 >= TARGET_NS {
             return Err(format!(
                 "{figures} · refused: over the {} target",
@@ -125,7 +149,7 @@ impl Latency {
         let verdict = match self.verdict() {
             Ok(text) | Err(text) => text,
         };
-        let pending = self.waiting.len() + self.drawn.len();
+        let pending = usize::from(self.waiting.is_some()) + self.drawn.len();
         if pending == 0 {
             verdict
         } else {
@@ -145,6 +169,26 @@ mod tests {
 
     const MS: u64 = 1_000_000;
 
+    #[test]
+    fn missing_or_superseded_frames_keep_a_complete_sample_set_open() {
+        let mut latency = Latency::default();
+        for t in 0..CHANGES as u64 {
+            latency.accepted(t);
+            let stamp = latency.drawn(t).unwrap();
+            latency.presented(stamp, t);
+        }
+        assert!(latency.verdict().is_ok());
+        let mut last = 0;
+        for t in 200..400 {
+            latency.accepted(t);
+            last = latency.drawn(t).unwrap();
+            assert!(latency.drawn.len() <= MAX_IN_FLIGHT);
+        }
+        assert!(latency.verdict().is_err());
+        latency.presented(last, 400);
+        assert!(latency.verdict().unwrap_err().contains("199 superseded"));
+    }
+
     /// Workbench, "target a 95th percentile below 100 ms from accepted input to a visibly updated
     /// reading over 100 changes": the rank, the presentation instant and the refusal, by hand.
     #[test]
@@ -152,28 +196,30 @@ mod tests {
         let mut latency = Latency::default();
         assert!(latency.verdict().unwrap_err().starts_with("open: no change"));
 
-        // Accepted at 0, written at 10 ms; the Stage answers at once with the vblank at 5 ms and
-        // a 16 ms period, so the reading makes the vblank at 21 ms.
+        // A pacing vblank before the write cannot predict whether a
+        // frame makes its deadline. Only the confirmed flip at 23 ms counts.
         latency.accepted(0);
-        assert!(latency.drawn(10 * MS), "a frame is asked for");
-        assert!(!latency.presented(5 * MS, 16 * MS), "nothing left");
-        // Accepted at 30 ms, written at 31 ms, shown by the flip at 37 ms: 7 ms.
+        let first = latency.drawn(10 * MS).unwrap();
+        latency.presented(first, 5 * MS);
+        assert!(latency.samples().is_empty());
+        latency.presented(first, 23 * MS);
         latency.accepted(30 * MS);
-        latency.drawn(31 * MS);
-        latency.presented(37 * MS, 16 * MS);
-        assert_eq!(latency.samples(), &[21 * MS, 7 * MS]);
-        // Not yet in a written reading: no frame is due for it.
+        let second = latency.drawn(31 * MS).unwrap();
+        latency.presented(first, 35 * MS);
+        assert_eq!(latency.samples(), &[23 * MS]);
+        latency.presented(second, 37 * MS);
+        assert_eq!(latency.samples(), &[23 * MS, 7 * MS]);
         latency.accepted(40 * MS);
         assert!(latency.line().ends_with("1 input(s) awaiting a presented reading"));
-        assert!(!latency.presented(41 * MS, 16 * MS));
+        latency.presented(second, 41 * MS);
         assert_eq!(latency.samples().len(), 2, "an input not drawn is not measured");
 
         // 100 changes: 1 ms to 100 ms. Rank ceil(0.95 × 100) = 95: 95 ms, below the target.
         let mut latency = Latency::default();
         for k in 1..=100u64 {
             latency.accepted(k * 1000 * MS);
-            latency.drawn(k * 1000 * MS + k * MS);
-            latency.presented(k * 1000 * MS + k * MS, 16 * MS);
+            let stamp = latency.drawn(k * 1000 * MS + k * MS).unwrap();
+            latency.presented(stamp, k * 1000 * MS + k * MS);
         }
         assert_eq!(latency.p95(), Some((95 * MS, 95, 100)));
         let within = latency.verdict().expect("95 ms is below 100 ms");
@@ -184,8 +230,8 @@ mod tests {
         for k in 0..6u64 {
             let at = 500_000 * MS + k * 1000 * MS;
             latency.accepted(at);
-            latency.drawn(at + 200 * MS);
-            latency.presented(at + 200 * MS, 16 * MS);
+            let stamp = latency.drawn(at + 200 * MS).unwrap();
+            latency.presented(stamp, at + 200 * MS);
         }
         assert_eq!(latency.p95(), Some((200 * MS, 101, 106)));
         let refused = latency.verdict().expect_err("200 ms is over the target");
@@ -194,8 +240,8 @@ mod tests {
         // Fewer than 100 changes, all fast: still open.
         let mut few = Latency::default();
         few.accepted(0);
-        few.drawn(MS);
-        few.presented(MS, 16 * MS);
+        let stamp = few.drawn(MS).unwrap();
+        few.presented(stamp, MS);
         let open = few.verdict().expect_err("one change answers nothing");
         assert!(open.ends_with("open: 1 of the 100 changes the target is measured over"), "{open}");
     }

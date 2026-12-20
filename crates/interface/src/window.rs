@@ -17,6 +17,9 @@ pub(crate) mod measure;
 #[cfg(feature = "measure")]
 mod output_trace;
 
+/// The period shared by driven null and GPU outputs and their cost record.
+pub(crate) const DRIVE_PERIOD_NS: u64 = 16_666_667;
+
 use std::collections::HashMap;
 use std::io;
 #[cfg(feature = "measure")]
@@ -1141,7 +1144,7 @@ pub fn run_on(
         }
         let _ended = Ended(stage_ended);
         if let Some((picture, [width, height], scale)) = driven {
-            let out = lince_stage::host::headless::HeadlessOutput { name: "driven".into(), width, height, period_ns: 16_666_667, scale, phase_offset_ns: 0 };
+            let out = lince_stage::host::headless::HeadlessOutput { name: "driven".into(), width, height, period_ns: DRIVE_PERIOD_NS, scale, phase_offset_ns: 0 };
             if picture {
                 let gpu = Gpu::new(DeviceConfig { wsi: false, validation: false }).map_err(|e| e.to_string())?;
                 let host = lince_stage::host::headless::HeadlessHost::new(&gpu, &[out]).map_err(|e| e.to_string())?;

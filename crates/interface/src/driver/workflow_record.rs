@@ -437,13 +437,15 @@ impl Accounting {
     pub(crate) fn begin() -> Self {
         Self {
             frames: Deadlines::now(),
-            at_ns: lince_wire::now_ns(),
+            // A virtual circuit clock can jump a minute in one step.
+            // Frame callbacks and user-visible elapsed time use CLOCK_MONOTONIC.
+            at_ns: lince_wire::time::real_ns(),
         }
     }
 
     /// The interval ends now: the clock first, then the deadline counts since the beginning.
     pub(crate) fn end(&self) -> Accounted {
-        let end_ns = lince_wire::now_ns();
+        let end_ns = lince_wire::time::real_ns();
         let f = self.frames.elapsed();
         Accounted {
             t0_ns: self.at_ns,

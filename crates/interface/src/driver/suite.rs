@@ -589,6 +589,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-bench-timing.case"),
     ),
     (
+        "ailuros-workspace.case",
+        include_str!("../../cases/ailuros-workspace.case"),
+    ),
+    (
         "ailuros-bench-staging.case",
         include_str!("../../cases/ailuros-bench-staging.case"),
     ),
@@ -1685,6 +1689,22 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),
     };
+    if measured(&case) {
+        // Ask each child about its own features and embedded input. A
+        // baseline can be a different image from the parent driving it.
+        result["measurement"] = json!({
+            "optimized": !cfg!(debug_assertions),
+            "measure": cfg!(feature = "measure"),
+            "heap_audit": cfg!(feature = "heap-audit"),
+            "test_clock": cfg!(feature = "test-clock"),
+            "host": o.host.word(),
+            "period_ns": crate::window::DRIVE_PERIOD_NS,
+            "threads": CASE_BACKEND_THREADS,
+            "recipe": case.source_sha256,
+            "divider": super::verification::sha256(super::ailuros_project::example_bytes()),
+            "staged": staged,
+        });
+    }
     result["staged"] = json!(staged);
     if let Some(image) = installation {
         result["installation"] = image;
@@ -1910,7 +1930,17 @@ fn spawn_as(
             }
             result
         }
-        (Some(result), _) => result,
+        (Some(mut result), status) => {
+            if result["passed"] == true && !status.is_some_and(|s| s.success()) {
+                let reason = status.map_or_else(
+                    || format!("the case took longer than {limit} s and was stopped after reporting"),
+                    |s| format!("the case failed after reporting ({s})"),
+                );
+                result["passed"] = json!(false);
+                result["failure"] = json!({"file":file, "reason":reason});
+            }
+            result
+        }
         (None, None) => without_result(
             name,
             file,
@@ -1998,6 +2028,14 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             true,
         ));
     }
+    // Fingerprint executables once, before starting any clocks or priming.
+    let binaries = if cases.iter().any(|(_, c)| measured(c)) {
+        let candidate = offline::digest(Path::new("/proc/self/exe"))?;
+        let baseline = o.baseline.as_deref().map(offline::digest).transpose()?;
+        json!({"candidate_sha256": candidate, "baseline_sha256": baseline})
+    } else {
+        serde_json::Value::Null
+    };
     let mut competing = super::cost::competing_jobs();
     let started = Instant::now();
     let mut results = Vec::new();
@@ -2060,9 +2098,14 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 }
                 let home = own.clone().unwrap_or_else(|| profile_root(case, &run, o)).join("home");
                 let started_with = cache_state(&home);
+                competing.extend(super::cost::competing_jobs());
                 let mut result = spawn_as(&program, own.as_deref(), file, &run, case, o, o.temperature);
+                competing.extend(super::cost::competing_jobs());
                 result["cache_state"] = json!(started_with);
                 result["temperature"] = json!(o.temperature.word());
+                super::ailuros_project::workload::check(
+                    case, &mut result, o.instrumented, o.host == DriveHost::Headless,
+                );
                 result["directory"] = json!(run);
                 if version == super::trials::Version::Candidate && first.is_none() {
                     first = Some(result.clone());
@@ -2127,6 +2170,9 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             result["cache_state"] = json!(started_with);
             result["temperature"] = json!(o.temperature.word());
         }
+        super::ailuros_project::workload::check(
+            case, &mut result, o.instrumented, o.host == DriveHost::Headless,
+        );
         if o.stopped() {
             stopped = true;
             break;
@@ -2200,12 +2246,18 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         competing.extend(super::cost::competing_jobs());
         competing.sort();
         competing.dedup();
-        super::cost::verdict(
-            &super::cost::installation(&frozen),
-            o.reference.as_deref(),
-            &phases,
-            &competing,
-        )
+        let mut here = super::cost::installation(&frozen);
+        here["host"] = json!(o.host.word());
+        here["instrumented"] = json!(o.instrumented);
+        let mut record = super::cost::verdict(&here, o.reference.as_deref(), &phases, &competing);
+        record["binaries"] = binaries;
+        if stopped || failed != 0 || results.len() != cases.len() {
+            record["state"] = json!("open");
+            if let Some(reasons) = record["open"].as_array_mut() {
+                reasons.push(json!("a case failed or did not complete"));
+            }
+        }
+        record
     });
     let report = json!({
         "suite": o.suite,
@@ -2439,6 +2491,8 @@ mod tests {
             "geist",
             "fiote",
             "ailuros-scale",
+            "ailuros-workspace",
+            "ailuros-timing",
             "ailuros-provider",
             "ailuros-kicad",
             "ailuros-installed",
@@ -2636,6 +2690,18 @@ mod tests {
         }
         assert!(requirements::proposed().is_empty());
         requirements::activate_proposed().expect("every tie has its Record UID");
+    }
+
+    #[test]
+    fn each_ailuros_workload_has_a_balanced_interval_in_an_executable_case() {
+        let cases = bundled().expect("every case parses and closes its intervals");
+        for id in super::super::ailuros_project::workload::WORKLOADS {
+            assert!(cases.iter().any(|case| {
+                case.path.starts_with("cases/ailuros-") && case.steps.iter().any(|l| {
+                    matches!(&l.step, case::Step::Workload(name, true) if name == id)
+                })
+            }), "missing {id}");
+        }
     }
 
     #[test]

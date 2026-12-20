@@ -7,7 +7,8 @@
 //! - **Every sample kept.** A run's figures ([`figures`]) keep its raw phases beside the totals.
 //!   Each version's summary ([`summary`]) keeps every run, the median and the worst run, and
 //!   every failure.
-//! - **Latency per run.** A run's latency observations are the wall times of its measured phases.
+//! - **Latency per run.** Meter and workspace latency come from the individual presentations.
+//!   Other workloads report phase durations. A missing presentation never becomes a phase sample.
 //!   Its p95 is the sorted observation at rank `ceil(0.95 × n)`, counted from one ([`rank95`]),
 //!   computed separately for each run and never pooled.
 //! - **Failures are failures.** A run with no result, one stopped at its time limit, or one whose
@@ -95,11 +96,31 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
         }
         measured.iter().map(|p| p[key].as_f64()).sum()
     };
-    let latencies: Vec<f64> = measured
-        .iter()
-        .filter_map(|p| p["elapsed_ms"].as_f64())
-        .collect();
-    let (cpu, elapsed, sim) = (total("cpu_ms"), total("elapsed_ms"), total("sim_ms"));
+    let intervals = super::ailuros_project::workload::gathered(std::slice::from_ref(result));
+    let mut latencies = Vec::new();
+    let mut source = "phase";
+    let (mut cpu, mut elapsed, sim) = (total("cpu_ms"), total("elapsed_ms"), total("sim_ms"));
+    for interval in &intervals {
+        let samples = match interval["workload"].as_str() {
+            Some("ailuros.meter-response") => {
+                source = "accepted input to presented reading";
+                &interval["meter"]["samples"]
+            }
+            Some("ailuros.workspace-interaction") => {
+                source = "Stage press to presented feedback";
+                &interval["frames"]["presses"]
+            }
+            _ => continue,
+        };
+        // Exclude trace collection, sorting and report generation from the
+        // duration. The phase still supplies the enclosing memory peak.
+        cpu = interval["cpu_ms"].as_f64();
+        elapsed = interval["ms"].as_f64();
+        latencies.extend(samples.as_array().into_iter().flatten().filter_map(|s| s["ms"].as_f64()));
+    }
+    if source == "phase" {
+        latencies.extend(measured.iter().filter_map(|p| p["elapsed_ms"].as_f64()));
+    }
     // A peak is comparable only if every phase supplied it. A resident
     // process high water cannot substitute for a peak of live allocations.
     let peak = |key: &str| -> Option<u64> {
@@ -147,6 +168,11 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
         "sim_ms": sim,
         "rust_peak_bytes": peak("rust_peak_bytes"),
         "peak_resident_kib": peak("peak_kib"),
+        "measurement": result["measurement"],
+        "temperature": result["temperature"],
+        "cache_state": result["cache_state"],
+        "workloads": intervals,
+        "latency_source": source,
         "latency_ms": latencies,
         "latency_p95_ms": rank95(&latencies),
         "latency_rank": (!latencies.is_empty())
@@ -216,7 +242,22 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     if !same_units {
         repeat.push("different throughput units".to_owned());
     }
+    let expected = &candidate["runs"][0]["measurement"];
     for (word, s) in [("candidate", candidate), ("baseline", baseline)] {
+        for run in s["runs"].as_array().into_iter().flatten() {
+            if &run["measurement"] != expected {
+                repeat.push(format!("{word}: inputs, features, or host changed"));
+            }
+            if let Some(t) = run["temperature"].as_str() {
+                let state = if t == "cold" { "empty" } else { "populated" };
+                if run["cache_state"] != state {
+                    repeat.push(format!("{word}: expected {state} caches for {t}"));
+                }
+                if expected["optimized"] != true {
+                    repeat.push(format!("{word}: missing optimized build record"));
+                }
+            }
+        }
         let runs = s["runs"].as_array().map_or(0, Vec::len);
         if runs < trials {
             repeat.push(format!("{word}: {runs} of {trials} run(s)"));
@@ -352,6 +393,25 @@ mod tests {
         assert_eq!(rank95(&[]), None);
         assert_eq!(median(&[3., 1., 2.]), Some(2.));
         assert_eq!(median(&[4., 1., 2., 3.]), Some(2.5));
+    }
+
+    #[test]
+    fn presentation_latencies_are_individual_and_never_inferred_from_the_enclosing_phase() {
+        let mut run = result(true, &[3000.], 740.);
+        run["steps"][1]["detail"] = {
+            let mut row = run["steps"][1]["detail"].clone();
+            row["workload"] = json!("ailuros.meter-response");
+            row["t1_ns"] = json!(42);
+            row["ms"] = json!(2900.);
+            row["meter"] = json!({"samples": [{"ms": 12.}, {"ms": 15.}]});
+            row
+        };
+        let r = figures(Version::Candidate, 0, 0, &run);
+        assert_eq!(r["latency_ms"], json!([12., 15.]));
+        assert_eq!(r["latency_p95_ms"], 15.);
+        assert_eq!(r["elapsed_ms"], 2900.);
+        run["steps"][1]["detail"]["meter"] = Value::Null;
+        assert!(figures(Version::Candidate, 0, 0, &run)["latency_p95_ms"].is_null());
     }
 
     #[test]

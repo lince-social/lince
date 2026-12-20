@@ -40,22 +40,26 @@ click button "Add meter" in "Ailuros Project"
 wait for label "Experiment setup" in "Ailuros Project" value "*meter ideal"
 
 # The ideal probe: 2.500 V, and the source draws 2.500 mA.
+workload begin "ailuros.study"
 click button "Run native solver" in "Ailuros Project"
 wait for label "Experiment notice" in "Ailuros Project" value "run 1 · *"
 expect label "Experiment reading" in "Ailuros Project" number 2.5 within 0.001
 expect label "Trace" #1 in "Ailuros Project" number 2.5 within 0.001
 expect label "Trace" #2 in "Ailuros Project" number 2.5 within 0.001
+workload end "ailuros.study"
 
 # A 1 kΩ meter: 5/3 V, and the source draws 10/3 mA.
 click field "Meter input resistance" in "Ailuros Project"
 type "1 kΩ"
 click button "Add meter" in "Ailuros Project"
 wait for label "Experiment setup" in "Ailuros Project" value "*meter 1000 Ω input resistance"
+workload begin "ailuros.study"
 click button "Run native solver" in "Ailuros Project"
 wait for label "Experiment notice" in "Ailuros Project" value "run 2 · *"
 expect label "Experiment reading" in "Ailuros Project" number 1.666667 within 0.001
 expect label "Trace" #3 in "Ailuros Project" number 1.666667 within 0.001
 expect label "Trace" #4 in "Ailuros Project" number 3.333333 within 0.001
+workload end "ailuros.study"
 
 # Varying the probe loading asks the same question of the same sheet, so both runs are current,
 # and the sheet is the one each run was solved from: neither run changed it.
@@ -98,11 +102,13 @@ wait for label "Experiment notice" in "Ailuros Project" value "refused · stale 
 emit "ailuros-hold-run"
 click button "Run native solver" in "Ailuros Project"
 wait for label "Experiment notice" in "Ailuros Project" value "running · *"
+workload begin "ailuros.stop"
 click button "Cancel run" in "Ailuros Project"
 wait for label "Experiment notice" in "Ailuros Project" value "cancelled · nothing is kept from a cancelled run*"
 emit "ailuros-release-run"
 wait for label "Experiment notice" in "Ailuros Project" value "cancelled · its reply was dropped and nothing was kept from it"
 expect label "Trace" in "Ailuros Project" count 4
+workload end "ailuros.stop"
 
 # Save. The reopen is the next case's.
 click button "Save revision" in "Ailuros Project"

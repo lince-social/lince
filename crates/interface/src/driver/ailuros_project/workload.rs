@@ -85,6 +85,11 @@ pub(crate) struct Begun {
 pub(crate) struct Background {
     copies: usize,
     edges: u64,
+    least_edges: u64,
+    most_edges: u64,
+    timer_events: u64,
+    simulated_ns: u64,
+    backlog: usize,
     steps: u64,
     timers: u64,
     solvers: usize,
@@ -100,9 +105,23 @@ pub(crate) fn background(w: &mut lince_content::world::World) -> Option<Backgrou
     })?;
     let shared = view.shared(w)?;
     let room = shared.work.lamps.borrow();
+    // Read each counter at the two boundaries only. A total can conceal a
+    // stopped copy if another is emitting twice as often.
+    let mut least_edges = u64::MAX;
+    let mut most_edges = 0;
+    for copy in 0..room.len() {
+        let n = room.edges(copy)?;
+        least_edges = least_edges.min(n);
+        most_edges = most_edges.max(n);
+    }
     Some(Background {
         copies: room.len(),
         edges: room.total_edges(),
+        least_edges,
+        most_edges,
+        timer_events: room.events(),
+        simulated_ns: room.elapsed_ns(),
+        backlog: room.backlog(),
         steps: room.steps(),
         timers: room.live_timers(),
         solvers: room.solvers(),
@@ -113,13 +132,24 @@ pub(crate) fn background(w: &mut lince_content::world::World) -> Option<Backgrou
 
 pub(crate) fn mixed(start: Option<Background>, end: Option<Background>) -> Value {
     let steady = |room: Background| {
+        // The 256 identical timers start together. A snapshot may land
+        // between two of the scheduler's 64-event batches at one deadline.
         room.copies == 256 && room.timers == 256 && room.solvers == 0 && room.running && room.observed
+            && room.most_edges.checked_sub(room.least_edges).is_some_and(|d| d <= 1)
     };
-    let edges = start.zip(end).and_then(|(a, b)| b.edges.checked_sub(a.edges));
-    let passed = start.zip(end).is_some_and(|(a, b)| {
-        steady(a) && steady(b) && a.steps == b.steps && edges.is_some_and(|n| n > 0)
+    let pair = start.zip(end);
+    let edges = pair.and_then(|(a, b)| b.edges.checked_sub(a.edges));
+    let events = pair.and_then(|(a, b)| b.timer_events.checked_sub(a.timer_events));
+    let simulated = pair.and_then(|(a, b)| b.simulated_ns.checked_sub(a.simulated_ns));
+    let passed = pair.is_some_and(|(a, b)| {
+        steady(a) && steady(b) && a.steps == b.steps
+            && edges.is_some_and(|n| n > 0) && events == edges
+            && simulated.is_some_and(|ns| ns > 0)
     });
-    json!({ "start": start, "end": end, "edges": edges, "passed": passed })
+    json!({
+        "start": start, "end": end, "edges": edges, "timer_events": events,
+        "sim_ns": simulated, "passed": passed,
+    })
 }
 
 pub(crate) fn counting() -> bool {
@@ -307,11 +337,22 @@ mod tests {
     fn mixed_requires_an_advancing_observed_timer_room() {
         let start = Background {
             copies: 256, edges: 0, steps: 25, timers: 256, solvers: 0, running: true, observed: true,
+            least_edges: 0, most_edges: 0, simulated_ns: 100, timer_events: 0, backlog: 0,
         };
-        let end = Background { edges: 256, ..start };
+        let end = Background {
+            edges: 256, timer_events: 256, least_edges: 1, most_edges: 1,
+            simulated_ns: 500_000_100, ..start
+        };
+        assert_eq!(mixed(Some(start), Some(end))["sim_ns"], 500_000_000);
         let compare = |b| mixed(Some(start), Some(b))["passed"] == true;
         assert!(compare(end));
         assert!(!compare(start));
+        assert!(compare(Background {
+            edges: 64, timer_events: 64, least_edges: 0, backlog: 192, ..end
+        }));
+        assert!(!compare(Background { least_edges: 0, most_edges: 2, ..end }));
+        assert!(!compare(Background { timer_events: 257, ..end }));
+        assert!(!compare(Background { simulated_ns: 100, ..end }));
         assert!(!compare(Background { steps: 26, ..end }));
         assert!(!compare(Background { timers: 255, ..end }));
         assert!(!compare(Background { observed: false, ..end }));
@@ -326,8 +367,12 @@ mod tests {
         ).unwrap();
         let start = Background {
             copies: 256, edges: 0, steps: 0, timers: 256, solvers: 0, running: true, observed: true,
+            least_edges: 0, most_edges: 0, simulated_ns: 0, timer_events: 0, backlog: 0,
         };
-        let end = Background { edges: 256, ..start };
+        let end = Background {
+            edges: 256, timer_events: 256, least_edges: 1, most_edges: 1,
+            simulated_ns: 500_000_000, ..start
+        };
         let check_run = |room, events: Option<u64>| {
             let mut run = json!({
                 "passed": true, "temperature": "mixed", "steps": [{"line": 2, "detail": {

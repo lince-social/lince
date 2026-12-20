@@ -78,8 +78,16 @@ fn value_of(w: &World, n: NodeIdx) -> Option<Arc<str>> {
     s.value.clone().or_else(|| w.text_of(n))
 }
 
-fn control(w: &World, n: NodeIdx) -> Option<Found> {
+/// A diagnostic walk needs the box but not the ancestor scroll chain.
+fn control(w: &World, n: NodeIdx, target: Option<&Target>) -> Option<Found> {
     let s = w.rows.semantics.get(&n)?;
+    if target.and_then(|t| t.role).is_some_and(|role| role != s.role) {
+        return None;
+    }
+    let name = name_of(w, n)?;
+    if target.is_some_and(|t| !names(&t.name, &name)) {
+        return None;
+    }
     let (item, slot, rect) = w.region_of(n)?;
     let it = w.items.get(&item)?;
     if it.presentational {
@@ -87,7 +95,7 @@ fn control(w: &World, n: NodeIdx) -> Option<Found> {
     }
     let mut viewports = Vec::new();
     let mut ancestor = w.rows.parent[n as usize];
-    while ancestor != NIL {
+    while target.is_some() && ancestor != NIL {
         if w.layout_of(ancestor).overflow != [Overflow::Visible; 2]
             && let Some((_, space, bounds)) = w.region_of(ancestor)
         {
@@ -97,7 +105,7 @@ fn control(w: &World, n: NodeIdx) -> Option<Found> {
     }
     Some(Found {
         role: s.role,
-        name: name_of(w, n)?,
+        name,
         value: value_of(w, n),
         item,
         item_title: it.title.clone(),
@@ -181,10 +189,7 @@ pub fn look(w: &World, t: &Target) -> Vec<Found> {
         if !w.rows.is_live(n) {
             continue;
         }
-        let Some(found) = control(w, n) else { continue };
-        if t.role.is_some_and(|r| r != found.role) || !names(&t.name, &found.name) {
-            continue;
-        }
+        let Some(found) = control(w, n, Some(t)) else { continue };
         if found.role == Role::Group
             && out
                 .iter()
@@ -213,9 +218,7 @@ pub fn item_named(w: &World, title: &str) -> Option<u32> {
         .max()
 }
 
-/// The accessible tree as text, an item a block: each control's role, name, value and its box in
-/// its item (`tree`).
-pub fn tree(w: &World) -> String {
+fn tree_order(w: &World) -> (Vec<u32>, Vec<NodeIdx>) {
     let mut items: Vec<u32> = w
         .items
         .values()
@@ -231,6 +234,33 @@ pub fn tree(w: &World) -> String {
         .filter(|&n| w.rows.is_live(n))
         .collect();
     rows.sort_unstable();
+    (items, rows)
+}
+
+/// Check the same visible information as the diagnostic tree without formatting
+/// every control and coordinate into a string on the Content thread. Use the
+/// same whole-pixel positions and redacted field values as the printed tree.
+pub fn hash_tree(w: &World, into: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    let (items, rows) = tree_order(w);
+    for item in items {
+        let Some(it) = w.items.get(&item) else { continue };
+        (item, &it.title, it.size.map(f32::to_bits)).hash(into);
+        for &n in rows.iter().filter(|&&n| w.rows.item[n as usize] == item) {
+            let Some(f) = control(w, n, None) else { continue };
+            let value = f.value.as_deref().filter(|v| **v != *f.name);
+            let marks = (f.focused, f.disabled, f.checked == Some(true),
+                f.expanded == Some(true), f.selected == Some(true));
+            let bounds = f.rect.map(|v| v.round_ties_even().to_bits());
+            (super::case::role_word(f.role), &f.name, value, marks, bounds, f.slot).hash(into);
+        }
+    }
+}
+
+/// The accessible tree as text, an item a block: each control's role, name, value and its box in
+/// its item (`tree`).
+pub fn tree(w: &World) -> String {
+    let (items, rows) = tree_order(w);
     let mut out = String::new();
     for item in items {
         let Some(it) = w.items.get(&item) else {
@@ -241,7 +271,7 @@ pub fn tree(w: &World) -> String {
             it.title, it.size[0], it.size[1]
         ));
         for &n in rows.iter().filter(|&&n| w.rows.item[n as usize] == item) {
-            let Some(f) = control(w, n) else { continue };
+            let Some(f) = control(w, n, None) else { continue };
             let value = f
                 .value
                 .as_deref()
@@ -277,6 +307,53 @@ pub fn tree(w: &World) -> String {
 #[cfg(test)]
 mod tests {
     use super::names;
+
+    #[test]
+    fn a_filtered_lookup_keeps_tree_order_and_a_siblings_change_is_progress() {
+        use super::{Target, World, hash_tree, look};
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::rows::{NodeKind, Role, Semantics};
+        use lince_content::style::{LayoutStyle, Visual};
+        use std::hash::{DefaultHasher, Hasher};
+        use std::rc::Rc;
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(c, block, [800., 480.]);
+        stage.w().add_item(1, "Bench", Rc::new(|w: &mut World, _, root| {
+            for (role, value) in [(Role::Button, "A1"), (Role::Label, "A2"), (Role::Button, "A3")] {
+                let node = w.node(root, NodeKind::Box, LayoutStyle::default().fixed(80., 32.), Visual::default());
+                w.semantics(node, Semantics {
+                    role, name: Some("Contact row".into()), value: Some(value.into()),
+                    ..Default::default()
+                });
+            }
+        }));
+        stage.place(1, [0., 0.], [300., 200.], lince_wire::Lod::Live);
+        stage.pump();
+        let w = stage.w();
+        let mut t = Target {
+            role: Some(Role::Button), name: "Contact *".into(), nth: Some(2), within: Some("Bench".into()),
+        };
+        let matches = look(w, &t);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].value.as_deref(), Some("A3"));
+        let sample = |w: &World| {
+            let mut h = DefaultHasher::new();
+            hash_tree(w, &mut h);
+            h.finish()
+        };
+        let before = sample(w);
+        t.role = Some(Role::Label);
+        t.nth = None;
+        let sibling = look(w, &t)[0].node;
+        assert_eq!(before, sample(w));
+        w.semantics(sibling, Semantics {
+            role: Role::Label, name: Some("Contact row".into()), value: Some("B2".into()),
+            ..Default::default()
+        });
+        assert_ne!(before, sample(w));
+        t.within = Some("Other panel".into());
+        assert!(look(w, &t).is_empty());
+    }
 
     #[test]
     fn a_name_ending_in_a_star_names_by_its_beginning() {

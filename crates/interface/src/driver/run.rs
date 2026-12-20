@@ -833,7 +833,7 @@ impl Run<'_> {
         let content = find::ask(self.poster().ok()?, |w: &mut World| {
             (w.jobs.in_flight() == 0).then(|| {
                 let mut h = std::hash::DefaultHasher::new();
-                find::tree(w).hash(&mut h);
+                find::hash_tree(w, &mut h);
                 let jobs = w.jobs.stats;
                 (jobs.started, jobs.finished, jobs.cancelled).hash(&mut h);
                 h.finish()

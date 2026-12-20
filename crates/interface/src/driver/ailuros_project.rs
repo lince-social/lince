@@ -1956,6 +1956,7 @@ fn arrive(w: &mut World, view: &Rc<Castle>, arrival: Arrival) {
 
 fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc<Castle>) {
     let frame = look::castle_frame(w, root, caption);
+    let margin = w.focus_ring.border + w.focus_ring_offset;
     let body = w.node(
         frame,
         NodeKind::Scroll,
@@ -1963,9 +1964,21 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
             .w(Sizing::Fill(1.))
             .h(Sizing::Fill(1.))
             .gap(5.)
+            .pad(margin)
             .scroll_y(),
         Visual::NONE,
     );
+    // The focus ring sits outside its control. Leave it room beside the
+    // scroll clip, and reveal it even when the next tab wraps below the
+    // fold. Pointer and wheel navigation keep their chosen scroll position.
+    w.effect(move |w| {
+        if let Some(n) = w.focus_tracked()
+            && w.focus_by_keyboard
+            && w.focus == Some((item, n))
+        {
+            w.untrack(|w| w.scroll_into_view(n, margin));
+        }
+    });
     // The one labelled control every copy shows, the inert gallery copy included: a Castle that has
     // opened nothing still answers what revision it is on.
     {

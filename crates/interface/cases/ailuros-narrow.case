@@ -60,6 +60,7 @@ expect label "Selected object" in "Ailuros Project" value "*A2*"
 # The same switch by keys alone, the focus visible where it is: Shift+Tab reaches Project from
 # Inspector, Enter shows it, Tab and Enter come back. The selection survives both ways.
 key Shift+Tab
+expect button "Project" in "Ailuros Project" showing 1
 expect button "Project" in "Ailuros Project" focused
 expect button "Project" in "Ailuros Project" ringed
 snapshot "project-focus"
@@ -67,8 +68,23 @@ key Enter
 wait for group "Project" in "Ailuros Project"
 expect label "Selected object" in "Ailuros Project" value "*A2*"
 key Tab
+expect button "Inspector" in "Ailuros Project" showing 1
 expect button "Inspector" in "Ailuros Project" ringed
 snapshot "inspector-focus"
+# History wraps below the other tabs. Check its placement before any action
+# that would scroll to the target on the driver's behalf.
+key Tab
+key Tab
+key Tab
+expect button "History" in "Ailuros Project" showing 1
+expect button "History" in "Ailuros Project" ringed
+expect button "History" in "Ailuros Project" painted
+snapshot "history-focus"
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+expect button "Inspector" in "Ailuros Project" showing 1
+expect button "Inspector" in "Ailuros Project" ringed
 key Enter
 wait for group "Inspector" in "Ailuros Project"
 expect label "Selected object" in "Ailuros Project" value "*A2*"

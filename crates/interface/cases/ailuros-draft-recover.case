@@ -15,7 +15,7 @@ data "ailuros-drafts"
 
 relaunch
 
-place "Ailuros Project"
+# This is the same workspace. Use the restored view of the interrupted save.
 wait for group "Ailuros Project"
 wait for label "Recoverable drafts" in "Ailuros Project" value "1 kept · newest: Draft"
 click button "Recover draft" in "Ailuros Project"

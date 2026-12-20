@@ -28,8 +28,10 @@ place "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Exchange"
-click button "Open example" in "Ailuros Project"
-wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Exchange*"
+# Draw the plate from scratch. The published divider already owns mechanical/plate.json.
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Exchange · unsaved draft"
+wait for group "Part" in "Ailuros Project"
 
 click field "Part name" in "Ailuros Project"
 key Ctrl+A

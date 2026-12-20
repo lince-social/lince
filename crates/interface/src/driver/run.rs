@@ -1591,7 +1591,7 @@ impl Run<'_> {
     /// reached is the committed event and not the first frame on the way to it. It replaces a
     /// `sleep` of about the length the event should take, which passes whether or not the event
     /// happened.
-    fn committed(&mut self, name: &str) -> Told {
+    fn committed(&mut self, name: &str, expected: Option<(f64, f64)>) -> Told {
         let t = Target {
             role: None,
             name: name.to_string(),
@@ -1616,7 +1616,16 @@ impl Run<'_> {
                 .as_deref()
                 .map(str::to_string)
                 .unwrap_or_default();
-            if shown == was {
+            // A completed synchronous change can precede the very first
+            // read. For a known destination, require exactly that result
+            // plus the same idle check as for a spontaneous next event.
+            if let Some((value, within)) = expected {
+                if !reading(&shown).is_some_and(|n| (n - value).abs() <= within) {
+                    return Err(format!(
+                        "{t} reads “{shown}”, waiting for {value} within {within} to commit"
+                    ));
+                }
+            } else if shown == was {
                 return Err(format!(
                     "{t} still reads “{was}”: nothing has been committed"
                 ));
@@ -2273,7 +2282,7 @@ impl Run<'_> {
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::Components => self.components(),
             Step::Advance(seconds) => self.advance(*seconds),
-            Step::Committed(name) => self.committed(name),
+            Step::Committed(name, expected) => self.committed(name, *expected),
             Step::Interrupt(point) => self.interrupt(point),
             Step::Relaunch => self.relaunch(),
             Step::Digest(file) => self.digest(file),

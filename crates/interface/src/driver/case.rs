@@ -291,7 +291,9 @@ pub enum Step {
     /// `wait committed "Name"`: the named live counter or status of the program commits once
     /// more — its value changes and nothing is in flight — so the case reaches the event itself
     /// instead of sleeping for about as long as the event should take.
-    Committed(String),
+    /// With `number N [within T]` wait for that committed value, even if
+    /// the triggering input completed synchronously before the first poll.
+    Committed(String, Option<(f64, f64)>),
     /// `digest "path"`: the BLAKE3 digest (64 hexadecimal characters) of a file of the run's
     /// scratch HOME, typed into the focused field: the reference a builder states for an
     /// installation they obtained separately ([`Case::providers`]). Computed by the driver, outside
@@ -1150,10 +1152,18 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     }
                     "gone" => Some(Step::Gone(r.target().map_err(at)?)),
                     "rest" => Some(Step::Rest),
-                    "committed" => Some(Step::Committed(
-                        r.text("the name of the counter or status that commits")
-                            .map_err(at)?,
-                    )),
+                    "committed" => {
+                        let name = r.text("the name of the counter or status that commits")
+                            .map_err(at)?;
+                        let expected = if r.words.is_empty() {
+                            None
+                        } else if let State::Number(value, within) = r.state().map_err(at)? {
+                            Some((value, within))
+                        } else {
+                            return Err(at("wait committed takes an optional number and tolerance".into()));
+                        };
+                        Some(Step::Committed(name, expected))
+                    }
                     other => {
                         return Err(at(format!(
                             "wait {other}: use wait for, wait gone, wait rest or wait committed"
@@ -1841,7 +1851,11 @@ mod tests {
         };
         assert_eq!(steps[0], &Step::Relaunch);
         assert_eq!(steps[1], &Step::Advance(60.0));
-        assert_eq!(steps[2], &Step::Committed("Edge count".into()));
+        assert_eq!(steps[2], &Step::Committed("Edge count".into(), None));
+        let meter = parse("meter.case", r#"wait committed "Meter reading" number 2.5 within 0.001"#)
+            .expect("a committed target");
+        assert_eq!(meter.steps[0].step, Step::Committed("Meter reading".into(), Some((2.5, 0.001))));
+        assert!(parse("bad.case", r#"wait committed "Meter reading" number 1 within -1"#).is_err());
         assert_eq!(steps[3], &Step::Interrupt("before-replacement".into()));
         assert_eq!(
             steps[4],

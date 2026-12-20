@@ -329,7 +329,7 @@ type "1 kΩ"
 key Enter
 wait for label "Run status" in "Ailuros Project" value "Probe load: 1 kΩ is 1000 Ω · shown, not attached*"
 key Enter
-wait committed "Meter reading"
+wait committed "Meter reading" number 1.667 within 0.001
 wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
 # Disconnecting it takes the meter and its load out; an ideal meter attached again reads 2.500 V.
 click button "Detach meter" in "Ailuros Project"
@@ -361,7 +361,7 @@ snapshot "wrong-row-reading"
 wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · *R1*"
 # The sheet was not edited, so As drawn still answers 2.500 V.
 click button "As drawn" in "Ailuros Project"
-wait committed "Meter reading"
+wait committed "Meter reading" number 2.5 within 0.001
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 click button "Compare wiring" in "Ailuros Project"
 wait for label "Check findings" in "Ailuros Project" other ""

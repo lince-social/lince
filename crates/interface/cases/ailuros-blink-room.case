@@ -114,3 +114,29 @@ wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s
 # The heap audit: its own record names `--features measure` when the build lacks it.
 resources
 tree
+
+# A second, reset minute. Verify every edge before the 64-entry traces
+# roll over. No part of the room is visible during the first 30 seconds.
+click button "Reset room" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Room reset: 256 copy(ies) start again from now on the timed light*"
+observe room 0
+camera 20000 0
+expect group "Ailuros Project" absent
+advance 30
+observe room 60
+camera 0 0
+wait for group "Ailuros Project"
+advance 30
+observe room 120
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
+cost "reset minute with camera pan"
+
+# Pausing the whole room disarms its wake. Even a further second on
+# the virtual clock must not change a light or keep drawing frames.
+click button "Pause" in "Ailuros Project"
+wait for label "Light scheduler" in "Ailuros Project" value "0 pending solver job(s) · 0 scheduled wake(s) · 256 timer(s) · paused"
+advance 1
+wait rest
+idle 1
+observe room 120 paused
+cost "all activity paused"

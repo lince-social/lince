@@ -3732,6 +3732,38 @@ mod tests {
         assert_eq!(lamps.phase_error_ns(late), Some(0.));
     }
 
+    /// Every timer tick has one place in the electrical history, even
+    /// if it falls between frames, on a frame, or across a long absence.
+    #[test]
+    fn changing_observation_cadence_preserves_every_timed_deadline() {
+        const SECOND: u64 = 1_000_000_000;
+        let mut expected = Vec::new();
+        for i in 1..=120 {
+            for copy in 0..256 {
+                expected.push((i * SECOND / 2, copy));
+            }
+        }
+        for hz in [0, 24, 60, 144] {
+            let mut room = Lamps::new(Circuit::BLINK);
+            for _ in 0..256 {
+                room.add_timed(0);
+            }
+            assert_eq!(room.total_edges(), 0);
+            for frame in 1..=60 * hz {
+                let now = frame * SECOND / hz;
+                let before = room.events();
+                let changes = room.advance(now).unwrap();
+                let due = (now / (SECOND / 2)) * 256;
+                assert_eq!(changes, due - before);
+                assert_eq!(room.events(), due, "{hz} Hz frame {frame}");
+            }
+            room.advance(60 * SECOND).unwrap();
+            assert_eq!(room.delivered, expected, "{hz} Hz");
+            assert_eq!((room.total_edges(), room.live_timers()), (30_720, 256));
+            assert_eq!((room.steps(), room.solvers()), (0, 0));
+        }
+    }
+
     /// Blink, Isolation: in a room of 256 timed lamps, copy 1 loses power at 1.25 s and goes dark at
     /// once with no pending 1.5 s edge; its supply returns at 2.1 s and its next off edge is at
     /// 2.6 s. Another copy entered in detail is then the one lamp that owns a circuit while 255

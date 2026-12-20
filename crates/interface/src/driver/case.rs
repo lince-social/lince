@@ -335,6 +335,8 @@ pub enum Step {
     /// under its own title, so a case's lookups in "Ailuros Project" never reach it.
     BackgroundRoom,
     CompareRoom,
+    /// Verify the bounded edge traces directly, including offscreen lamps.
+    ObserveRoom(u64, bool),
     CompareEdits,
     CompareBoards,
     /// `relaunch`: this process must be a new one over the data folder a preceding case saved —
@@ -1200,6 +1202,13 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             }
             "relaunch" => Some(Step::Relaunch),
             "background" if r.word("room") => Some(Step::BackgroundRoom),
+            "observe" if r.word("room") => {
+                let count = r.number("edge count since reset").map_err(at)?;
+                if !matches!(count, 0 | 60 | 120) {
+                    return Err(at("observe room takes 0, 60 or 120 changes per lamp".into()));
+                }
+                Some(Step::ObserveRoom(count, r.word("paused")))
+            }
             "compare" if r.word("room") => Some(Step::CompareRoom),
             "compare" if r.word("edits") => Some(Step::CompareEdits),
             "compare" if r.word("boards") => Some(Step::CompareBoards),

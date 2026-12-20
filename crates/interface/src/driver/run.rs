@@ -2244,6 +2244,27 @@ impl Run<'_> {
                 let samples = crate::driver::ailuros_project::workload::edits::boards::compare()?;
                 Ok(Some(json!({"sample_for":"ailuros.board-and-assembly","observation":samples})))
             }
+            Step::ObserveRoom(count, paused) => {
+                use crate::driver::ailuros_project::lamps::budget;
+                let (count, paused) = (*count, *paused);
+                let mut record = self.until(|r| {
+                    find::ask(r.poster()?, move |w| budget::observe(w, count, paused))?
+                })?;
+                record["host_painted"] = json!(self.r.picture);
+                #[cfg(feature = "measure")]
+                if paused && self.r.picture {
+                    let (reply, rx) = std::sync::mpsc::channel();
+                    self.send(StageCtl::FrameEvidence { reply });
+                    let trace = rx.recv_timeout(Duration::from_secs(5))
+                        .map_err(|_| "Missing quiescent room trace")?
+                        .ok_or("Stage has no primary output")?;
+                    if trace.continuous {
+                        return Err("Paused room still keeps the Stage awake".into());
+                    }
+                    record["continuous"] = json!(trace.continuous);
+                }
+                Ok(Some(json!({"sample_for":"ailuros.room", "observation":record})))
+            }
             Step::CompareRoom => {
                 use crate::driver::ailuros_project::lamps::budget;
                 let circuit = find::ask(self.poster()?, budget::source)??;

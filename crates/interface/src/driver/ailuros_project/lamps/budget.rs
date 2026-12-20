@@ -4,6 +4,7 @@
 use super::{Circuit, Lamps, SCOPE_INTERVALS, SCOPE_SAMPLES, TICK_NS, TRACE, cpu_ns};
 use crate::heap_audit;
 use lince_ailuros_project::jobs::{Budget, JobKind};
+use lince_content::reactive::RtExt;
 use lince_content::world::World;
 use lince_network_solver::policy::budget::Policy;
 use serde_json::{Value, json};
@@ -69,6 +70,58 @@ pub(crate) fn source(w: &mut World) -> Result<Circuit, String> {
         }
     }
     Err("The comparison needs the running room of 256 timed Blink lamps.".into())
+}
+
+/// Inspect the live room after each half minute. The per-lamp trace holds
+/// 64 entries, so the two windows cover every edge without growing it.
+pub(crate) fn observe(w: &mut World, count: u64, paused: bool) -> Result<Value, String> {
+    let views = w.ext::<super::super::Sessions>().ok_or("No open room")?
+        .views.borrow().clone();
+    for view in views.iter().filter(|v| !v.gone.get() && v.is_attached()) {
+        if super::super::is_background(w, view.item) {
+            continue;
+        }
+        let Some(shared) = view.shared(w) else { continue };
+        let room = shared.work.lamps.borrow();
+        let total = count * ROOM as u64;
+        if room.len() != ROOM || room.nominal() != Circuit::BLINK {
+            continue;
+        }
+        if shared.work.paused_at.get().is_some() != paused
+            || shared.work.wake.get().is_some() == paused
+            || w.peek(shared.work.edges) != Some(total)
+            || room.total_edges() != total || room.events() != total
+            || room.solvers() != 0 || room.steps() != 0 || room.live_timers() != ROOM as u64
+        {
+            return Err(format!(
+                "Expected {total} observed events on 256 timers, paused={paused}. Got {} events, {} steps and {} solvers",
+                room.events(), room.steps(), room.solvers()
+            ));
+        }
+        const HALF: u64 = 500_000_000;
+        let start = room.lamps[0].started_ns;
+        let first = count.saturating_sub(60);
+        if super::now(&shared).checked_sub(start) != Some(count * HALF) {
+            return Err("The lamp clock and observation instant disagree".into());
+        }
+        for (n, lamp) in room.lamps.iter().enumerate() {
+            if lamp.started_ns != start || lamp.edges != count || !lamp.on
+                || !matches!(lamp.behavior, super::Behavior::Timed { due_ns, .. }
+                    if due_ns == start + (count + 1) * HALF)
+                || !lamp.trace.iter().rev().take(60).copied().eq(
+                    (first + 1..=count).rev().map(|i| start + i * HALF))
+            {
+                return Err(format!("Copy {} differs from the exact timed orbit at edge {count}", n+1));
+            }
+        }
+        return Ok(json!({
+            "initial_lights":ROOM, "edges":total, "start_ns":start,
+            "verified_from_exclusive":first, "verified_through":count, "period_ns":2 * HALF,
+            "timer_count":room.live_timers(), "solvers":room.solvers(), "steps":room.steps(),
+            "paused":paused, "wake":shared.work.wake.get().is_some(),
+        }));
+    }
+    Err("No live foreground room of 256 timed lamps".into())
 }
 
 fn memory() -> Option<(usize, usize)> {

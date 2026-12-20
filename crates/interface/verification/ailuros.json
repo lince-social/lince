@@ -17916,6 +17916,24 @@
      "tolerance": "exact",
      "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "The scheduler keeps the same ordered light history at every observation rate",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/lamps.rs",
+       "name": "changing_observation_cadence_preserves_every_timed_deadline"
+      }
+     },
+     "positive": "Observe a 256-copy room at 24, 60 and 144 Hz over a simulated minute",
+     "failure": "Leave the entire minute unobserved before draining its deadlines in a single call",
+     "expected": "The ordered delivery timestamp and copy index match the independent sequence for all 30,720 changes. Each frame contains exactly the changes due.",
+     "independent": "Enumerate copy indices 0 through 255 at each integral half second starting at 0.5 s",
+     "units": "ns, changes, steps and timers",
+     "tolerance": "Exact stamps and indices with no electrical steps",
+     "evidence": "Rust test log and two bounded trace checks in blink_room",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
     }
    ]
   },

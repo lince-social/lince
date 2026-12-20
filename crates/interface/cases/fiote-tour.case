@@ -588,6 +588,8 @@ wait for button "Save changes" in "Fiote"
 click button "Save changes" in "Fiote"
 wait for label "Save state" in "Fiote" value "Saved*"
 click button "Back to fiotes" in "Fiote"
+wait for button "Design" in "Fiote"
+wait rest
 click button "Design" in "Fiote"
 wait for combo "Model" in "Fiote" value "Scripted Brisk*"
 click button "← Where does adding a contact*" in "Fiote"

@@ -1035,10 +1035,9 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         );
         let panel = p.clone();
         look::make_button(w, n, Some(name.into()), move |w| {
-            // The open section's own button returns it to its first page.
-            if w.peek(panel.page) == Some(Page::Settings(section)) {
-                settings::root(&panel, w, section);
-            }
+            // Explicit navigation starts at the list, even after visiting another
+            // section. Direct links and Connect's return path still open a detail.
+            settings::root(&panel, w, section);
             panel.open_page(w, Page::Settings(section))
         });
         look::hover_visual(

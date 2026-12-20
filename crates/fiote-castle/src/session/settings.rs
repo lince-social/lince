@@ -365,7 +365,7 @@ fn target(p: &Panel, w: &mut World) -> String {
 
 /// Returns `section` to its first page: Providers to its list, with Connect's way back
 /// forgotten; Fiotes to its list, asking first when a Fiote's page has unsaved changes. The
-/// navigation's button of the open section calls it.
+/// sidebar calls it when the person selects a section.
 pub(super) fn root(p: &Rc<Panel>, w: &mut World, section: Section) {
     match section {
         Section::Providers => {

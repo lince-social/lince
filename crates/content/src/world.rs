@@ -1680,11 +1680,32 @@ impl World {
         n
     }
 
+    /// Only a live button with an action takes the pressed tint. Its base visual
+    /// can still change (hover, selection, theme) while the pointer is down.
+    pub(crate) fn pressed_button(&self, n: NodeIdx) -> bool {
+        self.pressed.is_some_and(|(_, node)| node == n)
+            && self.rows.handlers.get(&n).is_some_and(|h| h.click.is_some())
+            && self.rows.semantics.get(&n).is_some_and(|s| s.role == crate::rows::Role::Button)
+    }
+
+    pub(crate) fn repaint_press(&mut self) {
+        if let Some((_, n)) = self.pressed && self.pressed_button(n) {
+            self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        }
+    }
+
+    pub(crate) fn cancel_press(&mut self) {
+        self.repaint_press();
+        if let Some((_, node)) = self.pressed.take() {
+            self.native_event(node, crate::NativeEvent::Cancelled);
+        }
+    }
+
     /// Makes a node clickable.
     #[track_caller]
     pub fn on_click(&mut self, n: NodeIdx, action: Action) {
-        if self.pressed.is_some_and(|p|p.1==n) {
-            self.native_event(n, crate::NativeEvent::Cancelled);
+        if self.pressed.is_some_and(|p| p.1 == n) {
+            self.cancel_press();
         }
         let h = self.rows.handlers.entry(n).or_default();
         self.rows
@@ -2150,7 +2171,7 @@ impl World {
         }
         let old = self.focus.map(|f| f.1);
         if let Some(node) = old && self.pressed.is_some_and(|p| p.1 == node) {
-            self.native_event(node, crate::NativeEvent::Cancelled);
+            self.cancel_press();
         }
         self.focus_by_keyboard = by_keyboard;
         self.repaint_focus_ring(old);

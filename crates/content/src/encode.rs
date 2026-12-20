@@ -586,6 +586,21 @@ fn emit_node(
             );
         }
     }
+    if own_box && w.pressed_button(n) {
+        // Paint inside the button, behind the label. No change to its hit box,
+        // border width or ordinary visual survives a release or cancellation.
+        let scope = w.styles.scope_of(w.rows.item[i]);
+        let tint = w.styles.intern_visual_in(scope, Visual {
+            fill: crate::theme::faded(crate::theme::colour(crate::theme::slot::ACCENT), 72),
+            radius: w.styles.v_src(base).radius,
+            ..Visual::NONE
+        });
+        let (style, _) = w.styles.visual_gpu[tint.0 as usize];
+        out.push(
+            Prim::rect(Kind::Rect, [pos[0], pos[1], b.w, b.h], 0, 0, style, slot, clip),
+            r,
+        );
+    }
     if own_box
         && let Some((item, _)) = w.focus.filter(|f| f.1 == n)
         && (w.focus_by_keyboard || w.rows.handlers.get(&n).is_some_and(|h| h.focus_ring))

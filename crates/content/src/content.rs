@@ -498,8 +498,8 @@ impl Content {
                 if gained {
                     self.w.stage_focus = Some(item);
                 } else {
-                    if let Some((source, node)) = self.w.pressed && source == item {
-                        self.w.native_event(node, crate::NativeEvent::Cancelled);
+                    if self.w.pressed.is_some_and(|(source, _)| source == item) {
+                        self.w.cancel_press();
                     }
                     if self.w.stage_focus == Some(item) {
                         self.w.stage_focus = None;
@@ -1105,10 +1105,9 @@ impl Content {
                     self.dropped_press.push((item, button));
                     return;
                 }
-                if let Some((_,old)) = self.w.pressed {
-                    self.w.native_event(old, crate::NativeEvent::Cancelled);
-                }
+                self.w.cancel_press();
                 self.w.pressed = Some((item, n));
+                self.w.repaint_press();
                 self.w.native_event(n, crate::NativeEvent::Pressed);
                 self.w.drag_press(item, n, local);
                 self.w.held_press(item, n, local);
@@ -1156,6 +1155,7 @@ impl Content {
                     self.dropped_press.remove(i);
                     return;
                 }
+                self.w.repaint_press();
                 let pressed = self.w.pressed.take();
                 if let Some((_, old)) = pressed {
                     self.w.native_event(old, if pressed == Some((item,n)) && self.w.rows.is_live(n)
@@ -1172,9 +1172,7 @@ impl Content {
                 }
             }
             PointerKind::Cancel => {
-                if let Some((_, old)) = self.w.pressed.take() {
-                    self.w.native_event(old, crate::NativeEvent::Cancelled);
-                }
+                self.w.cancel_press();
                 let _ = self.w.drag_press_over();
                 self.w.held_end(false);
             }
@@ -1624,8 +1622,14 @@ impl Content {
                 self.free(m);
             }
             while let Some(ev) = ends.ui_rx.recv() {
+                // A release can run an expensive action. Publish the pressed
+                // button before consuming a release already waiting on the ring.
+                let press = match &ev {
+                    UiEvent::Pointer { kind: PointerKind::Press { .. }, node, .. } => Some(node.0),
+                    _ => None,
+                };
                 self.handle(ev);
-                if self.stop {
+                if self.stop || press.is_some_and(|n| self.w.pressed_button(n)) {
                     break;
                 }
             }

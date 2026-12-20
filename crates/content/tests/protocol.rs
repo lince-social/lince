@@ -136,6 +136,62 @@ fn a_timer_runs_once_when_due_and_a_cancelled_one_never() {
     assert_eq!(ran.get(), 1);
 }
 
+/// Even a tap whose press and release arrive in one batch paints the button
+/// before running the action. Cancellation removes exactly the same tint.
+#[test]
+fn a_queued_release_cannot_hide_pressed_button_feedback() {
+    use lince_wire::ChunkPatch;
+    for cancel in [false, true] {
+        let mut d = double();
+        let hits = Rc::new(Cell::new(0));
+        let h = hits.clone();
+        d.w().add_item(
+            1,
+            "Buttons",
+            Rc::new(move |w: &mut World, _, root| {
+                let b = w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), "Select");
+                let h = h.clone();
+                w.on_click(b, Action::Fn(Rc::new(move |_, _| h.set(h.get() + 1))));
+                w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+                w.rows.handlers.entry(b).or_default().focusable = true;
+            }),
+        );
+        d.place(1, [0.0, 0.0], [200.0, 100.0], Lod::Live);
+        d.pump();
+        d.attach();
+        let n = d.find(Role::Button, "Select").unwrap();
+        let r = d.node_rect(n).unwrap();
+        let (item, node, bind_gen, local, _) = d.hit([r[0] + 4.0, r[1] + 4.0]).unwrap();
+        let (mut stage, ends, _dynamics) = lince_wire::channels().unwrap();
+        let pointer = |seq, kind| UiEvent::Pointer {
+            seq, item, node, bind_gen, kind, local,
+            source: PointerSource::Mouse, mods: Mods(0), pen: None, time: 0,
+        };
+        stage.ui_tx.send(pointer(40, PointerKind::Press { button: button::LEFT, clicks: 1 }));
+        stage.ui_tx.send(pointer(41, if cancel {
+            PointerKind::Cancel
+        } else {
+            PointerKind::Release { button: button::LEFT }
+        }));
+        stage.ui_tx.send(UiEvent::Stop);
+        let content = d.c.run(ends, None);
+        let down = stage.txn_rx.recv().unwrap();
+        let up = stage.txn_rx.recv().unwrap();
+        assert_eq!((down.covers_input, up.covers_input), (40, 41));
+        let count = |txn: &lince_wire::Txn| txn.items.iter()
+            .filter(|u| u.item == item)
+            .flat_map(|u| &u.chunks)
+            .map(|patch| match patch {
+                ChunkPatch::Replace { range, .. } | ChunkPatch::Insert { range, .. } => range.count,
+                _ => 0,
+            }).sum::<u32>();
+        assert!(count(&up) > 0);
+        assert_eq!(count(&down), count(&up) + 1);
+        assert_eq!(hits.get(), u32::from(!cancel));
+        assert!(content.w.pressed.is_none());
+    }
+}
+
 /// A press acts on the control that was displayed, or on nothing; its release goes with it
 /// (C12.3, the `05s` E4 check).
 #[test]

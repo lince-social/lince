@@ -349,6 +349,12 @@ jobs:
               > "$out/$package.json" 2>/dev/null || true
             echo "::endgroup::"
           done
+          if [[ $GROUP == owners ]]; then
+            cargo test --locked -p lince-content --test protocol 2>&1 | tee "$out/lince-content.log"
+            echo "lince-content ${PIPESTATUS[0]}" >> "$out/status.txt"
+            cargo test --locked -p lince-content --test protocol --no-run --message-format=json \
+              > "$out/lince-content.json" 2>/dev/null || true
+          fi
           if [[ $GROUP == perf-circuit ]]; then
             # Keep b54_resources isolated in the default release build above.
             # The observers reside only in this separate unit-test executable.

@@ -240,7 +240,6 @@ pub fn host_tests(root: &Path, jobs: Jobs) -> Result<(Vec<(String, bool)>, Ran)>
 }
 
 #[cfg(test)]
-mod tests {#[cfg(test)]
 mod tests {
     use super::*;
 

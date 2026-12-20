@@ -470,9 +470,12 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
     status(w, top, "Account status", p.settings.note);
     models(p, w, body, acct);
     let actions = section(w, body, "");
+    // Check can finish between pressing and releasing Send a test message.
+    // Refresh the status and model list above without replacing that button.
+    let controls = w.memo(move |w| management_inputs(&w.read(acct)));
     let panel = p.clone();
     w.effect(move |w| {
-        let a = w.read(acct);
+        let a = w.read(controls);
         w.untrack(|w| manage(&panel, w, actions, &a));
     });
     replace_key(p, w, body, acct);
@@ -726,6 +729,41 @@ fn mark(
             Err(e) => w.set(note, e),
         },
     );
+}
+
+/// Only the fields used by the buttons, their targets and the affected Fiotes.
+/// In particular a changed owner must invalidate a pending press.
+fn management_inputs(a: &Value) -> Value {
+    if a.is_null() {
+        return Value::Null;
+    }
+    let mut inputs = json!({});
+    for key in ["id", "used_by", "route", "provider", "auth_method", "endpoint"] {
+        inputs[key] = a[key].clone();
+    }
+    inputs
+}
+
+#[test]
+fn checking_an_account_keeps_its_actions_until_the_target_changes() {
+    let mut account = json!({
+        "id":"brisk", "used_by":["design"], "route":"model", "provider":"custom",
+        "auth_method":"none", "endpoint":"http://localhost", "state":"ready"
+    });
+    let before = management_inputs(&account);
+    account["checked_at"] = json!("2026-12-20T23:15:30Z");
+    account["detail"] = json!("The endpoint listed the model.");
+    account["models"] = json!([{"name":"Scripted Brisk"}]);
+    assert_eq!(management_inputs(&account), before);
+    account["state"] = json!("answered");
+    assert_eq!(state(&account).split(',').next(), Some("Answered a test"));
+    assert_eq!(management_inputs(&account), before);
+    for key in ["id", "used_by", "route", "provider", "auth_method", "endpoint"] {
+        let mut changed = account.clone();
+        changed[key] = Value::Null;
+        assert_ne!(management_inputs(&changed), before, "{key}");
+    }
+    assert_eq!(management_inputs(&Value::Null), Value::Null);
 }
 
 /// Test, sign in again, log out, remove: each names the Fiotes it affects first.

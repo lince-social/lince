@@ -344,7 +344,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
             "Blue line and square · requested. Amber dashes and cross · tracker or simulated reference. Green dots and circle · fused estimate. Inspect left, right, summary or ns.",
         ],
         [
-            ("Controller name", "first", 125.),
+            ("Controller to track", "first", 125.),
             ("Left pod", "left 1 1 50 4096 0.1 paired-pi/1", 285.),
             ("Right pod", "right 1 1 50 4096 0.1 paired-pi/1", 285.),
             ("Gyro weight", "0.5", 95.),

@@ -989,8 +989,8 @@ fn by_hand(w: &mut World, section: NodeIdx, view: &Rc<Castle>, pitch: NodeIdx) {
     let row = look::wrap_row(w, section);
     let name = field(w, row, "Hole", "", 70.);
     let conductor = field(w, row, "Conductive group", "", 160.);
-    let x = field(w, row, "Hole x", "", 90.);
-    let y = field(w, row, "Hole y", "", 90.);
+    let x = field(w, row, "Board hole x", "", 90.);
+    let y = field(w, row, "Board hole y", "", 90.);
     let shown = w.signal(Arc::<str>::from(
         "Name a hole, its conductive group and its position with units. Holes of one group are \
          one conductor; nothing else joins them.",

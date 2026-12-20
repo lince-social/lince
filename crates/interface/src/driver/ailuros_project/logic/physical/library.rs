@@ -30,7 +30,7 @@ fn bind(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::Form<9>) {
     caption(
         w,
         panel,
-        "Use the Process field above and one key per file. Edit a view, save it, then declare its exact project path in Dependencies and record its terms. Bind each view here. Changing a file requires a new review of its bytes.",
+        "Use the Logic process field above and one key per file. Edit a view, save it, then declare its exact project path in Dependencies and record its terms. Bind each view here. Changing a file requires a new review of its bytes.",
     );
     caption(
         w,

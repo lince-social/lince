@@ -321,8 +321,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambie
 
     // A path between two pads: estimated, replaced, calculated.
     let row = look::wrap_row(w, section);
-    let from = field(w, row, "From pad", "J1.1", 60.);
-    let to = field(w, row, "To pad", "U1.1", 60.);
+    let from = field(w, row, "Power path from pad", "J1.1", 60.);
+    let to = field(w, row, "Power path to pad", "U1.1", 60.);
     let path_ohms = field(w, row, "Estimated path (Ω)", "", 60.);
     let path_source = field(w, row, "Path source", "", 160.);
     {

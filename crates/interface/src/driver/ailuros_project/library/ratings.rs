@@ -522,7 +522,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let fields_ui = [
         ("Component record", 138.),
         ("Accepted symbol", 151.),
-        ("Component family", 140.),
+        ("Supplier family", 140.),
         ("Part revision", 100.),
         ("Manufacturer", 132.),
         ("Manufacturer reference", 154.),

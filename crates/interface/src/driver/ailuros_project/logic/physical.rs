@@ -425,7 +425,7 @@ fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, case: &Case) {
             ("Measured logic", &case.measured, 125.),
             ("Exhaustive logic", &case.verified, 125.),
             ("Reason", &case.reason, 295.),
-            ("Process", "lab", 145.),
+            ("Logic process", "lab", 145.),
             (
                 "Views",
                 "kit tech cells logic rules devices rcx layers",

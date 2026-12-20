@@ -308,7 +308,7 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
             ("Data valid by ns", "", 100.),
             ("Flight time ns", "", 90.),
             ("Link model", "", 230.),
-            ("Reference net", "", 117.),
+            ("Link reference net", "", 117.),
             ("Fast link limits", "", 159.),
             ("Pair limits", "", 213.),
         ],

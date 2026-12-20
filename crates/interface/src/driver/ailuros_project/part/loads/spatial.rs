@@ -394,7 +394,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, editor: 
         ],
         [
             ("Spatial part", "", 175.),
-            ("Held face", "left", 115.),
+            ("Spatial load held face", "left", 115.),
             ("Traction face", "right", 115.),
             ("Face force N", "", 130.),
             ("Spatial K", "293.15", 90.),

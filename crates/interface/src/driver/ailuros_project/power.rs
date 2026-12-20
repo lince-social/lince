@@ -1280,7 +1280,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let element = field(w, row, "Element (hole, jumper, cable or copper id)", "", 160.);
     let measured = field(w, row, "Measured (Ω)", "", 70.);
-    let measured_source = field(w, row, "Measurement source", "", 160.);
+    let measured_source = field(w, row, "Resistance measurement source", "", 160.);
     {
         let v = view.clone();
         look::button(w, row, "Replace estimate with measurement", move |w| {

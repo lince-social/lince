@@ -600,7 +600,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, group);
     let fields = [
         ("Supply type", "purchased", 110.),
-        ("Process", "", 140.),
+        ("Supply process", "", 140.),
         ("Order identity", "", 130.),
         ("Cents stock yield days", "", 170.),
         ("Approval reference", "", 150.),

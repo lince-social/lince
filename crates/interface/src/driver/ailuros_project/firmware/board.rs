@@ -101,7 +101,7 @@ fn bind_in(
         module: typed.module.trim().to_owned(),
         chip: target.chip.clone(),
         evidence: typed.source.trim().to_owned(),
-        evidence_revision: number("Evidence revision", &typed.evidence_revision)?,
+        evidence_revision: number("Controller evidence revision", &typed.evidence_revision)?,
         crystal_hz: number("Crystal", &typed.crystal_hz)?,
         cpu_hz: number("CPU clock", &typed.cpu_hz)?,
         flash_bytes: number("Flash", &typed.flash_bytes)?,
@@ -464,8 +464,8 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     );
     let row = look::wrap_row(w, section);
     let buses = field(w, row, "Firmware buses (i2c0 i2c scl=scl sda=sda; …)", 240.);
-    let source = field(w, row, "Evidence source", 200.);
-    let evidence = field(w, row, "Evidence revision", 40.);
+    let source = field(w, row, "Controller evidence source", 200.);
+    let evidence = field(w, row, "Controller evidence revision", 40.);
     {
         let v = view.clone();
         look::button(w, row, "Bind board", move |w| {

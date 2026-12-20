@@ -94,7 +94,7 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) {
         ("Sheet Y mm", "40", 74.),
         ("Named ports", "", 219.),
         ("Local nets", "", 175.),
-        ("Reference prefix", "B", 96.),
+        ("Sheet reference prefix", "B", 96.),
         ("Edit occurrence", "", 106.),
         ("Shared value", "", 104.),
         ("Flattened terminal", "", 122.),

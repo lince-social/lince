@@ -607,7 +607,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
             "Inspect history, left, right, balance, stop or a time in ns. Changing the camera only loads the visible housing section.",
         ],
         [
-            ("Powered travel source", "first", 120.),
+            ("Travel for detail", "first", 120.),
             ("Left heat study", "left", 110.),
             ("Right heat study", "right", 110.),
             ("Pin in detail", "left", 85.),

@@ -243,7 +243,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         // The project's entry point as an IDE tab read from this project, with no file grant;
         // saving there stages it here (`members`).
         let v = view.clone();
-        look::button(w, row, "Edit in IDE", move |w| {
+        look::button(w, row, "Edit in IDE · main.rs", move |w| {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
@@ -418,7 +418,7 @@ fn pin_map(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         ("Signal", "sensor", 64usize),
         ("GPIO", "3", 3),
         ("Pin role", "analog", 16),
-        ("Net", "", 128),
+        ("Firmware net", "", 128),
     ]
     .map(|(name, initial, max)| {
         let column = look::column(w, row, 2.);

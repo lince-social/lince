@@ -336,7 +336,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
             "Set absolute bounds for local deviation, the selected temperature and total stored heat. Set a hot spot step to return by spatial replay. Inspect summary, a step or hot followed by a step.",
         ],
         [
-            ("Heat network name", "first", 120.),
+            ("Heat network to compare", "first", 120.),
             ("Temperature output", "mean", 105.),
             ("Biot upper bound", "0.05", 100.),
             ("Error K, K, J", "0.1,0.001,0.1", 165.),

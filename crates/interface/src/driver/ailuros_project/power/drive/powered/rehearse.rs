@@ -589,7 +589,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
             "Each variant replays from time zero and an interior checkpoint. Run again after reopening to compare against saved samples. Inspect all, base, slow, heavy or disconnected. Append checkpoint, a sample time or events and a time in ns.",
         ],
         [
-            ("Powered travel", "first", 115.),
+            ("Travel to rehearse", "first", 115.),
             ("Left heat network", "left", 100.),
             ("Right heat network", "right", 100.),
             ("Normal, slow ns", "10000000,50000000", 185.),

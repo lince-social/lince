@@ -382,7 +382,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
             "Capture once under a new name, save the project and run Controller replay with no device. Inspect sample 1, summary or a motion time in ns.",
         ],
         [
-            ("Powered travel", "first", 120.),
+            ("Controller travel", "first", 120.),
             ("Isolated firmware folder", "", 170.),
             ("Period ns", "20000000", 125.),
             ("Simulated stop ns", "800000000", 140.),

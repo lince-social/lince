@@ -362,7 +362,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
             "Compare this step, half and quarter steps with an independent rolling reference. Set bounds before running. Inspect all or the interval in ns. Reported errors cover both wheels and total supplied energy.",
         ],
         [
-            ("Powered travel source", "first", 115.),
+            ("Travel to refine", "first", 115.),
             ("Left winding heat", "left", 100.),
             ("Right winding heat", "right", 100.),
             ("Limits A, rad/s, K, J", "0.005,0.01,0.001,0.01", 220.),

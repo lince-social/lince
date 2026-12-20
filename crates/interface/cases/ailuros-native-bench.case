@@ -145,7 +145,11 @@ click field "Outline Y" in "Ailuros Project"
 key Ctrl+A
 type "0"
 click button "Measured outline" in "Ailuros Project"
+# The resistor has its own rating. It cannot inherit a connector's limit.
+click field "Power limit" in "Ailuros Project"
+type "250 mW"
 click button "Enter limits" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Package limits: power 250 mW."
 click field "Component family" in "Ailuros Project"
 key Ctrl+A
 type "Resistor"

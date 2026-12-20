@@ -99,14 +99,15 @@ const MAPPINGS: &[(&str, &str, &str)] = &[
 /// A tied case that is only the first part of its journey, then the cases that finish it, in the
 /// order they run. `ailuros_project_round_trip` saves the project and `ailuros_project_reopen`
 /// reopens it in a process of its own: [ailuros-project-format] asks for both, so the first half
-/// alone is a partial journey. The bench and the unfamiliar part are the same: their rows ask to
-/// save, reopen and repeat, which their `_reopen` cases do. A selection that runs the head without the rest after it is refused
-/// before it starts ([`tie`]), and a run credits the requirement only when every case of the
-/// journey ran in order and passed ([`report`]).
+/// alone is a partial journey. The bench, unfamiliar part, lamp checkpoint and local replacement
+/// also need the offline recipient. A selection that omits a recipient or runs it out of order
+/// is refused before it starts ([`tie`]). Credit needs both cases to pass in order ([`report`]).
 const JOURNEYS: &[(&str, &[&str])] = &[
     ("ailuros_project_round_trip", &["ailuros_project_reopen"]),
     ("ailuros_native_bench", &["ailuros_native_bench_reopen"]),
     ("ailuros_component_behavior", &["ailuros_component_behavior_reopen"]),
+    ("ailuros_simulation_detail", &["ailuros_simulation_detail_reopen"]),
+    ("ailuros_independent_build", &["ailuros_independent_build_reopen"]),
 ];
 
 /// The cases that check a requirement tied to `case`, in the order they must run: the case itself,
@@ -772,16 +773,28 @@ mod tests {
             assert_eq!(entry["credited"], serde_json::json!(expected), "{results:?}");
         }
 
-        // Simulation detail has a single case. Only its own pass earns credit.
-        let detail = "ailuros_simulation_detail";
-        for (results, expected) in [
-            (&whole[..], false),
-            (&[(detail, false)][..], false),
-            (&[(detail, true)][..], true),
+        // The other three producers also have a separate offline proof.
+        for (id, first, reopen) in [
+            ("ailuros-component-behavior", "ailuros_component_behavior", "ailuros_component_behavior_reopen"),
+            ("ailuros-simulation-detail", "ailuros_simulation_detail", "ailuros_simulation_detail_reopen"),
+            ("ailuros-independence", "ailuros_independent_build", "ailuros_independent_build_reopen"),
         ] {
-            let entry = row(results, "ailuros-simulation-detail");
-            assert_eq!(entry["journey"], serde_json::json!([detail]));
-            assert_eq!(entry["credited"], serde_json::json!(expected), "{results:?}");
+            let mut partial = tied_cases();
+            partial.retain(|case| case.name != reopen);
+            assert!(tie(&declared_now(), &partial).unwrap_err().contains(reopen));
+            for (results, expected) in [
+                (&whole[..], false),
+                (&[(first, false)][..], false),
+                (&[(first, true)][..], false),
+                (&[(reopen, true), (first, true)][..], false),
+                (&[(first, true), (reopen, false)][..], false),
+                (&[(first, false), (reopen, true)][..], false),
+                (&[(first, true), (reopen, true)][..], true),
+            ] {
+                let entry = row(results, id);
+                assert_eq!(entry["journey"], serde_json::json!([first, reopen]));
+                assert_eq!(entry["credited"], serde_json::json!(expected), "{id}: {results:?}");
+            }
         }
     }
 
@@ -794,7 +807,10 @@ mod tests {
             .expect("the case");
         cases[detail].open = vec!["the reopen in a new process".into()];
         let rules = tie(&declared_now(), &cases).expect("a partial case still runs");
-        let ran = [serde_json::json!({ "case": "ailuros_simulation_detail", "passed": true })];
+        let ran = [
+            serde_json::json!({ "case": "ailuros_simulation_detail", "passed": true }),
+            serde_json::json!({ "case": "ailuros_simulation_detail_reopen", "passed": true }),
+        ];
         let listed = report(&rules, &ran);
         let row = listed
             .as_array()

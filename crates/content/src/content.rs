@@ -1380,11 +1380,13 @@ impl Content {
         self.w.now_ns = t0;
         let runs0 = self.w.rt.stats.runs;
         self.w.flush();
-        let deadline = now_ns() + BUS_BUDGET_NS;
+        // A virtual circuit can be paused indefinitely. Its clock must
+        // neither suspend the budget for UI work nor spend it in one step.
+        let deadline = real_ns() + BUS_BUDGET_NS;
         while let Some(env) = self.bus.pop_front() {
             self.ran = true;
             self.w.apply_envelope(&env);
-            if now_ns() > deadline {
+            if real_ns() > deadline {
                 break;
             }
         }
@@ -1662,10 +1664,10 @@ impl Content {
             while ends.ui_rx.is_empty() && !self.stop && self.deferred_due() {
                 #[cfg(feature = "measure")]
                 ends.heartbeat.begin(unit_label, now_ns());
-                let t0 = now_ns();
+                let t0 = real_ns();
                 while self.unit()
                     && ends.ui_rx.is_empty()
-                    && now_ns() - t0 < self.sched.units_per_txn_ns
+                    && real_ns() - t0 < self.sched.units_per_txn_ns
                 {}
                 if let Some(t) = self.turn() {
                     ends.txn_tx.send(t);

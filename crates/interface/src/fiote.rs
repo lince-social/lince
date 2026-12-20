@@ -202,17 +202,20 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
         true
     }
     fn asking(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
-        let (target, local) = (self.panel.target(), self.source.is_none());
-        // The desk's access controls of this thread: in the strip, and behind the mark under
-        // the title.
-        let controls: Rc<dyn Fn(&mut World, lince_content::rows::NodeIdx)> =
-            Rc::new(move |w, n| {
-                if local {
-                    crate::canvas_host::desk::controls(w, n, target.clone());
-                }
-            });
-        self.panel.workspace_controls(controls.clone());
-        self.panel.asking(w, parent, move |w, n| controls(w, n));
+        use crate::canvas_host::desk::{Controls, controls};
+        let thread = self.panel.target().1;
+        let held = thread.clone();
+        let local = self.source.is_none();
+        self.panel.workspace_controls(Rc::new(move |w, n| {
+            if local {
+                controls(w, n, held.clone(), Controls::Held);
+            }
+        }));
+        self.panel.asking(w, parent, move |w, n| {
+            if local {
+                controls(w, n, thread, Controls::Requests);
+            }
+        });
     }
     fn mentions(&self, w: &mut World, names: Vec<String>) {
         self.panel.mentions(w, names);
@@ -248,7 +251,8 @@ impl lince_boards::threads::ThreadAgent for ThreadAgent {
     }
     fn workspace_access(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
         if self.source.is_none() {
-            crate::canvas_host::desk::controls(w, parent, self.panel.target());
+            use crate::canvas_host::desk::{Controls, controls};
+            controls(w, parent, self.panel.target().1, Controls::All);
         }
     }
     fn watch(&self, w: &mut World) {
@@ -480,6 +484,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     w.set_ext(Rc::new(lince_component_hosts::FioteGrants {
         list: Rc::new(crate::canvas_host::desk::grants),
         revoke: Rc::new(crate::canvas_host::desk::revoke),
+        stop: Rc::new(crate::canvas_host::desk::stop),
     }));
     // Configuration has a Fiote appearance page: it opens as a Sand on the canvas.
     w.set_ext(Rc::new(lince_component_hosts::OpenFioteAppearance(Rc::new(

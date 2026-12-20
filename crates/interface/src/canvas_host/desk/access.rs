@@ -25,13 +25,15 @@ pub(super) struct Prompt {
 }
 
 struct Banner {
+    who: String,
+    order: u64,
     pending: Option<Prompt>,
     text: String,
     grant: Grant,
 }
 
 struct Access {
-    subjects: RefCell<BTreeMap<Key, (Pid, BTreeSet<Pid>)>>,
+    subjects: RefCell<BTreeMap<String, (Pid, BTreeSet<Pid>)>>,
     rows: RefCell<BTreeMap<Key, Banner>>,
     changed: Signal<u64>,
 }
@@ -51,6 +53,21 @@ fn state(w: &mut World) -> Rc<Access> {
 fn bump(w: &mut World, s: &Access) {
     let n = w.peek(s.changed).unwrap_or(0);
     w.set(s.changed, n.wrapping_add(1));
+}
+
+pub(crate) fn stop(w: &mut World, target: Option<(&str, &str)>) {
+    if let Some((record, thread)) = target {
+        turn(w, (record.to_owned(), thread.to_owned()), true);
+    } else if let Some(s) = w.ext::<Access>() {
+        s.subjects.borrow_mut().clear();
+        for (_, b) in std::mem::take(&mut *s.rows.borrow_mut()) {
+            b.grant.revoke();
+            if let Some(p) = b.pending {
+                p.work.fail("The operator stopped all Fiotes");
+            }
+        }
+        bump(w, &s);
+    }
 }
 
 /// Freeze the user's selection at Send, before the first provider round trip.
@@ -81,7 +98,7 @@ pub(crate) fn turn(w: &mut World, key: Key, stop: bool) {
             .into_iter()
             .filter_map(|id| map.as_ref()?.pid_of(id))
             .collect();
-        s.subjects.borrow_mut().insert(key, (ws, ids));
+        s.subjects.borrow_mut().insert(key.1, (ws, ids));
     }
 }
 
@@ -107,7 +124,7 @@ pub(crate) fn switched(w: &mut World) {
 }
 
 pub(super) fn subject(w: &mut World, key: &Key) -> Option<(Pid, BTreeSet<Pid>)> {
-    state(w).subjects.borrow().get(key).cloned()
+    state(w).subjects.borrow().get(&key.1).cloned()
 }
 
 pub(super) fn offer(w: &mut World, p: Prompt) {
@@ -127,9 +144,16 @@ pub(super) fn offer(w: &mut World, p: Prompt) {
         return;
     }
     let grant = p.work.grant.clone();
+    let who = if p.work.call.who.trim().is_empty() {
+        key.0.clone()
+    } else {
+        p.work.call.who.clone()
+    };
     if let Some(old) = rows.insert(
         key,
         Banner {
+            who,
+            order: w.peek(s.changed).unwrap_or(0),
             pending: Some(p),
             grant,
             text: String::new(),
@@ -161,13 +185,15 @@ fn reject(w: &mut World, key: &Key) {
     }
     bump(w, &s);
 }
-fn allow(w: &mut World, key: &Key, choice: Option<&Candidate>) {
+fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
     let s = state(w);
     if w.gated() {
         return;
     }
     let mut rows = s.rows.borrow_mut();
-    let Some(b) = rows.get_mut(key) else { return };
+    let Some(b) = rows.get_mut(key).filter(|b| b.order == order) else {
+        return;
+    };
     let Some(mut p) = b.pending.take() else {
         return;
     };
@@ -208,7 +234,7 @@ pub(crate) fn grants(
         .filter(|(_, b)| b.pending.is_none())
         .map(|((record, thread), b)| lince_component_hosts::FioteGrant {
             key: format!("{record}\u{1f}{thread}"),
-            who: record.clone(),
+            who: b.who.clone(),
             thread: thread.clone(),
             target: b.grant.label.clone(),
             allows: if b.grant.images.load(Ordering::Acquire) {
@@ -227,114 +253,169 @@ pub(crate) fn revoke(w: &mut World, key: &str) {
     }
 }
 
-pub(crate) fn controls(w: &mut World, parent: NodeIdx, key: Key) {
+/// A Castle reserves the composer strip for outstanding requests. Once
+/// approved, sharing and revocation live under the title. A Record's thread
+/// has only one slot for both.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Controls {
+    Requests,
+    Held,
+    All,
+}
+
+pub(crate) fn controls(w: &mut World, parent: NodeIdx, thread: String, show: Controls) {
     let s = state(w);
     w.effect(move |w| {
         w.get(s.changed);
         let rows = s.rows.borrow();
-        let Some(b) = rows.get(&key) else { return };
-        w.untrack(|w| {
-            let row = look::wrap_row(w, parent);
-            // Omit the whole decision subtree from the delegated Geist catalog.
-            w.part_key(row, "geist-authority");
-            if let Some(p) = &b.pending {
-                let editable = p.choices.iter().any(|c| c.editable);
-                let scope = if p.choices.iter().any(|c| c.existing.is_some()) {
-                    "Read and edit selected group"
-                } else if editable {
-                    "Read and edit chosen Sand"
-                } else if p.choices.is_empty() {
-                    "Start here"
-                } else {
-                    "Inspect and visit tabs"
-                };
-                look::label(
-                    w,
-                    row,
-                    look::BODY,
-                    look::INK,
-                    &format!(
-                        "{} · {scope} · create, edit and save sketches",
-                        p.workspace_name
-                    ),
-                );
-                let many = p.choices.len() > 1;
-                let choices: Vec<_> = if p.choices.is_empty() {
-                    vec![None]
-                } else {
-                    p.choices.iter().cloned().map(Some).collect()
-                };
-                for choice in choices {
-                    let pid = choice.as_ref().map(|c| c.pid);
-                    let label = choice.as_ref().map_or_else(
-                        || "Allow here".to_string(),
-                        |c| format!("Allow here · {}", c.title),
-                    );
-                    let k = key.clone();
-                    let n = look::button(w, row, &label, move |w| allow(w, &k, choice.as_ref()));
-                    if let Some(h) = w.rows.handlers.get_mut(&n) {
-                        h.keep_selection = true;
-                    }
-                    if let Some(pid) = pid {
-                        w.on_hover(n, move |w, _, over| {
-                            let target = w
-                                .ext::<crate::areas::Placed>()
-                                .and_then(|map| map.item_of(pid))
-                                .and_then(|id| {
-                                    let [x, y] = w.items.get(&id)?.size;
-                                    Some((id, 0, [0., 0., x, y]))
-                                });
-                            w.highlight(if over { target } else { None });
-                        });
-                    }
-                }
-                if many {
-                    look::label(w, row, look::SMALL, look::MUTED, "Hover to locate");
-                }
-            } else {
-                look::label(
-                    w,
-                    row,
-                    look::BODY,
-                    look::INK,
-                    &format!("{} · {}", b.grant.label, b.text),
-                );
-                let on = b.grant.images.load(Ordering::Acquire);
-                let g = b.grant.clone();
-                let st = s.clone();
-                let n = look::button(
-                    w,
-                    row,
-                    if on {
-                        "Stop sharing view"
-                    } else {
-                        "Share sketch view"
-                    },
-                    move |w| {
-                        g.images.store(!on, Ordering::Release);
-                        bump(w, &st);
-                    },
-                );
-                look::tip(w, n, "Share sketch pieces, the capture-enabled subject and their open popups with this conversation on request.", false);
-                if let Some(h) = w.rows.handlers.get_mut(&n) {
-                    h.keep_selection = true;
-                }
+        // At mount the panel may still know only the previous Fiote. A
+        // thread can also have multiple speakers. Render by thread, while
+        // every individual decision keeps its precise actor and grant.
+        let mut waiting = rows
+            .iter()
+            .filter(|((_, t), b)| *t == thread && b.pending.as_ref().is_some_and(|p| p.work.live()))
+            .collect::<Vec<_>>();
+        waiting.sort_by_key(|(_, b)| b.order);
+        let count = waiting.len();
+        let held = rows
+            .iter()
+            .filter(|((_, t), b)| *t == thread && b.pending.is_none());
+        for (key, b) in waiting.into_iter().take(1).chain(held) {
+            if (show == Controls::Requests && b.pending.is_none())
+                || (show == Controls::Held && b.pending.is_some())
+            {
+                continue;
             }
-            let k = key.clone();
-            let n = look::button(
-                w,
-                row,
-                if b.pending.is_some() {
-                    "Decline"
-                } else {
-                    "Revoke access"
-                },
-                move |w| reject(w, &k),
+            w.untrack(|w| banner(w, parent, &s, key, b, count));
+        }
+    });
+}
+
+fn banner(w: &mut World, parent: NodeIdx, s: &Rc<Access>, key: &Key, b: &Banner, count: usize) {
+    let order = b.order;
+    // Omit the whole decision subtree from the delegated Geist catalog.
+    let card = look::column(w, parent, 4.);
+    w.part_key(card, "geist-authority");
+    let row = look::wrap_row(w, card);
+    if let Some(p) = &b.pending {
+        let editable = p.choices.iter().any(|c| c.editable);
+        let scope = if p.choices.iter().any(|c| c.existing.is_some()) {
+            "Read and edit selected group"
+        } else if editable {
+            "Read and edit chosen Sand"
+        } else if p.choices.is_empty() {
+            "Start here"
+        } else {
+            "Inspect and visit tabs"
+        };
+        let label = format!(
+            "{} asks to create, edit and save sketches · {} · {scope}",
+            b.who, p.workspace_name
+        );
+        let name = look::label(w, row, look::BODY, look::INK, &label);
+        w.semantics(
+            name,
+            lince_content::rows::Semantics {
+                role: lince_content::rows::Role::Label,
+                name: Some(label.into()),
+                live: Some(lince_content::rows::Live::Polite),
+                ..Default::default()
+            },
+        );
+        if count > 1 {
+            look::label(w, row, look::SMALL, look::MUTED, &format!("1 of {count}"));
+        }
+        let many = p.choices.len() > 1;
+        let choices: Vec<_> = if p.choices.is_empty() {
+            vec![None]
+        } else {
+            p.choices.iter().cloned().map(Some).collect()
+        };
+        for choice in choices {
+            let pid = choice.as_ref().map(|c| c.pid);
+            let label = choice.as_ref().map_or_else(
+                || "Allow here".to_string(),
+                |c| format!("Allow here · {}", c.title),
             );
+            let k = key.clone();
+            let n = look::button(w, row, &label, move |w| {
+                allow(w, &k, order, choice.as_ref())
+            });
             if let Some(h) = w.rows.handlers.get_mut(&n) {
                 h.keep_selection = true;
             }
-            w.on_cleanup(|w| w.highlight(None));
-        });
-    });
+            if let Some(pid) = pid {
+                w.on_hover(n, move |w, _, over| {
+                    let target = w
+                        .ext::<crate::areas::Placed>()
+                        .and_then(|map| map.item_of(pid))
+                        .and_then(|id| {
+                            let [x, y] = w.items.get(&id)?.size;
+                            Some((id, 0, [0., 0., x, y]))
+                        });
+                    w.highlight(if over { target } else { None });
+                });
+            }
+        }
+        if many {
+            look::label(w, row, look::SMALL, look::MUTED, "Hover to locate");
+        }
+    } else {
+        look::label(
+            w,
+            row,
+            look::BODY,
+            look::INK,
+            &format!("{} · {} · {}", b.who, b.grant.label, b.text),
+        );
+        let on = b.grant.images.load(Ordering::Acquire);
+        let g = b.grant.clone();
+        let st = s.clone();
+        let n = look::button(
+            w,
+            row,
+            if on {
+                "Stop sharing view"
+            } else {
+                "Share sketch view"
+            },
+            move |w| {
+                g.images.store(!on, Ordering::Release);
+                bump(w, &st);
+            },
+        );
+        look::tip(
+            w,
+            n,
+            "Share sketch pieces, the capture-enabled subject and their open popups with this conversation on request.",
+            false,
+        );
+        if let Some(h) = w.rows.handlers.get_mut(&n) {
+            h.keep_selection = true;
+        }
+    }
+    let k = key.clone();
+    let n = look::button(
+        w,
+        row,
+        if b.pending.is_some() {
+            "Decline"
+        } else {
+            "Revoke access"
+        },
+        move |w| {
+            if state(w)
+                .rows
+                .borrow()
+                .get(&k)
+                .is_some_and(|b| b.order == order)
+            {
+                reject(w, &k)
+            }
+        },
+    );
+    if let Some(h) = w.rows.handlers.get_mut(&n) {
+        h.keep_selection = true;
+    }
+    w.on_cleanup(|w| w.highlight(None));
 }

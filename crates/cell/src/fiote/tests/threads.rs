@@ -890,10 +890,27 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
             choices: Vec::new(),
         })
         .await
-        .unwrap()
-        .opened_thread
         .unwrap();
+    assert_eq!(own.opened_source.as_ref(), Some(&design));
+    let own = own.opened_thread.unwrap();
     assert_eq!(host.thread_fiote(&own).await.unwrap(), design);
+    // A fresh Castle starts with Automatic and no source. Its thread gets a
+    // real parent while the choice of who answers stays automatic.
+    let picked = host.intake_selection().await.unwrap().unwrap().record;
+    let opened = host
+        .handle(Request::NewThread {
+            source: None,
+            title: "From the canvas".into(),
+            recipients: vec![always("automatic")],
+            choices: Vec::new(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(opened.opened_source.as_ref(), Some(&picked));
+    let thread = opened.opened_thread.unwrap();
+    assert_eq!(host.thread_fiote(&thread).await.unwrap(), picked);
+    let status = host.handle(Request::InspectThread { thread }).await.unwrap();
+    assert_eq!(status.recipients, vec![always("automatic")]);
     assert!(
         host.handle(Request::NewThread {
             source: None,

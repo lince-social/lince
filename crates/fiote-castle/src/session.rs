@@ -1745,8 +1745,17 @@ impl Panel {
             .collect();
         w.set(self.rows, Rc::new(rows));
     }
+    /// The desktop may still have a decision pending or an edit queued.
+    fn interrupt_workspace(&self, w: &mut World, target: Option<(&str, &str)>) {
+        if w.cell_source(self.item).is_none()
+            && let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>()
+        {
+            (grants.stop)(w, target);
+        }
+    }
     /// `/stop-all`: every Fiote reply, waiting run and outside access stops.
     pub fn stop_all(self: &Rc<Self>, w: &mut World) {
+        self.interrupt_workspace(w, None);
         self.quiet(w, "StopAll", Value::Null, |p, w, reply| {
             if reply.is_some() {
                 w.set(

@@ -102,36 +102,64 @@ pub(crate) fn free(scene: &Scene, ws: Pid, anchor: Option<Pid>, size: [f64; 2]) 
             let [x, y, _] = p.pos.to_units();
             [x + (p.natural[0] as f64 + size[0]) * 0.5 + 32., y]
         });
-    let mut far = x;
-    for radius in 0i32..=12 {
-        for a in -radius..=radius {
-            for b in -radius..=radius {
-                if a.abs().max(b.abs()) != radius {
-                    continue;
-                }
-                let at = [
-                    x + a as f64 * (size[0] + 28.),
-                    y + b as f64 * (size[1] + 28.),
-                ];
-                if space
-                    .z_order
-                    .iter()
-                    .filter_map(|id| scene.placements.get(id))
-                    .all(|p| {
-                        let [px, py, _] = p.pos.to_units();
-                        let dx = (size[0] + p.natural[0] as f64) * 0.5 + 16.;
-                        far = far.max(px + dx);
-                        matches!(p.content, Content::Area)
-                            || (px - at[0]).abs() >= dx
-                            || (py - at[1]).abs() >= (size[1] + p.natural[1] as f64) * 0.5 + 16.
-                    })
-                {
-                    return at;
-                }
-            }
+    // A Castle often covers the camera centre. Find the first free space
+    // along each axis, so a new sketch can sit beside it without jumping a
+    // whole grid cell or starting in a distant corner.
+    let mut across = Vec::new();
+    let mut down = Vec::new();
+    for p in space
+        .z_order
+        .iter()
+        .filter_map(|id| scene.placements.get(id))
+    {
+        if matches!(p.content, Content::Area) {
+            continue;
+        }
+        let [px, py, _] = p.pos.to_units();
+        let dx = (size[0] + p.natural[0] as f64) * 0.5 + 16.;
+        let dy = (size[1] + p.natural[1] as f64) * 0.5 + 16.;
+        if (py - y).abs() < dy {
+            across.push((px - dx, px + dx));
+        }
+        if (px - x).abs() < dx {
+            down.push((py - dy, py + dy));
         }
     }
-    [far, y]
+    // Merge overlapping blocked intervals. Positions exactly on the outer
+    // edge still have the 16-unit gap.
+    fn nearest(at: f64, mut spans: Vec<(f64, f64)>) -> f64 {
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut run: Option<(f64, f64)> = None;
+        for (lo, hi) in spans {
+            if let Some((start, end)) = run
+                && lo < end
+            {
+                run = Some((start, hi.max(end)));
+            } else if lo < at {
+                run = Some((lo, hi));
+            } else {
+                break;
+            }
+        }
+        match run {
+            Some((lo, hi)) if lo < at && at < hi => {
+                if at - lo < hi - at {
+                    lo
+                } else {
+                    hi
+                }
+            }
+            _ => at,
+        }
+    }
+    let side = nearest(x, across);
+    // On a landscape canvas there is usually more room on either side.
+    let vertical = nearest(y, down);
+    if (side - x).abs() <= (vertical - y).abs() * 1.5 {
+        [side, y]
+    } else {
+        [x, vertical]
+    }
 }
 
 fn add(n: NewItem) -> SceneOp {

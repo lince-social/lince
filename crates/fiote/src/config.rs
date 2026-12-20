@@ -312,6 +312,9 @@ pub struct Status {
     /// The thread `NewThread` created.
     #[serde(default)]
     pub opened_thread: Option<String>,
+    /// The Record that owns the new thread, including when the Cell chose it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_source: Option<String>,
     /// The local person's standing recipients in the inspected thread.
     #[serde(default)]
     pub recipients: Vec<Recipient>,

@@ -975,11 +975,14 @@ pub struct FioteGrant {
 pub type ListFioteGrants = dyn Fn(&mut World, lince_content::vocab::ItemId) -> Vec<FioteGrant>;
 /// Revokes grant `key` at once.
 pub type RevokeFioteGrant = dyn Fn(&mut World, &str);
+/// Interrupt one Fiote in one thread, or revoke all local access on Stop everything.
+pub type StopFioteGrants = dyn Fn(&mut World, Option<(&str, &str)>);
 /// The live workspace grants of Fiotes, and how to revoke one. With none installed, Permissions
 /// lists only outside connections.
 pub struct FioteGrants {
     pub list: Rc<ListFioteGrants>,
     pub revoke: Rc<RevokeFioteGrant>,
+    pub stop: Rc<StopFioteGrants>,
 }
 
 /// Opens Configuration at its Fiote appearance page. With none installed, Fiote Settings shows

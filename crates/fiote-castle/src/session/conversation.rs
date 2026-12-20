@@ -944,6 +944,7 @@ pub(super) fn stop(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
 /// Ends one Fiote's reply in the shown thread; the others go on.
 fn stop_fiote(p: &Rc<Panel>, w: &mut World, fiote: &str) {
     let thread = p.thread.borrow().clone();
+    p.interrupt_workspace(w, Some((fiote, &thread)));
     p.quiet(
         w,
         "StopFiote",

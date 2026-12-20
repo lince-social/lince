@@ -184,8 +184,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     let fields = look::stack(w, page);
     // Who answers and where are the person's own choices: the operator's.
     w.part_key(fields, "geist-authority");
-    within(p, w, fields);
     let changed = w.signal(());
+    within(p, w, fields, changed);
     answers(p, w, page, changed);
     // To directly above the message, as in a conversation's composer.
     let composer = w.node(
@@ -225,7 +225,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
 }
 
 /// **In**: the Record the thread goes in.
-fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     let line = captioned(w, parent, "In");
     let mut places: Vec<(Option<String>, String)> = vec![(None, own_threads(p))];
     let rows = w.peek(p.rows).unwrap_or_default();
@@ -275,6 +275,7 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             let mut names = names.clone();
             // The status may come after the page: the Fiote's name follows it.
             w.get(own.redraw);
+            w.get(changed);
             names[0] = Arc::from(own_threads(&own));
             if let Some((sub, head)) = asked
                 && let Some(title) = head_text(w, sub, head)
@@ -295,24 +296,23 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     quiet_combo(w, combo);
 }
 
-/// "Design's own threads": whose own threads a new thread goes in by default, the Fiote this
-/// Castle is for, else the one the status names, else the first it lists (the root).
+/// With no explicit Record the Cell uses the first Fiote in To.
 fn own_threads(p: &Panel) -> String {
-    let record = p.record.borrow().clone();
+    let fresh = p.fresh.borrow();
     p.data
         .borrow()
         .as_ref()
         .and_then(|s| {
-            let named = match record.as_str() {
-                "" => text(&s.visible, "record"),
-                record => record,
-            };
             let fiotes = array(&s.visible["fiotes"]);
-            fiotes
-                .iter()
-                .find(|f| !named.is_empty() && text(f, "record") == named)
-                .or(fiotes.first())
-                .map(|f| text(f, "title").to_owned())
+            let first = if fresh.automatic {
+                Some(&s.visible["intake"])
+            } else {
+                fresh
+                    .to
+                    .iter()
+                    .find_map(|id| fiotes.iter().find(|f| text(f, "record") == id))
+            };
+            first.map(|f| text(f, "title").to_owned())
         })
         .filter(|t| !t.is_empty())
         .map_or_else(
@@ -1150,7 +1150,9 @@ fn send(p: &Rc<Panel>, w: &mut World, field: NodeIdx, busy: &Rc<Cell<bool>>) {
             }
             p.first.replace(Some((thread.to_owned(), typed)));
             w.set(p.status, "".into());
-            p.open_thread(w, &source.unwrap_or_default(), thread);
+            // The title subscription needs the thread's actual parent on the
+            // first frame, before the sidebar and participant status arrive.
+            p.open_thread(w, text(s, "opened_source"), thread);
         },
     );
 }

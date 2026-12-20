@@ -27,6 +27,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let row_of = main_buttons(w, s);
     let panel = p.clone();
     confirm_main(w, row_of, "Stop everything", move |w| {
+        panel.interrupt_workspace(w, None);
         let note = panel.settings.note;
         ask(
             &panel,

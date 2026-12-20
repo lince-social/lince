@@ -1069,7 +1069,7 @@ impl Host {
         title: String,
         recipients: Vec<Recipient>,
         choices: Vec<ThreadChoice>,
-    ) -> Result<String, String> {
+    ) -> Result<(String, String), String> {
         let recipients = distinct(recipients)?;
         let mut choices = self.checked_choices(choices).await?;
         // A thread keeps what each Fiote it addresses starts with, until someone changes it in
@@ -1106,6 +1106,11 @@ impl Host {
                         break;
                     }
                 }
+                // The regular Automatic route can also start at the Castle
+                // without a selected Record. Keep Automatic as the recipient.
+                if first.is_none() && recipients.iter().any(|r| r.id == "automatic") {
+                    first = self.intake_selection().await?.map(|i| i.record);
+                }
                 first.ok_or("Choose the Record this thread belongs to, or a Fiote to talk to.")?
             }
         };
@@ -1117,7 +1122,7 @@ impl Host {
             .engine
             .act(
                 Action::CreateThread {
-                    target,
+                    target: target.clone(),
                     head: head.into(),
                 },
                 None,
@@ -1137,7 +1142,7 @@ impl Host {
         // they were saved. A thread made outside a request (a seed, a handoff) marks no change
         // otherwise.
         self.changes.bump();
-        Ok(thread)
+        Ok((thread, target))
     }
 
     /// A new thread of Fiote `fiote` that it always answers, made as `NewThread` makes one.
@@ -1152,6 +1157,7 @@ impl Host {
             Vec::new(),
         )
         .await
+        .map(|(thread, _)| thread)
     }
 
     /// Whether `record` is a Fiote.

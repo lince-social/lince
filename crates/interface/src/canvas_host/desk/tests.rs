@@ -102,6 +102,7 @@ fn change(d: &mut Desktop, s: &mut Session, lib: &castles::Library, mut r: Value
     let (reply, _rx) = tokio::sync::oneshot::channel();
     let call = WorkspaceCall {
         record: "fiote".into(),
+        who: "Design".into(),
         thread: "here".into(),
         request: r,
         live: Arc::new(AtomicBool::new(true)),
@@ -114,6 +115,38 @@ fn change(d: &mut Desktop, s: &mut Session, lib: &castles::Library, mut r: Value
     };
     let scene = d.scene.clone();
     s.change(d, &work, d.version, &scene, lib)
+}
+
+#[test]
+fn a_new_sketch_stays_beside_the_centre_castle_and_copies_use_free_space() {
+    let (mut d, s) = setup();
+    let ws = s.grant.ws;
+    let centre = s.grant.subject.unwrap();
+    d.scene.placements.get_mut(&centre).unwrap().natural = [880., 660.];
+    let size = [360., 480.];
+    assert_eq!(edits::free(&d.scene, ws, None, size), [636., 0.]);
+    assert_eq!(edits::free(&d.scene, ws, Some(centre), size), [652., 0.]);
+    let mut card = new_placement(
+        Content::Native {
+            kind: sands::EDITABLE.into(),
+        },
+        [636., 0.],
+        [280., 112.],
+        "Note",
+    );
+    card.workspace = ws;
+    d.scene
+        .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: card,
+            at: ZAt::Top,
+            area: None,
+            settings: vec![],
+        })))
+        .unwrap();
+    assert_eq!(edits::free(&d.scene, ws, None, size), [-636., 0.]);
+    let camera = &mut d.scene.workspaces.get_mut(&ws).unwrap().cameras.flat;
+    camera.centre = lince_scene::WorldPos::from_units([2100., 500., 0.]);
+    assert_eq!(edits::free(&d.scene, ws, None, size), [2100., 500.]);
 }
 
 #[test]
@@ -303,7 +336,12 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
         .collect::<Vec<_>>();
     assert_eq!(tabs.len(), 3);
     assert!(!list.to_string().contains("Prepare next action"));
-    assert!(!crate::geist::control::list(stage.w(), 1).unwrap().to_string().contains("Add contact"));
+    assert!(
+        !crate::geist::control::list(stage.w(), 1)
+            .unwrap()
+            .to_string()
+            .contains("Add contact")
+    );
     assert!(
         tabs.iter()
             .all(|t| t["persistent"] == true && t["canvas_part"].is_string())
@@ -456,7 +494,7 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     })
     .await
     .unwrap();
-    let target = (record.clone(), thread.clone());
+    let target = thread.clone();
     let cell = cell::CellRuntime {
         speech: None,
         commands: Default::default(),
@@ -529,7 +567,7 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
         "Conversation",
         Rc::new(move |w, _, root| {
             w.set_layout(root, lince_controls::look::column_layout());
-            controls(w, root, target.clone());
+            controls(w, root, target.clone(), Controls::All);
         }),
     );
     stage.place(1, [0., 0.], [1100., 260.], Lod::Live);
@@ -566,7 +604,7 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     let edit = json!({"op":"edit","revision":result["revision"],"request_id":"first","pieces":[{"kind":"note","text":"Real journal","id":"note"}]});
     assert!(
         engine
-            .ask_workspace(&record, &record, "other", edit.clone())
+            .ask_workspace(&record, &record, "Design", "other", edit.clone())
             .await
             .is_err()
     );
@@ -630,12 +668,47 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     assert_eq!(latest["revision"], results[3]["revision"]);
     let mut edit = edit;
     edit["revision"] = latest["revision"].clone();
+    // A second speaker in the *same* thread must appear by name and ask
+    // separately. Stopping it must leave the original grant intact.
+    assert!(
+        engine
+            .ask_workspace("research", "research", "Research", &thread, edit.clone())
+            .await
+            .is_err()
+    );
+    let ask = engine.ask_workspace(
+        "research",
+        "research",
+        "Research",
+        &thread,
+        json!({"op":"inspect"}),
+    );
+    tokio::pin!(ask);
+    let mut stopped = false;
+    let refused = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            tokio::select! {
+                result = &mut ask => break result,
+                _ = tokio::time::sleep(Duration::from_millis(2)) => {
+                    stage.pump();
+                    if stage.find(Role::Button, "Allow here").is_some() {
+                        assert!(stage.find(Role::Label, "Research asks to create, edit and save sketches · Studio · Start here").is_some());
+                        stop(stage.w(), Some(("research", &thread)));
+                        stopped = true;
+                    }
+                }
+            }
+        }
+    }).await.unwrap();
+    assert!(stopped && refused.is_err());
     stage.pump();
+    assert!(stage.find(Role::Button, "Allow here").is_none());
+    assert_eq!(grants(stage.w(), 1).len(), 1);
     stage.click(Role::Button, "Revoke access").unwrap();
     stage.pump();
     assert!(
         engine
-            .ask_workspace(&record, &record, &thread, edit)
+            .ask_workspace(&record, &record, "Design", &thread, edit)
             .await
             .is_err()
     );
@@ -671,6 +744,7 @@ fn a_workspace_switch_or_stop_invalidates_even_a_dispatched_write() {
     let work = Work {
         call: WorkspaceCall {
             record: "fiote".into(),
+            who: "Design".into(),
             thread: "here".into(),
             request: json!({"op":"edit"}),
             live: Arc::new(AtomicBool::new(true)),

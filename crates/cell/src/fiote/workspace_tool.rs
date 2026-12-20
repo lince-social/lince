@@ -6,6 +6,7 @@ pub(super) struct Desktop {
     pub engine: Arc<engine::Engine>,
     pub agent: String,
     pub record: String,
+    pub who: String,
     pub thread: String,
 }
 
@@ -27,7 +28,7 @@ impl fiote::tools::Tool for Desktop {
         let value =
             serde_json::from_str(request).map_err(|e| format!("Invalid workspace request: {e}"))?;
         self.engine
-            .ask_workspace(&self.agent, &self.record, &self.thread, value)
+            .ask_workspace(&self.agent, &self.record, &self.who, &self.thread, value)
             .await
     }
 }

@@ -993,9 +993,10 @@ impl Service for Host {
                 recipients,
                 choices,
             } => {
-                let thread = self.new_thread(source, title, recipients, choices).await?;
+                let (thread, source) = self.new_thread(source, title, recipients, choices).await?;
                 return Ok(Status {
                     opened_thread: Some(thread),
+                    opened_source: Some(source),
                     ..Default::default()
                 });
             }
@@ -1907,6 +1908,7 @@ impl Host {
                 engine: self.engine.clone(),
                 agent: config.author.clone(),
                 record: record.uid.clone(),
+                who: record.head.clone(),
                 thread: thread.into(),
             });
         }

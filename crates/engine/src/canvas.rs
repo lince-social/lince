@@ -415,6 +415,8 @@ impl Broker {
 /// in-process Fiote service supplies identity. Nothing here is a wire action.
 pub struct WorkspaceCall {
     pub record: String,
+    /// The local Fiote's display name, never a provider-supplied argument.
+    pub who: String,
     pub thread: String,
     pub request: serde_json::Value,
     pub live: Arc<AtomicBool>,
@@ -443,6 +445,7 @@ impl Engine {
         &self,
         agent: &str,
         record: &str,
+        who: &str,
         thread: &str,
         request: serde_json::Value,
     ) -> Result<serde_json::Value, String> {
@@ -475,6 +478,7 @@ impl Engine {
         let (reply, rx) = oneshot::channel();
         tx.try_send(WorkspaceCall {
             record: record.into(),
+            who: who.into(),
             thread: thread.into(),
             request,
             live,

@@ -107,6 +107,10 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
         samples.push(json!({
             "seq": press.seq, "received_ns": press.t_stage, "routed_ns": press.t_routed,
             "answered_ns": press.t_answered, "serial": frame.map(|f| f.serial),
+            "latch_ns": shown.map(|f| f.t_latch),
+            "target_ns": shown.map(|f| f.target_vblank),
+            "submitted_ns": shown.map(|f| f.t_submitted),
+            "gpu_done_ns": shown.and_then(|f| (f.t_gpu_done != 0).then_some(f.t_gpu_done)),
             "presented_ns": shown.map(|f| f.t_presented), "ms": latency,
         }));
     }
@@ -130,6 +134,9 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
         "refresh_hz": hz, "on_time_fraction": share,
         "stage_cpu_ms": cpu, "stage_cpu_p50_ms": p50,
         "serials": frames.iter().map(|f| f.serial).collect::<Vec<_>>(),
+        // Keep the evidence from the Stage ring after the interval. A callback
+        // count alone cannot distinguish a late latch from a missed GPU fence.
+        "misses": frames.iter().filter(|f| f.late).collect::<Vec<_>>(),
         "presses": samples, "press_p95_ms": p95,
         "continuous_at_rest": trace.continuous, "complete": complete,
         "open": gaps, "passed": passes,
@@ -194,6 +201,12 @@ mod tests {
         let late = report(&interval, &trace, true);
         assert_eq!(late["complete"], true);
         assert_eq!(late["passed"], false);
+        assert_eq!(late["presses"][0]["latch_ns"], 201);
+        assert_eq!(late["presses"][0]["submitted_ns"], 202);
+        assert!(late["presses"][0]["gpu_done_ns"].is_null());
+        assert_eq!(late["misses"][0]["serial"], late["presses"][0]["serial"]);
+        assert_eq!(late["misses"][0]["late"], true);
+        assert_eq!(at_limits["misses"], json!([]));
         trace.frames[0].covers_input -= 1;
         assert_eq!(report(&interval, &trace, true)["complete"], false);
     }

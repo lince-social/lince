@@ -180,6 +180,8 @@ pub struct Binding {
     /// A USB camera's name, as the computer running the Workspace lists it.
     pub camera: Option<String>,
     pub unit: String,
+    /// Installation start and preceding interval count at this placement.
+    pub installation: Option<(u64, usize)>,
     pub kind: Kind,
     pub session: u32,
     pub retention: Retention,
@@ -201,6 +203,8 @@ struct Stored {
     #[serde(default)]
     camera: Option<String>,
     unit: String,
+    #[serde(default)]
+    installation: Option<(u64, usize)>,
     kind: Kind,
     session: u32,
     #[serde(default)]
@@ -230,6 +234,8 @@ pub struct Interface {
 struct File {
     schema: String,
     bindings: Vec<Stored>,
+    #[serde(default)]
+    retired: std::collections::BTreeMap<String,u32>,
     #[serde(default)]
     interfaces: Vec<Interface>,
     #[serde(default)]
@@ -385,6 +391,12 @@ fn check(bytes: &[u8]) -> Result<Devices, String> {
             ));
         }
         bindings.push(binding);
+    }
+    for (placement, n) in &file.retired {
+        plain("retired placement", placement)?;
+        if *n == 0 || bindings.iter().any(|b| &b.placement == placement && b.session <= *n) {
+            return Err(format!("reused retired session at {placement}"));
+        }
     }
     let mut interfaces: Vec<Interface> = Vec::with_capacity(file.interfaces.len());
     for interface in file.interfaces {
@@ -574,6 +586,7 @@ fn checked(stored: Stored, schema_1: bool) -> Result<Binding, String> {
         signal: stored.signal,
         camera: stored.camera,
         unit: stored.unit,
+        installation: stored.installation,
         kind: stored.kind,
         session: stored.session,
         retention: stored.retention,

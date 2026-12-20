@@ -146,7 +146,7 @@ fn two(
 
 /// The lamp drawn on a blank project, its LED and trigger published as the editor publishes
 /// them.
-fn lamp() -> Session {
+pub(crate) fn lamp() -> Session {
     let (mut session, _) = Session::new_project("Blink", Seed::Sheet).expect("a blank project");
     let Ok(Started::Part {
         model: Some(led), ..
@@ -670,3 +670,19 @@ fn blink_doubled_r1() {
     let back = again.run(&restored, SPAN_NS, None).expect("the run at R1 again");
     check_edges(&back.edges, &analytic(20), "R1 restored");
 }
+
+#[test]
+fn the_room_binds_the_five_nodes_and_the_source_revision() {
+    use crate::driver::ailuros_project::lamps::sheet::Source;
+    use lince_ailuros_project::bench::Which;
+    let mut session = lamp();
+    let source = Source::read(&session, "RET", Which::AsDrawn).unwrap();
+    assert_eq!(source.components, ["V1", "R1", "C1", "R2", "D1", "U1"].map(String::from));
+    assert!(Source::read(&session, "Q", Which::AsDrawn).is_err());
+    let before = source.circuit.half_ns();
+    set_r1(&mut session, "144269.504 Ω", 2. * R1_OHMS);
+    let changed = Source::read(&session, "V1.2", Which::AsDrawn).unwrap();
+    assert_ne!(changed.digest, source.digest);
+    close(changed.circuit.half_ns(), 2. * before, 1., "the sheet controls timing");
+}
+

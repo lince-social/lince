@@ -16,6 +16,9 @@ pub struct DeviceExecution {
 }
 
 impl Engine {
+    pub fn karma_supervisor_installed(&self) -> bool {
+        self.configured_karma_runtime().is_ok() && !self.store.pool.is_closed()
+    }
     pub async fn karma_device_execution(&self) -> Result<DeviceExecution, EngineError> {
         let local_running = store::cells::config(&self.store.pool, "lince.karma-runtime")
             .await?

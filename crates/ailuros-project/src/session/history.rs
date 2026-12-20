@@ -76,6 +76,9 @@ impl ReadOnly {
         if object.project != self.project {
             return Err(Error::Unresolved(object.clone()));
         }
+        if matches!(&object.key, ObjectKey::SheetPin { .. }) {
+            return super::terminals::resolve(&self.staged, object, Some(self.revision.clone()));
+        }
         if let ObjectKey::Source { path } = &object.key {
             let staged = self
                 .staged
@@ -277,9 +280,23 @@ impl Session {
             self.limits,
             design,
         )?;
+        // Drop physical records and any generated sheet or release that cites one,
+        // including indirect dependants. The fork cannot claim the original lots.
+        let mut excluded = std::collections::BTreeSet::from([
+            crate::service::PATH.to_owned(),
+            crate::stock::PATH.to_owned(),
+        ]);
+        loop {
+            let count = excluded.len();
+            for (path, staged) in &self.staged {
+                if staged.inputs.iter().any(|p| excluded.contains(p)) {
+                    excluded.insert(path.clone());
+                }
+            }
+            if excluded.len() == count { break }
+        }
         for (path, staged) in &self.staged {
-            // The observation log belongs to the original installations, like their intervals.
-            if path == crate::service::PATH {
+            if excluded.contains(path) {
                 continue;
             }
             fork.put_staged(path, staged.clone());
@@ -331,12 +348,14 @@ fn path_of(staged: &BTreeMap<String, Staged>, key: &ObjectKey) -> Option<String>
     };
     match key {
         ObjectKey::Source { path } => Some(path.clone()),
-        ObjectKey::SheetPin { .. } => first("electronics/", ".kicad_sch"),
+        ObjectKey::SheetPin { .. } => super::sheet_member(staged, key),
         ObjectKey::BoardPad { board, .. } => Some(board.clone()),
         ObjectKey::Contact { .. } => first("bench/", "contacts.csv"),
         ObjectKey::Conductor { .. } => first("bench/", "layout.json"),
         ObjectKey::Copper { board, .. } => Some(board.clone()),
-        ObjectKey::Port { .. } => first("assembly/", "model-selections.json")
+        ObjectKey::Port { .. } => staged
+            .get_key_value(crate::sources::MODEL_SELECTIONS_PATH)
+            .map(|(path, _)| path.clone())
             .or_else(|| first("assembly/", "bindings.json")),
         ObjectKey::Experiment { .. } | ObjectKey::Result { .. } => first("experiments/", ".json"),
         ObjectKey::Dependency { .. } => first("requirements/", "dependencies.json"),

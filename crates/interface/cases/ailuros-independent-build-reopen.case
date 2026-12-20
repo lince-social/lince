@@ -1,0 +1,39 @@
+# Only the filtered archive crosses installations. The reference deck, local model
+# and original voltage limits travel. No original journal, service or tool grant.
+case ailuros_independent_build_reopen
+after "ailuros_independent_build"
+tags interface ailuros
+timeout 120
+recipient
+data "ailuros-permitted"
+grant read "ailuros-permitted/Release.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-permitted/Release.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Release.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Release · revision *"
+click button "Show controls" in "Ailuros Project"
+archive "ailuros-permitted/Release.ailuros" holds "experiments/divider.cir" value "*Vtest VIN 0 DC 5*"
+archive "ailuros-permitted/Release.ailuros" holds "requirements/notices.json" value "*experiments/divider.cir*"
+archive "ailuros-permitted/Release.ailuros" holds "requirements/notices.json" value "*retain-notice*Example contributors*"
+archive "ailuros-permitted/Release.ailuros" omits "experiments/divider.sub"
+click button "Dependencies" in "Ailuros Project"
+click field "Dependency id" in "Ailuros Project"
+key Ctrl+A
+type "hosted-divider"
+click button "Local replacement" in "Ailuros Project"
+click button "Load local model" in "Ailuros Project"
+wait for label "Local model result" in "Ailuros Project" value "Qualified · validate divider operating point · Passed · hosted-divider · revision local-1 · ideal 2.500000 V · loaded 1.666667 V*"
+click button "Run replacement offline" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Passed · hosted-divider · revision local-1 · ideal 2.500000 V · loaded 1.666667 V*no service access"
+wait for label "Dependency review" in "Ailuros Project" value "*deck · terms MIT*accepted by builder · obligations retain-notice*not blocking adoption*hosted-divider*evidence 1 of 1 holding*not blocking adoption*"
+tree
+

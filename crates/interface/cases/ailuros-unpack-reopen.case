@@ -6,7 +6,9 @@ case ailuros_unpack_reopen
 after "ailuros_unpack"
 tags interface ailuros
 timeout 120
-data "ailuros-unpack"
+recipient
+data "ailuros-unpack-reopen"
+grant write "ailuros-unpack-work"
 folder "ailuros-unpack-saved"
 
 relaunch

@@ -24,7 +24,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use lince_kernel::ports::{DeviceId, Direction, End, Interface, Kind};
+use lince_kernel::ports::{DeviceId, Direction, End, Kind};
 
 use crate::Error;
 use crate::connectors::{Connectors, Role};
@@ -47,9 +47,9 @@ impl Session {
         let set = Connectors::read_or_empty(self.bytes_of(crate::connectors::PATH))?;
         let devices = crate::endpoints::devices(doc)?;
         let bench = crate::port_bench::build(doc, &set)?;
-        let by_key: BTreeMap<&str, (DeviceId, &Interface)> = devices
+        let by_slot: BTreeMap<_, _> = devices
             .iter()
-            .map(|d| (d.key.as_str(), (d.id, d.interface.as_ref())))
+            .map(|d| (d.slot, d))
             .collect();
         let mut graph = Graph {
             nodes: devices
@@ -84,18 +84,17 @@ impl Session {
             .iter()
             .map(|u| format!("{} has no placement key, so it is no device of the experiment", u.definition))
             .collect();
-        // `key.port` as the bench names a contact's side, resolved to the device and port.
-        let resolve = |named: &str| -> Result<(DeviceId, u16, Direction, Kind), String> {
-            let (key, port) = named
-                .split_once('.')
+        // Dots may occur on either side of a displayed key.port. Use the
+        // mating slot to select a device before removing its exact prefix.
+        let resolve = |slot, named: &str| -> Result<(DeviceId, u16, Direction, Kind), String> {
+            let device = by_slot.get(&slot)
                 .ok_or_else(|| format!("{named} belongs to no keyed device"))?;
-            let (device, interface) = by_key
-                .get(key)
-                .ok_or_else(|| format!("{key} is no keyed device"))?;
-            let port = interface
-                .find(port)
-                .ok_or_else(|| format!("{key} declares no port {port}"))?;
-            Ok((*device, port.id, port.direction, port.kind.clone()))
+            let key = &device.key;
+            let name = named.strip_prefix(key.as_str()).and_then(|s| s.strip_prefix('.'))
+                .ok_or_else(|| format!("{named} belongs to no port of {key}"))?;
+            let port = device.interface.find(name)
+                .ok_or_else(|| format!("{key} declares no port {name}"))?;
+            Ok((device.id, port.id, port.direction, port.kind.clone()))
         };
         for mated in &bench.matings {
             for contact in &mated.contacts {
@@ -107,8 +106,9 @@ impl Session {
                     skipped.push(format!("{label}: one side has no contact of that number"));
                     continue;
                 };
-                let sides = resolve(a).and_then(|a| resolve(b).map(|b| (a, b)));
-                let ((da, pa, dir_a, kind), (db, pb, dir_b, _)) = match sides {
+                let sides = resolve(mated.mating.occurrence, a)
+                    .and_then(|a| resolve(mated.mating.host, b).map(|b| (a, b)));
+                let ((da, pa, dir_a, kind), (db, pb, dir_b, kind_b)) = match sides {
                     Ok(sides) => sides,
                     Err(why) => {
                         skipped.push(format!("{label}: {why}"));
@@ -116,16 +116,10 @@ impl Session {
                     }
                 };
                 let (ea, eb) = (End { device: da, port: pa }, End { device: db, port: pb });
-                let units = match &kind {
-                    Kind::Signal(lince_kernel::ports::Data::Real(unit)) => unit.clone(),
-                    Kind::Signal(_) => "1".to_owned(),
-                    Kind::Stream(format) => format.clone(),
-                    Kind::Terminal(domain) => domain.ports().name.to_owned(),
-                };
-                let (from, to) = match (dir_a, dir_b) {
-                    (Direction::Terminal, _) | (_, Direction::Terminal) => (ea, eb),
-                    (Direction::Out, Direction::In) => (ea, eb),
-                    (Direction::In, Direction::Out) => (eb, ea),
+                let (from, to, writer) = match (dir_a, dir_b) {
+                    (Direction::Terminal, _) | (_, Direction::Terminal) => (ea, eb, kind),
+                    (Direction::Out, Direction::In) => (ea, eb, kind),
+                    (Direction::In, Direction::Out) => (eb, ea, kind_b),
                     _ => {
                         skipped.push(format!(
                             "{label}: {a} and {b} both {}; a signal runs from a writer to a reader",
@@ -133,6 +127,12 @@ impl Session {
                         ));
                         continue;
                     }
+                };
+                let units = match writer {
+                    Kind::Signal(lince_kernel::ports::Data::Real(unit)) => unit,
+                    Kind::Signal(_) => "1".to_owned(),
+                    Kind::Stream(format) => format,
+                    Kind::Terminal(domain) => domain.ports().name.to_owned(),
                 };
                 graph.edges.push(Edge::new(from, to, &units, 0));
             }

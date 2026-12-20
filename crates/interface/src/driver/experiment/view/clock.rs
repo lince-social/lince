@@ -35,6 +35,8 @@
 //! into the recompiled circuit, journalled as kept. Where the edit changed the part's value, the
 //! design's new value stands.
 
+mod holds;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -103,6 +105,8 @@ pub(crate) type Shape = BTreeSet<(String, String, Vec<String>, Vec<String>)>;
 pub struct Control {
     /// Its name, which says what it sets: `Supply setpoint`, `R2 resistance`, `SW1 switch`.
     pub name: String,
+    /// Identity of the placed terminals and, for a model control, its definition.
+    pub(crate) owner: String,
     /// The part it belongs to; `None` for the simulated supply, which is the experiment's.
     pub part: Option<String>,
     pub setting: Setting,
@@ -126,9 +130,9 @@ pub(crate) struct Turn {
     /// The range the model admits; a setting outside it is refused before it reaches the clock.
     pub min: f64,
     pub max: f64,
-    /// Each element the model makes: its group, the port that group's bench drives it on, and
-    /// its id.
-    pub ports: Vec<(usize, PortId, ElementId)>,
+    /// Every element in the model, with the index of its solver group.
+    pub ports: Vec<(usize, ElementId)>,
+    pub labels: Arc<BTreeMap<ElementId,String>>,
     pub expand: Expand,
 }
 
@@ -137,7 +141,7 @@ pub(crate) type Expanded = Result<Vec<(ElementId, lince_network_solver::Model)>,
 
 /// The model's own expansion, at a setting of its control.
 #[derive(Clone)]
-pub(crate) struct Expand(pub(crate) Arc<dyn Fn(f64) -> Expanded + Send + Sync>);
+pub(crate) struct Expand(pub(crate) Arc<dyn Fn(&BTreeMap<String, Value>) -> Expanded + Send + Sync>);
 
 impl std::fmt::Debug for Expand {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -152,11 +156,20 @@ impl PartialEq for Expand {
 }
 
 impl Control {
+    fn retains(&self, previous: &Self) -> bool {
+        self.owner == previous.owner
+            && self.rest == previous.rest
+            && self.setting == previous.setting
+            && self.ty() == previous.ty()
+            && self.turn.as_ref().map(|t| (&t.unit, t.min, t.max))
+                == previous.turn.as_ref().map(|t| (&t.unit, t.min, t.max))
+    }
+
     /// The unit its value is said in.
     pub fn unit(&self) -> &str {
         match &self.turn {
             Some(turn) if turn.unit == "1" => "",
-            Some(turn) => turn.unit.as_str(),
+            Some(turn) => super::super::inputs::symbol(&turn.unit).unwrap_or(&turn.unit),
             None => unit(self.setting),
         }
     }
@@ -173,6 +186,7 @@ impl Control {
     /// The type of the input port it is on the clock.
     fn ty(&self) -> Ty {
         match self.turn {
+            Some(_) if matches!(self.rest, Value::Bool(_)) => Ty::Bool,
             Some(_) => Ty::real(Dim::NONE),
             None => self.setting.ty(),
         }
@@ -202,12 +216,35 @@ pub(crate) fn seconds(t: Time) -> String {
     format!("{}.{:09} s", t / 1_000_000_000, t % 1_000_000_000)
 }
 
+/// An accepted resistance in a single simultaneous control update. Use the
+/// authored element name, never the solver's transient node numbering.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Resistance {
+    pub element: String,
+    pub ohms: f64,
+}
+
+pub(super) fn resistance_text(values: &[Resistance]) -> String {
+    values.iter().map(|r| format!("{} {} Ω", r.element, r.ohms)).collect::<Vec<_>>().join(" · ")
+}
+
+struct Update {
+    name: String,
+    setting: Value,
+    values: Vec<Resistance>,
+}
+
 /// What the clock's domains share: the groups on the clock and where each control lands.
 #[derive(Default)]
 struct Wiring {
     groups: Vec<Solve>,
     /// Where each control lands, by the control's name.
     routes: BTreeMap<String, Route>,
+    accepted: BTreeMap<String, Value>,
+    // One receipt per input in delivery order. Roll back alongside the
+    // solver if a later input in the same clock transaction is refused.
+    updates: Vec<Update>,
     /// The run's time minus the groups' own: a fresh circuit mounted mid-run starts at its 0.
     base: Time,
     /// The run's time the groups stand at.
@@ -219,7 +256,7 @@ struct Wiring {
 /// Where a control lands: one group's own port, or every element a part's model makes.
 enum Route {
     Port(usize, PortId),
-    Model(Vec<(usize, PortId, ElementId)>, Expand),
+    Model(Turn),
 }
 
 type Shared = Arc<Mutex<Wiring>>;
@@ -239,6 +276,8 @@ struct Saved {
     now: Time,
     base: Time,
     groups: Vec<Snapshot>,
+    accepted: BTreeMap<String, Value>,
+    updates: usize,
 }
 
 impl Stepping for Circuit {
@@ -293,12 +332,14 @@ impl Stepping for Circuit {
         let base = wiring.base;
         let mut work = 0u32;
         let mut reached = t;
+        let mut steps = wiring.steps;
         for group in &wiring.groups {
             let done = Stepping::advance_to(&mut *held(group), t.saturating_sub(base));
             work = work.saturating_add(done.work);
-            wiring.steps = wiring.steps.saturating_add(u64::from(done.work));
+            steps = steps.saturating_add(u64::from(done.work));
             reached = reached.min(done.reached.saturating_add(base));
         }
+        wiring.steps = steps;
         wiring.now = reached.max(wiring.now);
         Advanced {
             reached: wiring.now,
@@ -312,6 +353,8 @@ impl Stepping for Circuit {
             Saved {
                 now: wiring.now,
                 base: wiring.base,
+                accepted: wiring.accepted.clone(),
+                updates: wiring.updates.len(),
                 groups: wiring
                     .groups
                     .iter()
@@ -332,7 +375,7 @@ impl Stepping for Circuit {
             .downcast_ref::<Saved>()
             .ok_or(StepError::ForeignSnapshot)?;
         let mut wiring = wired(&self.wiring);
-        if saved.groups.len() != wiring.groups.len() {
+        if saved.groups.len() != wiring.groups.len() || saved.updates > wiring.updates.len() {
             return Err(StepError::ForeignSnapshot);
         }
         for (group, state) in wiring.groups.iter().zip(&saved.groups) {
@@ -340,6 +383,8 @@ impl Stepping for Circuit {
         }
         wiring.now = saved.now;
         wiring.base = saved.base;
+        wiring.accepted.clone_from(&saved.accepted);
+        wiring.updates.truncate(saved.updates);
         Ok(())
     }
 
@@ -348,6 +393,11 @@ impl Stepping for Circuit {
         let mut h = StateHasher::new();
         h.u64(wiring.now);
         h.u64(wiring.base);
+        for (name, value) in &wiring.accepted {
+            h.u64(name.len() as u64);
+            h.bytes(name.as_bytes());
+            h.value(*value);
+        }
         for group in &wiring.groups {
             h.u64(Stepping::state_hash(&*held(group)));
         }
@@ -396,65 +446,73 @@ impl Stepping for Knob {
         if port != 0 {
             return Err(StepError::NoSuchPort(port));
         }
-        // Every element this input sets, with the value it takes, decided before any is set.
-        let landing: Vec<(Solve, PortId, Value)> = {
-            let wiring = wired(&self.wiring);
-            let group = |at: usize| {
-                wiring
-                    .groups
-                    .get(at)
-                    .cloned()
-                    .ok_or(StepError::NoSuchPort(port))
-            };
-            match wiring
-                .routes
-                .get(&self.name)
-                .ok_or(StepError::NoSuchPort(port))?
-            {
-                &Route::Port(at, inner) => vec![(group(at)?, inner, value)],
-                Route::Model(ports, expand) => {
-                    // A model's control: the model expanded at the setting, each element given
-                    // the value its model now states. A setting the model refuses sets nothing.
-                    let Value::Real(setting) = value else {
-                        return Err(StepError::WrongType {
-                            port,
-                            expected: Ty::real(Dim::NONE),
-                        });
-                    };
-                    let models = (expand.0)(setting).map_err(|_| StepError::WrongType {
-                        port,
-                        expected: Ty::real(Dim::NONE),
-                    })?;
-                    let mut landing = Vec::with_capacity(ports.len());
-                    for &(at, inner, element) in ports {
-                        let model = models
-                            .iter()
-                            .find(|(id, _)| *id == element)
-                            .map(|(_, model)| *model)
-                            .ok_or(StepError::NoSuchPort(port))?;
-                        let value = match model {
-                            lince_network_solver::Model::Resistor { ohms } => Value::Real(ohms),
-                            lince_network_solver::Model::Voltage { volts } => Value::Real(volts),
-                            lince_network_solver::Model::Current { amps } => Value::Real(amps),
-                            lince_network_solver::Model::Switch { closed, .. } => {
-                                Value::Bool(closed)
-                            }
-                            _ => return Err(StepError::NotAnInput(port)),
-                        };
-                        landing.push((group(at)?, inner, value));
-                    }
-                    landing
-                }
-            }
-        };
-        for (group, inner, value) in landing {
-            Stepping::set_input(&mut *held(&group), inner, value).map_err(|e| match e {
-                StepError::WrongType { expected, .. } => StepError::WrongType { port, expected },
-                StepError::NotAnInput(_) => StepError::NotAnInput(port),
-                StepError::NoSuchPort(_) => StepError::NoSuchPort(port),
-                other => other,
-            })?;
+        let mut wiring = wired(&self.wiring);
+        let expected = self.ports[0].ty;
+        let wrong = || StepError::WrongType { port, expected };
+        if !value.fits(expected) {
+            return Err(wrong());
         }
+        let Some(route) = wiring.routes.get(&self.name) else {
+            return Err(StepError::NoSuchPort(port));
+        };
+        let mut values=Vec::new();
+        match route {
+            &Route::Port(at, inner) => {
+                let group = wiring.groups.get(at).ok_or(StepError::NoSuchPort(port))?;
+                Stepping::set_input(&mut *held(group), inner, value).map_err(|e| match e {
+                    StepError::WrongType { .. } => wrong(),
+                    StepError::NotAnInput(_) => StepError::NotAnInput(port),
+                    StepError::NoSuchPort(_) => StepError::NoSuchPort(port),
+                    other => other,
+                })?;
+                wiring.accepted.insert(self.name.clone(), value);
+            }
+            Route::Model(turn) => {
+                if let Value::Real(x) = value
+                    && !(turn.min..=turn.max).contains(&x)
+                {
+                    return Err(wrong());
+                }
+                let (ports,expand)=(&turn.ports,&turn.expand);
+                let mut proposed = wiring.accepted.clone();
+                proposed.insert(self.name.clone(), value);
+                let models = (expand.0)(&proposed).map_err(|_| wrong())?;
+                if models.len() != ports.len() {
+                    return Err(StepError::NotAnInput(port));
+                }
+                let mut batches = BTreeMap::new();
+                for &(group, id) in ports {
+                    let model = models.iter().find(|(element, _)| *element == id)
+                        .ok_or(StepError::NoSuchPort(port))?.1;
+                    if let lince_network_solver::Model::Resistor{ohms}=model {
+                        values.push(Resistance{
+                            element: turn.labels.get(&id).cloned().ok_or(StepError::NoSuchPort(port))?,
+                            ohms,
+                        });
+                    }
+                    batches.entry(group).or_insert_with(Vec::new).push((id, model));
+                }
+                // Keep every involved group locked, in the same order as the
+                // clock. Each group solves once and a refusal restores all.
+                {
+                    let mut locked = Vec::new();
+                    for (index, changes) in batches {
+                        let group = wiring.groups.get(index).ok_or(StepError::NoSuchPort(port))?;
+                        let bench = held(group);
+                        let prior = Stepping::get_state(&*bench);
+                        locked.push((bench, prior, changes));
+                    }
+                    if locked.iter_mut().any(|(bench, _, changes)| bench.edit_batch(changes).is_err()) {
+                        for (mut bench, prior, _) in locked {
+                            Stepping::set_state(&mut *bench, &prior)?;
+                        }
+                        return Err(wrong());
+                    }
+                }
+                wiring.accepted = proposed;
+            }
+        }
+        wiring.updates.push(Update{name:self.name.clone(),setting:value,values});
         Ok(())
     }
 
@@ -500,6 +558,7 @@ impl Stepping for Knob {
 pub(crate) struct Gesture {
     pub number: u32,
     pub control: String,
+    owner: Option<String>,
     /// Every sample the clock accepted during the gesture, in order, with its stamp.
     pub samples: Vec<Accepted>,
     /// Whether its final setting became a design change.
@@ -513,6 +572,7 @@ struct Mounted {
     load: ElementId,
     controls: Vec<Control>,
     shape: Shape,
+    storage: BTreeMap<ElementId, String>,
     digest: String,
 }
 
@@ -527,8 +587,9 @@ pub(crate) struct Run {
     /// Each control's domain and what it sets, by its name.
     knobs: BTreeMap<String, (DomainId, Control)>,
     mounted: Option<Mounted>,
-    /// Each control the experiment holds away from where the design rests it.
-    settings: BTreeMap<String, Value>,
+    /// A replay has one source revision. Runs spanning an edit retain their
+    /// journal, but cannot replay earlier inputs against a later model.
+    single_revision: bool,
     wall: Wall,
     /// While it runs: the wall-clock and run instants it was started or resumed at.
     origin: Option<(u64, Time)>,
@@ -573,7 +634,7 @@ impl Run {
             wiring,
             knobs: BTreeMap::new(),
             mounted: None,
-            settings: BTreeMap::new(),
+            single_revision: true,
             wall,
             origin: None,
             paused: None,
@@ -592,7 +653,6 @@ impl Run {
     }
 
     /// The run's clock.
-    #[cfg(test)]
     pub(crate) fn now(&self) -> Time {
         self.authority.now()
     }
@@ -602,10 +662,84 @@ impl Run {
         self.mounted.as_ref().map_or(&[], |m| m.controls.as_slice())
     }
 
+    /// True only where the current run and the compiled bench agree.
+    pub(super) fn current(&self, live: &Live) -> bool {
+        self.paused.is_none() && self.mounted.as_ref()
+            .is_some_and(|m| m.which == live.which && m.digest == live.model_digest())
+    }
+
+    pub(super) fn timed(&self) -> BTreeMap<String, Value> {
+        wired(&self.wiring).accepted.clone()
+    }
+
+    /// Resolve the accepted journal to the active control names. Historical
+    /// inputs to another topology cannot be imported onto the new controls.
+    pub(super) fn inputs(&self, live: &Live) -> Result<Vec<(String, Accepted,Vec<Resistance>)>, String> {
+        let current = self.mounted.as_ref().ok_or("No bench run")?;
+        if !self.single_revision || self.paused.is_some() || current.which != live.which || current.digest != live.model_digest() {
+            return Err("Reset the changed bench before keeping a replay".into());
+        }
+        if self.authority.pending().next().is_some() {
+            return Err("Wait for the scheduled release before keeping this run".into());
+        }
+        let w=wired(&self.wiring);
+        if w.updates.len()!=self.authority.journal().count(){
+            return Err("The number of accepted control updates changed. Reset the run.".into());
+        }
+        self.authority.journal().zip(&w.updates).take(4097).map(|(a,b)| {
+            let (name, _) = self.knobs.iter().find(|(_, (id, _))| *id == a.domain)
+                .ok_or("Missing control identity")?;
+            self.control(name)?;
+            if b.name!=*name || b.setting!=a.value{
+                return Err(format!("Mismatched control receipt at {} ns",a.stamp.time));
+            }
+            Ok((name.clone(), a.clone(),b.values.clone()))
+        }).collect()
+    }
+
+    pub(super) fn last_batch(&self) -> Option<Vec<Resistance>> {
+        wired(&self.wiring).updates.last().map(|u| u.values.clone())
+    }
+
+    pub(super) fn batches(&self) -> String {
+        let wiring = wired(&self.wiring);
+        let mut recent=std::collections::VecDeque::new();
+        let mut n=0;
+        for (a,u) in self.authority.journal().zip(&wiring.updates) {
+            if u.values.is_empty(){continue;}
+            n+=1;
+            if recent.len()==12{recent.pop_front();}
+            recent.push_back((a,u));
+        }
+        let mut lines=vec![format!("run {} · {n} simultaneous resistance update(s)", self.runs)];
+        for (a,u) in recent {
+            let resistors = resistance_text(&u.values);
+            lines.push(format!("{} ns · µ{} · {} · {} · {resistors}",a.stamp.time,a.stamp.micro,a.source,u.name));
+        }
+        lines.join("\n")
+    }
+
+    pub(super) fn reach(&mut self, ns: u64) -> Result<(), String> {
+        self.authority.advance_to(ns).map_err(|e| e.to_string())?;
+        if self.authority.now() != ns {
+            return Err("The replay did not reach the requested boundary".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn replay_event(&mut self, name: &str, value: Value, source: &str, occurrence: &str) -> Result<Accepted, String> {
+        let c = self.control(name)?;
+        if let (Some(turn), Value::Real(x)) = (&c.turn, value)
+            && !(turn.min..=turn.max).contains(&x) {
+            return Err(format!("{name} lies outside the declared range"));
+        }
+        self.deliver(name, value, source, occurrence)
+    }
+
     /// Where control `name` stands in the experiment now.
     pub(crate) fn setting(&self, name: &str) -> Option<Value> {
         let control = self.controls().iter().find(|c| c.name == name)?;
-        Some(self.settings.get(name).copied().unwrap_or(control.rest))
+        Some(wired(&self.wiring).accepted.get(name).copied().unwrap_or(control.rest))
     }
 
     /// The run goes from the wall clock's instant now and its own clock's: started (`fresh`),
@@ -750,15 +884,17 @@ impl Run {
         let now = self.authority.now();
         let groups = live.solves().to_vec();
         let local = groups.first().map_or(0, |g| Stepping::now(&*held(g)));
+        let accepted;
         {
             let mut wiring = wired(&self.wiring);
             wiring.groups = groups.clone();
+            accepted = std::mem::take(&mut wiring.accepted);
             wiring.routes = live
                 .controls
                 .iter()
                 .map(|c| {
                     let route = match &c.turn {
-                        Some(turn) => Route::Model(turn.ports.clone(), turn.expand.clone()),
+                        Some(turn) => Route::Model(turn.clone()),
                         None => Route::Port(c.group, c.port),
                     };
                     (c.name.clone(), route)
@@ -768,7 +904,9 @@ impl Run {
             wiring.now = now;
         }
         for control in &live.controls {
-            if let Some((_, known)) = self.knobs.get_mut(&control.name) {
+            if let Some((_, known)) = self.knobs.get_mut(&control.name)
+                && known.ty() == control.ty()
+            {
                 *known = control.clone();
                 continue;
             }
@@ -789,46 +927,51 @@ impl Run {
         if let Err(e) = self.authority.changed_model(self.circuit, &digest) {
             said.push(format!("the clock kept its model digest: {e}"));
         }
-        let rests: BTreeMap<String, Value> = self
-            .mounted
-            .take()
-            .map(|m| m.controls.into_iter().map(|c| (c.name, c.rest)).collect())
-            .unwrap_or_default();
+        let previous = self.mounted.take();
+        if let Some(m) = &previous
+            && m.digest != digest
+            && (now != 0 || self.authority.journal().next().is_some())
+        {
+            self.single_revision = false;
+        }
         self.mounted = Some(Mounted {
             which: live.which,
             groups,
             load: live.load(),
             controls: live.controls.clone(),
             shape: live.shape(),
+            storage: live.storage(),
             digest,
         });
-        let kept: Vec<(String, Value)> = self
-            .settings
-            .iter()
-            .map(|(name, value)| (name.clone(), *value))
-            .collect();
-        for (name, value) in kept {
+        let mut kept = Vec::new();
+        for (name, value) in accepted {
+            let old = previous.as_ref().and_then(|m| m.controls.iter().find(|c| c.name == name));
             match live.controls.iter().find(|c| c.name == name) {
-                Some(c) if rests.get(&name) == Some(&c.rest) && c.rest != value => {
-                    let occurrence = format!("{name} · kept across the revision");
-                    match self.deliver(&name, value, KEPT, &occurrence) {
-                        Ok(_) => said.push(format!("{name} kept at {}", c.said(value))),
-                        Err(why) => {
-                            self.settings.remove(&name);
-                            said.push(format!("{name} could not be kept: {why}"));
-                        }
-                    }
+                Some(c) if old.is_some_and(|old| c.retains(old)) => {
+                    // A setting at rest is still a stimulus. The next model
+                    // expansion needs all held controls, even a pressed one
+                    // whose release is waiting on the clock.
+                    kept.push((c, value));
                 }
-                Some(c) => {
-                    self.settings.remove(&name);
-                    said.push(format!(
-                        "{name} rests at {}, as the design now states",
-                        c.said(c.rest)
-                    ));
-                }
-                None => {
-                    self.settings.remove(&name);
-                    said.push(format!("{name} is gone from the circuit; its setting ends"));
+                Some(c) => said.push(format!(
+                    "{name} rests at {}, as the design now states", c.said(c.rest)
+                )),
+                None => said.push(format!("{name} is gone from the circuit and its setting ends")),
+            }
+        }
+        {
+            let mut w = wired(&self.wiring);
+            w.accepted.extend(kept.iter().filter(|(c, _)| c.turn.is_some())
+                .map(|(c, value)| (c.name.clone(), *value)));
+        }
+        for (c, value) in kept {
+            let name = &c.name;
+            let occurrence = format!("{name} · kept across the revision");
+            match self.deliver(name, value, KEPT, &occurrence) {
+                Ok(_) => said.push(format!("{name} kept at {}", c.said(value))),
+                Err(why) => {
+                    wired(&self.wiring).accepted.remove(name);
+                    said.push(format!("{name} could not be kept · {why}"));
                 }
             }
         }
@@ -856,8 +999,13 @@ impl Run {
         if mounted.which != live.which {
             return self.reset(live);
         }
-        let preview = preview(mounted, live);
+        let mut preview = preview(mounted, live);
         let same = mounted.shape == live.shape();
+        let release = self.check_releases(live);
+        if let Err(why) = &release {
+            preview.pop();
+            preview.push(why.clone());
+        }
         if let Some(paused) = self.paused.as_mut() {
             *paused = preview;
             let line = format!(
@@ -867,7 +1015,7 @@ impl Run {
             );
             return self.note(line);
         }
-        if same && carried {
+        if same && carried && release.is_ok() {
             let unchanged = mounted.digest == live.model_digest();
             let kept = self.mount(live);
             let line = if unchanged {
@@ -888,8 +1036,7 @@ impl Run {
             };
             return self.note(line);
         }
-        let mut preview = preview;
-        if same {
+        if same && !carried {
             preview.insert(
                 0,
                 "the stored state could not be carried into this compilation".to_owned(),
@@ -942,7 +1089,11 @@ impl Run {
                     .to_owned(),
             );
         }
+        self.check_releases(live)?;
         let mounted = self.mounted.as_ref().ok_or("no circuit is on the clock")?;
+        if mounted.storage != live.storage() {
+            return Err("No valid state transfer. A capacitor or inductor changed identity or terminals. Use Reset bench run.".into());
+        }
         let (which, groups, load) = (mounted.which, mounted.groups.clone(), mounted.load);
         let (removed, inserted) = match live.carry_from(which, &groups, load) {
             Rewired::InPlace {
@@ -979,11 +1130,17 @@ impl Run {
     /// freshly compiled, from its initial state at 0 s, with every control where the design rests
     /// it. The run it closes keeps its journal, readable below this one's.
     pub(crate) fn reset(&mut self, live: &Live) -> String {
-        let closed: Vec<String> = self
-            .authority
-            .journal()
-            .map(|a| format!("run {} · {}", self.runs, self.line(a)))
-            .collect();
+        let closed: Vec<String> = {
+            let wiring = wired(&self.wiring);
+            self.authority.journal().enumerate().map(|(i, a)| {
+                let mut text = format!("run {} · {}", self.runs, self.line(a));
+                if let Some(batch) = wiring.updates.get(i).filter(|u| !u.values.is_empty()) {
+                    text.push_str(" · ");
+                    text.push_str(&resistance_text(&batch.values));
+                }
+                text
+            }).collect()
+        };
         let count = closed.len();
         self.earlier.extend(closed);
         let assembly = digest_of(&live.shape());
@@ -996,10 +1153,11 @@ impl Run {
             &live.model_digest(),
         );
         self.knobs.clear();
-        self.settings.clear();
+        self.single_revision = true;
+        self.gestures.clear();
+        self.open = None;
         self.mounted = None;
         self.paused = None;
-        self.end();
         self.runs += 1;
         self.mount(live);
         self.go(true);
@@ -1014,7 +1172,7 @@ impl Run {
     }
 
     /// Control `name` of the circuit on the clock, when the run takes inputs.
-    fn control(&self, name: &str) -> Result<&Control, String> {
+    pub(super) fn control(&self, name: &str) -> Result<&Control, String> {
         if let Some(preview) = &self.paused {
             return Err(format!(
                 "The run is paused on a structural edit; no control is accepted until Transfer \
@@ -1089,6 +1247,7 @@ impl Run {
                 control.said(value)
             ));
         }
+        self.catch_up()?;
         if let Some(&(domain, _)) = self.knobs.get(name)
             && let Some((stamp, _)) = self.authority.pending().find(|(_, s)| s.domain == domain)
         {
@@ -1098,17 +1257,12 @@ impl Run {
                 seconds(stamp.time)
             ));
         }
-        self.catch_up()?;
+        self.allow_while_held(&control, value, None)?;
         let occurrence = match &self.open {
             Some(g) if g.control == name => format!("{name} · gesture {}", g.number),
             _ => name.to_owned(),
         };
         let accepted = self.deliver(name, value, source, &occurrence)?;
-        if value == control.rest {
-            self.settings.remove(name);
-        } else {
-            self.settings.insert(name.to_owned(), value);
-        }
         if let Some(gesture) = self.open.as_mut().filter(|g| g.control == name) {
             gesture.samples.push(accepted.clone());
         }
@@ -1123,9 +1277,14 @@ impl Run {
         self.open = Some(Gesture {
             number,
             control: name.to_owned(),
+            owner: self.control(name).ok().map(|c| c.owner.clone()),
             samples: Vec::new(),
             adopted: false,
         });
+    }
+
+    pub(super) fn gesture_id(&self)->Option<u32>{
+        self.open.as_ref().map(|g|g.number)
     }
 
     /// The pointer released: the gesture is closed and kept with its samples.
@@ -1156,16 +1315,10 @@ impl Run {
             .last()
             .map(|a| a.value)
             .ok_or("the gesture applied nothing")?;
-        let control = self
-            .controls()
-            .iter()
-            .find(|c| c.name == gesture.control)
-            .ok_or_else(|| {
-                format!(
-                    "{} is no longer a control of the circuit on the clock",
-                    gesture.control
-                )
-            })?;
+        let control = self.control(&gesture.control)?;
+        if gesture.owner.as_ref() != Some(&control.owner) {
+            return Err(format!("The placement of {} changed since this gesture.", gesture.control));
+        }
         let part = control.part.clone().ok_or_else(|| {
             format!(
                 "{} is the experiment's own, not the design's: its setting stays in the \
@@ -1218,13 +1371,14 @@ impl Run {
             .knobs
             .get(name)
             .ok_or_else(|| format!("{name} is no control of this run"))?;
+        self.catch_up()?;
         if let Some((stamp, _)) = self.authority.pending().find(|(_, s)| s.domain == domain) {
             return Err(format!(
                 "{name} is already held by a momentary press until {}",
                 seconds(stamp.time)
             ));
         }
-        let before = self.settings.get(name).copied().unwrap_or(control.rest);
+        let before = self.setting(name).unwrap_or(control.rest);
         let pressed = match (pressed, before) {
             (Some(value), _) => value,
             (None, Value::Bool(closed)) => Value::Bool(!closed),
@@ -1240,11 +1394,12 @@ impl Run {
                 control.said(pressed)
             ));
         }
-        self.catch_up()?;
+        let due = self.now().checked_add(hold).ok_or("The release is outside the bench clock.")?;
+        self.allow_while_held(&control, pressed, Some((due, before)))?;
         let press = self.deliver(name, pressed, MOMENTARY, &format!("{name} · momentary press"))?;
         let source = self.authority.source(MOMENTARY);
         let release = self.authority.schedule(
-            press.stamp.time.saturating_add(hold),
+            due,
             source,
             domain,
             0,
@@ -1391,7 +1546,7 @@ impl Run {
                     .map(|c| format!(
                         "{} {}",
                         c.name,
-                        c.said(self.settings.get(&c.name).copied().unwrap_or(c.rest))
+                        c.said(self.setting(&c.name).unwrap_or(c.rest))
                     ))
                     .collect::<Vec<_>>()
                     .join(", ")
@@ -1448,7 +1603,9 @@ fn preview(before: &Mounted, live: &Live) -> Vec<String> {
         lines.push("the topology is again the one on the clock".to_owned());
     }
     lines.push(
-        if before.which == live.which && same_nets(&before.groups, live.solves()) {
+        if before.storage != live.storage() {
+            "Transfer state is not valid. A capacitor or inductor changed identity or terminals. Use Reset bench run."
+        } else if before.which == live.which && same_nets(&before.groups, live.solves()) {
             "Transfer state is valid: every solver group keeps its nets, so its time and stored \
              state carry over"
         } else {
@@ -1632,7 +1789,10 @@ mod tests {
         assert!(refused.contains("paused on a structural edit"), "{refused}");
 
         // Every group kept its nets: the state transfers and the run resumes where it paused.
+        // The preview meter must leave before the resumed meter is attached.
+        live.observe(observed.clone(), Some(1000.)).unwrap();
         let said = run.transfer(&mut live).expect("a valid state transfer");
+        assert_eq!(live.occurrences(live.load()), 0);
         assert!(said.contains("Supply setpoint kept at 3 V"), "{said}");
         live.observe(observed.clone(), None).expect("attached again");
         close(reading(&live), 0., "SENSE on R2 alone");
@@ -1753,7 +1913,6 @@ mod tests {
     /// a part placed from the library carries one: `position` from 0.01 to 0.99, starting at 0.5,
     /// and two resistors of 1 kΩ × position through a private node, so R2 is 2 kΩ × position.
     fn link_trimmer(session: &mut Session) {
-        use lince_ailuros_project::session::Edit;
         let document = serde_json::json!({
             "schema": lince_mixed_signal::behavior::SCHEMA,
             "id": "trimmer-2000-ohm",
@@ -1775,6 +1934,11 @@ mod tests {
             "limits": {"taper": "linear", "temperature": "unmodeled"},
             "provenance": {"origin": "a test", "validation": "analytic only"},
         });
+        link_model(session, document);
+    }
+
+    fn link_model(session: &mut Session, document: serde_json::Value) {
+        use lince_ailuros_project::session::Edit;
         const SHEET: &str = "electronics/divider.kicad_sch";
         const R2: &str = r#"(property "Footprint" "Ailuros:R_Test" (at 101.6 57.15 0) (hide yes))"#;
         let model = serde_json::to_vec_pretty(&document).expect("writes");
@@ -1804,6 +1968,114 @@ mod tests {
                 },
             ]),
         );
+    }
+
+    #[test]
+    fn sheet_value_study_and_timed_switch_are_independent() {
+        use crate::driver::experiment::inputs::{Override, Profile};
+        use lince_ailuros_project::session::Edit;
+        let mut s = divider();
+        let d = serde_json::json!({
+            "schema": lince_mixed_signal::behavior::SCHEMA,
+            "id":"gated","revision":"1","interface":"gated/1",
+            "evaluator":lince_mixed_signal::behavior::EVALUATORS[0],
+            "ports":["A","B"],"private_nodes":["tap"],
+            "parameters":{"track":{"unit":"ohm","min":10,"max":10000,"field":"Value"}},
+            "controls":{
+                "position":{"unit":"1","min":0.1,"max":1,"initial":0.4},
+                "enable":{"initial":true}
+            },
+            "elements":[
+                {"id":"near","kind":"resistor","pins":["A","tap"],"ohms":["mul","track","position"]},
+                {"id":"far","kind":"switch","pins":["tap","B"],"on_ohms":{"value":100,"unit":"ohm"},
+                 "off_ohms":{"value":1000,"unit":"ohm"},"closed":"enable"}
+            ],
+            "analyses":["dc","transient"],"limits":{},"provenance":{"origin":"synthetic","validation":"analytic"}
+        });
+        link_model(&mut s,d);
+        let mut preset=values();
+        preset.insert("position".into(),0.5);
+        let build=|s:&Session,name:&str|{
+            let mut live=Live::with_study(s,Which::AsWired,&preset,name).unwrap();
+            live.observe(sense(&live,s),None).unwrap();
+            live
+        };
+        let nominal=build(&s,"");
+        let ideal=|r:f64|5.*r/(1000.+r);
+        close(reading(&nominal),ideal(500.),"1k sheet field at declared initial 0.4");
+        let (at,b)=nominal.bindings().iter().next().unwrap();
+        let mut p=Profile::load(&s,"measured",true).unwrap();
+        p.settings.push(Override{at:at.clone(),digest:b.digest.clone(),name:"track".into(),
+            unit:"ohm".into(),value:2000.,measured:Some("meter 3 · unit 1".into())});
+        let path=Profile::path("measured").unwrap();
+        edit(&mut s,Edit::Source{path:path.clone(),bytes:p.bytes().unwrap()});
+        let live=build(&s,"measured");
+        assert!(live.read.contains_key(&path));
+        close(reading(&live),ideal(900.),"measured track");
+        close(reading(&build(&s,"")),ideal(500.),"override is scoped");
+        let wall=Rc::new(Cell::new(0));
+        let now=wall.clone();
+        let mut run=Run::new(Box::new(move||now.get()));
+        run.follow(&live,false);
+        let revision=||held(&live.solves()[0]).group().revision();
+        let before=revision();
+        wall.set(MS);
+        run.apply("R2 position",Value::Real(0.25),TYPED).unwrap();
+        assert_eq!(revision(),before+1);
+        close(reading(&live),ideal(600.),"turn");
+        wall.set(2*MS);
+        run.apply("R2 enable",Value::Bool(false),TYPED).unwrap();
+        close(reading(&live),ideal(1500.),"switch keeps position");
+        wall.set(3*MS);
+        run.apply("R2 position",Value::Real(0.5),TYPED).unwrap();
+        close(reading(&live),ideal(2000.),"position keeps switch");
+        assert!(run.apply("R2 position",Value::Real(1.5),TYPED).is_err());
+        close(reading(&live),ideal(2000.),"refusal keeps both");
+        let inputs=live.bindings()[at].line(&run.timed()).unwrap();
+        assert!(inputs.contains("measured override from meter 3 · unit 1"));
+        assert!(inputs.contains("enable = false · stimulus"));
+        assert!(inputs.contains("position = 0.5 1 · stimulus"));
+        p.settings[0].measured=Some(" ".into());
+        assert!(p.bytes().is_err());
+        p.settings[0].measured=None;
+        p.settings[0].digest="0".repeat(64);
+        assert!(p.confirm(live.bindings()).is_err());
+    }
+
+    #[test]
+    fn a_bad_second_resistance_leaves_both_halves_and_receipts_unchanged() {
+        let mut session = divider();
+        link_trimmer(&mut session);
+        let mut live = Live::build(&session, Which::AsWired, &values()).unwrap();
+        live.observe(sense(&live, &session), None).unwrap();
+        let mut run = Run::new(Box::new(|| 0));
+        run.reset(&live);
+        let name = "R2 position";
+        let accepted = run.apply(name, Value::Real(0.75), POINTER).unwrap();
+        let receipts = run.inputs(&live).unwrap();
+        assert_eq!(receipts.len(), 1);
+        assert_eq!(receipts[0].1.stamp, accepted.stamp);
+        let ohms: BTreeMap<_,_> = receipts[0].2.iter()
+            .map(|r| (r.element.as_str(), r.ohms)).collect();
+        assert_eq!(ohms, BTreeMap::from([("far",750.),("near",750.)]));
+        let state = || live.solves().iter().map(|g| held(g).group().fingerprint()).collect::<Vec<_>>();
+        let before = (state(), run.batches(), run.setting(name));
+        {
+            let mut wiring = wired(&run.wiring);
+            let Some(Route::Model(turn)) = wiring.routes.get_mut(name) else { panic!("no trimmer") };
+            let expand = turn.expand.clone();
+            let second = turn.ports[1].1;
+            turn.expand = Expand(Arc::new(move |inputs| {
+                let mut both = (expand.0)(inputs)?;
+                both.iter_mut().find(|(id,_)| *id == second).unwrap().1 =
+                    lince_network_solver::Model::Resistor { ohms: -1. };
+                Ok(both)
+            }));
+        }
+        assert!(run.apply(name, Value::Real(0.25), TYPED).is_err());
+        assert_eq!((state(), run.batches(), run.setting(name)), before);
+        assert_eq!(run.inputs(&live).unwrap().len(), 1);
+        close(reading(&live), 3., "retained 750 Ω + 750 Ω");
     }
 
     /// Workbench, "Schedule controls on the common simulation clock", for a control of a part's

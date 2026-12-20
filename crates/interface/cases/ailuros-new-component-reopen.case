@@ -5,6 +5,7 @@ case ailuros_new_component_reopen
 after "ailuros_new_component"
 tags interface ailuros
 timeout 60
+recipient
 data "ailuros-new-component"
 grant write "ailuros-new-component/Divider.ailuros"
 

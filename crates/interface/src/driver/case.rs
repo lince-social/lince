@@ -316,6 +316,8 @@ pub enum Step {
     /// (`super::archive`): its ZIP structure, every member's CRC-32 and every SHA-256 the
     /// inventory declares. With `holds`, one member's text must also read as the value says.
     Archive(String, Option<(String, String)>),
+    /// Validate the entire archive before confirming a withheld member is absent.
+    ArchiveOmits(String, String),
     /// `interrupt "point"`: the program is interrupted at one of the package writer's named
     /// points ([`INTERRUPTIONS`]), as an injected fault outside the edit path: nothing of the
     /// document is written by the step itself.
@@ -357,6 +359,8 @@ pub enum GrantMode {
     Write,
     /// `grant create "…"`: one new file of that name, which must not exist yet.
     Create,
+    /// `grant unpacked "…"`: one fresh folder for an unpacked project output.
+    Unpacked,
 }
 
 impl GrantMode {
@@ -365,6 +369,7 @@ impl GrantMode {
             GrantMode::Read => "read",
             GrantMode::Write => "write",
             GrantMode::Create => "create",
+            GrantMode::Unpacked => "unpacked",
         }
     }
 }
@@ -421,6 +426,8 @@ pub struct Line {
 pub struct Case {
     pub name: String,
     pub path: String,
+    /// The bytes parsed before substituting installation-specific values.
+    pub source_sha256: String,
     /// Requirement ids of `Lince.lingua`.
     pub covers: Vec<String>,
     /// `open "…"` lines: what of its journey the case does not establish. A case that states one
@@ -469,12 +476,23 @@ pub struct Case {
     /// `recipient`: the case runs on a clean installation of its own — an empty Cell and a fresh
     /// HOME and XDG folders holding only what its grants name.
     pub recipient: bool,
+    /// "offline" pins the running binary for the transfer and limits
+    /// the clean installation to local IPC before the editor starts.
+    pub offline: bool,
     /// `provider "program"` lines: an external tool installed outside Lince, as a builder installs
     /// it, which the case configures through the Tools view. Before the program starts the driver
     /// copies the program it finds on its own `PATH` into the run's scratch HOME as
     /// [`PROVIDERS`]`/program`, where the file picker reaches it; a missing program stops the case
     /// by name. Lince itself never looks on `PATH`.
     pub providers: Vec<String>,
+}
+
+impl Case {
+    /// Create and unpacked grants reserve outputs. A read or write grant
+    /// requires an existing input, both at transfer and at relaunch.
+    pub(super) fn input_grants(&self) -> impl Iterator<Item = &TestGrant> {
+        self.grants.iter().filter(|g| matches!(g.mode, GrantMode::Read | GrantMode::Write))
+    }
 }
 
 /// The folder of the run's scratch HOME a `provider` line's program is placed in.
@@ -732,6 +750,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     let mut case = Case {
         name: stem,
         path: path.to_string(),
+        source_sha256: super::verification::sha256(source.as_bytes()),
         covers: Vec::new(),
         open: Vec::new(),
         tags: Vec::new(),
@@ -753,6 +772,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         schema1: None,
         after: Vec::new(),
         recipient: false,
+        offline: false,
         providers: Vec::new(),
     };
     for (i, raw) in source.lines().enumerate() {
@@ -899,13 +919,14 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             }
             "grant" => {
                 head(&case).map_err(at)?;
-                let mode = match r.bare("read, write or create").map_err(at)?.as_str() {
+                let mode = match r.bare("read, write, create or unpacked").map_err(at)?.as_str() {
                     "read" => GrantMode::Read,
                     "write" => GrantMode::Write,
                     "create" => GrantMode::Create,
+                    "unpacked" => GrantMode::Unpacked,
                     other => {
                         return Err(at(format!(
-                            "grant {other}: use grant read, grant write or grant create"
+                            "grant {other}: use grant read, grant write, grant create or grant unpacked"
                         )));
                     }
                 };
@@ -925,6 +946,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     return Err(at("after names another case, by its name".into()));
                 }
                 case.after.push(producer);
+                None
+            }
+            "offline" => {
+                head(&case).map_err(at)?;
+                case.offline = true;
                 None
             }
             "recipient" => {
@@ -1171,6 +1197,13 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                         "archive names a relative path inside HOME, without .. or /".into(),
                     ));
                 }
+                if r.word("omits") {
+                    let path = r.text("the excluded member").map_err(at)?;
+                    if !inside_home(&path) {
+                        return Err(at("archive omits needs a project-relative member".into()));
+                    }
+                    Some(Step::ArchiveOmits(file, path))
+                } else {
                 let member = if r.word("holds") {
                     let member = r.text("the member's path in the archive").map_err(at)?;
                     if !r.word("value") {
@@ -1181,6 +1214,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     None
                 };
                 Some(Step::Archive(file, member))
+                }
             }
             "detach" => {
                 let place = r.text("the place, relative to HOME").map_err(at)?;
@@ -1352,6 +1386,9 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "{path}:{}: {{provider}} needs provider scripted in the case's head",
             line.line
         ));
+    }
+    if case.offline && (!case.recipient || case.scripted_provider || !case.providers.is_empty()) {
+        return Err(format!("{path}: offline requires a clean recipient without providers"));
     }
     // One case is one process: a `relaunch` after the program has been driven would check a
     // reopen in the very process that saved, which proves nothing about a relaunch.
@@ -1678,6 +1715,7 @@ mod tests {
             )
         );
         assert!(parse("z.case", "archive \"a\" holds \"b\"\n").is_err());
+        assert!(parse("z.case", "archive \"a\" omits \"../b\"\n").is_err());
         assert!(parse("z.case", "archive \"/etc/x\"\n").is_err());
         // `alter` and `detach` name places inside HOME too.
         let altered = parse("a.case", "alter \"site/Head.ailuros\"\n").expect("an alter");

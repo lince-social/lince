@@ -19,6 +19,18 @@
 //! `5 − (10/3) e^(−u/τ)` while high and `(10/3) e^(−u/τ)` while low, and the timer's pending edge
 //! is retired when the solver takes ownership.
 
+pub(crate) mod sheet;
+pub(crate) mod source;
+mod comparison;
+mod flow;
+mod checkpoint;
+mod lens;
+use lens::Lens;
+mod board;
+mod contacts;
+mod revision;
+pub(crate) mod display;
+
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -27,7 +39,7 @@ use lince_content::world::World;
 use lince_kernel::agenda::{Agenda, Job};
 use lince_mixed_signal::behavior::{Analysis, Inputs, OccurrenceKey};
 use lince_mixed_signal::trigger::{self, Cause, Input, Level, Trigger};
-use lince_network_solver::{Element, Group, Model, groups};
+use lince_network_solver::{Element, Group, Model as Device, groups};
 use lince_wire::stepping::Stamp;
 
 use lince_ailuros_project::fidelity::OnExpiry;
@@ -107,13 +119,13 @@ impl Circuit {
                 id: BATTERY,
                 a: VCC,
                 b: RET,
-                model: Model::Voltage { volts: RAIL },
+                model: Device::Voltage { volts: RAIL },
             },
             Element {
                 id: R1,
                 a: Q,
                 b: SENSE,
-                model: Model::Resistor {
+                model: Device::Resistor {
                     ohms: self.r1_ohms,
                 },
             },
@@ -121,7 +133,7 @@ impl Circuit {
                 id: C1,
                 a: SENSE,
                 b: RET,
-                model: Model::Capacitor {
+                model: Device::Capacitor {
                     farads: self.c1_farads,
                     initial_volts: sense,
                 },
@@ -130,7 +142,7 @@ impl Circuit {
                 id: R2,
                 a: Q,
                 b: ANODE,
-                model: Model::Resistor {
+                model: Device::Resistor {
                     ohms: self.r2_ohms,
                 },
             },
@@ -142,11 +154,10 @@ impl Circuit {
             },
         ];
         parts.extend(expansion.elements);
-        let mut group = groups(authority, 1, &parts, &[RET])
-            .map_err(|e| format!("the lamp circuit does not solve: {e:?}"))?
-            .into_iter()
-            .next()
-            .ok_or_else(|| "the lamp circuit has no group".to_owned())?;
+        let mut solved = groups(authority, 1, &parts, &[RET])
+            .map_err(|e| format!("the lamp circuit does not solve: {e:?}"))?;
+        if solved.len()!=1{return Err("The supply and lamp must form one electrical group".into())}
+        let mut group=solved.remove(0);
         let level = if high { Level::High } else { Level::Low };
         let trigger = Trigger::resume(bound, &mut group, level)
             .map_err(|e| format!("the lamp's trigger cannot drive: {e:?}"))?;
@@ -194,14 +205,17 @@ enum Behavior {
 
 /// One copy's lamp.
 struct Lamp {
+    lens: Lens,
     behavior: Behavior,
     /// Whether the light is on: in detail, the LED read as a current indicator (lit above 5 mA,
     /// [`trigger::lit`]); timed, the timer's own state.
     on: bool,
     /// Light changes this lamp emitted.
-    edges: u32,
+    edges: u64,
     /// The instant this lamp started, and the generation its next timer takes.
     started_ns: u64,
+    /// Time already simulated before this process started the copy.
+    previous_ns: u64,
     generations: u32,
     /// The light output held at a value while the behavior runs on underneath it.
     frozen: Option<bool>,
@@ -256,6 +270,7 @@ pub(crate) struct Fork {
     /// For a strip: its length, width and thickness, m, and its temperature, °C — what a reopened
     /// room resolves it from again.
     pub(crate) strip: Option<[f64; 4]>,
+    material_digest: Option<String>,
 }
 
 /// One comparison of a copy's two alternatives under the same stimulus (Behavior, "Compare the
@@ -268,6 +283,10 @@ pub(crate) struct Comparison {
     /// The SHA-256 of [`Comparison::inputs`]: the input digest an approved comparison covers.
     pub(crate) digest: String,
     pub(crate) edges: usize,
+    circuit_ns: Vec<u64>,
+    timer_ns: Vec<u64>,
+    fitted_ns: [u64; 2],
+    reset: bool,
     pub(crate) worst_ns: f64,
     pub(crate) passed: bool,
     pub(crate) accepted: bool,
@@ -307,6 +326,7 @@ pub(crate) fn fit_half(edges_ns: &[u64]) -> Result<Fit, String> {
     }
     let (fit, held) = intervals.split_at(intervals.len() / 2);
     let half = fit.iter().sum::<f64>() / fit.len() as f64;
+    checkpoint::check_half(half)?;
     let worst_ns = held.iter().map(|i| (i - half).abs()).fold(0.0_f64, f64::max);
     Ok(Fit {
         half_ns: half.round() as u64,
@@ -347,6 +367,7 @@ fn rounded_half(circuit: &Circuit) -> u64 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Model {
     Detailed,
+    Equivalent,
     Timed,
     Unpowered,
     Stopped,
@@ -357,6 +378,7 @@ impl Model {
         match self {
             Model::Detailed => "detailed circuit",
             Model::Timed => "timed light",
+            Model::Equivalent => "terminal equivalent",
             Model::Unpowered => "unpowered",
             Model::Stopped => "stopped",
         }
@@ -366,6 +388,7 @@ impl Model {
     fn unavailable(self) -> Option<&'static str> {
         match self {
             Model::Detailed => None,
+            Model::Equivalent => Some("internal current unavailable · supply current retained at VCC and RET"),
             Model::Timed => Some("current unavailable: only light timing is retained"),
             Model::Unpowered => Some("current 0 by the cut supply, not solved"),
             Model::Stopped => Some("current unavailable: nothing is solved"),
@@ -383,6 +406,11 @@ const TRACE: usize = 64;
 /// Every lamp of one room, one agenda and the counts the Castle shows.
 pub(crate) struct Lamps {
     circuit: Circuit,
+    pub(super) source: Option<sheet::Source>,
+    pub(super) lens: Lens,
+    proposal: Option<Comparison>,
+    review: Option<revision::Review>,
+    guard: contacts::Guard,
     /// The timed half-period: the circuit's `τ ln 2` rounded to the millisecond, as the timed
     /// alternative proposes it.
     half_ns: u64,
@@ -441,6 +469,9 @@ pub(crate) struct RoomCheckpoint {
     pub(crate) at_ns: u64,
     /// The inputs of the room's shared definition ([`Lamps::inputs`] of a copy with no fork).
     pub(crate) room_inputs: String,
+    pub(crate) source: Option<sheet::Source>,
+    pub(super) lens: Lens,
+    proposal: Option<Comparison>,
     /// Whether the room was pinned to the timed light.
     pub(crate) timed: bool,
     /// The shared definition, as its stable reference text.
@@ -454,12 +485,16 @@ pub(crate) struct RoomCheckpoint {
 pub(crate) struct CopyState {
     /// Its placement, as its stable reference text (`ObjectRef::to_text`).
     pub(crate) placement: String,
+    #[serde(default)]
+    pub(crate) requests: Vec<super::detail::Request>,
     pub(crate) model: SavedModel,
     pub(crate) on: bool,
-    pub(crate) edges: u32,
+    pub(crate) edges: u64,
     /// How long it had run when saved, ns.
     pub(crate) ran_ns: u64,
     pub(crate) frozen: Option<bool>,
+    lens: Lens,
+    replay: Option<(Vec<u64>, usize)>,
     pub(crate) fork: Option<Fork>,
     pub(crate) comparison: Option<Comparison>,
     /// What its timing rested on when saved ([`Lamps::inputs`]).
@@ -564,11 +599,14 @@ impl Lamps {
             };
             copies.push(CopyState {
                 placement: placement.clone(),
+                requests: Vec::new(),
                 model,
                 on: lamp.on,
                 edges: lamp.edges,
-                ran_ns: at.saturating_sub(lamp.started_ns),
+                ran_ns: lamp.previous_ns.saturating_add(at.saturating_sub(lamp.started_ns)),
                 frozen: lamp.frozen,
+                lens: lamp.lens.clone(),
+                replay: lamp.replay.clone(),
                 fork: lamp.fork.clone(),
                 comparison: lamp.comparison.clone(),
                 inputs: self.inputs(index),
@@ -593,6 +631,9 @@ impl Lamps {
             schema: ROOM_SCHEMA.to_owned(),
             at_ns: at,
             room_inputs: self.inputs_of_room(),
+            source: self.source.clone(),
+            lens: self.lens.clone(),
+            proposal: self.proposal.clone(),
             timed,
             definition,
             copies,
@@ -616,13 +657,7 @@ impl Lamps {
 
     /// The inputs of the room's own definition.
     fn inputs_of_room(&self) -> String {
-        let c = self.circuit;
-        format!(
-            "R1 {} Ω, C1 {} µF, R2 {} Ω from the room's definition",
-            c.r1_ohms,
-            c.c1_farads * 1e6,
-            c.r2_ohms
-        )
+        revision::inputs(self.circuit, self.source.as_ref(), None)
     }
 
     /// The room `checkpoint` saved, resumed at `t0` of this run's clock: the simulated instant
@@ -641,7 +676,20 @@ impl Lamps {
         solver: bool,
         resolve: &dyn Fn(&Fork) -> Result<Fork, String>,
     ) -> Result<Lamps, String> {
+        checkpoint.validate(circuit, t0)?;
         let mut lamps = Lamps::new(circuit);
+        if checkpoint.source.as_ref().is_some_and(|s| s.circuit != circuit) {
+            return Err("The saved lamp circuit changed".into());
+        }
+        lamps.source = checkpoint.source.clone();
+        lamps.lens = checkpoint.lens.clone();
+        if let Some(p) = &checkpoint.proposal {
+            p.review()?;
+            if p.inputs != lamps.inputs_of_room() || (p.accepted && p.timer_ns[0] != lamps.half_ns) {
+                return Err("The saved timer belongs to another circuit".into());
+            }
+            lamps.proposal = Some(p.clone());
+        }
         lamps.solver = solver;
         if checkpoint.room_inputs != lamps.inputs_of_room() {
             return Err(format!(
@@ -657,7 +705,8 @@ impl Lamps {
                     let now = resolve(fork).map_err(|why| {
                         format!("copy {}'s checkpoint cannot be restored: {why}", index + 1)
                     })?;
-                    if (now.circuit.r1_ohms - fork.circuit.r1_ohms).abs()
+                    if now.material_digest != fork.material_digest || now.range_c != fork.range_c ||
+                        (now.circuit.r1_ohms - fork.circuit.r1_ohms).abs()
                         > fork.circuit.r1_ohms * 1e-9
                     {
                         return Err(format!(
@@ -673,6 +722,9 @@ impl Lamps {
                 }
                 other => other.clone(),
             };
+            if let Some(approved) = &copy.comparison {
+                approved.review()?;
+            }
             let c = fork.as_ref().map_or(circuit, |f| f.circuit);
             // Saved timed on a machine without a solver but approved in detail: here, where the
             // circuit can run, it comes back in detail from its phase.
@@ -706,11 +758,13 @@ impl Lamps {
                 behavior,
                 on: copy.on,
                 edges: copy.edges,
-                started_ns: t0.saturating_sub(copy.ran_ns),
+                started_ns: t0,
+                previous_ns: copy.ran_ns,
                 generations: 0,
                 frozen: copy.frozen,
+                lens: copy.lens.clone(),
                 trace: Vec::new(),
-                replay: None,
+                replay: copy.replay.clone(),
                 intervals: Vec::new(),
                 samples: Vec::new(),
                 fork,
@@ -732,7 +786,7 @@ impl Lamps {
             let model = match &saved {
                 SavedModel::Detailed { sense_v, high } if !solver => {
                     let remaining = c.remaining_ns(*sense_v, *high);
-                    lamps.arm(index, t0.saturating_add(remaining.round() as u64));
+                    lamps.arm(index, t0.saturating_add((remaining.round() as u64).max(1)));
                     Model::Timed
                 }
                 SavedModel::Detailed { .. } => Model::Detailed,
@@ -743,6 +797,9 @@ impl Lamps {
                 SavedModel::Unpowered => Model::Unpowered,
                 SavedModel::Stopped => Model::Stopped,
             };
+            if matches!(model, Model::Timed) {
+                lamps.require_timer(Some(index))?;
+            }
             lamps.mark(index, t0, model);
             if let Some(revision) = &copy.awaiting {
                 lamps.accounting.expire(
@@ -765,6 +822,11 @@ impl Lamps {
     pub(crate) fn new(circuit: Circuit) -> Lamps {
         Lamps {
             circuit,
+            source: None,
+            lens: Lens::default(),
+            proposal: None,
+            review: None,
+            guard: contacts::Guard::default(),
             half_ns: rounded_half(&circuit),
             lamps: Vec::new(),
             agenda: Agenda::default(),
@@ -826,13 +888,9 @@ impl Lamps {
 
     /// What a comparison of lamp `index` covers: its three values and their revision.
     pub(crate) fn inputs(&self, index: usize) -> String {
-        let c = self.circuit_of(index);
-        format!(
-            "R1 {} Ω, C1 {} µF, R2 {} Ω from {}",
-            c.r1_ohms,
-            c.c1_farads * 1e6,
-            c.r2_ohms,
-            self.revision_of(index)
+        revision::inputs(
+            self.circuit, self.source.as_ref(),
+            self.lamps.get(index).and_then(|l| l.fork.as_ref())
         )
     }
 
@@ -841,6 +899,11 @@ impl Lamps {
     /// output carried into the new circuit. Its estimate expires for it alone, and its earlier
     /// comparison no longer covers its inputs. Every other copy is left as it is.
     pub(crate) fn fork(&mut self, index: usize, now: u64, fork: Fork) -> Result<(), String> {
+        if self.physical() && self.due(index).is_some() {
+            return Err("Compare the new timing part under Review circuit revision before replacing a physical timer".into());
+        }
+        checkpoint::check_half(fork.circuit.half_ns())?;
+        checkpoint::check_half(fork.half_ns as f64)?;
         self.advance(now)?;
         let lamp = self
             .lamps
@@ -888,7 +951,7 @@ impl Lamps {
             .lamps
             .get(index)
             .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
-        if !matches!(lamp.behavior, Behavior::Timed { .. }) {
+        if lamp.equivalent || !matches!(lamp.behavior, Behavior::Timed { .. }) {
             return Err(format!(
                 "copy {} is not on the timed light: only the timed light's estimate is counted",
                 index + 1
@@ -942,35 +1005,22 @@ impl Lamps {
     /// 2 ms. Run apart from the room: nothing of it moves, and a failure leaves the copy's model
     /// as it was.
     pub(crate) fn compare(&mut self, index: usize) -> Result<Comparison, String> {
+        self.fresh()?;
         if index >= self.lamps.len() {
             return Err(format!("there is no lamp {}", index + 1));
         }
-        let circuit = self.circuit_of(index);
-        let half = self.half_of(index);
-        let span = half * COMPARE_EDGES as u64 + half / 2;
-        let mut detailed = Lamps::new(circuit);
-        detailed.add(0)?;
-        detailed.advance(span)?;
-        let mut timed = Lamps::new(circuit);
-        timed.half_ns = half;
-        timed.add_timed(0);
-        timed.advance(span)?;
-        let (d, t) = (&detailed.lamps[0].trace, &timed.lamps[0].trace);
-        let edges = d.len().min(t.len());
-        let worst_ns = d
-            .iter()
-            .zip(t)
-            .map(|(a, b)| (*a as f64 - *b as f64).abs())
-            .fold(0.0_f64, f64::max);
-        let inputs = self.inputs(index);
-        let comparison = Comparison {
-            digest: lince_ailuros_project::session::sha256_hex(inputs.as_bytes()),
-            inputs,
-            edges,
-            worst_ns,
-            passed: edges >= COMPARE_EDGES && worst_ns <= COMPARE_TOLERANCE_NS,
-            accepted: false,
-        };
+        self.refuse_without_solver()?;
+        let mut comparison = Comparison::measure(
+            self.circuit_of(index),
+            self.half_of(index),
+            self.inputs(index),
+        )?;
+        if self.physical() && self.due(index).is_some() && self.basis_at(Some(index)).is_some() {
+            if !comparison.passed {
+                return Err("The new comparison failed. The previously accepted model is unchanged.".into());
+            }
+            comparison.accepted = true;
+        }
         self.lamps[index].comparison = Some(comparison.clone());
         Ok(comparison)
     }
@@ -978,6 +1028,7 @@ impl Lamps {
     /// `Accept comparison`: the timed light of lamp `index` is taken as verified for its light
     /// timing, only on a passed comparison that still covers its inputs.
     pub(crate) fn accept_comparison(&mut self, index: usize) -> Result<(), String> {
+        self.fresh()?;
         let inputs = self.inputs(index);
         let lamp = self
             .lamps
@@ -998,6 +1049,7 @@ impl Lamps {
                 c.worst_ns / 1e6
             )),
             Some(c) => {
+                c.review()?;
                 c.accepted = true;
                 Ok(())
             }
@@ -1096,6 +1148,7 @@ impl Lamps {
     /// equivalent, a load drawing its current at the supply's terminals with no internal element,
     /// or as the light alone. A copy in detail takes the choice when it next goes timed.
     pub(crate) fn set_equivalent(&mut self, index: usize, on: bool) -> Result<(), String> {
+        if self.due(index).is_some() { self.require_timer(Some(index))?; }
         let lamp = self
             .lamps
             .get_mut(index)
@@ -1105,12 +1158,14 @@ impl Lamps {
         }
         lamp.equivalent = on;
         if matches!(lamp.behavior, Behavior::Timed { .. }) {
-            if on {
-                self.accounting.release(&Self::object(index), true);
-            } else {
-                self.accounting.release(&Self::object(index), false);
-                self.interval_takes_over(index)?;
+            let before=self.accounting.clone();
+            self.accounting.release(&Self::object(index),on);
+            if let Err(why)=self.interval_takes_over(index){
+                self.lamps[index].equivalent=!on;
+                self.accounting=before;
+                return Err(why)
             }
+            self.mark(index,self.at_ns,Model::Timed);
         }
         Ok(())
     }
@@ -1268,6 +1323,7 @@ impl Lamps {
                 ),
                 range_c: None,
                 strip: None,
+                material_digest: None,
             };
             self.fork(index, now, fork)?;
         }
@@ -1297,6 +1353,7 @@ impl Lamps {
                     revision: "the room's definition".to_owned(),
                     range_c: None,
                     strip: None,
+                    material_digest: None,
                 }
             }
         };
@@ -1315,9 +1372,10 @@ impl Lamps {
     /// builder typed, rounded as they choose, as a visible assumption. The comparison stays as it
     /// was, apart; the setting stays editable, and the estimate still waits for a recheck.
     pub(crate) fn assume(&mut self, index: usize, now: u64, half_ms: f64) -> Result<(), String> {
-        if !(half_ms.is_finite() && half_ms > 0.0) {
-            return Err(format!("{half_ms} ms is no half-period"));
+        if self.physical() {
+            return Err("A physical comparison cannot be replaced with an assumed period".into());
         }
+        checkpoint::check_half(half_ms * 1e6)?;
         if !self.offers(index).contains(&OnExpiry::AssumeVisibly) {
             return Err(format!(
                 "copy {}'s comparison covers its inputs: there is nothing to assume",
@@ -1334,6 +1392,7 @@ impl Lamps {
             revision: "the room's definition".to_owned(),
             range_c: None,
             strip: None,
+            material_digest: None,
         });
         fork.half_ns = (half_ms * 1e6).round() as u64;
         lamp.assumed = true;
@@ -1421,14 +1480,16 @@ impl Lamps {
             on: true,
             edges: 0,
             started_ns: now,
+            previous_ns: 0,
             generations: 0,
             frozen: None,
+            lens: self.lens.clone(),
             trace: Vec::new(),
             replay: None,
             intervals: Vec::new(),
             samples: Vec::new(),
             fork: None,
-            comparison: None,
+            comparison: self.proposal.clone(),
             previous: None,
             assumed: false,
             equivalent: false,
@@ -1443,6 +1504,7 @@ impl Lamps {
         let Some(lamp) = self.lamps.get_mut(index) else {
             return;
         };
+        let model=if model==Model::Timed && lamp.equivalent {Model::Equivalent}else{model};
         if lamp.intervals.last().map(|(_, m)| *m) == Some(model) {
             return;
         }
@@ -1532,14 +1594,16 @@ impl Lamps {
             on: true,
             edges: 0,
             started_ns: now,
+            previous_ns: 0,
             generations: 0,
             frozen: None,
+            lens: self.lens.clone(),
             trace: Vec::new(),
             replay: None,
             intervals: Vec::new(),
             samples: Vec::new(),
             fork: None,
-            comparison: None,
+            comparison: self.proposal.clone(),
             previous: None,
             assumed: false,
             equivalent: false,
@@ -1557,6 +1621,7 @@ impl Lamps {
     /// timed light, and in detail otherwise.
     pub(crate) fn place_at(&mut self, now: u64, timed: bool) -> Result<usize, String> {
         if timed {
+            self.require_timer(None)?;
             Ok(self.add_timed(now))
         } else {
             self.add(now)
@@ -1572,6 +1637,9 @@ impl Lamps {
     /// its index, or the lamp that does holds a timer of its own with its own deadline.
     pub(crate) fn retire_from(&mut self, len: usize) {
         for index in len..self.lamps.len() {
+            if let Behavior::Timed{generation,..}=self.lamps[index].behavior {
+                self.agenda.retire_timer(index as u32,TIMER,generation);
+            }
             self.accounting.release(&Self::object(index), false);
         }
         self.lamps.truncate(len);
@@ -1592,12 +1660,12 @@ impl Lamps {
             .map(|l| matches!(l.behavior, Behavior::Detailed { .. }))
     }
 
-    pub(crate) fn edges(&self, index: usize) -> Option<u32> {
+    pub(crate) fn edges(&self, index: usize) -> Option<u64> {
         self.lamps.get(index).map(|l| l.edges)
     }
 
     pub(crate) fn total_edges(&self) -> u64 {
-        self.lamps.iter().map(|l| u64::from(l.edges)).sum()
+        self.lamps.iter().map(|l| l.edges).fold(0, u64::saturating_add)
     }
 
     pub(crate) fn on(&self, index: usize) -> Option<bool> {
@@ -1631,7 +1699,7 @@ impl Lamps {
     pub(crate) fn elapsed_ns(&self) -> u64 {
         self.lamps
             .first()
-            .map_or(0, |l| self.at_ns.saturating_sub(l.started_ns))
+            .map_or(0, |l| l.previous_ns.saturating_add(self.at_ns.saturating_sub(l.started_ns)))
     }
 
     /// The capacitor's voltage of a lamp in detail.
@@ -1684,6 +1752,17 @@ impl Lamps {
         }
     }
 
+    /// The last real threshold crossing under the current detailed solver.
+    pub(crate) fn crossing(&self, index: usize) -> Option<u64> {
+        let lamp = self.lamps.get(index)?;
+        let Behavior::Detailed { origin_ns, .. } = &lamp.behavior else { return None };
+        lamp.trace.last().copied().filter(|t| *t > *origin_ns)
+    }
+
+    pub(crate) fn nominal(&self) -> Circuit {
+        self.circuit
+    }
+
     /// When the next light change of lamp `index` is due, for a timed lamp.
     pub(crate) fn due(&self, index: usize) -> Option<u64> {
         match self.lamps.get(index)?.behavior {
@@ -1701,7 +1780,8 @@ impl Lamps {
             return None;
         };
         let expected =
-            lamp.started_ns as f64 + f64::from(lamp.edges + 1) * self.half_of(index) as f64;
+            lamp.started_ns as f64 - lamp.previous_ns as f64
+            + (lamp.edges as f64 + 1.) * self.half_of(index) as f64;
         Some((due_ns as f64 - expected).abs())
     }
 
@@ -1747,6 +1827,9 @@ impl Lamps {
     /// [`Reached::backlog`] counts what is still due. The next batch resumes from there, in the
     /// same order an unbounded advance takes.
     pub(crate) fn advance_bounded(&mut self, now: u64, budget: usize) -> Result<Reached, String> {
+        if now < self.at_ns || now > u64::MAX - checkpoint::MAX_GAP {
+            return Err("Advance to an ordered instant with room for another deadline".into());
+        }
         if budget == 0 {
             return Err("a batch of no events makes no progress".to_owned());
         }
@@ -1788,7 +1871,7 @@ impl Lamps {
                 continue;
             }
             lamp.on = !lamp.on;
-            lamp.edges += 1;
+            lamp.edges = lamp.edges.saturating_add(1);
             emitted += 1;
             if lamp.trace.len() == TRACE {
                 lamp.trace.remove(0);
@@ -1798,12 +1881,13 @@ impl Lamps {
             let interval = match &mut lamp.replay {
                 Some((intervals, next)) if !intervals.is_empty() => {
                     let interval = intervals[*next % intervals.len()];
-                    *next += 1;
+                    *next = (*next + 1) % intervals.len();
                     interval
                 }
                 _ => lamp.fork.as_ref().map_or(self.half_ns, |f| f.half_ns),
             };
-            let next = due_ns.saturating_add(interval);
+            let next = due_ns.checked_add(interval).filter(|n| *n > due_ns)
+                .ok_or("The lamp timer cannot advance")?;
             lamp.behavior = Behavior::Timed {
                 due_ns: next,
                 generation,
@@ -1837,7 +1921,7 @@ impl Lamps {
                 .run_to(group, target)
                 .map_err(|e| format!("the lamp circuit stopped solving: {e:?}"))?;
             self.steps += run.steps;
-            let mut crossings = 0u32;
+            let mut crossings = 0u64;
             for edge in run.edges.iter().filter(|e| e.cause == Cause::Crossing) {
                 crossings += 1;
                 if lamp.trace.len() == TRACE {
@@ -1845,8 +1929,8 @@ impl Lamps {
                 }
                 lamp.trace.push(origin_ns.saturating_add(edge.at_ns));
             }
-            lamp.edges += crossings;
-            emitted += u64::from(crossings);
+            lamp.edges = lamp.edges.saturating_add(crossings);
+            emitted += crossings;
             lamp.on = trigger::lit(
                 group
                     .amps(LED)
@@ -1886,6 +1970,7 @@ impl Lamps {
     /// Lamp `index` goes timed at `now`, its next deadline derived from the capacitor's actual
     /// voltage. Its group is released. A lamp already timed is left as it is.
     pub(crate) fn time(&mut self, index: usize, now: u64) -> Result<(), String> {
+        self.require_timer(Some(index))?;
         self.advance(now)?;
         let (sense, high) = match self.lamps.get(index).map(|l| &l.behavior) {
             Some(Behavior::Detailed { group, trigger, .. }) => (
@@ -1898,10 +1983,12 @@ impl Lamps {
             None => return Err(format!("there is no lamp {}", index + 1)),
         };
         let remaining = self.circuit_of(index).remaining_ns(sense, high);
+        let due=now.checked_add((remaining.round() as u64).max(1)).ok_or("The lamp deadline would overflow")?;
+        self.interval_takes_over(index)?;
         self.lamps[index].on = high;
-        self.arm(index, now.saturating_add(remaining.round() as u64));
+        self.arm(index, due);
         self.mark(index, now, Model::Timed);
-        self.interval_takes_over(index)
+        Ok(())
     }
 
     /// Lamp `index` goes into detail at `now`: the capacitor's voltage is rebuilt from the time
@@ -1950,6 +2037,7 @@ impl Lamps {
         self.agenda.retire_timer(index as u32, TIMER, generation);
         // The circuit takes the lamp back: the interval estimate leaves, the load returns.
         self.accounting.release(&Self::object(index), true);
+        self.lamps[index].replay = None;
         self.lamps[index].behavior = Behavior::Detailed {
             group: Box::new(group),
             trigger: Box::new(trigger),
@@ -1978,10 +2066,15 @@ impl Lamps {
         self.accounting.release(&Self::object(index), false);
         let lamp = &mut self.lamps[index];
         if lamp.on {
-            lamp.edges += 1;
+            lamp.edges = lamp.edges.saturating_add(1);
+            if lamp.trace.len() >= TRACE {
+                lamp.trace.remove(0);
+            }
             lamp.trace.push(now);
         }
         lamp.on = false;
+        lamp.replay = None;
+        lamp.frozen = None;
         lamp.behavior = Behavior::Unpowered;
         self.mark(index, now, Model::Unpowered);
         Ok(())
@@ -1997,9 +2090,13 @@ impl Lamps {
             Some(_) => return Ok(()),
             None => return Err(format!("there is no lamp {}", index + 1)),
         }
+        self.require_timer(Some(index))?;
         let lamp = &mut self.lamps[index];
         lamp.on = true;
-        lamp.edges += 1;
+        lamp.edges = lamp.edges.saturating_add(1);
+        if lamp.trace.len() >= TRACE {
+            lamp.trace.remove(0);
+        }
         lamp.trace.push(now);
         self.arm(index, now.saturating_add(self.half_of(index)));
         self.mark(index, now, Model::Timed);
@@ -2046,6 +2143,7 @@ impl Lamps {
             Some(_) => return Ok(()),
             None => return Err(format!("there is no lamp {}", index + 1)),
         }
+        self.require_timer(Some(index))?;
         self.arm(index, now.saturating_add(self.half_of(index)));
         self.mark(index, now, Model::Timed);
         self.interval_takes_over(index)
@@ -2076,6 +2174,9 @@ impl Lamps {
     /// in order and over again, from its next edge; `Stop replay` returns it to the half-period.
     /// Refused without two recorded changes or for a lamp that is not timed.
     pub(crate) fn replay(&mut self, index: usize, on: bool) -> Result<usize, String> {
+        if on && self.physical() {
+            return Err("A replay has no comparison against the selected contacts. Use the accepted timer for this wiring.".into());
+        }
         let lamp = self
             .lamps
             .get_mut(index)
@@ -2091,6 +2192,9 @@ impl Lamps {
             ));
         }
         let intervals: Vec<u64> = lamp.trace.windows(2).map(|p| p[1] - p[0]).collect();
+        if intervals.iter().any(|d| !(1_000_000..=checkpoint::MAX_GAP).contains(d)) {
+            return Err("Replay needs distinct changes between 1 ms and 60 s apart".into());
+        }
         if intervals.is_empty() {
             return Err(format!(
                 "copy {} has recorded fewer than two light changes: nothing to replay",
@@ -2350,21 +2454,60 @@ const TICK_NS: u64 = 50_000_000;
 pub(crate) fn now(shared: &Shared) -> u64 {
     match shared.work.paused_at.get() {
         Some(at) => at,
-        None => lince_wire::now_ns().saturating_sub(shared.work.behind_ns.get()),
+        None => (i128::from(lince_wire::now_ns()) - shared.work.behind_ns.get())
+            .clamp(0, i128::from(u64::MAX)) as u64,
+    }
+}
+
+/// A room decision cannot stand in for the selected copy's private inputs.
+pub(crate) fn basis(w: &mut World, shared: &Shared, index: Option<usize>) -> Option<String> {
+    sheet::current(w, shared).ok()?;
+    let room = shared.work.lamps.borrow();
+    revision::current_strips(&shared.session.borrow(), &room).ok()?;
+    room.basis_at(index)
+}
+
+/// Freeze the clock at the last solved instant if the physical reference
+/// was edited underneath it. The builder can still inspect every copy.
+pub(super) fn watch(w: &mut World, shared: &Shared) {
+    let Ok(mut lamps) = shared.work.lamps.try_borrow_mut() else { return };
+    if lamps.fresh().is_err() {
+        return;
+    }
+    let Ok(session) = shared.session.try_borrow() else { return };
+    let hold = shared.work.detail.watch_studies(&session, &lamps);
+    if let Some(why) = lamps.observe(&session).err().or(hold) {
+        if lamps.len() > 0 {
+            if shared.work.paused_at.get().is_none() {
+                shared.work.paused_at.set(Some(lamps.at_ns));
+            }
+            if let Some(id) = shared.work.wake.take() { w.cancel_timer(id); }
+            w.set(shared.work.paused, true);
+        }
+        w.notices.push(Arc::from(why));
     }
 }
 
 /// The lamps advanced to now, the counts written, and the next wake-up asked for.
 pub(crate) fn run(w: &mut World, shared: &Rc<Shared>) {
+    watch(w, shared);
+    if shared.work.lamps.borrow().fresh().is_err() || shared.work.detail.studies_ready().is_err() {
+        publish(w, shared);
+        return;
+    }
     let at = now(shared);
     // In batches: a burst due at one instant is taken in turns, and what is left wakes the room
     // again at once (`schedule` finds it due).
     let advanced = shared.work.lamps.borrow_mut().advance_bounded(at, BATCH);
-    if let Err(why) = advanced {
+    if let Err(why) = &advanced {
         w.notices.push(Arc::from(format!("The lamps stopped: {why}")));
     }
     publish(w, shared);
-    schedule(w, shared);
+    if advanced.is_ok() {
+        schedule(w, shared);
+    } else if let Some(id) = shared.work.wake.take() {
+        w.cancel_timer(id);
+    }
 }
 
 /// `Active solvers` and `Edge count` written from what the lamps did.
@@ -2402,7 +2545,8 @@ fn schedule(w: &mut World, shared: &Rc<Shared>) {
         let lamps = shared.work.lamps.borrow();
         let due = lamps.next_due();
         if lamps.solvers() > 0 {
-            Some(due.map_or(at + TICK_NS, |d| d.min(at + TICK_NS)))
+            let tick = at.saturating_add(TICK_NS);
+            Some(due.map_or(tick, |d| d.min(tick)))
         } else {
             due
         }
@@ -2422,8 +2566,12 @@ fn schedule(w: &mut World, shared: &Rc<Shared>) {
 /// `Pause`: the lamps' clock stops where it is; nothing is due while it is stopped.
 pub(crate) fn pause(w: &mut World, shared: &Rc<Shared>) {
     if shared.work.paused_at.get().is_none() {
-        run(w, shared);
-        shared.work.paused_at.set(Some(now(shared)));
+        let at = now(shared);
+        shared.work.paused_at.set(Some(at));
+        if let Err(why) = shared.work.lamps.borrow_mut().advance(at) {
+            w.notices.push(Arc::from(format!("The lamps stopped · {why}")));
+        }
+        publish(w, shared);
     }
     if let Some(id) = shared.work.wake.take() {
         w.cancel_timer(id);
@@ -2433,21 +2581,29 @@ pub(crate) fn pause(w: &mut World, shared: &Rc<Shared>) {
 }
 
 /// `Resume`: the lamps' clock goes on from the instant it was paused at.
-pub(crate) fn resume(w: &mut World, shared: &Rc<Shared>) {
+pub(crate) fn resume(w: &mut World, shared: &Rc<Shared>) -> Result<(), String> {
+    watch(w, shared);
+    shared.work.detail.studies_ready()?;
+    shared.work.lamps.borrow().fresh()?;
+    if shared.work.lamps.borrow().physical() { sheet::current(w, shared)?; }
     if let Some(at) = shared.work.paused_at.take() {
         shared
             .work
             .behind_ns
-            .set(lince_wire::now_ns().saturating_sub(at));
+            .set(i128::from(lince_wire::now_ns()) - i128::from(at));
     }
     w.set(shared.work.paused, false);
     run(w, shared);
     shared.changed(w);
+    Ok(())
 }
 
 /// `Single step`: the paused lamps' clock moves `ns` on, and only what falls due in that interval
 /// happens. A step that crosses no edge changes no count.
 pub(crate) fn step(w: &mut World, shared: &Rc<Shared>, ns: u64) -> String {
+    watch(w, shared);
+    if let Err(why) = shared.work.detail.studies_ready() { return why }
+    if let Err(why) = shared.work.lamps.borrow().fresh() { return why }
     if shared.work.paused_at.get().is_none() {
         pause(w, shared);
     }
@@ -2469,8 +2625,36 @@ pub(crate) fn step(w: &mut World, shared: &Rc<Shared>, ns: u64) -> String {
     }
 }
 
+/// Take the pending edge once, including all other changes due by its instant.
+pub(crate) fn step_to_light(w: &mut World, shared: &Rc<Shared>, index: usize) -> Result<String, String> {
+    watch(w, shared);
+    shared.work.detail.studies_ready()?;
+    shared.work.lamps.borrow().fresh()?;
+    pause(w, shared);
+    let at = now(shared);
+    let (before, to) = {
+        let lamps = shared.work.lamps.borrow();
+        (lamps.edges(index).ok_or("Select a copy")?,
+         lamps.due(index).ok_or("The selected copy has no pending timed edge")?)
+    };
+    let moved = shared.work.lamps.borrow_mut().advance(to)?;
+    shared.work.paused_at.set(Some(to));
+    publish(w, shared);
+    shared.changed(w);
+    let after = shared.work.lamps.borrow().edges(index).ok_or("Copy no longer present")?;
+    Ok(format!("Copy {} emitted {} change(s) at its saved deadline · {} ns elapsed · {moved} room change(s) · paused",
+        index + 1, after.saturating_sub(before), to.saturating_sub(at)))
+}
+
 /// Every copy in `indices` goes timed now, its phase carried from its circuit.
 pub(crate) fn time(w: &mut World, shared: &Rc<Shared>, indices: &[usize]) -> Result<(), String> {
+    sheet::current(w, shared)?;
+    for &index in indices {
+        let lamps=shared.work.lamps.borrow();
+        if index>=lamps.len(){return Err("Select an existing lamp".into())}
+        lamps.require_timer(Some(index))?;
+        super::detail::allowed(shared,index,lamps.equivalent(index))?;
+    }
     let at = now(shared);
     let done = {
         let mut lamps = shared.work.lamps.borrow_mut();
@@ -2482,6 +2666,7 @@ pub(crate) fn time(w: &mut World, shared: &Rc<Shared>, indices: &[usize]) -> Res
 
 /// Copy `index` goes into detail now, its capacitor rebuilt from its phase; the rebuilt voltage.
 pub(crate) fn detail(w: &mut World, shared: &Rc<Shared>, index: usize) -> Result<f64, String> {
+    sheet::current(w, shared)?;
     let at = now(shared);
     let done = shared.work.lamps.borrow_mut().detail(index, at);
     run(w, shared);
@@ -2490,12 +2675,18 @@ pub(crate) fn detail(w: &mut World, shared: &Rc<Shared>, index: usize) -> Result
 
 /// Copy `index` loses its supply now ([`Lamps::cut`]), or has it back ([`Lamps::restore`]).
 pub(crate) fn power(w: &mut World, shared: &Rc<Shared>, index: usize, on: bool) -> Result<(), String> {
+    if on && shared.work.lamps.borrow().powered(index)==Some(false) {
+        sheet::current(w, shared)?;
+        super::detail::allowed(shared,index,shared.work.lamps.borrow().equivalent(index))
+            .map_err(|e|format!("{e}. Use Start in detail to restore the circuit."))?;
+    }
     let at = now(shared);
     let done = {
         let mut lamps = shared.work.lamps.borrow_mut();
         if on { lamps.restore(index, at) } else { lamps.cut(index, at) }
     };
     run(w, shared);
+    shared.changed(w);
     done
 }
 
@@ -2508,14 +2699,22 @@ pub(crate) fn control(
     index: usize,
     action: &str,
 ) -> Result<String, String> {
-    if action == "Use timed light" && shared.work.lamps.borrow().equivalent(index) {
-        super::detail::light_alone_allowed(shared, index)?;
+    if matches!(action,"Use timed light"|"Use terminal equivalent"|"Start copy"|"Start in detail"|"Replay trace") {
+        sheet::current(w, shared)?;
+    }
+    if matches!(action,"Use timed light"|"Use terminal equivalent") {
+        super::detail::allowed(shared,index,action=="Use terminal equivalent")?;
+    } else if action=="Start copy" && shared.work.lamps.borrow().stopped(index)==Some(true) {
+        super::detail::allowed(shared,index,shared.work.lamps.borrow().equivalent(index))
+            .map_err(|e|format!("{e}. Use Start in detail to restore the circuit."))?;
     }
     let at = now(shared);
     let said = {
         let mut lamps = shared.work.lamps.borrow_mut();
         let copy = index + 1;
+        if matches!(action,"Use timed light"|"Use terminal equivalent") { lamps.advance(at)?; }
         match action {
+            "Start in detail" => lamps.start_detailed(index,at).map(|()|format!("Copy {copy} restarted with the detailed circuit, charged to the lower threshold.")),
             "Stop copy" => lamps.stop(index, at).map(|()| {
                 format!("Copy {copy} stopped: its light holds, nothing of it is solved or scheduled.")
             }),
@@ -2545,7 +2744,11 @@ pub(crate) fn control(
                 .map(|_| format!("Copy {copy} is back on its half-period.")),
         }
     };
+    if action == "Start in detail" && said.is_ok() {
+        shared.work.detail.started_in_detail(index);
+    }
     run(w, shared);
+    shared.changed(w);
     said
 }
 
@@ -2568,6 +2771,7 @@ pub(crate) fn typed_fork(text: &str, base: Circuit) -> Result<Fork, String> {
         r1_ohms: ohms,
         ..base
     };
+    checkpoint::check_half(circuit.half_ns())?;
     Ok(Fork {
         circuit,
         half_ns: rounded_half(&circuit),
@@ -2575,6 +2779,7 @@ pub(crate) fn typed_fork(text: &str, base: Circuit) -> Result<Fork, String> {
         revision: format!("typed R1 {ohms} Ω"),
         range_c: None,
         strip: None,
+        material_digest: None,
     })
 }
 
@@ -2679,6 +2884,7 @@ pub(crate) fn strip_fork(
         r1_ohms: resolved.ohms,
         ..base
     };
+    checkpoint::check_half(circuit.half_ns())?;
     let (low, high) = property.valid_k;
     Ok(Fork {
         circuit,
@@ -2690,6 +2896,7 @@ pub(crate) fn strip_fork(
         revision: assigned.identity(),
         range_c: Some(((low - 273.15, high - 273.15), celsius)),
         strip: Some([length_m, width_m, thickness_m, celsius]),
+        material_digest: Some(lince_ailuros_project::session::sha256_hex(&revision.to_json())),
     })
 }
 
@@ -2703,6 +2910,14 @@ pub(crate) fn design(
     fork: Option<Fork>,
     half_ms: Option<f64>,
 ) -> Result<String, String> {
+    if (action == "Fork from material" && shared.work.lamps.borrow().source.is_some())
+        || (fork.is_some() && shared.work.lamps.borrow().physical()) {
+        return revision::preview(w, shared, Some((index, fork.ok_or("Choose a timing part")?)));
+    }
+    if matches!(action, "Compare behaviors" | "Accept comparison" | "Recheck estimate") {
+        sheet::current(w, shared)?;
+        revision::current_strips(&shared.session.borrow(), &shared.work.lamps.borrow())?;
+    }
     let at = now(shared);
     let said = {
         let mut lamps = shared.work.lamps.borrow_mut();
@@ -2749,6 +2964,7 @@ pub(crate) fn design(
         }
     };
     run(w, shared);
+    shared.changed(w);
     said
 }
 
@@ -2775,8 +2991,9 @@ fn placements_of(room: &super::Room) -> Vec<(String, u32, bool)> {
 /// (Undo takes it back); `Save` writes it with the project.
 pub(crate) fn save_room(w: &mut World, shared: &Rc<Shared>) -> Result<String, String> {
     run(w, shared);
+    shared.work.lamps.borrow().fresh()?;
     let at = now(shared);
-    let checkpoint = {
+    let mut checkpoint = {
         let room = shared.work.room.borrow();
         shared.work.lamps.borrow_mut().checkpoint(
             at,
@@ -2785,6 +3002,19 @@ pub(crate) fn save_room(w: &mut World, shared: &Rc<Shared>) -> Result<String, St
             &placements_of(&room),
         )?
     };
+    let session=shared.session.borrow();
+    for (i,copy) in checkpoint.copies.iter_mut().enumerate() {
+        copy.requests=shared.work.detail.saved_requests(&session,i)?;
+    }
+    super::detail::Requests::read(&session,&checkpoint.copies)?.check(&shared.work.lamps.borrow())?;
+    if let Some(source) = &checkpoint.source {
+        source.current(&session)?;
+        let room = shared.work.room.borrow();
+        source.validate_room(&session, room.definition.as_ref(), &room.placements)?;
+    }
+    drop(session);
+    publish(w, shared);
+    revision::current_strips(&shared.session.borrow(), &shared.work.lamps.borrow())?;
     let text = checkpoint.text();
     super::power::stage(
         &mut shared.session.borrow_mut(),
@@ -2802,10 +3032,19 @@ pub(crate) fn saved_room(shared: &Shared) -> Option<Result<RoomCheckpoint, Strin
     session.bytes_of(ROOM_PATH).map(RoomCheckpoint::read)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Restore { Run, Paused, TimedOnly, Review }
+
 /// `Resume room` (and `Resume without solver`): the saved room comes back at this run's clock
 /// and runs on. Every placement must resolve in the opened design and every input must still
 /// match; otherwise nothing changes and `Reset room` is offered.
-pub(crate) fn resume_room(w: &mut World, shared: &Rc<Shared>, solver: bool) -> Result<String, String> {
+pub(crate) fn resume_room(
+    w: &mut World,
+    shared: &Rc<Shared>,
+    mode: Restore,
+) -> Result<String, String> {
+    let solver = mode != Restore::TimedOnly;
+    let paused = matches!(mode, Restore::Paused | Restore::Review);
     if shared.work.lamps.borrow().len() > 0 {
         return Err("the room already runs: Reset room to start over".to_owned());
     }
@@ -2827,7 +3066,25 @@ pub(crate) fn resume_room(w: &mut World, shared: &Rc<Shared>, solver: bool) -> R
             .iter()
             .map(|c| read(&c.placement))
             .collect::<Result<Vec<_>, _>>()?;
+        let mut slots = std::collections::BTreeSet::new();
+        for object in &placements {
+            let lince_ailuros_project::objects::ObjectKey::Placement(slot) = &object.key else {
+                return Err("Every saved lamp must refer to an actual placement".into());
+            };
+            if !slots.insert(slot.to_string()) {
+                return Err(format!("Two copies claim placement {slot}"));
+            }
+        }
         (definition, placements)
+    };
+    if let Some(source) = &checkpoint.source {
+        if !paused { source.check_choice(w.get(shared.work.experiment.which()))?; }
+        source.validate_room(&shared.session.borrow(), definition.as_ref(), &placements)?;
+    }
+    let circuit = match &checkpoint.source {
+        Some(source) if mode == Restore::Review => source.circuit,
+        Some(source) => source.current(&shared.session.borrow())?,
+        None => Circuit::BLINK,
     };
     let resolve = |fork: &Fork| -> Result<Fork, String> {
         let session = shared.session.borrow();
@@ -2835,16 +3092,28 @@ pub(crate) fn resume_room(w: &mut World, shared: &Rc<Shared>, solver: bool) -> R
             session.bytes_of(lince_specimen::properties::library::PATH),
         )?;
         let strip = fork.strip.ok_or("not a strip")?;
-        strip_fork(&library, &fork.revision, strip, Circuit::BLINK)
+        strip_fork(&library, &fork.revision, strip, circuit)
     };
-    let t0 = now(shared);
-    let circuit = shared.work.lamps.borrow().circuit;
-    let lamps = Lamps::from_checkpoint(circuit, &checkpoint, t0, solver, &resolve)?;
+    let t0 = checkpoint.at_ns;
+    let mut lamps = Lamps::from_checkpoint(circuit, &checkpoint, t0, solver, &resolve)?;
+    if mode == Restore::Review {
+        // Compare a held physical checkpoint even after the original inputs
+        // have changed. An invalid graph is reported by review_saved below.
+        let _ = lamps.observe(&shared.session.borrow());
+        revision::review_saved(
+            &mut lamps, &shared.session.borrow(), placements.iter().map(|p|p.to_text()).collect(),
+        )?;
+    }
+    let requests=super::detail::Requests::read(&shared.session.borrow(),&checkpoint.copies)?;
+    requests.check(&lamps)?;
     *shared.work.lamps.borrow_mut() = lamps;
     {
         let mut room = shared.work.room.borrow_mut();
         room.definition = definition;
         room.timed = checkpoint.timed;
+        shared.work.detail.restore_room(checkpoint.timed);
+        requests.apply(&shared.work.detail);
+        shared.work.detail.restored_basis(shared.work.lamps.borrow().timing_basis());
         room.state.clear();
         room.retired.clear();
         for (placement, copy) in placements.iter().zip(&checkpoint.copies) {
@@ -2855,15 +3124,17 @@ pub(crate) fn resume_room(w: &mut World, shared: &Rc<Shared>, solver: bool) -> R
         }
         room.placements = placements;
     }
-    if shared.work.paused_at.get().is_some() {
-        resume(w, shared);
+    shared.work.paused_at.set(Some(t0));
+    if paused {
+        pause(w, shared);
+        publish(w, shared);
     } else {
-        run(w, shared);
-        shared.changed(w);
+        resume(w, shared)?;
     }
     Ok(format!(
-        "Room resumed from {:.3} s of its clock{}: {} copy(ies), each at its saved phase and \
+        "Room {} from {:.3} s of its clock{}: {} copy(ies), each at its saved phase and \
          pending deadline; the wall time since it was saved is ignored.",
+        if paused { "restored paused" } else { "resumed" },
         checkpoint.at_ns as f64 / 1e9,
         if solver { "" } else { " without a detailed solver: every copy on its timed light" },
         checkpoint.copies.len()
@@ -2873,7 +3144,7 @@ pub(crate) fn resume_room(w: &mut World, shared: &Rc<Shared>, solver: bool) -> R
 /// `Reset room`: no saved state is used. The saved placements start again from now, each as a
 /// new copy on the room's behavior; the checkpoint stays in the project untouched.
 pub(crate) fn reset_room(w: &mut World, shared: &Rc<Shared>) -> Result<String, String> {
-    let checkpoint = saved_room(shared).and_then(Result::ok);
+    let checkpoint = saved_room(shared).transpose()?;
     let timed = checkpoint
         .as_ref()
         .map_or(shared.work.room.borrow().timed, |c| c.timed);
@@ -2888,17 +3159,63 @@ pub(crate) fn reset_room(w: &mut World, shared: &Rc<Shared>) -> Result<String, S
             .collect::<Result<Vec<_>, _>>()?,
         None => shared.work.room.borrow().placements.clone(),
     };
-    let at = now(shared);
-    let circuit = shared.work.lamps.borrow().circuit;
-    let mut lamps = Lamps::new(circuit);
-    lamps.at_ns = at;
-    for _ in &placements {
-        lamps.place_at(at, timed)?;
+    let definition = match &checkpoint {
+        Some(c) => c.definition.as_deref().map(lince_ailuros_project::objects::ObjectRef::from_text)
+            .transpose().map_err(|e| e.to_string())?,
+        None => shared.work.room.borrow().definition.clone(),
+    };
+    for object in definition.iter().chain(&placements) {
+        shared.session.borrow().resolve(object).map_err(|e| e.to_string())?;
     }
+    let at = now(shared);
+    let source = match &checkpoint {
+        Some(c) => c.source.as_ref().map(|s| sheet::Source::read(&shared.session.borrow(), &s.reference, s.which)).transpose()?,
+        None => shared.work.lamps.borrow().source.clone(),
+    };
+    if let Some(s) = &source {
+        s.check_choice(w.get(shared.work.experiment.which()))?;
+        s.current(&shared.session.borrow())?;
+        s.validate_room(&shared.session.borrow(), definition.as_ref(), &placements)?;
+    }
+    let circuit = source.as_ref().map_or(Circuit::BLINK, |s| s.circuit);
+    let mut lamps = Lamps::new(circuit);
+    lamps.source = source;
+    // A reset never imports a previous phase. An unchanged physical
+    // reference can retain its reviewed comparison.
+    if lamps.physical() && timed {
+        let previous = shared.work.lamps.borrow();
+        previous.fresh()?;
+        let trial = previous.proposal.as_ref().or_else(|| checkpoint.as_ref()?.proposal.as_ref());
+        if let Some(t) = trial.filter(|t| t.inputs == lamps.inputs_of_room()) {
+            t.review()?;
+            lamps.proposal = Some(t.clone());
+        }
+        lamps.require_timer(None)?;
+    }
+    lamps.lens = checkpoint.as_ref().map_or_else(|| shared.work.lamps.borrow().lens.clone(), |c| c.lens.clone());
+    lamps.at_ns = at;
+    for (i,_) in placements.iter().enumerate() {
+        lamps.place_at(at, timed)?;
+        if let Some(saved)=checkpoint.as_ref().and_then(|c|c.copies.get(i)) {
+            lamps.set_equivalent(i,saved.equivalent)?;
+            saved.lens.validate()?;
+            lamps.lamps[i].lens = saved.lens.clone();
+        } else {
+            lamps.lamps[i].lens = shared.work.lamps.borrow().lens_of(Some(i)).clone();
+        }
+    }
+    let requests=match &checkpoint {
+        Some(c)=>super::detail::Requests::read(&shared.session.borrow(),&c.copies)?,
+        None=>super::detail::Requests::current(&shared.session.borrow(),&shared.work.detail,placements.len())?,
+    };
+    requests.check(&lamps)?;
     *shared.work.lamps.borrow_mut() = lamps;
     {
         let mut room = shared.work.room.borrow_mut();
         room.timed = timed;
+        shared.work.detail.restore_room(timed);
+        requests.apply(&shared.work.detail);
+        room.definition = definition;
         room.state.clear();
         room.retired.clear();
         for placement in &placements {
@@ -3030,7 +3347,9 @@ pub(crate) fn follow_scene(w: &mut World, shared: &Rc<Shared>) -> Option<String>
         };
         let mut room = shared.work.room.borrow_mut();
         let mut lamps = shared.work.lamps.borrow_mut();
-        follow(&mut room, &mut lamps, &holds, at)
+        let result=follow(&mut room, &mut lamps, &holds, at);
+        shared.work.detail.retire_from(lamps.len());
+        result
     };
     let said = match said {
         Ok(said) if said.is_empty() => return None,
@@ -3136,6 +3455,25 @@ mod tests {
 
     const MS: u64 = 1_000_000;
 
+    #[test]
+    fn the_saved_phase_survives_an_installation_with_a_younger_clock() {
+        let mut room = Lamps::new(Circuit::BLINK);
+        room.lens = Lens::Sphere;
+        room.add_timed(0);
+        room.add_timed(0);
+        let saved = room.checkpoint(3_750_000_000, None, true, &placements(2)).unwrap();
+        let read = RoomCheckpoint::read(&saved.write()).unwrap();
+        let mut back = Lamps::from_checkpoint(Circuit::BLINK, &read, 10, false, &no_strip).unwrap();
+        assert_eq!(back.lens, Lens::Sphere);
+        assert_eq!(back.solvers(), 0);
+        for index in 0..2 {
+            assert_eq!(back.due(index), Some(250_000_010));
+            assert_eq!(back.phase_error_ns(index), Some(0.));
+        }
+        assert_eq!(back.advance(250_000_010).unwrap(), 2);
+        assert_eq!(back.total_edges(), 16);
+    }
+
     fn close(actual: f64, expected: f64, tolerance: f64) {
         assert!(
             (actual - expected).abs() <= tolerance,
@@ -3225,7 +3563,7 @@ mod tests {
         assert_eq!(lamps.live_timers(), 256);
         assert_eq!(lamps.advance(250 * MS).unwrap(), 0);
         assert_eq!(lamps.events(), 0, "no event between deadlines");
-        assert_eq!(lamps.advance(60_250 * MS).unwrap(), 30_720);
+        assert_eq!(lamps.advance(60_000 * MS).unwrap(), 30_720);
         assert_eq!(lamps.total_edges(), 30_720);
         assert!((0..256).all(|lamp| lamps.edges(lamp) == Some(120)));
         assert_eq!(lamps.events(), 30_720, "one event per change, none between");
@@ -3337,7 +3675,7 @@ mod tests {
     /// a batch ends early the room stands before the burst's instant, never at the instant asked
     /// for, and states its backlog; a batch of nothing is refused.
     #[test]
-    fn a_burst_in_small_batches_keeps_the_unbounded_order_and_an_honest_clock() {
+    fn detail_binding() {
         let room = |lamps: &mut Lamps| {
             for _ in 0..256 {
                 lamps.add_timed(0);
@@ -3481,6 +3819,41 @@ mod tests {
     }
 
     const STRIP: [f64; 4] = [10e-3, 1e-3, 10e-6, 20.0];
+
+    /// A temperature-dependent conductivity is valid on the supplier's
+    /// closed interval, including each endpoint. Its nominal DC value is
+    /// never a fallback outside that interval.
+    #[test]
+    fn study_limits_bounds() {
+        use lince_specimen::properties::{
+            library::{Change, Library},
+            material::{MaterialRevision, Property, Relation, Source, from_json},
+        };
+        let name = "electrical_conductivity";
+        let mut m = MaterialRevision::new("sensor", "B").unwrap();
+        m.accept(Property::new(
+            name, "S/m", 10., 0.01, (283.15, 303.15),
+            Source::Supplier { reference: "test strip table 1".into() }, "B",
+        ).unwrap()).unwrap();
+        m.relate(name, Relation::Linear { at_k: 293.15, value: 10., per_k: 0.1 }).unwrap();
+        let mut library = Library::default();
+        library.apply(&Change::Start(from_json(&m.to_json()).unwrap())).unwrap();
+        let at = |degrees| {
+            let mut strip = STRIP;
+            strip[3] = degrees;
+            strip_fork(&library, "sensor@B", strip, Circuit::BLINK)
+        };
+        // L / (width × thickness) = 10⁶ m⁻¹. The three conductivities
+        // are 9, 10 and 11 S/m, respectively.
+        for (t, sigma) in [(10., 9.), (20., 10.), (30., 11.)] {
+            close(at(t).unwrap().circuit.r1_ohms, 1_000_000. / sigma, 1e-6);
+        }
+        for t in [9.999, 30.001] {
+            let error = at(t).unwrap_err();
+            assert!(error.contains("never extrapolated") && error.contains("283.15")
+                && error.contains("303.15"), "{error}");
+        }
+    }
 
     /// 06 line 28, `material_to_light`, through the room: the strip of revision A resolves R1 to
     /// 72,134.752 Ω and a 1 s period, revision B to 144,269.504 Ω and 2 s, every other value
@@ -3677,7 +4050,7 @@ mod tests {
         let mut changed = lince_specimen::properties::library::Library::default();
         strip_revision(&mut changed, "B", 13.862_943_611_2);
         let other = |f: &Fork| strip_fork(&changed, &f.revision, f.strip.unwrap(), Circuit::BLINK);
-        let rejected = Lamps::from_checkpoint(Circuit::BLINK, &saved, t0, true, &other).unwrap_err();
+        let rejected = Lamps::from_checkpoint(Circuit::BLINK, &saved, t0, true, &other).err().unwrap();
         assert!(rejected.contains("rejected"), "{rejected}");
         let empty = lince_specimen::properties::library::Library::default();
         let gone = |f: &Fork| strip_fork(&empty, &f.revision, f.strip.unwrap(), Circuit::BLINK);
@@ -3688,7 +4061,7 @@ mod tests {
     /// while the other 255 keep their timers and never solve, each saying which model it uses
     /// and which questions that model can answer.
     #[test]
-    fn a_reopened_room_of_256_examines_one_circuit_without_waking_the_rest() {
+    fn blink_room() {
         let mut lamps = Lamps::new(Circuit::BLINK);
         for k in 0..256u64 {
             lamps.add_timed(k * MS);

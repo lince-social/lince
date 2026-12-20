@@ -402,7 +402,8 @@ impl Loop {
             })
     }
 
-    fn polyline(&self) -> Vec<[f64; 2]> {
+    /// Sample the loop in order for a drawing. Dimensions still use the analytic segments.
+    pub fn polyline(&self) -> Vec<[f64; 2]> {
         let mut out = Vec::new();
         for s in &self.segments {
             let points = s.samples();

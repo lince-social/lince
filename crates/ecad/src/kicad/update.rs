@@ -35,7 +35,7 @@ use crate::kicad::component::{local_footprint, local_part};
 use crate::kicad::edit::{Change, Edit, Target};
 use crate::kicad::footprint::Pad;
 use crate::kicad::frame;
-use crate::kicad::sheet::{PinId, SheetFile};
+use crate::kicad::sheet::PinId;
 use crate::kicad::symbol::ElectricalType;
 use crate::kicad::{Identities, Side, nm_to_mm};
 use crate::{Point, Result};
@@ -56,6 +56,8 @@ pub struct Wanted {
     pub reference: String,
     /// The KiCad instance path a board placement carries as `(path ...)`.
     pub path: String,
+    /// Equivalent instance paths for this particular component.
+    pub footprint_paths: BTreeSet<String>,
     /// Its `Value`.
     pub value: String,
     /// Its footprint, `Nickname:Name`.
@@ -95,12 +97,6 @@ pub fn wanted(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<Wanted>> {
             }
         }
     }
-    let mut values: BTreeMap<String, String> = BTreeMap::new();
-    for (name, bytes) in files.iter().filter(|(n, _)| n.ends_with(".kicad_sch")) {
-        for symbol in SheetFile::parse(name, bytes)?.symbols() {
-            values.insert(symbol.uuid.clone(), symbol.value.clone());
-        }
-    }
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for part in parts {
@@ -136,11 +132,12 @@ pub fn wanted(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<Wanted>> {
             .pins
             .values()
             .next()
-            .and_then(|pin| values.get(&pin.symbol))
-            .cloned()
+            .and_then(|pin| sheet.at(&pin.path)?.symbol_by_uuid(&pin.symbol))
+            .map(|s| s.value.clone())
             .unwrap_or_default();
         out.push(Wanted {
             reference,
+            footprint_paths: sheet.footprint_paths(&part),
             path: part.path,
             value,
             lib_id: part.footprint,
@@ -446,10 +443,18 @@ pub fn propose(
     wanted: &[Wanted],
     ids: &mut Identities,
 ) -> Result<Proposal> {
+    let mut aliases = BTreeMap::new();
+    for w in wanted {
+        for path in &w.footprint_paths {
+            if aliases.insert(path.as_str(), w.path.as_str()).is_some() {
+                return Err(format!("More than one part has footprint path {path}"));
+            }
+        }
+    }
     let mut by_path: BTreeMap<&str, &Placement> = BTreeMap::new();
     for p in board.placements() {
         if let Some(path) = p.path.as_deref()
-            && let Some(other) = by_path.insert(path, p)
+            && let Some(other) = by_path.insert(aliases.get(path).copied().unwrap_or(path), p)
         {
             return Err(format!(
                 "{} and {} both answer to the symbol at {path}; remove one before updating",
@@ -458,7 +463,6 @@ pub fn propose(
             ));
         }
     }
-    let paths: BTreeSet<&str> = wanted.iter().map(|w| w.path.as_str()).collect();
     let mut items = Vec::new();
     let mut edits = Vec::new();
     let mut edited: BTreeMap<String, Seen> = BTreeMap::new();
@@ -663,7 +667,7 @@ pub fn propose(
             staying.insert(p.uuid.clone(), p.reference().unwrap_or("?").to_owned());
             continue;
         };
-        if paths.contains(path) {
+        if aliases.contains_key(path) {
             continue;
         }
         let reference = p.reference().unwrap_or("?").to_owned();
@@ -724,7 +728,7 @@ pub fn propose(
             lib_id: w.lib_id.clone(),
             at,
         });
-        added.push((w.reference.clone(), w.path.clone()));
+        added.extend(w.footprint_paths.iter().map(|path| (w.reference.clone(), path.clone())));
         edits.push(edit(
             Target::Root,
             Change::PlaceLibraryFootprint {
@@ -885,60 +889,60 @@ pub fn back_annotate(files: &BTreeMap<String, Vec<u8>>, swap: &Swap) -> Result<E
                 swap.reference, swap.path
             )
         })?;
-    for (name, bytes) in files.iter().filter(|(n, _)| n.ends_with(".kicad_sch")) {
-        let sheet = SheetFile::parse(name, bytes)?;
-        let Some(symbol) = sheet.symbols().iter().find(|s| s.uuid == uuid) else {
-            continue;
-        };
-        let refuse =
-            |why: String| Err(format!("{} cannot carry the swap back: {why}", swap.reference));
-        if symbol.instances.len() > 1 {
-            return refuse(format!(
-                "{name} is placed {} times, and turning the symbol would swap every placement",
-                symbol.instances.len()
-            ));
-        }
-        let anchors = sheet.pin_anchors(symbol)?;
-        let numbers: BTreeSet<&str> = anchors.iter().map(|(n, _, _)| n.as_str()).collect();
-        let swapped: BTreeSet<&str> = swap.pads.iter().map(String::as_str).collect();
-        if anchors.len() != 2 || numbers != swapped {
-            return refuse(format!(
-                "its symbol {} has the pins {}, not exactly the two pins {} and {}",
-                symbol.lib_id,
-                numbers.into_iter().collect::<Vec<_>>().join(", "),
-                swap.pads[0],
-                swap.pads[1]
-            ));
-        }
-        if let Some((number, _, role)) = anchors
-            .iter()
-            .find(|(_, _, role)| *role != ElectricalType::Passive)
-        {
-            return refuse(format!(
-                "pin {number} is {role:?}, and only two passive pins are equivalent"
-            ));
-        }
-        let (a, b) = (anchors[0].1, anchors[1].1);
-        if a[0] + b[0] != 2 * symbol.at[0] || a[1] + b[1] != 2 * symbol.at[1] {
-            return refuse(
-                "its two pins do not lie opposite each other about its anchor, so half a turn \
-                 would move its wires"
-                    .to_owned(),
-            );
-        }
-        return Ok(Edit {
-            file: name.clone(),
-            target: Target::Symbol {
-                uuid: uuid.to_owned(),
-            },
-            change: Change::MovePlacement {
-                to: symbol.at,
-                rotation_mdeg: (symbol.rotation_mdeg + 180_000).rem_euclid(360_000),
-            },
-        });
+    let project = ProjectSheet::read(files)?;
+    let (path, _) = swap.path.rsplit_once('/').ok_or("Missing placement path")?;
+    let sheet = project.at(project.instance_path(path)).ok_or_else(|| {
+        format!("{}: its sheet path {path} is missing", swap.reference)
+    })?;
+    let name = sheet.source().file();
+    let symbol = sheet.symbol_by_uuid(uuid).ok_or_else(|| {
+        format!("{}: no symbol {uuid} on {name}", swap.reference)
+    })?;
+    let count = project.placements_of(name, uuid);
+    let refuse =
+        |why: String| Err(format!("{} cannot carry the swap back: {why}", swap.reference));
+    if count > 1 {
+        return refuse(format!(
+            "{name} is placed {} times, and turning the symbol would swap every placement",
+            count
+        ));
     }
-    Err(format!(
-        "{}: no sheet of the project holds its symbol {uuid}",
-        swap.reference
-    ))
+    let anchors = sheet.pin_anchors(symbol)?;
+    let numbers: BTreeSet<&str> = anchors.iter().map(|(n, _, _)| n.as_str()).collect();
+    let swapped: BTreeSet<&str> = swap.pads.iter().map(String::as_str).collect();
+    if anchors.len() != 2 || numbers != swapped {
+        return refuse(format!(
+            "its symbol {} has the pins {}, not exactly the two pins {} and {}",
+            symbol.lib_id,
+            numbers.into_iter().collect::<Vec<_>>().join(", "),
+            swap.pads[0],
+            swap.pads[1]
+        ));
+    }
+    if let Some((number, _, role)) = anchors
+        .iter()
+        .find(|(_, _, role)| *role != ElectricalType::Passive)
+    {
+        return refuse(format!(
+            "pin {number} is {role:?}, and only two passive pins are equivalent"
+        ));
+    }
+    let (a, b) = (anchors[0].1, anchors[1].1);
+    if a[0] + b[0] != 2 * symbol.at[0] || a[1] + b[1] != 2 * symbol.at[1] {
+        return refuse(
+            "its two pins do not lie opposite each other about its anchor, so half a turn \
+             would move its wires"
+                .to_owned(),
+        );
+    }
+    Ok(Edit {
+        file: name.to_owned(),
+        target: Target::Symbol {
+            uuid: uuid.to_owned(),
+        },
+        change: Change::MovePlacement {
+            to: symbol.at,
+            rotation_mdeg: (symbol.rotation_mdeg + 180_000).rem_euclid(360_000),
+        },
+    })
 }

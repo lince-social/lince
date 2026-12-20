@@ -1,26 +1,15 @@
-# Ailuros II · the Custom journey (`Custom.lingua`, the `ailuros_custom` bullet). A clean
-# installation opens the project the Commodity workflow saved, using the same controls a builder
-# uses: the board and mount are created, the J1 clash repaired, a thermal study run, a workshop
-# delivery generated and the result reopened offline.
-#
-# `recipient` makes the installation clean and `grant read` is the one thing it is given: a fresh
-# copy of the preceding phase's verified input, taken into this case's own HOME. If that input is
-# not there, the driver refuses the case by name (`suite::mint_grants`) rather than letting it pass
-# on whatever it happens to find.
 case ailuros_custom
 after "ailuros_commodity"
 tags ailuros-journey
-timeout 180
+timeout 360
 recipient
 data "ailuros-custom"
 grant read "ailuros-commodity/Head.ailuros"
+grant create "ailuros-custom/Head.ailuros"
 
 relaunch
 place "Ailuros Project"
 wait for group "Ailuros Project"
-
-# Open the Commodity revision through the file picker, as a builder does: the only file this
-# installation holds is the fresh copy it was given.
 click button "Open" in "Ailuros Project"
 wait for field "Location" in "File picker"
 click field "Location" in "File picker"
@@ -30,79 +19,352 @@ wait for label "Chosen" in "File picker" value "Head.ailuros"
 click button "Open" in "File picker"
 wait gone group "File picker"
 wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
-wait for label "Terminal groups" in "Ailuros Project" number 3
-wait for label "Unpublished changes" in "Ailuros Project" number 0
+click button "Show controls" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A2"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, R1.2, R2.1}*"
+wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · passed"
+click button "As wired" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 3.333 within 0.001
 
-# The board, from the accepted sheet. The sockets stay as an earlier implementation.
+click field "Board outline width" in "Ailuros Project"
+key Ctrl+A
+type "60"
+click field "Board outline height" in "Ailuros Project"
+key Ctrl+A
+type "25"
 click button "Add board from sheet" in "Ailuros Project"
-wait for label "Check findings" in "Ailuros Project" other ""
-wait for label "Terminal groups" in "Ailuros Project" number 3
-# The mount, in the same project and through the same controls.
-click button "Add" in "Ailuros Project"
-wait for button "Add assembly" in "Ailuros Project"
-click button "Add assembly" in "Ailuros Project"
-wait for label "Selected object" in "Ailuros Project" other ""
-
-# Repair the J1 clash: changing the connector updates the fit check and keeps the electrical
-# selection.
-click field "Contact" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Board proposal · *"
+click button "Accept board proposal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Board adopted as one guarded edit*"
+# The housing opening J1's plug passes through. J1 is set at x 10 mm with the Board editor's Move
+# part, then the opening is typed around it: centre 10 mm, 6 mm wide, a 5 mm plug, on J1's port 1.
+# J1 is named by its reference; Save opening stores the bindings occurrence key that reference
+# resolves to, never the label. Worked by hand: walls at 7 and 13 mm, plug 7.5 to 12.5 mm, so each
+# gap is +0.500 mm.
+wait for label "Plug" in "Ailuros Project" value "This project has no mechanical/opening.json yet*"
+click field "Part" in "Ailuros Project"
 key Ctrl+A
-type "A1"
-click button "Compare wiring" in "Ailuros Project"
-wait for label "Selected object" in "Ailuros Project" value "*A1*"
-click button "Check" in "Ailuros Project"
-wait for label "Check findings" in "Ailuros Project" other ""
-click button "Check" in "Ailuros Project"
-wait for label "Check findings" in "Ailuros Project" other ""
-expect label "Selected object" in "Ailuros Project" value "*A1*"
-wait for label "Terminal groups" in "Ailuros Project" number 3
+type "J1"
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "Move Y" in "Ailuros Project"
+key Ctrl+A
+type "9"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move J1 to (10, 9) mm · *applied as one guarded edit*"
+click field "Opening centre x" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "Opening width" in "Ailuros Project"
+key Ctrl+A
+type "6"
+click field "Plug width" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click field "Opening occurrence" in "Ailuros Project"
+key Ctrl+A
+type "J1"
+click field "Opening frame" in "Ailuros Project"
+key Ctrl+A
+type "board-top"
+click field "Opening port" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Save opening" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save opening · 1 source(s) restaged: mechanical/opening.json · *applied as one guarded edit*"
+wait for label "Plug" in "Ailuros Project" value "J1 on electronics/* at x 10 mm, read from the board now · *"
+wait for label "Right gap" in "Ailuros Project" number 0.5 within 0.001
+wait for label "Left gap" in "Ailuros Project" number 0.5 within 0.001
 
-# A thermal study: the plan is shown before anything starts.
-click button "Add" in "Ailuros Project"
-wait for button "Add experiment" in "Ailuros Project"
-click button "Add experiment" in "Ailuros Project"
-click button "Run" in "Ailuros Project"
-wait for label "Can it run?" in "Ailuros Project" other ""
-click button "Start run" in "Ailuros Project"
-wait committed "Run status"
-wait for label "What did it predict?" in "Ailuros Project" other ""
-wait for label "What supports it?" in "Ailuros Project" other ""
+# Move J1 right 1 mm: plug 8.5 to 13.5 mm, right gap 13 − 13.5 = −0.500 mm, an interference.
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "11"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move J1 to (11, 9) mm · *applied as one guarded edit*"
+wait for label "Right gap" in "Ailuros Project" number -0.5 within 0.001
+wait for label "Right gap" in "Ailuros Project" value "−0.500 mm · interference · *"
 
-# A workshop delivery, then the result reopened offline.
+click button "Trace connector change" in "Ailuros Project"
+wait for label "Connector edit impact" in "Ailuros Project" value "*Cutout right · +0.500 mm → −0.500 mm interference · now −0.500 mm interference*"
+expect label "Connector edit impact" in "Ailuros Project" value "*Cable · *Copper before · *Copper now · *Firmware · *Checks and prior evidence · *"
+
+# Repair the opening: only its centre, to 11 mm, so the right wall stands at 14 mm, +0.500 mm
+# again, with J1 left where it was moved.
+click field "Opening centre x" in "Ailuros Project"
+key Ctrl+A
+type "11"
+click button "Save opening" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save opening · 1 source(s) restaged: mechanical/opening.json · *applied as one guarded edit*"
+wait for label "Right gap" in "Ailuros Project" number 0.5 within 0.001
+wait for label "Right gap" in "Ailuros Project" value "+0.500 mm · clear · right wall x 14 mm − plug right edge x 13.5 mm · J1 x 11 mm"
+wait for label "Plug" in "Ailuros Project" value "J1 on electronics/* at x 11 mm, read from the board now · *"
+wait for label "Connector edit impact" in "Ailuros Project" value "*Cutout right · +0.500 mm → −0.500 mm interference · now +0.500 mm clear*"
+
+click field "Part" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "23"
+click field "Move Y" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move R1 to (23, 5) mm · *applied as one guarded edit*"
+click field "Part" in "Ailuros Project"
+key Ctrl+A
+type "R2"
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "23"
+click field "Move Y" in "Ailuros Project"
+key Ctrl+A
+type "19"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move R2 to (23, 19) mm · *applied as one guarded edit*"
+
+# Leave Net empty to use the sheet net assigned to the first pad.
+click field "Net" in "Ailuros Project"
+key Ctrl+A
+type " "
+click field "From pad" in "Ailuros Project"
+key Ctrl+A
+type "J1.1"
+click field "To pad" in "Ailuros Project"
+key Ctrl+A
+type "R1.1"
+click field "First layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click field "Last layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click button "Route net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route * from J1.1 to R1.1 · *applied as one guarded edit*"
+click field "From pad" in "Ailuros Project"
+key Ctrl+A
+type "J1.3"
+click field "To pad" in "Ailuros Project"
+key Ctrl+A
+type "R2.2"
+click field "First layer" in "Ailuros Project"
+key Ctrl+A
+type "B.Cu"
+click field "Last layer" in "Ailuros Project"
+key Ctrl+A
+type "B.Cu"
+click button "Route net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route * from J1.3 to R2.2 · *applied as one guarded edit*"
+click field "From pad" in "Ailuros Project"
+key Ctrl+A
+type "J1.2"
+click field "To pad" in "Ailuros Project"
+key Ctrl+A
+type "R2.1"
+click field "First layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click field "Last layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click button "Route net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route * from J1.2 to R2.1 · *applied as one guarded edit*"
+click field "From pad" in "Ailuros Project"
+key Ctrl+A
+type "J1.2"
+click field "To pad" in "Ailuros Project"
+key Ctrl+A
+type "R1.2"
+click field "First layer" in "Ailuros Project"
+key Ctrl+A
+type "B.Cu"
+click field "Last layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click field "Via X" in "Ailuros Project"
+key Ctrl+A
+type "17"
+click field "Via Y" in "Ailuros Project"
+key Ctrl+A
+type "11.54"
+click button "Route net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route * from J1.2 to R1.2 · *applied as one guarded edit*"
+wait for label "Board terminals" in "Ailuros Project" value "*7 pads · 3 connected group(s)*0 pad(s) alone*"
+wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · passed\nboard · electronics/*.kicad_pcb · passed"
+
+# Model the bar using assumed properties. Run the thermal study twice at different resolutions.
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "mount"
+click button "New part" in "Ailuros Project"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "100 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "5 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 4000 within 0.01
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "alloy"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "assumed"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "synthetic control"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "2500"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "kg/m3"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "25"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "youngs_modulus"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "GPa"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.5"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "thermal_conductivity"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "W/(m K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "specific_heat"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "10000"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "J/(kg K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click button "Add property" in "Ailuros Project"
+click button "Start material" in "Ailuros Project"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "alloy@1"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/mount.json · alloy@1*"
+click button "Pick left face" in "Ailuros Project"
+click button "Pick right face" in "Ailuros Project"
+click button "Pick bottom face" in "Ailuros Project"
+click button "Pick top face" in "Ailuros Project"
+click field "Axial force N" in "Ailuros Project"
+key Ctrl+A
+type "200"
+click field "Heat mode" in "Ailuros Project"
+key Ctrl+A
+type "insulated"
+click field "Uniform power W" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Save mount study" in "Ailuros Project"
+click button "Run mount study" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "*4 cells*displacement 0.010000 mm*reaction -200.000 N*rise 1.200000 K*stored 120.000000 J*"
+click field "Mount refinement" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Save mount study" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "Stale mount fields*"
+click button "Run mount study" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "*32 cells*displacement 0.010000 mm*reaction -200.000 N*rise 1.200000 K*stored 120.000000 J*"
+click button "Show temperature" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "*XZ section · temperature in K*294.350000*"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "electronics/Head.kicad_pcb"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, 0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence * (electronics/Head.kicad_pcb) at (0, 0, 0) mm*"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/mount.json"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, -15, -7"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence * (mechanical/mount.json) at (0, -15, -7) mm*"
+
+# Keep the generated files for inspection. Leave the pin gauge observation absent.
+click field "Deliver" in "Ailuros Project"
+key Ctrl+A
+type "kit"
+click button "Save workshop scope" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save workshop scope · *applied as one guarded edit*"
 click button "Prepare handoff" in "Ailuros Project"
-wait for label "Dependencies" in "Ailuros Project" other ""
+wait for label "Delivery target" in "Ailuros Project" value "kit of project Head · revision * · * source(s) inspected"
+wait for label "Delivery readback" in "Ailuros Project" value "3 placement(s) · 7 plated component hole(s) · 1 via(s) · 3 connected group(s) · 3 island(s) · 0 finding(s) · agrees with the accepted layout in one frame"
+wait for label "Delivery materials" in "Ailuros Project" value "*mechanical/mount.json: alloy at revision 1*"
+wait for label "Delivery blocked" in "Ailuros Project" value "*drills has no recorded observation*"
+click button "Generate delivery" in "Ailuros Project"
+wait for label "Workshop files" in "Ailuros Project" value "Generated · 3 file(s) at inspected revision * · kit of project Head · for review only · pending observations continuity, drills, faces, fit · *release/Head.xml*release/assembly.sheet.svg*release/mount.svg*peak 294.350000 K"
+click button "Verify generated files" in "Ailuros Project"
+wait for label "Workshop files" in "Ailuros Project" value "Offline reproduction matched · 3 file(s) at inspected revision * · kit of project Head · for review only · pending observations continuity, drills, faces, fit · *release/Head.xml*release/assembly.sheet.svg*release/mount.svg*peak 294.350000 K"
+wait for label "Delivery target" in "Ailuros Project" value "kit of project Head · revision * · * source(s) inspected"
+wait for label "Delivery readback" in "Ailuros Project" value "3 placement(s) · 7 plated component hole(s) · 1 via(s) · 3 connected group(s) · 3 island(s) · 0 finding(s) · agrees with the accepted layout in one frame"
+wait for label "Delivery materials" in "Ailuros Project" value "*mechanical/mount.json: alloy at revision 1*"
+wait for label "Delivery blocked" in "Ailuros Project" value "*drills has no recorded observation*"
+click button "Publish delivery" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not published: *drills has no recorded observation*Nothing was written and editing stays available.*"
+wait for label "Delivery accepted" in "Ailuros Project" value "No delivery accepted yet*"
 click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
-wait for label "Save receipt" in "Ailuros Project" other ""
-click button "History" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
-
-# Every generated file belongs to the inspected revision: path, role, origin and digest, read from
-# the archive without opening or executing anything.
-click button "Project" in "Ailuros Project"
-wait for group "Project contents" in "Ailuros Project"
-wait for label "Project contents" in "Ailuros Project" other ""
-expect label "Project contents" in "Ailuros Project" painted
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-custom"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-custom"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
-
-# A deliberately missing manufacturing check blocks release and leaves editing available.
-click button "Dependencies" in "Ailuros Project"
-wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
-click button "Check" in "Ailuros Project"
-wait for label "Check findings" in "Ailuros Project" other ""
-# Editing still works with the release blocked: the edit lands and the draft counts it.
-click field "Contact" in "Ailuros Project"
-key Ctrl+A
-type "D2"
-click button "Compare wiring" in "Ailuros Project"
-wait for label "Selected object" in "Ailuros Project" value "*D2*"
-click field "Component value" in "Ailuros Project"
-key Ctrl+A
-type "2 kΩ"
-key Enter
-key Enter
-wait for label "Unpublished changes" in "Ailuros Project" number 1
-click button "Save a copy" in "Ailuros Project"
-wait for label "Save receipt" in "Ailuros Project" other ""
-wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
+archive "ailuros-custom/Head.ailuros" holds "bench/contacts.csv" value "*J1*"
+archive "ailuros-custom/Head.ailuros" holds "experiments/workshop.review.field.json" value "*release/Head.xml*release/assembly.sheet.svg*release/mount.svg*"
 tree

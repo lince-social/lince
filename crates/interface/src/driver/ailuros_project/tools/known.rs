@@ -59,7 +59,17 @@ pub(crate) const CRATE: [(&str, &str); 5] = [
     ),
     (
         "build.rs",
-        "fn main() {\n    let out = std::env::var(\"OUT_DIR\").expect(\"OUT_DIR\");\n    let answer: u32 = (1..=6u32).sum::<u32>() * 2;\n    std::fs::write(std::path::Path::new(&out).join(\"answer.txt\"), answer.to_string()).expect(\"written\");\n}\n",
+        r#"fn main() {
+    let out = std::env::var("OUT_DIR").expect("OUT_DIR");
+    let compiler = std::env::var_os("RUSTC").expect("selected compiler");
+    let version = std::process::Command::new(compiler).arg("-V").output().expect("rustc version");
+    assert!(version.status.success());
+    let version = std::str::from_utf8(&version.stdout).expect("version");
+    assert_eq!(version.split_whitespace().take(2).collect::<Vec<_>>(), ["rustc", "__SELECTED_RELEASE__"]);
+    let answer: u32 = (1..=6u32).sum::<u32>() * 2;
+    std::fs::write(std::path::Path::new(&out).join("answer.txt"), answer.to_string()).expect("written");
+}
+"#,
     ),
     (
         "src/main.rs",
@@ -72,7 +82,12 @@ const CARGO_ANSWER: &str = "42";
 
 /// One known-answer run, with every program it needs resolved on the Content thread.
 pub(crate) enum Known {
+    Openroad(Program),
+    Sta(Program),
     Ngspice(Program),
+    Yosys(Program),
+    Route(Program),
+    Pack(Program),
     Icarus { iverilog: Program, vvp: Program },
     Kicad { program: Program, sheet: Vec<u8>, project: Vec<u8> },
     Cargo(Program),
@@ -84,6 +99,24 @@ impl Known {
     /// Runs it, confined by `shim`: what it found, or why it failed.
     pub(crate) fn run(self, shim: &Path) -> Result<String, String> {
         match self {
+            Known::Openroad(program) => silicon::layout(&program, shim),
+            Known::Sta(program) => silicon::timing(&program, shim),
+            Known::Route(program) => fpga_route(&program, shim),
+            Known::Pack(program) => {
+                let result = confined("icepack.bitstream", vec![("routed.asc", b".device 8k\n".to_vec())],
+                    BTreeMap::new(), &program, shim)?;
+                tool::fpga::bitstream(result.get("design.bin").ok_or("Missing HX8K image.")?)?;
+                Ok("Blank HX8K image carries the iCE40 sync word.".into())
+            }
+            Known::Yosys(program) => {
+                let design=b"module lince_top(input a, input b, output y); assign y = a ^ b; endmodule";
+                let net=confined("yosys.synthesize",vec![("design.sv",design.to_vec())],BTreeMap::new(),&program,shim)?;
+                let cells=tool::fpga::resources(net.get("netlist.json").ok_or("Missing iCE40 netlist.")?)?;
+                if cells.get("SB_LUT4")!=Some(&1){
+                    return Err(format!("Expected a single lookup table for XOR. Found {cells:?}."))
+                }
+                Ok("One SB_LUT4 implements the two-input XOR.".into())
+            }
             Known::Ngspice(program) => ngspice(&program, shim),
             Known::Icarus { iverilog, vvp } => icarus(&iverilog, &vvp, shim),
             Known::Kicad {
@@ -152,6 +185,11 @@ const SUMS: [u64; 2] = [7, 42];
 /// What a tool's known-answer self-test runs on, in words, or `None` when this build has none.
 pub(crate) fn input_of(tool: &str) -> Option<&'static str> {
     match tool {
+        "openroad" => Some("one buffer in a two-port layout with a declared LEF footprint"),
+        "sta" => Some("a 1 ns buffer, 2 ns input and 3 ns output budgets leave 4 ns of setup slack"),
+        "nextpnr-ice40" => Some("a single XOR routes to three IO cells and a logic cell on HX8K"),
+        "icepack" => Some("a blank 8k device converts into a configuration image with the iCE40 sync word"),
+        "yosys" => Some("a two-input XOR maps to one SB_LUT4"),
         "ngspice" => Some("10 V over two 1 kΩ resistors must print v(mid) = 5 V"),
         "iverilog" | "vvp" => {
             Some("an 8-bit adder compiled by iverilog and run by vvp must give 3 + 4 = 7, then 20 + 22 = 42")
@@ -240,6 +278,37 @@ pub(crate) fn confined(
     program: &Program,
     shim: &Path,
 ) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let cancel = Cancel::new().map_err(|e| format!("no cancel channel could be made: {e}"))?;
+    confined_with(id, inputs, choices, program, shim, &cancel).map_err(|e| e.words())
+}
+
+pub(crate) enum RunError {
+    Unavailable(String),
+    Failed(String),
+    Cancelled,
+}
+impl From<String> for RunError {
+    fn from(why: String) -> Self {
+        Self::Unavailable(why)
+    }
+}
+impl RunError {
+    fn words(self) -> String {
+        match self {
+            Self::Unavailable(why) | Self::Failed(why) => why,
+            Self::Cancelled => "The worker was stopped".into(),
+        }
+    }
+}
+
+pub(crate) fn confined_with(
+    id: &'static str,
+    inputs: Vec<(&'static str, Vec<u8>)>,
+    choices: BTreeMap<&'static str, &str>,
+    program: &Program,
+    shim: &Path,
+    cancel: &Cancel,
+) -> Result<BTreeMap<String, Vec<u8>>, RunError> {
     let adapter = adapter_of(id)?;
     let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder could be made: {e}"))?;
     let mut sealed = BTreeMap::new();
@@ -250,7 +319,7 @@ pub(crate) fn confined(
     }
     let invocation = tool::prepare(adapter, sealed, choices, scratch.path())
         .map_err(|refused| refused.words())?;
-    execute(adapter, invocation, program, shim, scratch.path())
+    execute(adapter, invocation, program, shim, scratch.path(), cancel)
 }
 
 fn adapter_of(id: &'static str) -> Result<&'static Adapter, String> {
@@ -265,7 +334,8 @@ fn execute(
     program: &Program,
     shim: &Path,
     scratch: &Path,
-) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    cancel: &Cancel,
+) -> Result<BTreeMap<String, Vec<u8>>, RunError> {
     let mut profile = Profile::empty();
     profile
         .select(adapter.id, program.path.clone())
@@ -273,15 +343,14 @@ fn execute(
     let provider = profile
         .retest(adapter.id, Some(program.version.clone()))
         .cloned()
-        .ok_or("the selection was not recorded")?;
+        .ok_or_else(|| "the selection was not recorded".to_string())?;
     let invocation = invocation
         .provided_by(&provider)
         .confined_by(shim.to_path_buf());
     let mut store = ContentDir::new(scratch.join("store"))
         .map_err(|e| format!("no store could be made: {e}"))?;
     let budget = Budget::new(adapter.limits.memory, adapter.limits.cores);
-    let cancel = Cancel::new().map_err(|e| format!("no cancel channel could be made: {e}"))?;
-    match tool::run(invocation, &budget, &cancel, &mut store) {
+    match tool::run(invocation, &budget, cancel, &mut store) {
         Outcome2::Completed { outputs, .. } => {
             let mut read = BTreeMap::new();
             for adopted in outputs {
@@ -291,7 +360,9 @@ fn execute(
             }
             Ok(read)
         }
-        other => Err(format!("{} {}", adapter.id, other.words())),
+        Outcome2::Cancelled => Err(RunError::Cancelled),
+        other @ Outcome2::Unavailable(_) => Err(RunError::Unavailable(other.words())),
+        other => Err(RunError::Failed(format!("{} {}", adapter.id, other.words()))),
     }
 }
 
@@ -338,13 +409,18 @@ fn netlist_answer(bytes: &[u8]) -> Result<String, String> {
 /// build script wrote and the program it linked.
 fn cargo_build(program: &Program, shim: &Path) -> Result<String, String> {
     let adapter = adapter_of(cargo::BUILD.id)?;
+    if !adapter.reviewed.contains(&program.version.as_str())
+        || cargo::toolchain(&program.path).is_none()
+    {
+        return Err("Choose Cargo from a reviewed toolchain with its own rustc.".into());
+    }
     let target = cargo::host().ok_or("this host is not one the cargo adapter was reviewed for")?;
     let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder could be made: {e}"))?;
     let mut tree = Closure::new();
     let toolchain = format!("[toolchain]\nchannel = \"{}\"\n", program.version);
     for (path, text) in CRATE
         .iter()
-        .map(|(path, text)| (*path, (*text).to_owned()))
+        .map(|(path, text)| (*path, text.replace("__SELECTED_RELEASE__", &program.version)))
         .chain([(cargo::TOOLCHAIN_FILE, toolchain)])
     {
         tree.add_at(path, text.into_bytes())
@@ -363,7 +439,8 @@ fn cargo_build(program: &Program, shim: &Path) -> Result<String, String> {
     )
     .map_err(|refused| refused.words())?
     .produces_into(&built);
-    execute(adapter, invocation, program, shim, scratch.path())?;
+    let cancel = Cancel::new().map_err(|e| e.to_string())?;
+    execute(adapter, invocation, program, shim, scratch.path(), &cancel).map_err(RunError::words)?;
     let answer =
         find(&built, "answer.txt", 8).ok_or("cargo ran but its build script wrote no answer")?;
     let linked = built.join(target).join("release").join("lince-self-test");
@@ -664,3 +741,28 @@ mod tests {
         assert!(manifest.1.contains("[dependencies]\n\n[workspace]"), "no dependency");
     }
 }
+
+fn fpga_route(program: &Program, shim: &Path) -> Result<String, String> {
+    let net = br#"{"creator":"Lince known answer","modules":{"lince_top":{
+        "attributes":{"top":"00000000000000000000000000000001"},
+        "ports":{"a":{"direction":"input","bits":[2]},"b":{"direction":"input","bits":[3]},"y":{"direction":"output","bits":[4]}},
+        "cells":{"xor_gate":{"type":"SB_LUT4","hide_name":0,
+            "parameters":{"LUT_INIT":"0110011001100110"},"attributes":{},
+            "port_directions":{"I0":"input","I1":"input","I2":"input","I3":"input","O":"output"},
+            "connections":{"I0":[2],"I1":[3],"I2":["0"],"I3":["0"],"O":[4]}}},
+        "netnames":{"a":{"hide_name":0,"bits":[2],"attributes":{}},
+                    "b":{"hide_name":0,"bits":[3],"attributes":{}},
+                    "y":{"hide_name":0,"bits":[4],"attributes":{}}}
+    }}}"#;
+    let pins = b"set_io a J15\nset_io b G14\nset_io y B5\n";
+    let results = confined("nextpnr.ice40", vec![("netlist.json", net.to_vec()), ("io.pcf", pins.to_vec())],
+        BTreeMap::from([("MHz","12")]), program, shim)?;
+    let r = tool::fpga::timing(results.get("timing.json").ok_or("Missing timing table.")?)?;
+    if r.resources.get("SB_IO").map(|v| v.0) != Some(3)
+        || r.resources.get("ICESTORM_LC").is_none_or(|v| v.0 == 0)
+    {
+        return Err(format!("Expected three IO cells and logic for one XOR. Found {:?}.", r.resources));
+    }
+    Ok("Three assigned IOs and a mapped XOR routed on the HX8K.".into())
+}
+mod silicon;

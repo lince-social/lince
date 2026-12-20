@@ -313,6 +313,77 @@ pub const BUILD: Adapter = Adapter {
            one ran",
 };
 
+/// Only a disposable worker store receives the raw graph. Package IDs and source URLs can
+/// include local paths and credentials. Only the reviewed projection belongs in a project.
+pub const METADATA_REPORT: &str = "metadata.json";
+pub const MAX_METADATA: usize = 16 * 1024 * 1024;
+
+/// Ask Cargo to resolve default and manifest-enabled features for the selected target.
+/// Cargo queries rustc for target configuration. No project binary or build script runs.
+pub const METADATA: Adapter = Adapter {
+    id: "cargo.metadata",
+    program: "cargo",
+    reviewed: BUILD.reviewed,
+    arguments: &[
+        Arg::Word("metadata"),
+        Arg::Word("--format-version"),
+        Arg::Word("1"),
+        Arg::Word("--locked"),
+        Arg::Word("--offline"),
+        Arg::Word("--filter-platform"),
+        Arg::Choice {
+            name: "target",
+            allowed: TARGETS,
+        },
+        Arg::Word("--manifest-path"),
+        Arg::Input(MANIFEST),
+        Arg::Word("--config"),
+        Arg::Input(VENDORED_CONFIG),
+    ],
+    inputs: &[MANIFEST, LOCKFILE],
+    needs: &[
+        "the project manifest, lockfile and target sources",
+        "an offline directory of locked dependencies, empty for a path-only workspace",
+        "the selected toolchain's rustc to read the target configuration",
+    ],
+    runtime: &["/usr/bin/rustc", "/usr/lib/rustlib", "/dev/null"],
+    stdout: STDOUT,
+    stderr: STDERR,
+    from_stdout: Some(METADATA_REPORT),
+    unsupported: crate::tool::supported,
+    outputs: &[METADATA_REPORT],
+    max_output_bytes: MAX_METADATA as u64,
+    validate: validate_metadata,
+    diagnose: crate::tool::no_diagnostics,
+    exit_code_violations: false,
+    limits: Limits {
+        memory: 512 << 20,
+        cores: 1,
+        processes: 16,
+        wall: std::time::Duration::from_secs(60),
+    },
+    requirement: Requirement::Confined,
+    rights: BUILD.rights,
+    note: "Locked offline graph for one target. No build, network, credential or executable \
+           staging grant. Detected license names need a separate review.",
+};
+
+fn validate_metadata(name: &str, bytes: &[u8]) -> Result<(), String> {
+    if name != METADATA_REPORT || bytes.len() > MAX_METADATA {
+        return Err("Expected one bounded Cargo metadata report".into());
+    }
+    let report: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|_| "Cargo metadata is incomplete or invalid JSON")?;
+    if report["version"] != 1
+        || !report["packages"].as_array().is_some_and(|v| (1..=4096).contains(&v.len()))
+        || !report["workspace_members"].as_array().is_some_and(|v| !v.is_empty())
+        || !report["resolve"]["nodes"].as_array().is_some_and(|v| (1..=4096).contains(&v.len()))
+    {
+        return Err("Expected a resolved version 1 Cargo graph of at most 4096 crates".into());
+    }
+    Ok(())
+}
+
 /// The host triples [`TEST`] runs a project's own tests on: the ones this workspace is built and
 /// tested on. A test binary runs where it was built, so a bare-metal target is never one.
 pub const HOST_TARGETS: &[&str] = &["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"];

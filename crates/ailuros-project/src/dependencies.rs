@@ -31,6 +31,14 @@
 //! text carrying an absolute path, a home-directory reference or a drive prefix, so the inventory
 //! cannot leak a local path, a credential or confidential terms into a shared package.
 
+pub mod cargo;
+pub mod discovery;
+pub mod replacement;
+mod permissions;
+pub mod privacy;
+pub mod bindings;
+pub use permissions::{Permissions, Purpose};
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -242,6 +250,12 @@ impl Decision {
         }
     }
 
+    /// An inventory reference links two decisions. It cannot by itself answer
+    /// the technical question for which a replacement is mandatory.
+    fn has_proof(&self) -> bool {
+        self.evidence.iter().any(|e| !matches!(&e.key, ObjectKey::Dependency { .. }))
+    }
+
     /// The uses this decision covers.
     ///
     /// Running and incorporating are covered by any acceptance. Redistribution is covered only
@@ -346,6 +360,8 @@ pub enum Change {
     },
     /// Record a builder's decision on one item's obligations.
     Record(Box<Decision>),
+    /// Record a decision and the exact acts its author assessed.
+    Authorize(Box<Decision>, Permissions),
     /// An input changed: drop this item's decision and the decisions that depended on it.
     Invalidate {
         /// The item whose input changed.
@@ -369,8 +385,17 @@ pub struct Key {
 /// What the inventory says about one reviewed combination.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Entry {
+    /// Includes provenance, supplier, version, terms, uses and obligations declared by the item.
+    input: String,
+    kind: String,
+    discovered: bool,
+    redistributable: bool,
+    requires_notice: bool,
+    private: bool,
     /// Whether the bytes travel inside the package.
     included: bool,
+    /// A local decision alone cannot lift the model distributor’s restriction.
+    private_model: bool,
     /// Whether the dependency itself can be obtained.
     obtainable: bool,
     /// Whether the terms are still unknown or unverified.
@@ -389,12 +414,25 @@ pub struct Review {
     entries: BTreeMap<Key, Entry>,
     /// The version or digest each item currently stands at.
     at: BTreeMap<String, String>,
+    /// Package members identified by digest, retained across replacements at the same path.
+    payloads: BTreeMap<String, BTreeSet<String>>,
     /// The decision recorded for each item, by item id.
     decisions: BTreeMap<String, Decision>,
+    /// Each citation is about a particular file, role and derivation.
+    /// Changing the bytes at the same path cannot renew a decision.
+    source_pins: BTreeMap<String, BTreeMap<String, String>>,
+    permissions: BTreeMap<String, Permissions>,
     /// The version or digest each decision was recorded against.
     recorded_at: BTreeMap<String, String>,
     /// item -> the items whose decisions cite it as evidence.
     dependents: BTreeMap<String, BTreeSet<String>>,
+}
+
+pub(crate) fn declaration_pin(item: &lince_ailuros_package::Item) -> String {
+    let mut canonical = item.clone();
+    canonical.affects.sort();
+    canonical.affects.dedup();
+    crate::session::sha256_hex(&serde_json::to_vec(&canonical).expect("string inventory fields"))
 }
 
 impl Review {
@@ -415,7 +453,14 @@ impl Review {
         for item in &inv.items {
             let at = item.sha256.clone().unwrap_or_else(|| item.revision.clone());
             let entry = Entry {
+                input: declaration_pin(item),
+                kind: item.kind.clone(),
+                discovered: item.origin == "project dependency scan",
+                redistributable: permissions::permits(&item.redistribution),
+                requires_notice: item.redistribution.to_ascii_lowercase().contains(" with "),
+                private: !privacy::portable_item(item),
                 included: item.included,
+                private_model: item.kind.starts_with("fmi3-") && item.redistribution != "permitted",
                 obtainable: !matches!(
                     item.source.trim().to_ascii_lowercase().as_str(),
                     "unavailable" | "none" | ""
@@ -455,12 +500,9 @@ impl Review {
 
     /// The operations one item affects, sorted.
     pub fn operations(&self, item: &str) -> Vec<&str> {
-        self.entries
-            .keys()
-            .filter(|key| key.item == item)
-            .map(|key| key.operation.as_str())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+        self.item_entries(item)
+            .take_while(|(k, _)| k.which == Use::Run)
+            .map(|(key, _)| key.operation.as_str())
             .collect()
     }
 
@@ -503,6 +545,9 @@ impl Review {
             entries.push(serde_json::json!({
                 "item": decision.item,
                 "at": self.recorded_at.get(item),
+                "input": self.entry_of(item).map(|entry| &entry.input),
+                "uses": self.permissions(item),
+                "sources": self.source_pins.get(item),
                 "accepted": decision.accepted,
                 "recorded_by": decision.recorded_by,
                 "obligations": obligations,
@@ -516,6 +561,7 @@ impl Review {
         let document = serde_json::json!({
             "schema": DECISIONS_SCHEMA,
             "decisions": entries,
+            "payloads": self.payloads,
         });
         let mut text = serde_json::to_string_pretty(&document)
             .map_err(|error| Error::Io(error.to_string()))?;
@@ -547,8 +593,30 @@ impl Review {
                 .ok_or_else(|| refused(format!("a decision has no {field}")))
         };
         let mut restored = self.clone();
+        if let Some(payloads) = document.get("payloads") {
+            let bindings: BTreeMap<String, BTreeSet<String>> =
+                serde_json::from_value(payloads.clone()).map_err(|e| refused(e.to_string()))?;
+            for (item, paths) in bindings {
+                if !restored.at.contains_key(&item) {
+                    return Err(refused(format!("unknown payload owner {item}")));
+                }
+                for path in &paths {
+                    lince_ailuros_package::PackagePath::read(path)
+                        .map_err(|e| refused(e.to_string()))?;
+                }
+                restored.payloads.entry(item).or_default().extend(paths);
+            }
+        }
+        let mut stale = BTreeSet::new();
+        let mut seen = BTreeSet::new();
         for entry in entries {
             let item = text(entry, "item")?;
+            if !seen.insert(item.clone()) {
+                return Err(refused(format!("duplicate decision on {item}")));
+            }
+            if restored.entry_of(&item).map(|e| e.input.as_str()) != entry["input"].as_str() {
+                stale.insert(item.clone());
+            }
             let mut obligations = Vec::new();
             for obligation in entry["obligations"].as_array().into_iter().flatten() {
                 let id = text(obligation, "kind")?;
@@ -573,7 +641,9 @@ impl Review {
                     .ok_or_else(|| refused(format!("{item}: evidence is not a reference")))?;
                 evidence.push(ObjectRef::from_text(one)?);
             }
-            restored.record(Decision {
+            let uses: Permissions = serde_json::from_value(entry["uses"].clone())
+                .map_err(|_| refused(format!("missing or invalid uses of {item}")))?;
+            restored.record_for(Decision {
                 item: item.clone(),
                 obligations,
                 accepted: entry["accepted"]
@@ -581,10 +651,24 @@ impl Review {
                     .ok_or_else(|| refused(format!("{item}: accepted is not a boolean")))?,
                 recorded_by: text(entry, "recorded_by")?,
                 evidence,
-            })?;
+            }, uses)?;
+            if !entry["sources"].is_null() {
+                let pins: BTreeMap<String, String> = serde_json::from_value(entry["sources"].clone())
+                    .map_err(|_| refused(format!("invalid evidence pins on {item}")))?;
+                for (path, pin) in &pins {
+                    if !restored.decisions[&item].evidence.iter().any(|e| e.path() == Some(path.as_str()))
+                        || pin.len() != 64 || !pin.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        return Err(refused(format!("unknown or invalid source citation for {item}")));
+                    }
+                }
+                restored.source_pins.insert(item.clone(), pins);
+            }
             if let Some(at) = entry["at"].as_str() {
                 restored.recorded_at.insert(item, at.to_owned());
             }
+        }
+        for id in stale {
+            restored.invalidate(&id);
         }
         *self = restored;
         Ok(())
@@ -618,7 +702,7 @@ impl Review {
             _ => Tri::Unknown,
         };
         let independent = match decision {
-            Some(decision) if current && decision.accepted && !decision.evidence.is_empty() => {
+            Some(decision) if current && decision.accepted && decision.has_proof() => {
                 Tri::Yes
             }
             _ if entry.alternative.is_none() => Tri::No,
@@ -631,13 +715,56 @@ impl Review {
         }
     }
 
-    /// The item declared at exactly these bytes, whatever its decision: which item a payload
-    /// belongs to, so a recipient copy can withhold it by content.
-    pub fn item_at(&self, sha256: &str) -> Option<&str> {
-        self.at
-            .iter()
-            .find(|(_, at)| at.as_str() == sha256)
-            .map(|(item, _)| item.as_str())
+    fn pin(file: &crate::session::Staged) -> String {
+        let identity = (&file.digest, file.role.as_str(), &file.basis);
+        crate::session::sha256_hex(&serde_json::to_vec(&identity).expect("string evidence identity"))
+    }
+
+    /// Freeze only this decision's citations, including those staged by an
+    /// earlier operation in the same edit. An absent file supplies no pin.
+    pub(crate) fn pin_sources<'a>(
+        &mut self,
+        item: &str,
+        member: impl Fn(&str) -> Option<&'a crate::session::Staged>,
+    ) {
+        let Some(decision) = self.decisions.get(item) else { return };
+        let pins = decision.evidence.iter().filter_map(|e| {
+            let path = e.path()?;
+            Some((path.to_owned(), Self::pin(member(path)?)))
+        }).collect();
+        if self.source_pins.get(item).is_some_and(|old| old != &pins) {
+            // Same citation text, new bytes or producing tool. The author
+            // renewed this decision, not the approvals that cite it.
+            self.invalidate_from(item, true);
+        }
+        self.source_pins.insert(item.to_owned(), pins);
+    }
+
+    /// Remember ownership independently of permission, even before the first decision.
+    pub(crate) fn bind_payload(&mut self, path: &str, digest: &str) {
+        for (item, at) in &self.at {
+            if at == digest {
+                self.payloads.entry(item.clone()).or_default().insert(path.to_owned());
+            }
+        }
+    }
+
+    /// An old approval cannot authorize new bytes at a known path. Also check every
+    /// declaration for these bytes, including copies staged under a different name.
+    pub(crate) fn withheld_by<'a>(
+        &'a self,
+        path: &'a str,
+        digest: &'a str,
+        shared: &'a Shared,
+    ) -> impl Iterator<Item = &'a str> {
+        self.at.iter().filter_map(move |(item, at)| {
+            let blocked = if at == digest {
+                shared.excluded.contains(item) || self.status(item).included != Tri::Yes
+            } else {
+                self.payloads.get(item).is_some_and(|paths| paths.contains(path))
+            };
+            blocked.then_some(item.as_str())
+        })
     }
 
     /// The item whose recorded decision permits including a payload with these exact bytes.
@@ -650,6 +777,83 @@ impl Review {
             .iter()
             .find(|(item, at)| at.as_str() == sha256 && self.status(item).included == Tri::Yes)
             .map(|(item, _)| item.as_str())
+    }
+
+    /// Review the currently staged dependencies. References to other items create
+    /// invalidation edges, and cannot by themselves prove an independent run.
+    pub(crate) fn verified_for(&self, session: &crate::session::Session, holds: impl Fn(&ObjectRef) -> bool) -> Self {
+        let mut review = self.clone();
+        let mut changed = BTreeSet::new();
+        let stale = session.stale_derivations();
+        for (id, paths) in &self.payloads {
+            let mut present = false;
+            let changed_payload = paths.iter().any(|path| {
+                let Some(file) = session.sources().get(path) else { return false };
+                present = true;
+                self.at.get(id) != Some(&file.digest) || stale.contains_key(path)
+            });
+            if changed_payload || !present && !paths.is_empty() && self.entry_of(id).is_some_and(|e| e.included) {
+                changed.insert(id.clone());
+            }
+        }
+        if self.entries.values().any(|entry| entry.discovered) {
+            let scan = discovery::Catalog::scan(session);
+            for id in self.at.keys() {
+                if self.entry_of(id).is_some_and(|entry| entry.discovered)
+                    && (!scan.candidates.contains_key(id) || scan.unresolved.contains(id)) {
+                    changed.insert(id.clone());
+                }
+            }
+        }
+        for (item, decision) in &mut review.decisions {
+            let citations = self.source_pins.get(item);
+            if citations.is_some_and(|pins| pins.iter().any(|(path, pin)| {
+                session.sources().get(path).is_none_or(|f| Self::pin(f) != *pin)
+                    || stale.contains_key(path)
+            })) {
+                changed.insert(item.clone());
+            }
+            let service = self.entry_of(item).is_some_and(|e| e.kind == "service");
+            decision.evidence.retain(|object| {
+                if !holds(object) || object.path().is_some_and(|path| {
+                    citations.is_none_or(|pins| !pins.contains_key(path))
+                }) {
+                    return false;
+                }
+                if matches!(&object.key, ObjectKey::Dependency { .. }) {
+                    return true;
+                }
+                if let ObjectKey::Source { path } = &object.key
+                    && path.starts_with(replacement::PREFIX)
+                {
+                    return replacement::holds(session, item, path);
+                }
+                !service
+            });
+        }
+        for id in changed {
+            review.invalidate(&id);
+        }
+        review
+    }
+
+    /// Retain only proof a recipient can inspect. If a cited source
+    /// changed or was withheld, later decisions that cite it also expire.
+    pub(crate) fn for_delivery(&self, members: &BTreeMap<String, crate::session::Staged>) -> Self {
+        let mut copy = self.clone();
+        for (item, pins) in &self.source_pins {
+            if pins.iter().any(|(path, pin)| members.get(path).is_none_or(|file| Self::pin(file) != *pin)) {
+                copy.invalidate(item);
+            }
+        }
+        for d in copy.decisions.values_mut() {
+            d.evidence.retain(|r| match &r.key {
+                ObjectKey::Source { path } => members.contains_key(path),
+                ObjectKey::Dependency { .. } => true,
+                _ => false,
+            });
+        }
+        copy
     }
 
     /// This review with each decision's evidence narrowed to the references `holds` accepts.
@@ -700,11 +904,15 @@ impl Review {
                     "the terms are still {}; unverified terms stay unknown",
                     entry.license
                 )),
+                Some(decision) if entry.kind == "service" && !decision.has_proof()
+                    && !decision.obligations.iter().any(|o| o.kind.blocks()) => {
+                    Some("The required service has no passing independent replacement.".into())
+                }
                 Some(decision) => decision
                     .obligations
                     .iter()
                     .find(|obligation| obligation.kind.blocks())
-                    .filter(|_| decision.evidence.is_empty())
+                    .filter(|_| !decision.has_proof())
                     .map(|obligation| {
                         format!(
                             "{} and no independent procedure has been shown to pass without it",
@@ -737,7 +945,7 @@ impl Review {
             }
             let current = self.recorded_at.get(&key.item) == Some(&key.at);
             let proven = self.decisions.get(&key.item).is_some_and(|decision| {
-                current && decision.accepted && !decision.evidence.is_empty()
+                current && decision.accepted && decision.has_proof()
             });
             ways.entry(key.operation.as_str()).or_default().push((
                 key,
@@ -817,6 +1025,15 @@ impl Review {
     /// covers nothing, and any obligation text carrying an absolute path, a home-directory
     /// reference or a drive prefix — a private contract must not reach the portable copy.
     pub fn record(&mut self, decision: Decision) -> Result<(), Error> {
+        // A citation update retains the decision's stated acts. A record entered by the
+        // inventory API can cover a project payload only, never a tool or factory delivery.
+        let uses = self.permissions.get(&decision.item).copied()
+            .unwrap_or(Permissions { project: true, ..Permissions::default() });
+        self.record_for(decision, uses)
+    }
+
+    /// Private work is always separate from each recorded form of distribution.
+    pub fn record_for(&mut self, decision: Decision, uses: Permissions) -> Result<(), Error> {
         let Some(at) = self.at.get(&decision.item).cloned() else {
             return Err(Error::Refused(format!(
                 "{} is not declared in requirements/dependencies.json, so there is nothing to \
@@ -854,6 +1071,11 @@ impl Review {
                 }
             }
         }
+        // Replacing a citation must also forget its old reverse edges.
+        if self.decisions.get(&decision.item).is_some_and(|old|
+            old != &decision || self.permissions(&decision.item) != uses) {
+            self.invalidate(&decision.item);
+        }
         for object in &decision.evidence {
             if let ObjectKey::Dependency { id } = &object.key
                 && id != &decision.item
@@ -864,6 +1086,7 @@ impl Review {
                     .insert(decision.item.clone());
             }
         }
+        self.permissions.insert(decision.item.clone(), uses);
         self.recorded_at.insert(decision.item.clone(), at);
         self.decisions.insert(decision.item.clone(), decision);
         Ok(())
@@ -877,20 +1100,32 @@ impl Review {
     /// instead of discovering it. The notices are the duties that travel with what does ship; none
     /// of them can carry a local path, because [`Review::record`] refuses one.
     pub fn shareable(&self) -> Shared {
+        self.for_recipient(Purpose::Project)
+    }
+
+    pub fn for_recipient(&self, purpose: Purpose) -> Shared {
         let mut excluded: BTreeSet<String> = BTreeSet::new();
         let mut needs_review: BTreeSet<String> = BTreeSet::new();
         let mut notices: Vec<Obligation> = Vec::new();
-        for (item, at) in &self.at {
-            let Some(entry) = self.entry_of(item) else {
-                continue;
-            };
+        for item in self.at.keys() {
             let decision = self.decisions.get(item);
-            let current = self.recorded_at.get(item) == Some(at);
-            let permitted = decision.is_some_and(|decision| {
-                current && decision.accepted && decision.covers(Use::Redistribute)
-            });
-            if entry.unresolved || !permitted {
+            let tool = self.entry_of(item).is_some_and(|e| e.kind == "tool-binary");
+            let permitted = match purpose {
+                Purpose::Bundle if !tool => self.approved(item, Purpose::Project)
+                    || self.approved(item, Purpose::Bundle),
+                Purpose::Private => false,
+                _ => self.approved(item, purpose),
+            };
+            if !permitted {
                 excluded.insert(item.clone());
+                // An external service never travels. A portable, independently
+                // repeated procedure can serve its operation without it.
+                if self.entry_of(item).is_some_and(|e| e.kind == "service" && !e.included && !e.private && !e.unresolved)
+                    && self.status(item).independent == Tri::Yes
+                    && decision.is_some_and(privacy::portable_decision)
+                {
+                    continue;
+                }
                 for operation in self.operations(item) {
                     needs_review.insert(operation.to_owned());
                 }
@@ -920,6 +1155,10 @@ impl Review {
     /// sees exactly what must be decided again — and, just as importantly, sees that nothing else
     /// moved.
     pub fn invalidate(&mut self, item: &str) -> Vec<String> {
+        self.invalidate_from(item, false)
+    }
+
+    fn invalidate_from(&mut self, item: &str, keep_item: bool) -> Vec<String> {
         let mut dropped: BTreeSet<String> = BTreeSet::new();
         let mut pending = vec![item.to_owned()];
         while let Some(current) = pending.pop() {
@@ -930,13 +1169,22 @@ impl Review {
                 pending.extend(dependents.iter().cloned());
             }
         }
+        if keep_item {
+            dropped.remove(item);
+        }
         let mut invalidated = Vec::new();
         for one in &dropped {
             if self.decisions.remove(one).is_some() {
                 self.recorded_at.remove(one);
+                self.permissions.remove(one);
+                self.source_pins.remove(one);
                 invalidated.push(one.clone());
             }
         }
+        self.dependents.retain(|key, targets| {
+            targets.retain(|id| !dropped.contains(id));
+            !dropped.contains(key) && !targets.is_empty()
+        });
         invalidated
     }
 
@@ -947,11 +1195,12 @@ impl Review {
                 let id = item.id.clone();
                 let inventory = Inventory::new(vec![*item]);
                 let added = Review::from_inventory(&inventory);
-                let moved = added.at.get(&id) != self.at.get(&id);
+                let moved = added.entry_of(&id) != self.entry_of(&id)
+                    || added.at.get(&id) != self.at.get(&id);
                 self.entries.retain(|key, _| key.item != id);
                 self.entries.extend(added.entries);
                 self.at.extend(added.at);
-                // A changed version or digest revisits the decision; an unchanged one does not.
+                // The digest can stay fixed while supplier, version or use changes.
                 Ok(if moved {
                     self.invalidate(&id)
                 } else {
@@ -962,8 +1211,13 @@ impl Review {
                 let invalidated = self.invalidate(&item);
                 self.entries.retain(|key, _| key.item != item);
                 self.at.remove(&item);
+                self.payloads.remove(&item);
                 self.dependents.remove(&item);
                 Ok(invalidated)
+            }
+            Change::Authorize(decision, uses) => {
+                self.record_for(*decision, uses)?;
+                Ok(Vec::new())
             }
             Change::Record(decision) => {
                 self.record(*decision)?;
@@ -974,11 +1228,16 @@ impl Review {
     }
 
     /// Any entry for one item, which every entry of that item shares.
+    fn item_entries<'a>(&'a self, item: &str) -> impl Iterator<Item = (&'a Key, &'a Entry)> + use<'a> {
+        let start = Key {
+            item: item.to_owned(), at: String::new(), which: Use::Run, operation: String::new(),
+        };
+        let id = start.item.clone();
+        self.entries.range(start..).take_while(move |(key, _)| key.item == id)
+    }
+
     fn entry_of(&self, item: &str) -> Option<&Entry> {
-        self.entries
-            .iter()
-            .find(|(key, _)| key.item == item)
-            .map(|(_, entry)| entry)
+        self.item_entries(item).next().map(|(_, entry)| entry)
     }
 }
 

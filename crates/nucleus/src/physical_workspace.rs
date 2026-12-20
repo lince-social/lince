@@ -183,6 +183,13 @@ pub struct Connection {
     time_ms: u64,
 }
 
+impl Connection {
+    /// The observation and pointer streams share one strictly ordered sequence.
+    pub fn next_sequence(&self) -> Option<u64> {
+        self.sequence.checked_add(1)
+    }
+}
+
 /// One timestamped capture from a calibrated camera.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

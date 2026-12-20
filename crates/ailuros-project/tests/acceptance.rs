@@ -233,7 +233,7 @@ fn storage_schedule() {
     );
 
     // Intervals split at state changes and at the storage bounds.
-    assert_eq!(settled.splits, vec![0, NOON]);
+    assert_eq!(settled.splits, vec![0, 8 * 3600, NOON]);
 
     // Losses are accounted once, on the offered side.
     let lossy = Ledger {

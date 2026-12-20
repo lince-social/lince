@@ -109,6 +109,8 @@ pub(super) struct SavedMember {
     #[serde(default)]
     producer: Option<String>,
     sha256: String,
+    #[serde(default)]
+    basis: Option<String>,
     /// The journal blob, lowercase hexadecimal.
     blob: String,
 }
@@ -134,6 +136,13 @@ struct State {
     history: Vec<String>,
     pending: Option<PendingSave>,
     saved: BTreeMap<String, SavedRevision>,
+    /// Evidence whose role cannot be inferred from a filename, including
+    /// observations made after the last export.
+    #[serde(default)]
+    observations: BTreeMap<String,String>,
+    /// Roles chosen explicitly for source files whose default role differs.
+    #[serde(default)]
+    roles: BTreeMap<String, (String, Role)>,
     /// The project and revision a fork came from; absent for a project that is no fork, and in a
     /// state written before forks kept it.
     #[serde(default)]
@@ -238,18 +247,39 @@ impl Session {
             .collect::<Result<_, std::io::Error>>()?;
         for (path, bytes) in files {
             let role = match session.exported_members.get(&path) {
-                Some(saved) if saved.role != Role::Derived => saved.role,
-                _ => session.registry.role_of(&path),
+                Some(saved) if saved.role == Role::Evidence => {
+                    if saved.bytes != bytes {
+                        return Err(Error::Refused(format!("Recorded observation {path} changed in the journal.")));
+                    }
+                    Role::Evidence
+                }
+                _ if state.observations.contains_key(&path) => {
+                    if super::sha256_hex(&bytes) != state.observations[&path] {
+                        return Err(Error::Refused(format!("Recovered observation {path} disagrees with its original digest.")));
+                    }
+                    Role::Evidence
+                }
+                _ => match state.roles.get(&path) {
+                    Some((digest, role @ (Role::Source | Role::Reference)))
+                        if digest == &super::sha256_hex(&bytes) => *role,
+                    _ => session.journal_role(&path),
+                },
             };
             session.put_staged(&path, Staged::new(bytes, role));
         }
+        for (path, member) in &session.exported_members {
+            if member.role == Role::Evidence && !session.staged.contains_key(path) {
+                return Err(Error::Refused(format!("Recorded observation {path} is missing from the journal.")));
+            }
+        }
+        session.check_observations()?;
         // A cache comes back only when every input it names is staged with the digest it had
         // at the save; one made from another cache waits for that one, so the order is the
         // dependency order, found by repeating until nothing more comes back.
         let mut waiting: Vec<(String, Staged)> = session
             .exported_members
             .iter()
-            .filter(|(_, member)| member.role == Role::Derived)
+            .filter(|(path, member)| member.role == Role::Derived && !session.staged.contains_key(*path))
             .map(|(path, member)| (path.clone(), member.clone()))
             .collect();
         loop {
@@ -277,7 +307,13 @@ impl Session {
                 session.track_result(&path, read)?;
             }
         }
-        let dropped: Vec<String> = waiting.into_iter().map(|(path, _)| path).collect();
+        let mut dropped: Vec<String> = waiting.into_iter().map(|(path, _)| path).collect();
+        for path in session.stale_derivations().into_keys() {
+            session.drop_staged(&path);
+            dropped.push(path);
+        }
+        dropped.sort();
+        dropped.dedup();
         let pending = state.pending;
         session.unreconciled = pending.is_some();
         session.pending_receipt = pending.as_ref().and_then(|pending| {
@@ -319,15 +355,39 @@ impl Session {
         self.pending_save.as_ref()
     }
 
-    /// The digest of every member of a revision this home saved or opened, by path.
-    pub(super) fn saved_digests(&self, revision: &str) -> Option<BTreeMap<&str, &str>> {
-        self.saved.get(revision).map(|saved| {
-            saved
-                .members
-                .iter()
-                .map(|member| (member.path.as_str(), member.sha256.as_str()))
-                .collect()
-        })
+    /// A conflict includes a new role, producer or input list under an old label.
+    pub(super) fn different_member(&self, other: &super::Inventory) -> Option<String> {
+        let saved = self.saved.get(&other.revision.0)?;
+        if saved.entry != other.entry {
+            return Some("primary design".into());
+        }
+        let mut files: BTreeMap<_, _> = other.files.iter().map(|f|(f.path.as_str(),f)).collect();
+        for ours in &saved.members {
+            let Some(theirs) = files.remove(ours.path.as_str()) else {return Some(ours.path.clone())};
+            if ours.sha256 != theirs.digest || ours.role != theirs.role
+                || ours.producer != theirs.producer || ours.inputs != theirs.inputs {
+                return Some(ours.path.clone());
+            }
+        }
+        files.first_key_value().map(|(p,_)|p.to_string())
+    }
+
+    /// Latest saved revision for each generated member that's no longer current.
+    /// This is a link to a separate immutable revision, never a claim about this one.
+    pub fn earlier_derivations(&self) -> BTreeMap<String,RevisionId> {
+        let stale = self.stale_derivations();
+        let mut earlier = BTreeMap::new();
+        for revision in self.history.iter().rev() {
+            let Some(snapshot) = self.saved.get(&revision.0) else { continue };
+            for file in snapshot.members.iter().filter(|f| f.role == Role::Derived) {
+                if stale.contains_key(&file.path) || self.staged.get(&file.path).is_none_or(|f|
+                    f.role != Role::Derived || file.basis != f.basis
+                ) {
+                    earlier.entry(file.path.clone()).or_insert_with(||revision.clone());
+                }
+            }
+        }
+        earlier
     }
 
     /// The revisions this home can export, oldest first as they were saved or opened.
@@ -540,6 +600,7 @@ impl Session {
                 .map_err(|e| damaged(&member.path, format!("cannot be read: {e}")))?;
             let staged = Staged {
                 digest: super::sha256_hex(&bytes),
+                basis: None,
                 bytes,
                 role: member.role,
                 inputs: member.inputs.clone(),
@@ -549,6 +610,16 @@ impl Session {
                 return Err(damaged(&member.path, "do not match their recorded digest".to_owned()));
             }
             out.insert(member.path.clone(), staged);
+        }
+        super::derivation::restore(&mut out)?;
+        for file in &saved.members {
+            if file.basis != out[&file.path].basis {
+                return Err(damaged(&file.path, "do not match the saved input graph".into()));
+            }
+        }
+        if revision.0.starts_with("rev1-")
+            && &super::revision_of(&self.project, &saved.entry, &out) != revision {
+            return Err(damaged("manifest.json", "do not match the saved revision".into()));
         }
         Ok(out)
     }
@@ -570,6 +641,7 @@ impl Session {
                 inputs: staged.inputs.clone(),
                 producer: staged.producer.clone(),
                 sha256: staged.digest.clone(),
+                basis: staged.basis.clone(),
                 blob: hex(&blob),
             });
         }
@@ -632,7 +704,48 @@ impl Session {
 
     /// Write the draft state whole: a temporary sibling, synced, renamed over the old one.
     pub(super) fn write_state(&self) -> Result<(), Error> {
+        self.persist_state(None)
+    }
+
+    fn journal_role(&self, path: &str) -> Role {
+        match self.exported_members.get(path).map(|m| m.role) {
+            Some(role @ (Role::Source | Role::Reference)) => role,
+            _ => match self.registry.role_of(path) {
+                Role::Derived => Role::Source,
+                role => role,
+            },
+        }
+    }
+
+    pub(super) fn write_role_intent(&self, path: &str, next: Option<&Staged>) -> Result<(), Error> {
+        let default = self.journal_role(path);
+        let needs_role = |m: &Staged| m.role != Role::Derived && (m.role == Role::Evidence || m.role != default);
+        if next.is_some_and(needs_role) || self.staged.get(path).is_some_and(needs_role) {
+            self.persist_state(Some((path, next)))?;
+        }
+        Ok(())
+    }
+
+    fn persist_state(&self, intent: Option<(&str, Option<&Staged>)>) -> Result<(), Error> {
+        let mut observations: BTreeMap<String,String> = self.staged.iter()
+            .filter(|(_,m)|m.role==Role::Evidence)
+            .map(|(p,m)|(p.clone(),m.digest.clone())).collect();
+        let mut roles: BTreeMap<String, (String, Role)> = self.staged.iter()
+            .filter(|(p, m)| matches!(m.role, Role::Source | Role::Reference) && m.role != self.journal_role(p))
+            .map(|(p, m)| (p.clone(), (m.digest.clone(), m.role))).collect();
+        if let Some((path, next)) = intent {
+            roles.remove(path);
+            if let Some(m) = next {
+                if m.role == Role::Evidence {
+                    observations.insert(path.to_owned(),m.digest.clone());
+                } else if m.role != self.journal_role(path) {
+                    roles.insert(path.to_owned(), (m.digest.clone(), m.role));
+                }
+            }
+        }
         let state = State {
+            observations,
+            roles,
             schema: SCHEMA.to_owned(),
             project: self.project.0.clone(),
             display: self.display.clone(),

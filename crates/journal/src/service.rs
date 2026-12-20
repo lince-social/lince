@@ -483,6 +483,18 @@ impl Journal {
         self.stop()
     }
 
+    /// An exchange cannot treat a failed final flush as a committed save.
+    pub fn close_for_exchange(mut self) -> std::io::Result<()> {
+        self.shared.stop.store(true, Ordering::Release);
+        self.journal.unpark();
+        let stats = self.thread.take().and_then(|h|h.join().ok())
+            .ok_or_else(||std::io::Error::other("Scene journal stopped unexpectedly"))?;
+        if self.has_failed() || stats.rejected != 0 {
+            return Err(std::io::Error::other("Scene writes failed. Keep the original Cell and recover the scene before exchange."));
+        }
+        Ok(())
+    }
+
     fn stop(&mut self) -> Stats {
         self.shared.stop.store(true, Ordering::Release);
         self.journal.unpark();

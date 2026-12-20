@@ -168,7 +168,7 @@ const KICAD_NIXOS: Recipe = Recipe {
            `sudo nixos-rebuild switch`",
 };
 
-static INSTALLS: [Install; 14] = [
+static INSTALLS: [Install; 19] = [
     Install {
         capability: "kicad.sch.erc",
         program: "kicad-cli",
@@ -230,6 +230,16 @@ static INSTALLS: [Install; 14] = [
         },
     },
     Install {
+        capability: "icarus.elaborate",
+        program: "iverilog",
+        gains: "Elaborate the connected design separately from its testbench.",
+        without: "Native hierarchy inspection stays available. External elaboration remains open.",
+        arch: Recipe { packages: &["iverilog"], command: "sudo pacman -S --needed iverilog",
+            note: "Choose one reviewed installation for elaboration and simulation." },
+        nixos: Recipe { packages: &["verilog"], command: "nix develop .#ailuros-tools",
+            note: "Select iverilog from the same installation as vvp." },
+    },
+    Install {
         capability: "icarus.compile",
         program: "iverilog",
         gains: "Icarus Verilog compiles the SystemVerilog sources into a vvp program and, with \
@@ -273,6 +283,54 @@ static INSTALLS: [Install; 14] = [
                    configuration.nix: `environment.systemPackages = with pkgs; [ verilog ];` \
                    then \
                    `sudo nixos-rebuild switch`",
+        },
+    },
+    Install {
+        capability: "yosys.synthesize",
+        program: "yosys",
+        gains: "Map the selected SystemVerilog design to an iCE40 netlist and count its cells.",
+        without: "Simulation traces stay readable. Device resources and hardware viability stay open.",
+        arch: Recipe {
+            packages: &["yosys"],
+            command: "sudo pacman -S --needed yosys",
+            note: "Select a reviewed version with its iCE40 cell library.",
+        },
+        nixos: Recipe {
+            packages: &["yosys"],
+            command: "nix shell nixpkgs#yosys",
+            note: "Select the binary from the reviewed Yosys derivation with its technology library.",
+        },
+    },
+    Install {
+        capability: "nextpnr.ice40",
+        program: "nextpnr-ice40",
+        gains: "Place and route the HX8K from its Yosys netlist and assigned package pins.",
+        without: "Inspect the netlist and simulation. Timing and implementation remain open.",
+        arch: Recipe {
+            packages: &[],
+            command: "git clone --branch nextpnr-0.8 https://github.com/YosysHQ/nextpnr.git",
+            note: "There is no package name to give for this reviewed build. Follow upstream iCE40 instructions and include its chip database.",
+        },
+        nixos: Recipe {
+            packages: &["nextpnr"],
+            command: "nix shell nixpkgs#nextpnr",
+            note: "Select a revision supplying the reviewed nextpnr-ice40 version and embedded database.",
+        },
+    },
+    Install {
+        capability: "icepack.bitstream",
+        program: "icepack",
+        gains: "Create a local HX8K configuration image from a placed and routed design.",
+        without: "Routing and timing remain inspectable. Bitstream conversion remains open.",
+        arch: Recipe {
+            packages: &[],
+            command: "git clone https://github.com/YosysHQ/icestorm.git",
+            note: "There is no package name to give for the pinned IceStorm build. Use the reviewed source revision for icepack.",
+        },
+        nixos: Recipe {
+            packages: &["icestorm"],
+            command: "nix shell nixpkgs#icestorm",
+            note: "Use the reviewed source revision of IceStorm and select icepack.",
         },
     },
     Install {
@@ -367,6 +425,22 @@ static INSTALLS: [Install; 14] = [
             command: "nix develop .#ailuros-rust",
             note: "no attribute of its own either: the same Cargo serves both steps, so that \
                    shell already carries it. Ad hoc instead: `nix-shell -p rustup`",
+        },
+    },
+    Install {
+        capability: "cargo.metadata",
+        program: "cargo",
+        gains: "the locked dependency graph and enabled features for a selected firmware target",
+        without: "saved graphs and manual reviews remain available, a fresh resolution waits",
+        arch: Recipe {
+            packages: &["rust"],
+            command: "sudo pacman -S --needed rust",
+            note: "The Rust toolchain includes Cargo metadata. A resolution uses a local vendor directory.",
+        },
+        nixos: Recipe {
+            packages: &["rustup"],
+            command: "nix develop .#ailuros-rust",
+            note: "That shell includes Cargo metadata. A resolution uses a local vendor directory.",
         },
     },
     Install {
@@ -527,8 +601,8 @@ mod tests {
                     continue;
                 }
                 assert!(
-                    matches!(entry.capability, "openroad.flow" | "opensta.timing"),
-                    "{} has no {system} package and is not one of the two that lack one",
+                    matches!(entry.capability, "openroad.flow" | "opensta.timing" | "nextpnr.ice40" | "icepack.bitstream"),
+                    "{} lacks an explained {system} package exception",
                     entry.capability
                 );
                 assert!(

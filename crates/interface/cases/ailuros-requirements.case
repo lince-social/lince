@@ -60,6 +60,8 @@ click field "Traced object" in "Ailuros Project"
 type "electronics/Head.kicad_sch"
 click button "Trace" in "Ailuros Project"
 wait for label "Requirement traces" in "Ailuros Project" value "R1 output voltage * → part *, drawing * · 0 evidence"
+click button "Inspect requirement evidence" in "Ailuros Project"
+wait for label "Requirement evidence" in "Ailuros Project" value "*R1 output voltage*Physical validation open · no linked measured acceptance interval*"
 
 # A measurement from a member this revision does not hold stays unknown.
 click field "Evidence member" in "Ailuros Project"

@@ -19,6 +19,7 @@ case ailuros_native_bench
 covers ailuros-native-bench
 tags interface ailuros
 timeout 180
+recipient
 data "ailuros-bench"
 grant create "ailuros-bench/Bench.ailuros"
 
@@ -371,10 +372,117 @@ click button "Compare wiring" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 
 # A board beside the protoboard (01 line 37): each implementation answers on its own line.
+click field "Board outline width" in "Ailuros Project"
+key Ctrl+A
+type "60"
+click field "Board outline height" in "Ailuros Project"
+key Ctrl+A
+type "25"
 click button "Add board from sheet" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Board proposal · *"
 click button "Accept board proposal" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Board adopted as one guarded edit*"
+click field "Part" in "Ailuros Project"
+key Ctrl+A
+type "J1"
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "11"
+click field "Move Y" in "Ailuros Project"
+key Ctrl+A
+type "9"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move J1 to (11, 9) mm · *applied as one guarded edit*"
+click field "Part" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "23"
+click field "Move Y" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move R1 to (23, 5) mm · *applied as one guarded edit*"
+click field "Part" in "Ailuros Project"
+key Ctrl+A
+type "R2"
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "23"
+click field "Move Y" in "Ailuros Project"
+key Ctrl+A
+type "19"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move R2 to (23, 19) mm · *applied as one guarded edit*"
+
+# Leave Net empty to use the sheet net assigned to the first pad.
+click field "Net" in "Ailuros Project"
+key Ctrl+A
+type " "
+click field "From pad" in "Ailuros Project"
+key Ctrl+A
+type "J1.1"
+click field "To pad" in "Ailuros Project"
+key Ctrl+A
+type "R1.1"
+click field "First layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click field "Last layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click button "Route net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route * from J1.1 to R1.1 · *applied as one guarded edit*"
+click field "From pad" in "Ailuros Project"
+key Ctrl+A
+type "J1.3"
+click field "To pad" in "Ailuros Project"
+key Ctrl+A
+type "R2.2"
+click field "First layer" in "Ailuros Project"
+key Ctrl+A
+type "B.Cu"
+click field "Last layer" in "Ailuros Project"
+key Ctrl+A
+type "B.Cu"
+click button "Route net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route * from J1.3 to R2.2 · *applied as one guarded edit*"
+click field "From pad" in "Ailuros Project"
+key Ctrl+A
+type "J1.2"
+click field "To pad" in "Ailuros Project"
+key Ctrl+A
+type "R2.1"
+click field "First layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click field "Last layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click button "Route net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route * from J1.2 to R2.1 · *applied as one guarded edit*"
+click field "From pad" in "Ailuros Project"
+key Ctrl+A
+type "J1.2"
+click field "To pad" in "Ailuros Project"
+key Ctrl+A
+type "R1.2"
+click field "First layer" in "Ailuros Project"
+key Ctrl+A
+type "B.Cu"
+click field "Last layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click field "Via X" in "Ailuros Project"
+key Ctrl+A
+type "17"
+click field "Via Y" in "Ailuros Project"
+key Ctrl+A
+type "11.54"
+click button "Route net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route * from J1.2 to R1.2 · *applied as one guarded edit*"
+wait for label "Board terminals" in "Ailuros Project" value "*7 pads · 3 connected group(s)*0 pad(s) alone*"
 wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · passed\nboard · electronics/*.kicad_pcb · passed"
 # Move R2's second lead from D7 to an empty row, E9: only the protoboard's line changes, and it
 # names R2; the board's copper still agrees with the sheet.

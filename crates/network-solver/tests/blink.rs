@@ -196,7 +196,7 @@ fn check_edges(marks: &[(u64, bool)], half: f64, total: f64) {
 }
 
 #[test]
-fn blink_circuit_edges_power_and_a_doubled_resistance() {
+fn blink_circuit() {
     // The separate analytic calculation: τ = R1·C1 and each half-cycle lasts τ·ln 2.
     let tau = NOMINAL_R1 * 10e-6;
     let half = tau * 2_f64.ln();
@@ -265,7 +265,7 @@ fn blink_circuit_edges_power_and_a_doubled_resistance() {
 }
 
 #[test]
-fn blink_drift_over_a_minute_and_after_doubling() {
+fn blink_drift() {
     let half = NOMINAL_R1 * 10e-6 * 2_f64.ln();
     // 0.01 % of the nominal minute is the accumulated bound for this one-minute test.
     let minute_bound = 0.0001 * 60.;

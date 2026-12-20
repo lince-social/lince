@@ -15,8 +15,8 @@
 //! The domain is due at each point of its communication schedule.
 //!
 //! **Time is checked at the boundary.** Lince nanoseconds become FMI seconds through
-//! [`to_fmi_seconds`] and nowhere else; the time the model reports is checked with
-//! [`accept_step`] before anything is accepted. A step that comes back short **with** an early
+//! [`super::to_fmi_seconds`] and nowhere else; the time the model reports is checked with
+//! [`super::accept_step`] before anything is accepted. A step that comes back short **with** an early
 //! return is reported through [`Stepping::early_return`], so the master's checked path rolls the
 //! peers back and agrees on that boundary; a step that comes back short **without** one, past the
 //! point, or not at all is a failure ([`Stepping::advance_failure`]). A fixed-step model is
@@ -25,14 +25,18 @@
 //!
 //! **Rollback is negotiated, not assumed** ([`Capture`]). At opening the description's flags are
 //! read, the host says what it actually serves, and the round trip is tried: capture, restore and
-//! read the outputs back identical. Only then does a snapshot carry a state handle, and only a
-//! serialized state that also came back identical makes the model [`Capture::Durable`]. A handle
+//! compare time and port values across a real step. Only then does a snapshot carry a handle.
+//! An independent worker also has to restore a serialized state for [`Capture::Durable`]. A handle
 //! stays in the worker and is never treated as portable bytes.
 //!
 //! **Without a portable checkpoint, a replay recipe is persisted** ([`FmuDomain::open`]'s
 //! `recipe`): one JSON line for the model, its digest, binary, platform, ports, parameters,
 //! origin and schedule, then one line per input set, step, early return, restore and failure,
 //! appended as they happen. A run that cannot go back can be run again from it.
+
+mod portable;
+mod verification;
+pub use verification::RuntimeProbe;
 
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
@@ -45,7 +49,7 @@ use lince_kernel::{
     Advanced, Clock, Dim, Port, PortId, Snapshot, StepError, Stepping, Time, Ty, Value,
 };
 
-use super::{Binding, Causality, Feedthrough, Fmu, FmuKind, Step, accept_step, to_fmi_seconds};
+use super::{Binding, Causality, Feedthrough, Fmu, FmuKind, clock};
 use crate::Error;
 
 /// Why a host call did not answer.
@@ -108,7 +112,8 @@ pub trait Host: Send {
 }
 
 /// What rollback this model takes part in, as negotiated at opening.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all="lowercase",deny_unknown_fields)]
 pub enum Capture {
     /// Capture and restoration were declared, served and tried: the master may roll it back.
     /// The handle is process local.
@@ -148,6 +153,14 @@ pub struct Run {
 struct Bound {
     name: String,
     reference: u32,
+    min: Option<f64>,
+    max: Option<f64>,
+}
+impl Bound {
+    fn admits(&self, value: f64) -> bool {
+        value.is_finite() && self.min.is_none_or(|min| value >= min)
+            && self.max.is_none_or(|max| value <= max)
+    }
 }
 
 /// A snapshot's contents: the host's handle (when rollback was negotiated) and what this side
@@ -156,6 +169,8 @@ struct Saved {
     handle: Option<u32>,
     time: Time,
     inputs: Vec<f64>,
+    applied: Vec<f64>,
+    pending: bool,
     outputs: Vec<f64>,
     freed: Arc<Mutex<Vec<u32>>>,
 }
@@ -173,13 +188,17 @@ impl Drop for Saved {
 
 /// One FMU as a domain of the master.
 pub struct FmuDomain {
-    name: String,
+    model: Fmu,
+    runtime_key: String,
     ports: Vec<Port>,
     inputs: Vec<Bound>,
     outputs: Vec<Bound>,
     feedthrough: Vec<(PortId, PortId)>,
     host: Mutex<Box<dyn Host>>,
     capture: Capture,
+    time_reference: u32,
+    constants: Vec<(u32, f64)>,
+    applied: Vec<f64>,
     origin: Time,
     now: Time,
     input_values: Vec<f64>,
@@ -187,16 +206,18 @@ pub struct FmuDomain {
     output_values: Vec<f64>,
     schedule: Vec<Time>,
     variable_step: bool,
+    internal_step_ns: Option<u64>,
     early: Option<Time>,
+    closed: bool,
     failure: Mutex<Option<String>>,
     freed: Arc<Mutex<Vec<u32>>>,
-    recipe: Option<File>,
+    recipe: Option<Journal>,
 }
 
 impl std::fmt::Debug for FmuDomain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FmuDomain")
-            .field("name", &self.name)
+            .field("name", &self.model.id)
             .field("now", &self.now)
             .field("capture", &self.capture)
             .finish_non_exhaustive()
@@ -220,17 +241,6 @@ fn dimension(variable: &str, symbol: &str) -> Result<Dim, Error> {
     }
 }
 
-/// Lince nanoseconds of `t` past `origin` as FMI seconds.
-fn seconds(t: Time, origin: Time) -> f64 {
-    to_fmi_seconds(i128::from(t) - i128::from(origin))
-}
-
-/// The clock resolution at `t` FMI seconds: a nanosecond, or what an `f64` can still tell apart.
-fn resolution_ns(t_s: f64) -> i128 {
-    let representable = (t_s.abs() * f64::EPSILON * 4.0 * 1e9).ceil();
-    (representable as i128).max(1)
-}
-
 impl FmuDomain {
     /// Initializes the model behind `host` for `binding` and negotiates rollback.
     ///
@@ -241,9 +251,33 @@ impl FmuDomain {
     pub fn open(
         fmu: &Fmu,
         binding: &Binding,
-        mut host: Box<dyn Host>,
+        host: Box<dyn Host>,
         run: &Run,
     ) -> Result<FmuDomain, Error> {
+        Self::initialize(fmu,binding,host,run,verification::Mode::Local).map(|(domain,_)|domain)
+    }
+
+    /// Close a first instance before passing its advanced state across
+    /// a runtime boundary. Handles are freed inside the original worker.
+    pub fn probe_runtime(
+        fmu:&Fmu, binding:&Binding, host:Box<dyn Host>, run:&Run,
+    ) -> Result<Option<RuntimeProbe>,Error> {
+        let (mut domain,probe)=Self::initialize(fmu,binding,host,run,verification::Mode::Export)?;
+        domain.finish().map_err(Error::Refused)?;
+        Ok(probe)
+    }
+
+    /// The second instance must pass live rollback independently, then
+    /// restore and inspect the first one's serialized state.
+    pub fn open_after_probe(
+        fmu:&Fmu, binding:&Binding, host:Box<dyn Host>, run:&Run, probe:RuntimeProbe,
+    ) -> Result<Self,Error> {
+        Self::initialize(fmu,binding,host,run,verification::Mode::Verify(probe)).map(|(domain,_)|domain)
+    }
+
+    fn initialize(
+        fmu:&Fmu, binding:&Binding, mut host:Box<dyn Host>, run:&Run, mode:verification::Mode,
+    ) -> Result<(Self,Option<RuntimeProbe>),Error> {
         if fmu.kind != FmuKind::CoSimulation {
             return Err(Error::Unsupported {
                 what: format!("{} ({})", fmu.id, fmu.kind),
@@ -256,23 +290,21 @@ impl FmuDomain {
                 reason: fmu.unsupported.join("; "),
             });
         }
-        let origin = Time::try_from(binding.origin_ns).map_err(|_| {
-            Error::Refused(format!(
-                "the time origin {} ns lies before the clock's zero",
-                binding.origin_ns
-            ))
-        })?;
-        if binding.schedule_ms.is_empty() {
-            return Err(Error::Refused(format!(
-                "{} has no communication schedule; choose one before running",
-                fmu.id
-            )));
+        let declared_starts = fmu.interface.iter()
+            .filter_map(|v| v.start.map(|start| (v.name.clone(), start)))
+            .collect::<BTreeMap<_, _>>();
+        if binding.fmu != fmu.id || binding.revision != fmu.revision
+            || binding.starts != declared_starts
+            || binding.inputs.len()+binding.outputs.len()!=binding.ports.len()
+            || binding.inputs.windows(2).any(|pair|pair[0]>=pair[1])
+            || binding.outputs.windows(2).any(|pair|pair[0]>=pair[1])
+            || binding.inputs.iter().chain(&binding.outputs).any(|name|!binding.ports.contains_key(name))
+            || fmu.inputs().into_iter().any(|v| v.is_required() && !binding.inputs.contains(&v.name))
+        {
+            return Err(Error::Refused("Connect the complete port map of this model revision".into()));
         }
-        let schedule: Vec<Time> = binding
-            .schedule_ms
-            .iter()
-            .map(|ms| origin.saturating_add(ms.saturating_mul(1_000_000)))
-            .collect();
+        let schedule = binding.communication_points(fmu)?;
+        let origin = schedule[0];
         let mut ports = Vec::new();
         let mut bound = |names: &[String], causality: Causality| -> Result<Vec<Bound>, Error> {
             let mut out = Vec::new();
@@ -294,6 +326,8 @@ impl FmuDomain {
                 out.push(Bound {
                     name: name.clone(),
                     reference: variable.value_reference,
+                    min: variable.min,
+                    max: variable.max,
                 });
             }
             Ok(out)
@@ -306,7 +340,7 @@ impl FmuDomain {
             let variable = fmu.variable(name).ok_or_else(|| {
                 Error::Refused(format!("{} declares no parameter {name}", fmu.id))
             })?;
-            if variable.causality != Causality::Parameter || !value.is_finite() {
+            if variable.causality != Causality::Parameter || !variable.admits(*value) {
                 return Err(Error::Refused(format!(
                     "{name} = {value} cannot be set before the run: it is declared {}",
                     variable.causality
@@ -314,6 +348,17 @@ impl FmuDomain {
             }
             parameters.0.push(variable.value_reference);
             parameters.1.push(*value);
+        }
+        let mut initial = (Vec::new(), Vec::new());
+        for (name, &value) in &binding.initial_inputs {
+            let Some(input)=inputs.iter().find(|p| &p.name==name).filter(|p|p.admits(value)) else {
+                return Err(Error::Refused(format!("Supply a finite initial value to a bound input · {name}")));
+            };
+            initial.0.push(input.reference);
+            initial.1.push(value);
+        }
+        if let Some(missing) = fmu.inputs().into_iter().find(|v|v.is_required() && !binding.initial_inputs.contains_key(&v.name)){
+            return Err(Error::Refused(format!("Initialize {} before entering step mode",missing.name)));
         }
         let refused = |what: &str, error: HostError| {
             Error::Refused(format!("{} could not {what}: {error}", fmu.id))
@@ -324,6 +369,10 @@ impl FmuDomain {
             host.set_float64(&parameters.0, &parameters.1)
                 .map_err(|e| refused("take its parameters", e))?;
         }
+        if !initial.0.is_empty() {
+            host.set_float64(&initial.0,&initial.1)
+                .map_err(|e|refused("initialize its inputs",e))?;
+        }
         host.exit_initialization()
             .map_err(|e| refused("leave initialization", e))?;
         let output_refs: Vec<u32> = outputs.iter().map(|b| b.reference).collect();
@@ -332,14 +381,54 @@ impl FmuDomain {
         let input_refs: Vec<u32> = inputs.iter().map(|b| b.reference).collect();
         let input_values = read(&mut *host, &input_refs)
             .map_err(|e| refused("give its initial inputs", HostError::Refused(e)))?;
-        let capture = negotiate(fmu, &mut *host, &output_refs, &output_values);
-        let recipe = if capture == Capture::Durable {
+        if outputs.iter().zip(&output_values).chain(inputs.iter().zip(&input_values))
+            .any(|(bound, &value)| !bound.admits(value)) {
+            return Err(Error::Refused("Initial port value outside the declared range".into()));
+        }
+        for (port, actual) in inputs.iter().zip(&input_values) {
+            if binding.initial_inputs.get(&port.name).or_else(|| binding.starts.get(&port.name)) != Some(actual) {
+                return Err(Error::Refused(format!("The model did not initialize {} as requested", port.name)));
+            }
+        }
+        let time_reference=fmu.interface.iter()
+            .find(|v|v.causality==Causality::Independent && v.unit=="s")
+            .ok_or_else(||Error::Refused("Missing independent clock in seconds".into()))?.value_reference;
+        // Fixed parameters and any unconnected inputs are part of the
+        // recording too. They must keep their effective start values.
+        let fixed = fmu.interface.iter().filter(|v| {
+            v.causality == Causality::Parameter || (v.is_input() && !binding.inputs.contains(&v.name))
+        }).collect::<Vec<_>>();
+        let refs = std::iter::once(time_reference)
+            .chain(fixed.iter().map(|v| v.value_reference)).collect::<Vec<_>>();
+        let values = read(&mut *host, &refs).map_err(Error::Refused)?;
+        if values[0] != 0. {
+            return Err(Error::Refused("The FMU did not initialize at time zero".into()));
+        }
+        let mut constants = Vec::with_capacity(fixed.len());
+        for (v, &actual) in fixed.into_iter().zip(&values[1..]) {
+            if !v.admits(actual) || run.parameters.get(&v.name).copied().or(v.start) != Some(actual) {
+                return Err(Error::Refused(format!("The model did not initialize {} as requested", v.name)));
+            }
+            constants.push((v.value_reference, actual));
+        }
+        let exporting=matches!(&mode,verification::Mode::Export);
+        let (capture,probe)=verification::negotiate(fmu,binding,&mut *host,run,&schedule,mode)
+            .map_err(Error::Refused)?;
+        let recipe = if exporting || capture == Capture::Durable {
             None
         } else {
             Some(start_recipe(fmu, binding, run, &capture)?)
         };
-        Ok(FmuDomain {
-            name: fmu.id.clone(),
+        let mut model=fmu.clone();
+        model.provenance.binary=Some(run.binary.clone());
+        model.provenance.live_tested=capture.rolls_back();
+        model.provenance.runtime_tested=capture==Capture::Durable;
+        Ok((FmuDomain {
+            runtime_key: verification::identity(fmu,binding,run),
+            model,
+            time_reference,
+            constants,
+            applied: input_values.clone(),
             ports,
             inputs,
             outputs,
@@ -353,11 +442,18 @@ impl FmuDomain {
             output_values,
             schedule,
             variable_step: fmu.capabilities.can_handle_variable_step,
+            internal_step_ns: fmu.capabilities.internal_step_ns,
             early: None,
+            closed: false,
             failure: Mutex::new(None),
             freed: Arc::new(Mutex::new(Vec::new())),
             recipe,
-        })
+        },probe))
+    }
+
+    /// Runtime evidence for this worker, separate from the inert declaration.
+    pub fn verified_model(&self) -> &Fmu {
+        &self.model
     }
 
     /// What rollback was negotiated.
@@ -375,21 +471,29 @@ impl FmuDomain {
         if self.capture != Capture::Durable {
             return Err(format!(
                 "{} has no portable checkpoint: {:?}; its replay recipe stands in",
-                self.name, self.capture
+                self.model.id, self.capture
             ));
         }
         let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
-        let handle = host.get_state().map_err(|e| e.to_string())?;
-        let bytes = host.serialize_state(handle).map_err(|e| e.to_string());
-        let _ = host.free_state(handle);
-        bytes
+        if self.unsent || self.failed() || self.early.is_some() {
+            return Err("Serialize only a complete communication point with all inputs delivered".into());
+        }
+        verification::serialize(&mut **host).map_err(|e|e.to_string())
     }
 
     /// Terminates the model: the run is over.
     pub fn finish(&mut self) -> Result<(), String> {
+        if self.closed {
+            return Err("This FMU session is already closed".into());
+        }
+        self.closed = true;
+        self.model.provenance.live_tested = false;
+        self.model.provenance.runtime_tested = false;
+        self.capture = Capture::None { reason: "worker closed".into() };
         self.log(serde_json::json!({ "finish_ns": self.now.to_string() }));
         let host = self.host.get_mut().unwrap_or_else(PoisonError::into_inner);
-        host.terminate().map_err(|e| e.to_string())
+        host.terminate().map_err(|e| e.to_string())?;
+        self.advance_failure().map_or(Ok(()), Err)
     }
 
     /// Appends one line to the recipe, when there is one. A recipe that cannot be written is a
@@ -398,7 +502,7 @@ impl FmuDomain {
         let Some(file) = &mut self.recipe else {
             return;
         };
-        if let Err(e) = writeln!(file, "{line}").and_then(|()| file.flush()) {
+        if let Err(e) = file.append(&line) {
             self.recipe = None;
             self.fail(format!("its replay recipe could not be written: {e}"));
         }
@@ -415,10 +519,38 @@ impl FmuDomain {
     }
 
     fn failed(&self) -> bool {
-        self.failure
+        self.closed || self.failure
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .is_some()
+    }
+
+    // Verify the exposed state in one read before publishing a step or a
+    // rollback. The status returned by doStep alone cannot establish time.
+    fn boundary_outputs(&self, at: Time, applied: &[f64]) -> Result<Vec<f64>, String> {
+        let refs = std::iter::once(self.time_reference)
+            .chain(self.inputs.iter().chain(&self.outputs).map(|b| b.reference))
+            .chain(self.constants.iter().map(|(reference, _)| *reference))
+            .collect::<Vec<_>>();
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        let values = read(&mut **host, &refs)?;
+        let first = 1 + self.inputs.len();
+        let end = first + self.outputs.len();
+        let relative = i128::from(at) - i128::from(self.origin);
+        if !matches!(super::accept_step(relative, values[0], 1), super::Step::Reached) {
+            return Err(format!("The FMU clock at {} s disagrees with the point at {at} ns", values[0]));
+        }
+        if !same(&values[1..first], applied)
+            || values[end..].iter().zip(&self.constants).any(|(v, (_, p))| v.to_bits() != p.to_bits())
+        {
+            return Err(format!("The FMU changed a held input or parameter at {at} ns"));
+        }
+        let outputs = &values[first..end];
+        if let Some((bound, value)) = self.outputs.iter().zip(outputs)
+            .find(|(port, value)| !port.admits(**value)) {
+            return Err(format!("{} = {value} is outside the declared range", bound.name));
+        }
+        Ok(outputs.to_vec())
     }
 
     fn stand(&self) -> Advanced {
@@ -429,6 +561,11 @@ impl FmuDomain {
     }
 
     fn hash(&self) -> u64 {
+        boundary_hash(self.now, self.unsent, &self.input_values, &self.applied, &self.output_values)
+    }
+}
+
+fn boundary_hash(now:Time, unsent:bool, inputs:&[f64], applied:&[f64], outputs:&[f64]) -> u64 {
         // FNV-1a over little-endian bytes, the same on every machine.
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut eat = |bytes: &[u8]| {
@@ -437,12 +574,12 @@ impl FmuDomain {
                 h = h.wrapping_mul(0x0000_0100_0000_01b3);
             }
         };
-        eat(&self.now.to_le_bytes());
-        for v in self.input_values.iter().chain(&self.output_values) {
+        eat(&now.to_le_bytes());
+        eat(&[u8::from(unsent)]);
+        for v in inputs.iter().chain(applied).chain(outputs) {
             eat(&v.to_bits().to_le_bytes());
         }
         h
-    }
 }
 
 /// The declared direct dependencies as port pairs, every bound input where none are declared.
@@ -487,76 +624,29 @@ fn same(a: &[f64], b: &[f64]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
-/// Negotiates rollback: the description's flags, what the host serves, and a round trip that
-/// must give the same outputs back.
-fn negotiate(fmu: &Fmu, host: &mut dyn Host, outputs: &[u32], expected: &[f64]) -> Capture {
-    let declared = fmu.capabilities;
-    if !declared.can_get_and_set_state {
-        return Capture::None {
-            reason: "the description does not declare canGetAndSetFMUState".to_string(),
-        };
-    }
-    let offered = host.offered();
-    if !offered.get_and_set {
-        return Capture::None {
-            reason: "the host does not serve state capture for this library".to_string(),
-        };
-    }
-    let handle = match host.get_state() {
-        Ok(handle) => handle,
-        Err(e) => {
-            return Capture::None {
-                reason: format!("capturing a state failed: {e}"),
-            };
-        }
-    };
-    let live = round_trip(&mut *host, handle, outputs, expected);
-    let durable = live.is_ok() && declared.can_serialize_state && offered.serialize && {
-        let bytes = host.serialize_state(handle);
-        let back = bytes.and_then(|bytes| host.deserialize_state(&bytes));
-        match back {
-            Ok(copy) => {
-                let ok = round_trip(&mut *host, copy, outputs, expected).is_ok();
-                let _ = host.free_state(copy);
-                ok
-            }
-            Err(_) => false,
-        }
-    };
-    let _ = host.free_state(handle);
-    match live {
-        Err(reason) => Capture::None { reason },
-        Ok(()) if durable => Capture::Durable,
-        Ok(()) => Capture::Live,
-    }
-}
-
-/// Restores `handle` and checks the outputs come back as `expected`, bit for bit.
-fn round_trip(
-    host: &mut dyn Host,
-    handle: u32,
-    outputs: &[u32],
-    expected: &[f64],
-) -> Result<(), String> {
-    host.set_state(handle).map_err(|e| e.to_string())?;
-    let back = read(host, outputs)?;
-    if same(&back, expected) {
-        Ok(())
-    } else {
-        Err("restoring a captured state gave different outputs".to_string())
+/// One replay journal per execution. Check the whole next record before
+/// writing so the chosen bound never leaves a partial accepted event.
+struct Journal { file: File, remaining: usize }
+impl Journal {
+    fn append(&mut self, event: &serde_json::Value) -> std::io::Result<()> {
+        let mut bytes=serde_json::to_vec(event).map_err(std::io::Error::other)?;
+        bytes.push(b'\n');
+        self.remaining=self.remaining.checked_sub(bytes.len()).ok_or_else(||
+            std::io::Error::other("FMI replay exceeds 8 MiB. Shorten the recorded input."))?;
+        self.file.write_all(&bytes)?;
+        self.file.flush()
     }
 }
 
 /// Creates the recipe and writes its first line.
-fn start_recipe(fmu: &Fmu, binding: &Binding, run: &Run, capture: &Capture) -> Result<File, Error> {
+fn start_recipe(fmu: &Fmu, binding: &Binding, run: &Run, capture: &Capture) -> Result<Journal, Error> {
     let path: &Path = &run.recipe;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| Error::Io(format!("{}: {e}", parent.display())))?;
     }
-    let mut file = OpenOptions::new()
-        .create(true)
-        .truncate(true)
+    let file = OpenOptions::new()
+        .create_new(true)
         .write(true)
         .open(path)
         .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
@@ -579,6 +669,7 @@ fn start_recipe(fmu: &Fmu, binding: &Binding, run: &Run, capture: &Capture) -> R
         "outputs": binding.outputs,
         "parameters": run.parameters,
         "start_values": binding.starts,
+        "initial_inputs": binding.initial_inputs,
         "origin_ns": binding.origin_ns.to_string(),
         "communication_ms": binding.schedule_ms,
         "capture": match capture {
@@ -588,15 +679,15 @@ fn start_recipe(fmu: &Fmu, binding: &Binding, run: &Run, capture: &Capture) -> R
         },
         "why": "no portable checkpoint: this run is repeated from its inputs",
     });
-    writeln!(file, "{header}")
-        .and_then(|()| file.flush())
+    let mut journal = Journal{file,remaining:8*1024*1024};
+    journal.append(&header)
         .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
-    Ok(file)
+    Ok(journal)
 }
 
 impl Stepping for FmuDomain {
     fn name(&self) -> &str {
-        &self.name
+        &self.model.id
     }
 
     fn clock(&self) -> Clock {
@@ -623,6 +714,7 @@ impl Stepping for FmuDomain {
     }
 
     fn set_input(&mut self, port: PortId, value: Value) -> Result<(), StepError> {
+        if self.failed() { return Err(StepError::Unavailable); }
         let index = port as usize;
         let Some(bound) = self.inputs.get(index) else {
             return Err(if index < self.ports.len() {
@@ -631,16 +723,17 @@ impl Stepping for FmuDomain {
                 StepError::NoSuchPort(port)
             });
         };
-        let Some(v) = value.as_real().filter(|v| v.is_finite()) else {
+        let Some(v) = value.as_real().filter(|&v| bound.admits(v)) else {
             return Err(StepError::WrongType {
                 port,
                 expected: self.ports[index].ty,
             });
         };
         let name = bound.name.clone();
+        self.log(serde_json::json!({ "set": name, "at_ns": self.now.to_string(), "value": v }));
+        if self.failed() { return Err(StepError::Unavailable); }
         self.input_values[index] = v;
         self.unsent = true;
-        self.log(serde_json::json!({ "set": name, "at_ns": self.now.to_string(), "value": v }));
         Ok(())
     }
 
@@ -655,17 +748,27 @@ impl Stepping for FmuDomain {
             return self.stand();
         }
         let from = self.now;
-        if !self.variable_step && !self.schedule.contains(&t) {
-            self.fail(format!(
-                "{} declares no canHandleVariableCommunicationStepSize and cannot end a step at \
-                 {t} ns, which is not on its communication schedule",
-                self.name
-            ));
+        let Some(next) = self.next_due() else {
+            self.fail("The agreed FMI schedule has ended".into());
+            return self.stand();
+        };
+        if t > next || (!self.variable_step && t != next)
+            || self.internal_step_ns.is_some_and(|tick| tick == 0 || (t - from) % tick != 0)
+        {
+            self.fail(format!("{} cannot step from {from} to {t} ns. Next agreed boundary {next} ns, variable step {}, internal tick {:?}",
+                self.model.id, self.variable_step, self.internal_step_ns));
             return self.stand();
         }
-        let (at, end) = (seconds(self.now, self.origin), seconds(t, self.origin));
+        let times = clock::seconds(from,self.origin).and_then(|at| {
+            let end = clock::seconds(t,self.origin)?;
+            if end <= at { return Err("The FMU step cannot advance its clock".into()); }
+            Ok((at,end))
+        });
+        let (at,end) = match times {
+            Ok(pair) => pair,
+            Err(why) => {self.fail(why); return self.stand();}
+        };
         let input_refs: Vec<u32> = self.inputs.iter().map(|b| b.reference).collect();
-        let output_refs: Vec<u32> = self.outputs.iter().map(|b| b.reference).collect();
         let stepped = {
             let host = self.host.get_mut().unwrap_or_else(PoisonError::into_inner);
             for handle in std::mem::take(
@@ -678,7 +781,10 @@ impl Stepping for FmuDomain {
             } else {
                 Ok(())
             };
-            sent.and_then(|()| host.do_step(at, end - at))
+            // A fixed-step model receives the same bit pattern for the same
+            // interval. Subtracting floating endpoints would vary it by ulps.
+            let dt = super::to_fmi_seconds(i128::from(t - from));
+            sent.and_then(|()| host.do_step(at, dt))
         };
         let returned = match stepped {
             Ok(returned) => returned,
@@ -687,57 +793,20 @@ impl Stepping for FmuDomain {
                 return self.stand();
             }
         };
-        self.unsent = false;
-        let requested = i128::from(t) - i128::from(self.origin);
-        let reached = match accept_step(
-            requested,
-            returned.last_successful_s,
-            resolution_ns(end),
-        ) {
-            Step::Reached => t,
-            Step::Early { last_successful_s } if returned.early => {
-                let stop = i128::from(self.origin) + (last_successful_s * 1e9).round() as i128;
-                match Time::try_from(stop) {
-                    Ok(stop) if stop > self.now && stop < t => stop,
-                    _ => {
-                        self.fail(format!(
-                            "it returned early at {last_successful_s} s, outside the step from \
-                             {at} s to {end} s"
-                        ));
-                        return self.stand();
-                    }
-                }
-            }
-            Step::Early { last_successful_s } => {
-                self.fail(format!(
-                    "it reached {last_successful_s} s of a step to {end} s without returning \
-                     early: an unmet communication point is never reported as reached"
-                ));
-                return self.stand();
-            }
-            Step::Overshot { reported_s } => {
-                self.fail(format!(
-                    "it reported {reported_s} s after a step to {end} s, past the point"
-                ));
+        let reached = match clock::returned(from,t,self.origin,returned,self.variable_step,self.internal_step_ns) {
+            Ok(point) => point,
+            Err(why) => {
+                self.fail(why);
                 return self.stand();
             }
         };
-        let outputs = {
-            let host = self.host.get_mut().unwrap_or_else(PoisonError::into_inner);
-            read(&mut **host, &output_refs)
-        };
-        let outputs = match outputs {
+        let outputs = match self.boundary_outputs(reached, &self.input_values) {
             Ok(outputs) => outputs,
             Err(why) => {
-                self.fail(format!("its outputs after the step could not be read: {why}"));
+                self.fail(format!("The step has no verified boundary · {why}"));
                 return self.stand();
             }
         };
-        self.output_values = outputs;
-        self.now = reached;
-        if reached < t {
-            self.early = Some(reached);
-        }
         self.log(serde_json::json!({
             "step_from_ns": from.to_string(),
             "to_ns": t.to_string(),
@@ -745,9 +814,13 @@ impl Stepping for FmuDomain {
             "early": reached < t,
             "event": returned.event,
         }));
-        if returned.terminate {
-            self.fail(format!("the model asked to end the run at {reached} ns"));
-            return self.stand();
+        if self.failed() { return self.stand(); }
+        self.applied.clone_from(&self.input_values);
+        self.unsent = false;
+        self.output_values = outputs;
+        self.now = reached;
+        if reached < t {
+            self.early = Some(reached);
         }
         Advanced { reached, work: 1 }
     }
@@ -761,6 +834,38 @@ impl Stepping for FmuDomain {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    fn requires_checked_advance(&self) -> bool {
+        true
+    }
+
+    fn recover_failed_point(&mut self, checkpoint: &Snapshot) -> Result<(), StepError> {
+        if !self.failed() {
+            return self.set_state(checkpoint);
+        }
+        let saved = checkpoint.state.downcast_ref::<Saved>()
+            .filter(|s| s.time == checkpoint.time && Arc::ptr_eq(&s.freed, &self.freed))
+            .ok_or(StepError::ForeignSnapshot)?;
+        // Do not call a failed worker. Keep the error latched, including
+        // when it was discovered during rollback or journal publication.
+        self.now = saved.time;
+        self.input_values.clone_from(&saved.inputs);
+        self.applied.clone_from(&saved.applied);
+        self.unsent = saved.pending;
+        self.output_values.clone_from(&saved.outputs);
+        self.early = None;
+        Ok(())
+    }
+
+    fn rollback_unavailable(&self) -> Option<String> {
+        match &self.capture {
+            Capture::None { reason } => Some(format!(
+                "{} has no verified state capture ({reason}). Run it separately on recorded inputs.",
+                self.model.id
+            )),
+            _ => self.advance_failure(),
+        }
     }
 
     fn get_state(&self) -> Snapshot {
@@ -789,6 +894,8 @@ impl Stepping for FmuDomain {
                 handle,
                 time: self.now,
                 inputs: self.input_values.clone(),
+                applied: self.applied.clone(),
+                pending: self.unsent,
                 outputs: self.output_values.clone(),
                 freed: Arc::clone(&self.freed),
             }),
@@ -799,46 +906,36 @@ impl Stepping for FmuDomain {
         let Some(saved) = snapshot.state.downcast_ref::<Saved>() else {
             return Err(StepError::ForeignSnapshot);
         };
-        // Nothing moved since it was taken: there is nothing to set back.
-        if saved.time == self.now
-            && same(&saved.inputs, &self.input_values)
-            && same(&saved.outputs, &self.output_values)
-        {
-            return Ok(());
+        // Handles name states in one worker. Another instance can issue
+        // the same integer, even for the same binary and timestamp.
+        if !Arc::ptr_eq(&saved.freed, &self.freed) || saved.time != snapshot.time
+            || boundary_hash(saved.time,saved.pending,&saved.inputs,&saved.applied,&saved.outputs) != snapshot.hash {
+            return Err(StepError::ForeignSnapshot);
         }
+        // Equal outputs alone say nothing about hidden solver state.
         let Some(handle) = saved.handle else {
-            let why = match &self.capture {
-                Capture::None { reason } => format!(
-                    "it cannot go back to {} ns: state capture was not agreed ({reason})",
-                    saved.time
-                ),
-                _ => format!("it cannot go back to {} ns: no state was captured", saved.time),
-            };
-            self.fail(why);
+            // An offline run can keep consuming its recording. Refusing a
+            // speculative rewind does not change its worker or journal.
             return Err(StepError::ForeignSnapshot);
         };
-        let output_refs: Vec<u32> = self.outputs.iter().map(|b| b.reference).collect();
-        let restored = {
-            let host = self.host.get_mut().unwrap_or_else(PoisonError::into_inner);
-            host.set_state(handle)
-                .map_err(|e| e.to_string())
-                .and_then(|()| read(&mut **host, &output_refs))
-        };
-        match restored {
+        if self.failed() {return Err(StepError::ForeignSnapshot);}
+        let restored = self.host.get_mut().unwrap_or_else(PoisonError::into_inner)
+            .set_state(handle).map_err(|e| e.to_string());
+        match restored.and_then(|()| self.boundary_outputs(saved.time, &saved.applied)) {
             Ok(outputs) if same(&outputs, &saved.outputs) => {
+                self.log(serde_json::json!({ "restore_ns": saved.time.to_string(), "pending": saved.pending, "inputs": saved.inputs }));
+                if self.failed() {return Err(StepError::ForeignSnapshot);}
                 self.now = saved.time;
                 self.input_values.clone_from(&saved.inputs);
-                self.output_values = outputs;
-                // The model holds the restored inputs too; send them again before the next step
-                // all the same, so what the recipe says is what it stepped with.
-                self.unsent = true;
+                self.applied.clone_from(&saved.applied);
+                self.output_values.clone_from(&saved.outputs);
+                self.unsent = saved.pending;
                 self.early = None;
-                self.log(serde_json::json!({ "restore_ns": saved.time.to_string() }));
                 Ok(())
             }
             Ok(_) => {
                 self.fail(format!(
-                    "restoring its state at {} ns gave different outputs",
+                    "restoring its state at {} ns gave a different clock, input, output or parameter",
                     saved.time
                 ));
                 Err(StepError::ForeignSnapshot)

@@ -7,7 +7,7 @@
 use super::*;
 use lince_ailuros_package::Role;
 
-fn example() -> Session {
+pub(super) fn example() -> Session {
     super::super::validated(super::super::EXAMPLE.to_vec(), super::super::EXAMPLE_NAME)
         .expect("the embedded example opens")
         .session
@@ -124,7 +124,7 @@ fn an_observation_holds_its_step_and_a_later_edit_shows_the_source_changed() {
     let mut session = example();
     let prepared = prepare(&session, "board", None, "m").expect("prepared");
     assert!(prepared.delivery.inspection[0].evidence.is_none());
-    let said = inspection::record(&mut session, &prepared, "continuity", "3, 0")
+    let said = inspection::record(&mut session, &prepared, "continuity", "3, 0",&setup("continuity"))
         .expect("an observation records");
     assert!(said.contains("the step holds"), "{said}");
     assert_eq!(
@@ -273,6 +273,7 @@ fn an_inspection_entry_is_judged_against_its_acceptance() {
     use super::inspection::{Judged, judge};
     let expected = inspection::Expected {
         groups: 3,
+        unpopulated: BTreeSet::new(),
         faces: [("J1", Side::Top), ("R1", Side::Bottom), ("R2", Side::Bottom)]
             .into_iter()
             .map(|(r, s)| (r.to_owned(), s))
@@ -309,6 +310,13 @@ fn an_inspection_entry_is_judged_against_its_acceptance() {
     assert!(judge(inspection::FIRMWARE, "booted", &expected).is_err(), "never typed");
 }
 
+fn setup(step:&str) -> lince_ailuros_project::study::measurement::Setup {
+    lince_ailuros_project::study::measurement::Setup::read(
+        "synthetic inspection bench","reference board","1734000000000",
+        if step=="drills" {"0.01"} else {"0"},inspection::unit(step)
+    ).unwrap()
+}
+
 /// Record what the recipient's three board steps observed, by hand from the example.
 fn inspect(session: &mut Session, prepared: &Prepared) {
     for (step, observed) in [
@@ -316,7 +324,7 @@ fn inspect(session: &mut Session, prepared: &Prepared) {
         ("faces", "J1 top, R1 bottom, R2 bottom"),
         ("drills", "1, 1, 1, 0.4"),
     ] {
-        let said = inspection::record(session, prepared, step, observed)
+        let said = inspection::record(session, prepared, step, observed,&setup(step))
             .unwrap_or_else(|why| panic!("{step}: {why}"));
         assert!(said.contains("the step holds"), "{said}");
     }
@@ -1075,3 +1083,111 @@ fn the_delivery_drawings_are_staged_under_release() {
     );
     assert!(record.files.iter().any(|f| f.path == "release/carrier.svg"));
 }
+
+#[test]
+fn workshop_delivery_preserves_voids_population_and_process_artwork() {
+    use lince_ecad::fabrication::shop::prepare;
+    use lince_ecad::fabrication_review::shop::received;
+    let session=example();
+    let mut text=std::str::from_utf8(session.bytes_of(BOARD).unwrap()).unwrap().to_string();
+    text.insert_str(text.rfind(')').unwrap(),r#"
+      (gr_rect (start 34 18) (end 37 21) (stroke (width 0.05) (type default)) (fill no)
+        (layer "Edge.Cuts") (uuid "22222222-3333-4444-8555-111111111111"))
+    "#);
+    let file=BoardFile::parse("divider.kicad_pcb",text.as_bytes()).unwrap();
+    let physical=Finished::read(&file,[0,0]).unwrap();
+    let omitted=BTreeSet::from([file.placements().iter().find(|p|p.reference()==Some("R1")).unwrap().uuid.clone()]);
+    let mut process=lince_ecad::rules::process::preset("2-layer standard").unwrap();
+    let output=prepare(&physical,&process,&Default::default(),&omitted).unwrap();
+    assert!(output.blocks.is_empty(),"{:?}",output.blocks);
+    let xml=output.xml;
+    assert!(xml.contains("<Cutout>"));
+    assert!(xml.contains("name=\"R1\" populate=\"false\""));
+    assert_eq!(xml.matches("<PhyNetPoint ").count(),10);
+    let paste=xml.split_once("<LayerFeature layerRef=\"B.Paste\">").unwrap().1.split_once("</LayerFeature>").unwrap().0;
+    assert_eq!(paste.matches("<Pad>").count(),2);
+    assert!(paste.contains("x=\"30\""));
+    assert!(!paste.contains("x=\"21\""));
+    received(&xml,&physical,&process,&omitted).unwrap();
+    for (before,after) in [
+        ("x=\"34\"","x=\"35\""),("quantity=\"1\"","quantity=\"9\""),
+        ("exposure=\"EXPOSED\"","exposure=\"COVERED\""),
+        ("SOLDERPASTE","SOLDERMASK"),("lineWidth=\"0.15\"","lineWidth=\"0.10\""),
+        ("fromLayer=\"F.Cu\"","fromLayer=\"B.Cu\""),("mirror=\"true\"","mirror=\"false\""),
+    ]{
+        let bad=xml.replacen(before,after,1);
+        assert_ne!(xml,bad);
+        assert!(received(&bad,&physical,&process,&omitted).is_err(),"{before}");
+    }
+    process.limits.min_drill=500_000;
+    let narrow=prepare(&physical,&process,&Default::default(),&omitted).unwrap();
+    assert!(narrow.blocks.iter().any(|s|s.contains("Drill")));
+    let refusal = received(&xml, &physical, &process, &omitted).unwrap_err();
+    assert!(refusal.contains("Drill"), "{refusal}");
+}
+
+
+#[test]
+fn a_reinspection_keeps_the_first_observation_and_uncertainty_can_block_release() {
+    let mut s = example();
+    let p = prepare(&s, "board", None, "m").unwrap();
+    let first = "evidence/inspection/drills.json";
+    let second = "evidence/inspection/drills.000002.json";
+    let mut caliper = setup("drills");
+    let a = inspection::record(&mut s, &p, "drills", "1,1,1,0.46", &caliper).unwrap();
+    assert!(a.contains("the step holds"));
+    let original = s.sources()[first].clone();
+    caliper.uncertainty = 0.03;
+    caliper.at_unix_ms += 1;
+    let b = inspection::record(&mut s, &p, "drills", "1,1,1,0.46", &caliper).unwrap();
+    assert!(b.contains("inconclusive"));
+    assert_eq!(s.sources()[first], original);
+    let entry: serde_json::Value = serde_json::from_slice(s.bytes_of(second).unwrap()).unwrap();
+    assert_eq!(entry["prior_sha256"], original.digest);
+    assert_eq!(entry["acquisition"]["uncertainty"], 0.03);
+    assert!(blocking(&s, &p).iter().any(|why| why.contains("inconclusive")));
+    assert!(s.unstage_source(second).is_none());
+    assert!(inspection::describe(&s, "drills").unwrap().contains("2 record(s)"));
+}
+
+
+#[test]
+fn unpopulated_positions_keep_their_copper_but_require_an_empty_site() {
+    use super::inspection::{Expected, Judged, judge};
+
+    let session = example();
+    let board = BoardFile::parse("divider.kicad_pcb", session.bytes_of(BOARD).unwrap()).unwrap();
+    let resistor = board.placements().iter().find(|p| p.reference() == Some("R1")).unwrap();
+    let mut delivery = Delivery::new(&revision(&session), DeliveryKind::Kit);
+    let mut expected = Expected::default();
+    for (prefix, omit) in [
+        ("B1/", BTreeSet::from([resistor.uuid.clone()])),
+        ("B2/", BTreeSet::new()),
+    ] {
+        let read = read_board(&session, BOARD, &board, &omit).unwrap();
+        assert!(read.findings.is_empty(), "{:?}", read.findings);
+        include_board(
+            &mut delivery, &mut expected, prefix,
+            read.placements, &read.unpopulated, read.observed,
+        );
+    }
+    let read = delivery.readback.unwrap();
+    assert_eq!((read.placements, read.component_holes, read.vias, read.groups), (6, 6, 2, 6));
+    assert_eq!(read.geometry.drills.len(), 8);
+    assert_eq!(read.geometry.pads.len(), 14);
+    assert_eq!(read.geometry.islands.len(), 6);
+    assert_eq!(read.geometry.pads["B1/R1.1"], read.geometry.pads["B2/R1.1"]);
+    assert_eq!(expected.unpopulated, BTreeSet::from(["B1/R1".to_owned()]));
+    assert_eq!(expected.faces.len(), 5);
+    let correct = "B1/J1 top, B1/R1 DNP, B1/R2 bottom, B2/J1 top, B2/R1 bottom, B2/R2 bottom";
+    assert!(matches!(judge("faces", correct, &expected), Ok(Judged::Meets(_))));
+    for wrong in [
+        correct.replace("DNP", "bottom"),
+        correct.replace("B1/R1 DNP, ", ""),
+        correct.replace("B2/R1 bottom", "B2/R1 DNP"),
+    ] {
+        assert!(matches!(judge("faces", &wrong, &expected), Ok(Judged::Fails(_))), "{wrong}");
+    }
+    assert!(judge("faces", &format!("{correct}, B1/R1 bottom"), &expected).is_err());
+}
+

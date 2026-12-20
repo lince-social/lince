@@ -40,13 +40,16 @@
 
 // `blink_circuit`: the blinking lamp drawn from these parts and run on the bench.
 #[cfg(test)]
-mod blink;
+pub(crate) mod blink;
 // What the component binds, by stable identity, and the leads that need no footprint.
 mod bindings;
+pub(crate) mod composer;
 mod import;
 // Where a component starts: a family or a local copy of a library part.
 mod origin;
 mod starting;
+mod devices;
+pub(super) mod refresh;
 
 pub(crate) use bindings::controls as bindings_controls;
 pub(crate) use import::controls as import_controls;
@@ -268,7 +271,7 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
                 "evaluator": evaluator.trim(),
                 "ports": Family::Potentiometer.ports(),
                 "parameters": {
-                    "track": {"unit": "ohm", "min": 100, "max": 1_000_000, "default": ohms}
+                    "track": {"unit": "ohm", "min": 100, "max": 1_000_000, "default": ohms, "field": "Value"}
                 },
                 "controls": {
                     "position": {"unit": "1", "min": 0.01, "max": 0.99, "initial": 0.5}
@@ -532,6 +535,11 @@ pub(crate) fn inspection_controls(
 
 /// What the generated model exposes, for the builder to inspect before publishing.
 pub(crate) fn describe(authored: &Authored) -> String {
+    description(authored, true)
+}
+
+/// Repainting a saved selection inspects the declared graph without solving it.
+pub(super) fn description(authored: &Authored, preview: bool) -> String {
     let d = &authored.definition;
     let parameters = d
         .parameters
@@ -579,7 +587,7 @@ pub(crate) fn describe(authored: &Authored) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         },
-        response(d)
+        if preview { response(d) } else { String::new() }
     ) + &d
         .trigger
         .as_ref()
@@ -852,4 +860,15 @@ mod tests {
         let swapped = link(&continuous, &draft, "1=VCC,2=RET,3=Q,4=SENSE").expect_err("swapped");
         assert!(swapped.contains("port 2 is \"SENSE\""), "{swapped}");
     }
+}
+
+/// Seed a placed symbol once. Each occurrence subsequently owns its own Value.
+fn initial_value(draft: &mut ComponentDraft, model: &Authored) {
+    draft.nominal = model.definition.parameters.values()
+        .find(|p| p.field.as_deref() == Some("Value"))
+        .and_then(|p| {
+            let value = p.default?;
+            let suffix = crate::driver::experiment::inputs::symbol(&p.unit)?;
+            Some(format!("{value} {suffix}").trim().to_owned())
+        });
 }

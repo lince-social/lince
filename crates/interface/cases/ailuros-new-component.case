@@ -13,6 +13,7 @@
 case ailuros_new_component
 tags interface ailuros
 timeout 90
+recipient
 data "ailuros-new-component"
 grant create "ailuros-new-component/Divider.ailuros"
 

@@ -1,22 +1,11 @@
-# Ailuros · the blinking lamp, two copies placed on timers, one entered in detail and returned
-# (`Blink.lingua`, "Walk through the home", the fast interface case).
-#
-# The lamp is the Schmitt-trigger RC oscillator of `Blink.lingua`: R1 = 72,134.752 Ω, C1 = 10 µF,
-# R2 = 300 Ω and the exponential LED, so each half-cycle lasts τ ln 2 ≈ 500 ms. A copy in detail is
-# that circuit solved by the native solver, and its light changes when the capacitor crosses a
-# threshold; a timed copy is one armed timer on the kernel's agenda. `Active solvers` counts the
-# copies in detail, and `Edge count` the light changes the copies emitted.
-#
-# What this case does not establish yet is written as `open` lines: while one stands, a pass
-# credits nothing to [ailuros-simulation-detail] (`driver/requirements.rs`, `report`). The bench's
-# experiment view solves its own divider, not a circuit typed into it.
+# Two independent lamps on one circuit drawn from an empty project.
 case ailuros_simulation_detail
 covers ailuros-simulation-detail
-open "building the lamp from loose parts through the bench"
-open "reopening the saved project in a new process with the same choice on each copy"
 tags interface ailuros
-timeout 120
+timeout 240
+recipient
 data "ailuros-detail"
+grant create "ailuros-detail/Lamp.ailuros"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
@@ -25,6 +14,324 @@ click field "Project name" in "Ailuros Project"
 type "Lamp"
 click button "New project" in "Ailuros Project"
 wait for label "Project revision" in "Ailuros Project" value "Lamp · unsaved draft"
+click button "Show controls" in "Ailuros Project"
+
+# Each loose part remains a normal, editable library symbol.
+click field "Device name" in "Ailuros Project"
+key Ctrl+A
+type "Cell"
+click field "Device V R C" in "Ailuros Project"
+key Ctrl+A
+type "V"
+click field "Device nominal" in "Ailuros Project"
+key Ctrl+A
+type "5 V"
+click button "New two-terminal device" in "Ailuros Project"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol Cell (2 pins)*"
+click field "Device name" in "Ailuros Project"
+key Ctrl+A
+type "Timing"
+click field "Device V R C" in "Ailuros Project"
+key Ctrl+A
+type "R"
+click field "Device nominal" in "Ailuros Project"
+key Ctrl+A
+type "72134.752 Ω"
+click button "New two-terminal device" in "Ailuros Project"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol Timing (2 pins)*"
+click field "Device name" in "Ailuros Project"
+key Ctrl+A
+type "Storage"
+click field "Device V R C" in "Ailuros Project"
+key Ctrl+A
+type "C"
+click field "Device nominal" in "Ailuros Project"
+key Ctrl+A
+type "10 µF"
+click field "Initial capacitor voltage" in "Ailuros Project"
+key Ctrl+A
+type "1.6666666666666667 V"
+click button "New two-terminal device" in "Ailuros Project"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol Storage (2 pins)*"
+click field "Starting example" in "Ailuros Project"
+key Ctrl+A
+type "LED"
+click button "Start from example" in "Ailuros Project"
+click button "Publish revision" in "Ailuros Project"
+wait committed "Project revision"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol Starter_LED (2 pins)*"
+click field "Starting example" in "Ailuros Project"
+key Ctrl+A
+type "Schmitt trigger"
+click button "Start from example" in "Ailuros Project"
+click button "Publish revision" in "Ailuros Project"
+wait committed "Project revision"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol Starter_Schmitt (4 pins)*"
+
+# Six placements, including two different values for the same resistor symbol.
+click field "Library symbol" in "Ailuros Project"
+key Ctrl+A
+type "Ailuros:Cell"
+click field "Reference designator" in "Ailuros Project"
+key Ctrl+A
+type "V1"
+click field "Symbol value" in "Ailuros Project"
+key Ctrl+A
+type "5 V"
+click field "Place X" in "Ailuros Project"
+key Ctrl+A
+type "25"
+click field "Place Y" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click button "Place symbol" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Place Ailuros:Cell as V1 · *"
+click field "Library symbol" in "Ailuros Project"
+key Ctrl+A
+type "Ailuros:Timing"
+click field "Reference designator" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click field "Symbol value" in "Ailuros Project"
+key Ctrl+A
+type "72134.752 Ω"
+click field "Place X" in "Ailuros Project"
+key Ctrl+A
+type "85"
+click field "Place Y" in "Ailuros Project"
+key Ctrl+A
+type "30"
+click button "Place symbol" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Place Ailuros:Timing as R1 · *"
+click field "Library symbol" in "Ailuros Project"
+key Ctrl+A
+type "Ailuros:Storage"
+click field "Reference designator" in "Ailuros Project"
+key Ctrl+A
+type "C1"
+click field "Symbol value" in "Ailuros Project"
+key Ctrl+A
+type "10 µF"
+click field "Place X" in "Ailuros Project"
+key Ctrl+A
+type "85"
+click field "Place Y" in "Ailuros Project"
+key Ctrl+A
+type "75"
+click button "Place symbol" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Place Ailuros:Storage as C1 · *"
+click field "Library symbol" in "Ailuros Project"
+key Ctrl+A
+type "Ailuros:Timing"
+click field "Reference designator" in "Ailuros Project"
+key Ctrl+A
+type "R2"
+click field "Symbol value" in "Ailuros Project"
+key Ctrl+A
+type "300 Ω"
+click field "Place X" in "Ailuros Project"
+key Ctrl+A
+type "128"
+click field "Place Y" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click button "Place symbol" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Place Ailuros:Timing as R2 · *"
+click field "Library symbol" in "Ailuros Project"
+key Ctrl+A
+type "Ailuros:Starter_LED"
+click field "Reference designator" in "Ailuros Project"
+key Ctrl+A
+type "D1"
+click field "Symbol value" in "Ailuros Project"
+key Ctrl+A
+type "LED"
+click field "Place X" in "Ailuros Project"
+key Ctrl+A
+type "165"
+click field "Place Y" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click button "Place symbol" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Place Ailuros:Starter_LED as D1 · *"
+click field "Library symbol" in "Ailuros Project"
+key Ctrl+A
+type "Ailuros:Starter_Schmitt"
+click field "Reference designator" in "Ailuros Project"
+key Ctrl+A
+type "U1"
+click field "Symbol value" in "Ailuros Project"
+key Ctrl+A
+type "Schmitt"
+click field "Place X" in "Ailuros Project"
+key Ctrl+A
+type "54"
+click field "Place Y" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click button "Place symbol" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Place Ailuros:Starter_Schmitt as U1 · *"
+
+# Name the five conductors at their actual pin locations.
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "V1.1"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "VCC"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label V1.1 as VCC · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "V1.2"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label V1.2 as RET · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "R1.1"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "Q"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label R1.1 as Q · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "R1.2"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label R1.2 as SENSE · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "C1.1"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label C1.1 as SENSE · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "C1.2"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label C1.2 as RET · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "R2.1"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "Q"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label R2.1 as Q · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "R2.2"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "ANODE"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label R2.2 as ANODE · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "D1.1"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "ANODE"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label D1.1 as ANODE · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "D1.2"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label D1.2 as RET · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "U1.1"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "VCC"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label U1.1 as VCC · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "U1.2"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label U1.2 as RET · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "U1.3"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label U1.3 as SENSE · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "U1.4"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "Q"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label U1.4 as Q · *"
+
+click field "Lamp circuit LED" in "Ailuros Project"
+key Ctrl+A
+type "D1.1"
+click field "Lamp supply" in "Ailuros Project"
+key Ctrl+A
+type "U1.1"
+click button "Bind sheet light" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Could not bind the sheet · Choose the positive supply of this lamp · expected V1.1, got U1.1"
+click field "Lamp supply" in "Ailuros Project"
+key Ctrl+A
+type "V1.1"
+click button "Bind sheet light" in "Ailuros Project"
+wait for label "Lamp ports" in "Ailuros Project" value "enabled ← V1 5 V · light → D1 current above 5 mA"
+wait for label "Light source" in "Ailuros Project" value "* · original circuit · * · sheet * · V1 5 V · R1 72134.752 Ω · C1 10.000000 µF · R2 300 Ω · D1 above 5 mA · U1 continuous · period 1000.000 ms · *"
+
+
+
+# Both timing changes are edits of the actual sheet. Only the accepted comparison travels.
+click field "Sheet timing resistance" in "Ailuros Project"
+key Ctrl+A
+type "144269.504 Ω"
+click button "Change timing resistor" in "Ailuros Project"
+wait for label "Light source" in "Ailuros Project" value "*R1 144269.504 Ω*period 2000.000 ms*"
+wait for label "Sheet timer comparison" in "Ailuros Project" value "No comparison for this light"
+click button "Compare sheet light" in "Ailuros Project"
+wait for label "Sheet timer comparison" in "Ailuros Project" value "passed · four fit cycles · 1000 ms on · 1000 ms off · six held-out cycles · *power reset passed*"
+click field "Sheet timing resistance" in "Ailuros Project"
+key Ctrl+A
+type "72134.752 Ω"
+click button "Change timing resistor" in "Ailuros Project"
+wait for label "Light source" in "Ailuros Project" value "*R1 72134.752 Ω*period 1000.000 ms*"
+wait for label "Sheet timer comparison" in "Ailuros Project" value "No comparison for this light"
+click button "Compare behaviors" in "Ailuros Project"
+wait for label "Sheet timer comparison" in "Ailuros Project" value "passed · four fit cycles · 500 ms on · 500 ms off · six held-out cycles · *power reset passed*"
+click button "Accept comparison" in "Ailuros Project"
+wait for label "Sheet timer comparison" in "Ailuros Project" value "passed *accepted for light timing only"
 
 # The first copy is the circuit itself, solved: exactly one electrical group, and its light
 # changes only when the solver locates a threshold crossing.
@@ -63,6 +370,9 @@ wait for label "Active solvers" in "Ailuros Project" value "1 electrical group(s
 wait committed "Edge count"
 
 # Restore the timer pin: the phase continues from the capacitor's voltage rather than restarting.
+wait for label "Internal lamp current" in "Ailuros Project" value "Copy 1 · supply * mA · circuit transition at * ns · light *"
+click button "Remove current probe" in "Ailuros Project"
+wait for label "Internal lamp current" in "Ailuros Project" value "No active current probe"
 click button "Inherit" in "Ailuros Project"
 wait for label "Simulation detail" in "Ailuros Project" value "copy 1 runs the timed light *"
 wait for label "Lamp phase" in "Ailuros Project" value "copy 1 * timed light * phase continuous *"
@@ -85,4 +395,25 @@ click button "Apply lens shape" in "Ailuros Project"
 wait for label "Lens appearance" in "Ailuros Project" value "sphere · appearance only · the circuit, 2 copy(ies)' behaviors and their next edges are unchanged"
 wait for label "Active solvers" in "Ailuros Project" number 0
 wait committed "Edge count"
+wait for label "Light 1" in "Ailuros Project" value "1 · * · dome"
+wait for label "Light 2" in "Ailuros Project" value "2 · * · sphere"
+wait for label "Lamp ports" in "Ailuros Project" value "enabled ← V1 5 V · light → D1 current above 5 mA · lamp-* · enabled true · light *"
+click button "Light output 2" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Light 2 · D1 selected · U1 and R1, C1 set the period · R2 limits current · supplied by V1"
+click button "Select timing node" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Light 2 · R1 selected at the timing input of U1 · C1 stores the charge"
+click button "Return" in "Ailuros Project"
+click button "Save room" in "Ailuros Project"
+wait for label "Room checkpoint" in "Ailuros Project" value "saved at * s of the room*2 copy(ies): 0 detailed, 2 timed, 0 unpowered, 0 stopped*"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-detail"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-detail"
+click field "Name" in "File picker"
+type "Lamp.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Lamp · revision * · digest *"
 tree

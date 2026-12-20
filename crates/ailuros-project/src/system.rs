@@ -27,9 +27,12 @@
 //! the 12 account's converters and source; and every service that runs on, or needs, any of them.
 //! A consequence the project cannot work out (no power account) is said as unknown.
 
+pub mod placement;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
+pub use ailuros_protocol::modules::Requirement;
 
 use lince_ailuros_package::manifest::Role;
 
@@ -258,6 +261,11 @@ pub struct SystemRecord {
     /// In placement order.
     #[serde(default)]
     pub parts: Vec<Part>,
+    /// A description of the sockets on the intended computer, never a grant.
+    #[serde(default)]
+    pub sockets: Vec<Requirement>,
+    #[serde(default)]
+    pub execution: placement::Plan,
 }
 
 impl Default for SystemRecord {
@@ -269,6 +277,8 @@ impl Default for SystemRecord {
             services: Vec::new(),
             exchange: None,
             parts: Vec::new(),
+            sockets: Vec::new(),
+            execution: placement::Plan::default(),
         }
     }
 }
@@ -311,6 +321,8 @@ impl SystemRecord {
     /// Every name is plain text, each placement linked to one power part, each service stated
     /// once, and an exchange names a known profile.
     pub fn validate(&self) -> Result<(), Error> {
+        ailuros_protocol::modules::validate(&self.sockets).map_err(refuse)?;
+        self.execution.validate(self)?;
         let mut described = BTreeSet::new();
         for part in &self.parts {
             name("a part's placement", &part.placement)?;
@@ -440,7 +452,10 @@ impl SystemRecord {
         if !self.services.iter().any(|s| s.service == service.trim()) {
             return Err(refuse(format!("states no service {:?}", service.trim())));
         }
-        *self = self.with(|r| r.services.retain(|s| s.service != service.trim()))?;
+        *self = self.with(|r| {
+            r.services.retain(|s| s.service != service.trim());
+            r.execution.demand.remove(service.trim());
+        })?;
         Ok(())
     }
 
@@ -656,6 +671,7 @@ pub fn inventory(session: &Session, system: &SystemRecord) -> Result<Inventory, 
     placements.extend(installations.keys().cloned());
     placements.extend(enrollments.keys().cloned());
     placements.extend(system.power.iter().map(|l| l.placement.clone()));
+    placements.extend(system.sockets.iter().filter(|p|p.placement != HOST).map(|p|p.placement.clone()));
     placements.extend(system.parts.iter().map(|p| p.placement.clone()));
     let modules = placements
         .into_iter()
@@ -900,6 +916,11 @@ pub fn offline(
             lost.push(format!("service {}: runs on {}", s.service, s.runs_on));
         } else if let Some(need) = s.needs.iter().find(|n| down.contains(*n)) {
             lost.push(format!("service {}: needs {need}", s.service));
+        }
+    }
+    for (service, cause) in system.execution.blocked(system,&down) {
+        if !lost.iter().any(|s|s.starts_with(&format!("service {service}:"))) {
+            lost.push(format!("service {service}: {cause}"));
         }
     }
     if lost.is_empty() {

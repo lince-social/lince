@@ -231,7 +231,7 @@ impl JobKind {
             JobKind::Ngspice => Some("ngspice"),
             JobKind::CargoBuild => Some("cargo"),
             JobKind::IcarusSimulate => Some("iverilog"),
-            JobKind::Synthesize => Some("synthesis"),
+            JobKind::Synthesize => Some("yosys"),
             JobKind::FabricationExport | JobKind::FabricationReadback => Some("ipc2581"),
             JobKind::Fmi => Some("fmi"),
             _ => None,
@@ -465,6 +465,11 @@ pub struct Tool {
 pub trait Jobs {
     /// Which kinds this runner can serve, and why not.
     fn capabilities(&self) -> Vec<Capability>;
+    /// Stable identity for an external provider. Never include a local path or grant.
+    /// Changing it invalidates reuse and prevents an outstanding job from landing.
+    fn provider_key(&self, _kind: JobKind) -> Option<String> {
+        None
+    }
     /// Dispatch against immutable staged inputs. Never executes a command, plugin, build script or
     /// model on open.
     fn dispatch(&self, spec: &JobSpec) -> Result<Running, Error>;

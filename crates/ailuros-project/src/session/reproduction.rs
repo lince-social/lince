@@ -228,6 +228,7 @@ impl Session {
             ) || item.kind.to_ascii_lowercase().contains("binary")
         };
         let mut rows = Vec::new();
+        let stale = self.stale_derivations();
         for (path, staged) in &self.staged {
             let Some(producer) = &staged.producer else {
                 continue;
@@ -254,8 +255,11 @@ impl Session {
             binaries.dedup();
             let jobs = jobs_for(producer);
             let repeated = self.evidence.iter().find(|(result, evidence)| {
-                jobs.contains(&evidence.kind)
+                !stale.contains_key(path) && jobs.contains(&evidence.kind)
                     && self.ledger.current(&evidence.target) == Some(*result)
+                    && self.work_of(&evidence.target).state == super::WorkState::Current
+                    && evidence.settings.get("_provider").and_then(serde_json::Value::as_str)
+                        == self.job_providers.get(&evidence.kind).map(String::as_str)
                     && self.evidence_is_current(evidence)
                     && staged
                         .inputs

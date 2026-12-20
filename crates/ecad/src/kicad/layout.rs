@@ -209,10 +209,39 @@ fn extent(board: &BoardFile) -> Result<(Point, Point)> {
 /// silk entries carry no copper or dielectric and are passed over. Refused, naming the entry,
 /// when a thickness does not read or the stack's copper is not the board's.
 pub fn stack(board: &BoardFile) -> Result<Stack> {
+    construction(board).map(|(stack, _)| stack)
+}
+
+/// The electrical equivalent and the actual manufacturing sequence. Multiple
+/// prepreg sublayers in one gap are in series only for the electrical reader.
+pub fn construction(board: &BoardFile) -> Result<(Stack, Vec<Ply>)> {
     let source = board.source();
     let Some(&at) = source.find(&["kicad_pcb", "setup", "stackup"]).first() else {
-        return Stack::standard(&board.copper_layers());
+        let mut stack = Stack::standard(&board.copper_layers())?;
+        if let Some(text) = source.root().child("general")
+            .and_then(|n| n.child("thickness")).and_then(|n| n.text(1))
+        {
+            let total = crate::kicad::mm_to_nm(text, "finished board thickness")?;
+            let mut plies = stack.plies().to_vec();
+            let foil = stack.copper().len() as i64 * crate::rules::stack::COPPER;
+            let target = total - foil;
+            let nominal = stack.thickness() - foil;
+            if target <= 0 || nominal <= 0 { return Err("Board thickness leaves no room for insulation".into()); }
+            let (mut placed, mut allocated) = (0_i64, 0_i64);
+            for ply in &mut plies {
+                if let Ply::Dielectric { thickness, .. } = ply {
+                    placed += *thickness;
+                    let next = (i128::from(target) * i128::from(placed) / i128::from(nominal)) as i64;
+                    *thickness = next - allocated;
+                    allocated = next;
+                }
+            }
+            stack = Stack::new(plies)?;
+        }
+        let sequence = stack.plies().to_vec();
+        return Ok((stack, sequence));
     };
+    let mut sequence = Vec::new();
     let whence = source.where_is(at);
     let node = source
         .node(at)
@@ -235,10 +264,9 @@ pub fn stack(board: &BoardFile) -> Result<Stack> {
                 .map(length)
                 .transpose()?
                 .unwrap_or(crate::rules::stack::COPPER);
-            plies.push(Ply::Copper {
-                name: name.to_owned(),
-                thickness,
-            });
+            let foil = Ply::Copper { name: name.to_owned(), thickness };
+            sequence.push(foil.clone());
+            plies.push(foil);
             continue;
         }
         if !(matches!(kind, "core" | "prepreg") || name.starts_with("dielectric")) {
@@ -268,6 +296,19 @@ pub fn stack(board: &BoardFile) -> Result<Stack> {
                 Node::Atom(_) => {}
             }
         }
+        let mut last_material = "unstated".to_owned();
+        for (thickness, permittivity, material) in &subs {
+            if *thickness <= 0 || !permittivity.is_finite() || *permittivity < 1. {
+                return Err(format!("{whence}: {name} has an invalid dielectric sublayer"));
+            }
+            if let Some(material) = material { last_material.clone_from(material); }
+            sequence.push(Ply::Dielectric {
+                kind: if kind.is_empty() { "dielectric" } else { kind }.to_owned(),
+                thickness: *thickness,
+                material: last_material.clone(),
+                permittivity: *permittivity,
+            });
+        }
         let thickness: i64 = subs.iter().map(|s| s.0).sum();
         let series: f64 = subs.iter().map(|s| s.0 as f64 / s.1).sum();
         if thickness <= 0 || series <= 0.0 {
@@ -294,7 +335,7 @@ pub fn stack(board: &BoardFile) -> Result<Stack> {
             copper.join(", ")
         ));
     }
-    Ok(stack)
+    Ok((stack, sequence))
 }
 
 /// How far the board's solder mask openings stand back from their pads' copper:
@@ -324,7 +365,8 @@ pub fn design(board: &BoardFile) -> Result<Layout> {
 /// board's drawn shape: the outline's bounding box stands for its extent, a cutout stays in the
 /// frame ([`frame::outline`]), and an unplated pad, which carries no copper, is left out with a
 /// placement that has nothing else (a mounting hole). Every copper item is read as [`design`]
-/// reads it. Never for the rule check or a delivery, which must see the board exactly.
+/// reads it. For manufacturing this projection must be paired with the native
+/// frame and drill checks in [`crate::fabrication::shop`].
 pub fn copper(board: &BoardFile) -> Result<Layout> {
     read(board, false)
 }

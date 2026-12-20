@@ -48,6 +48,9 @@ use lince_wire::{DT, TICK_NS};
 
 use crate::jointed::study;
 
+/// Spatial assembly frames and the physical articulation behind Motion study.
+pub mod spatial;
+
 /// Gravity along −y, m/s².
 pub const GRAVITY: f64 = 9.81;
 /// Substeps of each 1/120 s step.

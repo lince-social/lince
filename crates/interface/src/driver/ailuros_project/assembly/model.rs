@@ -119,6 +119,7 @@ pub(crate) struct Bore {
     /// A round hole's diameter, or a slot's width and length.
     pub(crate) diameter_mm: f64,
     pub(crate) slot_mm: Option<[f64; 2]>,
+    pub(crate) angle_rad: f64,
     pub(crate) plated: bool,
 }
 
@@ -129,10 +130,23 @@ impl Bore {
             Some([a, b]) => format!("slot {} × {} mm", mm(a), mm(b)),
         }
     }
-    /// Whether a point of the board's plane lies in it: within a round hole, or within the
-    /// circle a slot's width draws about its centre.
-    fn holds(&self, p: [f64; 2]) -> bool {
-        (p[0] - self.at[0]).hypot(p[1] - self.at[1]) <= self.diameter_mm / 2.0
+    /// Transform a pick into the drill frame and measure its distance from the slot spine.
+    pub(super) fn holds(&self, p: [f64; 2]) -> bool {
+        let [x, y] = turned([p[0] - self.at[0], p[1] - self.at[1]], -self.angle_rad);
+        let r = self.diameter_mm / 2.;
+        let [dx, dy] = self.slot_mm.unwrap_or([self.diameter_mm; 2]).map(|d| d / 2. - r);
+        (x.abs() - dx).max(0.).hypot((y.abs() - dy).max(0.)) <= r
+    }
+
+    pub(super) fn rim(&self, angle: f64) -> [f64; 2] {
+        let (sin, cos) = angle.sin_cos();
+        let r = self.diameter_mm / 2.;
+        let [w, h] = self.slot_mm.unwrap_or([self.diameter_mm; 2]);
+        let [x, y] = turned([
+            cos * r + cos.signum() * (w / 2. - r),
+            sin * r + sin.signum() * (h / 2. - r),
+        ], self.angle_rad);
+        [self.at[0] + x, self.at[1] + y]
     }
 }
 
@@ -187,14 +201,16 @@ pub(crate) fn design(
                     .envelopes
                     .get(key)
                     .ok_or_else(|| format!("the project holds no {key} or measured envelope"))?;
+                let mut block = Block::upright(
+                    "measured board",
+                    scale(add(envelope.min_mm, envelope.max_mm), 0.5),
+                    scale(sub(envelope.max_mm, envelope.min_mm), 0.5),
+                    0.0,
+                );
+                block.geometry = Geometry::Envelope;
                 Ok(Design {
                     key: key.to_owned(),
-                    blocks: vec![Block::upright(
-                        "measured board",
-                        scale(add(envelope.min_mm, envelope.max_mm), 0.5),
-                        scale(sub(envelope.max_mm, envelope.min_mm), 0.5),
-                        0.0,
-                    )],
+                    blocks: vec![block],
                     holes: Vec::new(),
                     assumed: vec![format!(
                         "measured envelope from {} · layout pending",
@@ -215,7 +231,22 @@ pub(crate) fn design(
     let record = lince_world::cad::exchange::part_of(key)
         .map(lince_world::cad::exchange::record_path)
         .and_then(|path| session.sources().get(&path).map(|s| s.bytes.clone()));
-    part_design_with(key, &bytes, record.as_deref())
+    let mut part = part_design_with(key, &bytes, record.as_deref())?;
+    match super::super::part::materials::layups::active(session, key) {
+        Ok(stacks) => for (scope, layers) in stacks {
+            if let Some(last) = layers.last() {
+                let thickness = last.z_mm[1];
+                let height = 2. * part.blocks[0].half[2];
+                if !scope.starts_with("region:") && (height - thickness).abs() > 1e-6 {
+                    part.assumed.push(format!(
+                        "Review {key}#{scope} · layup {thickness:.4} mm differs from the accepted envelope {height:.4} mm. Contact uses the drawing"
+                    ));
+                }
+            }
+        },
+        Err(why) => part.assumed.push(format!("Review material coverage · {why}")),
+    }
+    Ok(part)
 }
 
 /// Every design of the open project an occurrence can be made of, with what it is or why not.
@@ -273,6 +304,9 @@ fn bench_design(project: &str, turn: u64, session: &Session) -> Result<Design, S
             slab.cuboid.half,
             slab.cuboid.yaw,
         ));
+        if let Some(block) = blocks.last_mut() {
+            block.geometry = Geometry::Preview;
+        }
         assumed.push(format!("board: {}", slab.assumed));
     }
     for body in &bench.bodies {
@@ -282,6 +316,9 @@ fn bench_design(project: &str, turn: u64, session: &Session) -> Result<Design, S
             body.cuboid.half,
             body.cuboid.yaw,
         ));
+        if let Some(block) = blocks.last_mut() {
+            block.geometry = if body.assumed.is_empty() { Geometry::Envelope } else { Geometry::Preview };
+        }
         assumed.extend(body.assumed.iter().map(|a| format!("{}: {a}", body.part)));
     }
     if blocks.is_empty() {
@@ -343,13 +380,28 @@ pub(crate) fn part_design_with(
                     | cad::FeatureKind::Extrude
             )
     }) || built.solid.taper.is_some_and(|t| t != 1.0);
-    if finished {
-        assumed.push(format!(
-            "{key}: boxed by its extent; its holes, finishes, pocket and taper are not subtracted"
-        ));
-    }
     let mut body = Block::upright("body", centre, half, 0.);
     body.geometry = Geometry::from_program(&built.program, sub(centre, built.offset_mm));
+    // A closed-form rectangular extrusion is the box itself. No tessellation or
+    // kernel tolerance is involved in its analytic planes.
+    if closed && !finished && matches!(&body.geometry, Geometry::Profile { .. })
+        && !body.geometry.needs_profile_sweep(half)
+    {
+        body.geometry = Geometry::Box;
+    }
+    match &body.geometry {
+        Geometry::Cells { parts, error_mm } => assumed.push(format!(
+            "{key}: accepted profile and holes · {} solid cells · chord and model error ±{error_mm:.6} mm",
+            parts.len()
+        )),
+        Geometry::Profile { error_mm, .. } => assumed.push(format!(
+            "{key}: accepted convex extrusion · chord and model error ±{error_mm:.6} mm"
+        )),
+        Geometry::Envelope => assumed.push(format!(
+            "{key}: outer envelope only. Review holes, finishes and cuts before deciding contact"
+        )),
+        _ => {}
+    }
     Ok(Design {
         key: key.to_owned(),
         blocks: vec![body],
@@ -363,7 +415,7 @@ pub(crate) fn part_design_with(
 /// turned), z out of the top face.
 ///
 /// - **Shape.** One block over the accepted outline, arcs and circles included; a board whose
-///   `Edge.Cuts` does not close is refused as 11 refuses it. Cutouts are listed, not subtracted.
+///   `Edge.Cuts` does not close is refused as 11 refuses it. Cutouts and through bores refine its clearance.
 /// - **Holes.** Each hole on the board is a [`Bore`] a pick may take as its axis.
 /// - **Placements.** A body over each placement's pads, turned by the placement's angle and on
 ///   its face; unplated holes are no pads, so a mounting hole has no body.
@@ -400,11 +452,11 @@ fn board_with_heights(
         0.0,
     )];
     let mut assumed = vec![format!(
-        "board: {thickness} mm thick ({basis}), boxed over its accepted outline"
+        "board: {thickness} mm thick ({basis}), accepted outline"
     )];
     if !frame.cutouts.is_empty() {
         assumed.push(format!(
-            "board: its {} cutout(s) are inside the box, not subtracted from it",
+            "board: {} cutout(s)",
             frame.cutouts.len()
         ));
     }
@@ -415,6 +467,12 @@ fn board_with_heights(
                 "board: {} lies off the board or in a cutout, so it is no axis",
                 hole.name
             ));
+            continue;
+        }
+        if matches!(&hole.of, board_frame::HoleOf::Via(_))
+            && !(hole.layers.iter().any(|l| l == "F.Cu") && hole.layers.iter().any(|l| l == "B.Cu"))
+        {
+            assumed.push(format!("board: {} is not a through hole. Excluded from axes", hole.name));
             continue;
         }
         let (diameter_mm, slot_mm) = match hole.hole {
@@ -429,19 +487,44 @@ fn board_with_heights(
             at: at(hole.at),
             diameter_mm,
             slot_mm,
+            angle_rad: (f64::from(hole.rotation_mdeg) / 1e3).to_radians(),
             plated: hole.plated,
         });
     }
-    blocks[0].geometry = Geometry::Envelope;
+    let assumed_thickness = basis == "assumed";
     blocks[0].contours = super::boards::contours(&board, &frame, &holes, blocks[0].centre);
+    // The accepted board frame is polygonal. The only additional chord error
+    // comes from representing a slot or drill with 32 points on its rounded ends.
+    let geometry = if assumed_thickness {
+        Geometry::Preview
+    } else {
+        let rings: Vec<_> = blocks[0].contours.iter()
+            .filter(|c| !c.keepout && c.points.first().is_some_and(|p| p[2] > 0.))
+            .map(|c| c.points.iter().map(|p| [p[0], p[1]]).collect()).collect();
+        let radius = holes.iter().map(|h| h.diameter_mm / 2.).fold(0., f64::max);
+        let chord = radius * (1. - (std::f64::consts::PI / 32.).cos());
+        Geometry::board(&rings, thickness / 2., chord + board_frame::JOIN_TOLERANCE as f64 / 1e6)
+    };
+    assumed.push(match &geometry {
+        Geometry::Cells { error_mm, .. } => format!(
+            "board: cutouts and through holes included · accepted frame ±{error_mm:.6} mm"
+        ),
+        Geometry::Envelope => "board: outer envelope only. Review close pairs at holes and edges".into(),
+        _ => "board: preview only. Set the stack thickness in Board".into(),
+    });
+    blocks[0].geometry = geometry;
     for placement in board.placements() {
         // The frame's seat gives the placement's face and angle, as 12 and 19 read them.
         let Some(seat) = frame.seats.iter().find(|s| s.uuid == placement.uuid) else {
             continue;
         };
-        let anchor = at(seat.at);
-        // The file turns counter-clockwise as drawn, which y turned up keeps counter-clockwise.
-        let yaw = f64::from(seat.rotation_mdeg) / 1000.0 * std::f64::consts::PI / 180.0;
+        let axes = lince_ecad::routing::AssemblyFrame {
+            origin_nm: [0, 0],
+            stack_nm: (thickness * 1e6).round() as i64,
+        };
+        let attachment = lince_ecad::kicad::finished::attachment(&axes, placement);
+        let anchor = attachment.at.map(|v| v as f64 / 1e6);
+        let yaw = (f64::from(attachment.angle) / 1000.0).to_radians();
         let (sin, cos) = yaw.sin_cos();
         // Each pad in the placement's own turned frame, so the body is turned with it. An
         // unplated hole is mechanical, no part's pad: a mounting hole has no body over it.
@@ -452,25 +535,24 @@ fn board_with_heights(
             .iter()
             .filter(|pad| pad.kind != PadKind::NpThruHole)
         {
-            let c = at(placement.pad_at(pad));
+            let c = at(lince_ecad::kicad::finished::land(placement, pad));
             let d = [c[0] - anchor[0], c[1] - anchor[1]];
             let local = [cos * d[0] + sin * d[1], -sin * d[0] + cos * d[1]];
             let r = pad.size[0].max(pad.size[1]) as f64 / 2e6;
             corners.push([local[0] - r, local[1] - r]);
             corners.push([local[0] + r, local[1] + r]);
         }
-        let Some((lo, hi)) = extent(&corners) else {
+        let measured = heights.and_then(|h| h.get(&seat.uuid));
+        let bounds = measured.and_then(|h| h.bounds_mm);
+        let Some((lo, hi)) = bounds.map(|[lo, hi]| (lo, hi)).or_else(|| extent(&corners)) else {
             continue;
         };
         let label = seat.reference.clone().unwrap_or_else(|| seat.uuid.clone());
         let (height, source) =
-            super::boards::height(placement, heights.and_then(|h| h.get(&seat.uuid)), BODY_MM)?;
-        let z = match seat.side {
-            Side::Back => -thickness - height / 2.0,
-            Side::Front => height / 2.0,
-        };
+            super::boards::height(placement, measured, BODY_MM)?;
+        let z = anchor[2] + attachment.axes[2][2] * height / 2.0;
         let middle = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
-        blocks.push(Block::upright(
+        let mut body = Block::upright(
             &label,
             [
                 anchor[0] + cos * middle[0] - sin * middle[1],
@@ -479,9 +561,23 @@ fn board_with_heights(
             ],
             [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, height / 2.0],
             yaw,
-        ));
+        );
+        let extent = if bounds.is_none() {
+            "pad extent only, measure body bounds"
+        } else if assumed_thickness && seat.side == Side::Back {
+            "measured bounds, back face position assumed"
+        } else {
+            "measured body envelope"
+        };
+        body.geometry = if bounds.is_some() && !(assumed_thickness && seat.side == Side::Back) {
+            Geometry::Envelope
+        } else {
+            Geometry::Preview
+        };
+        blocks.push(body);
         assumed.push(format!(
-            "{label}: {height} mm high ({source}), sized over its pads"
+            "{label} · {height} mm high ({source}), {extent} · attachment {anchor:.6?} mm · x {:?} · outward {:?}",
+            attachment.axes[0], attachment.axes[2]
         ));
     }
     Ok(Design {
@@ -1192,16 +1288,19 @@ pub(crate) fn pick_frame(pick: &Pick, block: &Block, first: bool) -> Frame {
 
 /// A hole's axis as a mate's frame, in the occurrence's own frame (metres): at the hole's centre
 /// on the picked face, its z axis the block's z (the board's normal, the same for both sides, so
-/// two holes or a hole and an edge line up along it) and its x axis the block's x.
+/// two holes or a hole and an edge line up along it). A slot also carries its drill angle.
 fn bore_frame(pick: &Pick, bore: &Bore, block: &Block) -> Frame {
     let axes = block.axes();
+    let (s, c) = if bore.slot_mm.is_some() { bore.angle_rad.sin_cos() } else { (0., 1.) };
+    let x = add(scale(axes[0], c), scale(axes[1], s));
+    let y = cross(axes[2], x);
     let face_z = block.centre[2] + pick.face.sign() * block.half[2];
     Frame {
         name: Text::from(
             format!("{} hole {} axis", pick.block_name, bore.name).as_str(),
         ),
         pose: Pose::at([bore.at[0], bore.at[1], face_z].map(|v| Coordinate::binary(v / 1e3)))
-            .turned_to(rotation_of(axes[0], axes[1], axes[2])),
+            .turned_to(rotation_of(x, y, axes[2])),
     }
 }
 
@@ -1745,6 +1844,8 @@ pub(crate) fn joint(doc: &Document, placement: SlotId, number: usize) -> Result<
 /// One block of one occurrence where it stands, millimetres.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct WorldBox {
+    /// Symmetric dimensional limit on this occurrence, shared by all its features.
+    pub(crate) limit_mm: f64,
     pub(crate) path: Vec<SlotId>,
     pub(crate) geometry: Geometry,
     pub(crate) contours: Arc<[super::boards::Contour]>,
@@ -1765,14 +1866,30 @@ pub(crate) struct WorldBox {
 /// A box with axes `axes` and half sizes `half` as an upright block: its turn about z and its
 /// half sizes along the turned x, y and z, when one axis stands vertical.
 fn squared(axes: &[V3; 3], half: V3) -> Option<(f64, V3)> {
-    let up = (0..3).find(|&k| (axes[k][2].abs() - 1.0).abs() <= 1e-9)?;
+    // Near vertical the cosine loses the tilt to second order. A small sine
+    // still changes the swept corners of a long part to first order.
+    let up = (0..3).find(|&k| {
+        let [x, y, z] = axes[k];
+        x.hypot(y) <= 16. * f64::EPSILON && (z.abs() - 1.).abs() <= 16. * f64::EPSILON
+    })?;
     let (i, j) = ((up + 1) % 3, (up + 2) % 3);
     let yaw = axes[i][1].atan2(axes[i][0]);
     Some((yaw, [half[i], half[j], half[up]]))
 }
 
+#[cfg(test)]
+#[test]
+fn even_a_small_tilt_needs_the_spatial_sweep() {
+    let tilted = |angle: f64| {
+        let (s, c) = angle.sin_cos();
+        squared(&[[1., 0., 0.], [0., c, s], [0., -s, c]], [1., 1000., 1.])
+    };
+    assert!(tilted(1e-6).is_none());
+    assert_eq!(tilted(std::f64::consts::FRAC_PI_2).unwrap().1, [1., 1., 1000.]);
+}
+
 impl WorldBox {
-    pub(super) fn spatial(&self) -> Result<spatial::Body, String> {
+    pub(crate) fn spatial(&self) -> Result<spatial::Body, String> {
         spatial::Body::placed(
             self.path.clone(),
             self.name.clone(),
@@ -1844,6 +1961,7 @@ pub(crate) fn world_boxes(
         for (i, block) in design.blocks.iter().enumerate() {
             let axes = block.axes().map(|a| rotate(q, a));
             out.push(WorldBox {
+                limit_mm: 0.,
                 path: std::iter::once(m.slot)
                     .chain(block.path.iter().copied())
                     .collect(),
@@ -1958,6 +2076,8 @@ pub(crate) struct Removal {
     /// The steps taken, in order: a unit direction and a distance, millimetres.
     pub(crate) steps: Vec<(V3, f64)>,
     pub(crate) first: Option<Collision>,
+    /// What prevents the nominal path from proving a fit or an interference.
+    pub(crate) unresolved: Option<String>,
     /// The least clearance over the whole path against every other occurrence, millimetres.
     pub(crate) minimum_mm: f64,
     /// Its bound: wider than the blocks' own where the path turns.
@@ -1988,6 +2108,41 @@ fn turned(p: [f64; 2], angle: f64) -> [f64; 2] {
 
 /// The most steps one removal takes.
 pub(crate) const MAX_STEPS: usize = 16;
+
+/// Return even the fast upright solver's witnesses in the assembly frame.
+fn sweep_pair(m: &WorldBox, o: &WorldBox, corners: &[V3]) -> Result<interference::PathResult, String> {
+    let (Some((ym, mh)), Some((yo, oh))) = (m.square, o.square) else {
+        return spatial::along_path(&m.spatial()?, &o.spatial()?, corners, -OVERLAP_MM);
+    };
+    let back = |p: V3| {
+        let xy = turned([p[0], p[1]], -yo);
+        [xy[0], xy[1], p[2]]
+    };
+    let a = Body::box_mm(m.path.clone(), [0., 0., m.centre[2]], scale(mh, 2.));
+    let b = Body::box_mm(o.path.clone(), back(o.centre), scale(oh, 2.));
+    let path: Vec<Transform> = corners.iter().map(|c| {
+        let xy = back([m.centre[0] + c[0], m.centre[1] + c[1], 0.]);
+        Transform { yaw_rad: ym - yo, offset_mm: [xy[0], xy[1], c[2]] }
+    }).collect();
+    let mut result = interference::along_path(&a, &b, &path, -OVERLAP_MM);
+    let error = |body: &WorldBox| match &body.geometry {
+        Geometry::Profile { error_mm, .. } => *error_mm,
+        _ => 0.,
+    };
+    let restore = |gap: &mut interference::Clearance| {
+        gap.bound_mm += error(m) + error(o);
+        for point in &mut gap.witness {
+            let [x, y, z] = point.point_mm;
+            let xy = turned([x, y], yo);
+            point.point_mm = [xy[0], xy[1], z];
+        }
+    };
+    restore(&mut result.minimum);
+    if let Some((_, hit)) = &mut result.first_collision {
+        restore(hit);
+    }
+    Ok(result)
+}
 
 /// Carries occurrence `moving` along `steps` (a direction, any length but not zero, and a
 /// distance in millimetres, in order) from where it stands, past every block of every other
@@ -2027,74 +2182,52 @@ pub(crate) fn removal(
     }
     let mut first: Option<Collision> = None;
     let mut minimum = f64::INFINITY;
-    let mut minimum_bound = 0.0;
+    let mut floor = f64::INFINITY;
+    let mut unresolved = None;
     for m in &mine {
         for o in &others {
-            let (Some((ym, mh)), Some((yo, oh))) = (m.square, o.square) else {
-                let found =
-                    spatial::along_path(&m.spatial()?, &o.spatial()?, &corners, -OVERLAP_MM)?;
-                if found.minimum.gap_mm < minimum {
-                    minimum = found.minimum.gap_mm;
-                    minimum_bound = found.minimum.bound_mm;
-                }
-                if let (Some(t), Some((_, hit))) = (found.travel_mm, found.first_collision)
-                    && first.as_ref().is_none_or(|f| t < f.travel_mm)
-                {
-                    first = Some(Collision {
-                        travel_mm: t,
-                        moving_block: m.name.clone(),
-                        against: o.number,
-                        against_design: o.design.clone(),
-                        against_block: o.name.clone(),
-                        gap_mm: hit.gap_mm,
-                        bound_mm: hit.bound_mm,
-                        witness_mm: hit.witness.map(|w| w.point_mm),
-                    });
-                }
-                continue;
+            let found = sweep_pair(m, o, &corners)?;
+            let c = found.minimum.with_limits(m.limit_mm + o.limit_mm);
+            let (lo, hi) = c.interval_mm();
+            minimum = minimum.min(c.gap_mm);
+            // The pair that establishes the lower bound can differ from the pair
+            // with the smallest nominal gap.
+            floor = floor.min(lo);
+            let preview = [m, o].iter().any(|b| b.geometry == Geometry::Preview);
+            let envelope = [m, o].iter().any(|b| b.geometry == Geometry::Envelope);
+            let reason = if preview {
+                Some("physical dimensions unverified")
+            } else if lo <= -OVERLAP_MM && envelope {
+                Some("outer envelopes may intersect")
+            } else if lo <= -OVERLAP_MM && hi > -OVERLAP_MM {
+                Some("gap spans the overlap threshold")
+            } else {
+                None
             };
-            // In the obstacle's own turned frame, where it stands square.
-            let back = |p: V3| {
-                let xy = turned([p[0], p[1]], -yo);
-                [xy[0], xy[1], p[2]]
-            };
-            let a = Body::box_mm(vec![m.slot], [0.0, 0.0, m.centre[2]], scale(mh, 2.0));
-            let b = Body::box_mm(vec![o.slot], back(o.centre), scale(oh, 2.0));
-            let path: Vec<Transform> = corners
-                .iter()
-                .map(|c| {
-                    let xy = back([m.centre[0] + c[0], m.centre[1] + c[1], 0.0]);
-                    Transform {
-                        yaw_rad: ym - yo,
-                        offset_mm: [xy[0], xy[1], c[2]],
-                    }
-                })
-                .collect();
-            let found = interference::along_path(&a, &b, &path, -OVERLAP_MM);
-            if found.minimum.gap_mm < minimum {
-                minimum = found.minimum.gap_mm;
-                minimum_bound = found.minimum.bound_mm;
+            if let Some(reason) = reason {
+                unresolved.get_or_insert_with(|| {
+                    let points = c.witness.map(|w| w.point_mm);
+                    format!(
+                        "#{}/{} ↔ #{}/{} · {reason} · model gap {:.4} ± {:.4} mm including limits ±{} and ±{} mm · witnesses {:.4?} and {:.4?} mm",
+                        m.number, m.name, o.number, o.name, c.gap_mm, c.bound_mm,
+                        m.limit_mm, o.limit_mm, points[0], points[1]
+                    )
+                });
             }
-            let (Some(travel), Some((_, hit))) = (found.travel_mm, found.first_collision) else {
-                continue;
-            };
-            if first.as_ref().is_some_and(|f| f.travel_mm <= travel) {
-                continue;
+            if let (Some(t), Some((_, hit))) = (found.travel_mm, found.first_collision)
+                && first.as_ref().is_none_or(|f| t < f.travel_mm)
+            {
+                first = Some(Collision {
+                    travel_mm: t,
+                    moving_block: m.name.clone(),
+                    against: o.number,
+                    against_design: o.design.clone(),
+                    against_block: o.name.clone(),
+                    gap_mm: hit.gap_mm,
+                    bound_mm: hit.bound_mm + m.limit_mm + o.limit_mm,
+                    witness_mm: hit.witness.map(|w| w.point_mm),
+                });
             }
-            let forth = |p: V3| {
-                let xy = turned([p[0], p[1]], yo);
-                [xy[0], xy[1], p[2]]
-            };
-            first = Some(Collision {
-                travel_mm: travel,
-                moving_block: m.name.clone(),
-                against: o.number,
-                against_design: o.design.clone(),
-                against_block: o.name.clone(),
-                gap_mm: hit.gap_mm,
-                bound_mm: hit.bound_mm,
-                witness_mm: [forth(hit.witness[0].point_mm), forth(hit.witness[1].point_mm)],
-            });
         }
     }
     Ok(Removal {
@@ -2102,7 +2235,8 @@ pub(crate) fn removal(
         steps: unit,
         first,
         minimum_mm: minimum,
-        minimum_bound_mm: minimum_bound,
+        minimum_bound_mm: minimum - floor,
+        unresolved,
     })
 }
 
@@ -2123,6 +2257,12 @@ pub(crate) fn removal_text(r: &Removal) -> String {
         .collect::<Vec<_>>()
         .join(", then ");
     let path = format!("occurrence {} along {steps}", r.moving);
+    if let Some(why) = &r.unresolved {
+        let at = r.first.as_ref().map_or_else(String::new, |c| {
+            format!(" · first nominal overlap after {} mm", mm(c.travel_mm))
+        });
+        return format!("{path}: unresolved contact · {why}{at}");
+    }
     match &r.first {
         None if mm(r.minimum_bound_mm) == "0" => format!(
             "{path}: no collision; least clearance {} mm",
@@ -2187,6 +2327,7 @@ pub(crate) fn reach(
     let engaged = sub(at, scale(u, lead));
     let start = sub(engaged, scale(u, distance_mm));
     let body = WorldBox {
+        limit_mm: 0.,
         path: Vec::new(),
         geometry: Geometry::Box,
         contours: Arc::default(),
@@ -2215,7 +2356,8 @@ pub(crate) struct Stepped {
 
 impl Stepped {
     pub(crate) fn clear(&self) -> bool {
-        self.finding.is_none() && self.found.as_ref().is_none_or(|r| r.first.is_none())
+        self.finding.is_none()
+            && self.found.as_ref().is_none_or(|r| r.first.is_none() && r.unresolved.is_none())
     }
 }
 
@@ -2343,6 +2485,7 @@ pub(crate) fn release_text(steps: &[Stepped], play_mm: f64) -> String {
         .map(|(k, s)| {
             let path = match &s.found {
                 None => "clear: nothing else stands in its way".to_owned(),
+                Some(r) if r.unresolved.is_some() => removal_text(r),
                 Some(r) => match &r.first {
                     None => format!("clear, least clearance {} mm", mm(r.minimum_mm)),
                     Some(c) if c.travel_mm <= 0.0 => format!(
@@ -2376,6 +2519,9 @@ pub(crate) fn release_text(steps: &[Stepped], play_mm: f64) -> String {
         .collect();
     let verdict = match steps.iter().position(|s| !s.clear()) {
         None => format!("releasable in {} step(s), play {} mm", steps.len(), mm(play_mm)),
+        Some(k) if steps[k].found.as_ref().is_some_and(|r| r.unresolved.is_some()) => {
+            format!("unresolved at step {}", k + 1)
+        }
         Some(k) => format!("blocked at step {}", k + 1),
     };
     format!("{verdict} · {}", lines.join(" · "))

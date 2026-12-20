@@ -23,6 +23,10 @@
 //! those are the only ones `lince_store`'s inventory is ever fed: a projected exchange moves
 //! nothing.
 
+pub mod day;
+pub mod maintenance;
+pub mod policy;
+pub mod transfer;
 use crate::Error;
 
 /// One closed span of the study.
@@ -176,6 +180,9 @@ impl Ledger {
                     self.unit
                 )));
             }
+            if interval.losses_wh > interval.offered_wh {
+                return Err(Error::Refused(format!("{}: losses exceed the offer", self.unit)));
+            }
             previous = Some(interval.to_s);
         }
         Ok(())
@@ -194,37 +201,30 @@ impl Ledger {
         let mut excess = 0.0;
         let mut splits = Vec::new();
         let mut was: Option<(bool, bool)> = None;
+        let mut previous = None;
         for interval in &self.intervals {
-            // A state change — storage starting or stopping offering or demanding — splits here.
+            if let Some(end) = previous && interval.from_s > end {
+                splits.push(end);
+                was = None;
+            }
+            previous = Some(interval.to_s);
             if was != Some(interval.state()) {
                 splits.push(interval.from_s);
                 was = Some(interval.state());
             }
-            let net_in = interval.offered_wh - interval.losses_wh;
-            if net_in > 0.0 {
-                let room = capacity - storage;
-                if net_in > room {
-                    excess += net_in - room;
-                    storage = capacity;
-                    // The capacity bound was reached inside this span: split at it.
-                    splits.push(interval.from_s);
-                } else {
-                    storage += net_in;
-                }
-            } else {
-                storage = (storage + net_in).max(floor);
+            // Coincident load consumes the net offer directly. Only the
+            // difference reaches storage or a bound during this span.
+            let delta = interval.offered_wh - interval.losses_wh - interval.demanded_wh;
+            let next = storage + delta;
+            let closed = next.clamp(floor, capacity);
+            excess += (next - capacity).max(0.);
+            unmet += (floor - next).max(0.);
+            if closed != next && delta != 0. {
+                let fraction = ((closed - storage) / delta).clamp(0., 1.);
+                let seconds = (interval.to_s - interval.from_s) as f64 * fraction;
+                splits.push(interval.from_s.saturating_add(seconds.round() as u64).min(interval.to_s));
             }
-            if interval.demanded_wh > 0.0 {
-                let available = storage - floor;
-                if interval.demanded_wh > available {
-                    unmet += interval.demanded_wh - available;
-                    storage = floor;
-                    // The floor was reached inside this span: split at it.
-                    splits.push(interval.from_s);
-                } else {
-                    storage -= interval.demanded_wh;
-                }
-            }
+            storage = closed;
         }
         splits.sort_unstable();
         splits.dedup();

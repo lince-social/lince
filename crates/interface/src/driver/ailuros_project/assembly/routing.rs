@@ -40,14 +40,81 @@ pub(super) fn read(session: &Session) -> Result<Plan, String> {
     if p.schema != SCHEMA || p.limits.values().any(|v| !(0.0..=100000.).contains(v)) {
         return Err(format!("Review the schema or dimensional limits in {PATH}"));
     }
-    for r in p.routes.values() {
-        r.check()?;
-    }
+    p.check_routes()?;
     Ok(p)
 }
 
 impl Plan {
+    fn check_routes(&self) -> Result<(), String> {
+        for (name, route) in &self.routes {
+            if name.trim().is_empty() || name != name.trim() || name.chars().any(char::is_control) {
+                return Err("Give each harness a visible name".into());
+            }
+            route.check().map_err(|why| format!("{name} · {why}"))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn cuts(&self) -> BTreeMap<String, (f64, f64)> {
+        self.routes.iter().map(|(name, route)| {
+            (name.clone(), (route.length, route.diameter))
+        }).collect()
+    }
+
+    /// The assembly sheet uses the same seating pose and stroke calculation as
+    /// the inspector. Never substitute a previous solution for a missing clamp.
+    pub(super) fn instructions(&self, s: &Session, members: &[Member]) -> Vec<String> {
+        self.routes.iter().map(|(name, route)| {
+            let guides = route.anchors.iter().enumerate().map(|(i, (id, p))| {
+                let role = if i == 0 { "start" }
+                    else if i + 1 == route.anchors.len() { "plug" }
+                    else { "clamp" };
+                let at = members.iter().find(|m| m.slot.to_string() == *id)
+                    .map_or_else(|| format!("missing {id}"), |m| format!("#{}", m.number));
+                format!("{role} {at} at {p:?} mm")
+            }).collect::<Vec<_>>().join(" → ");
+            let report = route.points(s, &Travel::new())
+                .and_then(|p| route.report(p))
+                .unwrap_or_else(|why| format!("unresolved · {why}"));
+            format!(
+                "Harness {name} · {guides} · cut {} mm · diameter {} mm · bend radius {} mm · strain relief {} mm each end · plug stroke {:?} mm · {report}",
+                route.length, route.diameter, route.radius, route.relief, route.excursion
+            )
+        }).collect()
+    }
+
+    /// Compare a plug move on this board occurrence. The cable definition
+    /// identifies the end. A guide on a different occurrence cannot stand
+    /// in for it, even if its coordinates happen to match.
+    pub(super) fn moved_plug(
+        &mut self, s: &Session, harness: &str, end: usize, board: &str,
+        before: [i64; 2], after: [i64; 2],
+    ) -> Result<String, String> {
+        let route = self.routes.get_mut(harness).ok_or("No matching assembly harness route.")?;
+        let at = if end == 0 { 0 } else { route.anchors.len() - 1 };
+        let root = model::assembly(s.scene())?.ok_or("Place the board in the assembly.")?;
+        let placed = model::members(s.scene(), root);
+        let slot = &route.anchors[at].0;
+        if !placed.iter().any(|m| m.design == board && m.slot.to_string() == *slot) {
+            return Err("Resolve this cable end to the board occurrence.".into());
+        }
+        // Board coordinates use +y down, the assembly uses +y up.
+        let anchor = |xy: [i64;2]| [xy[0] as f64 / 1e6, -(xy[1] as f64) / 1e6, route.anchors[at].1[2]];
+        let (old,new) = (anchor(before),anchor(after));
+        let now = route.anchors[at].1;
+        let state = if norm(sub(now,new)) <= 1e-6 { "anchor follows the plug" }
+            else if norm(sub(now,old)) <= 1e-6 { "update the plug anchor" }
+            else { return Err("Check the guide offset. A displaced contact needs its own bound anchor.".into()) };
+        route.anchors[at].1 = old;
+        let initial = route.points(s,&Travel::new()).and_then(|p|route.report(p))
+            .unwrap_or_else(|e|format!("previously unresolved · {e}"));
+        route.anchors[at].1 = new;
+        let moved = route.report(route.points(s,&Travel::new())?)?;
+        Ok(format!("{state} · {old:?} → {new:?} mm · before {initial} · moved {moved}"))
+    }
+
     pub(super) fn edit(&self) -> Result<Edit, String> {
+        self.check_routes()?;
         Ok(Edit::Source {
             path: PATH.into(),
             bytes: serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?,
@@ -74,12 +141,13 @@ fn xyz(s: &str) -> Result<V3, String> {
 impl Route {
     fn check(&self) -> Result<(), String> {
         if !(2..=64).contains(&self.anchors.len())
+            || self.anchors.iter().any(|(id, _)| id.trim().is_empty())
             || self
                 .anchors
                 .iter()
                 .flat_map(|(_, v)| v)
                 .chain(&self.excursion)
-                .any(|x| x.abs() > 100000.)
+                .any(|x| !x.is_finite() || x.abs() > 100000.)
         {
             return Err("Give two endpoints and up to 62 clamps within ±100000 mm".into());
         }
@@ -116,6 +184,9 @@ impl Route {
     // Clamps prescribe the virtual corners of a tangent circular bend. Its setback on
     // each adjoining span is R tan(turn/2). Adjacent bends share the span's budget.
     fn measure(&self, p: &[V3]) -> Result<(f64, f64, f64), String> {
+        if p.len() < 2 || p.iter().flatten().any(|v| !v.is_finite()) {
+            return Err("Resolve both harness endpoints and every clamp first".into());
+        }
         let mut spans = Vec::new();
         let mut dirs = Vec::new();
         for pair in p.windows(2) {
@@ -164,12 +235,37 @@ impl Route {
         Ok((length, available, straight))
     }
 
+    fn centreline(&self, points: &[V3]) -> Vec<V3> {
+        let end = points.len() - 1;
+        let mut line = vec![points[0]];
+        for corner in points.windows(3) {
+            let [a, b, c] = [corner[0], corner[1], corner[2]];
+            let u = scale(sub(b, a), 1. / norm(sub(b, a)));
+            let v = scale(sub(c, b), 1. / norm(sub(c, b)));
+            let theta = dot(u, v).clamp(-1., 1.).acos();
+            if theta < 1e-7 {
+                line.push(b);
+                continue;
+            }
+            let r = self.radius;
+            let n = scale(sub(v, scale(u, theta.cos())), 1. / theta.sin());
+            let entry = sub(b, scale(u, r * (theta / 2.).tan()));
+            for i in 0..=16 {
+                let (sin, cos) = (theta * i as f64 / 16.).sin_cos();
+                line.push(add(entry, add(scale(u, r * sin), scale(n, r * (1. - cos)))));
+            }
+        }
+        line.push(points[end]);
+        line
+    }
+
     fn report(&self, mut p: Vec<V3>) -> Result<String, String> {
         self.check()?;
         let (initial, _, _) = self.measure(&p)?;
         let end = p.len() - 1;
         let start = p[end];
         let mut required = initial;
+        let mut peak_at = 0.;
         let mut min_radius = f64::INFINITY;
         let mut relief = f64::INFINITY;
         // Only the last span moves. Its shortest length is attained at the orthogonal
@@ -183,7 +279,10 @@ impl Route {
         for t in [0., 1., u] {
             p[end] = add(start, scale(d, t));
             let (len, r, s) = self.measure(&p)?;
-            required = required.max(len);
+            if len > required {
+                required = len;
+                peak_at = t;
+            }
             min_radius = min_radius.min(r);
             relief = relief.min(s);
         }
@@ -198,7 +297,10 @@ impl Route {
             for i in 1..=128 {
                 p[end] = add(start, scale(d, i as f64 / 128.));
                 let (len, r, s) = self.measure(&p)?;
-                required = required.max(len);
+                if len > required {
+                    required = len;
+                    peak_at = i as f64 / 128.;
+                }
                 min_radius = min_radius.min(r);
                 relief = relief.min(s);
                 let a = sub(old, p[end - 1]);
@@ -226,7 +328,10 @@ impl Route {
                         let mut extreme = p.clone();
                         extreme[end] = add(p[end - 1], at);
                         let (len, r, s) = self.measure(&extreme)?;
-                        required = required.max(len);
+                        if len > required {
+                            required = len;
+                            peak_at = (i as f64 - 1. + t) / 128.;
+                        }
                         min_radius = min_radius.min(r);
                         relief = relief.min(s);
                     }
@@ -239,6 +344,9 @@ impl Route {
                     );
                 }
                 relief = relief.min(shortest - max_trim);
+                if t_max > 1e-10 {
+                    min_radius = min_radius.min((shortest - self.relief) / t_max);
+                }
                 // |angle change| <= travel / minimum span. d(trim correction)/d(angle)
                 // is -R tan²(angle/2). A possible interior peak stays within this bound.
                 let rate = max_trim * max_trim / (self.radius * shortest);
@@ -253,30 +361,123 @@ impl Route {
         let slack = self.length - initial;
         let verdict = if required > self.length + 1e-8 {
             format!(
-                "Cannot mate without stretching by {:.3} mm",
-                required - self.length
+                "Cannot mate without stretching by {:.3} mm at {:.2}% of stroke (plug at {:.3?} mm)",
+                required - self.length,
+                peak_at * 100.,
+                add(start, scale(d, peak_at))
             )
         } else if upper > self.length + 1e-8 {
             "Length unresolved through motion. Add slack or another guide".into()
         } else {
             "Length sufficient".into()
         };
-        // Every point on any inextensible loop lies in the ball about the endpoint
-        // midpoint with radius L/2. Sweep its centre over the whole straight stroke.
+        // Distances from a point on the loop to its two endpoints sum to at most L.
+        // Project that ellipsoid onto each world axis over the entire stroke.
         let a = scale(add(p[0], start), 0.5);
         let b = add(a, scale(d, 0.5));
-        let r = (self.length + self.diameter) / 2.;
-        let lo = [0, 1, 2].map(|i| a[i].min(b[i]) - r);
-        let hi = [0, 1, 2].map(|i| a[i].max(b[i]) + r);
+        // A short cable cannot reach its demanded path. Enclose that path too,
+        // including the plug at the pose where the shortfall was observed.
+        let length = self.length.max(upper);
+        let r = [0, 1, 2].map(|i| {
+            let mut transverse = sub(start, p[0]);
+            let mut shift = d;
+            transverse[i] = 0.;
+            shift[i] = 0.;
+            let sq = dot(shift, shift);
+            let t = if sq > 0. { (-dot(transverse, shift) / sq).clamp(0., 1.) } else { 0. };
+            let v = add(transverse, scale(shift, t));
+            ((length * length - dot(v, v)).max(0.).sqrt() + self.diameter) / 2.
+        });
+        let lo = [0, 1, 2].map(|i| a[i].min(b[i]) - r[i]);
+        let hi = [0, 1, 2].map(|i| a[i].max(b[i]) + r[i]);
         let radius = if min_radius.is_finite() {
-            format!("{:.3} mm", self.radius)
+            format!(
+                "{:.3} mm (space for at least {min_radius:.3} mm)",
+                self.radius
+            )
         } else {
             "straight".into()
         };
         Ok(format!(
-            "route {initial:.3} mm · slack {slack:.3} mm · minimum bend {radius} · end straight ≥ {relief:.3} mm · moving length {required:.3}–{upper:.3} mm · {verdict} · swept loop outer bound {lo:.3?} to {hi:.3?} mm"
+            "route {initial:.3} mm · slack {slack:.3} mm · minimum bend {radius} · end straight ≥ {relief:.3} mm · peak demand {required:.3}–{upper:.3} mm · remaining slack ≥ {:.3} mm · {verdict} · swept loop outer bound {lo:.3?} to {hi:.3?} mm",
+            self.length - upper
         ))
     }
+}
+
+/// The seated cable is stationary while an unrelated occurrence moves. Clip every
+/// span against the complete path, including the interiors of the removal steps.
+/// A free loop can occupy more space than the tangent path. Its endpoint ellipsoid
+/// bounds that space without making up a hanging shape or a gravity direction.
+fn crossing(route: &Route, p: &[V3], body: &WorldBox, removal: &Removal) -> Result<Option<String>, String> {
+    use lince_world::interference::spatial::span_sweep;
+    let (need, _, _) = route.measure(p)?;
+    if need > route.length + 1e-8 {
+        return Ok(Some(format!("cannot seat without {:.3} mm of stretch", need - route.length)));
+    }
+    let line = route.centreline(p);
+    let cable = route.diameter / 2. + body.limit_mm;
+    let error = if p.len() > 2 { route.radius * (1. - (std::f64::consts::PI / 32.).cos()) } else { 0. };
+    let ends = sub(p[p.len() - 1], p[0]);
+    let centre = add(p[0], scale(ends, 0.5));
+    let free_half = [0, 1, 2].map(|i| {
+        let a = dot(ends, body.axes[i]);
+        body.half[i] + (route.length.powi(2) - dot(ends, ends) + a * a).max(0.).sqrt() / 2.
+    });
+    let mut at = body.centre;
+    let mut offset = 0.;
+    let mut loose = None;
+    for &(dir, length) in &removal.steps {
+        let shift = scale(dir, length);
+        let hit = line.windows(2).filter_map(|span| {
+            span_sweep([span[0], span[1]], at, body.axes, body.half, shift, cable + error)
+        }).min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((t, point)) = hit {
+            return Ok(Some(format!(
+                "possible catch on {} after {:.3} mm at {point:.3?} mm · tube + limits + chord allowance {:.3} mm",
+                body.name, offset + length * t, cable + error
+            )));
+        }
+        if loose.is_none() && route.length > need + 1e-8
+            && let Some((t, _)) = span_sweep([centre; 2], at, body.axes, free_half, shift, cable)
+        {
+            loose = Some(format!(
+                "unrestrained slack may reach {} after {:.3} mm. Add a guide or secure the loop",
+                body.name, offset + length * t
+            ));
+        }
+        at = add(at, shift);
+        offset += length;
+    }
+    Ok(loose)
+}
+
+pub(super) fn check_removal(
+    session: &Session,
+    travel: &Travel,
+    scene: &Scene,
+    removal: &mut Removal,
+) -> Result<(), String> {
+    let plan = read(session)?;
+    let mut findings = Vec::new();
+    for (name, route) in &plan.routes {
+        let p = route.points(session, travel)?;
+        for body in scene.boxes.iter().filter(|b| b.number == removal.moving) {
+            if route.anchors.iter().any(|(id, _)| *id == body.slot.to_string()) {
+                findings.push(format!("harness {name} moves with the part. Disconnect or secure it first"));
+                break;
+            }
+            if let Some(why) = crossing(route, &p, body, removal)? {
+                findings.push(format!("harness {name} · {why}"));
+                break;
+            }
+        }
+    }
+    if !findings.is_empty() {
+        findings.extend(removal.unresolved.take());
+        removal.unresolved = Some(findings.join(" · "));
+    }
+    Ok(())
 }
 
 /// Construct the very same tangent arcs used in the cut calculation. The second
@@ -299,25 +500,7 @@ pub(super) fn overlay(s: &Session, travel: &Travel) -> Vec<(Vec<V3>, bool)> {
             if route.measure(&points).is_err() {
                 continue;
             }
-            let mut line = vec![points[0]];
-            for corner in points.windows(3) {
-                let [a, b, c] = [corner[0], corner[1], corner[2]];
-                let u = scale(sub(b, a), 1. / norm(sub(b, a)));
-                let v = scale(sub(c, b), 1. / norm(sub(c, b)));
-                let theta = dot(u, v).clamp(-1., 1.).acos();
-                if theta < 1e-7 {
-                    line.push(b);
-                    continue;
-                }
-                let r = route.radius;
-                let n = scale(sub(v, scale(u, theta.cos())), 1. / theta.sin());
-                let entry = sub(b, scale(u, r * (theta / 2.).tan()));
-                for i in 0..=16 {
-                    let (sin, cos) = (theta * i as f64 / 16.).sin_cos();
-                    line.push(add(entry, add(scale(u, r * sin), scale(n, r * (1. - cos)))));
-                }
-            }
-            line.push(points[end]);
+            let line = route.centreline(&points);
             lines.push((line, moved));
         }
     }
@@ -394,6 +577,11 @@ pub(super) fn controls(
     caption(
         w,
         section,
+        "Plug stroke is a straight displacement in assembly x, y, z (mm).",
+    );
+    caption(
+        w,
+        section,
         "Start, clamps and plug in local mm · separate occurrence@x,y,z points with ;",
     );
     caption(
@@ -450,6 +638,23 @@ pub(super) fn controls(
         match made {
             Ok(e) => apply_edit(w, &v, &shared, "Route harness", e),
             Err(e) => v.say(w, e),
+        }
+    });
+    let v = view.clone();
+    look::button(w, row, "Remove harness route", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return v.say(w, "Open a project first.");
+        };
+        let name = look::field_text(w, fields[0]);
+        let edit = read(&shared.session.borrow()).and_then(|mut plan| {
+            plan.routes
+                .remove(name.trim())
+                .ok_or("Name a saved harness")?;
+            plan.edit()
+        });
+        match edit {
+            Ok(e) => apply_edit(w, &v, &shared, "Remove harness route", e),
+            Err(why) => v.say(w, why),
         }
     });
     let v = view.clone();
@@ -524,6 +729,34 @@ mod tests {
                 .unwrap_err()
                 .contains("Bend")
         );
+    }
+
+    #[test]
+    fn removal_checks_the_cable_between_endpoints() {
+        let (body, _) = model::reach("sensor", [1., 0., 0.], [1., 0., 0.], [2.; 3], 1., 0.).unwrap();
+        let body = WorldBox { centre: [0.; 3], ..body };
+        let removal = Removal {
+            moving: body.number,
+            steps: vec![([1., 0., 0.], 10.)],
+            first: None,
+            unresolved: None,
+            minimum_mm: 0.,
+            minimum_bound_mm: 0.,
+        };
+        let mut route = Route {
+            anchors: vec![("a".into(), [0.; 3]); 2],
+            length: 10.,
+            radius: 1.,
+            relief: 1.,
+            diameter: 1.,
+            excursion: [0.; 3],
+        };
+        let line = |z| vec![[5., -5., z], [5., 5., z]];
+        assert!(crossing(&route, &line(0.), &body, &removal).unwrap().unwrap().contains("3.500 mm"));
+        assert!(crossing(&route, &line(2.), &body, &removal).unwrap().is_none());
+        route.length = 12.;
+        assert!(crossing(&route, &line(2.), &body, &removal).unwrap().unwrap().contains("slack"));
+        assert!(crossing(&route, &line(10.), &body, &removal).unwrap().is_none());
     }
 
     fn apply(s: &mut Session, e: Edit) {
@@ -628,5 +861,9 @@ mod tests {
         assert!(instructions[0].contains("replaceable via right pod"));
         assert!(instructions[0].contains("insert 20 mm along [-1.000,"));
         assert!(instructions[0].contains("fit cover with T10"));
+        assert!(instructions[2].contains("Harness loom · start #1"));
+        assert!(instructions[2].contains("plug #2"));
+        assert!(instructions[2].contains("stretching by 5.000 mm at 100.00%"));
+        assert!(instructions[2].contains("to [111.000, 23.913, 23.913] mm"));
     }
 }

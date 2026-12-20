@@ -181,6 +181,17 @@ async fn run(
 }
 
 pub(crate) fn show(w: &mut World, page: NodeIdx) {
+    inputs(w, page, None)
+}
+
+type Recovery = dyn Fn(&mut World) -> Result<(String, String, i64), String>;
+
+/// Receipt only. Resolve the serial, idempotency key and effective time again on click.
+pub(crate) fn recovery(w: &mut World, page: NodeIdx, source: Box<Recovery>) {
+    inputs(w, page, Some(source))
+}
+
+fn inputs(w: &mut World, page: NodeIdx, recovery: Option<Box<Recovery>>) {
     let Some(setup) = w.ext::<Setup>() else {
         return;
     };
@@ -246,6 +257,31 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
     );
     let owner = field(w, "Owner Person UID", "");
     let resource = field(w, "Resource Record UID", "");
+    if let Some(source) = recovery {
+        let location = field(w, "Recovery location", "");
+        let custodian = field(w, "Custodian", "");
+        let evidence = field(w, "Removal evidence Record UID", "");
+        button(w, "Confirm receipt of recovered unit", Box::new(move |w| {
+            let (lot, request, effective_at) = source(w)?;
+            Ok(Command::Post(Operation {
+                request,
+                effective_at,
+                evidence: look::field_text(w, evidence),
+                stock: Lot {
+                    resource: look::field_text(w, resource),
+                    owner: look::field_text(w, owner),
+                    unit: "each".into(),
+                    scale: 0,
+                    lot,
+                    location: look::field_text(w, location),
+                    custodian: look::field_text(w, custodian),
+                },
+                quantity: 1,
+                movement: Movement::Receive { price: None },
+            }))
+        }));
+        return;
+    }
     let lot = field(w, "Lot", "supplier-17");
     let location = field(w, "Location", "mill");
     let custodian = field(w, "Custodian", "miller");

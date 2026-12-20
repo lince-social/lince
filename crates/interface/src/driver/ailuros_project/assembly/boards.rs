@@ -46,7 +46,10 @@ pub(super) fn height(
     fallback: f64,
 ) -> Result<(f64, String), String> {
     if let Some(h) = measured {
-        if h.footprint != part.lib_id || h.value.as_deref() != part.footprint.property("Value") {
+        if h.footprint != part.lib_id
+            || h.value.as_deref() != part.footprint.property("Value")
+            || (h.bounds_mm.is_some() && h.mirrored != part.mirror)
+        {
             return Err(format!(
                 "{} changed since its height was measured. Pick its pad and measure again.",
                 part.reference().unwrap_or(&part.uuid)
@@ -95,16 +98,10 @@ pub(super) fn contours(
             });
         }
         for hole in holes {
-            let r = hole.diameter_mm / 2.;
-            let [w, h] = hole.slot_mm.unwrap_or([2. * r; 2]);
             let points = (0..32)
                 .map(|i| {
-                    let (sin, cos) = (std::f64::consts::TAU * (i as f64 + 0.5) / 32.).sin_cos();
-                    [
-                        hole.at[0] - centre[0] + cos * r + cos.signum() * (w / 2. - r),
-                        hole.at[1] - centre[1] + sin * r + sin.signum() * (h / 2. - r),
-                        z,
-                    ]
+                    let [x, y] = hole.rim(std::f64::consts::TAU * (i as f64 + 0.5) / 32.);
+                    [x - centre[0], y - centre[1], z]
                 })
                 .collect();
             lines.push(Contour {
@@ -126,6 +123,26 @@ pub(super) fn contours(
         }
     }
     lines.into()
+}
+
+pub(super) fn measured_polygon(
+    session: &Session,
+    board: &str,
+    part: &Placement,
+) -> Result<Option<Vec<[i64; 2]>>, String> {
+    let record = measurements(session)?;
+    let Some(m) = record.heights.get(board).and_then(|h| h.get(&part.uuid)) else {
+        return Ok(None);
+    };
+    height(part, Some(m), 0.)?;
+    let Some([[x0, y0], [x1, y1]]) = m.bounds_mm else { return Ok(None) };
+    let (s, c) = (f64::from(part.rotation_mdeg) / 1e3).to_radians().sin_cos();
+    Ok(Some([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].into_iter().map(|[x, y]| {
+        [
+            part.at[0] + ((c * x - s * y) * 1e6).round() as i64,
+            part.at[1] - ((s * x + c * y) * 1e6).round() as i64,
+        ]
+    }).collect()))
 }
 
 fn measurements(session: &Session) -> Result<Measurements, String> {
@@ -168,6 +185,7 @@ fn measure_part(
     session: &Session,
     selected: Option<ObjectKey>,
     mm: &str,
+    bounds: &str,
     source: &str,
 ) -> Result<Edit, String> {
     let Some(ObjectKey::BoardPad {
@@ -187,12 +205,26 @@ fn measure_part(
         .filter(|p| p.footprint.pad(&pad).is_some())
         .ok_or("the selected footprint or pad is missing")?;
     let mut record = measurements(session)?;
+    let bounds_mm = if bounds.trim().is_empty() {
+        None
+    } else {
+        let values = bounds
+            .split(',')
+            .map(|s| decimal("Body bounds", s).map(|d| d.to_f64()))
+            .collect::<Result<Vec<_>, _>>()?;
+        let [x0, y0, x1, y1] = values.as_slice() else {
+            return Err("Give body bounds as minimum x, minimum y, maximum x, maximum y".into());
+        };
+        Some([[*x0, *y0], [*x1, *y1]])
+    };
     record.heights.entry(board).or_default().insert(
         footprint,
         Height {
             footprint: part.lib_id.clone(),
             value: part.footprint.property("Value").map(str::to_owned),
             mm: decimal("Measured height", mm)?.to_f64(),
+            bounds_mm,
+            mirrored: part.mirror,
             source: source.trim().into(),
         },
     );
@@ -228,6 +260,12 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, desig
     });
     let row = look::wrap_row(w, section);
     let mm = field(w, row, "Measured height", "", 85.);
+    let bounds = field(w, row, "Body bounds", "", 180.);
+    super::caption(
+        w,
+        section,
+        "Optional body bounds in mm from the pad footprint origin, viewed from above with rotation removed. Enter min x, min y, max x, max y. Blank uses pads for preview only.",
+    );
     let v = view.clone();
     look::button(w, row, "Measure selected part", move |w| {
         let Some(shared) = v.shared(w) else {
@@ -237,6 +275,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, desig
             &shared.session.borrow(),
             shared.selected().map(|s| s.key),
             &look::field_text(w, mm),
+            &look::field_text(w, bounds),
             &look::field_text(w, source),
         );
         match made {
@@ -269,7 +308,14 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, desig
         }
         for (name, parts) in record.heights {
             for (uuid, h) in parts {
-                lines.push(format!("{name} · {uuid} · {} mm · {}", h.mm, h.source));
+                let extent = h.bounds_mm.map_or_else(
+                    || "pad preview only".to_owned(),
+                    |[lo, hi]| format!("body {lo:?} to {hi:?} mm"),
+                );
+                lines.push(format!(
+                    "{name} · {uuid} · {} mm · {extent} · {}",
+                    h.mm, h.source
+                ));
             }
         }
         if lines.is_empty() {
@@ -359,8 +405,19 @@ mod tests {
             footprint: "9a510d2b-744a-40a6-aaeb-000000000101".into(),
             pad: "1".into(),
         };
-        assert!(measure_part(&session, Some(pad.clone()), "-2", "C7").is_err());
-        let height = measure_part(&session, Some(pad), "4.2 mm", "C7").unwrap();
+        assert!(measure_part(&session, Some(pad.clone()), "-2", "", "C7").is_err());
+        use lince_world::interference::spatial::Geometry;
+        let preview = measure_part(&session, Some(pad.clone()), "4.2 mm", "", "C7").unwrap();
+        apply(&mut session, preview);
+        let before = model::design("Divider", 0, &session, key).unwrap();
+        assert!(
+            before
+                .blocks
+                .iter()
+                .any(|b| b.name == "R1" && b.geometry == Geometry::Preview)
+        );
+        assert!(measure_part(&session, Some(pad.clone()), "4.2", "2,0,1,2", "C7").is_err());
+        let height = measure_part(&session, Some(pad), "4.2 mm", "-3,-2,3,2", "C7").unwrap();
         apply(&mut session, height);
         let file = BoardFile::parse(name, session.bytes_of(key).unwrap()).unwrap();
         let edits = super::super::super::board::add_keepout(
@@ -379,6 +436,8 @@ mod tests {
         let design = model::design("Divider", 0, &session, key).unwrap();
         let r1 = design.blocks.iter().find(|b| b.name == "R1").unwrap();
         // The back face is 1.6 mm below the origin. R1 extends another 4.2 mm down.
+        assert_eq!(r1.geometry, Geometry::Envelope);
+        assert_eq!(r1.half[..2], [3., 2.]);
         assert!((r1.centre[2] + 3.7).abs() < 1e-9);
         assert!((r1.half[2] - 2.1).abs() < 1e-9);
         let slab = &design.blocks[0];
@@ -389,5 +448,18 @@ mod tests {
         assert!(areas[0].points.contains(&[5., -2.5, -0.8]));
         assert!(areas[0].points.contains(&[15., -7.5, -0.8]));
         assert!(design.holes.iter().any(|h| h.at == [10., -5.]));
+
+        // A rule area can cut a body away from the pad centres. Check it in the
+        // same frame as the measured body, even if the footprint origin stays clear.
+        let file = BoardFile::parse(name, session.bytes_of(key).unwrap()).unwrap();
+        let r1 = file.placement("9a510d2b-744a-40a6-aaeb-000000000101").unwrap();
+        let frame = lince_ecad::kicad::frame::frame(&file).unwrap();
+        let body = measured_polygon(&session, key, r1).unwrap();
+        assert!(body.is_some());
+        let crossing = vec![
+            [24_000_000, 15_500_000], [26_000_000, 15_500_000],
+            [26_000_000, 16_000_000], [24_000_000, 16_000_000],
+        ];
+        assert!(frame.check_placement(&file, r1, Some(crossing)).unwrap_err().contains("keepout"));
     }
 }

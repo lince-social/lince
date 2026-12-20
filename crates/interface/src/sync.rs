@@ -199,14 +199,42 @@ pub(crate) fn take(
 #[derive(Clone)]
 pub struct Backup {
     pending: Arc<Mutex<Option<BackupRequest>>>,
+    exchange: Arc<Mutex<Option<cell::module_transfer::Request>>>,
+    installed: bool,
     end: mpsc::Sender<()>,
 }
 impl Backup {
     pub fn new(end: mpsc::Sender<()>) -> Self {
         Self {
             pending: Default::default(),
+            installed: false,
+            exchange: Default::default(),
             end,
         }
+    }
+    pub(crate) fn in_product(mut self, installed: bool) -> Self {
+        self.installed = installed;
+        self
+    }
+    pub(crate) fn take_exchange(&self) -> Option<cell::module_transfer::Request> {
+        self.exchange.lock().ok()?.take()
+    }
+    pub(crate) fn request_exchange(&self, w:&mut World, item:ItemId, request:cell::module_transfer::Request)->Result<(),String>{
+        if !self.installed || w.cell_source(item).is_some() {
+            return Err("Use the local owner’s installed window for a hardware exchange".into());
+        }
+        if !crate::insight::work_saved(w) {
+            return Err("Finish editing and wait for pending saves".into());
+        }
+        let backup=self.pending.lock().map_err(|_|"Backup unavailable")?;
+        let mut slot=self.exchange.lock().map_err(|_|"Exchange unavailable")?;
+        if backup.is_some() || slot.is_some(){return Err("An offline operation is already pending".into());}
+        *slot=Some(request);
+        if self.end.send(()).is_err() {
+            slot.take();
+            return Err("Window already stopped".into());
+        }
+        Ok(())
     }
     pub fn take(&self) -> Option<BackupRequest> {
         self.pending.lock().ok()?.take()
@@ -219,6 +247,9 @@ pub fn install(
     grants: crate::carry::GrantsSlot,
     uids: Arc<Mutex<crate::adapter::rows::Interner>>,
 ) {
+    if !session && backup.installed {
+        w.set_ext(Rc::new(backup.clone()));
+    }
     w.set_ext(Rc::new(lince_component_hosts::LocationControls(Rc::new(
         move |w, parent, record| {
             let Some(uid) = uids.lock().ok().and_then(|i| i.uid(record).cloned()) else {
@@ -406,8 +437,8 @@ pub fn install(
                     .pending
                     .lock()
                     .map_err(|_| "Backup coordinator unavailable")?;
-                if slot.is_some() {
-                    return Err("A backup is already pending".into());
+                if slot.is_some() || backup.exchange.lock().map_err(|_|"Exchange unavailable")?.is_some() {
+                    return Err("An offline operation is already pending".into());
                 }
                 *slot = Some(request);
                 if backup.end.send(()).is_err() {

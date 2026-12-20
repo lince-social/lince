@@ -760,7 +760,8 @@ impl std::error::Error for Mismatch {}
 /// A checkpoint is not a file you may restore anywhere. Swapping a pod changes the assembly
 /// hash, and restoring across that change would carry the old pod's mass into a run reported as
 /// the new one's: [`Checkpoint::accepts`] refuses it and names the key that differs.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Checkpoint {
     pub assembly_hash: String,
     pub solver: String,
@@ -1624,7 +1625,8 @@ impl Prediction {
 }
 
 /// Where the base stands and how far its wheels and its body have gone.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Travel {
     /// The axle midpoint, metres, in the floor plane.
     pub at_m: [f64; 2],

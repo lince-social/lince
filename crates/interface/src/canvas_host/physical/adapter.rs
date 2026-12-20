@@ -61,6 +61,15 @@ pub(super) struct Input {
     msg: Message,
 }
 
+pub(super) fn pointer(interaction: model::Interaction) -> Input {
+    let e = &interaction.evidence;
+    Input {
+        device: e.device.clone(), session: e.session.clone(),
+        surface: e.surface.clone(), revision: e.calibration_revision,
+        msg: Message::Interaction(interaction),
+    }
+}
+
 impl Command {
     fn prepare(
         self,
@@ -85,7 +94,10 @@ impl Command {
         let msg = match self {
             Self::Clock => Message::Clock,
             Self::Observe { evidence } => Message::Observation(evidence, None),
-            Self::Interact { interaction } => Message::Interaction(interaction),
+            Self::Interact { interaction } => {
+                if interaction.pointer == pointing::HAND { return Err("This pointer belongs to the local hand camera.".into()); }
+                Message::Interaction(interaction)
+            }
             Self::Frame { evidence, jpeg } => {
                 let bytes = BASE64_STANDARD.decode(jpeg).map_err(|e| e.to_string())?;
                 if bytes.len() > 524288 {
@@ -300,6 +312,14 @@ pub(super) fn apply(
                 if room != drag.room || frame != drag.frame {
                     return Err("Room frame changed during the gesture.".into());
                 }
+                let guard = if id == pointing::HAND {
+                    let authority = s.hand.as_ref().ok_or("The hand grant ended.")?.authority();
+                    let station = s.registration.as_ref().ok_or("Registration ended.")?.station.clone();
+                    Some((authority, station))
+                } else {
+                    None
+                };
+                let allowed = move || guard.is_none_or(|(auth, station)| auth.current() && station.live());
                 if let Some(task) = drag.task {
                     if revision(host, s.ws)? != drag.revision {
                         return Err("The canvas changed during the gesture.".into());
@@ -340,7 +360,7 @@ pub(super) fn apply(
                     if s.released() {
                         return Err("The installation was closed.".into());
                     }
-                    return task.apply(&host.cell, board, column).map(Some);
+                    return task.apply(&host.cell, board, column, allowed).map(Some);
                 }
                 pose.position[0] =
                     drag.position[0] + (point.local[0] - drag.local[0]) * drag.span[0];
@@ -385,7 +405,7 @@ pub(super) fn apply(
                         expected_revision: drag.revision,
                         mutation,
                     },
-                    Box::new(|| true),
+                    Box::new(allowed),
                 )?;
                 if s.receipts.len() == 64 {
                     s.receipts.remove(0);

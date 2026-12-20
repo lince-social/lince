@@ -753,12 +753,31 @@ mod tests {
         let whole = [(head, true), ("ailuros_native_bench", false), (rest, true)];
         let format = row(&whole, "ailuros-project-format");
         assert_eq!(format["credited"], serde_json::json!(true));
-        // A one-case tie is credited by its own case passing, and not by another's.
-        let bench = row(&whole, "ailuros-native-bench");
-        assert_eq!(bench["journey"], serde_json::json!(["ailuros_native_bench"]));
-        assert_eq!(bench["credited"], serde_json::json!(false), "it failed");
-        let bench = row(&[("ailuros_native_bench", true)], "ailuros-native-bench");
-        assert_eq!(bench["credited"], serde_json::json!(true));
+        let bench = "ailuros_native_bench";
+        let reopen = "ailuros_native_bench_reopen";
+        for (results, expected) in [
+            (&[(bench, true)][..], false),
+            (&[(reopen, true), (bench, true)][..], false),
+            (&[(bench, true), (reopen, false)][..], false),
+            (&[(bench, false), (reopen, true)][..], false),
+            (&[(bench, true), (reopen, true)][..], true),
+        ] {
+            let entry = row(results, "ailuros-native-bench");
+            assert_eq!(entry["journey"], serde_json::json!([bench, reopen]));
+            assert_eq!(entry["credited"], serde_json::json!(expected), "{results:?}");
+        }
+
+        // Simulation detail has a single case. Only its own pass earns credit.
+        let detail = "ailuros_simulation_detail";
+        for (results, expected) in [
+            (&whole[..], false),
+            (&[(detail, false)][..], false),
+            (&[(detail, true)][..], true),
+        ] {
+            let entry = row(results, "ailuros-simulation-detail");
+            assert_eq!(entry["journey"], serde_json::json!([detail]));
+            assert_eq!(entry["credited"], serde_json::json!(expected), "{results:?}");
+        }
     }
 
     #[test]

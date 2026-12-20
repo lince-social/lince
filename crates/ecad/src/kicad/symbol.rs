@@ -20,7 +20,8 @@ pub const MAX_PINS: usize = 1024;
 pub const MAX_EXTENDS: usize = 8;
 
 /// A pin's electrical role, which the rule checks read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum ElectricalType {
     /// `input`.
     Input,

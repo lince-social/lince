@@ -11,6 +11,7 @@ case ailuros_native_bench_reopen
 after "ailuros_native_bench"
 tags interface ailuros
 timeout 90
+recipient
 data "ailuros-bench"
 grant write "ailuros-bench/Bench.ailuros"
 

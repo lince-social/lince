@@ -32,7 +32,9 @@
 //! references, so recursion is structurally impossible rather than merely
 //! refused. Opening a project never executes an imported model — expansion and
 //! evaluation happen only when a caller asks for a study.
+pub mod compose;
 pub mod curve;
+pub mod sweep;
 pub mod expand;
 pub mod expression;
 pub mod spice;
@@ -112,6 +114,10 @@ pub struct ParameterSpec {
     pub max: f64,
     #[serde(default)]
     pub default: Option<f64>,
+    /// If present, the parameter reads this field of the placed symbol in
+    /// the stated unit. A bare model can still be characterized in a fixture.
+    #[serde(default)]
+    pub field: Option<String>,
 }
 
 /// A control the builder turns. A numeric control declares its range and
@@ -588,6 +594,12 @@ impl Definition {
     /// The checks run in budget order, so an over-budget document reports which
     /// budget it exceeded rather than failing later on a consequence of it.
     pub fn check(&self, limits: &Limits) -> Result<(), Error> {
+        self.check_structure(limits, false)
+    }
+
+    /// The graph editor alone can hold an empty element list. Every other
+    /// constraint is shared with the reader used at expansion.
+    fn check_structure(&self, limits: &Limits, draft: bool) -> Result<(), Error> {
         admit(&self.schema, &self.evaluator)?;
         for (field, text) in [
             ("id", &self.id),
@@ -632,7 +644,7 @@ impl Definition {
                 found: self.elements.len(),
             });
         }
-        if self.ports.is_empty() || (self.elements.is_empty() && self.trigger.is_none()) {
+        if self.ports.is_empty() || (!draft && self.elements.is_empty() && self.trigger.is_none()) {
             return Err(Error::Schema(
                 "a model declares at least one external port and one element or a trigger".into(),
             ));
@@ -651,6 +663,7 @@ impl Definition {
                 }
             }
         }
+        let mut field_units = BTreeMap::new();
         for (key, spec) in &self.parameters {
             if !name(key) || key == EQUILIBRIUM {
                 return Err(Error::Schema(format!(
@@ -659,6 +672,17 @@ impl Definition {
             }
             Dimension::parse(&format!("parameters.{key}.unit"), &spec.unit)?;
             bounds(&format!("parameters.{key}"), spec.min, spec.max)?;
+            if let Some(field) = &spec.field
+                && (field.trim().is_empty() || field.trim() != field || field.len() > 96 ||
+                    field.chars().any(char::is_control))
+            {
+                return Err(Error::Schema(format!("parameters.{key}.field needs a sheet property name")));
+            }
+            if let Some(field) = &spec.field
+                && field_units.insert(field, &spec.unit).is_some_and(|old| old != &spec.unit)
+            {
+                return Err(Error::Schema(format!("{field} cannot supply different units")));
+            }
             if let Some(default) = spec.default
                 && !(spec.min..=spec.max).contains(&default)
             {

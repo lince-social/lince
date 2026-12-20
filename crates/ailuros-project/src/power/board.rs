@@ -25,7 +25,7 @@
 use std::collections::BTreeSet;
 
 use lince_ecad::kicad::board::{BoardFile, Placement};
-use lince_ecad::kicad::layout::{self, Layout};
+use lince_ecad::kicad::layout::Layout;
 use lince_ecad::routing::{self, Measured, PathSegment, ROUTED_BASE, Stackup};
 
 use super::copper::{self, Copper};
@@ -42,7 +42,19 @@ pub struct BoardInput<'a> {
     pub revision: RevisionId,
 }
 
-/// The routed track or via `uuid` of `board`, as a path names it.
+impl BoardInput<'_> {
+    /// Power models and release share the same outline, layer order,
+    /// placement transforms and pour freshness check.
+    pub fn finished(&self) -> Result<lince_ecad::kicad::finished::Finished<'_>, String> {
+        lince_ecad::kicad::finished::Finished::read(self.file, [0, 0])
+    }
+
+    pub fn layout(&self) -> Result<Layout, String> {
+        self.finished()?.electrical()
+    }
+}
+
+/// The routed track or via of a board, as a path names it.
 pub fn copper(project: &ProjectId, board: &str, uuid: &str) -> Result<ObjectRef, Error> {
     ObjectRef::new(
         project.clone(),
@@ -60,15 +72,18 @@ pub(crate) fn copper_revision(uuid: &str, n: u32) -> RevisionId {
     RevisionId(format!("{} copper {uuid} revision {n}", super::record::PATH))
 }
 
-fn placement<'a>(file: &'a BoardFile, part: &str) -> Option<&'a Placement> {
-    file.placements()
-        .iter()
-        .find(|p| p.reference() == Some(part))
+fn placement<'a>(file: &'a BoardFile, part: &str) -> Result<&'a Placement, String> {
+    let mut matches = file.placements().iter().filter(|p| p.reference() == Some(part));
+    let placed = matches.next().ok_or_else(|| format!("{part} is not placed on the board"))?;
+    if matches.next().is_some() {
+        return Err(format!("{part} identifies more than one footprint on the board."));
+    }
+    Ok(placed)
 }
 
-/// Whether the board places `part`.
+/// Whether the board places one or more footprints with this reference.
 pub fn places(file: &BoardFile, part: &str) -> bool {
-    placement(file, part).is_some()
+    file.placements().iter().any(|p| p.reference() == Some(part))
 }
 
 /// Pad `pin` of `input`'s board, as a path names it.
@@ -77,8 +92,7 @@ pub(crate) fn pad_ref(
     input: &BoardInput<'_>,
     pin: &Pin,
 ) -> Result<ObjectRef, Error> {
-    let placed = placement(input.file, &pin.part)
-        .ok_or_else(|| Error::Refused(format!("{} is not placed on the board", pin.part)))?;
+    let placed = placement(input.file, &pin.part).map_err(Error::Refused)?;
     ObjectRef::new(
         project.clone(),
         Vec::new(),
@@ -93,8 +107,7 @@ pub(crate) fn pad_ref(
 
 /// The net `pin`'s pad is on, or why it has none.
 pub(crate) fn net_of(file: &BoardFile, pin: &Pin) -> Result<String, String> {
-    let placed = placement(file, &pin.part)
-        .ok_or_else(|| format!("{} is not placed on the board", pin.part))?;
+    let placed = placement(file, &pin.part)?;
     placed
         .nets
         .get(&pin.pin)
@@ -171,7 +184,7 @@ fn side(
         )));
     }
     let cables = record.cables_of(lead);
-    let anchor = placement(input.file, &lead.part).map_or([0, 0], |p| p.at);
+    let anchor = placement(input.file, &lead.part).map_err(Error::Refused)?.at;
     let measured: Vec<Measured> = cables
         .iter()
         .map(|c| Measured {
@@ -281,7 +294,7 @@ pub fn compile(
              it draws"
         ))
     })?;
-    let layout = layout::copper(input.file)
+    let layout = input.layout()
         .map_err(|why| Error::Refused(format!("{}: {why}", input.path)))?;
     let physical = copper::physical(input, &layout, record, None)?;
     let out = side(

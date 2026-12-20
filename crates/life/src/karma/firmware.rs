@@ -569,6 +569,7 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     }
     let row = look::wrap_row(w, frame);
     step(w, row, "Find USB devices", "ports");
+    step(w, row, "Discover wired and authorized devices", "modules");
     step(w, row, "Probe selected ESP", "probe");
     step(w, row, "Inspect installed firmware", "inspect");
     step(w, row, "Open USB setup", "usb-setup");

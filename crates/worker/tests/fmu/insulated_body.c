@@ -39,6 +39,7 @@ typedef struct {
     double event_time;
     double crash;
     int initializing;
+    int tripped;
 } State;
 
 typedef struct {
@@ -161,11 +162,11 @@ fmi3Status fmi3DoStep(void *instance, double at, double step, bool no_set_prior,
     if (m->s.crash >= 1.0) abort();
     double end = at + step;
     double event = m->s.event_time;
-    if (m->early_return_allowed && event > at && event < end) {
+    if (m->early_return_allowed && !m->s.tripped && event > at && event < end) {
         end = event;
         *early_return = true;
-        *event_handling_needed = true;
-        m->s.event_time = -1.0;
+        /* The host did not negotiate event mode. The transition is internal. */
+        m->s.tripped = 1;
     }
     m->s.temperature += m->s.power * (end - at) / m->s.capacity;
     m->s.time = end;

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 use store::signal_endpoints::Endpoint;
 pub mod receiver;
+pub mod modules;
 
 pub const STREAM_MAX_PAYLOAD: usize = ailuros_protocol::MAX_DATA;
 pub const AUTH_MAX_PAYLOAD: usize = ailuros_protocol::MAX_AUTH_CONTROL;

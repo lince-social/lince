@@ -76,6 +76,8 @@ fn insulated_body(dir: &Path) -> (Vec<u8>, String) {
     (
         pack(&[
             ("modelDescription.xml", &description),
+            ("sources/buildDescription.xml", include_bytes!("fmu/buildDescription.xml")),
+            ("sources/insulated_body.c", include_bytes!("fmu/insulated_body.c")),
             (&fmi::library_member(platform, "insulated_body"), &bytes),
             ("resources/readme.txt", b"an insulated body"),
         ]),
@@ -135,7 +137,7 @@ fn open(
         inputs: vec![Input::Sealed(blob)],
         limits,
         readable: fmi::library_paths(),
-        requirement: Requirement::LabelTrusted,
+        requirement: Requirement::Confined,
     };
     match launcher.open_fmi(request, lease, cancel) {
         Ok(session) => Ok(Some(session)),
@@ -277,9 +279,10 @@ fn an_fmu_returns_early_at_its_event_and_its_state_goes_back() {
     };
     // The step to 0.4 s stops at the event, early, and says where.
     let stepped = step(&mut session, &cancel, 0.3, 0.1);
-    assert!(stepped.early && stepped.event, "{stepped:?}");
+    assert!(stepped.early && !stepped.event, "{stepped:?}");
     assert!((stepped.last_successful - 0.35).abs() < 1e-12);
     let at_event = values(&mut session, &cancel, &[TEMPERATURE])[0];
+    assert_eq!(values(&mut session, &cancel, &[EVENT_TIME]), [0.35]);
     // By hand: 300 + 0.8 × 0.35 / 10.
     assert!((at_event - 300.028).abs() < 1e-9, "{at_event}");
     // The loss switches off at the event; the body holds its heat to 1 s.
@@ -456,6 +459,9 @@ fn dahlquist_reference_reproduces_its_euler_sequence_and_misses_the_analytical_a
         .expect("UTF-8");
         text
     };
+    assert_eq!(attribute(&description,"fmiModelDescription","","fmiVersion"),"3.0");
+    assert_eq!(attribute(&description,"CoSimulation","","canGetAndSetFMUState"),"true");
+    assert_eq!(attribute(&description,"CoSimulation","","fixedInternalStepSize").parse::<f64>().unwrap(),0.1);
     let token = attribute(&description, "fmiModelDescription", "", "instantiationToken");
     let identifier = attribute(&description, "CoSimulation", "", "modelIdentifier");
     let x: u32 = attribute(&description, "Float64", "x", "valueReference")
@@ -472,6 +478,7 @@ fn dahlquist_reference_reproduces_its_euler_sequence_and_misses_the_analytical_a
     assert_eq!(values(&mut session, &cancel, &[x]), [1.0]);
     // Ten steps of 0.1 s, saving the state at 0.5 s.
     let mut saved = None;
+    let mut sequence = vec![1.0_f64];
     for k in 0..10 {
         if k == 5 {
             let Ok(Reply::State { handle }) = session.call(&Call::GetState, &cancel) else {
@@ -480,31 +487,38 @@ fn dahlquist_reference_reproduces_its_euler_sequence_and_misses_the_analytical_a
             saved = Some(handle);
         }
         let stepped = step(&mut session, &cancel, f64::from(k) * 0.1, 0.1);
-        assert!(!stepped.early);
+        assert!(!stepped.early && !stepped.terminate && !stepped.event);
+        assert!((stepped.last_successful - f64::from(k+1)*0.1).abs() < 1e-12);
+        sequence.push(values(&mut session, &cancel, &[x])[0]);
     }
-    let finished = values(&mut session, &cancel, &[x])[0];
+    let finished = sequence[10];
     // Restore 0.5 s and replay the last five steps.
     let handle = saved.expect("saved");
     assert_eq!(
         session.call(&Call::SetState { handle }, &cancel),
         Ok(Reply::Done)
     );
+    let mut repeated = vec![values(&mut session,&cancel,&[x])[0]];
     for k in 5..10 {
-        step(&mut session, &cancel, f64::from(k) * 0.1, 0.1);
+        let point=step(&mut session, &cancel, f64::from(k) * 0.1, 0.1);
+        assert!(!point.early && !point.event && !point.terminate);
+        assert!((point.last_successful-f64::from(k+1)*0.1).abs()<1e-12);
+        repeated.push(values(&mut session,&cancel,&[x])[0]);
     }
-    let replayed = values(&mut session, &cancel, &[x])[0];
+    assert_eq!(session.call(&Call::FreeState{handle}, &cancel), Ok(Reply::Done));
     close(session, &cancel);
 
     // Two independent claims, each against an answer obtained without this code.
-    let euler = 0.9f64.powi(10);
     let analytical = (-1.0f64).exp();
-    let exchange = (finished - euler).abs();
-    let replay = (replayed - finished).abs();
+    assert!(sequence.iter().chain(&repeated).all(|x|x.is_finite()));
+    let exchange = sequence.iter().enumerate().map(|(k,x)|(x-0.9f64.powi(k as i32)).abs()).fold(0.,f64::max);
+    let replay = sequence[5..].iter().zip(&repeated).map(|(a,b)|(a-b).abs()).fold(0.,f64::max);
     let numerical = (finished - analytical).abs();
     eprintln!(
-        "Dahlquist: x(1 s) = {finished:.10}; exchange |x − 0.9^10| = {exchange:.3e} (tolerance \
-         1e-8); replay |x' − x| = {replay:.3e}; numerical |x − e^-1| = {numerical:.6} (tolerance \
-         0.001)"
+        "Reference FMUs v0.0.42 · Dahlquist x(1 s) = {finished:.10}\nExchange · {} · max |x[k] − 0.9^k| = {exchange:.3e} · limit 1e-8\nReplay from 0.5 s · {} · max |x' − x| = {replay:.3e}\nNumerical accuracy · {} · |x − exp(−1)| = {numerical:.6} · limit 0.001",
+        if exchange<=1e-8 {"passed"}else{"failed"},
+        if replay<=1e-8 {"passed"}else{"failed"},
+        if numerical<=0.001 {"passed"}else{"failed"}
     );
     assert!(exchange <= 1e-8, "the exchange check: {exchange}");
     assert!(replay <= 1e-8, "the replay from 0.5 s: {replay}");
@@ -512,4 +526,33 @@ fn dahlquist_reference_reproduces_its_euler_sequence_and_misses_the_analytical_a
         numerical > 1e-3,
         "the same answer misses the analytical solution: {numerical}"
     );
+}
+
+#[test]
+fn the_source_body_tracks_held_power_at_three_communication_intervals() {
+    let scratch=tempfile::tempdir().unwrap();
+    let (archive,digest)=insulated_body(scratch.path());
+    let launcher=launcher(&scratch.path().join("workers"));
+    for (interval,off) in [None,Some(350u32)].into_iter().flat_map(|off|[100u32,50,25].map(|rate|(rate,off))) {
+        let cancel=Cancel::new().unwrap();
+        let job=open_job(BOTH,false,"insulated_body",TOKEN);
+        let Some(mut worker)=open("thermal intervals",&launcher,archive.clone(),job,&cancel).unwrap() else{return};
+        assert_eq!(worker.opened().library_blake3,digest);
+        initialize(&mut worker,&cancel,&[(POWER,0.8),(3,10.)]);
+        assert_eq!(values(&mut worker,&cancel,&[TIME,POWER,TEMPERATURE]),[0.,0.8,300.]);
+        let mut points=(0..=1000u32).step_by(interval as usize).collect::<std::collections::BTreeSet<_>>();
+        points.extend(off);
+        let mut start=0;
+        for end in points.into_iter().skip(1) {
+            if Some(start)==off {set(&mut worker,&cancel,POWER,0.)}
+            let advance=step(&mut worker,&cancel,f64::from(start)*1e-3,f64::from(end-start)*1e-3);
+            assert!(!advance.early && !advance.terminate && !advance.event);
+            assert!((advance.last_successful-f64::from(end)*1e-3).abs()<=1e-12);
+            let t=values(&mut worker,&cancel,&[TEMPERATURE])[0];
+            let active=end.min(off.unwrap_or(1000));
+            assert!((t-(300.+f64::from(active)*0.00008)).abs()<=0.001);
+            start=end;
+        }
+        close(worker,&cancel);
+    }
 }

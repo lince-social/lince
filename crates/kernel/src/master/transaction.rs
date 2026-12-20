@@ -42,6 +42,8 @@ pub struct Input {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettleError {
     Past,
+    /// The current point was rolled back before publication.
+    Cancelled { at: Time },
     TooManyInputs,
     DuplicateWriter(DomainId, PortId),
     Delivery(DomainId, StepError),
@@ -115,12 +117,30 @@ pub struct Checkpoint {
     entries: Vec<Frozen>,
     wires: Vec<Wire>,
     delivered: Vec<Option<Value>>,
+    behind_len: usize,
 }
 
 impl Checkpoint {
     pub fn now(&self) -> Time {
         self.now
     }
+}
+
+/// Restore each peer independently. Losing one process must not prevent
+/// later peers in the list from returning to the complete boundary.
+fn restore(entry: &mut super::Entry, saved: &Snapshot) -> bool {
+    let domain = &mut entry.domain;
+    let ok = if domain.advance_failure().is_some() {
+        domain.recover_failed_point(saved).is_ok()
+    } else {
+        let restored = domain.set_state(saved).is_ok();
+        if domain.advance_failure().is_some() {
+            let _ = domain.recover_failed_point(saved);
+            return false;
+        }
+        restored
+    };
+    ok && domain.now() == saved.time && domain.state_hash() == saved.hash
 }
 
 impl Master {
@@ -149,10 +169,30 @@ impl Master {
                 .collect(),
             wires: self.wires.clone(),
             delivered: self.delivered.clone(),
+            behind_len: self.behind.len(),
         }
     }
 
-    fn load_point(&mut self, checkpoint: &Checkpoint) -> Result<(), SettleError> {
+    fn require_rollback(&self, at: Time) -> Result<(), SettleError> {
+        for (i, entry) in self.entries.iter().enumerate() {
+            if let Some(reason) = entry.domain.advance_failure()
+                .or_else(||entry.domain.rollback_unavailable()) {
+                return Err(SettleError::Failed { domain: i as DomainId, at, reason })
+            }
+        }
+        Ok(())
+    }
+
+    /// The capture itself can lose a worker. Check the outcome before delivering
+    /// a single input or advancing the first domain.
+    pub(super) fn rollback_point(&self, at: Time) -> Result<Checkpoint, SettleError> {
+        self.require_rollback(at)?;
+        let saved = self.checkpoint();
+        self.require_rollback(at)?;
+        Ok(saved)
+    }
+
+    pub(super) fn load_point(&mut self, checkpoint: &Checkpoint) -> Result<(), SettleError> {
         self.load_point_except(checkpoint, None)
     }
 
@@ -163,15 +203,10 @@ impl Master {
         checkpoint: &Checkpoint,
         keep: Option<DomainId>,
     ) -> Result<(), SettleError> {
+        let mut error = None;
         for (i, (e, saved)) in self.entries.iter_mut().zip(&checkpoint.entries).enumerate() {
-            if keep == Some(i as DomainId) {
-                continue;
-            }
-            e.domain
-                .set_state(&saved.state)
-                .map_err(|_| SettleError::Restore(i as DomainId))?;
-            if e.domain.now() != saved.state.time || e.domain.state_hash() != saved.state.hash {
-                return Err(SettleError::Restore(i as DomainId));
+            if keep != Some(i as DomainId) && !restore(e, &saved.state) && error.is_none() {
+                error = Some(SettleError::Restore(i as DomainId));
             }
             e.mode = saved.mode;
             e.offset = saved.offset;
@@ -180,7 +215,9 @@ impl Master {
         self.now = checkpoint.now;
         self.wakes = checkpoint.wakes;
         self.sources = checkpoint.sources;
-        Ok(())
+        self.behind.truncate(checkpoint.behind_len);
+        self.early.retain(|&(_, time)| time <= checkpoint.now);
+        error.map_or(Ok(()), Err)
     }
 
     /// Restore time as well as state. For cross-world forks, call this on a
@@ -201,7 +238,7 @@ impl Master {
         {
             return Err(SettleError::Incompatible);
         }
-        let before = self.checkpoint();
+        let before = self.rollback_point(checkpoint.now)?;
         if let Err(error) = self.load_point(checkpoint) {
             self.load_point(&before)?;
             return Err(error);
@@ -267,6 +304,16 @@ impl Master {
     /// pays for rollback support. A closed, infallible hot solver can still use
     /// the allocation-free advance_to after validating a step.
     pub fn try_advance_to(&mut self, t: Time) -> Result<Advanced, SettleError> {
+        self.try_advance_until(t, || false)
+    }
+
+    /// Like try_advance_to, polling between domain calls, during a retry
+    /// and immediately before committing the new boundary.
+    pub fn try_advance_until(
+        &mut self,
+        t: Time,
+        mut cancelled: impl FnMut() -> bool,
+    ) -> Result<Advanced, SettleError> {
         if t < self.now {
             return Err(SettleError::Past);
         }
@@ -275,7 +322,7 @@ impl Master {
         loop {
             let due = self.next_due().filter(|&at| at <= t);
             let point = due.unwrap_or(t).max(self.now);
-            let result = self.checked_point(point)?;
+            let result = self.checked_point_until(point, &mut cancelled)?;
             if due.is_some() && result.reached == point {
                 self.wakes = self.wakes.saturating_add(1);
                 self.sources.deadlines = self.sources.deadlines.saturating_add(1);
@@ -286,6 +333,36 @@ impl Master {
                 return Ok(Advanced { reached: t, work });
             }
         }
+    }
+
+    pub(super) fn advance_checked_batch(
+        &mut self, to: Stamp, batch: super::Batch,
+    ) -> Result<super::Advanced, Refusal> {
+        let refused = |at, error: SettleError| Refusal::Unsettled {
+            at, what: super::settle_reason(&error),
+        };
+        self.one_writer(&[]).map_err(|e| refused(self.now, e))?;
+        let mut delivered = 0u32;
+        while self.now < to.time || self.next_due().is_some_and(|d| d <= to.time) {
+            if delivered >= batch.budget {
+                break;
+            }
+            let due = self.next_due().filter(|&d| d <= to.time);
+            let point = due.unwrap_or(to.time).max(self.now);
+            let done = self.checked_point(point).map_err(|e| refused(point, e))?;
+            if due.is_some() && done.reached == point {
+                self.wakes = self.wakes.saturating_add(1);
+                self.sources.deadlines = self.sources.deadlines.saturating_add(1);
+            }
+            delivered = delivered.saturating_add(done.work);
+        }
+        let backlog = self.backlog(to.time);
+        Ok(super::Advanced {
+            reached: Stamp::new(self.now, 0, super::SOURCE_INPUT),
+            delivered,
+            backlog,
+            ended_early: self.now < to.time || backlog > 0,
+        })
     }
 
     /// One communication point on the checked path, accepting a validated early return (FMI,
@@ -303,45 +380,53 @@ impl Master {
     /// Any other failure — the settle at the earlier boundary included — puts every domain back at
     /// the last complete point, which stays inspectable, and is returned.
     pub(super) fn checked_point(&mut self, point: Time) -> Result<Advanced, SettleError> {
-        let before = self.checkpoint();
+        self.checked_point_until(point, &mut || false)
+    }
+
+    fn checked_point_until(
+        &mut self,
+        point: Time,
+        cancelled: &mut dyn FnMut() -> bool,
+    ) -> Result<Advanced, SettleError> {
+        if cancelled() {
+            return Err(SettleError::Cancelled { at: point });
+        }
+        let before = self.rollback_point(point)?;
         let mut staged = Vec::with_capacity(self.wires.len());
         let mut target = point;
-        let mut early = Vec::new();
+        let mut accepted = None;
         for _ in 0..=self.entries.len() {
-            match self.settle(target, &[], &mut staged, None) {
+            match self.settle(target, &[], &mut staged, None, cancelled) {
                 Ok(done) => {
-                    self.now = target;
-                    for stopped in early {
-                        if self.early.len() < super::MAX_BEHIND {
-                            self.early.push(stopped);
-                        }
+                    if cancelled() {
+                        return Err(self.unwind(&before, SettleError::Cancelled { at: target }));
                     }
-                    return Ok(Advanced {
-                        reached: target,
-                        work: done.work,
-                    });
+                    self.now = target;
+                    if let Some(stopped) = accepted && self.early.len() < super::MAX_BEHIND {
+                        self.early.push(stopped);
+                    }
+                    return Ok(done);
                 }
                 Err(SettleError::Early { domain, stop, .. })
                     if stop > before.now && stop < target =>
                 {
-                    self.load_point_except(&before, Some(domain))?;
-                    early.retain(|&(d, _)| d != domain);
-                    early.push((domain, stop));
+                    if let Err(error) = self.load_point_except(&before, Some(domain)) {
+                        return Err(self.unwind(&before, error));
+                    }
+                    // A different, earlier stop rolled the previous candidate
+                    // back. It may stop again later, when that event is real.
+                    accepted = Some((domain, stop));
                     target = stop;
                 }
                 Err(error) => return Err(self.unwind(&before, error)),
             }
         }
-        self.load_point(&before)?;
-        Err(SettleError::Rounds {
-            at: point,
-            last: None,
-        })
+        Err(self.unwind(&before, SettleError::Rounds { at: point, last: None }))
     }
 
     fn transaction(&mut self, point: Time, inputs: &[Input]) -> Result<Advanced, SettleError> {
-        let before = self.checkpoint();
-        match self.settle(point, inputs, &mut Vec::with_capacity(self.wires.len()), None) {
+        let before = self.rollback_point(point)?;
+        match self.settle(point, inputs, &mut Vec::with_capacity(self.wires.len()), None, &mut || false) {
             Ok(done) => {
                 self.now = point;
                 Ok(done)
@@ -350,19 +435,10 @@ impl Master {
         }
     }
 
-    /// Rolls every domain back to `before` after `error` and gives the error to report. A domain
-    /// that failed ([`SettleError::Failed`], a lost worker) stays where it stands: it reached
-    /// nothing and its state may be gone with its worker, so it is not asked to restore. A peer
-    /// that cannot be restored is reported instead.
+    /// Roll back the peers and recover the last complete observation of
+    /// a failed domain. A dead runtime stays failed after this operation.
     fn unwind(&mut self, before: &Checkpoint, error: SettleError) -> SettleError {
-        let keep = match &error {
-            SettleError::Failed { domain, .. } => Some(*domain),
-            _ => None,
-        };
-        match self.load_point_except(before, keep) {
-            Ok(()) => error,
-            Err(restore) => restore,
-        }
+        self.load_point(before).err().unwrap_or(error)
     }
 
     fn defer_feedthrough(&self, staged: &mut Vec<(usize, Input)>) {
@@ -400,6 +476,7 @@ impl Master {
         inputs: &[Input],
         staged: &mut Vec<(usize, Input)>,
         mut graph: Option<&mut Feedthrough>,
+        cancelled: &mut dyn FnMut() -> bool,
     ) -> Result<Advanced, SettleError> {
         for input in inputs {
             self.entries[input.domain as usize]
@@ -412,11 +489,17 @@ impl Master {
         let mut last = None;
         for _ in 0..self.max_rounds {
             for (id, e) in self.entries.iter_mut().enumerate() {
+                if cancelled() {
+                    return Err(SettleError::Cancelled { at: point });
+                }
                 if e.mode != Mode::Running {
                     continue;
                 }
-                let time = point.saturating_sub(e.offset);
+                let time = point.checked_sub(e.offset).ok_or(SettleError::Incompatible)?;
                 let from = e.domain.now();
+                if from > time {
+                    return Err(SettleError::Incompatible);
+                }
                 let trips = e.domain.guard_trips();
                 let done = e.domain.advance_to(time);
                 // A lost worker or a refused step reached nothing, whatever it reports.
@@ -462,9 +545,12 @@ impl Master {
                         },
                     });
                 }
-                if done.reached < time
-                    && done.work == 0
-                    && e.domain.next_due().is_some_and(|due| due <= time)
+                // A budgeted advance may need another round. It must
+                // expose the pending work before anyone can use its output.
+                if done.reached != e.domain.now()
+                    || done.reached < from || done.reached > time
+                    || done.reached < time && (done.work == 0
+                        || e.domain.next_due().is_none_or(|due| due > time))
                 {
                     return Err(SettleError::Stalled {
                         domain: id as DomainId,
@@ -486,6 +572,9 @@ impl Master {
             // Complete local zero-delay work before freezing outputs.
             if self.next_due().is_some_and(|due| due <= point) {
                 continue;
+            }
+            if cancelled() {
+                return Err(SettleError::Cancelled { at: point });
             }
             // Freeze every output before writing any receiver in this round.
             staged.clear();
@@ -771,6 +860,10 @@ mod tests {
         Overshoot(Time),
         /// Its worker is lost on the advance that crosses `at`.
         LostAt(Time),
+        /// Ends short without setting earlyReturn or advertising pending work.
+        SilentAt(Time),
+        /// Simulates a broken restore despite a successful initial capture.
+        RefuseRestore,
     }
 
     /// A co-simulated model in miniature: it integrates its input over time and ends one advance
@@ -874,6 +967,7 @@ mod tests {
                     };
                 }
                 Ends::Overshoot(at) if self.now < at && at < t => self.early = Some(t),
+                Ends::SilentAt(at) if self.now < at && at < t => stop = at,
                 Ends::LostAt(at) if self.now < at && at <= t => {
                     self.lost = Some("the worker ended on signal 6".to_string());
                     return Advanced {
@@ -890,6 +984,7 @@ mod tests {
                 work: 1,
             }
         }
+        fn requires_checked_advance(&self) -> bool { true }
         fn early_return(&self) -> Option<Time> {
             self.early
         }
@@ -904,6 +999,7 @@ mod tests {
             }
         }
         fn set_state(&mut self, snapshot: &Snapshot) -> Result<(), StepError> {
+            if self.ends == Ends::RefuseRestore { return Err(StepError::ForeignSnapshot); }
             let Some(&(now, input, integral, events)) =
                 snapshot.state.downcast_ref::<(Time, f64, f64, i64)>()
             else {
@@ -1090,6 +1186,67 @@ mod tests {
     }
 
     #[test]
+    fn an_earlier_peer_supersedes_the_provisional_boundary_without_publishing_it() {
+        let (mut master, ticker, later) = early_run(Ends::EarlyAt(380));
+        let earlier = master.add(Box::new(Stopper::new(Ends::EarlyAt(350))));
+        master.try_advance_to(400).unwrap();
+        assert_eq!(reached(&master, ticker), [100, 200, 300, 350, 380, 400]);
+        assert_eq!(master.take_early(), [(earlier, 350), (later, 380)]);
+        for domain in [earlier, later] {
+            assert_eq!(master.domain(domain).unwrap().output(2), Some(Value::Int(1)));
+        }
+    }
+
+    #[test]
+    fn cancel_while_agreeing_on_a_point_then_retry_from_the_last_whole_point() {
+        let (mut master, ticker, stopper) = early_run(Ends::EarlyAt(350));
+        master.try_advance_to(300).unwrap();
+        let before = master.state_hashes();
+        let wakes = master.wake_sources();
+        // The first three polls enter the point and run the two domains.
+        // Cancel on the first peer of the retry at the earlier target.
+        let mut polls = 0;
+        let result = master.try_advance_until(400, || {
+            polls += 1;
+            polls >= 4
+        });
+        assert!(matches!(result, Err(SettleError::Cancelled { at: 350 })));
+        assert_eq!(master.now(), 300);
+        assert_eq!(master.wake_sources(), wakes);
+        assert_eq!(master.state_hashes(), before);
+        assert!(master.take_early().is_empty());
+        assert_eq!(reached(&master, ticker), [100, 200, 300]);
+        master.try_advance_to(400).unwrap();
+        assert_eq!(master.take_early(), [(stopper, 350)]);
+        assert_eq!(master.domain(stopper).unwrap().output(2), Some(Value::Int(1)));
+    }
+
+    #[test]
+    fn restore_refusal_does_not_leave_later_peers_in_the_future() {
+        let mut master = Master::new();
+        let bad = master.add(Box::new(Stopper::new(Ends::RefuseRestore)));
+        let ticker = master.add(Box::new(Ticker::new()));
+        let early = master.add(Box::new(Stopper::new(Ends::EarlyAt(350))));
+        assert_eq!(master.try_advance_to(500), Err(SettleError::Restore(bad)));
+        assert_eq!(master.now(), 300);
+        assert_eq!(reached(&master, ticker), [100, 200, 300]);
+        assert_eq!(master.domain(early).unwrap().now(), 300);
+        assert_eq!(master.domain(early).unwrap().output(2), Some(Value::Int(0)));
+        assert!(master.take_early().is_empty());
+    }
+
+    #[test]
+    fn no_unchecked_entry_point_reports_a_silent_short_step_as_reached() {
+        let (mut master, ticker, stopper) = early_run(Ends::SilentAt(350));
+        assert_eq!(master.advance_to(400).reached, 300);
+        assert!(matches!(master.try_advance_to(400),
+            Err(SettleError::Stalled { domain, at: 400 }) if domain == stopper));
+        assert!(matches!(master.advance_batched(Stamp::new(400, 0, 0), crate::master::Batch::default()),
+            Err(Refusal::Unsettled { at: 400, .. })));
+        assert_eq!(reached(&master, ticker), [100, 200, 300]);
+    }
+
+    #[test]
     fn an_early_return_is_refused_on_a_path_that_does_not_accept_it() {
         let (mut master, _, stopper) = early_run(Ends::EarlyAt(350));
         master.try_advance_to(300).unwrap();
@@ -1200,6 +1357,7 @@ impl Master {
             return Err(SettleError::TooManyInputs);
         }
         self.one_writer(&[])?;
+        self.require_rollback(self.now)?;
         inputs.sort_unstable();
         for (i, &(domain, port)) in inputs.iter().enumerate() {
             if i > 0 && inputs[i - 1] == (domain, port)
@@ -1215,6 +1373,7 @@ impl Master {
             }
         }
         let undo = (|| {
+            if self.requires_checked_advance() { return None; }
             let mut slots = Vec::with_capacity(self.entries.len());
             for entry in &self.entries {
                 let mut saved = entry.domain.get_state();
@@ -1230,6 +1389,7 @@ impl Master {
                 graph: Feedthrough::new(self)?,
             })
         })();
+        self.require_rollback(self.now)?;
         Ok(PreparedBoundary {
             master: self,
             written: vec![false; inputs.len()],
@@ -1291,22 +1451,26 @@ impl PreparedBoundary<'_> {
                 return Err(SettleError::Incompatible);
             }
         }
+        self.master.require_rollback(at)?;
         undo.delivered.copy_from_slice(&self.master.delivered);
-        match self.master.settle(at, inputs, &mut undo.staged, Some(&mut undo.graph)) {
+        let sources = self.master.sources;
+        let behind = self.master.behind.len();
+        match self.master.settle(at, inputs, &mut undo.staged, Some(&mut undo.graph), &mut || false) {
             Ok(done) => {
                 self.master.now = at;
                 Ok(done)
             }
             Err(err) => {
                 self.master.delivered.copy_from_slice(&undo.delivered);
+                self.master.sources = sources;
+                self.master.behind.truncate(behind);
+                let mut error = None;
                 for (i, (entry, saved)) in self.master.entries.iter_mut().zip(&undo.slots).enumerate() {
-                    if entry.domain.set_state(saved).is_err() || entry.domain.now() != saved.time
-                        || entry.domain.state_hash() != saved.hash
-                    {
-                        return Err(SettleError::Restore(i as DomainId));
+                    if !restore(entry, saved) && error.is_none() {
+                        error = Some(SettleError::Restore(i as DomainId));
                     }
                 }
-                Err(err)
+                Err(error.unwrap_or(err))
             }
         }
     }

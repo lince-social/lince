@@ -33,6 +33,8 @@ pub mod recover;
 pub mod service;
 pub mod snapshot;
 pub mod storage;
+pub mod transfer;
+pub mod writer;
 
 #[cfg(test)]
 pub(crate) mod testkit;

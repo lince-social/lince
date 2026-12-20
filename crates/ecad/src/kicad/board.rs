@@ -779,15 +779,20 @@ impl BoardFile {
         if symbol.is_empty() {
             return None;
         }
-        Some(PinId::root(symbol, &pad.pad))
+        let path = placement.path.as_ref()?.rsplit_once('/')?.0;
+        Some(PinId {
+            path: if path.is_empty() { "/".into() } else { path.to_owned() },
+            symbol: symbol.to_owned(),
+            number: pad.pad,
+        })
     }
 
     /// The pad a schematic terminal answers to. The inverse of [`Self::cross_probe`].
     pub fn cross_probe_pin(&self, pin: &PinId) -> Option<PadRef> {
-        let placement = self
-            .placements
-            .iter()
-            .find(|p| p.symbol_uuid() == Some(pin.symbol.as_str()))?;
+        let path = format!("{}/{}", pin.path.trim_end_matches('/'), pin.symbol);
+        let mut found = self.placements.iter().filter(|p| p.path.as_deref() == Some(path.as_str()));
+        let placement = found.next()?;
+        if found.next().is_some() { return None; }
         placement.footprint.pad(&pin.number)?;
         Some(PadRef {
             footprint: placement.uuid.clone(),
@@ -1003,39 +1008,69 @@ impl BoardFile {
 
     /// [`Self::compare`] with the copper index error surfaced.
     pub fn compare_checked(&self, sheet: &SheetGraph) -> Result<Vec<Discrepancy>> {
+        self.compare_pads(sheet, |pin| self.cross_probe_pin(pin))
+    }
+
+    /// Use the complete hierarchy for root-qualified paths and multi-unit parts.
+    pub fn compare_project(&self, sheet: &super::circuit::ProjectSheet) -> Result<Vec<Discrepancy>> {
+        let pins = sheet.pins_on(self)?;
+        let mut issues = self.compare_pads(sheet.graph(), |pin| pins.pad(pin).cloned())?;
+        for group in sheet.intended() {
+            for pin in group {
+                if pins.pad(&pin).is_none() && let Some(label) = sheet.label(&pin) {
+                    issues.push(Discrepancy {
+                        kind: DiscrepancyKind::Unrouted,
+                        pads: vec![],
+                        nets: vec![format!("No matching board pad for {label}")],
+                    });
+                }
+            }
+        }
+        Ok(issues)
+    }
+
+    fn compare_pads(
+        &self,
+        sheet: &SheetGraph,
+        resolve: impl Fn(&PinId) -> Option<PadRef>,
+    ) -> Result<Vec<Discrepancy>> {
         let islands = self.islands()?;
         let mut out = Vec::new();
 
         // Which sheet net a pad belongs to, by persistent terminal identity.
-        let mut pad_net: BTreeMap<PadRef, String> = BTreeMap::new();
-        let mut net_pads: BTreeMap<String, BTreeSet<PadRef>> = BTreeMap::new();
+        let mut pad_net = BTreeMap::<PadRef, usize>::new();
+        let mut net_pads = BTreeMap::<usize, BTreeSet<PadRef>>::new();
+        let label = |group: usize| {
+            sheet.net_names.get(&group).filter(|v| !v.is_empty())
+                .map(|v| v.iter().cloned().collect::<Vec<_>>().join(" / "))
+                .or_else(|| sheet.names.get(&group).cloned())
+                .unwrap_or_else(|| format!("unnamed-{group}"))
+        };
         for (group, pins) in sheet.groups.iter().enumerate() {
-            let name = sheet
-                .names
-                .get(&group)
-                .cloned()
-                .unwrap_or_else(|| format!("unnamed-{group}"));
             for pin in pins {
-                if let Some(pad) = self.cross_probe_pin(pin) {
-                    pad_net.insert(pad.clone(), name.clone());
-                    net_pads.entry(name.clone()).or_default().insert(pad);
+                if let Some(pad) = resolve(pin) {
+                    pad_net.insert(pad.clone(), group);
+                    net_pads.entry(group).or_default().insert(pad);
                 }
             }
         }
-
-        // A short is copper joining pads the sheet keeps on differently named nets.
-        for island in &islands {
-            let mut names: BTreeSet<String> = BTreeSet::new();
-            for pad in &island.pads {
-                if let Some(name) = pad_net.get(pad) {
-                    names.insert(name.clone());
-                }
+        for (i, pin) in sheet.dangling.iter().chain(&sheet.open).enumerate() {
+            if let Some(pad) = resolve(pin) {
+                pad_net.insert(pad, sheet.groups.len() + i);
             }
-            if names.len() > 1 {
+        }
+
+        // Identical local labels in two sheet instances do not connect them.
+        for island in &islands {
+            let groups: BTreeSet<_> = island.pads.iter()
+                .filter_map(|pad| pad_net.get(pad).copied()).collect();
+            if groups.len() > 1 {
+                let mut nets = groups.into_iter().map(label).collect::<Vec<_>>();
+                nets.sort();
                 out.push(Discrepancy {
                     kind: DiscrepancyKind::Short,
                     pads: island.pads.iter().cloned().collect(),
-                    nets: names.into_iter().collect(),
+                    nets,
                 });
             }
         }
@@ -1043,7 +1078,8 @@ impl BoardFile {
         // An open is one intended net whose pads land in more than one island; a
         // pad alone in its island with no track at all is unrouted.
         let island_of = |pad: &PadRef| islands.iter().position(|i| i.pads.contains(pad));
-        for (name, pads) in &net_pads {
+        for (&group, pads) in &net_pads {
+            let name = label(group);
             if pads.len() < 2 {
                 continue;
             }

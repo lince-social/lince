@@ -81,7 +81,7 @@ pub fn plan(root: &Path, tools: &Profile) -> Result<Vec<Step>> {
                 "The program selected for {id} is absent; select it again in Tools"
             ));
         }
-        super::own_toolchain(id, &provider.path)?;
+        super::pinned_program(id, provider)?;
         if !provider.reviewed {
             return Err(format!(
                 "The program selected for {id} reports version {}, which is not reviewed: {}",

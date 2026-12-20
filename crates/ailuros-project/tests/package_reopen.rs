@@ -110,6 +110,7 @@ fn compiled_at(model_hash: &str, assembly_hash: &str) -> Compiled {
     Compiled {
         revision: 1,
         nodes: Vec::new(),
+        groups: vec![vec![DeviceId(LAMP)]],
         order: vec![DeviceId(LAMP)],
         writers: BTreeMap::new(),
         inertia_owners: BTreeMap::new(),

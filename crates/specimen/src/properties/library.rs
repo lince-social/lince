@@ -253,7 +253,7 @@ pub fn valid_region(region: &str) -> bool {
 
 /// Scoped material keys are library selections, never package paths. A single
 /// part can have assignments on multiple live solids, planar regions and layers.
-fn valid_assignment(key: &str) -> bool {
+pub fn valid_assignment(key: &str) -> bool {
     let mut fields = key.split('#');
     if !valid_region(fields.next().unwrap_or("")) {
         return false;
@@ -945,8 +945,12 @@ pub fn mass(
                 return Err(format!("the density is in {unit}, not a mass per volume"));
             }
             let kg_m3 = value * factor;
-            let u = uncertainty.unwrap_or(0.) * factor;
-            Ok((kg_m3 * volume_m3, u * volume_m3))
+            let u = uncertainty.ok_or("no stated density uncertainty")? * factor;
+            let (mass, bound) = (kg_m3 * volume_m3, u * volume_m3);
+            if !(mass.is_finite() && bound >= 0. && mass > bound) {
+                return Err("density interval gives a nonpositive or unrepresentable mass".into());
+            }
+            Ok((mass, bound))
         }
     }
 }

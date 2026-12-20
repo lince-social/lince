@@ -28,6 +28,10 @@ pub struct Height {
     pub footprint: String,
     pub value: Option<String>,
     pub mm: f64,
+    /// Optional measured footprint-local [minimum, maximum], viewed from the board top
+    /// with the footprint rotation removed. A side change invalidates these bounds.
+    pub bounds_mm: Option<[[f64; 2]; 2]>,
+    pub mirrored: bool,
     pub source: String,
 }
 
@@ -88,6 +92,13 @@ impl Measurements {
         }
         for (board, heights) in &self.heights {
             for (uuid, h) in heights {
+                if let Some([lo, hi]) = h.bounds_mm
+                    && (0..2).any(|i| !(lo[i] >= -100_000. && lo[i] < hi[i] && hi[i] <= 100_000.))
+                {
+                    return Err(bad(format!(
+                        "{board} footprint {uuid} needs increasing x and y bounds within ±100000 mm"
+                    )));
+                }
                 if !named(uuid)
                     || !named(&h.source)
                     || !named(&h.footprint)

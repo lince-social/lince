@@ -68,6 +68,9 @@ pub struct Coverage {
 /// The ideal source and series resistance seen at two terminals of a solved group.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Thevenin {
+    // An immutable description of exactly what was measured. No Group,
+    // state vector, timer or active producer survives in this evidence.
+    basis: Extraction,
     /// Open-circuit voltage of `terminals[0]` relative to `terminals[1]`, in volts.
     pub open_volts: f64,
     /// Resistance looking into the terminals with the independent sources zeroed, in ohms.
@@ -77,6 +80,15 @@ pub struct Thevenin {
     /// The revision of the group the equivalent was taken from. [`substitute`] refuses it
     /// against any other revision.
     pub revision: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Extraction {
+    elements: std::sync::Arc<[Element]>,
+    authority: u64,
+    revision: u64,
+    terminals: [Node; 2],
+    values: [f64; 2],
 }
 
 /// An output a consumer can ask of a model.
@@ -319,6 +331,13 @@ pub fn extract(group: &Group, terminals: [Node; 2]) -> Result<Thevenin, Error> {
         format!("small-signal interior linearised about {point}, valid near that point alone")
     };
     Ok(Thevenin {
+        basis: Extraction {
+            elements: group.elements().into(),
+            authority: group.state.authority,
+            revision: group.revision(),
+            terminals,
+            values: [open_volts, ohms],
+        },
         open_volts,
         ohms,
         terminals,
@@ -390,6 +409,20 @@ pub fn substitute(
     if inner.is_empty() {
         return Err(Error::Unsupported("the substitution replaces nothing"));
     }
+    let basis = &equivalent.basis;
+    if !group.state.couplings.is_empty()
+        || basis.authority != group.state.authority
+        || basis.revision != revision
+        || basis.terminals != equivalent.terminals
+        || equivalent.covers.terminals != equivalent.terminals
+        || basis.values != [equivalent.open_volts, equivalent.ohms]
+        || inner.len() != basis.elements.len()
+        || basis.elements.iter().any(|e| !inner.contains(&e.id) || known.get(&e.id) != Some(e))
+    {
+        return Err(Error::Unsupported(
+            "the replacement must cover the same circuit and declared terminals as its extraction",
+        ));
+    }
     // Nodes the substitution keeps: the two terminals plus every node an outside element uses.
     let mut kept = Vec::new();
     let mut outside = BTreeSet::from([high, low]);
@@ -401,6 +434,16 @@ pub fn substitute(
             next_node = next_node.max(node.checked_add(1).ok_or(Error::ResourceLimit)?);
         }
         if !inner.contains(&element.id) {
+            let reads = match element.model {
+                Model::Heat { source } | Model::Controlled { source, .. } => Some(source),
+                Model::Regulator { input, .. } => Some(input),
+                _ => None,
+            };
+            if reads.is_some_and(|id| inner.contains(&id)) {
+                return Err(Error::Unsupported(
+                    "an external signal or heat source still reads a replaced element",
+                ));
+            }
             outside.extend([element.a, element.b]);
             kept.push(*element);
         }

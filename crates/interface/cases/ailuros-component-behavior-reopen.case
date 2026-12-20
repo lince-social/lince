@@ -7,11 +7,12 @@
 # and 10 kΩ meter read 2.000000 V within 1 mV.
 case ailuros_component_behavior_reopen
 after "ailuros_component_behavior"
-open "the unfamiliar variant's 1.984127 V after reopen: the variant itself cannot be authored yet (see ailuros_component_behavior)"
 tags interface ailuros
-timeout 90
+timeout 150
+recipient
+offline
 data "ailuros-behavior"
-grant write "ailuros-behavior/Knob.ailuros"
+grant read "ailuros-behavior/Knob.ailuros"
 
 relaunch
 place "Ailuros Project"
@@ -26,8 +27,14 @@ click button "Open" in "File picker"
 wait gone group "File picker"
 wait for label "Project revision" in "Ailuros Project" value "Knob · revision *"
 
+click button "Show controls" in "Ailuros Project"
+click button "Portable bench" in "Ailuros Project"
+wait for label "Saved bench replay" in "Ailuros Project" value "As wired · 2 controls · 10000 Ω · 1.984127 V · *RV2 position*"
+click button "Repeat bench replay" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Repeated · As wired · 2 controls · 10000 Ω · 1.984127 V · *within 1 mV and 1 µA"
+
 # The knob is still in the library with its model, and still seated.
-wait for label "Library search" in "Ailuros Project" value "1 of 1 part(s) match every part"
+wait for label "Library search" in "Ailuros Project" value "2 of 2 part(s) match every part"
 click button "Part RV_10k · project library Ailuros" in "Ailuros Project"
 wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: behavior model linear-track-10000-ohm revision 1*"
 click field "First hole" in "Ailuros Project"
@@ -50,10 +57,106 @@ key Ctrl+A
 type "A11"
 click button "Compare wiring" in "Ailuros Project"
 click field "Probe load" in "Ailuros Project"
+key Ctrl+A
 type "10 kΩ"
 key Enter
 wait for label "Run status" in "Ailuros Project" value "Probe load: 10 kΩ is 10000 Ω · shown, not attached*"
 key Enter
 click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.0 within 0.001
+
+# Read the second placed model without access to the first library.
+click button "As wired" in "Ailuros Project"
+click button "Reset bench run" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A17"
+click button "Compare wiring" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type "10 kΩ"
+key Enter
+click button "Attach meter" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.984127 within 0.001
+click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" value "not attached"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A11"
+click button "Compare wiring" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type "10 kΩ"
+key Enter
+click button "Attach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2 within 0.001
+# Unrecorded loads on the same two instances after the clean handoff.
+# 40% and 60% each have Rth = 2400 Ω. With the 100 Ω wiper the
+# 10 kΩ meter sees four fifths of 2 V or 3 V, respectively.
+click button "Behavior inputs" in "Ailuros Project"
+click button "Control RV2 position" in "Ailuros Project"
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "0.4"
+key Enter
+key Enter
+wait for label "Control result" in "Ailuros Project" value "RV2 position set to 0.4 at * s · µ* · typed entry"
+click button "Control RV3 position" in "Ailuros Project"
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "0.6"
+key Enter
+key Enter
+wait for label "Control result" in "Ailuros Project" value "RV3 position set to 0.6 at * s · µ* · typed entry"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A17"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.6 within 0.001
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A23"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.4 within 0.001
+click button "Control RV2 position" in "Ailuros Project"
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "0.5"
+key Enter
+key Enter
+wait for label "Control result" in "Ailuros Project" value "RV2 position set to 0.5 at * s · µ* · typed entry"
+wait for label "Meter reading" in "Ailuros Project" number 2.4 within 0.001
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A17"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.984127 within 0.001
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A23"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.4 within 0.001
+click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" value "not attached"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A17"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A11"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 tree

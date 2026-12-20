@@ -150,6 +150,7 @@ pub struct Sheet {
     /// rewritten in place, so the link the sheet states pins these bytes and the design digest
     /// need not carry them.
     pub(super) models: BTreeMap<String, Vec<u8>>,
+    pub(super) profile: Option<super::inputs::Profile>,
 }
 
 impl Sheet {
@@ -213,6 +214,7 @@ impl Sheet {
             digest: hierarchy.digest().to_owned(),
             hierarchy,
             models: BTreeMap::new(),
+            profile: None,
         }
     }
 
@@ -2933,7 +2935,11 @@ fn engineering(value: f64) -> String {
 
 /// One placed part of the project's sheet: its instance path and symbol UUID.
 fn placed(sheet: &Sheet, part: &str) -> Result<(String, String), String> {
-    match sheet.hierarchy.by_reference(part).as_slice() {
+    let found: Vec<_> = sheet.hierarchy.occurrences()
+        .filter(|((path, symbol), o)| o.reference == part || sheet.hierarchy.part(path, symbol) == part)
+        .map(|(at, _)| at.clone())
+        .collect();
+    match found.as_slice() {
         [one] => Ok(one.clone()),
         [] => Err(format!("{part} is not placed on {}", sheet.path)),
         many => Err(format!(
@@ -3045,18 +3051,7 @@ pub fn part_property_edit(
 ) -> Result<Edit, String> {
     let part = part.trim();
     let sheet = Sheet::of(session)?;
-    let found = sheet.hierarchy.by_reference(part);
-    let (path, uuid) = match found.as_slice() {
-        [one] => one.clone(),
-        [] => return Err(format!("{part} is not placed on {}", sheet.path)),
-        many => {
-            return Err(format!(
-                "{part} names {} parts of the design; annotate it so each part has its own \
-                 designator",
-                many.len()
-            ));
-        }
-    };
+    let (path, uuid) = placed(&sheet, part)?;
     let drawn = sheet
         .hierarchy
         .occurrence(&path, &uuid)
@@ -3220,8 +3215,9 @@ pub(super) mod tests {
     /// reference, a 5 V virtual source on VIN, an ideal meter, a 1 kΩ meter, compare, select a
     /// path from 12, offer the reference run with no worker, save and reopen.
     #[test]
-    fn new_experiment_on_j1_2_against_ret() {
+    fn ailuros_project_round_trip() {
         let mut session = opened(std::path::Path::new(ARCHIVE));
+        let contacts = session.bytes_of("bench/contacts.csv").expect("original map").to_vec();
         let sheet_bytes = session
             .bytes_of("electronics/divider.kicad_sch")
             .expect("the published sheet")
@@ -3469,7 +3465,21 @@ pub(super) mod tests {
             matches!(outcome, SaveOutcome::Saved { .. } | SaveOutcome::Blocked { receipt: Some(_), .. }),
             "{outcome:?}"
         );
+        let independent = crate::driver::archive::read(&std::fs::read(&to).unwrap()).unwrap();
+        assert_eq!(independent.members["bench/contacts.csv"], contacts);
+        assert_eq!(independent.members["electronics/divider.kicad_sch"], sheet_bytes);
+
         let reopened = opened(&to);
+        let circuit = crate::driver::ailuros_project::circuit::bind(&reopened).unwrap();
+        let mut groups: Vec<_> = circuit.sheet.intended().iter()
+            .map(|pins| {
+                let mut names = circuit.names(pins);
+                names.sort();
+                names.join(",")
+            }).collect();
+        groups.sort();
+        assert_eq!(groups, ["J1.1,R1.1", "J1.2,R1.2,R2.1", "J1.3,R2.2"]);
+        assert_eq!(reopened.bytes_of("bench/contacts.csv"), Some(contacts.as_slice()));
         assert_eq!(open(&reopened, &id).expect("the recipe reopens"), setup);
         assert_eq!(
             traces(&reopened, &id).expect("the traces reopen"),
@@ -3801,7 +3811,7 @@ pub(super) mod tests {
         };
         assert!(landed.line().contains("press Inspect"), "{}", landed.line());
         assert!(
-            session.inspect(result).is_ok_and(|i| !i.current),
+            session.inspect_result(result).is_ok_and(|i| !i.current),
             "kept against its own inputs"
         );
     }
@@ -3911,7 +3921,7 @@ pub(super) mod tests {
             panic!("a run that read the old R2 is superseded");
         };
         assert!(
-            session.inspect(&late).is_ok_and(|i| !i.current),
+            session.inspect_result(&late).is_ok_and(|i| !i.current),
             "kept against its own inputs"
         );
         // A new run, cancelled: its claim is released and its reply dropped, so nothing is kept.

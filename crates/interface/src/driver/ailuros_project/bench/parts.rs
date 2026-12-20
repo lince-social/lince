@@ -328,13 +328,8 @@ fn guarded(shared: &Shared, stage: &Stage) -> Result<Staging, String> {
     let (kicad, staging) = match &stage.pick {
         Pick::Sheet(reference) => {
             let (drawn, part) = seat::drawn_part(&session, reference)?;
-            let symbol = drawn
-                .pins
-                .values()
-                .next()
-                .map(|id| id.symbol.clone())
-                .ok_or_else(|| format!("{reference} draws no pin"))?;
-            (Vec::new(), seat::staging_command(&symbol, &part, &pose)?)
+            let occurrence = seat::sheet_instance(&drawn)?;
+            (Vec::new(), seat::staging_command(occurrence, &part, &pose)?)
         }
         Pick::Library(key) => {
             let candidate = find(shared, key)

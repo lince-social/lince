@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 
 use lince_ailuros_project::fmi::{
     Capture, Causality, FmuDomain, Host, HostError, MAX_ARCHIVE_ENTRIES, Offered, Port,
-    ReadLimits, Returned, Run, Sign, bind, describe, read_fmu,
+    ReadLimits, Returned, Rollback, Run, Sign, bind, describe, read_fmu, rollback,
 };
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::{Error, ProjectId};
@@ -38,19 +38,26 @@ fn description(get_and_set: bool, serialize: bool) -> String {
                 canGetAndSetFMUState="{get_and_set}"
                 canSerializeFMUState="{serialize}"
                 canHandleVariableCommunicationStepSize="true"/>
+  <UnitDefinitions>
+    <Unit name="W"><BaseUnit kg="1" m="2" s="-3"/></Unit>
+    <Unit name="V"><BaseUnit kg="1" m="2" s="-3" A="-1"/></Unit>
+    <Unit name="K"><BaseUnit K="1"/></Unit>
+    <Unit name="J/K"><BaseUnit kg="1" m="2" s="-2" K="-1"/></Unit>
+    <Unit name="s"><BaseUnit s="1"/></Unit>
+  </UnitDefinitions>
   <ModelVariables>
     <Float64 name="time" valueReference="0" causality="independent" variability="continuous"
              unit="s"/>
     <Float64 name="dissipation" valueReference="1" causality="input" variability="continuous"
              unit="W" start="0"/>
     <Float64 name="temperature" valueReference="2" causality="output" variability="continuous"
-             unit="K" start="300"/>
+             unit="K" initial="exact" start="300"/>
     <Float64 name="capacity" valueReference="3" causality="parameter" variability="fixed"
              unit="J/K" start="10"/>
     <Float64 name="event_time" valueReference="4" causality="parameter" variability="fixed"
              unit="s" start="-1"/>
     <Float64 name="tripped" valueReference="6" causality="output" variability="discrete"
-             start="0"/>
+             initial="exact" start="0"/>
   </ModelVariables>
   <ModelStructure>
     <Output valueReference="2" dependencies=""/>
@@ -123,6 +130,9 @@ struct Model {
     next: u32,
     /// A step ending after this time loses the worker.
     lose_after: Option<f64>,
+    forced_step: Option<Returned>,
+    ignore_restore: bool,
+    corrupt_copy: bool,
     lost: bool,
     offered: Offered,
 }
@@ -137,6 +147,9 @@ fn model_host(offered: Offered, lose_after: Option<f64>) -> (Box<dyn Host>, Arc<
         states: BTreeMap::new(),
         next: 1,
         lose_after,
+        forced_step: None,
+        ignore_restore: false,
+        corrupt_copy: false,
         lost: false,
         offered,
     }));
@@ -198,6 +211,7 @@ impl Host for TestHost {
                 2 => Ok(m.body.temperature),
                 3 => Ok(m.body.capacity),
                 4 => Ok(m.body.event_time),
+                5 => Ok(0.), // optional crash switch on the C fixture
                 6 => Ok(m.body.tripped),
                 _ => Err(HostError::Refused(format!("no variable {r}"))),
             })
@@ -207,6 +221,9 @@ impl Host for TestHost {
     fn do_step(&mut self, at_s: f64, step_s: f64) -> Result<Returned, HostError> {
         let mut m = self.model()?;
         let end = at_s + step_s;
+        if let Some(result) = m.forced_step.take() {
+            return Ok(result);
+        }
         if m.lose_after.is_some_and(|after| end > after) {
             m.lost = true;
             return Err(HostError::Lost(LOST.to_string()));
@@ -248,7 +265,7 @@ impl Host for TestHost {
             .states
             .get(&handle)
             .ok_or_else(|| HostError::Refused(format!("no state {handle}")))?;
-        m.body = body;
+        if !m.ignore_restore { m.body = body; }
         Ok(())
     }
 
@@ -269,9 +286,10 @@ impl Host for TestHost {
     }
 
     fn deserialize_state(&mut self, bytes: &[u8]) -> Result<u32, HostError> {
-        let body = Body::from_bytes(bytes)
+        let mut body = Body::from_bytes(bytes)
             .ok_or_else(|| HostError::Refused("not a state".to_string()))?;
         let mut m = self.model()?;
+        if m.corrupt_copy { body.temperature += 1.; }
         let handle = m.next;
         m.next += 1;
         m.states.insert(handle, body);
@@ -313,11 +331,19 @@ fn domain(
     parameters: &[(&str, f64)],
     recipe: std::path::PathBuf,
 ) -> Result<FmuDomain, Error> {
-    let fmu = describe(
-        description(declared.0, declared.1).as_bytes(),
-        ReadLimits::DEFAULT,
-    )
-    .expect("a readable description");
+    domain_with_probe(declared, host, parameters, recipe, true)
+}
+
+fn domain_with_probe(
+    declared: (bool, bool), host: Box<dyn Host>, parameters: &[(&str, f64)],
+    recipe: std::path::PathBuf, probe: bool,
+) -> Result<FmuDomain, Error> {
+    let xml = description(declared.0, declared.1);
+    let archive = pack(&[
+        ("modelDescription.xml",xml.as_bytes()),
+        ("binaries/x86_64-linux/insulated_body.so", b"deterministic test host"),
+    ]);
+    let fmu = read_fmu(&archive, ReadLimits::DEFAULT)?;
     let ports = BTreeMap::from([
         (
             "dissipation".to_owned(),
@@ -342,10 +368,16 @@ fn domain(
             .collect(),
         binary: "binaries/x86_64-linux/insulated_body.so".to_string(),
         platform: "x86_64-linux".to_string(),
-        binary_digest: "d1g35t".to_string(),
+        binary_digest: format!("sha256:{}", lince_ailuros_project::session::sha256_hex(b"deterministic test host")),
         recipe,
     };
-    FmuDomain::open(&fmu, &binding, host, &run)
+    if probe && declared.1 && host.offered().serialize {
+        let (other, _) = model_host(BOTH, None);
+        let state=FmuDomain::probe_runtime(&fmu, &binding, other, &run)?.unwrap();
+        FmuDomain::open_after_probe(&fmu, &binding, host, &run, state)
+    } else {
+        FmuDomain::open(&fmu, &binding, host, &run)
+    }
 }
 
 // Ports of the bound body: inputs then outputs, each in name order.
@@ -369,6 +401,7 @@ fn an_fmu_on_the_checked_path_takes_the_body_to_300_08_k() {
     let fmu = domain((true, true), host, &[], scratch.path().join("replay.jsonl")).unwrap();
     // Declared, served and tried both ways: a portable checkpoint, so no recipe is needed.
     assert_eq!(fmu.capture(), &Capture::Durable);
+    assert_eq!(rollback(fmu.verified_model()), Rollback::Durable);
     assert!(!fmu.records_recipe());
     assert!(fmu.portable_state().is_ok_and(|bytes| bytes.len() == 48));
     let watts = lince_kernel::units::unit("W").unwrap().0;
@@ -595,23 +628,27 @@ fn without_agreed_state_capture_the_body_is_never_rolled_back_and_its_recipe_rep
     assert!(fmu.portable_state().is_err());
     let mut master = Master::new();
     let body = master.add(Box::new(fmu));
-    let stopper = master.add(Box::new(Stopper {
-        now: 0,
-        stopped: false,
-        early: None,
-    }));
-    master.set_input(body, DISSIPATION, Value::Real(0.8)).unwrap();
-    master.try_advance_to(300 * MS).unwrap();
-    // The stopper comes back at 350 ms; the body already stands at 400 ms and cannot go back.
-    let error = master.try_advance_to(1_000 * MS).unwrap_err();
-    assert_eq!(error, SettleError::Restore(body), "the stopper is {stopper}");
-    let why = master
-        .domain(body)
-        .unwrap()
-        .advance_failure()
-        .expect("why the body stopped");
-    assert!(why.contains("state capture was not agreed"), "{why}");
-    // What the model reached, by hand: 300 + 0.8 × 0.4 / 10.
+    master.add(Box::new(Stopper {now:0,stopped:false,early:None}));
+    let error = master.try_advance_to(1000 * MS).unwrap_err();
+    assert!(matches!(error, SettleError::Failed {domain, reason, ..}
+        if domain == body && reason.contains("separately on recorded inputs")));
+    assert_eq!(master.now(), 0);
+    assert_eq!(model.lock().unwrap().body, Body::START);
+    drop(master);
+
+    // The same model can be driven from a frozen record without speculative peers.
+    let (host, model) = model_host(Offered::default(), None);
+    let recipe = scratch.path().join("runs/offline.jsonl");
+    let mut recorded=domain((true, true),host,&[],recipe.clone()).unwrap();
+    let local=recorded.get_state();
+    assert!(recorded.set_state(&local).is_err());
+    assert!(recorded.advance_failure().is_none());
+    recorded.set_input(DISSIPATION, Value::Real(0.8)).unwrap();
+    for k in 1..=4 {
+        let t=k*100*MS;
+        assert_eq!(recorded.advance_to(t).reached,t);
+    }
+    recorded.finish().unwrap();
     let reached = model.lock().unwrap().body;
     assert!((reached.temperature - 300.032).abs() < 1e-9);
 
@@ -622,7 +659,7 @@ fn without_agreed_state_capture_the_body_is_never_rolled_back_and_its_recipe_rep
         .map(|line| serde_json::from_str(line).expect("one JSON value per line"))
         .collect();
     assert_eq!(lines[0]["schema"], "ailuros.fmi.replay/1");
-    assert_eq!(lines[0]["binary_digest"], "d1g35t");
+    assert_eq!(lines[0]["binary_digest"], format!("sha256:{}", lince_ailuros_project::session::sha256_hex(b"deterministic test host")));
     assert_eq!(lines[0]["instantiation_token"], "{lince-insulated-body-1}");
     let (mut replay, fresh) = model_host(BOTH, None);
     replay.enter_initialization(0.0, None).unwrap();
@@ -682,7 +719,7 @@ fn rollback_is_agreed_only_when_declared_and_served() {
         ),
     ] {
         let (host, _) = model_host(offered, None);
-        let fmu = domain(declared, host, &[], scratch.path().join("r.jsonl")).unwrap();
+        let fmu = domain(declared, host, &[], scratch.path().join(format!("r-{declared:?}.jsonl"))).unwrap();
         match fmu.capture() {
             Capture::None { reason } => assert!(reason.contains(expected), "{reason}"),
             // Live: rollback without a portable checkpoint, so the recipe is kept.
@@ -698,7 +735,8 @@ fn pack(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, bytes) in entries {
         writer
-            .start_file(*name, zip::write::SimpleFileOptions::default())
+            .start_file(*name, zip::write::SimpleFileOptions::default()
+                .last_modified_time(zip::DateTime::from_date_and_time(2026, 1, 1, 0, 0, 0).unwrap()))
             .unwrap();
         writer.write_all(bytes).unwrap();
     }
@@ -754,3 +792,179 @@ fn the_metadata_reader_reads_the_archive_bounded_and_runs_nothing() {
     };
     assert!(why.contains("entries"), "{why}");
 }
+
+#[test]
+fn a_matching_time_and_output_do_not_transfer_a_process_local_state_handle() {
+    let scratch = tempfile::tempdir().unwrap();
+    let (a, _) = model_host(BOTH,None);
+    let (b, _) = model_host(BOTH,None);
+    let left = domain((true,true),a,&[],scratch.path().join("left.jsonl")).unwrap();
+    let mut right = domain((true,true),b,&[],scratch.path().join("right.jsonl")).unwrap();
+    let saved = left.get_state();
+    let _same_number = right.get_state();
+    assert_eq!(left.state_hash(),right.state_hash());
+    assert!(right.set_state(&saved).is_err());
+}
+
+#[test]
+fn the_metadata_reader_and_worker_agree_on_what_names_can_be_extracted() {
+    let xml = description(false,false);
+    for member in ["resources/../other","resources/./table","resources/a//b","resources/a\\b","/resources/out"] {
+        let archive=pack(&[("modelDescription.xml",xml.as_bytes()),(member,b"fixture")]);
+        assert!(read_fmu(&archive,ReadLimits::DEFAULT).is_err(),"{member}");
+    }
+}
+
+
+#[path = "fmi_stepping/thermal.rs"]
+mod thermal;
+
+#[test]
+fn inspection_matches_the_library_suffix_to_its_tuple_and_exact_model_identifier() {
+    let xml = description(true, true);
+    let archive = pack(&[
+        ("modelDescription.xml", xml.as_bytes()),
+        ("binaries/x86_64-linux/insulated_body.dll", b"foreign"),
+        ("binaries/aarch64-linux/not_insulated_body.so", b"other"),
+        ("binaries/arm64-darwin/insulated_body.dylib", b"darwin"),
+        ("binaries/x86_64-windows/insulated_body.dll", b"windows"),
+    ]);
+    let fmu = read_fmu(&archive, ReadLimits::DEFAULT).unwrap();
+    assert_eq!(fmu.provenance.platforms, ["arm64-darwin", "x86_64-windows"]);
+}
+
+#[test]
+fn a_false_or_unrepresentable_return_keeps_the_complete_communication_point() {
+    let scratch = tempfile::tempdir().unwrap();
+    for (i, (last_successful_s, early, event, terminate)) in [
+        (0.099_999_999, false, false, false),
+        (0.100_000_001, false, false, false),
+        // The status claims a complete or valid early step but the model
+        // still exposes its original independent time.
+        (0.1, false, false, false),
+        (0.05, true, true, false),
+        (0.1, true, false, false),
+        (0.0, true, true, false),
+        (0.050_000_000_5, true, true, false),
+        (0.1, false, true, false),
+        (0.1, false, false, true),
+        (f64::NAN, false, false, false),
+    ].into_iter().enumerate() {
+        let (host, state) = model_host(Offered::default(), None);
+        let mut fmu = domain((false, false), host, &[], scratch.path().join(format!("short-{i}.jsonl"))).unwrap();
+        let temperature = fmu.output(TEMPERATURE);
+        state.lock().unwrap().forced_step = Some(Returned { last_successful_s, early, event, terminate });
+        assert_eq!(fmu.advance_to(100 * MS).reached, 0);
+        assert_eq!(fmu.now(), 0);
+        assert_eq!(fmu.output(TEMPERATURE), temperature);
+        assert!(fmu.advance_failure().is_some());
+        assert_eq!(fmu.early_return(), None);
+    }
+}
+
+#[test]
+fn changed_held_inputs_or_parameters_do_not_publish_an_external_step() {
+    let scratch = tempfile::tempdir().unwrap();
+    for changed_input in [false, true] {
+        let (host, state) = model_host(Offered::default(), None);
+        let path = scratch.path().join(format!("held-{changed_input}.jsonl"));
+        let mut fmu = domain((false, false), host, &[], path).unwrap();
+        fmu.set_input(DISSIPATION, Value::Real(0.8)).unwrap();
+        assert_eq!(fmu.advance_to(100 * MS).reached, 100 * MS);
+        let before = fmu.output(TEMPERATURE);
+        if changed_input {
+            state.lock().unwrap().body.power = 0.;
+        } else {
+            state.lock().unwrap().body.capacity *= 2.;
+        }
+        assert_eq!(fmu.advance_to(200 * MS).reached, 100 * MS);
+        assert_eq!(fmu.now(), 100 * MS);
+        assert_eq!(fmu.output(TEMPERATURE), before);
+        assert!(fmu.advance_failure().unwrap().contains("held input or parameter"));
+    }
+}
+
+#[test]
+fn cancellation_after_the_worker_advances_preserves_the_previous_observation() {
+    let scratch = tempfile::tempdir().unwrap();
+    let (host, model) = model_host(BOTH, None);
+    let fmu = domain((true, false), host, &[], scratch.path().join("cancel-worker.jsonl")).unwrap();
+    let mut master = Master::new();
+    let body = master.add(Box::new(fmu));
+    master.set_input(body, DISSIPATION, Value::Real(0.8)).unwrap();
+    master.try_advance_to(200 * MS).unwrap();
+    let before = master.state_hashes();
+    let reading = real(&master, body, TEMPERATURE);
+    let result = master.try_advance_until(400 * MS, || model.lock().unwrap().body.time > 0.25);
+    assert!(matches!(result, Err(SettleError::Cancelled { at }) if at == 300 * MS));
+    assert_eq!(master.now(), 200 * MS);
+    assert_eq!(master.state_hashes(), before);
+    assert_eq!(real(&master, body, TEMPERATURE), reading);
+    assert!(master.take_early().is_empty());
+    master.try_advance_to(400 * MS).unwrap();
+    assert!((real(&master, body, TEMPERATURE) - 300.032).abs() < 1e-9);
+}
+
+#[test]
+fn only_a_separate_worker_restoring_the_advanced_state_qualifies_for_portable_checkpoints() {
+    let scratch = tempfile::tempdir().unwrap();
+    let (host, _) = model_host(BOTH, None);
+    let local = domain_with_probe((true,true),host,&[],scratch.path().join("local"),false).unwrap();
+    assert_eq!(rollback(local.verified_model()), Rollback::Live);
+    assert!(local.portable_checkpoint().is_err());
+    let (host, model) = model_host(BOTH, None);
+    model.lock().unwrap().corrupt_copy=true;
+    let incompatible = domain((true,true),host,&[],scratch.path().join("not-portable")).unwrap();
+    assert_eq!(incompatible.capture(), &Capture::Live);
+    assert!(incompatible.records_recipe());
+    assert_eq!(model.lock().unwrap().body, Body::START);
+
+    let (host, model) = model_host(BOTH, None);
+    model.lock().unwrap().ignore_restore=true;
+    let err = domain((true,true),host,&[],scratch.path().join("broken")).unwrap_err();
+    assert!(err.to_string().contains("changed time"));
+}
+
+#[test]
+fn portable_bytes_resume_at_the_same_boundary_but_a_handle_or_other_configuration_cannot() {
+    let scratch = tempfile::tempdir().unwrap();
+    let open = |capacity| {
+        let (host, _) = model_host(BOTH, None);
+        domain((true,true),host,&[("capacity",capacity)],scratch.path().join("unused")).unwrap()
+    };
+    let mut original = open(10.);
+    original.set_input(DISSIPATION, Value::Real(0.8)).unwrap();
+    assert!(original.portable_checkpoint().is_err());
+    let pending = original.get_state();
+    assert_eq!(original.advance_to(100*MS).reached,100*MS);
+    original.set_state(&pending).unwrap();
+    assert_eq!(original.state_hash(),pending.hash);
+    for k in 1..=5 { assert_eq!(original.advance_to(k*100*MS).reached,k*100*MS); }
+    let bytes=original.portable_checkpoint().unwrap();
+    let saved=original.get_state();
+    for k in 6..=10 { original.advance_to(k*100*MS); }
+    let expected=original.state_hash();
+    original.finish().unwrap();
+    assert!(original.portable_checkpoint().is_err());
+    assert!(original.set_input(DISSIPATION, Value::Real(2.)).is_err());
+    drop(original);
+
+    let mut other=open(12.);
+    assert!(other.restore_checkpoint(&bytes).is_err());
+    assert_eq!(other.now(),0);
+    let mut restored=open(10.);
+    assert!(restored.set_state(&saved).is_err());
+    let mut damaged=bytes.clone();
+    damaged[80]^=1;
+    assert!(restored.restore_checkpoint(&damaged).is_err());
+    assert!(restored.restore_checkpoint(&bytes[..20]).is_err());
+    assert_eq!(restored.now(),0);
+    restored.restore_checkpoint(&bytes).unwrap();
+    assert_eq!(restored.state_hash(),saved.hash);
+    assert_eq!(restored.now(),500*MS);
+    for k in 6..=10 { restored.advance_to(k*100*MS); }
+    assert_eq!(restored.state_hash(),expected);
+    let temperature=restored.output(TEMPERATURE).and_then(Value::as_real).unwrap();
+    assert!((temperature-300.08).abs()<1e-9);
+}
+

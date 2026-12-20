@@ -117,6 +117,12 @@ fn add_in(
     id: &str,
     described: &str,
 ) -> Result<Controller, String> {
+    add_application(session,slot,id,described,fw::Application::Sensor)
+}
+
+fn add_application(
+    session:&mut Session,slot:lince_scene::ids::SlotId,id:&str,described:&str,application:fw::Application,
+)->Result<Controller,String>{
     let set = Connectors::read_or_empty(session.bytes_of(connectors::PATH))
         .map_err(|e| super::refusal("Add Rust firmware", &e))?;
     if !connectors::is_controller(session.scene(), &set, slot) {
@@ -127,7 +133,7 @@ fn add_in(
     }
     let mut all = controllers(session)?;
     let controller = all.add(id, described)?.clone();
-    let files = fw::members(&controller, profile::C3_BOARD)?;
+    let files = application.members(&controller, profile::C3_BOARD)?;
     if let Some((path, _)) = files.iter().find(|(path, _)| session.bytes_of(path).is_some()) {
         return Err(format!(
             "{path} already exists, and existing work is never overwritten"
@@ -156,7 +162,7 @@ fn sources_now(session: &Session, controller: &Controller) -> String {
 }
 
 /// The target and pin map of `controller`, read and validated.
-fn target_and_pins(
+pub(super) fn target_and_pins(
     session: &Session,
     controller: &Controller,
 ) -> Result<(TargetDescriptor, Chip, PinBindings), String> {
@@ -201,6 +207,24 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     );
                 }
                 Err(why) => v.say(w, format!("No firmware was added: {why}")),
+            }
+        });
+    }
+    for (label,app) in [("Add isolated controller",fw::Application::Isolated),("Add paired drive target",fw::Application::Paired)] {
+        let v=view.clone();
+        look::button(w,row,label,move |w|{
+            let Some(shared)=v.shared(w) else{return v.say(w,"Open an assembly first.")};
+            let added=super::devices::placement(&shared).and_then(|(id,object)|{
+                let ObjectKey::Placement(slot)=object.key else{return Err("Choose a controller placement.".into())};
+                add_application(&mut shared.session.borrow_mut(),slot,&id,&describe(&object),app)
+            });
+            match added {
+                Ok(controller)=>{
+                    *shared.work.contents.borrow_mut()=super::project::staged_contents(&shared.session.borrow());
+                    shared.changed(w);
+                    v.say(w,format!("Added {app:?} Rust sources in {}. Review and wire the pin map before the separate build and installation steps.",controller.path("")));
+                }
+                Err(e)=>v.say(w,e)
             }
         });
     }

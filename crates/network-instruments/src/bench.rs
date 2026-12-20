@@ -292,6 +292,14 @@ impl Bench {
         Ok(())
     }
 
+    /// Publish one accepted control setting for an entire linked occurrence.
+    /// The capture never sees an intermediate state of a multi-element part.
+    pub fn edit_batch(&mut self, changes: &[(ElementId, Model)]) -> Result<(), Fault> {
+        self.group.edit_batch(self.group.revision(), changes)?;
+        self.sync_capture();
+        Ok(())
+    }
+
     /// A probe's reading now, from the solver's accepted state.
     pub fn read(&self, id: ProbeId) -> Result<f64, Fault> {
         Ok(self

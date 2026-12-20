@@ -645,6 +645,8 @@ pub struct After {
     /// The owner backup the user asked for (the Sync components): taken with the Cell stopped, then
     /// Lince starts again.
     pub backup: Option<cell::owner_backup::BackupRequest>,
+    /// A local hardware transfer starts only when the Cell is drained.
+    pub exchange: Option<cell::module_transfer::Request>,
     /// "Save and restart" (insight, IF18–IF21): the new program file, when the update service
     /// has installed one.
     pub restart: Option<std::path::PathBuf>,
@@ -1128,7 +1130,7 @@ pub fn run_on(
     let window_end = session_end.clone();
     let restart = crate::insight::Restart::new(session_end.clone());
     let content_restart = restart.clone();
-    let backup = crate::sync::Backup::new(session_end.clone());
+    let backup = crate::sync::Backup::new(session_end.clone()).in_product(interactive && lent_tray.is_some() && !opts.session);
     let content_backup = backup.clone();
     if opts.session {
         feed.logout = Some(session_end);
@@ -3203,11 +3205,17 @@ pub fn run_on(
     if let Some(worker) = canvas_worker {
         worker.abort();
     }
-    journal.close();
+    let exchange = backup.take_exchange();
+    if exchange.is_some() {
+        journal.close_for_exchange()?;
+    } else {
+        journal.close();
+    }
     Ok((
         record,
         After {
             backup: backup.take(),
+            exchange,
             restart: restart_to,
         },
     ))

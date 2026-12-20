@@ -18,6 +18,7 @@ default = []
 instinct = ["engine/instinct"]
 
 [dependencies]
+lince-journal = { path = "../journal" }
 fiote = { workspace = true }
 futures = { workspace = true }
 tempfile = "=3.27.0"

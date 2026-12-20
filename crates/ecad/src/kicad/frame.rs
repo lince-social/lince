@@ -142,6 +142,74 @@ impl Frame {
     pub fn on_board(&self, p: Point) -> bool {
         self.outline.contains(p) && !self.cutouts.iter().any(|c| c.contains(p))
     }
+    /// Inspect a proposed footprint correction on the same board that produced this frame.
+    /// The optional measured body polygon is in board nanometres. Check complete lands,
+    /// including drill offsets and custom primitives, even if the anchor stayed clear.
+    pub fn check_placement(
+        &self,
+        board: &BoardFile,
+        placement: &Placement,
+        body: Option<Vec<Point>>,
+    ) -> Result<()> {
+        use super::board::{Shape, pad_shapes};
+        let copper = board.copper_layers();
+        let mut pads = Vec::new();
+        for pad in &placement.footprint.pads {
+            let mut shapes = pad_shapes(board.source(), placement, pad)?;
+            if let Some(drill) = pad.drill {
+                let centre = placement.pad_at(pad);
+                let [w, h] = match drill.hole {
+                    DrillHole::Circle(d) => [d, d],
+                    DrillHole::Oval(size) => size,
+                };
+                let r = w.min(h) / 2;
+                let [dx, dy] = rotate([w / 2 - r, h / 2 - r], pad.rotation_mdeg);
+                shapes.push(Shape::Capsule {
+                    a: [centre[0] - dx, centre[1] - dy],
+                    b: [centre[0] + dx, centre[1] + dy],
+                    radius: r,
+                });
+            }
+            for shape in &shapes {
+                let sample = match shape {
+                    Shape::Disc { center, .. } => *center,
+                    Shape::Capsule { a, .. } => *a,
+                    Shape::Polygon { points } => *points.first().ok_or("empty pad contour")?,
+                };
+                if !self.on_board(sample)
+                    || std::iter::once(&self.outline).chain(&self.cutouts).any(|path| {
+                        let p = &path.points;
+                        (0..p.len()).any(|k| shape.touches(&Shape::Capsule {
+                            a: p[k],
+                            b: p[(k + 1) % p.len()],
+                            radius: 0,
+                        }))
+                    })
+                {
+                    return Err(format!("pad {} touches or crosses a board edge or cutout", pad.number));
+                }
+            }
+            pads.push((pad.copper_layers(&copper), shapes));
+        }
+        let body = body.map(|points| Shape::Polygon { points });
+        for area in board.zones() {
+            let Some(rule) = area.keepout else { continue };
+            let layers = area.copper_layers(&copper);
+            let zone = Shape::Polygon { points: area.outline.clone() };
+            let on_face = rule.footprints && layers.contains(&placement.layer);
+            if (on_face && (zone.touches(&Shape::Disc { center: placement.at, radius: 0 })
+                || body.as_ref().is_some_and(|b| zone.touches(b))))
+                || pads.iter().any(|(span, shapes)| {
+                    (on_face || (rule.pads && span.iter().any(|l| layers.contains(l))))
+                        && shapes.iter().any(|s| zone.touches(s))
+                })
+            {
+                return Err(format!("the correction enters keepout {}", area.uuid));
+            }
+        }
+        Ok(())
+    }
+
     /// The holes whose centre is off the board or inside a cutout.
     pub fn stray(&self) -> Vec<&BoardHole> {
         self.holes.iter().filter(|h| !self.on_board(h.at)).collect()

@@ -52,6 +52,9 @@
 //! release and blocks this one ([`Blocking::Substitution`]). Exchanging two approved units of the
 //! same revision updates the installation history and blocks nothing ([`UnitChange::Exchange`]).
 
+pub mod kit;
+pub mod sheet;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -60,11 +63,10 @@ use sha2::{Digest, Sha256};
 use lince_ailuros_package::manifest::Role;
 use lince_ailuros_package::path::PackagePath;
 use lince_ailuros_package::write::Member;
-use lince_ecad::Hole;
 use lince_ecad::fabrication_review::{ReadLimits, Readback, readback_ipc2581};
 
 use crate::check::{Finding, Severity};
-use crate::dependencies::{Blocked, Obligation, Review, absolute_path_in};
+use crate::dependencies::{Blocked, Obligation, Purpose, Review, absolute_path_in, privacy::public_text};
 use crate::objects::{ObjectRef, Quantity};
 use crate::{Error, RevisionId};
 
@@ -847,12 +849,12 @@ pub fn from_readback(readback: &Readback, copper_layers: usize) -> ReadbackResul
             )),
         }
     }
-    let mut drills: Vec<Drill> = readback
-        .holes
-        .iter()
-        .map(|(_, hole, plated)| span(hole, *plated))
-        .collect();
-    drills.extend(readback.vias.iter().map(|(_, hole)| span(hole, true)));
+    let drills = readback.drills.iter().map(|(_,hole,plated,from,to)| Drill {
+        from_layer: from.clone(),
+        to_layer: to.clone(),
+        diameter_mm: millimetres(hole.drill()),
+        plated: *plated,
+    }).collect();
     ReadbackResult {
         placements: readback.placements.len(),
         component_holes: readback
@@ -869,16 +871,6 @@ pub fn from_readback(readback: &Readback, copper_layers: usize) -> ReadbackResul
             drills,
         },
         mismatches,
-    }
-}
-
-/// One drill span across the whole stack, at the finished diameter the delivery states.
-fn span(hole: &Hole, plated: bool) -> Drill {
-    Drill {
-        from_layer: Side::Top.layer().to_owned(),
-        to_layer: Side::Bottom.layer().to_owned(),
-        diameter_mm: millimetres(hole.drill()),
-        plated,
     }
 }
 
@@ -1548,6 +1540,8 @@ impl Delivery {
         for item in self.depends() {
             if !reviewed.contains(item.as_str()) {
                 blocking.push(Blocking::MissingReview { item });
+            } else if let Some(reason) = review.manufacturing_block(&item) {
+                blocking.push(Blocking::Unresolved(reason));
             }
         }
         let mut unresolved = self.unresolved.clone();
@@ -1573,8 +1567,7 @@ impl Delivery {
     /// or notice carrying a local path, naming what leaked. The author's own copy is untouched:
     /// this reads the delivery and returns a plan.
     pub fn shareable(&self, review: &Review) -> Shared2 {
-        let shared = review.shareable();
-        let withheld: BTreeSet<&str> = shared.excluded.iter().map(String::as_str).collect();
+        let shared = review.for_recipient(Purpose::Manufacture);
         let mut included = Vec::new();
         let mut excluded = Vec::new();
         let mut refused = Vec::new();
@@ -1586,6 +1579,10 @@ impl Delivery {
                 ));
                 continue;
             }
+            if !public_text(path.as_str()) || !public_text(&produced.producer) {
+                refused.push("An output or its producer has a private identity.".into());
+                continue;
+            }
             if let Some(why) = produced.sensitive {
                 excluded.push((path.clone(), why.why().to_owned()));
                 continue;
@@ -1594,7 +1591,7 @@ impl Delivery {
                 .depends
                 .iter()
                 .map(String::as_str)
-                .filter(|item| withheld.contains(item))
+                .filter(|item| !review.approved(item, Purpose::Manufacture))
                 .collect();
             if !restricted.is_empty() {
                 excluded.push((
@@ -1608,20 +1605,25 @@ impl Delivery {
             }
             included.push(path.clone());
         }
-        let gone: BTreeSet<String> = excluded.iter().map(|(path, _)| path.to_string()).collect();
-        let mut needs_review = Vec::new();
+        let mut eligible: BTreeSet<_> = included.iter().cloned().collect();
+        let mut consumers = BTreeMap::<PackagePath, Vec<PackagePath>>::new();
         for path in &included {
-            let Some(produced) = self.files.get(path) else {
-                continue;
-            };
-            if produced
-                .input_paths()
-                .iter()
-                .any(|input| gone.contains(input.as_str()))
-            {
-                needs_review.push(path.clone());
+            for input in self.files[path].input_paths() {
+                consumers.entry(input).or_default().push(path.clone());
             }
         }
+        let mut gone: Vec<_> = self.files.keys().filter(|p| !eligible.contains(*p)).cloned().collect();
+        let mut needs_review = Vec::new();
+        while let Some(input) = gone.pop() {
+            for path in consumers.remove(&input).into_iter().flatten() {
+                if eligible.remove(&path) {
+                    needs_review.push(path.clone());
+                    gone.push(path);
+                }
+            }
+        }
+        needs_review.sort();
+        included.retain(|p| eligible.contains(p));
         let mut notices = Vec::new();
         for notice in shared.notices {
             match leaked_path(&notice.text) {

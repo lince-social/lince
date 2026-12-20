@@ -19,6 +19,7 @@
 //! library as it is, a KiCad symbol library through an index of its own. No sample library ships
 //! here: the Lince parts sample is test input (`crates/ecad/fixtures/parts/`).
 mod closure;
+pub mod component;
 mod inspect;
 pub mod mirror;
 mod quantity;

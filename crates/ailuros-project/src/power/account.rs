@@ -368,7 +368,7 @@ fn medium(
             )));
         }
         m.parts.extend(here);
-        let layout = lince_ecad::kicad::layout::copper(input.file)
+        let layout = input.layout()
             .map_err(|why| refuse(format!("{}: {why}", input.path)))?;
         let physical = copper::physical(input, &layout, record, ambient_c)?;
         m.assumed.extend(physical.assumed.iter().cloned());
@@ -452,21 +452,8 @@ fn wires(
     let mut out = Vec::new();
     if let Some((layout, contacts)) = bench {
         // The layout's groups, joined where a solder bridge joins two of their holes.
-        let mut groups: Sets<String> = Sets::new();
-        for hole in layout.holes.values() {
-            groups.add(&hole.group);
-        }
-        for [a, b] in &layout.bridges {
-            if let (Some(a), Some(b)) = (layout.holes.get(a), layout.holes.get(b)) {
-                groups.join(&a.group, &b.group);
-            }
-        }
-        let strip = |hole: &str| -> Option<At> {
-            layout
-                .holes
-                .get(hole)
-                .map(|h| At::Strip(groups.find(&h.group)))
-        };
+        let groups = layout.conductors(None);
+        let strip = |hole: &str| groups.get(hole).map(|&group| At::Strip(group.to_owned()));
         let place = |from: Option<&str>, to: Option<&str>| -> Option<Place> {
             let at = |h: Option<&str>| h.and_then(|h| layout.holes.get(h)).map(|h| h.at);
             Some(Place {

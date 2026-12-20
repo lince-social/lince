@@ -76,6 +76,8 @@ click field "Board measurement source" in "Ailuros Project"
 type "gauge C7"
 click field "Measured height" in "Ailuros Project"
 type "5.6"
+click field "Body bounds" in "Ailuros Project"
+type "-2.5,-1,2.5,7"
 click button "Measure selected part" in "Ailuros Project"
 wait for label "Assembly assumptions" in "Ailuros Project" value "*J1: 5.6 mm high (measured from gauge C7)*"
 

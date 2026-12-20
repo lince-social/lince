@@ -10,6 +10,7 @@
 //! the front, and a blind via only against the layers it reaches. The dielectric between them,
 //! the reference planes, differential pairs, length constraints and the fabrication process the
 //! project selects are in [`stack`], [`pairs`] and [`process`].
+pub mod link;
 pub mod pairs;
 pub mod process;
 pub mod stack;

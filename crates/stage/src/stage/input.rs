@@ -593,6 +593,13 @@ pub(crate) struct Seat {
     /// gesture was not begun by a press of its own (a program's own move), and any release ends it.
     pub drag_button: u32,
     hand_owner: Option<ItemId>,
+    projected_grab: Option<(ItemId, Arc<std::sync::atomic::AtomicBool>)>,
+    // A release is delivered on the physical worker. Focus loss can still
+    // withdraw it until that worker makes the decision.
+    projected_release: std::sync::Weak<std::sync::atomic::AtomicBool>,
+    // A hand aims independently of the mouse. A physical pointer event gives
+    // its own position and shape back to the cursor plane immediately.
+    hand_cursor: Option<(ItemId, usize, [f32; 2])>,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
@@ -805,6 +812,9 @@ impl Default for Seat {
             configure_at: None,
             drag_button: 0,
             hand_owner: None,
+            projected_grab: None,
+            projected_release: std::sync::Weak::new(),
+            hand_cursor: None,
             deliveries: Vec::new(),
         }
     }
@@ -814,6 +824,7 @@ impl Default for Seat {
 /// mouse buttons, keys, or touch events to a program or native control.
 #[derive(Clone, Copy, Debug)]
 pub enum HandMotion {
+    Hover([f32; 2]),
     Pan([f32; 2]),
     Begin([f32; 2]),
     Move([f32; 2]),
@@ -1403,7 +1414,69 @@ impl<H: Host> Stage<H> {
         .contains(q)
     }
 
+    /// The gate can distinguish a pinch which hit a movable Sand from one
+    /// in the background without exposing any private hit map.
+    pub fn hand_dragging(&self, item: ItemId) -> bool {
+        self.seat.hand_owner == Some(item)
+    }
+
+    pub fn hand_pointing(&self, item: ItemId) -> bool {
+        self.seat.hand_cursor.is_some_and(|(owner, ..)| owner == item)
+    }
+
+    fn cancel_projected(&mut self) {
+        self.end_projected_grab();
+        if let Some(live) = std::mem::take(&mut self.seat.projected_release).upgrade() {
+            live.store(false, Ordering::Release);
+        }
+    }
+
+    fn end_projected_grab(&mut self) {
+        if let Some((_, live)) = self.seat.projected_grab.take() {
+            live.store(false, Ordering::Release);
+        }
+    }
+
+    /// The physical surface owns its hit map. The seat still owns focus
+    /// and Escape, including when a motion is waiting in the surface queue.
+    pub fn projected_hand(&mut self, item: ItemId, motion: HandMotion) -> Arc<std::sync::atomic::AtomicBool> {
+        use std::sync::atomic::AtomicBool;
+        match motion {
+            HandMotion::Begin(_) if self.seat.grab == Grab::None && self.session_active() => {
+                self.cancel_projected();
+                let held = Arc::new(AtomicBool::new(true));
+                self.seat.projected_grab = Some((item, held.clone()));
+                held
+            }
+            HandMotion::Move(_) | HandMotion::End(_) if self.seat.projected_grab.as_ref()
+                .is_some_and(|(id,_)| *id==item) => {
+                let live = self.seat.projected_grab.as_ref().unwrap().1.clone();
+                if matches!(motion, HandMotion::End(_)) {
+                    self.seat.projected_grab = None;
+                    self.seat.projected_release = Arc::downgrade(&live);
+                }
+                live
+            }
+            HandMotion::Hover(_) => {
+                self.end_projected_grab();
+                Arc::new(AtomicBool::new(true))
+            }
+            HandMotion::Cancel => {
+                self.cancel_projected();
+                Arc::new(AtomicBool::new(true))
+            }
+            _ => Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub(crate) fn cancel_hand(&mut self) {
+        self.cancel_projected();
+        self.seat.hand_cursor = None;
+        if self.seat.hand_owner.is_some() { self.cancel_manipulation(); }
+    }
+
     pub fn hand_motion(&mut self, item: ItemId, output: usize, motion: HandMotion) {
+        if self.hand_pointing(item) { self.seat.hand_cursor = None; }
         let mine = self.seat.hand_owner == Some(item);
         let Some((view, workspace)) = self.item_row(item).and_then(|r| {
             let ws = self.shell.placements.workspace[r as usize];
@@ -1455,7 +1528,7 @@ impl<H: Host> Stage<H> {
                 }
                 return;
             }
-            HandMotion::Begin(p) | HandMotion::Move(p) | HandMotion::End(p) => p,
+            HandMotion::Hover(p) | HandMotion::Begin(p) | HandMotion::Move(p) | HandMotion::End(p) => p,
             HandMotion::Cancel => return,
         };
         if !point
@@ -1471,12 +1544,13 @@ impl<H: Host> Stage<H> {
             f64::from(target.x0) + extent[0] * f64::from(point[0]),
             f64::from(target.y0) + extent[1] * f64::from(point[1]),
         ];
+        if mine || self.seat.grab == Grab::None {
+            self.seat.hand_cursor = Some((item, output, pos.map(|p| p as f32)));
+            self.arm_dirty(now_ns());
+        }
         match motion {
+            HandMotion::Hover(_) if !mine => {}
             HandMotion::Begin(_) if self.seat.grab == Grab::None => {
-                if output != self.seat.output {
-                    self.seat.output = output;
-                    return;
-                }
                 let Some(hit) = self.hit_displayed(output, pos) else {
                     return;
                 };
@@ -1494,6 +1568,14 @@ impl<H: Host> Stage<H> {
                 if self.shell.placements.workspace[row as usize] != workspace {
                     return;
                 }
+                let focus = match hit {
+                    Hit::Item { item, .. } => Target::Native(item),
+                    Hit::Window { window, .. } => Target::Program(window),
+                    _ => return,
+                };
+                self.select_rows(&[row]);
+                self.set_focus(focus, false);
+                self.seat.hand_cursor = Some((item, output, pos.map(|p| p as f32)));
                 let origin = self.shell.placements.resolved[row as usize].pos;
                 let world = hit.world();
                 self.seat.grab = Grab::Move {
@@ -1540,6 +1622,8 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.guest_host_input(now_ns());
+        self.seat.hand_cursor = None;
+        if matches!(kind, PointerCtl::Press { .. } | PointerCtl::Leave) { self.cancel_projected(); }
         if self.seat.hand_owner.is_some()
             && matches!(kind, PointerCtl::Press { .. } | PointerCtl::Leave)
         {
@@ -4055,6 +4139,7 @@ impl<H: Host> Stage<H> {
     /// the layout; nothing is saved and nothing can be undone.
     fn cancel_manipulation(&mut self) {
         self.cancel_kanban_drag();
+        self.seat.hand_cursor = None;
         self.seat.hand_owner = None;
         let mut rows: Vec<Row> = Vec::new();
         match std::mem::replace(&mut self.seat.grab, Grab::None) {
@@ -4589,6 +4674,12 @@ impl<H: Host> Stage<H> {
         self.seat.mods = mods;
         self.input_seq += 1;
         let seq = self.input_seq;
+        if keysym == KEY_ESCAPE && pressed
+            && (self.seat.projected_grab.is_some() || self.seat.projected_release.strong_count() > 0)
+        {
+            self.cancel_projected();
+            return seq;
+        }
         if self.seat.program_drag && keysym == KEY_ESCAPE {
             if pressed {
                 self.seat.program_drag = false;
@@ -4706,6 +4797,7 @@ impl<H: Host> Stage<H> {
     /// The host lost the keyboard (its window was unfocused): every held key is released to
     /// whoever has the focus, so nothing keeps repeating.
     pub fn host_keyboard_left(&mut self, t_dev: Ns) {
+        self.cancel_hand();
         self.cancel_live_rect();
         self.switcher_end(false);
         for r in self.seat.keyboard.release_all() {
@@ -5888,9 +5980,7 @@ impl<H: Host> Stage<H> {
         }
         // A drag a hand holds is cancelled, not ended where it is: losing the focus must not
         // commit a move nobody released (Ailuros 16, "Cancel a drag on … loss of focus").
-        if self.seat.hand_owner.is_some() {
-            self.cancel_manipulation();
-        }
+        self.cancel_hand();
         let now = now_ns();
         let (o, pos) = (self.seat.output, self.seat.pos);
         match self.seat.grab {
@@ -6453,6 +6543,14 @@ impl<H: Host> Stage<H> {
     /// grabs, locks and confinement), with the program's own image or the image of the shape
     /// under it; hidden on the other outputs and while the session is inactive.
     fn cursor_wanted(&self, o: usize) -> CursorSent {
+        if let Some((_, output, point)) = self.seat.hand_cursor
+            && !self.seat.session_inactive && o < self.outputs.len() && output == o {
+            let shape = if self.seat.hand_owner.is_some() { CursorShape::Grabbing }
+                else { CursorShape::Default };
+            let shape = [shape, CursorShape::Default].into_iter()
+                .find(|s| self.seat.cursor_images.contains_key(s));
+            return CursorSent { pos: Some(point), shape, image: None };
+        }
         if o != self.seat.output || self.seat.session_inactive || o >= self.outputs.len() {
             return CursorSent::default();
         }
@@ -6963,6 +7061,33 @@ mod tests {
         assert!(ended, "the grab ended");
         assert_eq!(owner, None, "no hand holds anything");
         assert_eq!(pos, [10.0, 20.0], "the item went back to where the hand took it");
+    }
+
+    #[test]
+    fn keyboard_focus_loss_rejects_a_projected_release_and_clears_the_hand_cursor() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::{Authority, Pose};
+        use super::HandMotion::*;
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, results) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0,ws);
+            let item=s.add_item(ws,Pose::flat(0.,0.),[10.,10.,0.],0,Authority::Authored).unwrap();
+            let p=[0.5,0.45];
+            s.hand_motion(item,0,Hover(p));
+            let visible=s.hand_pointing(item);
+            let begin=s.projected_hand(item, Begin(p));
+            let accepted=begin.load(super::Ordering::Acquire);
+            let queued = s.projected_hand(item, End(p));
+            s.projected_hand(item, Hover(p));
+            assert!(queued.load(super::Ordering::Acquire));
+            s.host_keyboard_left(1);
+            assert!(!queued.load(super::Ordering::Acquire));
+            let release=s.projected_hand(item, End(p));
+            (visible,accepted,s.hand_pointing(item),begin.load(super::Ordering::Acquire),release.load(super::Ordering::Acquire))
+        }).unwrap();
+        stage.stop().unwrap();
+        assert_eq!(results,(true,true,false,false,false));
     }
 
     #[test]

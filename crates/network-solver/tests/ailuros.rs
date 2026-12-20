@@ -315,7 +315,7 @@ fn an_interrupted_proposal_leaves_the_group_unchanged() {
 }
 
 #[test]
-fn detail_budget_thresholds_dwell_pins_and_a_short_spike() {
+fn detail_budget() {
     // Start in detail with automatic selection enabled and the prepared thresholds.
     let mut p = Policy::prepared(0);
     assert_eq!(p.enter_reduced_percent, 85);
@@ -465,7 +465,7 @@ fn detail_budget_thresholds_dwell_pins_and_a_short_spike() {
 }
 
 #[test]
-fn detail_transfer_carries_charge_settles_inputs_and_refuses_a_late_result() {
+fn detail_transfer() {
     let reduced = [
         element(SUPPLY, 1, RET, Model::Voltage { volts: 5. }),
         element(SERIES, 1, SENSE, r(2000.)),
@@ -779,4 +779,27 @@ fn request_boundaries_never_move_the_solver_steps() {
         edited.volts(SENSE).unwrap() < held,
         "discharging after the edit"
     );
+}
+
+#[test]
+fn joule_law_supplies_the_only_return_path_during_projection_and_restore() {
+    use lince_network_solver::{
+        Element, Group, Model, coupled::{Coupling, Law, group},
+    };
+    let parts = [
+        Element { id: 1, a: 0, b: 1, model: Model::Current { amps: 2. } },
+        Element { id: 2, a: 2, b: 0, model: Model::Capacitor { farads: 10., initial_volts: 0. } },
+    ];
+    let link = Coupling { driver: 1, receiver: 2, law: Law::Joule { ohms: 0.2, alpha: 0.0039 } };
+    let mut live = group(10, 1, &parts, 0, &[link]).unwrap();
+    assert!((live.volts(1).unwrap() - 0.4).abs() < 1e-10);
+    live.advance_to(350_000_000).unwrap();
+    let mut restored = Group::from_state(&live.get_state()).unwrap();
+    live.advance_to(1_000_000_000).unwrap();
+    restored.advance_to(1_000_000_000).unwrap();
+    assert_eq!(live.get_state(), restored.get_state());
+    assert!(restored.volts(2).unwrap() > 0.08);
+    let before = restored.get_state();
+    assert!(restored.remove(restored.revision(), 2).is_err());
+    assert_eq!(restored.get_state(), before);
 }

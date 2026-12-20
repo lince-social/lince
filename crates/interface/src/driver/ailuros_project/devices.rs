@@ -56,7 +56,7 @@
 //! head's signed reading or a USB camera's frame at the size the camera opens at, each with its
 //! timing record ([`keep_held`]). The operator chooses which: a session retains nothing until
 //! `Retain consented samples`, and nothing is kept but what `Keep sample` keeps. `Capture` shows
-//! what is being captured and that `Stop live view` ends it.
+//! what is being captured and that `Stop capture for all` ends it.
 //!
 //! **A disconnected rehearsal replays what was kept** ([`offline`]). `Rehearse kept samples`
 //! decides the placement's kept samples against its binding now, reading the project alone: no
@@ -110,10 +110,11 @@ use tokio::sync::mpsc;
 use super::{Castle, Shared, caption, describe, row_button};
 use crate::driver::camera_feeds::live;
 
-mod calibrate;
+pub(super) mod calibrate;
 mod from_karma;
 mod hand;
 mod heads;
+pub(in crate::driver) mod leases;
 mod observed;
 mod offline;
 
@@ -123,6 +124,18 @@ pub(crate) const FRESH_MS: u64 = 100;
 
 /// The most bytes a recording may hold as it is read through its grant.
 const MAX_RECORDING: u64 = 8 * 1024 * 1024;
+
+pub(crate) fn end_station(w: &mut World, item: ItemId) {
+    hand::invalidate(w, item, "The stationary registration ended. Confirm the assembly and check the new working surface.".into());
+}
+
+pub(super) fn detach(w: &mut World, item: ItemId) {
+    if let Some(bench) = w.ext::<Bench>() {
+        leases::release(w, &bench, |l| l.item == item, false);
+    }
+    calibrate::desk::leave(w, item);
+    hand::revoke(w, item);
+}
 
 /// What the views of this window run besides the project: the replays attached to placements,
 /// the placement each view asked the picker to replay into, and each view's live session.
@@ -163,6 +176,7 @@ impl Replay {
 
 /// One view's live session of one placement under one session.
 struct Live {
+    viewer: Option<leases::Viewer>,
     item: ItemId,
     project: ProjectId,
     placement: String,
@@ -180,7 +194,7 @@ impl Live {
     /// Whether the camera session is still running: it ends on `Stop live view`, on a refusal by
     /// the Cell or when the device's access changes.
     fn running(&self) -> bool {
-        !self.stop.is_closed()
+        !self.stop.is_closed() && self.viewer.as_ref().is_none_or(leases::Viewer::current)
     }
 }
 
@@ -273,7 +287,7 @@ fn bindings(shared: &Shared) -> Result<Bindings, String> {
 /// Writes `bench/devices.json` through `Edit::Source` (the `bench-devices` family), previewed and
 /// applied like every edit, so the next saved revision carries it and Undo and Redo take the
 /// binding back and forth. The same bytes again change nothing.
-fn stage(session: &mut Session, bindings: &Bindings, what: &str) -> Result<(), String> {
+pub(super) fn stage(session: &mut Session, bindings: &Bindings, what: &str) -> Result<(), String> {
     let bytes = bindings.bytes()?;
     if session.bytes_of(file::PATH) == Some(bytes.as_slice()) {
         return Ok(());
@@ -331,6 +345,11 @@ fn bind_in(
     };
     let id = id_of(object, slot);
     let unit = installed_unit(session, object)?;
+    let device = match candidate {
+        Candidate::Karma(k) => Some(k.uid.as_str()),
+        Candidate::Workspace(_) => None,
+    };
+    lince_ailuros_project::ledger::transfer::may_bind(session, &unit, device)?;
     // The C3's Rust firmware workflow enrolled one identity for this placement: the bound unit
     // is that identity, so its readings are the ones the firmware signs.
     if profile == Profile::Esp32C3
@@ -349,7 +368,9 @@ fn bind_in(
         ));
     }
     let mut all = Bindings::read(session.bytes_of(file::PATH))?;
-    let bound = all.bind(&id, profile, candidate, &unit)?.clone();
+    let bound = all
+        .bind_at(&id, profile, candidate, &unit, session.installation_key(*slot))?
+        .clone();
     stage(session, &all, "Bind device")?;
     Ok(bound)
 }
@@ -364,7 +385,7 @@ fn bound_anew(w: &mut World, shared: &Shared, placement: &str) {
 /// Powering down a placement also ends its active observations in every view.
 pub(super) fn end_observations(w: &mut World, shared: &Shared, placement: &str) {
     let bench = bench(w);
-    stop_placement(&bench, &shared.project, placement);
+    stop_placement(w, &shared.project, placement);
     bench
         .replays
         .borrow_mut()
@@ -403,10 +424,18 @@ fn current(shared: &Shared) -> Result<(String, ObjectRef, Binding), String> {
 
 fn check_unit(session: &Session, object: &ObjectRef, binding: &Binding) -> Result<(), String> {
     let serial = installed_unit(session, object)?;
+    lince_ailuros_project::ledger::transfer::may_bind(session, &serial, binding.device.as_deref())?;
     if serial != binding.unit {
         return Err(format!(
             "The binding belongs to {}. Bind the installed unit {serial} before watching live.",
             binding.unit
+        ));
+    }
+    if let ObjectKey::Placement(slot) = &object.key
+        && binding.installation != session.installation_key(*slot)
+    {
+        return Err(format!(
+            "Unit {serial} was refitted. Bind it again to start a new observation session."
         ));
     }
     Ok(())
@@ -448,6 +477,33 @@ fn live_state(
     }
 }
 
+/// A passive read of this view's existing observation. A saved binding, a
+/// replay or another view's recording cannot serve as a new live interval.
+pub(super) fn acceptance_input(
+    w: &World,
+    item: ItemId,
+    project: &ProjectId,
+    binding: &lince_ailuros_project::bench_devices::Binding,
+    calibration: &str,
+) -> Result<leases::Instrument, String> {
+    let active = w.ext::<Bench>().and_then(|bench| {
+        let sessions = bench.live.borrow();
+        let live = sessions.iter().find(|l| {
+            l.item == item && &l.project == project && l.placement == binding.placement
+                && l.session == binding.session && l.calibration == calibration && l.running()
+        })?;
+        let viewer = live.viewer.as_ref().filter(|v| v.unit() == binding.unit)?;
+        Some(viewer.instrument(w))
+    });
+    let source = active.ok_or_else(|| format!(
+        "Measurement device {} is offline or inactive in this view. Connect it and use Watch live.", binding.unit
+    ))??;
+    if binding.retention != lince_ailuros_project::bench_devices::Retention::Consented {
+        return Err("Choose Retain consented samples before recording a physical trace.".into());
+    }
+    Ok(source)
+}
+
 fn watching(
     bench: &Bench,
     item: ItemId,
@@ -466,14 +522,9 @@ fn watching(
 
 /// Ends every live session of `placement`, in any view: a rebinding starts a new session, and the
 /// old one's frames no longer belong to the placement.
-fn stop_placement(bench: &Bench, project: &ProjectId, placement: &str) {
-    bench.live.borrow_mut().retain(|l| {
-        let ends = &l.project == project && l.placement == placement;
-        if ends {
-            live::local_stop(&l.stop);
-        }
-        !ends
-    });
+fn stop_placement(w: &mut World, project: &ProjectId, placement: &str) {
+    let bench = bench(w);
+    leases::release(w, &bench, |l| &l.project == project && l.placement == placement, false);
 }
 
 /// The stage 03 controls and answers, mounted in the Inspector group.
@@ -645,12 +696,45 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     format!("{} states no interface it expects.", describe(&object)),
                 );
             };
+            if let Err(why)=super::system::allows_observation(&shared.session.borrow(), &id,
+                &binding.unit,binding.device.as_deref(),interface.measure().quantity.name()) {
+                return v.say(w,why);
+            }
             // Each unit through what Ailuros already has: a camera board through the Cell's
             // receiver, a scalar head through its accepted readings, a USB camera through the
             // media adapter's camera.
-            let held = heads::Slot::default();
+            leases::release(w, &bench, |l| l.item == v.item, false);
+            hand::revoke(w, v.item);
             let calibration = calibrate::revision_of(shared.session.borrow().scene(), &object);
-            let started = match (binding.host(), binding.kind) {
+            let running = bench.live.borrow().iter().find_map(|l| {
+                let viewer = l.viewer.as_ref()?;
+                (l.running() && l.project == shared.project && l.placement == id
+                    && l.session == binding.session && l.calibration == calibration
+                    && viewer.matches(&object, &binding, &interface))
+                    .then(|| (viewer.source.clone(), l.held.clone(), l.stop.clone()))
+            });
+            let (source, held, existing) = if let Some((source, held, stop)) = running {
+                (source, held, Some(stop))
+            } else {
+                let sensor = observation::SensorRef::occurrence(&describe(&object)).with_unit(&binding.unit);
+                let source = match leases::Source::open(sensor) {
+                    Ok(s) => s,
+                    Err(why) => return v.say(w, why),
+                };
+                (source, heads::Slot::default(), None)
+            };
+            let viewer = match leases::Viewer::join(
+                source.clone(), object.clone(), binding.clone(), interface.clone(), shown.clone(), observation,
+            ) {
+                Ok(viewer) => viewer,
+                Err(why) => return v.say(w, why),
+            };
+            let started = if let Some(stop) = existing {
+                w.set(shown.status, Arc::from("Sharing the active capture · waiting for the next observation"));
+                Ok(stop)
+            } else {
+                let worker = source.worker(w);
+                match (binding.host(), binding.kind) {
                 (Host::Controller, Kind::Camera) => {
                     let target = live::Target {
                         occurrence: describe(&object),
@@ -662,7 +746,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                             calibration: calibration.clone(),
                         },
                     };
-                    live::start(w, &shown, target)
+                    live::start(w, &shown, target, worker)
                 }
                 (Host::Controller, Kind::Scalar) => {
                     // A head's observations are taken as a camera board's are: the placement as
@@ -677,6 +761,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     if interface.measure().quantity == Quantity::Inertial {
                         heads::inertial(
                             w,
+                            worker,
                             &shown,
                             observation,
                             held.clone(),
@@ -687,6 +772,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     } else {
                         heads::readings(
                             w,
+                            worker,
                             &shown,
                             observation,
                             held.clone(),
@@ -700,12 +786,9 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     // Frames are numbered on past the session's kept samples.
                     let first = newest_kept(&shared.session.borrow(), &id, binding.session)
                         .map_or(0, |(_, kept, _)| kept.sequence.saturating_add(1));
-                    // Hands in its frames reach Workspace input only through this view's gate,
-                    // which a new session leaves without a grant (16).
-                    hand::revoke(w, v.item);
-                    let hands = hand::Input::of(w, v.item);
                     heads::usb(
                         w,
+                        worker,
                         v.item,
                         &shown,
                         observation,
@@ -715,14 +798,15 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         },
                         binding.clone(),
                         interface.clone(),
-                        hands,
+                        source.hands.clone(),
                     )
+                }
                 }
             };
             match started {
                 Ok(stop) => {
-                    bench.live.borrow_mut().retain(|l| l.item != v.item);
                     bench.live.borrow_mut().push(Live {
+                        viewer: Some(viewer),
                         item: v.item,
                         project: shared.project.clone(),
                         placement: id,
@@ -735,8 +819,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     v.say(
                         w,
                         format!(
-                            "Watching {} live at {}, session {}, as a {}. {} Stop live view ends \
-                             capture.",
+                            "Watching {} live at {}, session {}, as a {}. {} Stop live view releases this viewer. Stop capture for all ends the source.",
                             binding.unit,
                             describe(&object),
                             binding.session,
@@ -762,28 +845,27 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Stop live view", move |w| {
-            // Capture ends, and with it any grant of hand input over its frames.
-            hand::revoke(w, v.item);
             let bench = bench(w);
-            let mut stopped = 0usize;
-            bench.live.borrow_mut().retain(|l| {
-                let mine = l.item == v.item;
-                if mine && live::local_stop(&l.stop) {
-                    stopped += 1;
-                }
-                !mine
-            });
+            let stopped = leases::release(w, &bench, |l| l.item == v.item, false);
             if let Some(shared) = v.shared(w) {
                 shared.changed(w);
             }
             v.say(
                 w,
                 if stopped > 0 {
-                    "Stopped the live view: capture ends and its views are revoked."
+                    "Stopped this live view. Capture ends when its last viewer leaves."
                 } else {
                     "This view is not watching a camera."
                 },
             );
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Stop capture for all", move |w| {
+            let stopped = leases::stop_source(w, v.item);
+            if let Some(shared) = v.shared(w) { shared.changed(w); }
+            v.say(w, format!("Released {stopped} live views and their input grants."));
         });
     }
     {
@@ -909,16 +991,11 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     *panel.borrow_mut() = live::panel(w, section).map(Rc::new);
     // Calibrate sensor (16) stands right under the preview, next to the feed.
     calibrate::controls(w, section, view, &panel, observation);
-    // Closing this view ends its live session: the camera is released and its views revoked.
+    // Closing one panel releases its view. The last subscriber stops the producer.
     let item = view.item;
     w.on_cleanup(move |w| {
         if let Some(bench) = w.ext::<Bench>() {
-            bench.live.borrow_mut().retain(|l| {
-                if l.item == item {
-                    live::local_stop(&l.stop);
-                }
-                l.item != item
-            });
+            leases::release(w, &bench, |l| l.item == item, false);
             bench.asked.borrow_mut().retain(|(asked, ..)| *asked != item);
             bench.views.borrow_mut().retain(|view| *view != item);
             bench.profiles.borrow_mut().retain(|(view, _)| *view != item);
@@ -954,7 +1031,7 @@ fn measure_control(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             Ok(said) => said,
             Err(why) => return v.say(w, format!("The measure was not set: {why}")),
         };
-        stop_placement(&bench(w), &shared.project, &id);
+        stop_placement(w, &shared.project, &id);
         shared.changed(w);
         v.say(
             w,
@@ -1084,6 +1161,14 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
             describe(&object)
         );
     }
+    if binding.retention != Retention::Consented {
+        return "Nothing was kept. Choose Retain consented samples first.".into();
+    }
+    let Some(_record) = bench.live.borrow().iter()
+        .find(|l| l.item == view.item && l.running())
+        .and_then(|l| l.viewer.as_ref()?.record()) else {
+        return "Nothing was kept. Recording access has ended.".into();
+    };
     // The calibration revision the running session observes the unit under.
     let calibration = bench
         .live
@@ -1382,11 +1467,27 @@ fn answers(
             };
             let _ = w.get(shared.turn);
             let _ = follow(w, &p);
+            let bench = bench(w);
+            if let Some(panel) = p.borrow().as_ref() {
+                let _ = w.get(panel.status);
+            }
+            {
+                let sessions = bench.live.borrow();
+                if let Some(active) = sessions.iter().find(|l| l.item == v.item && l.running())
+                    && let Some(viewer) = &active.viewer {
+                    let count = sessions.iter().filter(|other| other.viewer.as_ref()
+                        .is_some_and(|v| Rc::ptr_eq(&v.source, &viewer.source))).count();
+                    return Arc::from(format!(
+                        "capturing {} · placement {} · session {} · {count} viewers · Stop live view leaves this feed · Stop capture for all ends it · recording, external inspection and control each require permission",
+                        viewer.unit(), active.placement, active.session
+                    ));
+                }
+            }
             let (id, _, binding) = match current(&shared) {
                 Ok(found) => found,
                 Err(why) => return Arc::from(format!("not capturing · {why}")),
             };
-            Arc::from(capture_line(&bench(w), v.item, &shared.project, &id, &binding))
+            Arc::from(capture_line(&bench, v.item, &shared.project, &id, &binding))
         });
     }
     {
@@ -1690,7 +1791,7 @@ fn capture_line(
 ) -> String {
     if watching(bench, item, project, placement, binding.session) {
         return format!(
-            "capturing {} in session {} · {} · {} · Stop live view ends capture; Keep sample keeps \
+            "capturing {} in session {} · {} · {} · Stop capture for all ends capture · Keep sample keeps \
              the newest observation",
             binding.unit,
             binding.session,
@@ -1843,7 +1944,7 @@ fn firmware_identity(session: &Session, placement: &str, binding: Option<&Bindin
 }
 
 /// The enrollment record the Rust firmware workflow staged for `placement`, with its path.
-fn enrolled_here(
+pub(super) fn enrolled_here(
     session: &Session,
     placement: &str,
 ) -> Result<Option<(String, lince_ailuros::firmware::origin::Enrollment)>, String> {
@@ -2058,6 +2159,7 @@ mod tests {
         let (lost, gone) = mpsc::channel::<()>(1);
         drop(gone);
         let live = |item, session, stop| Live {
+            viewer: None,
             item,
             project: project.clone(),
             placement: "slot-1".to_owned(),
@@ -2140,16 +2242,6 @@ mod tests {
                              B,1,42,1200,1204,wrong_unit\n\
                              A,2,1,1300,1301,unbound_session\n";
 
-    /// Applies one scene edit to `session`, as a view's guarded edit does.
-    fn scene_edit(session: &mut Session, ops: Vec<lince_scene::doc::DocOp>) {
-        let edit = lince_ailuros_project::session::Edit::Scene(ops);
-        let preview = session.preview(&edit).expect("the edit previews");
-        if let Some(conflict) = preview.conflicts.first() {
-            panic!("the edit conflicts: {conflict}");
-        }
-        session.apply(preview).expect("the edit applies");
-    }
-
     /// `count` real placements of one new part design in `session`'s scene, through
     /// `placements::place_in`, the edit `Place in Workspace` publishes (a new part definition
     /// and a placement of it per copy, each with no physical unit).
@@ -2165,9 +2257,17 @@ mod tests {
         let ObjectKey::Placement(slot) = &object.key else {
             panic!("not a placement")
         };
-        let ops = lince_ailuros_project::units::fit(session.scene(), *slot, serial, at)
-            .expect("the unit fits");
-        scene_edit(session, ops);
+        use lince_ailuros_project::service::Action::*;
+        use lince_ailuros_project::session::Edit;
+        let steps = if session.scene().placements[slot].installed().is_some() {
+            vec![PowerDown, Remove, Fit(serial.into()), Identify(serial.into()), Return]
+        } else {
+            vec![Fit(serial.into())]
+        };
+        for action in steps {
+            let preview = session.preview(&Edit::Service { slot: *slot, at, action }).unwrap();
+            session.apply(preview).unwrap();
+        }
     }
 
     /// The placement's name in `bench/devices.json`.
@@ -2213,6 +2313,23 @@ mod tests {
         let next = bind_in(&mut session, &here, CAM, &camera).unwrap();
         assert_eq!(next.unit, "B");
         check_unit(&session, &here, &next).unwrap();
+        for (at, action) in [
+            (7, Action::PowerDown),
+            (8, Action::Remove),
+            (9, Action::Fit("B".into())),
+            (10, Action::Identify("B".into())),
+            (11, Action::Return),
+        ] {
+            record(&mut session, at, action);
+        }
+        let saved = Bindings::read(session.bytes_of(file::PATH)).unwrap();
+        let stale = saved.of(&next.placement).unwrap();
+        assert_eq!(stale.installation, next.installation);
+        assert!(check_unit(&session, &here, stale).unwrap_err().contains("refitted"));
+        let fresh = bind_in(&mut session, &here, CAM, &camera).unwrap();
+        assert_eq!(fresh.session, next.session + 1);
+        assert_ne!(fresh.installation, next.installation);
+        check_unit(&session, &here, &fresh).unwrap();
     }
 
     /// Ailuros 03, Bind device and Replay observations on a placement: the device is chosen from

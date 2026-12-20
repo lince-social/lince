@@ -1,3 +1,5 @@
+pub mod modules;
+
 use bytes::{Buf, BufMut};
 pub use bytes::{Bytes, BytesMut};
 use std::io::{self, ErrorKind};

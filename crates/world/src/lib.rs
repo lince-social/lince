@@ -122,6 +122,7 @@ pub mod site;
 pub mod skin;
 pub mod splat;
 pub mod steady_heat;
+pub mod connected_heat;
 /// Bounded structural and thermal studies over named regions (stage 07).
 pub mod study;
 pub mod support;

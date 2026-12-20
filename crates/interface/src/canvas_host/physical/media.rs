@@ -98,16 +98,8 @@ pub(super) fn sample(
     }
     let now = at(host);
     let id = nucleus::new_uid("observation");
-    let sequence = s
-        .model
-        .observations
-        .values()
-        .filter(|e| e.session == session)
-        .map(|e| e.sequence)
-        .max()
-        .unwrap_or(0)
-        .saturating_add(1)
-        .max(now);
+    let sequence = s.model.connections.get(&device).and_then(|c|c.next_sequence())
+        .ok_or("Reconnect the camera before taking another sample.")?;
     let projected_content = !s.model.blanked;
     store(
         s,

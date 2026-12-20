@@ -229,6 +229,7 @@ pub(crate) struct PartSheet {
     pub(crate) drawing: Drawing,
     /// Its dimensions with their views and endpoints, in the order of `drawing.dimensions`.
     pub(crate) lengths: Vec<Length>,
+    pub(crate) views: Vec<lince_ailuros_project::release::sheet::View>,
     /// Its line of the cut list.
     pub(crate) cut: String,
 }
@@ -992,6 +993,7 @@ fn sheet(
             part: part.to_owned(),
             drawing,
             lengths,
+            views: super::production::profiles(&built)?,
             cut,
         },
         unresolved,
@@ -1016,6 +1018,10 @@ pub(crate) fn assembly(session: &Session, delivery: &Delivery, slot: SlotId) -> 
     notes.extend(contacts(session));
     notes.extend(harnesses(session));
     notes.extend(removal_paths(session));
+    match super::super::part::materials::stock::notes(session) {
+        Ok(lines) => notes.extend(lines),
+        Err(why) => notes.push(format!("Stock unresolved · {why}")),
+    }
     match super::super::assembly::handoff::instructions(session) {
         Ok(lines) => notes.extend(lines),
         Err(why) => notes.push(format!("Installation unresolved · {why}")),
@@ -1125,12 +1131,17 @@ fn removal_paths(session: &Session) -> Vec<String> {
                 })
                 .collect();
             let moving: Vec<String> = r.moving.iter().map(|s| s.to_string()).collect();
-            format!(
+            let mut text = format!(
                 "removal {}: occurrence {} leaves by {}",
                 r.name,
                 moving.join("/"),
                 steps.join(", then ")
-            )
+            );
+            if let Some(release) = &r.release {
+                text.push_str(" · ");
+                text.push_str(&release.text());
+            }
+            text
         })
         .collect()
 }
@@ -1238,6 +1249,7 @@ pub(crate) fn svg(
     lengths: &[Length],
     listed: &[ToleranceNote],
     notes: &[String],
+    geometry:&[lince_ailuros_project::release::sheet::View],
 ) -> Result<Vec<u8>, String> {
     let mut out = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" data-schema=\"{SVG_SCHEMA}\" \
@@ -1292,7 +1304,7 @@ pub(crate) fn svg(
         return Err(format!("the sheet {sheet} has nothing to draw"));
     }
     out.push_str("</svg>\n");
-    Ok(out.into_bytes())
+    lince_ailuros_project::release::sheet::compose(&out,geometry).map(String::into_bytes)
 }
 
 /// The plug within the housing opening (05) as a drawn length: the plug's width centred on the

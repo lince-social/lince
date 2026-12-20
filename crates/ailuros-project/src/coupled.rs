@@ -35,9 +35,8 @@
 //! again by the master. The authority stamps every scheduled input with its nanosecond,
 //! microstep and source, journals it as delivered, and refuses a checkpoint whose model or
 //! assembly digest is no longer the run's. The assembly digest ([`Graph::assembly`] with every
-//! device and every edge as connected) changes whenever the wiring does. What the master cannot
-//! carry yet is refused at launch by name rather than approximated: terminals of two separate
-//! solvers, a negated edge, an exchange interval and a stream.
+//! device and every edge as connected) changes whenever the wiring does. Exchange adapters implement sign,
+//! sampling and transport delay. Stream endpoints exchange capture timestamps only.
 //!
 //! **Prescribed is not powered.** [`NodeSpec::prescribed`] marks an imposed motion — a wheel
 //! turned at a stated speed on a test stand — and such a study is never reported as powered
@@ -52,10 +51,14 @@
 //! electrical loss entered once as a loss and again as a heat input — produces a named balance
 //! failure rather than disappearing into the residual.
 
+pub mod recipe;
+pub mod replay;
+mod adapters;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use lince_kernel::master::{Authority, ClockError, DeviceTime, DomainId, Timing};
+use lince_kernel::master::{Authority, DeviceTime, DomainId, Timing};
 use lince_kernel::ports::{Bench, DeviceId, Direction, End, Interface, Kind, Port, Refused};
 use lince_kernel::{Causality, PortId, Stamp, Stepping, Value};
 use lince_network_solver::domains::Domain;
@@ -146,9 +149,10 @@ pub struct Edge {
     pub sign: Sign,
     /// The coordinate frame the value is stated in, for a vector quantity.
     pub frame: String,
-    /// The exchange interval, integer nanoseconds. `0` is a direct, same-instant connection and
-    /// is legal only for terminals.
+    /// Zero carries each change. A positive interval samples at the next boundary.
     pub sample_ns: u64,
+    /// Transport delay applied after sampling.
+    pub delay_ns: u64,
     /// What this value is, where it is not a measurement of this design.
     pub marked: Option<Marked>,
 }
@@ -163,6 +167,7 @@ impl Edge {
             sign: Sign::Positive,
             frame: "device".to_string(),
             sample_ns,
+            delay_ns: 0,
             marked: None,
         }
     }
@@ -199,6 +204,7 @@ pub struct EdgePreview {
     pub sign: Sign,
     pub frame: String,
     pub sample_ns: u64,
+    pub delay_ns: u64,
     pub marked: Option<Marked>,
     /// One line, for the Inspector.
     pub summary: String,
@@ -224,8 +230,8 @@ pub fn preview(graph: &Graph) -> Vec<EdgePreview> {
                 .unwrap_or_default();
             EdgePreview {
                 summary: format!(
-                    "{from} → {to} · {} · {sign} · {} frame · every {} ns{marked}",
-                    edge.units, edge.frame, edge.sample_ns
+                    "{from} → {to} · {} · {sign} · {} frame · every {} ns · delay {} ns{marked}",
+                    edge.units, edge.frame, edge.sample_ns, edge.delay_ns
                 ),
                 from,
                 to,
@@ -233,6 +239,7 @@ pub fn preview(graph: &Graph) -> Vec<EdgePreview> {
                 sign: edge.sign,
                 frame: edge.frame.clone(),
                 sample_ns: edge.sample_ns,
+                delay_ns: edge.delay_ns,
                 marked: edge.marked,
             }
         })
@@ -344,6 +351,9 @@ pub struct Compiled {
     pub revision: u64,
     /// The physical nodes the terminals formed.
     pub nodes: Vec<lince_kernel::ports::Node>,
+    /// All devices joined by physical terminals must be stepped together.
+    /// Directed signals and observation streams never merge solver groups.
+    pub groups: Vec<Vec<DeviceId>>,
     /// The devices in causal order: a writer before every reader it has no delay to.
     pub order: Vec<DeviceId>,
     /// Signal input to the one end that writes it.
@@ -451,21 +461,44 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
         }
     }
 
-    // Exchange intervals: a signal needs one, a terminal must not have one.
+    let mut frames = BTreeMap::new();
+    // Only directed edges may wait.
     for edge in &graph.edges {
         let kind = names
             .get(&edge.from.device)
             .and_then(|n| n.interface.port(edge.from.port))
             .map(|p| p.kind.clone());
+        if let Some(Kind::Signal(lince_kernel::ports::Data::Real(unit)) | Kind::Stream(unit)) = &kind
+            && edge.units != *unit
+        {
+            refusals.push(Refusal::Launch {
+                ends: vec![end_name(&names, edge.from), end_name(&names, edge.to)],
+                why: format!("The writer declares {unit}, but the connection states {}.", edge.units),
+            });
+        }
+        if matches!(&kind, Some(Kind::Signal(lince_kernel::ports::Data::Real(_))))
+            && let Some(prior) = frames.insert(edge.from, &edge.frame)
+            && prior != &edge.frame {
+            refusals.push(Refusal::Launch{
+                ends:vec![end_name(&names,edge.from),end_name(&names,edge.to)],
+                why:format!("The writer is already in frame {prior}. Supply an explicit transform to {}.",edge.frame),
+            });
+        }
         match kind {
-            Some(Kind::Terminal(_)) if edge.sample_ns != 0 => refusals.push(Refusal::Sampling {
+            Some(Kind::Terminal(_)) if edge.sample_ns != 0 || edge.delay_ns != 0 => refusals.push(Refusal::Sampling {
                 edge: end_name(&names, edge.from),
-                why: "a terminal shares a node at every instant and takes no exchange interval"
+                why: "a terminal shares a node at every instant and takes neither sampling nor delay"
                     .to_string(),
             }),
-            Some(Kind::Signal(_) | Kind::Stream(_)) if edge.sample_ns == 0 => {
-                // Legal, but only when it closes no cycle; the port check below decides.
-            }
+            Some(Kind::Signal(lince_kernel::ports::Data::Bool) | Kind::Stream(_))
+                if edge.sign == Sign::Negated => refusals.push(Refusal::Launch {
+                    ends: vec![end_name(&names, edge.from), end_name(&names, edge.to)],
+                    why: "A truth value or frame timestamp cannot be negated.".into(),
+                }),
+            _ if edge.sample_ns.checked_add(edge.delay_ns).is_none() => refusals.push(Refusal::Launch {
+                ends: vec![end_name(&names, edge.from), end_name(&names, edge.to)],
+                why: "Exchange and delay exceed the clock range.".into(),
+            }),
             None => refusals.push(Refusal::Unknown {
                 end: end_name(&names, edge.from),
             }),
@@ -507,7 +540,18 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
             device: to_device,
             port: edge.to.port,
         };
-        if let Some(existing) = writers.insert(edge.to, edge.from) {
+        let physical = names.get(&edge.from.device)
+            .and_then(|n| n.interface.port(edge.from.port))
+            .is_some_and(|p| matches!(p.kind,Kind::Terminal(_)));
+        if edge.frame.trim().is_empty() || edge.units.trim().is_empty()
+            || (physical && edge.sign == Sign::Negated) {
+            refusals.push(Refusal::Launch {
+                ends: vec![end_name(&names,edge.from),end_name(&names,edge.to)],
+                why: "Declare units and a shared frame. Physical terminals use the signed node convention.".into(),
+            });
+            continue;
+        }
+        if !physical && let Some(existing) = writers.insert(edge.to, edge.from) {
             if existing != edge.from {
                 refusals.push(Refusal::Writer {
                     to: end_name(&names, edge.to),
@@ -517,9 +561,16 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
                 continue;
             }
         }
-        let checked = bench.check(from, to, edge.sample_ns);
+        let checked = bench.check(from, to, edge.sample_ns.saturating_add(edge.delay_ns));
         match checked {
             Ok(proposal) => {
+                if !physical && proposal.connection.from!=from {
+                    refusals.push(Refusal::Launch {
+                        ends: vec![end_name(&names,edge.from),end_name(&names,edge.to)],
+                        why: "A directed binding must start at the writer and end at the reader.".into(),
+                    });
+                    continue;
+                }
                 if let Err(refused) = bench.accept(&proposal) {
                     refusals.push(Refusal::Ports {
                         endpoints: refused.endpoints(),
@@ -538,7 +589,7 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
     // values sum to zero, which only holds when the circuit closes. A device whose supply
     // terminal is joined and whose required return is not is an open return, and it is rejected
     // here rather than discovered as a non-converging solve.
-    let nodes = bench.nodes();
+    let mut nodes = bench.nodes();
     let connected: BTreeSet<End> = nodes.iter().flat_map(|n| n.ends.iter().copied()).collect();
     for node in &graph.nodes {
         let Some(&device) = assigned.get(&node.device) else {
@@ -578,6 +629,12 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
     if !refusals.is_empty() {
         return Err(refusals);
     }
+    // Bench::add numbers from one. The graph may be sparse or zero based.
+    let identities: BTreeMap<_,_> = assigned.iter().map(|(local,kernel)| (*kernel,*local)).collect();
+    for node in &mut nodes {
+        for end in &mut node.ends {end.device = identities[&end.device];}
+    }
+    let groups = solver_groups(names.keys().copied(),&nodes);
     // Causal order: a writer before every reader it reaches with no delay. The port check already
     // refused a zero-delay cycle, so this terminates.
     let order = causal_order(graph, &names);
@@ -594,6 +651,7 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
     Ok(Compiled {
         revision: bench.revision(),
         nodes,
+        groups,
         order,
         writers,
         inertia_owners,
@@ -611,11 +669,39 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
     })
 }
 
+fn solver_groups(devices: impl Iterator<Item=DeviceId>, nodes: &[lince_kernel::ports::Node]) -> Vec<Vec<DeviceId>> {
+    let mut neighbors:BTreeMap<_,Vec<_>> = devices.map(|id|(id,Vec::new())).collect();
+    for node in nodes {
+        if let Some(first)=node.ends.first() {
+            for end in node.ends.iter().skip(1) {
+                neighbors.entry(first.device).or_default().push(end.device);
+                neighbors.entry(end.device).or_default().push(first.device);
+            }
+        }
+    }
+    let mut groups=Vec::new();
+    while let Some(id)=neighbors.keys().next().copied() {
+        let mut pending=vec![id];
+        let mut group=Vec::new();
+        while let Some(id)=pending.pop(){
+            if let Some(members)=neighbors.remove(&id){
+                pending.extend(members);
+                group.push(id);
+            }
+        }
+        group.sort_unstable();
+        groups.push(group);
+    }
+    groups
+}
+
 fn causal_order(graph: &Graph, names: &BTreeMap<DeviceId, &NodeSpec>) -> Vec<DeviceId> {
     let mut incoming: BTreeMap<DeviceId, BTreeSet<DeviceId>> =
         names.keys().map(|&d| (d, BTreeSet::new())).collect();
-    for edge in graph.edges.iter().filter(|e| e.sample_ns == 0) {
-        if edge.from.device != edge.to.device {
+    for edge in graph.edges.iter().filter(|e| e.sample_ns == 0 && e.delay_ns == 0) {
+        if edge.from.device != edge.to.device && names.get(&edge.from.device)
+            .and_then(|n|n.interface.port(edge.from.port))
+            .is_some_and(|p|p.direction==Direction::Out) {
             incoming
                 .entry(edge.to.device)
                 .or_default()
@@ -654,24 +740,14 @@ fn model_digest(graph: &Graph) -> String {
 /// The digest over the assembly revision, every device by name and interface, and every edge as
 /// connected: rewiring, renaming or re-timing any of them changes it.
 fn assembly_digest(graph: &Graph) -> String {
-    let names: BTreeMap<DeviceId, &NodeSpec> =
-        graph.nodes.iter().map(|n| (n.device, n)).collect();
     let mut parts = vec![graph.assembly.clone()];
     for node in &graph.nodes {
-        parts.push(format!("{}={}", node.name, node.interface.name));
+        parts.push(format!("{:?} {:?} {:?} {:?} {}", node.device, node.name, node.interface,
+            node.owns_inertia, node.prescribed));
     }
-    for edge in &graph.edges {
-        parts.push(format!(
-            "{} > {} | {} | {:?} | {} | {} | {:?}",
-            end_name(&names, edge.from),
-            end_name(&names, edge.to),
-            edge.units,
-            edge.sign,
-            edge.frame,
-            edge.sample_ns,
-            edge.marked
-        ));
-    }
+    // End IDs are unambiguous even when dotted device and port names
+    // happen to produce the same human-readable label.
+    parts.extend(graph.edges.iter().map(|edge| format!("{edge:?}")));
     digest(parts.iter().map(String::as_str))
 }
 
@@ -774,13 +850,23 @@ impl Compiled {
     ///
     /// Every refusal is collected: a missing or unused adapter, a signal port the adapter lacks
     /// or declares the other way, terminals of two separate solvers (one connected circuit is one
-    /// solver group), and what the master does not carry yet — a negated edge, an exchange
-    /// interval, a stream — each named at both ends. A wire the master's own check refuses is
+    /// solver group), and invalid exchanges. A wire refused by the master is
     /// named the same way.
     pub fn launch(
         &self,
         graph: &Graph,
-        mut adapters: BTreeMap<DeviceId, Box<dyn Stepping + Send>>,
+        adapters: BTreeMap<DeviceId, Box<dyn Stepping + Send>>,
+    ) -> Result<Launched, Vec<Refusal>> {
+        self.launch_named(graph, adapters, &BTreeMap::new())
+    }
+
+    /// Local names adapt a placement's interface to a solver. Neither
+    /// assembly keys nor physical terminal IDs are rewritten.
+    pub fn launch_named(
+        &self,
+        graph: &Graph,
+        adapters: BTreeMap<DeviceId, Box<dyn Stepping + Send>>,
+        local_names: &BTreeMap<End, String>,
     ) -> Result<Launched, Vec<Refusal>> {
         let names: BTreeMap<DeviceId, &NodeSpec> =
             graph.nodes.iter().map(|n| (n.device, n)).collect();
@@ -798,59 +884,8 @@ impl Compiled {
         }
         let mut refusals = Vec::new();
         let mut authority = Authority::new(&self.assembly_hash);
-        let mut domains = BTreeMap::new();
-        let mut ports = BTreeMap::new();
-        for device in &self.order {
-            let Some(node) = names.get(device) else {
-                continue;
-            };
-            let Some(adapter) = adapters.remove(device) else {
-                refusals.push(Refusal::Launch {
-                    ends: vec![node.name.clone()],
-                    why: "no solver adapter was given for this device".to_string(),
-                });
-                continue;
-            };
-            let mut resolved = Vec::new();
-            for port in &node.interface.ports {
-                let causality = match (&port.kind, port.direction) {
-                    (Kind::Signal(_), Direction::In) => Causality::Input,
-                    (Kind::Signal(_), Direction::Out) => Causality::Output,
-                    _ => continue,
-                };
-                let end = End {
-                    device: *device,
-                    port: port.id,
-                };
-                match adapter.ports().iter().position(|p| p.name == port.name) {
-                    Some(index) if adapter.ports()[index].causality == causality => {
-                        resolved.push((end, index as PortId));
-                    }
-                    Some(index) => refusals.push(Refusal::Launch {
-                        ends: vec![end_name(&names, end), adapter.name().to_string()],
-                        why: format!(
-                            "the interface declares an {causality:?} port; the adapter's port {index} is an {:?}",
-                            adapter.ports()[index].causality
-                        ),
-                    }),
-                    None => refusals.push(Refusal::Launch {
-                        ends: vec![end_name(&names, end), adapter.name().to_string()],
-                        why: "the solver adapter has no port of this name".to_string(),
-                    }),
-                }
-            }
-            let domain = authority.add(adapter, &node.model_hash);
-            domains.insert(*device, domain);
-            for (end, index) in resolved {
-                ports.insert(end, (domain, index));
-            }
-        }
-        for (device, adapter) in &adapters {
-            refusals.push(Refusal::Launch {
-                ends: vec![format!("device {}", device.0), adapter.name().to_string()],
-                why: "a solver adapter for a device the graph does not hold".to_string(),
-            });
-        }
+        let (domains, ports) = adapters::install(self,graph,adapters,local_names,&mut authority,&mut refusals);
+        if !refusals.is_empty() {return Err(refusals)}
         for edge in &graph.edges {
             let ends = vec![end_name(&names, edge.from), end_name(&names, edge.to)];
             let kind = names
@@ -859,7 +894,7 @@ impl Compiled {
                 .map(|p| p.kind.clone());
             let why = match kind {
                 Some(Kind::Terminal(_)) => {
-                    if edge.from.device != edge.to.device {
+                    if domains.get(&edge.from.device) != domains.get(&edge.to.device) {
                         Some(
                             "terminals of two separate solvers: a connected circuit is one \
                              solver group, so these devices need one adapter"
@@ -870,30 +905,8 @@ impl Compiled {
                         None
                     }
                 }
-                Some(Kind::Stream(_)) => Some(
-                    "a stream's bytes stay in the media service; the master carries only its \
-                     timestamps"
-                        .to_string(),
-                ),
-                Some(Kind::Signal(_)) if edge.sign == Sign::Negated => Some(
-                    "the master carries a value as written; a negated edge needs a sign adapter"
-                        .to_string(),
-                ),
-                Some(Kind::Signal(_)) if edge.sample_ns != 0 => Some(format!(
-                    "an exchange every {} ns needs a sampled exchange; a master wire is direct",
-                    edge.sample_ns
-                )),
-                Some(Kind::Signal(_)) => {
-                    match (ports.get(&edge.from), ports.get(&edge.to)) {
-                        (Some(&from), Some(&to)) => match authority.connect(from, to) {
-                            Ok(()) => None,
-                            Err(ClockError::Connect(refusal)) => Some(refusal.to_string()),
-                            Err(other) => Some(other.to_string()),
-                        },
-                        // Already refused above, at the adapter that lacks the port.
-                        _ => None,
-                    }
-                }
+                Some(Kind::Signal(_)) => adapters::connect(&mut authority, &ports, edge, false).err(),
+                Some(Kind::Stream(_)) => adapters::connect(&mut authority, &ports, edge, true).err(),
                 None => Some("the graph names a port its interface does not have".to_string()),
             };
             if let Some(why) = why {
@@ -915,8 +928,8 @@ fn digest<'a>(parts: impl Iterator<Item = &'a str>) -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     for part in parts {
+        hasher.update((part.len() as u64).to_be_bytes());
         hasher.update(part.as_bytes());
-        hasher.update([0]);
     }
     // Byte by byte: the digest crate's output array states no hex formatting of its own, and the
     // two-digit form is what every other digest in this workspace is written as.
@@ -994,7 +1007,8 @@ pub fn balance(
 }
 
 /// One term of an energy budget, joules, with its one-sigma uncertainty.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Term {
     pub name: String,
     pub joules: f64,
@@ -1015,7 +1029,8 @@ impl Term {
 /// changes, useful mechanical work and losses over the same boundary and interval. Avoid
 /// counting electrical losses a second time when they enter the thermal model. Inspect residuals
 /// beside numerical tolerances and measurement uncertainty.").
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Budget {
     /// What the boundary encloses, in a builder's words.
     pub boundary: String,
@@ -1067,6 +1082,9 @@ impl Budget {
     /// loss said to enter the thermal model is not among its heat inputs, or when a number is not
     /// finite or the interval is empty.
     pub fn check(&self) -> Result<Checked, String> {
+        if self.boundary.trim().is_empty() || self.supplied.is_empty() {
+            return Err("State the energy boundary and supplied energy".into());
+        }
         let (from, to) = self.interval_s;
         if !(from.is_finite() && to.is_finite() && to > from) {
             return Err(format!("{}: {from}–{to} s is no interval", self.boundary));
@@ -1078,12 +1096,29 @@ impl Budget {
             .chain(&self.work)
             .chain(&self.losses);
         for term in all {
+            if term.name.trim().is_empty() {
+                return Err(format!("{}: name every energy term", self.boundary));
+            }
             if !term.joules.is_finite() || !term.uncertainty_j.is_finite() || term.uncertainty_j < 0. {
                 return Err(format!("{}: {} is not a finite energy", self.boundary, term.name));
             }
         }
         if !self.numerical_tolerance_j.is_finite() || self.numerical_tolerance_j < 0. {
             return Err(format!("{}: the numerical tolerance is not finite", self.boundary));
+        }
+        let mut names = BTreeSet::new();
+        for loss in &self.losses {
+            if !names.insert(loss.name.as_str()) {
+                return Err(format!("{}: duplicate loss {}", self.boundary, loss.name));
+            }
+        }
+        for list in [&self.into_thermal, &self.thermal_inputs] {
+            let mut seen = BTreeSet::new();
+            for name in list {
+                if !names.contains(name.as_str()) || !seen.insert(name) {
+                    return Err(format!("{}: unknown or repeated thermal loss {name}", self.boundary));
+                }
+            }
         }
         for loss in &self.losses {
             let given = self.thermal_inputs.contains(&loss.name);
@@ -1120,6 +1155,9 @@ impl Budget {
             .map(|t| t.uncertainty_j * t.uncertainty_j)
             .sum::<f64>()
             .sqrt();
+        if !residual_j.is_finite() || !uncertainty_j.is_finite() {
+            return Err(format!("{}: the energy totals overflowed", self.boundary));
+        }
         let closure = if residual_j.abs() <= self.numerical_tolerance_j {
             Closure::Numerical
         } else if residual_j.abs() <= 2. * uncertainty_j {

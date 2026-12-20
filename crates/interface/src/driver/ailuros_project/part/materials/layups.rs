@@ -8,7 +8,7 @@ use lince_world::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-const PATH: &str = "materials/layups.json";
+pub(crate) const PATH: &str = "materials/layups.json";
 const SCHEMA: &str = "ailuros.layups/1";
 type Fields = [String; 6];
 #[derive(Default, Serialize, Deserialize)]
@@ -33,6 +33,19 @@ fn read(s: &Session) -> Result<Book, String> {
     let b: Book = serde_json::from_slice(bytes).map_err(|e| format!("{PATH} · {e}"))?;
     if b.schema != SCHEMA {
         return Err(format!("Unsupported schema in {PATH}"));
+    }
+    for (part, scopes) in &b.parts {
+        for (scope, alternatives) in scopes {
+            if scope.contains('#') || !library::valid_assignment(&format!("{part}#{scope}"))
+                || alternatives.active.as_ref().is_some_and(|id| !alternatives.choices.contains_key(id))
+                || alternatives.choices.iter().any(|(name, fields)| {
+                    name.trim().is_empty() || name.chars().any(char::is_control)
+                        || &fields[0] != scope || &fields[1] != name
+                })
+            {
+                return Err(format!("Review the target and saved variants for {part}#{scope}"));
+            }
+        }
     }
     Ok(b)
 }
@@ -100,10 +113,23 @@ fn triple(s: &str) -> Result<[f64; 3], String> {
         .try_into()
         .map_err(|_| "Give three comma-separated quantities".into())
 }
+/// One layer of the adopted stack, in the named target's local axes. The
+/// bottom of the first layer defines z=0. Infill reduces material, never height.
+#[derive(Clone, Debug)]
+pub(crate) struct Layer {
+    pub region: String,
+    pub assigned: Assigned,
+    pub axis: [f64; 3],
+    pub z_mm: [f64; 2],
+    pub fill: f64,
+    pub volume_m3: f64,
+}
+
 struct Estimate {
+    layers: Vec<Layer>,
     text: String,
     assignments: Vec<(String, Assigned)>,
-    axes: BTreeMap<String, [f64; 3]>,
+    volumes_m3: BTreeMap<String, f64>,
 }
 fn estimate(library: &Library, area: f64, fields: &Fields) -> Result<Estimate, String> {
     let [scope, _, layers, process, bend, stock] = fields;
@@ -188,12 +214,22 @@ fn estimate(library: &Library, area: f64, fields: &Fields) -> Result<Estimate, S
     let mut report = vec![format!(
         "{thickness:.3} mm thick · in-plane {turn}° · core infill {infill}% · bend allowance {allowance:.3} mm · minimum feature {minimum} mm"
     )];
-    let mut axes = BTreeMap::new();
+    let mut volumes_m3 = BTreeMap::new();
+    let mut layers = Vec::new();
     for (index, layer) in stack.into_iter().enumerate() {
-        axes.insert(assignments[index].0.clone(), layer.fibre);
         let p = layer.source;
         let fraction = if p.key == "base" { infill / 100. } else { 1. };
-        *needs.entry(p.material.clone()).or_default() += area * p.thickness_mm * fraction / 1000.;
+        let volume_mm3 = area * p.thickness_mm * fraction;
+        layers.push(Layer {
+            region: assignments[index].0.clone(),
+            assigned: assignments[index].1.clone(),
+            axis: layer.fibre,
+            z_mm: [layer.corners[0][2], layer.corners[4][2]],
+            fill: fraction,
+            volume_m3: volume_mm3 * 1e-9,
+        });
+        volumes_m3.insert(assignments[index].0.clone(), volume_mm3 * 1e-9);
+        *needs.entry(p.material.clone()).or_default() += volume_mm3 / 1000.;
         let [x, y, _] = layer.fibre;
         let feature = if p.thickness_mm < minimum {
             "below minimum"
@@ -232,10 +268,42 @@ fn estimate(library: &Library, area: f64, fields: &Fields) -> Result<Estimate, S
             .unwrap_or_else(|| "mass unavailable at 293.15 K".into()),
     );
     Ok(Estimate {
+        layers,
         text: report.join(" · "),
         assignments,
-        axes,
+        volumes_m3,
     })
+}
+
+/// Resolve the current geometry and library together, including after reopening.
+/// Never silently use the old area or axes of a missing or renamed target.
+pub(crate) fn active(s: &Session, path: &str) -> Result<BTreeMap<String, Vec<Layer>>, String> {
+    let book = read(s)?;
+    let library = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    let mut result = BTreeMap::new();
+    let mut keys = std::collections::BTreeSet::new();
+    if let Some(scopes) = book.parts.get(path) {
+        for (scope, set) in scopes {
+            let Some(name) = &set.active else { continue };
+            let mut stack = estimate(&library, area(s, path, scope)?, &set.choices[name])?.layers;
+            for layer in &mut stack {
+                layer.region = format!("{path}#{}", layer.region);
+                if library.assigned(&layer.region) != Some(&layer.assigned) {
+                    return Err(format!("Review {}. Its assignment differs from {name}", layer.region));
+                }
+                keys.insert(layer.region.clone());
+            }
+            result.insert(scope.clone(), stack);
+        }
+    }
+    let prefix = format!("{path}#");
+    if let Some(k) = library.assignments.keys().find(|k| k.starts_with(&prefix) && !keys.contains(*k)) {
+        return Err(format!("Review {k}. Its saved layup is missing"));
+    }
+    if result.contains_key("solid") && result.keys().any(|id| id.starts_with("solid:")) {
+        return Err(format!("Review {path}. Overlapping solid layups"));
+    }
+    Ok(result)
 }
 
 /// The builder asks in target axes. The material library answers in fibre axes.
@@ -244,23 +312,30 @@ pub(super) fn local_axis(
     key: &str,
     direction: Option<[f64; 3]>,
 ) -> Result<Option<[f64; 3]>, String> {
-    let Some((path, layer)) = key.split_once('#') else {
-        return Ok(direction);
-    };
-    let scope = layer.split('#').next().unwrap_or("");
-    let book = read(s)?;
-    let Some(set) = book.parts.get(path).and_then(|m| m.get(scope)) else {
-        return Ok(direction);
-    };
-    let Some(fields) = set.active.as_ref().and_then(|n| set.choices.get(n)) else {
-        return Ok(direction);
-    };
-    let library = Library::read_or_empty(s.bytes_of(library::PATH))?;
-    let made = estimate(&library, area(s, path, scope)?, fields)?;
-    let Some([c, s, _]) = made.axes.get(layer).copied() else {
-        return Ok(direction);
-    };
+    let Some((path, _)) = key.split_once('#') else { return Ok(direction) };
+    let active = active(s, path)?;
+    let layer = active.values().flatten().find(|l| l.region == key)
+        .ok_or_else(|| format!("{key} has no active layer"))?;
+    let [c, s, _] = layer.axis;
     Ok(direction.map(|[x, y, z]| [c * x + s * y, -s * x + c * y, z]))
+}
+
+fn clear(s: &Session, path: &str, scope: &str) -> Result<Edit, String> {
+    let mut book = read(s)?;
+    let mut library = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    book.parts.get_mut(path).and_then(|p| p.get_mut(scope))
+        .and_then(|set| set.active.take()).ok_or("No active layup on that target")?;
+    let prefix = format!("{path}#{scope}");
+    library.assignments.retain(|name, _| *name != prefix && !name.starts_with(&format!("{prefix}#")));
+    paths::propagate(s, &library, &mut Vec::new(), &mut Vec::new())?;
+    let mut edits = vec![Edit::Source {
+        path: PATH.into(), bytes: serde_json::to_vec_pretty(&book).map_err(|e| e.to_string())?,
+    }];
+    let bytes = library.write();
+    if s.bytes_of(library::PATH) != Some(bytes.as_slice()) {
+        edits.push(Edit::Source { path: library::PATH.into(), bytes });
+    }
+    Ok(Edit::Batch(edits))
 }
 
 fn proposal(s: &Session, path: &str, fields: Fields, adopt: bool) -> Result<Edit, String> {
@@ -268,10 +343,21 @@ fn proposal(s: &Session, path: &str, fields: Fields, adopt: bool) -> Result<Edit
     let mut library = Library::read_or_empty(s.bytes_of(library::PATH))?;
     let scope = fields[0].trim().to_string();
     let name = fields[1].trim().to_string();
-    if name.is_empty() || scope != fields[0] || scope.contains('#') {
+    if name.is_empty() || name.chars().any(char::is_control) || name != fields[1]
+        || scope != fields[0] || scope.contains('#')
+        || !library::valid_assignment(&format!("{path}#{scope}"))
+    {
         return Err("Choose a solid or region and name the variant".into());
     }
     let made = estimate(&library, area(s, path, &scope)?, &fields)?;
+    if adopt && (scope == "solid" || scope.starts_with("solid:"))
+        && book.parts.get(path).is_some_and(|scopes| scopes.iter().any(|(other, set)| {
+            set.active.is_some() && ((scope == "solid" && other.starts_with("solid:"))
+                || (scope.starts_with("solid:") && other == "solid"))
+        }))
+    {
+        return Err("Clear the overlapping solid layup before assigning another".into());
+    }
     let set = book
         .parts
         .entry(path.into())
@@ -299,6 +385,7 @@ fn proposal(s: &Session, path: &str, fields: Fields, adopt: bool) -> Result<Edit
                 assigned,
             })?;
         }
+        paths::propagate(s, &library, &mut edits, &mut Vec::new())?;
         let bytes = library.write();
         if s.bytes_of(library::PATH) != Some(bytes.as_slice()) {
             edits.push(Edit::Source {
@@ -324,6 +411,99 @@ fn proposal(s: &Session, path: &str, fields: Fields, adopt: bool) -> Result<Edit
         return Err("This layup is already saved".into());
     }
     Ok(Edit::Batch(edits))
+}
+
+/// Make a new variant for each adopted layup using this revision. Keep every
+/// earlier offer with its own variant. A new revision needs its own stock quote.
+pub(super) fn revise(
+    s: &Session,
+    library: &Library,
+    old: &Assigned,
+    new: &Assigned,
+    offer: &str,
+    edits: &mut Vec<Edit>,
+    lines: &mut Vec<String>,
+) -> Result<BTreeMap<String, f64>, String> {
+    let mut book = read(s)?;
+    let mut volumes = BTreeMap::new();
+    for (path, scopes) in &mut book.parts {
+        for (scope, set) in scopes {
+            let Some(active) = set.active.clone() else {
+                continue;
+            };
+            let mut fields = set
+                .choices
+                .get(&active)
+                .ok_or_else(|| format!("Missing active variant {active} on {path}"))?
+                .clone();
+            let mut layers = Vec::new();
+            let mut changed = false;
+            for entry in fields[2].split(';') {
+                let mut row = entry
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>();
+                if row.len() != 4 {
+                    return Err(format!("Review the layers of {active} on {path}"));
+                }
+                if row[1] == old.identity() {
+                    row[1] = new.identity();
+                    changed = true;
+                }
+                layers.push(row.join(" "));
+            }
+            if !changed {
+                continue;
+            }
+            let measure = area(s, path, scope)?;
+            let before = estimate(library, measure, &fields)?;
+            for (layer, assigned) in &before.assignments {
+                let region = format!("{path}#{layer}");
+                if library.assigned(&region) != Some(assigned) {
+                    return Err(format!(
+                        "Review {region}. Its assignment differs from {active}"
+                    ));
+                }
+                if assigned == old {
+                    volumes.insert(region, before.volumes_m3[layer]);
+                }
+            }
+            let name = format!("{active} + {}", new.identity());
+            if set.choices.contains_key(&name) {
+                return Err(format!(
+                    "{name} already exists. Compare it through Layup first"
+                ));
+            }
+            fields[1] = name.clone();
+            fields[2] = layers.join(";");
+            let id = new.identity();
+            if !fields[5]
+                .split(';')
+                .any(|r| r.split_whitespace().next() == Some(id.as_str()))
+            {
+                if offer.split_whitespace().count() != 3 {
+                    return Err(format!(
+                        "Give available cm³, price/cm³ and recovery % for {id}"
+                    ));
+                }
+                fields[5].push_str(&format!(";{id} {}", offer.trim()));
+            }
+            let after = estimate(library, measure, &fields)?;
+            lines.push(format!(
+                "{path}#{scope} · {active} → {name} · {}",
+                after.text
+            ));
+            set.choices.insert(name.clone(), fields);
+            set.active = Some(name);
+        }
+    }
+    if !volumes.is_empty() {
+        edits.push(Edit::Source {
+            path: PATH.into(),
+            bytes: serde_json::to_vec_pretty(&book).map_err(|e| e.to_string())?,
+        });
+    }
+    Ok(volumes)
 }
 
 fn summary(s: &Session) -> Result<String, String> {
@@ -412,7 +592,7 @@ pub(super) fn controls(
         )
     });
     let row = look::wrap_row(w, section);
-    for label in ["Save layup", "Load layup", "Assign layup"] {
+    for label in ["Save layup", "Load layup", "Assign layup", "Clear assigned layup"] {
         let v = view.clone();
         let ed = editor.clone();
         look::button(w, row, label, move |w| {
@@ -442,12 +622,11 @@ pub(super) fn controls(
                 }
                 return v.say(w, "Loaded the saved layup.");
             }
-            let edit = proposal(
-                &shared.session.borrow(),
-                &path,
-                typed,
-                label == "Assign layup",
-            );
+            let edit = if label == "Clear assigned layup" {
+                clear(&shared.session.borrow(), &path, typed[0].trim())
+            } else {
+                proposal(&shared.session.borrow(), &path, typed, label == "Assign layup")
+            };
             match edit {
                 Ok(e) => super::super::super::apply_edit(w, &v, &shared, label, e),
                 Err(e) => v.say(w, e),
@@ -528,7 +707,7 @@ mod tests {
         let mut rotated = fields.clone();
         rotated[3] = "90,50,0.15".into();
         let turned = estimate(&library, 1000., &rotated).unwrap();
-        assert!(turned.axes["solid"][0].abs() < 1e-10);
+        assert!(turned.layers[0].axis[0].abs() < 1e-10);
         assert!(
             turned
                 .text
@@ -540,6 +719,22 @@ mod tests {
             let e = proposal(&s, path, fields.clone(), adopt).unwrap();
             apply(&mut s, e);
         }
+        let active_stack = active(&s, path).unwrap();
+        let stack = &active_stack["solid"];
+        assert_eq!(stack.len(), 3);
+        assert_eq!(stack[0].fill, 0.5);
+        let (kg, u, _) = super::super::mass_of(&s, path, 293.15).unwrap();
+        let footprint = area(&s, path, "solid").unwrap();
+        assert!((kg - footprint * 0.8e-9 * 1200.).abs() < 1e-11);
+        assert!((u - footprint * 0.8e-9 * 5.).abs() < 1e-11);
+        assert_eq!(stack[1].z_mm, [1., 1.2]);
+        assert!((stack[2].volume_m3 / stack[0].volume_m3 - 0.2).abs() < 1e-9);
+        let remove = clear(&s, path, "solid").unwrap();
+        apply(&mut s, remove);
+        assert!(active(&s, path).unwrap().is_empty());
+        assert!(summary(&s).unwrap().contains("thin (variant)"));
+        s.undo().unwrap();
+        assert_eq!(active(&s, path).unwrap()["solid"].len(), 3);
         fields[1] = "thick".into();
         fields[2] = "base cloth@1 2 0".into();
         let edit = proposal(&s, path, fields.clone(), false).unwrap();

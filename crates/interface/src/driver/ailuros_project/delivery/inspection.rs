@@ -1,7 +1,7 @@
 //! **What a delivery's inspection observed** (19, "Present … inspection steps"; "Compare measured
 //! fits and electrical continuity against the inspection plan").
 //!
-//! `Record inspection` keeps one observation per step of the prepared delivery as evidence, at
+//! `Record inspection` appends evidence for a step of the prepared delivery, starting at
 //! `evidence/inspection/<step>.json`, with the digest of every source the delivery was reviewed
 //! from. The observation is judged against the step's acceptance each time the delivery is read
 //! ([`held`]), so a step holds only while
@@ -16,7 +16,7 @@
 //! | Step | Observed | Accepted when |
 //! | --- | --- | --- |
 //! | `continuity` | continuous groups, unintended joins (`3, 0`) | the groups equal the delivery's copper islands and nothing else is joined |
-//! | `faces` | reference and face pairs (`J1 top, R1 bottom, R2 bottom`) | exactly the delivery's placements, each on its face |
+//! | `faces` | reference with face or DNP (`J1 top, R1 DNP, R2 bottom`) | exactly the fitted placements and the intentionally empty positions |
 //! | `drills` | each finished diameter in mm (`1, 1, 1, 0.4`) | one per drill, each within ±[`DRILL_TOLERANCE_MM`] of its own |
 //! | `fit` | the gap on each side of the plug in mm (`0.4, 0.6`) | at least two sides, every gap positive |
 //!
@@ -26,6 +26,10 @@
 //! An entry that is not a measurement of its step (no numbers, the wrong count of them, an
 //! unknown face) is refused and nothing is written.
 
+mod observations;
+pub(crate) use observations::describe;
+pub(super) use observations::unit;
+use lince_ailuros_project::study::measurement::Setup;
 use std::collections::BTreeSet;
 
 use lince_ailuros_package::Role;
@@ -53,6 +57,8 @@ pub(crate) struct Expected {
     pub(crate) groups: usize,
     /// Each referenced part with the face it is accepted on.
     pub(crate) faces: BTreeSet<(String, Side)>,
+    /// These positions retain their lands, but must be visibly empty.
+    pub(crate) unpopulated: BTreeSet<String>,
     /// Every drill's finished diameter in mm, component holes and vias alike.
     pub(crate) drills: Vec<f64>,
 }
@@ -148,6 +154,8 @@ pub(crate) fn judge(id: &str, observed: &str, expected: &Expected) -> Result<Jud
         }
         "faces" => {
             let mut seen = BTreeSet::new();
+            let mut empty = BTreeSet::new();
+            let mut references = BTreeSet::new();
             for item in observed.split([',', ';']).map(str::trim).filter(|i| !i.is_empty()) {
                 let words: Vec<&str> = item.split_whitespace().collect();
                 let [reference, side] = words.as_slice() else {
@@ -156,6 +164,13 @@ pub(crate) fn judge(id: &str, observed: &str, expected: &Expected) -> Result<Jud
                          top, R1 bottom\""
                     ));
                 };
+                if !references.insert(*reference) {
+                    return Err(format!("Record {reference} only once."));
+                }
+                if side.eq_ignore_ascii_case("dnp") || side.eq_ignore_ascii_case("unpopulated") {
+                    empty.insert((*reference).to_owned());
+                    continue;
+                }
                 let Some(side) = face(side) else {
                     return Err(format!(
                         "{side:?} is not a face: name it top (front) or bottom (back)"
@@ -163,8 +178,13 @@ pub(crate) fn judge(id: &str, observed: &str, expected: &Expected) -> Result<Jud
                 };
                 seen.insert(((*reference).to_owned(), side));
             }
-            if seen.is_empty() {
+            if references.is_empty() {
                 return Err("faces takes pairs such as \"J1 top, R1 bottom\"".to_owned());
+            }
+            if empty != expected.unpopulated {
+                let missing = expected.unpopulated.difference(&empty).cloned().collect::<Vec<_>>();
+                let extra = empty.difference(&expected.unpopulated).cloned().collect::<Vec<_>>();
+                return Ok(Judged::Fails(format!("Expected empty positions missing {missing:?} · unexpected empty positions {extra:?}")));
             }
             Ok(if seen == expected.faces {
                 Judged::Meets(format!("every part on its accepted face: {}", listed(&seen)))
@@ -252,6 +272,7 @@ pub(crate) fn record(
     prepared: &Prepared,
     id: &str,
     observed: &str,
+    acquisition: &Setup,
 ) -> Result<String, String> {
     let id = id.trim();
     let observed = observed.trim();
@@ -277,7 +298,9 @@ pub(crate) fn record(
             step.acceptance
         ));
     }
-    let judged = judge(id, observed, &prepared.expected)?;
+    let judged = observations::judge_with(id, observed, &prepared.expected, acquisition)?;
+    let previous = observations::history(session, id)?;
+    let sequence = previous.count.checked_add(1).ok_or("Inspection history is full.")?;
     let now = super::current(session, prepared);
     let changed: Vec<String> = now
         .changed_sources()
@@ -299,6 +322,9 @@ pub(crate) fn record(
     let document = serde_json::json!({
         "schema": SCHEMA,
         "step": id,
+        "sequence":sequence,
+        "prior_sha256":previous.digest,
+        "acquisition":acquisition,
         "what": step.what,
         "method": step.method,
         "acceptance": step.acceptance,
@@ -308,7 +334,7 @@ pub(crate) fn record(
     });
     let mut bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
-    let at = path(id);
+    let at = observations::location(id, sequence);
     session
         .stage_source(&at, bytes, Role::Evidence)
         .map_err(|e| e.to_string())?;
@@ -336,12 +362,9 @@ pub(crate) fn held(
     if id == FIRMWARE {
         return super::started(session);
     }
-    let at = path(id);
-    let Some(bytes) = session.bytes_of(&at) else {
+    let Some((at,document,setup))=observations::history(session,id)?.latest else{
         return Err(NOT_RECORDED.to_owned());
     };
-    let document: serde_json::Value =
-        serde_json::from_slice(bytes).map_err(|e| format!("{at} does not read: {e}"))?;
     let text = |field: &str| document.get(field).and_then(serde_json::Value::as_str);
     if text("schema") != Some(SCHEMA) {
         return Err(format!("{at} is not an {SCHEMA} observation"));
@@ -372,7 +395,10 @@ pub(crate) fn held(
             }
         }
     }
-    match judge(id, observed, expected)? {
+    if recorded.len()!=sources.len(){
+        return Err(format!("{at} concerns a different set of inspected inputs."));
+    }
+    match observations::judge_with(id, observed, expected, &setup)? {
         Judged::Meets(_) => ObjectRef::source(session.project(), &at).map_err(|e| e.to_string()),
         Judged::Fails(why) => Err(why),
     }

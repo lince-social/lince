@@ -444,7 +444,9 @@ pub(crate) fn accept(session: &mut Session, prepared: &Prepared, at: &str) -> Re
     let previous: Vec<(String, Staged)> = session
         .sources()
         .iter()
-        .filter(|(path, staged)| path.starts_with(DIRECTORY) && staged.role == Role::Derived)
+        .filter(|(path, staged)| path.starts_with(DIRECTORY)
+            && !path.starts_with(lince_ailuros_project::silicon::sharing::RELEASE)
+            && staged.role == Role::Derived)
         .map(|(path, staged)| (path.clone(), staged.clone()))
         .collect();
     let mut written: Vec<String> = Vec::new();

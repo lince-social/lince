@@ -1,0 +1,35 @@
+case ailuros_packaged_study
+tags interface ailuros
+timeout 90
+recipient
+data "ailuros-study"
+grant create "ailuros-study/Probe.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+key Ctrl+A
+type "Probe"
+click button "Open saved study example" in "Ailuros Project"
+wait for label "Sheet groups" in "Ailuros Project" value "*SENSE: J1.2, R1.2, R2.1*"
+click button "Tools" in "Ailuros Project"
+wait for group "Tools" in "Ailuros Project"
+click button "Repeat packaged experiment" in "Ailuros Project"
+wait for label "Local experiment tools" in "Ailuros Project" value "Compiler · job.* unavailable*Simulator · job.ngspice unavailable*Board checks · *"
+wait for label "Archived experiment" in "Ailuros Project" value "*electronics/divider.kicad_sch*experiments/divider-op.json*Vtest VIN 0 DC 5*evidence/divider-op.csv*sense_V,source_A*2.5,-0.0025*ngspice-45*saved J1.2 2.500000 V · I(Vtest) -0.002500000 A*"
+wait for label "Repeated observations" in "Ailuros Project" value "No repeat on this installation.*"
+click button "Repeat divider operating point" in "Ailuros Project"
+wait for label "Repeated observations" in "Ailuros Project" value "No current comparison · Simulator unavailable.*"
+click button "Project" in "Ailuros Project"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-study"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-study"
+click field "Name" in "File picker"
+type "Probe.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Probe · revision * · digest *"
+

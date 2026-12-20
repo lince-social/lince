@@ -1,0 +1,27 @@
+case ailuros_kept_result_reopen
+after "ailuros_kept_result"
+tags interface ailuros
+timeout 120
+recipient
+data "ailuros-kept-result-reopen"
+grant read "ailuros-kept-result/Kept.ailuros"
+
+# A new process opens the archive alone and follows the decision to the inputs it read.
+relaunch
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-kept-result/Kept.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Kept.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Kept review · revision *"
+click button "Dependencies" in "Ailuros Project"
+click field "Dependency id" in "Ailuros Project"
+type "vendor-erc"
+click button "Follow decision" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Decision on vendor-erc: accepted by builder · 1 piece(s) of evidence*holds · evidence/kept/implementations-*current*"

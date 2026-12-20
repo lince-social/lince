@@ -14,6 +14,9 @@ use serde_json::{Value, json};
 
 use crate::{Result, configuration::Configuration};
 
+pub mod timed;
+pub mod drives;
+
 const MAX_LINE: usize = 8192;
 
 #[derive(Clone, Debug, Serialize)]

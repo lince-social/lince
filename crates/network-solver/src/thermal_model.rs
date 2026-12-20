@@ -45,6 +45,33 @@ pub fn project(
         biot,
     })
 }
+impl Projection {
+    /// Exact solution over one held heat input. The parallel film
+    /// conductance may vanish for an insulated body. Never infer a
+    /// temperature profile from this scalar state.
+    pub fn held(self, start_ns: u64, end_ns: u64, film_w_k: f64, ambient: f64, power: f64)
+        -> Result<Self, &'static str>
+    {
+        if end_ns <= start_ns || !film_w_k.is_finite() || film_w_k < 0.
+            || !(0.0..=10000.).contains(&ambient) || !power.is_finite()
+            || !(self.capacity.is_finite() && self.capacity > 0.)
+            || !(0.0..0.1).contains(&self.biot) || !(0.0..=10000.).contains(&self.kelvin)
+        {
+            return Err("invalid lumped slab time, power, capacity, Biot number or film");
+        }
+        let dt = (end_ns - start_ns) as f64 * 1e-9;
+        let rate = film_w_k / self.capacity;
+        let gain = if rate == 0. { dt } else { -(-rate * dt).exp_m1() / rate };
+        let kelvin = self.kelvin
+            + (power / self.capacity + rate * (ambient - self.kelvin)) * gain;
+        let energy_j = self.capacity * kelvin;
+        if !(0.0..=10000.).contains(&kelvin) || !energy_j.is_finite() {
+            return Err("lumped temperature or storage outside range");
+        }
+        Ok(Self { kelvin, energy_j, ..self })
+    }
+}
+
 pub fn advance(
     writer: u64,
     revision: u64,

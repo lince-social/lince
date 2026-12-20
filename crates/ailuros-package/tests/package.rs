@@ -1371,7 +1371,7 @@ const CHILD_LIST: &str = "AILUROS_PACKAGE_RECOVERY_CHILD_LIST";
 const CHILD_SCRATCH: &str = "AILUROS_PACKAGE_RECOVERY_CHILD_SCRATCH";
 /// This test's own name, so the parent can run exactly it again as the child.
 const FRESH_PROCESS_TEST: &str =
-    "package_recovery_every_accepted_result_reopens_in_a_fresh_process";
+    "package_recovery";
 
 /// What one accepted result must hold when the child reopens it: the revision and every member
 /// digest, computed here from the bytes the parent asked to publish.
@@ -1436,7 +1436,7 @@ fn keep_survivor(destination: &Path, installation: &Path, file: &str) {
 /// scratch directory, its staging leftovers included, is then deleted; and a separate process
 /// reopens every copy and requires the expected revision and every member digest together.
 #[test]
-fn package_recovery_every_accepted_result_reopens_in_a_fresh_process() {
+fn package_recovery() {
     if let Some(list) = std::env::var_os(CHILD_LIST) {
         return reopen_as_child(Path::new(&list));
     }

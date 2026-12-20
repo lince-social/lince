@@ -68,6 +68,8 @@ use crate::kicad::symbol::{
     DraftProperty, ElectricalType, PinDraft, SymbolDraft, SymbolLibrary, definition_node,
 };
 use crate::kicad::{FOOTPRINT_VERSION, GENERATOR, Identities, SHEET_VERSION, mm_to_nm, nm_to_mm};
+mod draft;
+
 use crate::library::{self, Manifest, Mapping};
 use crate::{MAX_COORD, Point, Result, Role};
 use std::collections::{BTreeMap, BTreeSet};
@@ -90,7 +92,8 @@ const NAME_CHARS: usize = 64;
 pub const PREVIEW_AT: Point = [50_800_000, 50_800_000];
 
 /// The side of the body a pin leaves from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum PinSide {
     /// Left edge, pins counted from the top.
     Left,
@@ -173,7 +176,8 @@ pub(crate) fn role_of(electrical: ElectricalType) -> Role {
 }
 
 /// One drawn pin.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DrawnPin {
     /// Pin number: the pad it lands on.
     pub number: String,
@@ -209,7 +213,8 @@ impl DrawnPin {
 }
 
 /// One sketched pad, in footprint nanometres with y down and the origin at the anchor.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SketchedPad {
     /// Pad number, which the pin landing on it carries.
     pub number: String,
@@ -250,7 +255,8 @@ impl SketchedPad {
 /// A lead is the part as bought, not a land on a board, so a leaded part with leads and no pads
 /// is tested on a breadboard with no footprint at all ([`ComponentDraft::add_lead`]); PCB pads
 /// stay optional until a board needs them.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Lead {
     /// Lead number, which the symbol pin landing on it carries.
     pub number: String,
@@ -349,7 +355,8 @@ fn check_lead(leads: &[Lead], lead: &Lead) -> Result<()> {
 }
 
 /// The measured outline of the package body, in footprint nanometres.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Outline {
     /// Width and height as measured.
     pub size: Point,
@@ -386,7 +393,8 @@ pub const REMOVAL_PROPERTY: &str = "Ailuros Removal";
 /// board, as 04 builds a part on its base plane. It is turned about z by whole quarter turns,
 /// anticlockwise seen from above, then moved by `offset`: x and y in footprint coordinates (y
 /// grows downwards, as for pads and the outline) and z up from the board surface.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BodyPose {
     /// The body origin's place relative to the footprint anchor, nm.
     pub offset: [i64; 3],
@@ -435,7 +443,8 @@ fn turn([x, y]: Point, quarter_turns: u8) -> Point {
 }
 
 /// The space kept free around the part to place it and take it out again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Reserve {
     /// How far the courtyard stands outside the lands, the measured outline and the aligned
     /// body, nm.
@@ -446,7 +455,8 @@ pub struct Reserve {
 }
 
 /// What a package limit bounds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum LimitKind {
     /// Dissipated power, in watts.
     Power,
@@ -489,7 +499,8 @@ impl LimitKind {
 }
 
 /// One package limit: its value in the coherent SI unit and the text it is saved as.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Limit {
     /// What it bounds.
     pub kind: LimitKind,
@@ -646,13 +657,20 @@ impl LibraryFiles {
     }
 }
 
+mod primitive;
+pub use primitive::Primitive;
+
 /// The new component, as drawn so far.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ComponentDraft {
     /// Symbol and footprint name.
     pub name: String,
     /// Reference prefix, for example `J`.
     pub reference: String,
+    /// Optional initial sheet Value for a parameter bound to the symbol.
+    pub nominal: Option<String>,
+    pub primitive: Option<Primitive>,
     /// Body width and height, whole pin pitches.
     pub body: Point,
     /// Drawn pins, in the order they were added.
@@ -759,7 +777,8 @@ fn plural(count: usize) -> &'static str {
 /// The behavior model a variant selects. The terminal map is the variant's, written on the
 /// component, not read from the model: it is what the model's declared port order is checked
 /// against.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ModelLink {
     /// The project member holding the `ailuros.behavior/1` model, `experiments/<id>.json`.
     pub file: String,
@@ -896,6 +915,8 @@ impl ComponentDraft {
         Ok(Self {
             name,
             reference: reference.to_string(),
+            nominal: None,
+            primitive: None,
             body: [2 * PIN_PITCH, 2 * PIN_PITCH],
             pins: Vec::new(),
             pads: Vec::new(),
@@ -1743,6 +1764,9 @@ impl ComponentDraft {
 
     /// Select a behavior model for this variant, or none.
     pub fn link_model(&mut self, link: Option<ModelLink>) {
+        if link.is_some() {
+            self.primitive = None;
+        }
         self.model = link;
     }
 
@@ -1906,6 +1930,9 @@ impl ComponentDraft {
                 hidden: true,
             });
         }
+        if let Some(device) = self.primitive {
+            device.properties(&mut properties);
+        }
         if let Some(model) = &self.model {
             properties.push(DraftProperty {
                 key: MODEL_PROPERTY.to_string(),
@@ -1941,7 +1968,7 @@ impl ComponentDraft {
         SymbolDraft {
             name: self.name.clone(),
             reference: self.reference.clone(),
-            value: self.name.clone(),
+            value: self.nominal.clone().unwrap_or_else(|| self.name.clone()),
             body: Some(([-hw, hh], [hw, -hh])),
             hide_pin_names: false,
             hide_pin_numbers: false,
@@ -2130,6 +2157,7 @@ impl ComponentDraft {
     /// be accepted.
     pub fn findings(&self) -> Vec<String> {
         let mut out = Vec::new();
+        self.primitive_findings(&mut out);
         if self.pins.is_empty() {
             out.push("the symbol has no pins: add one with Add pin".to_string());
         }
@@ -2351,7 +2379,7 @@ impl ComponentDraft {
                 change: Change::AddSymbol {
                     lib_id: lib_id.clone(),
                     reference: reference.clone(),
-                    value: self.name.clone(),
+                    value: self.nominal.clone().unwrap_or_else(|| self.name.clone()),
                     at: [PREVIEW_AT[0] + i as i64 * step, PREVIEW_AT[1]],
                     rotation_mdeg: 0,
                     unit: *unit,
@@ -2532,6 +2560,19 @@ fn own_library(
     path.to_str()
         .map(str::to_string)
         .ok_or_else(|| format!("{}: the {nickname} library path is not UTF-8", kind.file()))
+}
+
+/// Resolve a symbol via the project's library table, with its exact file and
+/// definition. The definition alone identifies a revision even if another
+/// symbol is added to the same library file.
+pub fn local_symbol(files:&BTreeMap<String,Vec<u8>>,id:&str)->Result<(String,crate::kicad::symbol::Symbol,String)>{
+    let (nickname,name)=split_id(id)?;
+    let path=own_library(files,TableKind::Symbol,nickname)?;
+    let bytes=utf8(files,&path)?.as_bytes();
+    let library=SymbolLibrary::parse(&path,bytes)?;
+    let symbol=library.symbol(name).ok_or_else(||format!("Missing symbol {id}"))?.clone();
+    let definition=crate::kicad::symbol::definition_text(&path,bytes,name)?;
+    Ok((path,symbol,definition))
 }
 
 /// The project's own footprint `Nickname:Name`: the file it lives in and its contents, read

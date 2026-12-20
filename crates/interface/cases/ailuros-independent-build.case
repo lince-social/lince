@@ -1,89 +1,188 @@
-# Ailuros · qualifying a Custom revision whose required model is available only by subscription
-# (`Openness.lingua`, "Implement `ailuros_independent_build` with synthetic evidence").
-#
-# Three synthetic dependencies: an allowed notice, an unreviewed asset and a required service. The
-# first travels with its notice, the second is withheld, the third blocks acceptance until the
-# replacement run passes. Serialization is not adoption: the operation is blocked and saving
-# remains possible. Changing the model's revision invalidates only the dependent decision.
+# A restricted service has to be replaced under the original two voltage limits.
 case ailuros_independent_build
 covers ailuros-independence
 tags interface ailuros
-timeout 90
+timeout 180
+recipient
 data "ailuros-openness"
+grant create "ailuros-openness/Release.ailuros"
+grant create "ailuros-permitted/Release.ailuros"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
-wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
+key Ctrl+A
 type "Release"
 click button "Open example" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Release*"
-click button "Add" in "Ailuros Project"
-wait for button "Add experiment" in "Ailuros Project"
-click button "Add experiment" in "Ailuros Project"
-
-# The inventory names what each item is for and which operation it affects.
 click button "Dependencies" in "Ailuros Project"
-wait for label "Dependencies" in "Ailuros Project" other ""
-wait for label "Project contents" in "Ailuros Project" other ""
+wait for label "Dependency review" in "Ailuros Project" value "no dependency declared*"
 
-# The required model is behind a subscription: the operation is blocked and says which dependency
-# is responsible.
-click button "Run" in "Ailuros Project"
-wait for label "Can it run?" in "Ailuros Project" other ""
-click button "Start run" in "Ailuros Project"
-wait for label "Run status" in "Ailuros Project" other ""
-wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
-wait for label "Check findings" in "Ailuros Project" other ""
+# The allowed deck and its attribution are separate from the auxiliary model.
+click field "Dependency id" in "Ailuros Project"
+key Ctrl+A
+type "deck"
+click field "Dependency terms" in "Ailuros Project"
+key Ctrl+A
+type "MIT"
+click field "Redistribution" in "Ailuros Project"
+key Ctrl+A
+type "permitted"
+click field "Dependency version" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Affects" in "Ailuros Project"
+key Ctrl+A
+type "inspect reference deck"
+click field "Obtained from" in "Ailuros Project"
+key Ctrl+A
+type "project reference"
+click field "Project payload path (optional)" in "Ailuros Project"
+key Ctrl+A
+type "experiments/divider.cir"
+click button "Declare dependency" in "Ailuros Project"
+click field "Obligation" in "Ailuros Project"
+key Ctrl+A
+type "retain-notice"
+click field "Obligation covers" in "Ailuros Project"
+key Ctrl+A
+type "experiments/divider.cir"
+click field "Obligation text" in "Ailuros Project"
+key Ctrl+A
+type "Example contributors"
+click field "Decided by" in "Ailuros Project"
+key Ctrl+A
+type "builder"
+click field "Approved uses" in "Ailuros Project"
+key Ctrl+A
+type "project"
+click button "Accept dependency" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "*deck · terms MIT*accepted by builder · obligations retain-notice*not blocking adoption*"
+click field "Dependency id" in "Ailuros Project"
+key Ctrl+A
+type "auxiliary"
+click field "Dependency terms" in "Ailuros Project"
+key Ctrl+A
+type "unknown"
+click field "Redistribution" in "Ailuros Project"
+key Ctrl+A
+type "unverified"
+click field "Project payload path (optional)" in "Ailuros Project"
+key Ctrl+A
+type "experiments/divider.sub"
+click field "Affects" in "Ailuros Project"
+key Ctrl+A
+type "use auxiliary model"
+click button "Declare dependency" in "Ailuros Project"
+wait for label "Recipient copy" in "Ailuros Project" value "*withheld: *experiments/divider.sub (auxiliary)*notices: 1"
 
-# Saving stays available with the blocked item visible: a draft is never held hostage.
+# The absent service cannot be cited. The local draft remains writable.
+click field "Dependency id" in "Ailuros Project"
+key Ctrl+A
+type "hosted-divider"
+click field "Dependency kind" in "Ailuros Project"
+key Ctrl+A
+type "service"
+click field "Dependency terms" in "Ailuros Project"
+key Ctrl+A
+type "proprietary"
+click field "Redistribution" in "Ailuros Project"
+key Ctrl+A
+type "prohibited"
+click field "Project payload path (optional)" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+click field "Affects" in "Ailuros Project"
+key Ctrl+A
+type "validate divider operating point"
+click field "Obtained from" in "Ailuros Project"
+key Ctrl+A
+type "unavailable"
+click field "Alternative" in "Ailuros Project"
+key Ctrl+A
+type "native divider"
+click button "Declare dependency" in "Ailuros Project"
+click field "Obligation" in "Ailuros Project"
+key Ctrl+A
+type "subscription"
+click field "Obligation covers" in "Ailuros Project"
+key Ctrl+A
+type "validate divider operating point"
+click field "Obligation text" in "Ailuros Project"
+key Ctrl+A
+type "Requires subscription"
+click field "Approved uses" in "Ailuros Project"
+key Ctrl+A
+type "private"
+click button "Accept dependency" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "*hosted-divider · terms proprietary*subscription*blocked*validate divider operating point*"
+click button "Project" in "Ailuros Project"
 click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
-wait for label "Save receipt" in "Ailuros Project" other ""
-wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-openness"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-openness"
+click field "Name" in "File picker"
+type "Release.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "Saved with adoption blocked*subscription*"
+archive "ailuros-openness/Release.ailuros" holds "experiments/divider.sub" value "*.SUBCKT DIVIDER*"
 
-# Substitute a tested local model and record the review.
-click button "Tools" in "Ailuros Project"
-wait for group "Tools" in "Ailuros Project"
-click button "Clear local installation" in "Ailuros Project"
-click button "Verify provider" in "Ailuros Project"
-wait for label "Tool availability" in "Ailuros Project" other ""
-click button "Run self-test" in "Ailuros Project"
-wait for label "Tool availability" in "Ailuros Project" other ""
+# A voltage target entered independently of the solver. R1 and R2 are 1 kΩ.
 click button "Dependencies" in "Ailuros Project"
-wait for label "Dependencies" in "Ailuros Project" other ""
-click button "Run" in "Ailuros Project"
-click button "Start run" in "Ailuros Project"
-wait committed "Run status"
-wait for label "What did it predict?" in "Ailuros Project" other ""
-wait for label "What supports it?" in "Ailuros Project" other ""
-
-# Repeat with the service absent: the replacement procedure is what carries the operation, so the
-# same answer must come back without it.
-click button "Tools" in "Ailuros Project"
-click button "Verify provider" in "Ailuros Project"
-wait for label "Tool availability" in "Ailuros Project" other ""
-click button "Run" in "Ailuros Project"
-click button "Start run" in "Ailuros Project"
-wait committed "Run status"
-wait for label "What did it predict?" in "Ailuros Project" other ""
-
-# Change the model's revision: the decision that used it needs renewed evidence, and only that
-# decision. The previous revision and its evidence stay intact.
-click button "Inspector" in "Ailuros Project"
-click field "Contact" in "Ailuros Project"
+click field "Dependency id" in "Ailuros Project"
 key Ctrl+A
-type "D2"
-click button "Compare wiring" in "Ailuros Project"
-wait for label "Selected object" in "Ailuros Project" value "*D2*"
-click field "Component value" in "Ailuros Project"
+type "hosted-divider"
+click button "Local replacement" in "Ailuros Project"
+click field "Local model revision" in "Ailuros Project"
 key Ctrl+A
-type "2 kΩ"
+type "local-1"
+click field "Ideal target V" in "Ailuros Project"
+key Ctrl+A
+type "2.5"
+click field "Loaded target V" in "Ailuros Project"
+key Ctrl+A
+type "1.666666667"
+click field "Limit V" in "Ailuros Project"
+key Ctrl+A
+type "0.001"
+click button "Save local model" in "Ailuros Project"
+click button "Cite replacement" in "Ailuros Project"
+wait for label "Local model result" in "Ailuros Project" value "Blocked · hosted-divider*"
+click button "Run replacement offline" in "Ailuros Project"
+wait for label "Local model result" in "Ailuros Project" value "Blocked · hosted-divider*Passed · hosted-divider · revision local-1 · ideal 2.500000 V · loaded 1.666667 V*no service access"
+click button "Cite replacement" in "Ailuros Project"
+wait for label "Local model result" in "Ailuros Project" value "Qualified · validate divider operating point · Passed*"
+
+# Use a different create grant. Read the transfer without using the project reader.
+click button "Share project" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-permitted"
 key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-permitted"
+click field "Name" in "File picker"
+type "Release.ailuros"
 key Enter
-click button "Check" in "Ailuros Project"
-wait for label "Check findings" in "Ailuros Project" other ""
-wait for label "Dependencies" in "Ailuros Project" other ""
-click button "History" in "Ailuros Project"
-wait for label "Last valid result" in "Ailuros Project" other ""
+wait gone group "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Shared project Release · revision * · digest * · local draft retained"
+archive "ailuros-permitted/Release.ailuros" holds "experiments/divider.cir" value "*Vtest VIN 0 DC 5*"
+archive "ailuros-permitted/Release.ailuros" holds "requirements/notices.json" value "*experiments/divider.cir*"
+archive "ailuros-permitted/Release.ailuros" holds "requirements/notices.json" value "*retain-notice*Example contributors*"
+archive "ailuros-permitted/Release.ailuros" omits "experiments/divider.sub"
+
+# A changed model invalidates this proof. The independent notice decision still holds.
+click field "Local model revision" in "Ailuros Project"
+key Ctrl+A
+type "local-2"
+click button "Save local model" in "Ailuros Project"
+wait for label "Local model result" in "Ailuros Project" value "Blocked · hosted-divider*changed*"
+wait for label "Dependency review" in "Ailuros Project" value "*deck · terms MIT*accepted by builder · obligations retain-notice*not blocking adoption*hosted-divider*evidence 0 of 1 holding*blocked*"
+click button "Project" in "Ailuros Project"
+click button "Save revision" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "Saved with adoption blocked*subscription*"
+archive "ailuros-openness/Release.ailuros" holds "experiments/divider.sub" value "*.SUBCKT DIVIDER*"
 tree
+

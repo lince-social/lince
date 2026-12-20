@@ -62,6 +62,9 @@
 //! names it with a `Stop orphaned work` button, and a view placed later can `Join` the project,
 //! see `Continuing work` and press `Stop` (or `Pause` for the room).
 
+mod acceptance;
+mod endurance;
+mod logic;
 mod assembly;
 mod bench;
 mod board;
@@ -69,7 +72,7 @@ pub(crate) mod circuit;
 mod connectors;
 mod delivery;
 mod detail;
-mod devices;
+pub(crate) mod devices;
 mod drafts;
 mod erc;
 mod firmware;
@@ -88,6 +91,7 @@ pub(crate) mod kept;
 mod openness;
 pub(crate) mod opening;
 mod part;
+pub(crate) mod studies;
 mod placements;
 mod power;
 mod project;
@@ -168,6 +172,10 @@ pub(crate) fn example_bytes() -> &'static [u8] {
 
 /// What the example is called where a refusal names it.
 const EXAMPLE_NAME: &str = "Divider.ailuros";
+pub(super) const STUDY_EXAMPLE: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/trails/ailuros/examples/Divider-study.ailuros"
+));
 
 /// The name a copy of the example takes when none was typed.
 const EXAMPLE_COPY: &str = "Divider example copy";
@@ -250,6 +258,9 @@ pub(crate) fn duplicate(w: &mut World, shared: &Rc<Shared>, count: u64) -> Strin
     let count = count.min(MAX_COPIES);
     if count == 0 {
         return "No copy was placed: the count is zero".to_owned();
+    }
+    if let Err(why) = lamps::sheet::current(w, shared) {
+        return format!("No copy was placed · {why}");
     }
     let timed = shared.work.room.borrow().timed;
     // Each copy is one lamp, made before its placement, so the room's placements and its lamps
@@ -374,6 +385,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
         .retain(|(item, _, _)| !items.contains(item));
     for view in gone {
         view.gone.set(true);
+        view.external.reset();
         // The subscription this view opened on the device list, and nothing else.
         if let Some(sub) = view.devices.take() {
             lince_life::form::close_rows(w, sub);
@@ -503,6 +515,7 @@ fn stop_all(w: &mut World, shared: &Rc<Shared>) -> String {
             .session
             .borrow_mut()
             .stop_with(&running, runner.as_ref());
+        tools::stopped(w, shared, &running);
         ended.push(match stopped {
             Ok(()) => format!("the {} job", running.kind),
             Err(e) => format!("the {} job (its runner said: {e})", running.kind),
@@ -627,6 +640,8 @@ pub(crate) enum Ask {
     SaveRevision,
     /// A write grant for a byte-for-byte copy of the saved snapshot.
     SaveCopy,
+    /// A fresh create grant for an independently rebuilt, filtered copy.
+    ShareProject { attachment: u64, generation: u64, bundle: bool },
     /// A write grant for an earlier revision exported as its own archive
     /// ([`Shared::exporting`] names which).
     ExportRevision,
@@ -635,11 +650,14 @@ pub(crate) enum Ask {
     Reconcile,
     /// A write grant over the folder the selected controller's firmware is exported into.
     ExportFolder,
+    /// A user-chosen destination for the frozen numeric study and its metadata.
+    StudyFolder,
     /// A read grant over a parts library folder (personal, project or supplier).
     PartsLibrary,
     /// A read and write grant over the folder a revision is unpacked into
     /// ([`Shared::unpacking`] names which).
     UnpackFolder,
+    ModuleDestination,
     /// A read grant over a folder a project was unpacked into, opened as that project.
     OpenFolder,
     /// A read grant over a KiCad project's folder, captured into `electronics/`
@@ -648,6 +666,8 @@ pub(crate) enum Ask {
     /// A read grant over a schema 1 design (`.json`), previewed as a KiCad project
     /// ([`convert`]).
     Schema1,
+    BehaviorModel { attachment: u64, turn: u64 },
+    ExternalModel { attachment: u64, request: u64 },
     /// A read grant over the local installation of an external tool (the Tools view): the program
     /// is named by that grant, never by a typed path.
     Installation(&'static str),
@@ -667,6 +687,8 @@ pub(crate) struct Shared {
     /// The run going now, and the view that started it. `None` owner with a `Some` run is a run
     /// the session owns after its last view closed.
     pub(crate) running: RefCell<Option<lince_ailuros_project::jobs::Running>>,
+    /// A saved comparison is not a repeat made in this installation.
+    replay: RefCell<tools::replay::Here>,
     /// The view that owns what the session keeps going ([`continuing`]). The session's bench
     /// shares this cell, so `Start run` makes the pressing view the owner; [`let_go`] hands it on.
     pub(crate) owner: Rc<Cell<Option<ItemId>>>,
@@ -717,6 +739,9 @@ impl Shared {
     pub(crate) fn changed(&self, w: &mut World) {
         // Counted at the owner, one add per published change (`workload`).
         workload::event();
+        devices::leases::reconcile(w, self);
+        devices::calibrate::desk::check(w, self);
+        lamps::watch(w, self);
         let n = w.peek(self.turn).unwrap_or(0);
         w.set(self.turn, n.wrapping_add(1));
     }
@@ -762,6 +787,8 @@ pub(crate) struct Castle {
     pub(crate) gone: Cell<bool>,
     /// Where the focus was when `Go to selection` moved it: Escape on a row gives it back.
     pub(crate) back: Cell<Option<NodeIdx>>,
+    study_export: RefCell<Option<studies::export::Transfer>>,
+    external: power::experiment::external::State,
 }
 
 impl Castle {
@@ -784,6 +811,11 @@ impl Castle {
 
     /// Attaches this view to `shared`, or to nothing, and tells every reader.
     fn attach(&self, w: &mut World, shared: Option<Rc<Shared>>) {
+        if self.shared.borrow().as_ref().is_some_and(|old|
+            shared.as_ref().is_none_or(|new| !Rc::ptr_eq(old, new))) {
+            devices::detach(w, self.item);
+        }
+        self.external.reset();
         *self.shared.borrow_mut() = shared;
         let n = w.peek(self.attached).unwrap_or(0);
         w.set(self.attached, n.wrapping_add(1));
@@ -1127,16 +1159,16 @@ pub(crate) fn pick(w: &mut World, item: ItemId, ask: Ask) {
 /// **Open**, the explorer or a drop, which is read-only) never becomes a place to write.
 fn asked(ask: Ask) -> (FileMode, FileScope) {
     match ask {
-        Ask::OpenProject | Ask::Replay | Ask::Installation(_) | Ask::Schema1 => {
+        Ask::OpenProject | Ask::Replay | Ask::Installation(_) | Ask::Schema1 | Ask::BehaviorModel { .. } | Ask::ExternalModel { .. } => {
             (FileMode::Read, FileScope::File)
         }
-        Ask::SaveRevision | Ask::SaveCopy | Ask::ExportRevision => {
+        Ask::SaveRevision | Ask::SaveCopy | Ask::ExportRevision | Ask::ShareProject { .. } => {
             (FileMode::Create, FileScope::File)
         }
         Ask::Reconcile => (FileMode::ReadWrite, FileScope::File),
-        Ask::ExportFolder => (FileMode::ReadWrite, FileScope::Folder),
+        Ask::ExportFolder | Ask::StudyFolder => (FileMode::ReadWrite, FileScope::Folder),
         Ask::PartsLibrary => (FileMode::Read, FileScope::Folder),
-        Ask::UnpackFolder => (FileMode::ReadWrite, FileScope::Folder),
+        Ask::UnpackFolder | Ask::ModuleDestination => (FileMode::ReadWrite, FileScope::Folder),
         Ask::OpenFolder => (FileMode::Read, FileScope::Folder),
         Ask::KicadFolder => (FileMode::Read, FileScope::Folder),
     }
@@ -1152,11 +1184,19 @@ fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
         }
         Ask::Replay => devices::replay_granted(w, &view, source, name),
         Ask::Installation(tool) => tools::selected(w, &view, tool, source, name),
+        Ask::StudyFolder => studies::export::granted(w, &view, source, name),
         Ask::ExportFolder => firmware::origin::granted(w, &view, source, name),
         Ask::PartsLibrary => library::folder_granted(w, &view, source, name),
+        Ask::ModuleDestination => system::exchange::selected(w, &view, source, name),
         Ask::UnpackFolder => unpack::unpack_granted(w, &view, source, name),
         Ask::OpenFolder => unpack::open_granted(w, &view, source, name),
         Ask::KicadFolder => kicad::granted(w, &view, source, name),
+        Ask::ExternalModel { attachment, request } => {
+            power::experiment::external::granted(w, &view, source, attachment, request)
+        }
+        Ask::BehaviorModel { attachment, turn } => {
+            library::model_granted(w, &view, source, name, attachment, turn)
+        }
         Ask::Schema1 => convert::granted(w, &view, source, name),
         Ask::Reconcile => {
             let Some(shared) = view.shared(w) else {
@@ -1165,6 +1205,15 @@ fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
             *shared.destination.borrow_mut() = Some(Arc::from(source));
             shared.stamp.set(None);
             project::check_destination(w, &view);
+        }
+        Ask::ShareProject { attachment, generation, bundle } => {
+            let Some(shared) = view.shared(w) else {
+                return view.say(w, "Open a project first.");
+            };
+            if w.get(view.attached) != attachment || shared.session.borrow().generation().0 != generation {
+                return view.say(w, "The project changed. Review its recipients and share again.");
+            }
+            project::share(w, &view, &shared, source, bundle);
         }
         Ask::ExportRevision => {
             let Some(shared) = view.shared(w) else {
@@ -1242,7 +1291,16 @@ pub(crate) fn fetch_then(
     source: &str,
     then: impl FnOnce(&mut World, Result<Arc<[u8]>, Arc<str>>) + 'static,
 ) {
-    let id = w.fetch(source, MAX_ARCHIVE);
+    fetch_bounded(w, source, MAX_ARCHIVE, then)
+}
+
+fn fetch_bounded(
+    w: &mut World,
+    source: &str,
+    limit: u64,
+    then: impl FnOnce(&mut World, Result<Arc<[u8]>, Arc<str>>) + 'static,
+) {
+    let id = w.fetch(source, limit);
     let root = w.rt.root();
     let then = Cell::new(Some(then));
     w.within(root, move |w| {
@@ -1476,8 +1534,14 @@ fn validated(bytes: Vec<u8>, name: &str) -> Result<Validated, String> {
 /// no physical unit. The example's own session is never installed, so the copy is never mistaken
 /// for the published example, and saving it writes a new project. It is a separate press from
 /// **New project**, which never receives example parts.
-fn open_example(w: &mut World, view: &Rc<Castle>, typed: &str) -> Result<String, String> {
+fn open_example(w: &mut World, view: &Rc<Castle>, typed: &str, study: bool) -> Result<String, String> {
+    let (data, file) = if study {
+        (STUDY_EXAMPLE, "Divider-study.ailuros")
+    } else {
+        (EXAMPLE, EXAMPLE_NAME)
+    };
     let name = match typed.trim() {
+        "" if study => "Divider study",
         "" => EXAMPLE_COPY,
         name => name,
     };
@@ -1486,7 +1550,7 @@ fn open_example(w: &mut World, view: &Rc<Castle>, typed: &str) -> Result<String,
         session: example,
         opened,
         ..
-    } = validated(EXAMPLE.to_vec(), EXAMPLE_NAME)?;
+    } = validated(data.to_vec(), file)?;
     // The copy keeps its draft in a home of its own; a name already open is refused first.
     let copy = drafts::forked(w, &example, name, "Open example")?;
     drop(example);
@@ -1599,6 +1663,7 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         pinned: RefCell::default(),
         turn,
         running: RefCell::default(),
+        replay: RefCell::default(),
         owner: owner.clone(),
         imports: Cell::new(1),
         destination: RefCell::default(),
@@ -1774,6 +1839,8 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         devices: Cell::new(None),
         gone: Cell::new(false),
         back: Cell::new(None),
+        study_export: RefCell::default(),
+        external: w.within(root, power::experiment::external::State::new),
     });
     if !w.is_inert(item) {
         let sessions = sessions(w);
@@ -1851,6 +1918,8 @@ pub(crate) fn place_from(w: &mut World, arrival: Arrival) {
     }
 }
 
+const NEW_PROJECT_OFFER: &str = "New Ailuros project";
+
 /// The Laboratory's `New Ailuros project`.
 pub(crate) fn place_blank(w: &mut World) {
     place_from(w, Arrival::Blank);
@@ -1864,7 +1933,7 @@ pub(crate) fn place_to_open(w: &mut World) {
 /// The two offers on one line of `parent`, for an entry that places Ailuros Project.
 pub(crate) fn offers(w: &mut World, parent: NodeIdx) {
     let line = look::wrap_row(w, parent);
-    look::button(w, line, "New Ailuros project", place_blank);
+    look::button(w, line, NEW_PROJECT_OFFER, place_blank);
     look::button(w, line, "Open .ailuros", place_to_open);
 }
 
@@ -1951,6 +2020,7 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
             ))
         });
     }
+    lamps::display::controls(w, body, view);
     offer(w, body, view);
     toolbar(w, body, view);
     go_to(w, body, view);
@@ -2208,6 +2278,9 @@ fn editors(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 units::controls(w, column, &built);
                 placement_keys::controls(w, column, &built);
                 requirements::controls(w, column, &built);
+                acceptance::controls(w, column, &built);
+                endurance::controls(w, column, &built);
+                logic::controls(w, column, &built);
                 firmware::controls(w, column, &built);
                 members::controls(w, column, &built);
             } else {
@@ -2300,12 +2373,12 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
     drafts::controls(w, row, section, view);
     joinable(w, section, view);
-    {
+    for (label, study) in [("Open example",false), ("Open saved study example",true)] {
         let v = view.clone();
-        look::button(w, row, "Open example", move |w| {
+        look::button(w, row, label, move |w| {
             // An example is a deliberate copy, never the content of a blank design.
             let typed = look::field_text(w, name);
-            match open_example(w, &v, &typed) {
+            match open_example(w, &v, &typed, study) {
                 Ok(said) | Err(said) => v.say(w, said),
             }
         });

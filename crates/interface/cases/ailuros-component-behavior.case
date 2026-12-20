@@ -11,9 +11,11 @@
 # 10 kΩ meter, 5 × (5 kΩ ∥ 10 kΩ) / (5 kΩ + 5 kΩ ∥ 10 kΩ), within 1 mV.
 case ailuros_component_behavior
 covers ailuros-component-behavior
-open "the unfamiliar variant with a private node and a 100 Ω wiper contact resistor (1.984127 V under the 10 kΩ meter, 2.500 V unloaded): New component → Behavior writes a Resistor or a Linear potentiometer only, so no variant with a wiper contact can be authored here yet"
 tags interface ailuros
-timeout 150
+timeout 300
+recipient
+offline
+folder "knob-models"
 data "ailuros-behavior"
 grant create "ailuros-behavior/Knob.ailuros"
 
@@ -99,6 +101,8 @@ click button "Add" in "Ailuros Project"
 wait for button "Add protoboard" in "Ailuros Project"
 click button "Add protoboard" in "Ailuros Project"
 wait for group "Bench" in "Ailuros Project"
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "*420 holes*"
 click field "Search family" in "Ailuros Project"
 type "track"
 click field "Search simulation" in "Ailuros Project"
@@ -129,12 +133,15 @@ wait for label "Parsed quantity" in "Ailuros Project" value "Control position: 0
 click button "Apply typed entry" in "Ailuros Project"
 wait for label "Parsed quantity" in "Ailuros Project" value "Control position: 0.5 is 0.5 of travel · committed*position=0.5 of travel*"
 click button "As wired" in "Ailuros Project"
+click button "Reset bench run" in "Ailuros Project"
 click button "Attach meter" in "Ailuros Project"
 click field "Contact" in "Ailuros Project"
 key Ctrl+A
 type "A11"
 click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 click field "Probe load" in "Ailuros Project"
+key Ctrl+A
 type "10 kΩ"
 key Enter
 wait for label "Run status" in "Ailuros Project" value "Probe load: 10 kΩ is 10000 Ω · shown, not attached*"
@@ -142,6 +149,66 @@ key Enter
 click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.0 within 0.001
 wait for label "Supply current" in "Ailuros Project" other ""
+
+# Turn a free body, explicitly bind the real control and turn to three-quarter travel.
+click button "Behavior inputs" in "Ailuros Project"
+click button "Control RV1 position" in "Ailuros Project"
+click button "3D knob" in "Ailuros Project"
+drag image "Shaft view" in "Ailuros Project" from 160 88 to 180 88
+wait for label "Control result" in "Ailuros Project" value "*no shaft is bound*"
+wait for label "Meter reading" in "Ailuros Project" number 2 within 0.001
+click button "Bind shaft" in "Ailuros Project"
+wait for label "Shaft pose" in "Ailuros Project" value "135.0000° · bound to RV1 position*"
+wait for label "Delivered supply current" in "Ailuros Project" number 0.0006 within 0.000001
+wait for label "Wiper balance" in "Ailuros Project" number 0 within 0.000001
+drag image "Shaft view" in "Ailuros Project" from 160 88 to 250 88
+wait for label "Control result" in "Ailuros Project" value "RV1 position set to 0.75 at * s · µ* · pointer"
+wait for label "Shaft pose" in "Ailuros Project" value "202.5000°*"
+wait for label "Resistance updates" in "Ailuros Project" value "*pointer · RV1 position · *upper 2500 Ω*"
+wait for label "Resistance updates" in "Ailuros Project" value "*pointer · RV1 position · *lower 7500 Ω*"
+wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
+wait for label "Delivered supply current" in "Ailuros Project" number 0.000736842 within 0.000001
+wait for label "Wiper balance" in "Ailuros Project" number 0 within 0.000001
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "0.5"
+key Enter
+key Enter
+wait for label "Control result" in "Ailuros Project" value "RV1 position set to 0.5 at * s · µ* · typed entry"
+wait for label "Shaft pose" in "Ailuros Project" value "135.0000°*"
+wait for label "Resistance updates" in "Ailuros Project" value "*typed entry · RV1 position · *upper 5000 Ω*"
+wait for label "Resistance updates" in "Ailuros Project" value "*typed entry · RV1 position · *lower 5000 Ω*"
+wait for label "Meter reading" in "Ailuros Project" number 2 within 0.001
+wait for label "Delivered supply current" in "Ailuros Project" number 0.0006 within 0.000001
+wait for label "Wiper balance" in "Ailuros Project" number 0 within 0.000001
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1"
+key Enter
+key Enter
+wait for label "Control result" in "Ailuros Project" value "RV1 position takes *1 is outside it"
+wait for label "Meter reading" in "Ailuros Project" number 2 within 0.001
+wait for label "Delivered supply current" in "Ailuros Project" number 0.0006 within 0.000001
+wait for label "Wiper balance" in "Ailuros Project" number 0 within 0.000001
+click button "Portable bench" in "Ailuros Project"
+click field "Replay name" in "Ailuros Project"
+key Ctrl+A
+type "shaft"
+click button "Keep bench replay" in "Ailuros Project"
+wait for label "Saved bench replay" in "Ailuros Project" value "As wired · * controls · 10000 Ω · 2.000000 V · 0.000600000 A · *pointer*typed entry*"
+click button "Repeat bench replay" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Repeated · As wired · *within 1 mV and 1 µA"
+click button "Portable bench" in "Ailuros Project"
+click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" value "not attached"
+wait for label "Wiper voltage" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Delivered supply current" in "Ailuros Project" number 0.0005 within 0.000001
+wait for label "Wiper balance" in "Ailuros Project" number 0 within 0.000001
+click button "Attach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2 within 0.001
+click button "Unbind shaft" in "Ailuros Project"
+click button "3D knob" in "Ailuros Project"
+click button "Behavior inputs" in "Ailuros Project"
 
 # A typed value states its unit, and its quantity is shown before anything is committed. `1M` is a
 # megohm to a Lince field and a milliohm to the passive SPICE reader, so it is refused and both
@@ -172,6 +239,233 @@ click button "Inspector" in "Ailuros Project"
 wait for label "Selected object" in "Ailuros Project" other ""
 wait for label "Simulation detail" in "Ailuros Project" other ""
 
+
+# Keep the same package and pin map. Edit the exact graph linked to the first part.
+click button "Show controls" in "Ailuros Project"
+click field "Copy from" in "Ailuros Project"
+key Ctrl+A
+type "RV_10k"
+click field "Copy as" in "Ailuros Project"
+key Ctrl+A
+type "RV_contact"
+click button "Copy library part" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "RV_contact · *"
+click button "Compose behavior" in "Ailuros Project"
+click button "Edit current behavior" in "Ailuros Project"
+wait for label "Behavior drawing" in "Ailuros Project" value "linear-track-10000-ohm revision 1 *"
+click field "Graph name" in "Ailuros Project"
+key Ctrl+A
+type "stud-{fresh}"
+click field "Graph revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Set graph revision" in "Ailuros Project"
+click field "Private node" in "Ailuros Project"
+key Ctrl+A
+type "tap"
+click button "Add node" in "Ailuros Project"
+wait for label "Wiring selection" in "Ailuros Project" value "*3 external · 1 private*"
+click field "Element id" in "Ailuros Project"
+key Ctrl+A
+type "upper"
+click button "□ 1 VIN" in "Ailuros Project"
+click button "○ 4 tap" in "Ailuros Project"
+click button "Reconnect element" in "Ailuros Project"
+click field "Element id" in "Ailuros Project"
+key Ctrl+A
+type "lower"
+click button "○ 4 tap" in "Ailuros Project"
+click button "□ 3 RET" in "Ailuros Project"
+click button "Reconnect element" in "Ailuros Project"
+click field "Element id" in "Ailuros Project"
+key Ctrl+A
+type "tip"
+click field "First value or input" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click button "○ 4 tap" in "Ailuros Project"
+click button "□ 2 SENSE" in "Ailuros Project"
+click button "Place resistor" in "Ailuros Project"
+wait for label "Behavior drawing" in "Ailuros Project" value "stud-{fresh} revision 1 * · ports VIN, SENSE, RET · 3 elements · pending"
+click field "Limit name" in "Ailuros Project"
+key Ctrl+A
+type "wiper"
+click field "Limit description" in "Ailuros Project"
+key Ctrl+A
+type "100 ohm series contact"
+click button "Describe limit" in "Ailuros Project"
+wait for label "Declared model limits" in "Ailuros Project" value "*wiper · 100 ohm series contact*"
+click button "Publish personal revision" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/knob-models"
+key Enter
+wait for label "Folder shown" in "File picker" value "*knob-models"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Exported 1 files to *"
+click button "Undo graph edit" in "Ailuros Project"
+wait for label "Declared model limits" in "Ailuros Project" value "*wiper · ideal*"
+click button "Open personal model" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/knob-models/stud-{fresh}-r1.behavior.json"
+key Enter
+wait for label "Chosen" in "File picker" value "stud-{fresh}-r1.behavior.json"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Declared model limits" in "Ailuros Project" value "*wiper · 100 ohm series contact*"
+detach "knob-models"
+click button "Use graph" in "Ailuros Project"
+wait for label "Behavior drawing" in "Ailuros Project" value "stud-{fresh} revision 1 * · 3 elements · linked"
+click button "Publish revision" in "Ailuros Project"
+wait committed "Project revision"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol RV_contact (3 pins)*"
+
+# The two wipers are separate. Connect the shared rails explicitly.
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "RV1.1"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "VIN"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label RV1.1 as VIN · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "RV1.3"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label RV1.3 as RET · *"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "RV1.2"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Label net" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Label RV1.2 as SENSE · *"
+click button "Part RV_contact · project library Ailuros" in "Ailuros Project"
+wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: behavior model stud-{fresh} revision 1*"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "A16"
+key Enter
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+wait for label "Placement preview" in "Ailuros Project" value "*pin 1 (square mark) in A16*"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted RV_contact as RV2: pin 1 → A16, pin 2 → A17, pin 3 → A18"
+click button "Hole C10" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+click button "Hole C16" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+click button "Hole C12" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+click button "Hole C18" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+
+# Two copies share VIN and RET, never the private taps or the SENSE nets.
+click button "Part RV_contact · project library Ailuros" in "Ailuros Project"
+wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: behavior model stud-{fresh} revision 1*"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "A22"
+key Enter
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+wait for label "Placement preview" in "Ailuros Project" value "*pin 1 (square mark) in A22*"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted RV_contact as RV3: pin 1 → A22, pin 2 → A23, pin 3 → A24"
+click button "Hole D16" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+click button "Hole D22" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+click button "Hole D18" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+click button "Hole D24" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+
+# Only the selected meter changes load. The second track includes the contact resistance.
+click button "As wired" in "Ailuros Project"
+click button "Reset bench run" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A17"
+click button "Compare wiring" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type "10 kΩ"
+key Enter
+click button "Attach meter" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.984127 within 0.001
+click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" value "not attached"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A11"
+click button "Compare wiring" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type "10 kΩ"
+key Enter
+click button "Attach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2 within 0.001
+
+click button "Reset bench run" in "Ailuros Project"
+click button "Behavior inputs" in "Ailuros Project"
+click button "Control RV2 position" in "Ailuros Project"
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "0.5"
+key Enter
+key Enter
+wait for label "Control result" in "Ailuros Project" value "RV2 position set to 0.5 at * s · µ0 · typed entry"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A17"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.984127 within 0.001
+# One meter, moved between the two identical graphs. At 75% the
+# open circuit is 3.75 V with 1875 Ω + 100 Ω in series.
+click button "Control RV3 position" in "Ailuros Project"
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "0.75"
+key Enter
+key Enter
+wait for label "Control result" in "Ailuros Project" value "RV3 position set to 0.75 at * s · µ* · typed entry"
+wait for label "Meter reading" in "Ailuros Project" number 1.984127 within 0.001
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A23"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 3.131524 within 0.001
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A17"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.984127 within 0.001
+click button "Portable bench" in "Ailuros Project"
+click button "Keep bench replay" in "Ailuros Project"
+wait for label "Saved bench replay" in "Ailuros Project" value "As wired · 2 controls · 10000 Ω · 1.984127 V · *RV2 position*"
+
 # Save through the picker. The reopen is the next case's.
 click button "Save revision" in "Ailuros Project"
 wait for field "Name" in "File picker"
@@ -186,4 +480,12 @@ wait gone group "File picker"
 wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Knob · revision * · digest *"
 archive "ailuros-behavior/Knob.ailuros" holds "bench/contacts.csv" value "*RV1*"
 archive "ailuros-behavior/Knob.ailuros" holds "assembly/model-selections.json" value "*linear-track-10000-ohm*"
+archive "ailuros-behavior/Knob.ailuros" holds "experiments/stud-{fresh}-r1.json" value "*tap*tip*"
+archive "ailuros-behavior/Knob.ailuros" holds "experiments/stud-{fresh}-r1.json" value "*100 ohm series contact*"
+archive "ailuros-behavior/Knob.ailuros" holds "experiments/stud-{fresh}-r1.json" value "*private_nodes*tap*"
+archive "ailuros-behavior/Knob.ailuros" holds "experiments/stud-{fresh}-r1.json" value "*ports*VIN*SENSE*RET*"
+archive "ailuros-behavior/Knob.ailuros" holds "assembly/model-selections.json" value "*stud-{fresh}*"
+archive "ailuros-behavior/Knob.ailuros" holds "experiments/bench/shaft.json" value "*pointer*resistances*upper*typed entry*"
+archive "ailuros-behavior/Knob.ailuros" holds "experiments/bench/shaft.json" value "*pointer*resistances*lower*typed entry*"
+archive "ailuros-behavior/Knob.ailuros" holds "experiments/bench/measurement.json" value "*RV2 position*RV3 position*"
 tree

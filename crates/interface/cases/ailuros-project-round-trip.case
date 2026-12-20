@@ -11,6 +11,7 @@ case ailuros_project_round_trip
 covers ailuros-project-format
 tags interface ailuros
 timeout 150
+recipient
 data "ailuros-round-trip"
 grant create "ailuros-round-trip/Head.ailuros"
 

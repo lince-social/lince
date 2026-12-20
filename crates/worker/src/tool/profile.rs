@@ -21,6 +21,9 @@
 //! view can show that a design is checkable with nothing installed and that an external provider
 //! only ever adds an *independent* comparison.
 
+mod pins;
+pub use pins::Pins;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -66,6 +69,7 @@ pub struct Provider {
     /// Whether `version` is among the adapter's reviewed versions.
     pub reviewed: bool,
     pub self_tested: Option<SelfTest>,
+    pub pins: Option<Pins>,
     pub rights: Rights,
 }
 
@@ -141,6 +145,7 @@ impl Profile {
             version: None,
             reviewed: false,
             self_tested: None,
+            pins: None,
             rights: adapter.rights,
         };
         self.providers.insert(adapter.id, provider);
@@ -228,10 +233,18 @@ impl Profile {
         let provider = self.providers.get_mut(adapter.id)?;
         if provider.version != version {
             provider.self_tested = None;
+            provider.pins = None;
         }
         provider.version = version;
         provider.reviewed = reviewed;
         Some(&*provider)
+    }
+
+    /// Attach the local fingerprints taken during the explicit self-test.
+    pub fn pin(&mut self, id: &str, pins: Pins) -> Option<&Provider> {
+        let provider = self.providers.get_mut(id)?;
+        provider.pins = Some(pins);
+        Some(provider)
     }
 
     /// Record what verifying this installation against its reference found.

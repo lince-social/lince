@@ -129,7 +129,7 @@ fn rc_edge(hz: u64) -> Bench {
 }
 
 #[test]
-fn bench_scope_recovers_the_half_supply_crossing_at_two_display_rates() {
+fn bench_scope() {
     let mut triggers = Vec::new();
     for hz in [60, 144] {
         let bench = rc_edge(hz);
@@ -424,7 +424,7 @@ fn exceeded(kind: &Kind) -> (u64, Option<u64>, Option<u64>) {
 }
 
 #[test]
-fn bench_limits_trips_at_the_dwell_and_never_trips_for_a_shorter_pulse() {
+fn bench_limits() {
     let bench = across_the_part(None);
     let capture = bench.capture().expect("a capture");
     assert_eq!(capture.phase(), Phase::Done);

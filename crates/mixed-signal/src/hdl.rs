@@ -17,6 +17,8 @@ use lince_kernel::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+pub mod sv;
+pub use crate::vcd::capture;
 pub use crate::vcd::{Trace, Value, VcdLimits, read_vcd, write_vcd};
 
 pub const METHOD: &str = "structural-hdl/1";

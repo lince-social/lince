@@ -5,8 +5,9 @@
 case ailuros_unpack
 tags interface ailuros
 timeout 90
+recipient
 data "ailuros-unpack"
-folder "ailuros-unpack-work"
+grant unpacked "ailuros-unpack-work"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"

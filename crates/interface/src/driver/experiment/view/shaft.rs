@@ -27,8 +27,9 @@ pub(crate) const TRAVEL_DEG: f64 = 270.0;
 /// One shaft bound to one control.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Shaft {
-    /// The control it turns, by name.
+    /// Keep the placed terminals and model revision behind this display name.
     pub(crate) control: String,
+    pub(crate) owner: String,
     pub(crate) travel_deg: f64,
     /// The mating is turned around: 0° sits at VIN.
     pub(crate) reversed: bool,
@@ -99,6 +100,21 @@ impl Taper {
         })
     }
 
+    /// The mechanical angle matching a typed fraction. A plateau has no
+    /// unique inverse, so retain the actual shaft angle in that case.
+    fn inverse(&self, fraction:f64) -> Option<f64> {
+        let mut answer=None;
+        for pair in self.points.windows(2) {
+            let ((a,x),(b,y))=(pair[0],pair[1]);
+            if !(x..=y).contains(&fraction){continue;}
+            if x==y {return None;}
+            let angle=a+(b-a)*((fraction-x)/(y-x));
+            if answer.is_some_and(|prev:f64|(prev-angle).abs()>1e-9) {return None;}
+            answer=Some(angle);
+        }
+        answer
+    }
+
     /// The fraction at `degrees` from the shaft's 0° stop, interpolated between measured points;
     /// `None` outside them, where nothing was measured.
     pub(crate) fn fraction(&self, degrees: f64) -> Option<f64> {
@@ -148,9 +164,10 @@ pub(crate) enum Turned {
 }
 
 impl Shaft {
-    pub(crate) fn bind(control: &str) -> Shaft {
+    pub(crate) fn bind(control: &str, owner: &str) -> Shaft {
         Shaft {
             control: control.to_owned(),
+            owner: owner.to_owned(),
             travel_deg: TRAVEL_DEG,
             reversed: false,
             reviewed: true,
@@ -213,6 +230,15 @@ impl Shaft {
 
     pub(crate) fn review(&mut self) {
         self.reviewed = true;
+    }
+
+    pub(super) fn angle_of(&self,fraction:f64)->Option<f64>{
+        if !self.reviewed || !(0.0..=1.).contains(&fraction) {return None;}
+        let a=match &self.taper {
+            Some(t)=>t.inverse(fraction)?,
+            None=>self.travel_deg*fraction,
+        };
+        Some(if self.reversed {self.travel_deg-a} else {a})
     }
 
     /// The fraction `degrees` commands, against the model's admitted `min`–`max`.
@@ -336,7 +362,7 @@ mod tests {
     /// angle typed without a binding refused by the parser's own words.
     #[test]
     fn the_bound_shaft_maps_the_table_and_shows_its_stops_uncovered() {
-        let mut shaft = Shaft::bind("RV1 position");
+        let mut shaft = Shaft::bind("RV1 position", "track-1");
         for (degrees, fraction) in [(67.5, 0.25), (135.0, 0.5), (202.5, 0.75)] {
             assert_eq!(shaft.turn(degrees, 0.01, 0.99), Ok(Turned::Fraction(fraction)));
         }
@@ -365,7 +391,7 @@ mod tests {
     /// a fit point offered as held out is refused, and the unmodelled effects stay unverified.
     #[test]
     fn a_measured_taper_replaces_the_virtual_control_and_is_checked_on_held_out_readings() {
-        let mut shaft = Shaft::bind("RV1 position");
+        let mut shaft = Shaft::bind("RV1 position", "track-1");
         let taper = Taper::parse("RV1 serial 0042", 280.0, "5:0.02, 140:0.5, 275:0.98").unwrap();
         shaft.measure(taper);
         assert_eq!(shaft.travel_deg, 280.0);

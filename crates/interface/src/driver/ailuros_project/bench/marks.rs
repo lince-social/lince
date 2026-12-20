@@ -85,31 +85,18 @@ pub(crate) fn of(session: &Session, selected: &ObjectKey) -> Result<Option<Marke
     Ok(Some(marks(&label, &highlight, &occupied)))
 }
 
-/// The placed pin a selection names: on its own sheet instance path, else on the one occurrence
-/// of its symbol (a selection may carry the KiCad instance path the flattened sheet names `/`).
+/// Use only this instance. An absolute KiCad path can include the root UUID.
 fn sheet_pin(
     sheet: &ProjectSheet,
     path: &str,
     symbol: &str,
     number: &str,
 ) -> Result<PinId, String> {
-    let pins: Vec<PinId> = sheet
-        .parts()?
-        .into_iter()
-        .flat_map(|part| part.pins.into_values())
-        .filter(|id| id.symbol == symbol && id.number == number)
-        .collect();
-    if let Some(exact) = pins.iter().find(|id| id.path == path) {
-        return Ok(exact.clone());
-    }
-    match pins.as_slice() {
-        [one] => Ok(one.clone()),
-        [] => Err(format!("the sheet has no pin {number} on symbol {symbol}")),
-        _ => Err(format!(
-            "symbol {symbol} is placed more than once and the selection's path {path} names \
-             none of them"
-        )),
-    }
+    sheet.placed_pin(&PinId {
+        path: path.to_owned(),
+        symbol: symbol.to_owned(),
+        number: number.to_owned(),
+    }).cloned().ok_or_else(|| format!("the sheet has no pin {number} on symbol {symbol} at {path}"))
 }
 
 /// The marks of `label`'s highlight over the board's occupied holes (hole → lead label).

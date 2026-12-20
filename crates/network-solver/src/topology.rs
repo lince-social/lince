@@ -80,6 +80,7 @@ impl Group {
             snapshot.revision,
             snapshot.reference,
             &parts,
+            &snapshot.couplings,
         )?;
         group.set_state(snapshot)?;
         Ok(group)
@@ -93,7 +94,7 @@ impl Group {
         let stored: Vec<(ElementId, f64)> =
             s.ports.iter().map(|p| p.id).zip(s.storage(&s.x)).collect();
         parts.sort_by_key(|e| e.id);
-        let mut group = Group::new(s.authority, revision, s.reference, &parts)?;
+        let mut group = Group::new(s.authority, revision, s.reference, &parts, &s.couplings)?;
         let storage: Vec<f64> = parts
             .iter()
             .map(|e| {
@@ -105,13 +106,6 @@ impl Group {
                 })
             })
             .collect();
-        if !s.couplings.is_empty() && group.unknowns() > 64 {
-            return Err(Error::ResourceLimit);
-        }
-        for &link in &s.couplings {
-            link.validate(&group.state)?;
-        }
-        group.state.couplings = s.couplings.clone();
         group.state.time = s.time;
         step::initialize(&group.plan, &mut group.state, &storage)?;
         *self = group;

@@ -7004,8 +7004,10 @@ name = "lince-ailuros"
 version = "0.8.0"
 dependencies = [
  "lince-firmware-build",
+ "lince-journal",
  "lince-mixed-signal",
  "lince-network-solver",
+ "lince-wire",
  "lince-worker",
  "rustix 1.1.6",
  "serde",
@@ -7035,6 +7037,7 @@ name = "lince-ailuros-project"
 version = "0.8.0"
 dependencies = [
  "lince-ailuros-package",
+ "lince-ailuros-protocol",
  "lince-ecad",
  "lince-incremental",
  "lince-journal",
@@ -7057,6 +7060,7 @@ version = "0.8.0"
 dependencies = [
  "bytes",
  "futures-util",
+ "serde",
  "tokio",
  "tokio-util",
 ]
@@ -7112,6 +7116,7 @@ dependencies = [
  "futures",
  "lince-ecad",
  "lince-fiote",
+ "lince-journal",
  "lince-laboratory",
  "lince-utils",
  "lince-worker",
@@ -7596,6 +7601,7 @@ dependencies = [
  "sha2 0.11.1",
  "smallvec",
  "store",
+ "syn 2.0.119",
  "tempfile",
  "tikv-jemalloc-sys",
  "tikv-jemallocator",
@@ -7628,6 +7634,8 @@ dependencies = [
  "lince-scene",
  "rtrb",
  "rustix 1.1.6",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 
@@ -7802,6 +7810,7 @@ dependencies = [
 name = "lince-network-solver"
 version = "0.1.0"
 dependencies = [
+ "lince-wire",
  "serde",
 ]
 
@@ -8068,6 +8077,7 @@ dependencies = [
  "quick-xml 0.42.0",
  "rustix 1.1.6",
  "serde",
+ "serde_json",
  "tempfile",
  "zip",
 ]

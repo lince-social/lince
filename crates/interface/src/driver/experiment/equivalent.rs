@@ -191,7 +191,7 @@ impl Comparison {
              {:.6} / {:.6} V · {} Ω meter {:.6} / {:.6} V, removed {:.6} / {:.6} V · held-out {} Ω \
              load {:.6} / {:.6} V, {:.6} / {:.6} mA through it · {} internal elements unloaded, \
              {} solved in their place · at open circuit the original's battery delivers {:.6} mA \
-             and the substitute's own source {:.6} mA · {verdict}
+             and the substitute's own source {:.6} mA · {verdict}",
             self.thevenin.open_volts,
             self.thevenin.ohms,
             self.observed,
@@ -257,11 +257,11 @@ impl Selected {
 
     /// The circuit as one group, reference node 0.
     fn group(&self) -> Result<Group, String> {
-        groups(AUTHORITY, self.revision, &self.elements, &[0])
-            .map_err(solver)?
-            .into_iter()
-            .find(|g| g.has_node(self.observed) && g.has_node(0))
-            .ok_or_else(|| "the terminal and the reference are not in one circuit".to_owned())
+        let mut solved = groups(AUTHORITY, self.revision, &self.elements, &[0]).map_err(solver)?;
+        if solved.len() != 1 || !solved[0].has_node(self.observed) || !solved[0].has_node(0) {
+            return Err("The selected circuit, terminal and reference must form one group".into());
+        }
+        Ok(solved.remove(0))
     }
 
     /// The group with every element replaced by `thevenin`, unloaded in the same step. Evidence
@@ -389,7 +389,8 @@ fn readings(g: &mut Group, observed: Node, meter: f64, load: f64) -> Result<Read
         .iter()
         .map(|e| e.id)
         .max()
-        .map_or(0, |m| m + 1);
+        .map_or(Some(0), |m| m.checked_add(1))
+        .ok_or("No available element ID for the meter")?;
     let attached = |ohms: f64| Element {
         id,
         a: observed,

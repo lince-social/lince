@@ -7,11 +7,13 @@ mod inference;
 mod media;
 mod mesh;
 mod panel;
+mod pointing;
 mod pixels;
 pub(crate) use pixels::ProjectedEffect;
 mod output;
 pub(crate) use output::Display;
 mod projection;
+pub(crate) mod stationary;
 use super::*;
 use lince_content::{vocab::ItemId, world::World};
 use nucleus::physical_workspace as model;
@@ -85,6 +87,8 @@ pub(super) struct Session {
     boards: board::Boards,
     images: mesh::Cache,
     outputs: BTreeMap<String, output::Output>,
+    registration: Option<stationary::Registration>,
+    hand: Option<pointing::Point>,
     output_error: Option<String>,
     saved_source: Option<Text>,
     pattern: Option<String>,
@@ -96,12 +100,48 @@ pub(super) struct Session {
     endpoints: BTreeMap<String, adapter::Endpoint>,
     turns: BTreeMap<String, inference::Turn>,
 }
+fn shareable(scene: &Scene, p: &lince_scene::Placement) -> bool {
+    !snapshot::protected(scene, p)
+        && !matches!(&p.content, lince_scene::Content::Native { kind }
+            if kind.as_ref() == "workspace.ailuros_project")
+}
+
+fn projected_ids(scene: &Scene, workspace: Pid) -> BTreeSet<String> {
+    scene.placements.values().filter(|p| p.workspace == workspace
+        && p.flags.has(lince_scene::PlacementFlags::CAPTURE_OK)
+        && shareable(scene,p)).map(|p|placement_id(scene,p.pid)).collect()
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // Closing the panel, switching workspaces and losing the host also
+        // have to acknowledge the blank before releasing the installation.
+        stationary::close(self);
+    }
+}
+
 impl Session {
+    // Assignments may outlive capture consent. Check before refreshing pictures,
+    // starting an inspection or accepting input, even for restored settings.
+    fn restrict(&mut self, allowed: &BTreeSet<String>) {
+        let old = self.bindings.len();
+        self.bindings.retain(|b| allowed.contains(&b.placement));
+        if self.bindings.len() != old {
+            stationary::close(self);
+            self.drags.clear();
+            self.model.pointers.clear();
+            self.boards.clear();
+            self.turns.clear();
+            self.images = Default::default();
+            if let Some(watch) = &mut self.watch { watch.present(Default::default()); }
+        }
+    }
     fn reload(&mut self, scene: &Scene) -> Result<(), String> {
         let source = setting(scene, self.workspace, SAVED);
         if self.saved_source.as_deref() == source {
             return Ok(());
         }
+        stationary::close(self);
         self.outputs.clear();
         self.endpoints.clear();
         self.turns.clear();
@@ -164,6 +204,10 @@ enum Op {
     CloseOutput(String),
     Configure(String),
     Bind(String),
+    ShareSelection(bool),
+    Measure(Arc<stationary::Station>, String, String, String),
+    Travel,
+    Hand(Arc<stationary::Station>, Option<Box<crate::media::hand::Observation>>),
     Connect(String),
     Disconnect(String),
     Capture(String, bool),
@@ -190,6 +234,7 @@ struct Answer {
     descriptor: Option<String>,
     now_ms: u64,
     receipt: Option<adapter::Outcome>,
+    hand: Option<String>,
 }
 fn at(host: &Host) -> u64 {
     host.clock.elapsed().as_millis() as u64
@@ -263,6 +308,8 @@ pub(super) fn handle(host: &mut Host, req: Request) {
                     saved_source: setting(&scene, ws, SAVED).map(Text::from),
                     output_error: None,
                     outputs: Default::default(),
+                    registration: None,
+                    hand: None,
                     boards: Default::default(),
                     images: Default::default(),
                     pattern: None,
@@ -303,7 +350,10 @@ fn command(
         workspace: s.ws,
         ..Default::default()
     };
-    let preview = !matches!(&op, Op::Input(_));
+    let preview = !matches!(&op, Op::Input(_) | Op::Hand(..));
+    let mut allowed = projected_ids(scene, s.workspace);
+    s.restrict(&allowed);
+    stationary::reconcile(s);
     match op {
         Op::Show | Op::Close => (),
         Op::Watch(watch) => s.watch = Some(watch),
@@ -319,6 +369,18 @@ fn command(
             s.drags.clear();
             s.pattern = Some(id);
         }
+        Op::Measure(station, id, rows, limits) => {
+            stationary::register(s, station, &id, &rows, &limits)?;
+        }
+        Op::Travel => stationary::close(s),
+        Op::Hand(station,frame) => {
+            let result = pointing::apply(host,s,scene,snap,&station,frame);
+            if result.is_err() && s.registration.as_ref().is_some_and(|r|Arc::ptr_eq(&station,&r.station)) {
+                pointing::cancel(s);
+            }
+            reply.hand = Some(result?);
+            return Ok(reply);
+        }
         Op::Output(id, pattern) => {
             output::open(host, s, &id, pattern)?;
             s.output_error = None;
@@ -332,6 +394,7 @@ fn command(
             }
         }
         Op::CloseOutput(id) => {
+            if s.outputs.contains_key(&id) { stationary::close(s); }
             s.outputs.remove(&id);
         }
         Op::Configure(raw) => {
@@ -371,6 +434,7 @@ fn command(
                 Box::new(|| true),
             )?;
             s.saved_source = Some(value);
+            stationary::close(s);
             s.outputs.clear();
             s.endpoints.clear();
             s.turns.clear();
@@ -400,6 +464,7 @@ fn command(
             s.pattern = None;
             s.model.blank(b);
             if b {
+                stationary::close(s);
                 s.drags.clear();
             }
         }
@@ -423,6 +488,23 @@ fn command(
             s.frames.clear();
             s.drags.clear();
         }
+        Op::ShareSelection(on) => {
+            let selected: BTreeSet<_> = snap.placements.iter()
+                .filter(|p| p.workspace == s.ws && p.selected).map(|p| p.id.as_str()).collect();
+            let mut ops = Vec::new();
+            for p in scene.placements.values().filter(|p| p.workspace == s.workspace && p.pid != s.owner) {
+                let id = placement_id(scene, p.pid);
+                if !selected.contains(id.as_str()) || (on && !shareable(scene, p)) { continue; }
+                let flags = p.flags.with(lince_scene::PlacementFlags::CAPTURE_OK, on);
+                ops.push(SceneOp::SetPlacement {pid: p.pid, value: lince_scene::PlacementValue::Flags(flags)});
+                if !on { allowed.remove(&id); }
+            }
+            if !(1..=16).contains(&ops.len()) {
+                return Err("Select one to sixteen local Sands. Protected controls stay private.".into());
+            }
+            s.restrict(&allowed);
+            host.commit(version, ops, vec![], scene, Box::new(|| true))?;
+        }
         Op::Bind(surface) => {
             s.model.surface(&surface, s.ws)?;
             let selected: Vec<_> = snap
@@ -430,11 +512,12 @@ fn command(
                 .iter()
                 .filter(|p| {
                     p.selected && p.workspace == s.ws && p.id != placement_id(scene, s.owner)
+                        && allowed.contains(&p.id)
                 })
                 .collect();
             let count = selected.len();
             if !(1..=16).contains(&count) {
-                return Err("Select between one and sixteen local placements.".into());
+                return Err("Select one to sixteen capture-enabled Sands. Private Sands stay off the projector.".into());
             }
             let mut bindings = s.bindings.clone();
             bindings.retain(|b| b.surface != surface);
@@ -510,9 +593,10 @@ fn command(
         }
     }
     if s.released() {
-        s.outputs.clear();
+        stationary::close(s);
         return Err("The installation controls were closed.".into());
     }
+    stationary::reconcile(s);
     if preview {
         board::refresh(&host.adder, s, scene, snap);
         update_preview(&host.cell, s, scene, snap);
@@ -545,6 +629,12 @@ fn command(
         if requests.is_empty() { "" } else { "\n" },
         requests
     );
+    if let Some(registration) = &s.registration {
+        reply.status.push_str("\n");
+        reply.status.push_str(&registration.report);
+    } else {
+        reply.status.push_str("\nProjection disabled · confirm the stationary assembly and check withheld points.");
+    }
     if let Some(error) = &s.output_error {
         reply.status.push_str("\n");
         reply.status.push_str(error);
@@ -554,7 +644,7 @@ fn command(
 
 fn update_preview(cell: &cell::CellRuntime, s: &mut Session, scene: &Scene, snap: &api::Snapshot) {
     if s.released() {
-        s.outputs.clear();
+        stationary::close(s);
         return;
     }
     if s.watch.is_none() && s.outputs.is_empty() {
@@ -562,7 +652,7 @@ fn update_preview(cell: &cell::CellRuntime, s: &mut Session, scene: &Scene, snap
     }
     let mut frame = projected(cell, s, scene, snap);
     if s.released() {
-        s.outputs.clear();
+        stationary::close(s);
         return;
     }
     output::update(s, &frame.surfaces);
@@ -598,6 +688,10 @@ fn projected(
         {
             let canvas = surfaces.entry(surface.id.clone()).or_default();
             canvas.quad = surface.projector_quad;
+            if !s.model.pointers.contains_key("local-hand") &&
+                let Some(point) = s.hand.as_ref().and_then(|h|h.tip(surface)) {
+                canvas.pointers.push(point);
+            }
             canvas.pointers.extend(
                 s.model
                     .pointers
@@ -695,8 +789,10 @@ pub(super) fn tick(host: &mut Host) {
         if s.reload(&scene).is_err() {
             continue;
         }
+        s.restrict(&projected_ids(&scene, s.workspace));
+        stationary::reconcile(s);
         if s.model.advance(now).is_err() {
-            s.outputs.clear();
+            stationary::close(s);
             continue;
         }
         s.frames
@@ -717,11 +813,39 @@ pub(super) fn tick(host: &mut Host) {
             board::refresh(&host.adder, s, &scene, &snap);
             update_preview(&cell, s, &scene, &snap);
         } else {
-            s.outputs.clear();
+            stationary::close(s);
             s.images = Default::default();
             if let Some(watch) = &mut s.watch {
                 watch.present(Default::default());
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod privacy_tests {
+    use super::*;
+    use lince_scene::{Content, NewPlacement, NewWorkspace, PlacementFlags, PlacementValue, Workspace, ZAt};
+    #[test]
+    fn a_private_sand_never_joins_the_projection_even_after_assignment() {
+        let ws = Pid::generate();
+        let mut scene = Scene::new();
+        scene.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: Workspace::new(ws, "Table", 0), settings: vec![],
+        }))).unwrap();
+        let mut p = crate::adding::new_placement(Content::Empty, [0.,0.], [180.,80.], "Test Sand");
+        p.workspace = ws;
+        p.flags = PlacementFlags::default();
+        let pid = p.pid;
+        scene.apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement:p, at: ZAt::Top, area:None, settings:vec![],
+        }))).unwrap();
+        let id = placement_id(&scene,pid);
+        assert!(projected_ids(&scene,ws).is_empty());
+        for consent in [true,false] {
+            let flags = PlacementFlags::default().with(PlacementFlags::CAPTURE_OK,consent);
+            scene.apply(&SceneOp::SetPlacement{pid,value:PlacementValue::Flags(flags)}).unwrap();
+            assert_eq!(projected_ids(&scene,ws).contains(&id),consent);
         }
     }
 }

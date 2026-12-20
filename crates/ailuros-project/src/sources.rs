@@ -23,6 +23,7 @@
 //! how `assembly/bindings.json` reaches the bindings handler while `bench/notes.csv` reaches
 //! nothing and survives untouched.
 
+mod logic;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -149,22 +150,31 @@ impl fmt::Display for FamilyWriter {
 /// KiCad sheets, boards, project symbol libraries, footprints and library tables are written by
 /// the ECAD edit codec, which authors a new symbol, a new footprint file and the `Ailuros`
 /// nickname in one checked change set (`New component`); the model selections, the dependency
-/// inventory and its decisions by this crate's own readers and writers. The project file is
-/// read, validated and resolved but not edited here: it has no supported edit yet, so it is
-/// preserved exactly.
+/// inventory and its decisions by this crate's own readers and writers. A hierarchy change also
+/// registers each new sheet placement in the native project file.
 pub fn family_writer(family: &str) -> Option<FamilyWriter> {
     match family {
-        "kicad-sheet"
+        "kicad-project"
+        | "kicad-sheet"
         | "kicad-board"
         | "kicad-symbol-library"
         | "kicad-footprint"
         | "kicad-library-table" => Some(FamilyWriter::Native("sheet")),
         "assembly-model-selections" => Some(FamilyWriter::Native("model")),
         "assembly-scene" => Some(FamilyWriter::Native("scene")),
+        "material-stock" => Some(FamilyWriter::Native("stock")),
         "assembly-service" => Some(FamilyWriter::Native("service")),
         "assembly-connectors" => Some(FamilyWriter::Native("connectors")),
-        "assembly-routing"
+        "component-record"
+        | "component-substitution"
+        | "experiment-mount"
+        | "experiment-study"
+        | "experiment-retention"
+        | "experiment-producers"
+        | "experiment-fmu"
+        | "assembly-routing"
         | "material-layups"
+        | "material-paths"
         | "assembly-removals"
         | "assembly-board-measurements" => Some(FamilyWriter::Native("source")),
         "kept-part"
@@ -184,7 +194,8 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         "experiment-recipe" => Some(FamilyWriter::Installed(Discipline::Experiments)),
         "material-set" => Some(FamilyWriter::Installed(Discipline::Materials)),
         "mechanical-features" => Some(FamilyWriter::Installed(Discipline::Mechanical)),
-        "mechanical-opening"
+        "logic-source" | "fpga-choice"
+        | "mechanical-opening"
         | "ecad-schema1"
         | "mechanical-step-import"
         | "material-evidence" => {
@@ -195,7 +206,7 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         "mechanical-step-export" | "mechanical-3mf-build" | "mechanical-solid-record" => None,
         // Derived: the accepted manufacturing delivery, its drawings and its record, staged
         // together by the delivery's publication (19), never written by an edit.
-        "release-ipc2581" | "release-record" | "release-drawing" => None,
+        "release-ipc2581" | "release-record" | "release-drawing" | "release-solid" => None,
         // Derived: kept by a run of the compiled circuit with its limits, never written by an
         // edit.
         "experiment-rating-checks" => None,
@@ -243,10 +254,15 @@ impl Registry {
         registry.register(Box::new(ModelSelections));
         registry.register(Box::new(Json(&ROUTING, &["ailuros.routing/1"])));
         registry.register(Box::new(Json(&LAYUPS, &["ailuros.layups/1"])));
+        registry.register(Box::new(Json(&MATERIAL_PATHS, &["ailuros.material-paths/1"])));
         registry.register(Box::new(SceneSource));
         registry.register(Box::new(crate::removals::RemovalsSource));
         registry.register(Box::new(crate::board_measurements::MeasurementSource));
         registry.register(Box::new(crate::service::ServiceSource));
+        registry.register(Box::new(logic::Logic));
+        registry.register(Box::new(Json(&FPGA_CHOICE,&[crate::logic::CHOICE])));
+        registry.register(Box::new(Json(&FPGA_PROGRAMMING,&[crate::logic::RECORD])));
+        registry.register(Box::new(crate::stock::StockSource));
         registry.register(Box::new(crate::opening::OpeningSource));
         registry.register(Box::new(crate::schema1::OriginalSource));
         registry.register(Box::new(crate::exchange::ImportSource));
@@ -254,8 +270,21 @@ impl Registry {
         registry.register(Box::new(crate::exchange::BuildSource));
         registry.register(Box::new(crate::exchange::RecordSource));
         registry.register(Box::new(ConnectorSource));
+        registry.register(Box::new(Json(&SUBSTITUTION, &["ailuros.substitution/1"])));
+        registry.register(Box::new(Json(&COMPONENT_RECORD, &[lince_ecad::catalogue::component::SCHEMA])));
         registry.register(Box::new(KeptPart));
         registry.register(Box::new(KeptPartFile));
+        registry.register(Box::new(crate::fmi::package::Archive));
+        registry.register(Box::new(Json(&STUDY, &["ailuros.study/1"])));
+        registry.register(Box::new(Json(&DIVIDER_REPEAT, &[crate::study::divider::SCHEMA])));
+        registry.register(Box::new(Json(&PHYSICAL_CRITERION, &["ailuros.physical-trial/1"])));
+        registry.register(Box::new(Json(&PHYSICAL_READING, &["ailuros.physical-reading/1"])));
+        registry.register(Box::new(Json(&STUDY_ATTEMPT, &["ailuros.study-attempt/1"])));
+        registry.register(Box::new(Json(&RETENTION, &[crate::study::portable::CHOICE])));
+        registry.register(Box::new(Json(&PRODUCERS, &["ailuros.producing-tools/1"])));
+        registry.register(Box::new(Json(&FIELD, &["ailuros.field/1"])));
+        registry.register(Box::new(Json(&MOUNT, &["ailuros.mount/1"])));
+        registry.register(Box::new(Json(&MOUNT_FIELDS, &["ailuros.mount-fields/1"])));
         registry.register(Box::new(Json(&EXPERIMENT_RECIPE, &[])));
         registry.register(Box::new(RatingChecks));
         registry.register(Box::new(Json(
@@ -263,6 +292,8 @@ impl Registry {
             &["ailuros.dependencies/1"],
         )));
         registry.register(Box::new(RequirementSet));
+        registry.register(Box::new(Json(&ACCEPTANCE_PLANS, &["ailuros.acceptance/1","ailuros.correction/1"])));
+        registry.register(Box::new(Json(&ACCEPTANCE_RUNS, &["ailuros.acceptance-observation/1","ailuros.rechecked/1","ailuros.independent-repair/1"])));
         registry.register(Box::new(Json(
             &REQUIREMENT_DECISIONS,
             &["ailuros.decisions/1"],
@@ -275,7 +306,8 @@ impl Registry {
         )));
         registry.register(Box::new(ReleaseIpc2581));
         registry.register(Box::new(ReleaseDrawing));
-        registry.register(Box::new(Json(&RELEASE_RECORD, &["ailuros.delivery/1"])));
+        registry.register(Box::new(crate::exchange::Released));
+        registry.register(Box::new(Json(&RELEASE_RECORD, &["ailuros.delivery/1","ailuros.kit/1","ailuros.operations/1","ailuros.capability/1"])));
         registry
     }
 
@@ -357,6 +389,7 @@ pub static KICAD_PROJECT: Family = Family {
     role: Role::Source,
     operations: &[
         "read",
+        "set-sheets",
         "set-title",
         "set-library-table",
         "set-text-variable",
@@ -378,6 +411,7 @@ pub static KICAD_SHEET: Family = Family {
         "wire",
         "label",
         "set-sheet-title",
+        "edit-hierarchy",
     ],
 };
 
@@ -633,6 +667,19 @@ impl SourceHandler for RatingChecks {
     }
 }
 
+static FPGA_CHOICE:Family=Family{
+    id:"fpga-choice",directory:"requirements/",extensions:&["fpga/"],role:Role::Source,operations:&["read","select"],
+};
+static FPGA_PROGRAMMING:Family=Family{
+    id:"fpga-programming",directory:"evidence/",extensions:&["fpga/"],role:Role::Evidence,operations:&["read","record"],
+};
+static ACCEPTANCE_PLANS:Family=Family{
+    id:"acceptance-plan",directory:"requirements/",extensions:&["acceptance/","corrections/"],role:Role::Source,operations:&["read","freeze"],
+};
+static ACCEPTANCE_RUNS:Family=Family{
+    id:"acceptance-interval",directory:"evidence/",extensions:&["acceptance/","rechecks/","reproduction/"],role:Role::Evidence,operations:&["read","record"],
+};
+
 /// The dependency inventory and the decisions recorded against it.
 pub static DEPENDENCY_INVENTORY: Family = Family {
     id: "dependency-inventory",
@@ -663,12 +710,110 @@ pub static REQUIREMENT_DECISIONS: Family = Family {
     operations: &["read", "record-decision", "invalidate"],
 };
 
+static SUBSTITUTION: Family = Family {
+    id:"component-substitution",directory:"electronics/",extensions:&[".substitution.json"],role:Role::Source,
+    operations:&["read","approve-substitution"],
+};
+
+static COMPONENT_RECORD: Family = Family {
+    id:"component-record",directory:"electronics/",extensions:&[".component.json"],role:Role::Source,
+    operations:&["read","record-component"],
+};
+
+static STUDY: Family = Family {
+    id: "experiment-study",
+    directory: "experiments/",
+    extensions: &[".study.json"],
+    role: Role::Source,
+    operations: &["read", "configure-study"],
+};
+
+static DIVIDER_REPEAT: Family = Family {
+    id: "divider-comparison",
+    directory: "evidence/",
+    extensions: &["/repeat-divider.comparison.json"],
+    role: Role::Derived,
+    operations: &["read", "repeat"],
+};
+
+static PHYSICAL_CRITERION: Family = Family {
+    id: "experiment-physical-trial",
+    directory: "experiments/",
+    extensions: &["physical-trials/"],
+    role: Role::Source,
+    operations: &["read", "freeze"],
+};
+
+static PHYSICAL_READING: Family = Family {
+    id: "physical-reading",
+    directory: "evidence/",
+    extensions: &["physical-trials/"],
+    role: Role::Evidence,
+    operations: &["read", "record"],
+};
+
+static STUDY_ATTEMPT: Family = Family {
+    id: "experiment-attempt",
+    directory: "experiments/",
+    extensions: &["attempts/"],
+    role: Role::Source,
+    operations: &["read", "repeat"],
+};
+
+static PRODUCERS: Family = Family {
+    id: "experiment-producers",
+    directory: "experiments/",
+    extensions: &["/producing-tools.json"],
+    role: Role::Source,
+    operations: &["read", "select-producer"],
+};
+
+static RETENTION: Family = Family {
+    id: "experiment-retention",
+    directory: "experiments/",
+    extensions: &[".retention.json"],
+    role: Role::Source,
+    operations: &["read", "choose-result-retention"],
+};
+
+static FIELD: Family = Family {
+    id: "experiment-field",
+    directory: "experiments/",
+    extensions: &[".field.json"],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+static MOUNT: Family = Family {
+    id: "experiment-mount",
+    directory: "experiments/",
+    extensions: &[".mount.json"],
+    role: Role::Source,
+    operations: &["read", "configure-mount"],
+};
+
+static MOUNT_FIELDS: Family = Family {
+    id: "experiment-mount-fields",
+    directory: "experiments/",
+    extensions: &[".mount-fields.json"],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
 static ROUTING: Family = Family {
     id: "assembly-routing",
     directory: "assembly/",
     extensions: &["/routing.json"],
     role: Role::Source,
     operations: &["read", "route", "set-limits", "plan-assembly"],
+};
+
+static MATERIAL_PATHS: Family = Family {
+    id: "material-paths",
+    directory: "materials/",
+    extensions: &["/paths.json"],
+    role: Role::Source,
+    operations: &["read", "use-property", "unlink"],
 };
 
 static LAYUPS: Family = Family {
@@ -712,7 +857,7 @@ pub static RELEASE_IPC2581: Family = Family {
 pub static RELEASE_RECORD: Family = Family {
     id: "release-record",
     directory: "release/",
-    extensions: &["delivery.json"],
+    extensions: &["delivery.json","kit-list.json",".operations.json",".capabilities.json"],
     role: Role::Derived,
     operations: &["read", "regenerate"],
 };
@@ -852,6 +997,7 @@ impl ReleaseDrawing {
             )));
         }
         let text = std::str::from_utf8(bytes).map_err(|error| refused(error.to_string()))?;
+        let text=crate::release::sheet::source(text).map_err(&refused)?;
         let mut lines = text.lines();
         let root = format!(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" data-schema=\"{RELEASE_DRAWING_SCHEMA}\" \
@@ -1207,6 +1353,13 @@ impl SourceHandler for Json {
     }
 
     fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        if self.0.id == RETENTION.id && Self::schema(bytes).as_deref() == Some(crate::study::portable::CHOICE) {
+            crate::study::portable::validate(path, bytes).map_err(Error::Refused)?;
+        }
+        if self.0.id == COMPONENT_RECORD.id && Self::schema(bytes).as_deref()==Some(lince_ecad::catalogue::component::SCHEMA){
+            lince_ecad::catalogue::component::Record::read(path, bytes)
+                .map_err(|why| Error::Refused(format!("{path} · {why}")))?;
+        }
         let value: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|error| Error::Unsupported {
                 what: path.to_owned(),
@@ -1377,6 +1530,9 @@ impl SourceHandler for Contacts {
     }
 }
 
+/// Only this assembly member selects models. A copy under a different name is inert.
+pub const MODEL_SELECTIONS_PATH: &str = "assembly/model-selections.json";
+
 /// The schema `assembly/model-selections.json` declares in version 1.
 pub const MODEL_SELECTIONS_SCHEMA: &str = "ailuros.model-selections/1";
 
@@ -1388,6 +1544,7 @@ pub const MODEL_SELECTIONS_SCHEMA: &str = "ailuros.model-selections/1";
 /// for requires a review rather than a silent rebind. Terminal references resolve through
 /// `assembly/bindings.json`, never through a display label.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ModelSelection {
     /// The occurrence this selection belongs to, by its stable binding id.
     pub occurrence: String,
@@ -1407,15 +1564,42 @@ pub struct ModelSelection {
     #[serde(default)]
     pub digest: String,
     /// Model port -> occurrence port, resolved through the bindings.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "selection_map")]
     pub ports: BTreeMap<String, String>,
     /// Typed parameter overrides, by parameter name, in the model's declared unit.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "selection_map")]
     pub overrides: BTreeMap<String, f64>,
+}
+
+/// Retain the original key stream until conflicting assignments have been
+/// refused. Deserializing straight into a map would keep only the last value.
+fn selection_map<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<BTreeMap<String, T>, D::Error> {
+    use serde::de::{Error as _, MapAccess, Visitor};
+    struct Entries<T>(std::marker::PhantomData<T>);
+    impl<'de, T: serde::Deserialize<'de>> Visitor<'de> for Entries<T> {
+        type Value = BTreeMap<String, T>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("unique model input names")
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut values = BTreeMap::new();
+            while let Some(name) = map.next_key::<String>()? {
+                if name.trim().is_empty() || values.contains_key(&name) {
+                    return Err(A::Error::custom(format!("Empty or repeated model key {name:?}")));
+                }
+                values.insert(name, map.next_value()?);
+            }
+            Ok(values)
+        }
+    }
+    reader.deserialize_map(Entries::<T>(std::marker::PhantomData))
 }
 
 /// The document `assembly/model-selections.json` holds.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ModelSelectionsDocument {
     schema: String,
     selections: Vec<ModelSelection>,

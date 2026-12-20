@@ -224,17 +224,7 @@ mod filter {
     /// [`NETWORK_CALLS`] are in it. Every other entry of [`REFUSED`], the architecture check, the
     /// x32 check, the `clone3` answer and the namespace check are emitted either way.
     pub fn program(sockets: Sockets) -> Vec<Instruction> {
-        let mut p = vec![
-            statement(LOAD, ARCH),
-            jump(JUMP_EQUAL, AUDIT_ARCH, 1, 0),
-            statement(RETURN, KILL_PROCESS),
-            statement(LOAD, NUMBER),
-        ];
-        #[cfg(target_arch = "x86_64")]
-        {
-            p.push(jump(JUMP_AT_LEAST, X32_BIT, 0, 1));
-            p.push(statement(RETURN, KILL_PROCESS));
-        }
+        let mut p = native_table();
         for &nr in REFUSED {
             if admitted(nr, sockets) {
                 continue;
@@ -254,6 +244,66 @@ mod filter {
         p.push(statement(RETURN, KILL_PROCESS));
         p.push(statement(RETURN, ALLOW));
         p
+    }
+
+    fn native_table() -> Vec<Instruction> {
+        #[allow(unused_mut)]
+        let mut p = vec![
+            statement(LOAD, ARCH),
+            jump(JUMP_EQUAL, AUDIT_ARCH, 1, 0),
+            statement(RETURN, KILL_PROCESS),
+            statement(LOAD, NUMBER),
+        ];
+        #[cfg(target_arch = "x86_64")]
+        {
+            p.push(jump(JUMP_AT_LEAST, X32_BIT, 0, 1));
+            p.push(statement(RETURN, KILL_PROCESS));
+        }
+        p
+    }
+
+    // The installed interface uses local IPC for its display and input.
+    // Simulate a machine without network sockets for an offline trial.
+    // This never replaces the separate confinement of worker jobs.
+    fn local_ipc() -> Vec<Instruction> {
+        let mut p = native_table();
+        for nr in [libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register] {
+            p.push(jump(JUMP_EQUAL, number(nr), 0, 1));
+            p.push(statement(RETURN, ERRNO | libc::ENOSYS as u32));
+        }
+        for nr in [libc::SYS_socket, libc::SYS_socketpair] {
+            p.push(jump(JUMP_EQUAL, number(nr), 0, 4));
+            p.push(statement(LOAD, FIRST_ARGUMENT));
+            p.push(jump(JUMP_EQUAL, libc::AF_UNIX as u32, 0, 1));
+            p.push(statement(RETURN, ALLOW));
+            // A non-local family is always refused. The next comparison
+            // must see the syscall number if the current one didn't match.
+            p.push(statement(RETURN, ERRNO | libc::EAFNOSUPPORT as u32));
+        }
+        p.push(statement(RETURN, ALLOW));
+        p
+    }
+
+    pub(super) fn offline_interface() -> Result<(), String> {
+        let instructions = local_ipc();
+        let program = Program {
+            len: u16::try_from(instructions.len()).map_err(|_| "the filter is too long")?,
+            filter: instructions.as_ptr(),
+        };
+        rustix::thread::set_no_new_privs(true).map_err(|e| format!("no_new_privs: {e}"))?;
+        // linux/seccomp.h. The driver may already have started threads.
+        const SET_MODE_FILTER: libc::c_ulong = 1;
+        const FILTER_FLAG_TSYNC: libc::c_ulong = 1;
+        // SAFETY: both the program and its instructions remain alive for
+        // the syscall. The kernel copies them before returning.
+        let result = unsafe {
+            libc::syscall(libc::SYS_seccomp, SET_MODE_FILTER, FILTER_FLAG_TSYNC, &program as *const Program)
+        };
+        match result {
+            0 => Ok(()),
+            -1 => Err(format!("Could not run offline · {}", std::io::Error::last_os_error())),
+            tid => Err(format!("Cannot apply offline mode to thread {tid}")),
+        }
     }
 
     /// Installs the program on this process (no_new_privs first, as seccomp requires of an
@@ -325,6 +375,19 @@ mod filter {
                     }
                 }
             }
+        }
+
+        #[test]
+        fn an_offline_interface_retains_local_ipc() {
+            let p = local_ipc();
+            for nr in [libc::SYS_socket, libc::SYS_socketpair] {
+                assert_eq!(verdict(&p, nr, libc::AF_UNIX as u32), ALLOW);
+                for family in [libc::AF_INET, libc::AF_INET6, libc::AF_PACKET] {
+                    assert_eq!(verdict(&p, nr, family as u32), ERRNO | libc::EAFNOSUPPORT as u32);
+                }
+            }
+            assert_eq!(answer(&p, libc::SYS_read), ALLOW);
+            assert_eq!(answer(&p, libc::SYS_io_uring_setup), ERRNO | libc::ENOSYS as u32);
         }
 
         /// The verdict for an ordinary call, with no namespace flag in the first argument.
@@ -450,4 +513,14 @@ pub fn install() -> Result<usize, String> {
 #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 pub fn install_with(_sockets: Sockets) -> Result<usize, String> {
     Err("no system-call filter is written for this architecture".into())
+}
+
+/// For an isolated installed-interface trial only, before launching the
+/// display or loading a project. The restriction is irreversible and covers
+/// all threads. Worker processes continue to add their own confinement.
+pub fn offline_interface() -> Result<(), String> {
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    return filter::offline_interface();
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    Err("This architecture has no offline interface filter.".into())
 }

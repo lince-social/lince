@@ -213,6 +213,7 @@ impl Session {
                 each.join("; ")
             )));
         }
+        crate::acceptance::campaign::component::supplier::custom(self).map_err(&refuse)?;
         let accepted = self.accepted_project()?;
         if self.first_under("electronics/", ".kicad_pcb").is_some() {
             return Err(refuse("this revision already carries a board".to_owned()));
@@ -349,6 +350,7 @@ impl Session {
         self.pending.borrow_mut().insert(
             token,
             PendingEdit {
+                snapshot: super::revision_of(&self.project, &self.entry, &self.staged),
                 edit: Edit::Batch(adds.into_iter().map(Edit::Sheet).collect()),
                 scene: Vec::new(),
                 generation: self.generation,

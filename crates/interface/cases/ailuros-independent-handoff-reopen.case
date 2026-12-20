@@ -1,0 +1,27 @@
+case ailuros_independent_handoff_reopen
+after "ailuros_independent_handoff"
+tags interface ailuros
+timeout 120
+recipient
+data "ailuros-independent-handoff-reopen"
+grant read "ailuros-independent-handoff/Release.ailuros"
+
+# The previous release stays usable: a new process opens it alone, with its decision.
+relaunch
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-independent-handoff/Release.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Release.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Handoff review · revision *"
+click button "Dependencies" in "Ailuros Project"
+wait for label "Dependency review" in "Ailuros Project" value "*ngspice*accepted by builder*"
+click button "Project" in "Ailuros Project"
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Handoff review at revision * · 1 notice(s) must travel · 0 blocked operation(s): none · operations checked: *repeat the divider comparison unrun*"

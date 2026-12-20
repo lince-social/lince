@@ -26,6 +26,9 @@
 //! that model alone. A selection that cannot be used (its file, revision, interface or bindings)
 //! blocks its part, said at its pins, rather than falling back to the sheet's value.
 
+mod association;
+mod storage;
+pub(super) mod wiper;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -36,7 +39,7 @@ use lince_ailuros_project::session::{Session, sha256_hex};
 use lince_ailuros_project::sources::{ModelSelection, read_model_selections};
 use lince_ecad::kicad::sheet::PinId;
 use lince_mixed_signal::behavior::{
-    self, Analysis, ControlSpec, Definition, Initial, Inputs, OccurrenceKey, Origin, Setting,
+    self, ControlSpec, Definition, Initial, OccurrenceKey, Origin, Setting,
     Supplied,
 };
 use lince_network_instruments::Bench as Instruments;
@@ -48,6 +51,7 @@ use lince_network_solver::{Element, ElementId, Group, Model, Node};
 use lince_wire::stepping::Value;
 
 use super::super::checked::{Checked, Unsupported};
+use super::super::inputs::{Address, Binding as BoundModel, Profile};
 use super::super::circuit::{BLOCKED, Which};
 use super::super::compiled::{Compiled, compile_with};
 use super::super::editable::{METER, PERIOD_NS, STOP_NS, SUPPLY};
@@ -127,6 +131,12 @@ impl Live {
         which: Which,
         values: &BTreeMap<String, f64>,
     ) -> Result<Live, String> {
+        Self::with_study(session,which,values,"")
+    }
+
+    pub(super) fn with_study(
+        session: &Session, which: Which, values: &BTreeMap<String,f64>, active: &str,
+    ) -> Result<Live,String> {
         let drawn = Sheet::of(session)?;
         let vin = port(&drawn, VIN)?;
         let ret = port(&drawn, RET)?;
@@ -136,7 +146,10 @@ impl Live {
             .filter(|v| v.is_finite())
             .ok_or("the bench states no supply voltage; type one and apply it")?;
         let mut notes = Vec::new();
-        let sheet = topology(session, which, &mut notes)?;
+        let mut sheet = topology(session, which, &mut notes)?;
+        if !active.is_empty() {
+            sheet.profile = Some(Profile::load(session,active,false)?);
+        }
         let (selections_path, selections) = selections(session)?;
         let bound = if selections.is_empty() {
             Bindings::new()
@@ -153,10 +166,13 @@ impl Live {
                 session,
                 &selections,
                 &bound,
-                values,
                 revision,
+                false,
             );
             models = lines;
+            if let Some(p) = &sheet.profile {
+                p.confirm(&checked.behaviors)?;
+            }
             notes.extend(said);
             let plus = checked
                 .node(&vin)
@@ -172,13 +188,24 @@ impl Live {
         let built = std::mem::take(&mut compiled.groups);
         let mut elements: Vec<_> = built.iter().flat_map(|g| g.elements()).collect();
         elements.sort_by_key(|e| e.id);
-        let read = read_set(
+        let mut read = read_set(
             session,
             &drawn,
             which,
             selections_path.as_deref(),
             &selections,
         );
+        for b in compiled.checked.behaviors.values() {
+            read.insert(b.file.clone(),b.digest.clone());
+        }
+        if let Some(profile) = &sheet.profile {
+            let path = Profile::path(&profile.study)?;
+            let bytes = session.bytes_of(&path).ok_or("Input study disappeared")?;
+            read.insert(path,sha256_hex(bytes));
+        }
+        for path in read.keys() {
+            session.require_current(path)?;
+        }
         // The circuit is named by what it read, not by the session's edit count: an edit of a
         // file it does not read leaves its runs current.
         let circuit = Revision {
@@ -200,8 +227,12 @@ impl Live {
             .enumerate()
             .map(|(i, g)| super::clock::solve(Instruments::new(&format!("group {}", i + 1), g)))
             .collect();
-        let turnable = turnable(&sheet, &compiled.checked);
+        let turnable = turnable(&compiled.checked);
         let controls = controls(&groups, &compiled, supply, &turnable);
+        let mut names = BTreeSet::new();
+        if let Some(c) = controls.iter().find(|c| !names.insert(c.name.clone())) {
+            return Err(format!("Ambiguous bench control {}. Give each placement a distinct name.", c.name));
+        }
         let current = supply_probe(&groups, supply, &compiled);
         Ok(Live {
             which,
@@ -229,12 +260,15 @@ impl Live {
     /// This compilation is the authority on what the circuit now is. When every solver group of
     /// it has exactly the nets of one group `before` solved, the edit only moved elements between
     /// existing nets (a lead moved to another row of the same group, a value changed, a meter's
-    /// loading gone), so each group of `before` is carried over and changed through its own
+    /// loading gone). Value edits are projected in one batch. Each group of `before` is carried over and changed through its own
     /// [`Group::remove`] and [`Group::insert`]: its time and its stored state stay, and it ends
     /// with exactly this compilation's elements. When a wire joined or separated solver groups,
     /// or a net appeared or went, nothing is carried: this compilation's groups stand as built.
     /// A carried group the solver refuses an edit on is a recompilation too, never a half edit.
     pub fn carry(&mut self, before: &Live) -> Rewired {
+        if self.storage() != before.storage() {
+            return Rewired::Recompiled;
+        }
         self.carry_from(before.which, &before.groups, before.load)
     }
 
@@ -253,7 +287,11 @@ impl Live {
         for (i, next) in self.groups.iter().enumerate() {
             let (want, here) = {
                 let next = held(next);
-                (next.group().elements(), nets_of(next.group()))
+                // A preview can already have the meter attached. The bench
+                // attaches that probe again after transferring the groups.
+                let mut elements = next.group().elements();
+                elements.retain(|e| e.id != self.load);
+                (elements, nets_of(next.group()))
             };
             let Some(old) = before.iter().find(|b| nets_of(held(b).group()) == here) else {
                 return Rewired::Recompiled;
@@ -265,23 +303,11 @@ impl Live {
             let Ok(mut group) = Group::from_state(&state) else {
                 return Rewired::Recompiled;
             };
-            let gone: Vec<Element> = had.into_iter().filter(|e| !want.contains(e)).collect();
-            for element in &gone {
-                if group.remove(group.revision(), element.id).is_err() {
-                    return Rewired::Recompiled;
-                }
-            }
-            let kept = group.elements();
-            let new: Vec<Element> = want.iter().filter(|e| !kept.contains(e)).copied().collect();
-            for element in &new {
-                if group.insert(group.revision(), *element).is_err() {
-                    return Rewired::Recompiled;
-                }
-            }
-            // The meter's loading leaves with the old groups and is attached again by the bench;
-            // it is no element of the circuit, so it is not counted as one.
-            removed += gone.iter().filter(|e| e.id != load).count();
-            inserted += new.len();
+            let Some((gone, new)) = storage::revise(&mut group, &had, &want, load) else {
+                return Rewired::Recompiled;
+            };
+            removed += gone;
+            inserted += new;
             carried.push(super::clock::solve(Instruments::new(
                 &format!("group {}", i + 1),
                 group,
@@ -319,20 +345,32 @@ impl Live {
         }
     }
 
-    /// The designator of the part a terminal is on, such as `R2`.
+    /// The instance-qualified name of the part a terminal is on, such as `R2`.
     pub fn reference_of(&self, terminal: &Terminal) -> Option<String> {
         self.drawn
             .hierarchy
             .occurrence(&terminal.path, &terminal.symbol)
-            .map(|o| o.reference.clone())
+            .map(|_| self.drawn.hierarchy.part(&terminal.path, &terminal.symbol))
     }
 
-    /// The symbol a terminal's part is drawn as, by its library name (`Device:R`).
-    pub fn symbol_of(&self, terminal: &Terminal) -> Option<String> {
-        self.drawn
-            .hierarchy
-            .symbol(&terminal.path, &terminal.symbol)
-            .map(|s| s.lib_id.clone())
+    /// All units covered by a multi-unit selection use its one input study.
+    pub(super) fn binding_at(&self, terminal: &Terminal) -> Option<Address> {
+        let at = (terminal.path.clone(), terminal.symbol.clone());
+        if self.bindings().contains_key(&at) {
+            return Some(at);
+        }
+        let reference = self.reference_of(terminal)?;
+        let checked = &self.compiled.checked;
+        let mut models = self.bindings().iter().filter(|(_, b)| {
+            b.key.occurrence == reference && checked.map.part_of(b.key.first_element)
+                .is_some_and(|part| part.terminals.contains(terminal))
+        });
+        let (key, _) = models.next()?;
+        models.next().is_none().then(|| key.clone())
+    }
+
+    pub(super) fn bindings(&self) -> &BTreeMap<Address, BoundModel> {
+        &self.compiled.checked.behaviors
     }
 
     /// Attach the meter on `observed` against `RET`, ideal or with `ohms` of input resistance.
@@ -414,6 +452,11 @@ impl Live {
         })
     }
 
+    pub(super) fn endpoints(&self) -> Result<[Terminal; 3], String> {
+        let meter = self.meter.as_ref().ok_or("Attach a meter first")?;
+        Ok([self.vin.clone(), self.ret.clone(), meter.observed.clone()])
+    }
+
     /// Where the meter is: `J1.2 (SENSE) against J1.3 (RET)`.
     pub fn observed(&self) -> Option<String> {
         self.meter.as_ref().map(|m| {
@@ -425,8 +468,8 @@ impl Live {
         })
     }
 
-    /// The current the supply delivers, positive from `VIN` to `RET` through the supply, as the
-    /// probe reads it from the supply's group.
+    /// Current entering VIN on the simulated source. Negate this signed
+    /// reading to display the current delivered to the bench.
     pub fn supply_amps(&self) -> Result<f64, String> {
         let (group, id) = self.current.as_ref().map_err(String::clone)?;
         held(&self.groups[*group])
@@ -586,7 +629,7 @@ impl Live {
     /// The digest of the circuit's model: every element of the compiled circuit with its value,
     /// and the implementation it is. Equal digests are one model.
     pub(crate) fn model_digest(&self) -> String {
-        sha256_hex(format!("{} {:?}", self.which, self.circuit.elements).as_bytes())
+        sha256_hex(format!("{} {:?} {:?}", self.which, self.read, self.circuit.elements).as_bytes())
     }
 }
 
@@ -606,153 +649,61 @@ pub(crate) fn same_nets(a: &[Solve], b: &[Solve]) -> bool {
 /// exactly one element whose value a control sets — a resistor's resistance, a source's voltage
 /// or current, a switch's state. A part a behavior model expands into several elements is set
 /// through that model's own controls, never one element of it at a time, so it has none here.
-/// A numeric control of a part's linked behavior model (Potentiometer, the knob's `position`): the
-/// clock turns it by expanding the model again at each setting.
+/// A control drives the complete model, including all its other held controls.
 struct Turnable {
     reference: String,
+    owner: String,
     control: String,
     unit: String,
     min: f64,
     max: f64,
-    /// Where the compiled model stands.
-    rest: f64,
-    /// Every element the model made, by id.
+    rest: Value,
     elements: Vec<ElementId>,
+    labels: Arc<BTreeMap<ElementId,String>>,
     expand: Expand,
 }
 
-/// Every numeric control of a placed part's linked behavior model (`Ailuros Model`, as a part from
-/// the library carries it), with the model's own expansion to turn it.
-///
-/// The part is linked exactly as the compiler links it ([`super::super::model::linked`]), and its
-/// expansion is made again under the compiler's key: its ports' nodes, its first element and its
-/// first private node. That expansion must equal the elements compiled for the part, element for
-/// element; a part where it does not is left with no clock control rather than turned through a
-/// model that might not be the one solving.
-fn turnable(sheet: &Sheet, checked: &Checked) -> Vec<Turnable> {
-    use super::super::model::{Modelled, linked};
+fn turnable(checked: &Checked) -> Vec<Turnable> {
     let mut found = Vec::new();
-    for ((path, uuid), occurrence) in sheet.hierarchy.occurrences() {
-        let Some(instance) = sheet.hierarchy.symbol(path, uuid) else {
-            continue;
-        };
-        let mut fields: BTreeMap<String, String> = sheet
-            .hierarchy
-            .library(path, uuid)
-            .map(|definition| {
-                definition
-                    .properties
-                    .iter()
-                    .map(|p| (p.key.clone(), p.value.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        for p in &instance.properties {
-            fields.insert(p.key.clone(), p.value.clone());
-        }
-        fields.insert("Value".to_owned(), instance.value.clone());
-        let Some(Modelled::Behavior {
-            definition, ends, ..
-        }) = linked(&instance.lib_id, &fields, &occurrence.pins, &sheet.models)
-        else {
-            continue;
-        };
-        let numeric: Vec<(String, String, f64, f64)> = definition
-            .controls
-            .iter()
-            .filter_map(|(name, spec)| match spec {
-                ControlSpec::Numeric { unit, min, max, .. } => {
-                    Some((name.clone(), unit.clone(), *min, *max))
-                }
-                _ => None,
-            })
-            .collect();
-        if numeric.is_empty() {
-            continue;
-        }
-        let reference = sheet.hierarchy.part(path, uuid);
-        let mut compiled: Vec<Element> = checked
-            .elements
-            .iter()
-            .filter(|e| {
-                checked
-                    .map
-                    .part_of(e.id)
-                    .is_some_and(|p| p.reference == reference)
-            })
-            .copied()
-            .collect();
-        compiled.sort_by_key(|e| e.id);
-        let Some(first_element) = compiled.first().map(|e| e.id) else {
-            continue;
-        };
-        let Some(ports) = ends
-            .iter()
-            .map(|pin| {
-                checked.map.node_of(&Terminal {
-                    path: path.clone(),
-                    symbol: uuid.clone(),
-                    pin: pin.clone(),
-                })
-            })
-            .collect::<Option<Vec<Node>>>()
-        else {
-            continue;
-        };
-        let first_private_node = compiled
-            .iter()
-            .flat_map(|e| [e.a, e.b])
-            .filter(|n| !ports.contains(n))
-            .min()
-            .unwrap_or(0);
-        let key = OccurrenceKey {
-            occurrence: reference.clone(),
-            ports,
-            first_private_node,
-            first_element,
-        };
-        let analysis = if definition.analyses.contains(&Analysis::Dc) {
-            Analysis::Dc
-        } else {
-            Analysis::Transient
-        };
-        let base = Inputs::new(&definition, 1, analysis);
-        let Ok(again) = definition.expand(&key, &base) else {
-            continue;
-        };
-        let mut made = again.elements.clone();
-        made.sort_by_key(|e| e.id);
-        if made != compiled {
-            continue;
-        }
-        let definition: Arc<Definition> = Arc::new(*definition);
-        for (control, unit, min, max) in numeric {
-            let rest = match again.effective.get(&control).map(|s| s.setting) {
-                Some(Setting::Number(v)) => v,
-                _ => continue,
+    for binding in checked.behaviors.values() {
+        let d = &binding.definition;
+        if binding.refused.is_some() || d.controls.is_empty() { continue; }
+        let Ok(again)=d.expand(&binding.key,&binding.base) else {continue};
+        if again.elements.is_empty() || again.elements.iter().any(|e| {
+            !checked.elements.contains(e) || checked.map.part_of(e.id).is_none_or(|p|p.reference!=binding.key.occurrence)
+        }) {continue}
+        let reference=binding.key.occurrence.clone();
+        let Some(part) = checked.map.part_of(again.elements[0].id) else { continue };
+        let owner = sha256_hex(format!("{} {:?}", binding.digest, part.terminals).as_bytes());
+        let (definition,key,base)=(d.clone(),binding.key.clone(),binding.base.clone());
+        let expand=Expand(Arc::new(move|held|{
+            let mut inputs=base.clone();
+            for name in definition.controls.keys(){
+                let Some(&value)=held.get(&format!("{} {name}",key.occurrence)) else {continue};
+                let setting=match value{
+                    Value::Real(x)=>Supplied::number(x,Origin::Stimulus),
+                    Value::Bool(x)=>Supplied::flag(x,Origin::Stimulus),
+                    _=>return Err(format!("Invalid control type for {name}")),
+                };
+                inputs.values.insert(name.clone(),setting);
+            }
+            definition.expand(&key,&inputs)
+              .map(|e|e.elements.into_iter().map(|el|(el.id,el.model)).collect())
+              .map_err(|e|e.to_string())
+        }));
+        let labels=Arc::new(again.back_map.iter().map(|(id,p)|(*id,p.element_id.clone())).collect::<BTreeMap<_,_>>());
+        for (control,spec) in &d.controls {
+            let (unit,min,max)=match spec {
+                ControlSpec::Numeric{unit,min,max,..}=>(unit.clone(),*min,*max),
+                ControlSpec::Boolean{..}=>("1".into(),0.,1.),
             };
-            let (definition, key, base, name) =
-                (definition.clone(), key.clone(), base.clone(), control.clone());
-            let expand = Expand(Arc::new(move |v: f64| {
-                definition
-                    .expand(
-                        &key,
-                        &base
-                            .clone()
-                            .with(&name, Supplied::number(v, Origin::Stimulus)),
-                    )
-                    .map(|e| e.elements.into_iter().map(|el| (el.id, el.model)).collect())
-                    .map_err(|e| e.to_string())
-            }));
-            found.push(Turnable {
-                reference: reference.clone(),
-                control,
-                unit,
-                min,
-                max,
-                rest,
-                elements: made.iter().map(|e| e.id).collect(),
-                expand,
+            let rest=match again.effective[control].setting{
+                Setting::Number(x)=>Value::Real(x),
+                Setting::Flag(b)=>Value::Bool(b),
+            };
+            found.push(Turnable{
+                reference:reference.clone(), owner:owner.clone(),control:control.clone(),unit,min,max,rest,
+                elements:again.elements.iter().map(|e|e.id).collect(),labels:labels.clone(),expand:expand.clone()
             });
         }
     }
@@ -777,6 +728,7 @@ fn controls(
         let mut bench = held(solve);
         let elements = bench.group().elements();
         for element in elements {
+            if turnable.iter().any(|t|t.elements.contains(&element.id)) {continue}
             let Some(setting) = Drives::of(element.model) else {
                 continue;
             };
@@ -810,8 +762,13 @@ fn controls(
                 _ => continue,
             };
             if let Ok(port) = bench.drive(element.id, &name) {
+                let owner = map.part_of(element.id).map_or_else(
+                    || "simulated supply".to_owned(),
+                    |p| sha256_hex(format!("{:?}", p.terminals).as_bytes()),
+                );
                 found.push(Control {
                     name,
+                    owner,
                     part,
                     setting,
                     rest,
@@ -826,44 +783,28 @@ fn controls(
     'turned: for t in turnable {
         let name = format!("{} {}", t.reference, t.control);
         let mut ports = Vec::with_capacity(t.elements.len());
-        let mut setting = None;
         for &id in &t.elements {
-            let mut placed = None;
-            for (at, solve) in groups.iter().enumerate() {
-                let mut bench = held(solve);
-                let Some(element) = bench.group().elements().into_iter().find(|e| e.id == id)
-                else {
-                    continue;
-                };
-                let Some(drives) = Drives::of(element.model) else {
-                    continue 'turned;
-                };
-                setting.get_or_insert(drives);
-                if let Ok(port) = bench.drive(id, &format!("{name} · element {id}")) {
-                    placed = Some((at, port, id));
-                }
-                break;
-            }
-            match placed {
-                Some(p) => ports.push(p),
-                None => continue 'turned,
-            }
+            let Some(at)=groups.iter().position(|solve|held(solve).group().elements().iter().any(|e|e.id==id))
+                else {continue 'turned};
+            ports.push((at,id));
         }
-        let (Some(setting), Some(&(group, port, _))) = (setting, ports.first()) else {
-            continue;
-        };
+        let Some(&(group,_))=ports.first() else {continue};
         found.push(Control {
             name,
             part: Some(t.reference.clone()),
-            setting,
-            rest: Value::Real(t.rest),
+            owner: t.owner.clone(),
+            setting: if matches!(t.rest,Value::Bool(_)){Drives::Closed}else{Drives::Ohms},
+            rest: t.rest,
             group,
-            port,
+            // Only native controls use a bench input port. A linked model
+            // publishes a single batch directly to the coupled group.
+            port: 0,
             turn: Some(Turn {
                 unit: t.unit.clone(),
                 min: t.min,
                 max: t.max,
                 ports,
+                labels:t.labels.clone(),
                 expand: t.expand.clone(),
             }),
         });
@@ -992,17 +933,12 @@ fn hole_terminal(session: &Session, drawn: &Sheet, hole: &str) -> Result<Termina
     };
     let layout = LayoutDoc::read(layout).map_err(|e| e.to_string())?;
     let contacts = Contacts::read(contacts).map_err(|e| e.to_string())?;
-    let group = &layout
-        .holes
-        .get(hole)
-        .ok_or_else(|| format!("the board has no hole {hole}"))?
-        .group;
+    let conductors = layout.conductors(Some(&contacts));
+    let group = conductors.get(hole)
+        .ok_or_else(|| format!("the board has no hole {hole}"))?;
     let occupied = contacts.occupied();
-    let strip = layout
-        .holes
-        .iter()
-        .filter(|(name, h)| &h.group == group && name.as_str() != hole)
-        .map(|(name, _)| name.as_str());
+    let strip = conductors.iter()
+        .filter_map(|(&name, id)| (id == group && name != hole).then_some(name));
     for socket in std::iter::once(hole).chain(strip) {
         if let Some(label) = occupied.get(socket)
             && let Ok(terminal) = drawn.resolve(label)
@@ -1019,7 +955,7 @@ fn hole_terminal(session: &Session, drawn: &Sheet, hole: &str) -> Result<Termina
 /// The sheet with `which`'s partition in place of the drawn one, by terminal identity. As
 /// drawn it is the sheet itself.
 fn topology(session: &Session, which: Which, notes: &mut Vec<String>) -> Result<Sheet, String> {
-    let mut sheet = Sheet::of(session)?;
+    let sheet = Sheet::of(session)?;
     let groups: Vec<BTreeSet<PinId>> = match which {
         Which::AsDrawn => return Ok(sheet),
         Which::AsWired => {
@@ -1059,6 +995,14 @@ fn topology(session: &Session, which: Which, notes: &mut Vec<String>) -> Result<
                 .collect()
         }
     };
+    Ok(with_partition(sheet, which, groups))
+}
+
+/// Apply a partition expressed in sheet terminal identities. A saved
+/// reference retains the partition it was compiled from.
+pub(crate) fn with_partition(
+    mut sheet: Sheet, which: Which, groups: Vec<BTreeSet<PinId>>,
+) -> Sheet {
     let graph = &mut sheet.hierarchy.graph;
     graph.groups = groups;
     // The drawn names and loose ends belong to the drawn partition, by its group indices.
@@ -1073,68 +1017,37 @@ fn topology(session: &Session, which: Which, notes: &mut Vec<String>) -> Result<
         )
         .as_bytes(),
     );
-    Ok(sheet)
+    sheet
 }
 
 /// The project's model selections and the file they are read from.
 pub(crate) fn selections(
     session: &Session,
 ) -> Result<(Option<String>, Vec<ModelSelection>), String> {
-    let Some((path, staged)) = session
-        .sources()
-        .iter()
-        .find(|(path, _)| path.starts_with("assembly/") && path.ends_with("model-selections.json"))
-    else {
+    let path = lince_ailuros_project::sources::MODEL_SELECTIONS_PATH;
+    if !session.sources().contains_key(path) {
         return Ok((None, Vec::new()));
-    };
+    }
+    let staged = session.require_current(path)?;
     let read = read_model_selections(&staged.bytes).map_err(|e| format!("{path}: {e}"))?;
-    Ok((Some(path.clone()), read))
+    Ok((Some(path.to_owned()), read))
 }
 
 /// Every binding record: the single-contact file when it holds a record, and every record under
 /// `assembly/bindings/`. A pair held twice is refused.
 pub(crate) fn bindings_of(session: &Session) -> Result<Bindings, String> {
-    let mut set = Bindings::new();
-    if let Some(one) = session.bytes_of(bindings::ONE_PATH) {
-        let is_record = serde_json::from_slice::<serde_json::Value>(one)
-            .ok()
-            .and_then(|v| v.get("schema").cloned())
-            == Some(serde_json::Value::from(bindings::SCHEMA));
-        if is_record {
-            let record = Binding::read(one).map_err(|e| format!("{}: {e}", bindings::ONE_PATH))?;
-            set.insert(record)
-                .map_err(|e| format!("{}: {e}", bindings::ONE_PATH))?;
-        }
-    }
-    let dir: BTreeMap<String, Vec<u8>> = session
-        .sources()
-        .iter()
-        .filter(|(path, _)| path.starts_with(bindings::DIR_PATH))
-        .map(|(path, staged)| (path.clone(), staged.bytes.clone()))
-        .collect();
-    let records = Bindings::read_dir(&dir).map_err(|e| e.to_string())?;
-    for record in records.records() {
-        set.insert(record.clone()).map_err(|e| e.to_string())?;
-    }
-    Ok(set)
+    bindings::for_sheet(session.sources()).map_err(|e| e.to_string())
 }
 
-/// The sheet terminal a binding record's sheet association names. A record written with a KiCad
-/// instance path the flattened sheet names otherwise is read by its symbol's one occurrence.
+/// Resolve the exact sheet occurrence. A deleted copy cannot donate its
+/// analysis or probe to a surviving sibling.
 fn bound_terminal(sheet: &Sheet, record: &Binding) -> Option<Terminal> {
     let (path, symbol, pin) = (
-        record.sheet_path.as_ref()?,
+        record.sheet_path.clone()?,
         record.symbol_uuid.as_ref()?,
         record.pin.as_ref()?,
     );
-    let path = if sheet.hierarchy.occurrence(path, symbol).is_some() {
-        path.clone()
-    } else {
-        match sheet.hierarchy.paths_of(symbol).as_slice() {
-            [one] => one.clone(),
-            _ => return None,
-        }
-    };
+    sheet.hierarchy.occurrence(&path, symbol)?;
     let terminal = Terminal {
         path,
         symbol: symbol.clone(),
@@ -1144,10 +1057,8 @@ fn bound_terminal(sheet: &Sheet, record: &Binding) -> Option<Terminal> {
 }
 
 /// The definition a selection names, checked against what the selection pinned.
-fn definition(session: &Session, selection: &ModelSelection) -> Result<Definition, String> {
-    let bytes = session
-        .bytes_of(&selection.file)
-        .ok_or_else(|| format!("its file {} is not in this project", selection.file))?;
+pub(crate) fn definition(session: &Session, selection: &ModelSelection) -> Result<Definition, String> {
+    let bytes = &session.require_current(&selection.file)?.bytes;
     let definition = behavior::parse(bytes).map_err(|e| {
         format!(
             "its file {}",
@@ -1181,31 +1092,77 @@ fn definition(session: &Session, selection: &ModelSelection) -> Result<Definitio
     Ok(definition)
 }
 
+/// Resolve the actual pins and sheet fields for a proposed revision. Check both
+/// modes of the retained overrides without committing a selection or a run.
+pub(crate) fn review_selection(
+    session: &Session, selection: &ModelSelection, definition: Definition,
+) -> Result<String, String> {
+    let sheet = Sheet::of(session)?;
+    let bound = bindings_of(session)?;
+    let (_, mut choices) = selections(session)?;
+    choices.retain(|s| s.occurrence != selection.occurrence);
+    choices.push(selection.clone());
+    let mapping = association::assignments(&sheet, &choices, &bound)
+        .pop().ok_or("The proposed selection is missing.")?;
+    mapping.ordered(&sheet, selection, &definition)?;
+    let at = mapping.parts.first().cloned().ok_or("No component is selected.")?;
+    let reference = sheet.hierarchy.part(&at.0, &at.1);
+    let key = OccurrenceKey {
+        occurrence: reference.clone(),
+        ports: (1..=definition.ports.len() as u64).collect(),
+        first_private_node: definition.ports.len() as u64 + 1,
+        first_element: 1,
+    };
+    let mut model = BoundModel::new(
+        selection.file.clone(), selection.digest.clone(), key, definition, session.generation().0,
+    );
+    model.bind(&sheet, &at, &selection.overrides)?;
+    for enabled in [false, true] {
+        model.base.overrides = enabled;
+        model.definition.evaluate(&model.base).map_err(|e| format!("{reference} · {e}"))?;
+    }
+    Ok(reference)
+}
+
+/// Apply the same selected occurrence models as the bench to a circuit
+/// that locates trigger crossings. A refused setting cannot certify a
+/// replacement timer using the model's default instead.
+pub(crate) fn switching_models(
+    session: &Session, sheet: &Sheet, checked: &mut Checked,
+) -> Result<Option<String>, String> {
+    let (file, selected) = selections(session)?;
+    if selected.is_empty() {
+        return Ok(None);
+    }
+    let bound = bindings_of(session)?;
+    let (_, refused) = expand_models(
+        sheet, checked, session, &selected, &bound, session.generation().0, true,
+    );
+    if !refused.is_empty() {
+        return Err(refused.join(" · "));
+    }
+    Ok(file.and_then(|p| session.bytes_of(&p).map(sha256_hex)))
+}
+
 /// Build every selected part model into `checked` in place of what the sheet's fields gave the
 /// part: one line per model built, and one note per refused input.
 ///
 /// Each model port goes through the selection's occurrence port to that occurrence's binding
-/// record and its sheet pin. A control is set from the bench's typed entry of the same name, as
-/// a timed stimulus; a typed override is refused unless the study enables overrides, which the
-/// bench never does. A selection that cannot be used blocks its part at its pins.
+/// record and its sheet pin. Timed settings arrive on each occurrence's own
+/// clock control. Only an explicitly enabled study applies overrides.
 fn expand_models(
     sheet: &Sheet,
     checked: &mut Checked,
     session: &Session,
     selections: &[ModelSelection],
     bound: &Bindings,
-    values: &BTreeMap<String, f64>,
     revision: u64,
+    switching: bool,
 ) -> (Vec<String>, Vec<String>) {
     let (mut lines, mut notes) = (Vec::new(), Vec::new());
-    for selection in selections {
-        // The placed symbols this occurrence is, from all of its records.
-        let parts: BTreeSet<(String, String)> = bound
-            .records()
-            .filter(|r| r.occurrence == selection.occurrence)
-            .filter_map(|r| bound_terminal(sheet, r))
-            .map(|t| (t.path, t.symbol))
-            .collect();
+    let assignments = association::assignments(sheet, selections, bound);
+    for (selection, mapping) in selections.iter().zip(assignments) {
+        let parts = &mapping.parts;
         let Some((path, symbol)) = parts.iter().next().cloned() else {
             notes.push(format!(
                 "model {} revision {} is selected for occurrence {}, whose binding records name \
@@ -1216,40 +1173,10 @@ fn expand_models(
         };
         let reference = sheet.hierarchy.part(&path, &symbol);
         let built = definition(session, selection).and_then(|definition| {
-            let mut ports = Vec::with_capacity(definition.ports.len());
-            for port in &definition.ports {
-                let occurrence_port = selection.ports.get(port).ok_or_else(|| {
-                    format!("its model port {port} is associated with no occurrence port")
-                })?;
-                let record = bound
-                    .get(&selection.occurrence, occurrence_port)
-                    .ok_or_else(|| {
-                        format!(
-                            "occurrence {} has no binding record for its port {occurrence_port}",
-                            selection.occurrence
-                        )
-                    })?;
-                let terminal = bound_terminal(sheet, record).ok_or_else(|| {
-                    format!(
-                        "port {occurrence_port} of occurrence {} is bound to no pin of this sheet",
-                        selection.occurrence
-                    )
-                })?;
-                ports.push(
-                    checked
-                        .node(&terminal)
-                        .ok_or_else(|| format!("{} is on no node", sheet.display(&terminal)))?,
-                );
-            }
-            let mut inputs = Inputs::new(&definition, revision, Analysis::Dc);
-            for (name, spec) in &definition.controls {
-                if let (ControlSpec::Numeric { .. }, Some(&value)) = (spec, values.get(name)) {
-                    inputs = inputs.with(name, Supplied::number(value, Origin::Stimulus));
-                }
-            }
-            for (name, &value) in &selection.overrides {
-                inputs = inputs.with(name, Supplied::number(value, Origin::Override));
-            }
+            let terminals = mapping.ordered(sheet, selection, &definition)?;
+            let ports = terminals.iter().map(|terminal| {
+                checked.node(terminal).ok_or_else(|| format!("{} is on no node", sheet.display(terminal)))
+            }).collect::<Result<Vec<_>, _>>()?;
             let private = definition.private().len();
             let first_private_node = match private {
                 0 => 0,
@@ -1261,27 +1188,13 @@ fn expand_models(
                     first
                 }
             };
-            let first_element = match definition.elements.len() {
-                0 => 0,
-                n => {
-                    let first = checked.next_id();
-                    for _ in 1..n {
-                        checked.next_id();
-                    }
-                    first
-                }
-            };
-            let expansion = definition
-                .expand(
-                    &OccurrenceKey {
-                        occurrence: reference.clone(),
-                        ports,
-                        first_private_node,
-                        first_element,
-                    },
-                    &inputs,
-                )
-                .map_err(|e| e.to_string())?;
+            // model_part advances past the entire expansion, including the
+            // drive and supply of a trigger-only definition.
+            let first_element = checked.next_id();
+            let key=OccurrenceKey{occurrence:reference.clone(),ports,first_private_node,first_element};
+            let mut model=BoundModel::new(selection.file.clone(),selection.digest.clone(),key,definition,revision);
+            model.bind(sheet,&(path.clone(),symbol.clone()),&selection.overrides)?;
+            let expansion=model.definition.expand(&model.key,&model.base).map_err(|e|e.to_string())?;
             if expansion
                 .initial
                 .values()
@@ -1293,16 +1206,17 @@ fn expand_models(
                         .to_owned(),
                 );
             }
-            if expansion.trigger.is_some() {
+            if !switching && expansion.trigger.is_some() {
                 return Err(
                     "it carries a trigger, which switches at each crossing; the live bench holds                      one fixed circuit, so only Run compiled circuit runs it"
                         .to_owned(),
                 );
             }
-            Ok((definition, expansion))
+            Ok((model, expansion, terminals))
         });
         match built {
-            Ok((definition, expansion)) => {
+            Ok((model, expansion, terminals)) => {
+                let definition=&model.definition;
                 for refusal in &expansion.refusals {
                     notes.push(format!(
                         "{reference}: {} was refused ({}); its declared value stands",
@@ -1328,19 +1242,19 @@ fn expand_models(
                         format!(" · {}", effective.join(", "))
                     }
                 ));
-                for (at, (path, symbol)) in parts.iter().enumerate() {
-                    let elements = if at == 0 {
-                        expansion.elements.clone()
-                    } else {
-                        Vec::new()
-                    };
-                    checked.model_part(path, symbol, &reference, elements);
+                checked.model_part(&terminals, &reference, expansion.elements);
+                if let Some(trigger) = expansion.trigger {
+                    checked.triggers.push(trigger);
                 }
+                checked.limits.insert(reference.clone(), definition.limits.clone());
+                checked.behaviors.insert((path,symbol),model);
             }
             Err(why) => {
-                for (path, symbol) in &parts {
-                    checked.model_part(path, symbol, &reference, Vec::new());
-                    let at = sheet
+                if switching {
+                    notes.push(format!("{reference} · {why}"));
+                }
+                for (path, symbol) in parts {
+                    let at: Vec<Terminal> = sheet
                         .hierarchy
                         .occurrence(path, symbol)
                         .map(|o| {
@@ -1354,8 +1268,10 @@ fn expand_models(
                                 .collect()
                         })
                         .unwrap_or_default();
+                    let part = sheet.hierarchy.part(path, symbol);
+                    checked.model_part(&at, &part, Vec::new());
                     checked.unsupported.push(Unsupported {
-                        part: sheet.hierarchy.part(path, symbol),
+                        part,
                         kind: format!(
                             "behavior model {} revision {} selected for it: {why}",
                             selection.model, selection.model_revision
@@ -1782,6 +1698,53 @@ pub(crate) mod tests {
             );
             assert!(live.read.contains_key("experiments/resistor-2000-ohm.json"));
         }
+    }
+
+    #[test]
+    fn selected_ports_replace_only_their_component_and_reject_overlap() {
+        let mut session = divider();
+        select_r2(&mut session, "1");
+        let sheet = Sheet::of(&session).unwrap();
+        let (path, r1) = sheet.hierarchy.by_reference("R1").remove(0);
+        let (r2_path, r2) = sheet.hierarchy.by_reference("R2").remove(0);
+        let extra = |occurrence: &str, port: &str, path: &str, symbol: &str, pin: &str| {
+            vec![
+                Edit::Binding(Change::Define { occurrence: occurrence.into(), port: port.into() }),
+                Edit::Binding(Change::Bind {
+                    occurrence: occurrence.into(), port: port.into(),
+                    to: Association::Sheet {
+                        sheet_path: path.into(), symbol_uuid: symbol.into(), pin: pin.into(),
+                    },
+                }),
+            ]
+        };
+        apply(&mut session, Edit::Batch(extra("r2-place", "sense", &path, &r1, "1")));
+        let mut live = Live::build(&session, Which::AsDrawn, &values()).unwrap();
+        let observed = sense(&live, &session);
+        live.observe(observed, None).unwrap();
+        close(live.meter().unwrap().unwrap(), 10. / 3., "R1 is still present");
+
+        let (_, mut all) = selections(&session).unwrap();
+        let mut selection = all.pop().unwrap();
+        let model = definition(&session, &selection).unwrap();
+        selection.ports.insert("B".into(), "sense".into());
+        assert!(review_selection(&session, &selection, model.clone()).is_err());
+        selection.ports.insert("B".into(), "1".into());
+        assert!(review_selection(&session, &selection, model.clone()).is_err());
+        selection.ports.insert("B".into(), "2".into());
+        selection.occurrence = "same-r2".into();
+        let mut edits = extra("same-r2", "1", &r2_path, &r2, "1");
+        edits.extend(extra("same-r2", "2", &r2_path, &r2, "2"));
+        edits.push(Edit::Model { occurrence: selection.occurrence.clone(), selection: selection.clone() });
+        apply(&mut session, Edit::Batch(edits));
+        let why = review_selection(&session, &selection, model).unwrap_err();
+        assert!(why.contains("Two model selections cover R2"), "{why}");
+        let mut live = Live::build(&session, Which::AsDrawn, &values()).unwrap();
+        assert!(live.models.is_empty());
+        assert!(live.findings().join(" ").contains(&why));
+        let observed = sense(&live, &session);
+        live.observe(observed, None).unwrap();
+        assert!(live.meter().unwrap().is_err());
     }
 
     /// Behavior, "Use the manifest digest to pin the file", at the bench: R2's model file

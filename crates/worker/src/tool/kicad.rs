@@ -5,7 +5,7 @@
 //!
 //! | Capability | Arguments |
 //! | --- | --- |
-//! | `kicad.sch.erc` | `sch erc --exit-code-violations <sheet>` |
+//! | `kicad.sch.erc` | `sch erc --format json --severity-all -o erc.json --exit-code-violations <sheet>` |
 //! | `kicad.sch.netlist` | `sch export netlist --format kicadxml -o <netlist> <sheet>` |
 //! | `kicad.pcb.drc` | `pcb drc --schematic-parity --refill-zones --exit-code-violations <board>` |
 //! | `kicad.pcb.ipc2581` | `pcb export ipc2581 --version C --units mm -o <delivery> <board>` |
@@ -99,14 +99,10 @@ impl Default for ReadLimits {
     }
 }
 
-/// `kicad-cli sch erc --exit-code-violations <sheet>`. Its verdict is the exit status: the Record
-/// gives no `-o`, so there is **no report file to adopt**. The sibling command in the worked
-/// example adds `-o erc.rpt` when an adopted report is wanted; that is a separate reviewed
-/// adapter.
-///
-/// Declaring no output does not make the run silent any more: the shim captures what `kicad-cli`
-/// printed, and because this adapter adopts nothing, that captured text is what travels as the
-/// run's diagnostics, bounded and with any truncation named. The exit status travels with it.
+mod erc;
+pub use erc::read_erc;
+
+/// Request a separate, bounded electrical report, including every severity.
 pub const ERC: Adapter = Adapter {
     id: "kicad.sch.erc",
     program: "kicad-cli",
@@ -114,6 +110,11 @@ pub const ERC: Adapter = Adapter {
     arguments: &[
         Arg::Word("sch"),
         Arg::Word("erc"),
+        Arg::Word("--format"),
+        Arg::Word("json"),
+        Arg::Word("--severity-all"),
+        Arg::Word("-o"),
+        Arg::Output("erc.json"),
         Arg::Word("--exit-code-violations"),
         Arg::Input("sheet"),
     ],
@@ -128,16 +129,15 @@ pub const ERC: Adapter = Adapter {
     stderr: STDERR,
     from_stdout: None,
     unsupported: supported,
-    outputs: &[],
-    max_output_bytes: 0,
-    validate: crate::tool::nothing,
-    diagnose: crate::tool::no_diagnostics,
+    outputs: &["erc.json"],
+    max_output_bytes: 8 * 1024 * 1024,
+    validate: erc::validate,
+    diagnose: erc::diagnose,
     exit_code_violations: true,
     limits: Limits::CAD_KERNEL,
     requirement: Requirement::Confined,
     rights: RIGHTS,
-    note: "this invocation adopts no report: its finding is the exit status, and the captured text \
-           is diagnostics only",
+    note: "electrical findings are read from the declared JSON report",
 };
 
 /// `kicad-cli sch export netlist --format kicadxml -o <netlist> <sheet>`.
@@ -752,7 +752,10 @@ mod tests {
         };
         assert_eq!(
             words(&ERC),
-            ["sch", "erc", "--exit-code-violations", "<input>"]
+            [
+                "sch", "erc", "--format", "json", "--severity-all", "-o", "<output>",
+                "--exit-code-violations", "<input>"
+            ]
         );
         assert_eq!(
             words(&NETLIST),

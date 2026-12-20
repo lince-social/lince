@@ -439,7 +439,7 @@ fn burst(per_advance: u32) -> Activity {
 }
 
 #[test]
-fn a_simultaneous_burst_under_a_small_budget_keeps_the_unrestricted_order() {
+fn detail_binding() {
     let mut unrestricted = burst(100_000);
     unrestricted.run_to(1_500_000_000);
     assert_eq!(unrestricted.next_due(), Some(2 * SECOND));

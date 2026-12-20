@@ -82,7 +82,7 @@ fn readings(g: &mut Group) -> (f64, f64, f64, f64) {
 }
 
 #[test]
-fn divider_equivalent_replaces_only_the_terminals() {
+fn divider_equivalent() {
     let original = divider();
     let thevenin = equivalent::extract(&original, [SENSE, RET]).unwrap();
     close(thevenin.open_volts, 2.500, 1e-3);
@@ -448,7 +448,7 @@ fn a_cross_domain_heat_source_has_no_two_terminal_equivalent() {
 }
 
 #[test]
-fn bench_source_loaded_unloaded_and_a_refused_short() {
+fn bench_source() {
     let bench = |load: Option<f64>| {
         let mut parts = vec![
             element(SUPPLY, VIN, RET, Model::Voltage { volts: 5. }),
@@ -485,7 +485,7 @@ fn bench_source_loaded_unloaded_and_a_refused_short() {
 }
 
 #[test]
-fn sampled_gate_retains_between_thresholds_and_drives_a_finite_switch() {
+fn sampled_gate() {
     // A virtual input with no loading, sampled at 1 ms ticks. Start low. Set high at or above
     // 3.0 V, low at or below 1.5 V, otherwise retain the previous state.
     let samples = [2.8, 3.0, 2.8, 1.5, 2.8];
@@ -544,7 +544,7 @@ fn sampled_gate_retains_between_thresholds_and_drives_a_finite_switch() {
 }
 
 #[test]
-fn bench_limits_reports_a_breach_without_changing_conduction() {
+fn bench_limits() {
     let part = || {
         groups(
             13,
@@ -661,7 +661,7 @@ fn diode_curve_signed_current_in_both_orientations() {
 }
 
 #[test]
-fn bench_scope_triggers_on_solver_data_at_any_display_rate() {
+fn bench_scope() {
     // The evidence transient: an initially discharged 1 µF capacitor driven through 1 kΩ by a
     // 5 V step reaches half supply at 0.693147 ms.
     let step = || {
@@ -765,3 +765,44 @@ fn bench_scope_triggers_on_solver_data_at_any_display_rate() {
     );
     close(fast_events[0].0 as f64 * 1e-9, 1e-3 * 2_f64.ln(), 1e-6);
 }
+
+#[test]
+fn a_shared_revision_is_not_permission_to_remove_a_different_circuit() {
+    let t=equivalent::extract(&divider(),[SENSE,RET]).unwrap();
+    let all=BTreeSet::from([SUPPLY,UPPER,LOWER]);
+    let mut other=groups(13,1,&[
+        element(SUPPLY,VIN,RET,Model::Voltage{volts:5.}),
+        element(UPPER,VIN,SENSE,r(1000.)),
+        element(LOWER,SENSE,RET,r(2000.)),
+    ],&[RET]).unwrap().remove(0);
+    let before=other.get_state();
+    assert!(equivalent::substitute(&mut other,1,&all,&t).is_err());
+    assert_eq!(other.get_state(),before);
+
+    let mut same=divider();
+    let before=same.get_state();
+    assert!(equivalent::substitute(&mut same,1,&BTreeSet::from([UPPER]),&t).is_err());
+    let mut wrong=t.clone();
+    wrong.terminals=[VIN,RET];
+    assert!(equivalent::substitute(&mut same,1,&all,&wrong).is_err());
+    assert_eq!(same.get_state(),before);
+}
+
+#[test]
+fn a_thermal_consumer_keeps_its_resistor_and_the_same_loss_is_injected_only_once(){
+    let t=equivalent::extract(&divider(),[SENSE,RET]).unwrap();
+    let all=BTreeSet::from([SUPPLY,UPPER,LOWER]);
+    let mut parts=divider().elements();
+    parts.extend([element(HEAT,RET,THERM,Model::Heat{source:UPPER}),element(LADDER,THERM,RET,r(100.))]);
+    let mut hot=groups(13,1,&parts,&[RET]).unwrap().remove(0);
+    let before=hot.get_state();
+    close(hot.watts(HEAT).unwrap(),0.00625,1e-10);
+    close(hot.volts(THERM).unwrap(),0.625,1e-8);
+    assert!(equivalent::substitute(&mut hot,1,&all,&t).is_err());
+    let twice=element(12,RET,THERM,Model::Heat{source:UPPER});
+    assert!(hot.insert(1,twice).is_err());
+    assert_eq!(hot.get_state(),before);
+    parts.push(twice);
+    assert!(groups(13,1,&parts,&[RET]).is_err());
+}
+

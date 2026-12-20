@@ -21,7 +21,8 @@ pub const MAX_PADS: usize = 4096;
 pub const MAX_GRAPHICS: usize = 16_384;
 
 /// How a pad attaches to the board.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum PadKind {
     /// Plated through hole, present on every copper layer it lists.
     ThruHole,
@@ -63,7 +64,8 @@ impl PadKind {
 }
 
 /// The outline of a pad.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum PadShape {
     /// `circle`: a disc of diameter `size.x`.
     Circle,

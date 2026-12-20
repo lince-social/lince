@@ -183,7 +183,9 @@ pub fn domain(kind: TerminalKind) -> Domain {
 pub fn kernel_port(number: u16, port: &doc::Port) -> kernel::Port {
     match &port.kind {
         PortKind::Signal(way) => {
-            let data = if lince_kernel::units::unit(&port.signal).is_some() {
+            let data = if matches!(port.signal.as_ref(), "integer" | "count" | "logic4" | "cycles") {
+                Data::Int
+            } else if lince_kernel::units::unit(&port.signal).is_some() {
                 Data::real(&port.signal)
             } else {
                 Data::Bool
@@ -268,14 +270,10 @@ pub fn devices(doc: &Document) -> Result<Vec<Device>, Error> {
 /// placement has no typed interface, or its port is not on that interface.
 pub fn resolve(doc: &Document, bindings: &Bindings, editors: Editors) -> Result<Endpoints, Error> {
     let devices = devices(doc)?;
-    let parts = match editors.electronics {
-        Some(files) if files.keys().any(|name| name.ends_with(".kicad_sch")) => Some(
-            ProjectSheet::read(files)
-                .and_then(|sheet| sheet.parts())
-                .map_err(|why| Error::Refused(format!("the KiCad sheet cannot be read: {why}")))?,
-        ),
-        _ => None,
-    };
+    let sheet = editors.electronics.filter(|files| files.keys().any(|n| n.ends_with(".kicad_sch")))
+        .map(ProjectSheet::read).transpose()
+        .map_err(|why| Error::Refused(format!("the KiCad sheet cannot be read: {why}")))?;
+    let parts = sheet.as_ref().map(ProjectSheet::parts).transpose().map_err(Error::Refused)?;
     let mut endpoints = Vec::new();
     for binding in bindings.records() {
         let name = format!("{}.{}", binding.occurrence, binding.port);
@@ -297,7 +295,11 @@ pub fn resolve(doc: &Document, bindings: &Bindings, editors: Editors) -> Result<
                 binding.occurrence, binding.port
             )));
         };
-        let sheet = sheet_link(binding, parts.as_deref());
+        let mut at = binding.clone();
+        if let Some(root) = sheet.as_ref().and_then(|s| s.at("/")) {
+            at.flatten_path(root.uuid());
+        }
+        let sheet = sheet_link(&at, parts.as_deref());
         let socket = match (sheet.found(), editors.contacts) {
             (Some(pin), Some(contacts)) => socket_of(contacts, pin).map(str::to_owned),
             _ => None,
@@ -332,24 +334,8 @@ fn sheet_link(binding: &Binding, parts: Option<&[SheetPart]>) -> Link<SheetPin> 
             "symbol {symbol_uuid} pin {pin}: the project has no sheet"
         ));
     };
-    // The exact instance first; else the symbol's one occurrence, since a binding may spell the
-    // root instance by the root sheet's UUID where the flattened sheet says `/`. A symbol placed
-    // in several instances is never picked from them by guess.
-    let exact = parts.iter().find(|part| {
-        part.pins
-            .get(pin)
-            .is_some_and(|id| id.path == *sheet_path && id.symbol == *symbol_uuid)
-    });
-    let found = exact.or_else(|| {
-        let mut by_uuid = parts.iter().filter(|part| {
-            part.pins
-                .get(pin)
-                .is_some_and(|id| id.symbol == *symbol_uuid)
-        });
-        match (by_uuid.next(), by_uuid.next()) {
-            (Some(one), None) => Some(one),
-            _ => None,
-        }
+    let found = parts.iter().find(|part| {
+        part.pins.get(pin).is_some_and(|id| id.path == *sheet_path && id.symbol == *symbol_uuid)
     });
     match found {
         Some(part) => Link::Found(SheetPin {

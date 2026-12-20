@@ -142,7 +142,26 @@ use lince_world::cad::history as cad;
 
 use super::super::{Castle, Shared, caption};
 use super::{Editor, current, field, status};
-mod layups;
+pub(crate) mod layups;
+mod paths;
+mod revisions;
+pub(crate) mod stock;
+
+/// A proposal is owned by the open session that supplied its geometry and evidence.
+struct Assignment {
+    owner: std::rc::Weak<RefCell<Session>>,
+    generation: lince_ailuros_project::Generation,
+    region: String,
+    assigned: Assigned,
+    edit: Edit,
+}
+
+impl Assignment {
+    fn current(&self, shared: &Shared) -> bool {
+        self.owner.upgrade().is_some_and(|s| Rc::ptr_eq(&s, &shared.session))
+            && self.generation == shared.session.borrow().generation()
+    }
+}
 
 /// What this group holds besides the project's bytes.
 struct Materials {
@@ -158,7 +177,7 @@ struct Materials {
     /// The last density check against a test band.
     check: Signal<Arc<str>>,
     /// The previewed assignment: the part, the revision and the document it was previewed on.
-    pending: RefCell<Option<(String, Assigned, Option<Vec<u8>>)>>,
+    pending: RefCell<Option<Assignment>>,
     effect: Signal<Arc<str>>,
     draft_text: Signal<Arc<str>>,
     /// The draft's grade link, and its values apart by basis.
@@ -216,8 +235,12 @@ pub(crate) fn property_of(
     direction: Option<[f64; 3]>,
     at: OperatingPoint,
 ) -> PropertyOf {
-    match Library::read_or_empty(session.bytes_of(library::PATH)) {
-        Ok(library) => library::property_of(&library, region, property, direction, at),
+    let resolved = Library::read_or_empty(session.bytes_of(library::PATH)).and_then(|library| {
+        let local = layups::local_axis(session, region, direction)?;
+        Ok(library::property_of(&library, region, property, local, at))
+    });
+    match resolved {
+        Ok(answer) => answer,
         Err(why) => PropertyOf {
             region: region.to_owned(),
             assigned: None,
@@ -440,6 +463,47 @@ fn volume_m3(session: &Session, path: &str) -> Result<f64, String> {
              volume"
         )),
     }
+}
+
+/// Only a disjoint, complete assignment may feed a dynamic mass. Treat the
+/// adopted through-thickness stack as a replacement for the bulk assignment.
+/// Add interval radii conservatively, including repeated lots.
+pub(crate) fn mass_of(session: &Session, path: &str, at_k: f64) -> Result<(f64, f64, String), String> {
+    let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+    let stacks = layups::active(session, path)?;
+    let mut total = (0., 0.);
+    let mut notes = Vec::new();
+    let mut add = |a: &Assigned, volume: f64| -> Result<(), String> {
+        let m = library.revision(a).ok_or_else(|| format!("Missing {}", a.identity()))?;
+        let (kg, bound) = library::mass(m, volume, at_k)?;
+        total.0 += kg;
+        total.1 += bound;
+        notes.push(a.identity());
+        Ok(())
+    };
+    if stacks.is_empty() {
+        add(library.assigned(path).ok_or_else(|| format!("{path} has no material assigned"))?,
+            volume_m3(session, path)?)?;
+    } else {
+        let (scope, layers) = stacks.first_key_value().ok_or("No adopted stack")?;
+        if stacks.len() != 1 || scope.starts_with("region:") {
+            return Err("Resolve coverage of the named regions before combining their masses".into());
+        }
+        if scope.starts_with("solid:") {
+            let h = cad::from_json(session.bytes_of(path).ok_or("Missing part")?).map_err(|e| e.to_string())?;
+            let built = cad::rebuild(&h).map_err(|e| cad::describe(&e))?;
+            if built.bodies.len() != 1 {
+                return Err("The assignment does not cover every solid".into());
+            }
+        }
+        for layer in layers {
+            add(&layer.assigned, layer.volume_m3)?;
+        }
+    }
+    if !total.0.is_finite() || total.0 <= total.1 {
+        return Err("Mass interval is outside the supported range".into());
+    }
+    Ok((total.0, total.1, notes.join(" + ")))
 }
 
 /// The part a material control acts on: the one named in `Material part` (`plate`, or
@@ -1096,8 +1160,10 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     caption(w, row, "Material part");
     let part_field = field(w, row, "Material part", "", 110.);
     layups::controls(w, section, view, editor, part_field);
+    stock::controls(w, section, view, editor, part_field);
     caption(w, row, "Assigned scope");
     let scope_field = field(w, row, "Assigned scope", "", 140.);
+    paths::controls(w, section, view, editor, &m, part_field, scope_field);
     caption(w, row, "Queried property");
     let query_field = field(w, row, "Queried property", "density", 150.);
     caption(w, row, "Query direction");
@@ -1130,7 +1196,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     pascal: pascal(&text(w, pressure_field))?,
                 };
                 let toward = direction(&text(w, direction_field))?;
-                let toward = layups::local_axis(&shared.session.borrow(), &path, toward)?;
                 let answer = property_of(&shared.session.borrow(), &path, &property, toward, at);
                 Ok(answer.summary())
             })();
@@ -1284,9 +1349,13 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     {
         let (v, m) = (view.clone(), m.clone());
         look::button(w, row, "Keep old material", move |w| {
-            let Some((region, assigned, _)) = m.pending.borrow_mut().take() else {
+            let Some(Assignment { region, assigned, .. }) = m.pending.borrow_mut().take() else {
                 return v.say(w, "There is no material preview to decline.");
             };
+            if region.starts_with("all uses of ") {
+                w.set(m.effect, Arc::from("no material previewed"));
+                return v.say(w, format!("Kept {region} unchanged."));
+            }
             let kept = v
                 .shared(w)
                 .and_then(|s| material_of(&s.session.borrow(), &region))
@@ -1305,6 +1374,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         let m = m.clone();
         look::status(w, section, "Material effect", move |w| w.get(m.effect));
     }
+    revisions::controls(w, section, view, &m, assign_field, at_field);
     let v = view.clone();
     status(w, section, view, editor, "Part material", move |w, e, _| {
         let Some(shared) = v.shared(w) else {
@@ -1322,6 +1392,12 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             Ok(library) => library,
             Err(why) => return format!("{} does not read: {why}", library::PATH),
         };
+        if library.assignments.keys().any(|k| k.starts_with(&format!("{path}#"))) {
+            return match mass_of(&session, &path, 293.15) {
+                Ok((kg, u, label)) => format!("{path} · {label} · forecast {} ± {} g at 293.15 K", kg * 1e3, u * 1e3),
+                Err(why) => format!("{path} · mass unavailable ({why})"),
+            };
+        }
         let Some(assigned) = library.assigned(&path) else {
             return format!("{path} has no material assigned");
         };
@@ -1554,7 +1630,7 @@ fn thermal_study(session: &Session, path: &str, at_k: f64) -> String {
             found
                 .iter()
                 .map(|(name, value)| {
-                    let unit = m.properties.get(name).map_or("", |p| p.unit.as_str());
+                    let unit = if name == "thermal_conductivity" { "W/(m K)" } else { "SI" };
                     format!("{name} {value} {unit}")
                 })
                 .collect::<Vec<_>>()
@@ -1964,7 +2040,12 @@ fn publish_with(
         edits.push(document);
         Edit::Batch(edits)
     };
-    super::super::apply_edit(w, view, shared, what, edit);
+    let mut edits = vec![edit];
+    if let Err(why) = paths::propagate(&shared.session.borrow(), &library, &mut edits, &mut Vec::new()) {
+        view.say(w, format!("Refused · {why}"));
+        return false;
+    }
+    super::super::apply_edit(w, view, shared, what, Edit::Batch(edits));
     let session = shared.session.borrow();
     session.bytes_of(library::PATH) == Some(bytes.as_slice())
         && evidence
@@ -1993,22 +2074,31 @@ fn preview(
         Ok(path) => path,
         Err(why) => return refuse(w, why),
     };
-    let found = (|| -> Result<(Assigned, String, Option<Vec<u8>>), String> {
+    let found = (|| -> Result<(Assignment, String), String> {
         let assigned = Assigned::parse(typed)?;
         let at_k = kelvin(at)?;
         let session = shared.session.borrow();
-        let held = session.bytes_of(library::PATH).map(<[u8]>::to_vec);
-        let library = Library::read_or_empty(held.as_deref())?;
+        let mut library = Library::read_or_empty(session.bytes_of(library::PATH))?;
         if library.assigned(&path) == Some(&assigned) {
             return Err(format!("{path} already has {}", assigned.identity()));
         }
         let volume = volume_m3(&session, &path)?;
         let effect = library::effect(&library, &path, &assigned, volume, at_k)?;
-        Ok((assigned, effect.summary(), held))
+        library.apply(&Change::Assign { region: path.clone(), assigned: assigned.clone() })?;
+        let mut edits = vec![Edit::Source { path: library::PATH.into(), bytes: library.write() }];
+        let mut lines = vec![effect.summary()];
+        paths::propagate(&session, &library, &mut edits, &mut lines)?;
+        Ok((Assignment {
+            owner: Rc::downgrade(&shared.session),
+            generation: session.generation(),
+            region: path,
+            assigned,
+            edit: Edit::Batch(edits),
+        }, lines.join(" · ")))
     })();
     match found {
-        Ok((assigned, text, held)) => {
-            *m.pending.borrow_mut() = Some((path, assigned, held));
+        Ok((proposal, text)) => {
+            *m.pending.borrow_mut() = Some(proposal);
             w.set(
                 m.effect,
                 Arc::from(format!("{text} · not assigned: Accept material or Keep old material")),
@@ -2023,34 +2113,15 @@ fn accept(w: &mut World, view: &Rc<Castle>, m: &Rc<Materials>) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project first.");
     };
-    let Some((region, assigned, held)) = m.pending.borrow().clone() else {
-        return view.say(w, "There is nothing to accept: preview a material first.");
+    let Some(proposal) = m.pending.borrow_mut().take() else {
+        return view.say(w, "There is nothing to accept. Preview a material first.");
     };
-    let now = shared
-        .session
-        .borrow()
-        .bytes_of(library::PATH)
-        .map(<[u8]>::to_vec);
-    if now != held {
-        m.pending.borrow_mut().take();
-        w.set(m.effect, Arc::from("no material previewed"));
-        return view.say(
-            w,
-            format!(
-                "Not accepted: {} changed since this preview. Preview the material again.",
-                library::PATH
-            ),
-        );
+    w.set(m.effect, Arc::from("no material previewed"));
+    if !proposal.current(&shared) {
+        return view.say(w, "The project changed. Preview the material again.");
     }
-    let what = format!("Assign {} to {region}", assigned.identity());
-    let change = Change::Assign {
-        region: region.clone(),
-        assigned,
-    };
-    if publish(w, view, &shared, &what, &change) {
-        m.pending.borrow_mut().take();
-        w.set(m.effect, Arc::from("no material previewed"));
-    }
+    let what = format!("Assign {} to {}", proposal.assigned.identity(), proposal.region);
+    super::super::apply_edit(w, view, &shared, &what, proposal.edit);
 }
 
 #[cfg(test)]

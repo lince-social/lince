@@ -80,7 +80,7 @@ fn check(reading: Reading, row: &Row) {
 }
 
 #[test]
-fn drive_rail_two_steady_states_and_a_replacement_conductor() {
+fn drive_rail() {
     let drive = Drive::default();
     assert_eq!(drive.supply_volts, 5.);
     assert_eq!(drive.loop_ohms, 0.20);
@@ -179,7 +179,7 @@ fn drive_rail_two_steady_states_and_a_replacement_conductor() {
 }
 
 #[test]
-fn drive_detail_reproduces_the_rail_with_the_winding_solver_unloaded() {
+fn drive_detail() {
     let drive = Drive::default();
     for row in &ROWS {
         // The resolved drive first, for the reference.
@@ -192,6 +192,8 @@ fn drive_detail_reproduces_the_rail_with_the_winding_solver_unloaded() {
             )
             .unwrap();
         let reference = resolved.reading().unwrap();
+        check(reference, row);
+        assert_eq!(resolved.observe(THRESHOLD).unwrap().0, row.available);
         let resolved_unknowns = resolved.group().unknowns();
         assert!(resolved_unknowns > 0);
         // The winding solver is genuinely unloaded, not merely ignored: it is dropped here and
@@ -230,8 +232,13 @@ fn drive_detail_reproduces_the_rail_with_the_winding_solver_unloaded() {
     // The 0.10 Ω conductor change, repeated on the reduced model.
     let reduced = drive.reduced(50.).unwrap();
     let changed = reduced.on_supply(5., 0.10).unwrap();
-    close(changed.amps, 4. / 1.90, 1e-3);
-    close(changed.rail_volts, 4.789_47, 1e-3);
+    let amps = 4. / 1.90;
+    close(changed.amps, amps, 1e-3);
+    close(changed.rail_volts, 5. - 0.10 * amps, 1e-3);
+    close(changed.loop_watts, 0.10 * amps * amps, 1e-3);
+    close(changed.winding_watts, 1.80 * amps * amps, 1e-3);
+    close(changed.mechanical_watts, 0.020 * amps * 50., 1e-3);
+    close(changed.source_watts, 5. * amps, 1e-3);
     close(changed.residual_watts, 0., 1e-3);
     assert_eq!(
         reduced.observe(5., 0.10, THRESHOLD).unwrap(),

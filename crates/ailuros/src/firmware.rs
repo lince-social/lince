@@ -23,6 +23,7 @@
 
 pub mod origin;
 pub mod record;
+pub mod stepping;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -204,6 +205,55 @@ pub fn members(controller: &Controller, board: &str) -> Result<Vec<(String, Vec<
         .into_iter()
         .map(|(file, bytes)| (controller.path(&file), bytes))
         .collect())
+}
+
+/// Board applications share the C3 project, pin checks, vendor lock and
+/// installation gate. A choice is made when a new controller is created.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Application { Sensor, Isolated, Paired }
+pub const UNCONFIGURED:&str="pub const PROFILE: Option<lince_head_firmware::local::Config> = None;\n";
+pub fn isolated_bindings() -> PinBindings {
+    PinBindings { by_signal: BTreeMap::from([
+        ("sim_rx".into(), Pin { gpio: 6, net: None, role: PinRole::Input }),
+        ("sim_tx".into(), Pin { gpio: 7, net: None, role: PinRole::Output }),
+        ("isolated".into(), Pin { gpio: 4, net: None, role: PinRole::Input }),
+    ]) }
+}
+pub fn motion_bindings()->PinBindings {
+    use PinRole::{Input, Output};
+    let by_signal=[("serial_rx",6,Input),("serial_tx",7,Output),
+        ("pod_rx",0,Input),("pod_tx",10,Output),("stop_chain",4,Input),
+        ("local_enable",5,Input),("bridge_gate",3,Output),("watchdog",1,Output)]
+        .into_iter().map(|(name,gpio,role)|(name.into(),c3::Pin{gpio,net:None,role})).collect();
+    PinBindings{by_signal}
+}
+impl Application {
+    pub fn members(self,controller:&Controller,board:&str)->Result<Vec<(String,Vec<u8>)>>{
+        let mut files=members(controller,board)?;
+        if self==Self::Sensor {return Ok(files)}
+        let mut set=|path:&str,bytes:Vec<u8>|{
+            let path=controller.path(path);
+            if let Some((_,content))=files.iter_mut().find(|(p,_)|p==&path){ *content=bytes; }
+            else {files.push((path,bytes))}
+        };
+        set("src/motion.rs",include_bytes!("../firmware/c3/src/motion.rs").to_vec());
+        let modules=if self==Self::Isolated{
+            let bindings = isolated_bindings();
+            set("src/main.rs",include_bytes!("../firmware/c3/src/isolated.rs").to_vec());
+            set("src/loopback.rs",include_bytes!("../firmware/c3/src/loopback.rs").to_vec());
+            set("pins.json",bindings.bytes(Chip::Esp32C3)?);
+            "\npub mod motion;\npub mod loopback;\n"
+        }else{
+            set("src/main.rs",include_bytes!("../firmware/c3/src/pair.rs").to_vec());
+            set("src/local.rs",include_bytes!("../firmware/c3/src/local.rs").to_vec());
+            set("src/configured.rs",UNCONFIGURED.as_bytes().to_vec());
+            set("pins.json",motion_bindings().bytes(Chip::Esp32C3)?);
+            "\npub mod motion;\npub mod local;\n"
+        };
+        let source=files.iter_mut().find(|(p,_)|*p==controller.path("src/lib.rs")).ok_or("Missing C3 library.")?;
+        source.1.extend_from_slice(modules.as_bytes());
+        Ok(files)
+    }
 }
 
 /// The boards the catalogue offers as a Rust firmware target, each with why it cannot be one when

@@ -72,7 +72,8 @@ struct Shared {
     path: PathBuf,
     /// Appends are queued in this order, which is the journal order and the
     /// order edits are applied in.
-    writer: Mutex<mpsc::Sender<Append>>,
+    writer: Mutex<Option<mpsc::Sender<Append>>>,
+    worker: Mutex<Option<thread::JoinHandle<()>>> ,
     /// Edits appended and not yet applied.
     pending: Arc<AtomicU64>,
     #[cfg(feature = "measure")]
@@ -142,6 +143,16 @@ impl std::fmt::Debug for EditJournal {
 }
 
 impl EditJournal {
+    /// Shut the queue under the same mutex as admission. A clone kept by a
+    /// reconnect cannot append after the Store has released the writer lease.
+    pub async fn stop(&self) {
+        self.shared.writer.lock().unwrap_or_else(|e|e.into_inner()).take();
+        let worker = self.shared.worker.lock().unwrap_or_else(|e|e.into_inner()).take();
+        if let Some(worker) = worker {
+            let _ = tokio::task::spawn_blocking(move || worker.join()).await;
+        }
+    }
+
     /// The file the journal writes.
     pub fn path(&self) -> &Path {
         &self.shared.path
@@ -173,6 +184,7 @@ impl EditJournal {
             .writer
             .lock()
             .map_err(|_| stopped())?
+            .as_ref().ok_or_else(|| { self.shared.pending.fetch_sub(1, Ordering::AcqRel); stopped() })?
             .send(Append {
                 frame,
                 entry,
@@ -289,14 +301,14 @@ impl Engine {
         let stats = Arc::new(Stats::default());
         let (jobs, queue) = tasks::unbounded_channel();
         let (writer, appends) = mpsc::channel();
-        {
+        let worker = {
             let pending = Arc::clone(&pending);
             let stats = Arc::clone(&stats);
             thread::Builder::new()
                 .name("lince-edit-journal".into())
                 .spawn(move || write(file, &appends, &jobs, &pending, &stats))
-                .map_err(io_error)?;
-        }
+                .map_err(io_error)?
+        };
         tokio::spawn(applier(
             Arc::downgrade(self),
             queue,
@@ -306,7 +318,8 @@ impl Engine {
         let journal = EditJournal {
             shared: Arc::new(Shared {
                 path,
-                writer: Mutex::new(writer),
+                writer: Mutex::new(Some(writer)),
+                worker: Mutex::new(Some(worker)),
                 pending,
                 #[cfg(feature = "measure")]
                 stats,
@@ -353,6 +366,28 @@ impl Engine {
 
 fn io_error(error: io::Error) -> EngineError {
     EngineError::Consequence(format!("The edit journal is unavailable: {error}"))
+}
+
+/// Rehearse a stopped Cell's acknowledged edits against an isolated restore.
+/// Unlike an ordinary crash startup, a partial frame or refusal blocks transfer.
+pub async fn recover_copy(engine: &Engine, path: &Path) -> Result<Vec<String>, EngineError> {
+    let entries = read(path).map_err(io_error)?;
+    let mut bytes = 0u64;
+    let mut edits = Vec::new();
+    for entry in entries {
+        bytes = bytes.checked_add(frame(&entry)?.len() as u64).ok_or_else(stopped)?;
+        if !applied_before(engine, &entry).await? {
+            apply(engine,entry.clone()).await.map_err(|(why,_)|EngineError::Consequence(why))?;
+            if !applied_before(engine,&entry).await? {
+                return Err(EngineError::Consequence("Record edit recovery left no receipt".into()));
+            }
+        }
+        edits.push(entry.request.id);
+    }
+    if path.try_exists().map_err(io_error)? && std::fs::metadata(path).map_err(io_error)?.len()!=bytes {
+        return Err(EngineError::Consequence("Incomplete Record edit journal. Recover the original Cell first.".into()));
+    }
+    Ok(edits)
 }
 
 /// The writer thread: gathers appends, writes and flushes them, answers each,

@@ -233,7 +233,7 @@ fn second_word(line: &str) -> String {
 #[test]
 #[ignore = "needs network, rustup toolchain 1.93.0 with riscv32imc-unknown-none-elf, and espflash \
             3.3.0: nix develop .#ailuros-tools (or LINCE_ESPFLASH)"]
-fn firmware_target_links_a_c3_image_through_isolated_jobs() {
+fn firmware_target() {
     let whole = Instant::now();
     let scratch = tempfile::tempdir().expect("scratch");
     let root = scratch.path().join("firmware/head");
@@ -285,12 +285,15 @@ fn firmware_target_links_a_c3_image_through_isolated_jobs() {
                 report
                     .lines()
                     .find(|line| line.starts_with("test result:"))
-                    .unwrap_or("1 passed")
+                    .expect("the host runner reported its result")
                     .to_owned(),
             ),
             sources: sources_at_export.clone(),
         },
     );
+    assert!(results.line(Stage::HostTests, &sources_at_export).contains("1 passed"));
+    // A passing host test and a RISC-V library cannot stand in for a linked board image.
+    assert!(results.of(Stage::TargetBuild).is_none());
     let espflash_path = espflash_program();
     let espflash_version = second_word(&version_line(&espflash_path, "--version"));
     eprintln!("espflash: {espflash_version} ({})", espflash_path.display());
@@ -474,9 +477,8 @@ fn firmware_target_links_a_c3_image_through_isolated_jobs() {
             sources: source.clone(),
         },
     );
-    for stage in [Stage::HostTests, Stage::TargetBuild] {
-        assert!(results.line(stage, &source).starts_with("passed · "), "{stage:?}");
-    }
+    assert!(results.line(Stage::HostTests, &source).starts_with("passed · test result:"));
+    assert!(results.line(Stage::TargetBuild, &source).starts_with("passed · image "));
     assert!(results.line(Stage::Installation, &source).starts_with("not run · "));
     let fingerprint = artifact.fingerprint().expect("a fingerprint");
     project::admits(&artifact, &c3_profile, &bindings, &source, &fingerprint)
@@ -539,6 +541,8 @@ fn firmware_target_links_a_c3_image_through_isolated_jobs() {
     let refused = refused_before_any_device(&root, &artifact, "esp32c3");
     assert!(refused.contains("pin bindings"), "{refused}");
     let moved_sources = project::source_sha384(&root).expect("the sources");
+    assert_ne!(moved_sources, source);
+    assert!(results.of(Stage::Installation).is_none());
     assert!(
         results.line(Stage::TargetBuild, &moved_sources).starts_with("stale · "),
         "{}",

@@ -95,6 +95,7 @@ pub(crate) fn from_family(
         map.push(format!("{number}={port}"));
     }
     let linked = link(authored, &draft, &map.join(","))?;
+    super::initial_value(&mut draft, authored);
     draft.link_model(Some(linked));
     Ok(draft)
 }
@@ -147,6 +148,24 @@ pub(crate) fn local_copy(
     };
     let prefix = stated("Reference").unwrap_or_default();
     let mut draft = ComponentDraft::new(copy_as, &prefix)?;
+    draft.nominal = stated("Value").filter(|s| s != name);
+    if let Some(device) = stated("Sim.Device") {
+        use lince_ecad::kicad::component::Primitive;
+        let primitive = match device.as_str() {
+            "R" => Primitive::Resistor,
+            "V" => Primitive::Voltage,
+            "C" => {
+                let initial_volts = stated("Sim.Params")
+                    .and_then(|s| s.strip_prefix("ic=")?.parse().ok())
+                    .ok_or("Missing initial voltage on the capacitor")?;
+                Primitive::Capacitor { initial_volts }
+            }
+            _ => return Err(format!("Cannot reproduce the {device} model")),
+        };
+        let value = draft.nominal.as_deref().and_then(|s| s.parse().ok())
+            .ok_or("Missing device value")?;
+        draft.native_device(primitive, value)?;
+    }
     if draft.name == name {
         return Err(format!("a copy of {name} needs a name of its own"));
     }
@@ -504,6 +523,7 @@ fn open(shared: &Shared, draft: ComponentDraft, model: Option<Authored>) {
     let library = &shared.work.library;
     *library.component.borrow_mut() = Some(draft);
     library.previewed.borrow_mut().take();
+    library.composer.take();
     *library.model.borrow_mut() = model;
     library.refused.borrow_mut().take();
     library.terminal.borrow_mut().take();
@@ -582,7 +602,21 @@ pub(crate) fn controls(
                         .map(|m| format!(", selecting {} revision {}", m.file, m.revision))
                         .unwrap_or_default()
                 );
-                open(&shared, draft, None);
+                // Opening a copy never re-runs a model. Bring its exact reviewed
+                // bytes into the editor when available, preserving unsupported
+                // links as inspectable parts even when graph editing is refused.
+                let selected = draft.model.as_ref().map(|pinned| {
+                    let authored = family_model(&shared, &pinned.file, "", "")?;
+                    if link(&authored, &draft, &pinned.map_text())? != *pinned {
+                        return Err(format!("{} does not match the selected model", pinned.file));
+                    }
+                    Ok(authored)
+                }).transpose();
+                let (model, said) = match selected {
+                    Ok(model) => (model, said),
+                    Err(why) => (None, format!("{said} · Model unavailable for editing · {why}")),
+                };
+                open(&shared, draft, model);
                 shared.changed(w);
                 v.say(w, said);
             }

@@ -303,6 +303,22 @@ mod tests {
     use Mode::{Authored, Functional, Wired};
 
     #[test]
+    fn single_rv32i_motor_loop_regression() {
+        // With no tachometer motion, zero requested voltage leaves the
+        // shaft at rest. A positive step must drive that same shaft.
+        let bytes=solve(&controller(),vec![0.,0.,1.,1.]).unwrap();
+        let record:ControlLoop=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(record.steps.len(),4);
+        for sample in &record.steps[..2] {
+            assert_eq!((sample.x2,sample.duty,sample.speed),(0,0.,0.));
+        }
+        let third=&record.steps[2];
+        assert!(third.amps>0. && third.speed>0. && third.duty>0.);
+        assert_eq!(third.x2,third.adc[0]-third.adc[1]);
+        assert_eq!(third.ns,3*DT_NS);
+    }
+
+    #[test]
     fn one_boot_and_one_load_through_three_port_changes() {
         let image = controller();
         let run = |plan| -> ControlLoop {

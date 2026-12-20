@@ -15,6 +15,7 @@ use lince_ailuros_package::read::Archive;
 use lince_ailuros_project::Error;
 use lince_ailuros_project::objects::{Discipline, Link, ObjectKey, ObjectRef};
 use lince_ailuros_project::session::{Edit, Expectation, SaveOutcome, Seed, Session};
+use lince_ailuros_project::service::Action::*;
 use lince_ailuros_project::units;
 use lince_scene::doc::mount::Installation;
 use lince_scene::doc::{Coordinate, Decimal, Definition, DefinitionKind, DocOp, Placement, Pose};
@@ -37,6 +38,13 @@ fn apply(session: &mut Session, ops: Vec<DocOp>) {
         .unwrap_or_else(|why| panic!("the scene edit previews: {why}"));
     assert_eq!(preview.sources, vec!["assembly/scene.json".to_owned()]);
     session.apply(preview).expect("the scene edit applies");
+}
+
+fn observe(session: &mut Session, slot: SlotId, at: u64, action: lince_ailuros_project::service::Action) {
+    let generation = session.generation();
+    let p = session.preview(&Edit::Service { slot, at, action }).unwrap();
+    session.apply(p).unwrap();
+    assert_eq!(session.generation(), generation.next(), "one guarded step");
 }
 
 fn refusal(result: Result<Vec<DocOp>, Error>) -> String {
@@ -110,10 +118,8 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
     );
 
     // Two serialized pods fitted at instant 100, each calibrated and worn on its own.
-    let fit = units::fit(session.scene(), left, "PD-0001", 100).expect("fit the left");
-    apply(&mut session, fit);
-    let fit = units::fit(session.scene(), right, "PD-0002", 100).expect("fit the right");
-    apply(&mut session, fit);
+    observe(&mut session, left, 100, Fit("PD-0001".into()));
+    observe(&mut session, right, 100, Fit("PD-0002".into()));
     let left_pose = at(dec(15, 4), dec(0, 0), dec(-3, 4));
     let right_pose = at(dec(-2, 4), dec(1, 4), dec(0, 0));
     let calibrate = units::calibrate(session.scene(), left, left_pose).expect("calibrate left");
@@ -176,10 +182,14 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
 
     // Moving PD-0001 to the spare placement at 200 ends its interval on the left, keeps it with
     // its calibration and wear, and starts it uncalibrated where it arrives.
-    let generation = session.generation();
     let moved = units::fit(session.scene(), spare, "PD-0001", 200).expect("the move");
-    apply(&mut session, moved);
-    assert_eq!(session.generation(), generation.next(), "one guarded edit");
+    assert!(refused(&session, moved).contains("Physical units"));
+    for action in [PowerDown, Remove] {
+        observe(&mut session, left, 200, action);
+    }
+    for action in [PowerDown, Fit("PD-0001".into()), Identify("PD-0001".into()), Return] {
+        observe(&mut session, spare, 200, action);
+    }
     assert_eq!(
         history(&session, "PD-0001"),
         vec![
@@ -193,10 +203,17 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
 
     // Fitting PD-0003 on the left at 250 keeps PD-0001's interval there; fitting it on the right
     // at 300 ends PD-0002's interval and keeps that too.
-    let fit = units::fit(session.scene(), left, "PD-0003", 250).expect("a third pod");
-    apply(&mut session, fit);
-    let swap = units::fit(session.scene(), right, "PD-0003", 300).expect("moved again");
-    apply(&mut session, swap);
+    for action in [Fit("PD-0003".into()), Identify("PD-0003".into()), Return] {
+        observe(&mut session, left, 250, action);
+    }
+    for slot in [left, right] {
+        for action in [PowerDown, Remove] {
+            observe(&mut session, slot, 300, action);
+        }
+    }
+    for action in [Fit("PD-0003".into()), Identify("PD-0003".into()), Return] {
+        observe(&mut session, right, 300, action);
+    }
     assert_eq!(
         history(&session, "PD-0002"),
         vec![(right, 100, Some(300), Some(right_pose))]
@@ -322,10 +339,8 @@ fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
         });
     }
     apply(&mut session, ops);
-    let fit = units::fit(session.scene(), first, "R-0001", 10).expect("fit the first");
-    apply(&mut session, fit);
-    let fit = units::fit(session.scene(), second, "R-0002", 10).expect("fit the second");
-    apply(&mut session, fit);
+    observe(&mut session, first, 10, Fit("R-0001".into()));
+    observe(&mut session, second, 10, Fit("R-0002".into()));
 
     // Each unit measured on its own: 10.02 Ω and 9.97 Ω, then the first one's tempco.
     let meter = "bench meter BM-2";
@@ -445,4 +460,172 @@ fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
             format!("R-0002 rating at 20: resistance 9.97 Ω at {second} · measured with {meter}"),
         ]
     );
+}
+
+#[test]
+fn storage_schedule_exchange_keeps_both_histories_without_access() {
+    use lince_ailuros_project::{ledger::maintenance::{self, Visit}, session::Capability};
+    let home = tempdir().unwrap();
+    let (mut s, _) = Session::new_project_in(home.path(), "Packs", Seed::Sheet).unwrap();
+    let design = SceneRevisionId::generate();
+    let slot = SlotId::generate();
+    apply(&mut s, vec![
+        DocOp::Define { key: design, definition: Definition {
+            part: ObjectId::generate(), name: Text::from("Pack"), kind: DefinitionKind::Part,
+            source: None, requires: Vec::new(), local_only: false, slots: Default::default(),
+        }},
+        DocOp::Place { slot, placement: Placement::new(design, Pose::IDENTITY) },
+    ]);
+    s.set_capabilities(vec![Capability::available("device.pack-A")]);
+    observe(&mut s, slot, 100, Fit("A".into()));
+    let visit = |s: &Session, serial: &str, at, capacity| {
+        let (installation, from) = maintenance::fitting(s, serial).unwrap();
+        Visit {
+            id: format!("inspect-{serial}"), serial: serial.into(), installation, from, at,
+            material: "Ni-1".into(), mount: "carrier-A".into(), inspection: "contact wear".into(),
+            repair: Some(format!("replaced tab {serial}")), downtime_s: 5,
+            capacity_wh: Some(capacity), connector_cycles: Some(12), surface_loss_mm: Some(0.02),
+            drift: Some((-0.5, "mV".into())),
+        }
+    };
+    let a = visit(&s, "A", 120, 4.);
+    a.record(&mut s).unwrap();
+    assert!(s.confirmed_recovery("A").is_err());
+    let old = s.installation_key(slot);
+    for action in [PowerDown, Remove, Fit("B".into()), Identify("B".into()), Return] {
+        observe(&mut s, slot, 150, action);
+    }
+    let b = visit(&s, "B", 170, 5.);
+    b.record(&mut s).unwrap();
+    let mut wrong = a.clone();
+    wrong.id = "wrong".into();
+    assert!(wrong.record(&mut s).is_err());
+    let path = home.path().join("packs.ailuros");
+    assert!(matches!(s.save_revision(&path, Expectation::absent()), Ok(SaveOutcome::Saved { .. })));
+    drop(s);
+    let mut archive = Archive::from_bytes(std::fs::read(path).unwrap()).unwrap();
+    let other = tempdir().unwrap();
+    let (reopened, _) = Session::open_in(other.path(), &mut archive, Limits::DEFAULT).unwrap();
+    assert!(!reopened.has("device.pack-A"));
+    assert_ne!(reopened.installation_key(slot), old);
+    assert_eq!(history(&reopened, "A"), vec![(slot, 100, Some(150), None)]);
+    assert_eq!(history(&reopened, "B"), vec![(slot, 150, None, None)]);
+    let recovered = reopened.confirmed_recovery("A").unwrap();
+    assert_eq!(recovered.installation, a.installation);
+    assert_eq!(recovered.at_s, 150);
+    assert!(reopened.confirmed_recovery("B").is_err());
+    for expected in [a, b] {
+        let records = maintenance::history(&reopened, &expected.serial).unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].1, expected);
+    }
+}
+
+#[test]
+fn interrupted_reassignment_shares_only_permitted_visits_and_requires_new_pose() {
+    use lince_ailuros_project::{ledger::{maintenance::{self,Visit}, transfer::{self,Handoff}},session::sha256_hex};
+    let a = tempdir().unwrap();
+    let b = tempdir().unwrap();
+    let computer = |home: &std::path::Path, label: &str| {
+        let (mut s, _) = Session::new_project_in(home, label, Seed::Sheet).unwrap();
+        let design = SceneRevisionId::generate();
+        let slot = SlotId::generate();
+        apply(&mut s, vec![
+            DocOp::Define { key: design, definition: Definition {
+                part: ObjectId::generate(), name: Text::from("Camera"), kind: DefinitionKind::Part,
+                source: None, requires: Vec::new(), local_only: false, slots: Default::default(),
+            }},
+            DocOp::Place { slot, placement: Placement::new(design, Pose::IDENTITY) },
+        ]);
+        (s, slot)
+    };
+    let (mut old, left) = computer(a.path(), "Source");
+    let (mut new, front) = computer(b.path(), "Receiver");
+    observe(&mut old, left, 100, Fit("CAM1".into()));
+    let (installation, from) = maintenance::fitting(&old, "CAM1").unwrap();
+    for (name, at) in [("lens", 110), ("private", 115)] {
+        Visit {
+            id: name.into(), serial: "CAM1".into(), installation: installation.clone(), from,
+            at, material: "Al".into(), mount: "M1".into(), inspection: name.into(),
+            repair: None, downtime_s: 1, capacity_wh: None, connector_cycles: None,
+            surface_loss_mm: None, drift: Some((0.5, "px".into())),
+        }.record(&mut old).unwrap();
+    }
+    observe(&mut old, left, 120, PowerDown);
+    observe(&mut old, left, 121, Remove);
+    observe(&mut new, front, 122, PowerDown);
+    let t = Handoff::plan(&old, "to-front".into(), "CAM1".into(), new.project().0.clone(),
+        front.to_string(), "M2".into(), false, [sha256_hex(b"old-device")].into(),
+        &["lens".into()]).unwrap();
+    assert!(t.calibrate);
+    assert!(t.needs_receipt(&new).unwrap());
+    assert!(t.receive(&old, &mut new).is_err());
+    t.release(&mut old).unwrap();
+    assert!(old.preview(&Edit::Service {slot:left,at:130,action:Fit("CAM1".into())}).is_err());
+    t.release(&mut old).unwrap();
+    t.receive(&old, &mut new).unwrap();
+    t.receive(&old, &mut new).unwrap();
+    let evidence = transfer::read(&new, "to-front").unwrap();
+    assert_eq!(evidence.visits.len(), 1);
+    assert_eq!(evidence.visits[0].id, "lens");
+    assert!(!evidence.summary().contains("private"));
+    assert!(new.bytes_of("bench/devices.json").is_none());
+    observe(&mut new, front, 125, Fit("CAM1".into()));
+    observe(&mut new, front, 126, Identify("CAM1".into()));
+    assert!(new.preview(&Edit::Service {slot:front,at:127,action:Return}).is_err());
+    let pose = units::calibrate(new.scene(), front, at(dec(2, 3), dec(0, 0), dec(0, 0))).unwrap();
+    apply(&mut new, pose);
+    observe(&mut new, front, 128, Return);
+    assert!(transfer::may_bind(&new, "CAM1", Some("old-device")).is_err());
+    transfer::may_bind(&new, "CAM1", Some("new-device")).unwrap();
+    assert!(!t.needs_receipt(&new).unwrap());
+    let mut collision = t.clone();
+    collision.mount = "M3".into();
+    assert!(collision.needs_receipt(&new).is_err());
+    observe(&mut new, front, 130, PowerDown);
+    observe(&mut new, front, 131, Remove);
+    assert!(transfer::may_bind(&new, "CAM1", Some("new-device")).is_err());
+    let back = Handoff::plan(&new, "back".into(), "CAM1".into(), old.project().0.clone(),
+        left.to_string(), "M1".into(), false, [sha256_hex(b"new-device")].into(), &[]).unwrap();
+    assert!(back.retired.contains(&sha256_hex(b"old-device")));
+    assert!(back.needs_receipt(&old).unwrap());
+    back.release(&mut new).unwrap();
+    back.receive(&new, &mut old).unwrap();
+    assert!(t.release(&mut old).is_err());
+}
+
+#[test]
+fn board_observation_requires_the_exact_in_service_fitting() {
+    use lince_ailuros_project::acceptance::campaign::{Build, Unit};
+    let home = tempdir().unwrap();
+    let (mut s, _) = Session::new_project_in(home.path(), "Pixel board", Seed::Sheet).unwrap();
+    let design = SceneRevisionId::generate();
+    let slot = SlotId::generate();
+    apply(&mut s, vec![
+        DocOp::Define { key: design, definition: Definition {
+            part: ObjectId::generate(), name: Text::from("FPGA"), kind: DefinitionKind::Part,
+            source: None, requires: Vec::new(), local_only: false, slots: Default::default(),
+        }},
+        DocOp::Place { slot, placement: Placement::new(design, Pose::IDENTITY) },
+    ]);
+    observe(&mut s, slot, 100, Fit("HX".into()));
+    let observed = Build {
+        project: s.project().0.clone(),
+        configuration: "desk".into(),
+        revision: "received".into(),
+        units: [(slot.to_string(), Unit {
+            serial: "HX".into(), design: "FPGA".into(), installed: 100,
+            exchange: 0, calibration: None,
+        })].into(),
+        inputs: Default::default(),
+        firmware: Default::default(),
+    };
+    assert_eq!(observed.fitted(&s, "HX").unwrap(), slot.to_string());
+    observe(&mut s, slot, 120, PowerDown);
+    assert!(observed.fitted(&s, "HX").is_err());
+    for action in [Remove, Fit("HX".into()), Identify("HX".into()), Return] {
+        observe(&mut s, slot, 121, action);
+    }
+    assert_eq!(s.installation_key(slot), Some((121, 1)));
+    assert!(observed.fitted(&s, "HX").is_err());
 }

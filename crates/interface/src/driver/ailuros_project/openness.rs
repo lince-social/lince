@@ -25,6 +25,12 @@
 //! `Dependency review` reads the verified review: one line per item with its terms, the
 //! operations it affects, its three separate answers, its decision and what blocks adoption.
 
+mod discovery;
+mod distribution;
+pub(super) use distribution::inventory_controls;
+mod metadata;
+mod replacement;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -65,8 +71,10 @@ fn input(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
 
 /// The fields, the four commands, the rows and the review, under the Dependencies panel.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    inventory_controls(w, section, view);
     let row = look::wrap_row(w, section);
     let id = input(w, row, "Dependency id", 140.);
+    let category = input(w, row, "Dependency kind", 150.);
     let terms = input(w, row, "Dependency terms", 140.);
     let redistribution = input(w, row, "Redistribution", 120.);
     let version = input(w, row, "Dependency version", 90.);
@@ -74,6 +82,12 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let affects = input(w, row, "Affects", 260.);
     let alternative = input(w, row, "Alternative", 260.);
     let source = input(w, row, "Obtained from", 200.);
+    let payload = input(w, row, "Project payload path (optional)", 240.);
+    let digest = input(w, row, "External SHA-256 (optional)", 220.);
+    caption(w, section, "Manual kinds include physical-part, standard, contract and service. The default is external-tool. Keep private terms out of this inventory.");
+    discovery::controls(w, section, view, discovery::Fields {
+        id, kind: category, terms, redistribution, version, affects, alternative, source, payload, digest,
+    });
     {
         let v = view.clone();
         look::button(w, row, "Declare dependency", move |w| {
@@ -88,7 +102,41 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 &affects,
                 &alternative,
                 &source,
-            );
+            )
+            .and_then(|mut item| {
+                let kind = look::field_text(w, category);
+                let kind = kind.trim();
+                if !kind.is_empty() {
+                    if kind.len() > 64 || !kind.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) {
+                        return Err("Use a short dependency kind such as physical-part, standard or contract.".into());
+                    }
+                    item.kind = kind.into();
+                }
+                let path = look::field_text(w, payload);
+                let path = path.trim();
+                let external=look::field_text(w,digest);
+                let external=external.trim();
+                if !external.is_empty() {
+                    if !path.is_empty() || external.len()!=64 || !external.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)){
+                        return Err("Choose one project path or one external digest of 64 lowercase hexadecimal digits.".into())
+                    }
+                    item.sha256=Some(external.into());
+                    item.digest_scope=Some("external file".into());
+                }
+                if !path.is_empty() {
+                    let shared = v.shared(w).ok_or("Open or start a project first.")?;
+                    let session = shared.session.borrow();
+                    let member = session
+                        .sources()
+                        .get(path)
+                        .ok_or_else(|| format!("No staged project member at {path}"))?;
+                    item.sha256 = Some(member.digest.clone());
+                    item.included = true;
+                    if kind.is_empty() { item.kind = "embedded-file".into(); }
+                    item.digest_scope = Some("project member".into());
+                }
+                Ok(item)
+            });
             run(
                 w,
                 &v,
@@ -102,6 +150,8 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let covers = input(w, row, "Obligation covers", 200.);
     let duty = input(w, row, "Obligation text", 260.);
     let by = input(w, row, "Decided by", 120.);
+    let uses = input(w, row, "Approved uses", 210.);
+    caption(w, section, "Blank approves private work only. Add project, bundle or manufacture for each assessed use. A tool binary needs bundle. A notice must contain public text.");
     {
         let v = view.clone();
         look::button(w, row, "Accept dependency", move |w| {
@@ -116,7 +166,12 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 w,
                 &v,
                 "Accept dependency",
-                decision.map(|d| DependencyChange::Record(Box::new(d))),
+                decision.and_then(|d| {
+                    let rights = lince_ailuros_project::dependencies::Permissions::parse(
+                        &look::field_text(w, uses)
+                    )?;
+                    Ok(DependencyChange::Authorize(Box::new(d), rights))
+                }),
             );
         });
     }
@@ -224,6 +279,20 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
+    replacement::controls(w, section, view, id);
+    let row = look::wrap_row(w, section);
+    for (bundle, label) in [(false, "Share project"), (true, "Share project with tools")] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else { return v.say(w, "Open a project first.") };
+            let ask = super::Ask::ShareProject {
+                bundle,
+                attachment: w.get(v.attached),
+                generation: shared.session.borrow().generation().0,
+            };
+            super::pick(w, v.item, ask)
+        });
+    }
     super::kept::controls(w, section, view, id);
     rows(w, section, view);
     let v = view.clone();
@@ -288,14 +357,17 @@ fn reproduction_text(session: &Session) -> String {
 /// `Recipient copy`: the copy rebuilt from permitted assets, what it withholds and why, which
 /// references no longer hold in it, and the notices that travel ([`Session::recipient_copy`]).
 fn recipient_text(session: &Session) -> String {
-    let copy = session.recipient_copy();
+    recipient_summary(session.recipient_copy())
+}
+
+fn recipient_summary(copy: lince_ailuros_project::session::RecipientCopy) -> String {
     let withheld: Vec<String> = copy
         .withheld
         .iter()
         .map(|(path, item)| format!("{path} ({item})"))
         .collect();
     format!(
-        "{} member(s) travel · withheld: {} · references: {} · needs review: {} · notices: {}",
+        "{} member(s) travel · withheld: {} · references: {} · needs review: {} · derived files to review: {} · results omitted by choice: {} · export blockers: {} · notices: {}",
         copy.members.len(),
         if withheld.is_empty() {
             "nothing".to_owned()
@@ -312,6 +384,14 @@ fn recipient_text(session: &Session) -> String {
         } else {
             copy.needs_review.join(", ")
         },
+        if copy.derived_review.is_empty() { "none".into() } else {
+            copy.derived_review.iter().map(|(path, input)| format!("{path} uses {input}"))
+                .collect::<Vec<_>>().join(", ")
+        },
+        if copy.omitted_results.is_empty() { "none".into() } else {
+            copy.omitted_results.iter().cloned().collect::<Vec<_>>().join(", ")
+        },
+        if copy.refusals.is_empty() { "none".into() } else { copy.refusals.join(", ") },
         copy.notices.len()
     )
 }
@@ -500,7 +580,7 @@ pub(crate) fn holding(session: &Session, target: &ObjectRef) -> Result<ObjectRef
             )
         })?,
     };
-    let inspection = session.inspect(&result).map_err(|e| e.to_string())?;
+    let inspection = session.inspect_result(&result).map_err(|e| e.to_string())?;
     if !inspection.current {
         let mut why = Vec::new();
         if !inspection.moved.is_empty() {
@@ -566,7 +646,7 @@ fn recheck(session: &Session, item: &str, result: &ObjectRef) -> String {
 }
 
 /// Adoption in Custom, as the verified review answers it.
-fn adoption(session: &Session) -> String {
+pub(super) fn adoption(session: &Session) -> String {
     match session.verified_review().adoptable(Phase::Custom) {
         Ok(()) => "adoption in Custom is not blocked".to_owned(),
         Err(blocked) => format!(
@@ -600,7 +680,13 @@ pub(crate) fn item_line(session: &Session, item: &str) -> String {
             let kinds: Vec<&str> = d.obligations.iter().map(|o| o.kind.id()).collect();
             format!(
                 "{} by {} · obligations {} · evidence {held} of {} holding",
-                if d.accepted { "accepted" } else { "refused" },
+                if verified.decision(item).is_none() {
+                    "earlier decision needs review"
+                } else if d.accepted {
+                    "accepted"
+                } else {
+                    "refused"
+                },
                 d.recorded_by,
                 if kinds.is_empty() {
                     "none".to_owned()

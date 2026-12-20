@@ -90,8 +90,8 @@ impl Store {
     ///
     /// Returns an error if the pool cannot be opened or initialization fails.
     pub async fn open(url: &str) -> Result<Store, StoreError> {
-        let (pool, trim) = connect_file(url, FileMode::Initialize).await?;
-        Ok(initialize(pool).await?.trimmed_by(trim))
+        let (pool, trim, writer) = connect_file(url, FileMode::Initialize).await?;
+        Ok(initialize(pool).await?.trimmed_by(trim).fenced(writer))
     }
 
     /// Opens or creates a durable file-backed Store and applies its migrations.
@@ -100,9 +100,9 @@ impl Store {
     ///
     /// Returns an error if a durable file connection or migration fails.
     pub async fn open_durable(url: &str) -> Result<Store, StoreError> {
-        let (pool, trim) = connect_file(url, FileMode::CreateDurable).await?;
+        let (pool, trim, writer) = connect_file(url, FileMode::CreateDurable).await?;
         migrate(&pool).await?;
-        Ok(Store::from_pool(pool).trimmed_by(trim))
+        Ok(Store::from_pool(pool).trimmed_by(trim).fenced(writer))
     }
 
     /// Reopens an existing durable file-backed Store with its stored schema.
@@ -111,8 +111,8 @@ impl Store {
     ///
     /// Returns an error if the existing file cannot be opened with durable settings.
     pub async fn open_existing_durable(url: &str) -> Result<Store, StoreError> {
-        let (pool, trim) = connect_file(url, FileMode::ReopenDurable).await?;
-        Ok(Store::from_pool(pool).trimmed_by(trim))
+        let (pool, trim, writer) = connect_file(url, FileMode::ReopenDurable).await?;
+        Ok(Store::from_pool(pool).trimmed_by(trim).fenced(writer))
     }
 
     /// Opens and initializes an in-memory Store on one retained connection.
@@ -149,7 +149,7 @@ pub(crate) fn single_connection_pool() -> SqlitePoolOptions {
 async fn connect_file(
     url: &str,
     mode: FileMode,
-) -> Result<(SqlitePool, Option<Arc<trim::Trim>>), StoreError> {
+) -> Result<(SqlitePool, Option<Arc<trim::Trim>>, Option<crate::WriterGuard>), StoreError> {
     let opts = SqliteConnectOptions::from_str(url)?
         .create_if_missing(!matches!(mode, FileMode::ReopenDurable))
         .foreign_keys(true)
@@ -158,7 +158,20 @@ async fn connect_file(
         .busy_timeout(WRITE_LOCK_TIMEOUT);
     let (options, trimmer) =
         trim::prepare(SqlitePoolOptions::new().max_connections(FILE_CONNECTIONS));
-    let pool = options.connect_with(opts).await?;
+    let writer = crate::writer::Lease::for_database(opts.get_filename())?
+        .map(|lease| Arc::new(std::sync::Mutex::new(Some(lease))));
+    // A cloned raw pool can outlive its Store. Keep its lease until the last
+    // handle is gone or shutdown has positively drained the whole pool.
+    let retained = writer.clone();
+    let pool = options.after_connect(move |_, _| {
+        let held = retained.clone();
+        Box::pin(async move {
+            if let Some(guard) = held && guard.lock().map_err(|_| StoreError::PoolClosed)?.is_none() {
+                return Err(StoreError::PoolClosed);
+            }
+            Ok(())
+        })
+    }).connect_with(opts).await?;
     let file_backed = file_backed_pool(&pool).await?;
     if !file_backed && !matches!(mode, FileMode::Initialize) {
         return Err(StoreError::Configuration(
@@ -170,7 +183,7 @@ async fn connect_file(
     } else {
         None
     };
-    Ok((pool, trim))
+    Ok((pool, trim, writer))
 }
 
 /// Whether the pool's database is a file: an in-memory or temporary database has no file name.

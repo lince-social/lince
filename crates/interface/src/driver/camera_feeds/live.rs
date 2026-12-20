@@ -102,12 +102,14 @@ impl<S: FnMut() -> Snapshot> Read for Reader<S> {
     }
 }
 
+use crate::driver::ailuros_project::devices::leases::Worker;
+
 struct Ui {
     poster: Poster,
     status: Signal<Arc<str>>,
     key: ImageKey,
     /// Where a bound placement's view takes each observation's measured age, when one asked.
-    seen: Option<Signal<Option<Seen>>>,
+    worker: Option<Worker>,
 }
 
 /// The newest frame the Cell's receiver accepted for a bound placement, as the session beside the
@@ -200,6 +202,9 @@ pub(crate) fn local_stop(stop: &mpsc::Sender<()>) -> bool {
 }
 impl Ui {
     fn update(&self, report: String, preview: Option<Vec<u8>>) {
+        if let Some(worker) = &self.worker {
+            return worker.camera(report, preview);
+        }
         let (key, status) = (self.key, self.status);
         self.poster.post(move |w| {
             if w.peek(status).is_some() {
@@ -214,12 +219,7 @@ impl Ui {
 
     /// Posts one observation's measured age, or `None` once the session ended.
     fn seen(&self, seen: Option<Seen>) {
-        let Some(signal) = self.seen else { return };
-        self.poster.post(move |w| {
-            if w.peek(signal).is_some() {
-                w.set(signal, seen);
-            }
-        });
+        if let Some(worker) = &self.worker { worker.seen(seen); }
     }
 }
 
@@ -349,6 +349,13 @@ impl Camera {
         mut stop: mpsc::Receiver<()>,
         mut inspection: inspection::Session,
     ) -> Result<String, String> {
+        let sensor = SensorRef::occurrence(&self.occurrence).with_unit(&self.unit);
+        let standalone = if ui.worker.is_none() {
+            Some((
+                Lease::take(Scope::Capture, sensor.clone(), None).ok_or("Capture revoked")?,
+                Lease::take(Scope::View, sensor, None).ok_or("Viewing revoked")?,
+            ))
+        } else { None };
         // A shared Signal can already hold a frame when we subscribe.
         let mut authority = self.engine.watch_query_changes();
         // A bound placement's binding resolves on this Cell before anything is attached.
@@ -372,8 +379,6 @@ impl Camera {
         // A separate local consent is required in the selected Square.
         let publication=crate::geist::media::shared::publish(&ui.poster,input.clone(),DOORWAY);
         let started = Instant::now();
-        // The capture lease on the newest observation of a bound unit, and its sequence.
-        let mut capture: Option<(u64, Lease)> = None;
         // This session's memory as the frames' control consumer (Ailuros 16): a frame offered
         // again is judged on the capture recorded the first time, a lower sequence after a higher
         // one is a reversal, and a capture behind one already seen is a clock reset.
@@ -382,6 +387,10 @@ impl Camera {
         let mut last_ui = None;
         let mut tick = Instant::now();
         while matches!(stop.try_recv(), Err(mpsc::error::TryRecvError::Empty)) {
+            if standalone.as_ref().is_some_and(|(capture,view)| !capture.current() || !view.current())
+                || ui.worker.as_ref().is_some_and(|worker| !worker.current()) {
+                return Err("Camera access ended".into());
+            }
             if recheck.elapsed() >= Duration::from_secs(1)
                 || authority.has_changed().unwrap_or(true)
             {
@@ -462,23 +471,8 @@ impl Camera {
                         feeds.release_ref(reference);
                     }
                 }
-                // The bound placement's session takes the receiver's own identity and timing, and
-                // holds one capture lease on the newest observation of the unit while it is the
-                // newest: the lease goes with the next one, with the session, or with a revoked
-                // capture scope.
+                // All bound panels share the same accepted frame and capture authority.
                 if let Some(observed) = self.seen(&channel, resolved) {
-                    if observed.refused.is_none()
-                        && capture
-                            .as_ref()
-                            .is_none_or(|(sequence, _)| *sequence != observed.sequence)
-                    {
-                        capture = Lease::take(
-                            Scope::Capture,
-                            SensorRef::occurrence(&self.occurrence).with_unit(&self.unit),
-                            Some(Arc::new(observed.bytes.to_vec())),
-                        )
-                        .map(|lease| (observed.sequence, lease));
-                    }
                     ui.seen(Some(observed));
                 }
                 let mut preview = None;
@@ -500,7 +494,6 @@ impl Camera {
             std::thread::sleep(Duration::from_millis(16));
         }
         drop(publication);
-        drop(capture);
         let mut feeds=input.lock().map_err(|_|"The camera session stopped")?;
         revoke(&mut feeds)
     }
@@ -652,7 +645,7 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
             poster: w.poster(),
             status,
             key,
-            seen: None,
+            worker: None,
         };
         let (tx, rx) = mpsc::channel(1);
         *start.borrow_mut() = Some(tx);
@@ -767,10 +760,11 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx) -> Option<Panel> {
 /// Runs the camera session for `target`, painting into `panel`, and answers its local stop
 /// ([`local_stop`]). Nothing is enabled here: the Cell's receiver and the device's own access
 /// decide, every second, whether frames still arrive ([`Camera::run`]).
-pub(crate) fn start(
+pub(in crate::driver) fn start(
     w: &mut World,
     panel: &Panel,
     target: Target,
+    worker: Worker,
 ) -> Result<mpsc::Sender<()>, String> {
     let setup = w
         .ext::<Setup>()
@@ -804,7 +798,7 @@ pub(crate) fn start(
         poster: w.poster(),
         status: panel.status,
         key: panel.key,
-        seen: Some(panel.seen),
+        worker: Some(worker),
     };
     let (tx, rx) = mpsc::channel(1);
     // No inspection is offered from a bound placement: its request channel closes at once.

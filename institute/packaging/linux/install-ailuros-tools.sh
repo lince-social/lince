@@ -29,12 +29,17 @@ Capabilities:
     kicad.pcb.drc        KiCad's own design rules check
     kicad.pcb.ipc2581    KiCad's IPC-2581C fabrication export
     ngspice.batch        an independent SPICE operating point and transient
+    icarus.elaborate    Design-only elaboration
     icarus.compile       Icarus Verilog compiles the SystemVerilog sources
     icarus.simulate      Icarus Verilog runs the compiled program
+    yosys.synthesize     Yosys synthesis for iCE40
+    nextpnr.ice40        HX8K placement, routing and timing
+    icepack.bitstream    IceStorm file conversion
     openroad.flow        OpenROAD's implementation flow (stage 23)
     opensta.timing       OpenSTA's static timing analysis (stage 23)
     cargo.build          the Rust toolchain for a firmware image (stage 14)
     cargo.vendor         the dependency fetch an offline firmware build resolves from (stage 14)
+    cargo.metadata       the offline dependency graph and enabled firmware features
     cargo.test           the controller's own tests, run on this computer (stage 14)
     esptool.elf2image    the ELF a build leaves turned into an application image (stage 14)
     espflash.save-image  the preferred image step: it carries the second stage boot loader
@@ -47,8 +52,8 @@ USAGE
 
 capabilities() {
     printf '%s\n' kicad.sch.erc kicad.sch.netlist kicad.pcb.drc kicad.pcb.ipc2581 \
-        ngspice.batch icarus.compile icarus.simulate openroad.flow opensta.timing cargo.build \
-        cargo.vendor cargo.test esptool.elf2image espflash.save-image
+        ngspice.batch icarus.elaborate icarus.compile icarus.simulate yosys.synthesize nextpnr.ice40 icepack.bitstream openroad.flow opensta.timing cargo.build \
+        cargo.vendor cargo.test cargo.metadata esptool.elf2image espflash.save-image
 }
 
 # The system, from the distribution's own description. An unknown one is said to be unknown; it is
@@ -86,11 +91,14 @@ program_of() {
     case $1 in
         kicad.sch.erc|kicad.sch.netlist|kicad.pcb.drc|kicad.pcb.ipc2581) printf 'kicad-cli\n' ;;
         ngspice.batch) printf 'ngspice\n' ;;
-        icarus.compile) printf 'iverilog\n' ;;
+        nextpnr.ice40) printf 'nextpnr-ice40\n' ;;
+        icepack.bitstream) printf 'icepack\n' ;;
+        icarus.elaborate|icarus.compile) printf 'iverilog\n' ;;
         icarus.simulate) printf 'vvp\n' ;;
+        yosys.synthesize) printf 'yosys\n' ;;
         openroad.flow) printf 'openroad\n' ;;
         opensta.timing) printf 'sta\n' ;;
-        cargo.build|cargo.vendor|cargo.test) printf 'cargo\n' ;;
+        cargo.build|cargo.vendor|cargo.test|cargo.metadata) printf 'cargo\n' ;;
         esptool.elf2image) printf 'esptool\n' ;;
         espflash.save-image) printf 'espflash\n' ;;
         *) fail "$1 is not a capability this build has an adapter for. Try --list." ;;
@@ -106,14 +114,19 @@ without_of() {
             printf 'every native check stands; only the delivery and its readback wait.\n' ;;
         ngspice.batch)
             printf 'lince.circuit.operating-point solves the circuit natively.\n' ;;
-        icarus.compile|icarus.simulate)
+        nextpnr.ice40) printf 'Simulation and synthesis remain readable. Routing remains open.\n' ;;
+        icepack.bitstream) printf 'Routing remains readable. Bitstream conversion remains open.\n' ;;
+        icarus.elaborate|icarus.compile|icarus.simulate)
             printf 'lince.logic.simulate answers the logic study natively.\n' ;;
+        yosys.synthesize) printf 'Simulation evidence remains readable. Synthesis remains open.\n' ;;
         openroad.flow|opensta.timing)
             printf 'no other stage depends on it; the silicon comparison is simply absent.\n' ;;
         cargo.build)
             printf 'lince.firmware.rv32i answers natively, but only a real toolchain produces the image stage 14 flashes.\n' ;;
         cargo.vendor)
             printf 'every native check and the whole Commodity path stand; a firmware build then has no vendored directory to resolve from and says so, naming this step.\n' ;;
+        cargo.metadata)
+            printf 'saved graphs and manual reviews remain available, a fresh resolution waits.\n' ;;
         cargo.test)
             printf 'every native check and the whole Commodity path stand, and the emulation and the target build still run; only the host-test result waits, and says so.\n' ;;
         esptool.elf2image)
@@ -129,26 +142,32 @@ arch_packages() {
     case $1 in
         kicad.sch.erc|kicad.sch.netlist|kicad.pcb.drc|kicad.pcb.ipc2581) printf 'kicad\n' ;;
         ngspice.batch) printf 'ngspice\n' ;;
-        icarus.compile|icarus.simulate) printf 'iverilog\n' ;;
-        cargo.build|cargo.vendor|cargo.test) printf 'rust\n' ;;
+        yosys.synthesize) printf 'yosys\n' ;;
+        icarus.elaborate|icarus.compile|icarus.simulate) printf 'iverilog\n' ;;
+        cargo.build|cargo.vendor|cargo.test|cargo.metadata) printf 'rust\n' ;;
         esptool.elf2image) printf 'esptool\n' ;;
         espflash.save-image) printf 'espflash\n' ;;
-        openroad.flow|opensta.timing) : ;;
+        nextpnr.ice40|icepack.bitstream|openroad.flow|opensta.timing) : ;;
     esac
 }
 
 arch_note() {
     case $1 in
+        nextpnr.ice40) printf '%s\n' 'Use the nextpnr-0.8 tag at https://github.com/YosysHQ/nextpnr for iCE40.' ;;
+        icepack.bitstream) printf '%s\n' 'Use IceStorm f31c39cc2eadd0ab7f29f34becba1348ae9f8721 at https://github.com/YosysHQ/icestorm.' ;;
         kicad.*)
             printf '%s\n' 'kicad alone carries kicad-cli. kicad-library, and the 3D model package beside it, are separate and optional: Ailuros ships its own project library.' ;;
         ngspice.batch)
             printf '%s\n' 'the ngspice package carries the program the adapter runs.' ;;
+        yosys.synthesize) printf '%s\n' 'Choose a reviewed Yosys version with the iCE40 library.' ;;
         icarus.*)
             printf '%s\n' 'one iverilog package provides both iverilog and vvp.' ;;
         cargo.build)
             printf '%s\n' 'rust and rustup are both in extra; take rustup when a board profile pins a toolchain. Stage 14 also wants: rustup target add riscv32imc-unknown-none-elf' ;;
         cargo.vendor)
             printf '%s\n' 'no package of its own: cargo vendor is part of the same Cargo cargo.build uses, so whichever of rust or rustup is already installed serves both steps.' ;;
+        cargo.metadata)
+            printf '%s\n' 'The Rust toolchain includes Cargo metadata. A resolution uses a local vendor directory.' ;;
         cargo.test)
             printf '%s\n' 'no package of its own: cargo test is part of the same Cargo cargo.build uses, so whichever of rust or rustup is already installed serves it too.' ;;
         esptool.elf2image)
@@ -165,12 +184,17 @@ arch_note() {
 
 nixos_note() {
     case $1 in
+        nextpnr.ice40) printf '%s\n' 'nix shell nixpkgs#nextpnr with a revision providing nextpnr-ice40 0.8.' ;;
+        icepack.bitstream) printf '%s\n' 'nix shell nixpkgs#icestorm with the reviewed IceStorm revision.' ;;
+        yosys.synthesize) printf '%s\n' 'nix shell nixpkgs#yosys' ;;
         kicad.*|ngspice.batch|icarus.*)
             printf '%s\n' 'nix develop .#ailuros-tools from this repository provides kicad, ngspice, verilog and esptool, and changes nothing on your system. Ad hoc: nix-shell -p kicad ngspice verilog. Permanently: environment.systemPackages = with pkgs; [ kicad ngspice verilog ]; then sudo nixos-rebuild switch. verilog is the attribute that provides iverilog and vvp.' ;;
         cargo.build)
             printf '%s\n' 'nix develop .#ailuros-rust carries rustup and the ESP toolchain. Ad hoc: nix-shell -p rustup. Permanently: environment.systemPackages = with pkgs; [ rustup ]; then sudo nixos-rebuild switch. Stage 14 also wants: rustup target add riscv32imc-unknown-none-elf' ;;
         cargo.vendor)
             printf '%s\n' 'nix develop .#ailuros-rust carries the same Cargo cargo.build uses, so no attribute of its own is taken. Ad hoc: nix-shell -p rustup.' ;;
+        cargo.metadata)
+            printf '%s\n' 'nix develop .#ailuros-rust includes Cargo metadata. A resolution uses a local vendor directory.' ;;
         cargo.test)
             printf '%s\n' 'nix develop .#ailuros-rust carries the same Cargo cargo.build uses, so no attribute of its own is taken. Ad hoc: nix-shell -p rustup.' ;;
         espflash.save-image)

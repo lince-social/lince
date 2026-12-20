@@ -12,6 +12,7 @@
 case ailuros_parts_library
 tags interface ailuros
 timeout 120
+recipient
 data "ailuros-parts-library"
 library "ailuros-parts"
 grant create "ailuros-parts-library/Blank.ailuros"

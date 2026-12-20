@@ -84,6 +84,23 @@ pub(crate) fn place(dir: &Path, upstream: bool) -> Result<(), String> {
     })
 }
 
+/// Inputs to the placed library, including the generated SQLite bytes. Only
+/// fixture names enter the report. A replacement has the upstream digest.
+pub(crate) fn manifest(dir: &Path, upstream: bool) -> Result<Vec<(String, String)>, String> {
+    use crate::driver::verification::{file_sha256, sha256};
+    let mut files = std::collections::BTreeMap::from_iter(FILES.iter().copied());
+    files.insert("parts.sql", SQL);
+    if upstream {
+        files.extend(UPSTREAM_FILES.iter().copied());
+        files.insert("rows.sql", UPSTREAM_SQL);
+    }
+    let mut read: Vec<_> = files.into_iter()
+        .map(|(name, bytes)| (format!("parts/{name}"), sha256(bytes.as_bytes())))
+        .collect();
+    read.push(("parts/parts.sqlite".into(), file_sha256(&dir.join("parts.sqlite"))?));
+    Ok(read)
+}
+
 /// The sample placed in a scratch directory and opened as a library copy, as the Workspace keeps
 /// one: for the tests of the showcases that read the libraries a person opened.
 #[cfg(test)]

@@ -8,6 +8,7 @@ mod build_info;
 mod fiote_laboratory;
 mod geist;
 mod lingua;
+mod module_transfer;
 mod radio;
 
 use std::{env, io::Error, net::SocketAddr, path::PathBuf};
@@ -248,6 +249,10 @@ fn main() -> Result<(), Error> {
         utils::config::set_lince_data_dir_override(PathBuf::from(data_dir))?;
     }
 
+    if has_arg(&args, "--module-transfer") {
+        let root = utils::config::lince_data_dir().ok_or_else(|| Error::other("Cannot find the Lince data directory"))?;
+        return runtime.block_on(module_transfer::dispatch(&args, &root));
+    }
     if let Some(result) = runtime.block_on(admin::dispatch(&args)) {
         return match result {
             Ok(()) => Ok(()),
@@ -472,6 +477,12 @@ fn main() -> Result<(), Error> {
         }
         #[cfg(feature = "facade")]
         drop(_facade);
+        if let Some(request) = ended.exchange {
+            let id=runtime.block_on(cell::module_transfer::prepare(&data_dir,request))?;
+            eprintln!("Transfer {id} verified. Both Cells are read-only. Use lince --module-transfer status and retire or cancel before moving hardware.");
+            drop(instance);
+            return Ok(());
+        }
         if let Some(request) = ended.backup {
             let executable = information.state.borrow().executable.clone();
             drop(_journal);

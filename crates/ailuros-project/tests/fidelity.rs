@@ -484,6 +484,79 @@ fn nested_detail() {
         replaceable(&detailed, &required).is_ok(),
         "the detailed model supplies everything crossing the boundary"
     );
+    // Dispatch the same two copies before any explicit choice. A load is
+    // a solver element with an owner, independently of any output labels.
+    {
+        use lince_ailuros_project::fidelity::{Dependencies, nested::{Branch, dispatch}};
+        use lince_network_solver::{Element,Model};
+        let branch = |path:&[String], group:&str| {
+            let mut circuit=detailed.clone();
+            circuit.scope=path.to_vec();
+            circuit.outputs.insert("current".into(),"LED".into());
+            Branch{
+                path:path.to_vec(),
+                circuit,
+                group:group.into(),
+                // The on interval of the synthetic Schmitt lamp. At DC
+                // the timing capacitor draws no current. 2 V at the LED
+                // leaves 3 V across its 300 Ω ballast.
+                elements:vec![
+                    Element{id:1,a:1,b:0,model:Model::Voltage{volts:5.}},
+                    Element{id:2,a:1,b:2,model:Model::Resistor{ohms:72_134.752}},
+                    Element{id:3,a:2,b:0,model:Model::Capacitor{farads:10e-6,initial_volts:5./3.}},
+                    Element{id:4,a:1,b:3,model:Model::Resistor{ohms:300.}},
+                    Element{id:5,a:3,b:0,model:Model::Diode{saturation_amps:0.01/(20_f64.exp()-1.),thermal_volts:0.1}},
+                ],
+            }
+        };
+        let circuits=[branch(&lamp_a,"group-a"),branch(&lamp_b,"group-b")];
+        let (a,b)=(lamp_a.join("/"),lamp_b.join("/"));
+        let consumers_on=[(a.clone(),consumers[0].clone()),(b.clone(),consumers[0].clone()),(a.clone(),consumers[1].clone())];
+        let mut deps=Dependencies::default();
+        deps.reads.insert((a.clone(),"current".into()),vec![("led-a".into(),"amps".into())]);
+        deps.groups=vec![
+            BTreeSet::from(["led-a".into(),"ballast-a".into()]),
+            BTreeSet::from(["ballast-a".into(),"driver-a".into()]),
+            BTreeSet::from(["led-b".into(),"driver-b".into()]),
+        ];
+        let plan=|with_meter:bool|dispatch(&scene_default,&chain,&circuits,
+            &consumers_on[..if with_meter{3}else{2}],&deps).unwrap();
+        let cheap=plan(false);
+        assert!(cheap.loads.is_empty() && cheap.opened.is_empty());
+        assert_eq!(cheap.providers.len(),2);
+        assert!(cheap.providers.values().all(|o|o.scope==room && o.alternative=="timed-light"));
+        let running=plan(true);
+        assert_eq!(running.opened,BTreeSet::from([room.clone(),fixture_a.clone()]));
+        assert_eq!(running.demand.consumers_of[&("driver-a".into(),"amps".into())],
+            BTreeSet::from(["lamp-a-current".into()]));
+        assert!(!running.demand.required.contains_key("driver-b"));
+        assert_eq!(running.providers.len(),3);
+        for key in ["light","current"]{
+            assert_eq!(running.providers[&(a.clone(),key.into())].scope,lamp_a);
+        }
+        assert_eq!(running.providers[&(b.clone(),"light".into())],cheap.providers[&(b.clone(),"light".into())]);
+        assert_eq!(running.loads.len(),1);
+        assert_eq!(running.loads["group-a"].len(),5);
+        assert!(running.loads["group-a"].values().all(|(owner,_)|owner==&a));
+        let solved=running.solve(13,1,&BTreeMap::from([("group-a".into(),0)])).unwrap();
+        assert_eq!(solved.len(),1);
+        let g=&solved["group-a"];
+        let source=-g.dc_amps(1).unwrap().unwrap();
+        let lamp=g.dc_amps(5).unwrap().unwrap();
+        assert!((lamp-0.010).abs()<1e-8);
+        assert!((source-lamp).abs()<1e-8,"there is no parallel substitute load");
+        assert_eq!(plan(false),cheap,"release withdraws the entire electrical group");
+
+        let mut duplicate=circuits.clone();
+        duplicate[1].group="group-a".into();
+        let why=dispatch(&scene_default,&chain,&duplicate,&consumers_on,&deps).unwrap_err();
+        assert!(why.to_string().contains("Duplicate load"));
+        let mut pinned=chain.clone();
+        pinned[0].1.selection=Selection::Pin;
+        let why=dispatch(&scene_default,&pinned,&circuits,&consumers_on,&deps).unwrap_err();
+        assert!(why.to_string().contains("pinned"));
+        assert_eq!(plan(false),cheap,"a refusal leaves the original choices intact");
+    }
     chain.push((lamp_a.clone(), detailed.clone()));
 
     let expanded = resolve(&scene_default, &chain, &lamp_a, Domain::Electrical);
@@ -720,3 +793,81 @@ fn demand_resolves_through_dependencies_coupled_groups_and_a_reverse_index() {
     let refused = resolve_demand(&consumers, &deps).unwrap_err().to_string();
     assert!(refused.contains("conflicting owners") && refused.contains("lamp-01"), "{refused}");
 }
+
+#[test]
+fn mixed_terminal_and_signal_replacements_share_a_rail_and_respect_every_study(){
+    use lince_ailuros_project::fidelity::{Dependencies,nested::{Branch,Replacement,Implementation,Retained,dispatch_with}};
+    use lince_network_solver::{Element,Model};
+    let node=|id,a,b,model|Element{id,a,b,model};
+    let mut rail=policy(&["rail"],"battery",Selection::Pin,&["volts"]);
+    rail.outputs=BTreeMap::from([("volts".into(),"VCC".into())]);
+    let mut full=policy(&["lamp"],"circuit",Selection::Pin,&["light","current"]);
+    full.outputs.insert("current".into(),"supply".into());
+    let mut equivalent=full.clone();
+    equivalent.alternative="lamp-load".into();
+    let simple=policy(&["lamp"],"timed",Selection::Pin,&["light"]);
+    let original=vec![node(2,1,2,Model::Resistor{ohms:200.}),node(3,2,0,Model::Resistor{ohms:300.})];
+    let branches=[
+        Branch{path:rail.scope.clone(),circuit:rail.clone(),group:"supply".into(),
+            elements:vec![node(1,1,0,Model::Voltage{volts:5.})]},
+        Branch{path:full.scope.clone(),circuit:full.clone(),group:"supply".into(),elements:original.clone()}
+    ];
+    let study=|id:&str,output:&str|("lamp".into(),Consumer::Experiment{id:id.into(),outputs:vec![output.into()]});
+    let demand=[study("eye","light"),study("sensor","light"),study("battery","current")];
+    let request=|model:&Policy,uses:&[(String,Consumer)],r:Replacement|{
+        dispatch_with(&rail,&[(model.scope.clone(),model.clone())],&branches,uses,&Dependencies::default(),
+            &BTreeMap::from([("lamp".to_string(),r)]))
+    };
+    let load=Replacement{
+        group:"supply".into(),alternative:"lamp-load".into(),terminals:[1,0],
+        original:original.clone(),implementation:Implementation::Terminal(node(4,1,0,Model::Resistor{ohms:500.})),
+        outputs:BTreeMap::from([("light".into(),Retained::Signal),("current".into(),Retained::Current)])
+    };
+    let active=request(&equivalent,&demand,load.clone()).unwrap();
+    let refs=BTreeMap::from([("supply".to_string(),0)]);
+    let solved=active.solve(13,1,&refs).unwrap();
+    assert_eq!(solved.len(),1);
+    let group=&solved["supply"];
+    assert_eq!(group.elements().len(),2);
+    assert!(!group.has_node(2));
+    let readings=active.terminal_readings(&solved).unwrap();
+    assert_eq!(readings.len(),1);
+    assert!((readings["lamp"].current_a-0.010).abs()<1e-9);
+    assert!((group.watts(1).unwrap()+readings["lamp"].power_w).abs()<1e-9);
+    assert!((readings["lamp"].power_w-0.050).abs()<1e-9);
+    // The same terminal branch is no proof that the companion rail is
+    // unchanged or the old load gone.
+    let mut stale = active.clone();
+    stale.loads.get_mut("supply").unwrap().get_mut(&1).unwrap().1.model = Model::Voltage { volts: 12. };
+    assert!(active.terminal_readings(&stale.solve(13, 2, &refs).unwrap()).is_err());
+    let mut doubled = active.clone();
+    for &element in &original {
+        doubled.loads.get_mut("supply").unwrap().insert(element.id, ("lamp".into(), element));
+    }
+    assert!(active.terminal_readings(&doubled.solve(13, 3, &refs).unwrap()).is_err());
+    let mut coupled = branches.clone();
+    coupled[1].elements[0].model = Model::Controlled { source: 1, gain: 0.5 };
+    let mut missing_input = load.clone();
+    missing_input.original = coupled[1].elements.clone();
+    assert!(dispatch_with(&rail, &[(equivalent.scope.clone(), equivalent.clone())],
+        &coupled, &demand, &Dependencies::default(),
+        &BTreeMap::from([("lamp".into(), missing_input)])).is_err());
+    let mut wrong=load.clone();
+    wrong.terminals.swap(0,1);
+    assert!(request(&equivalent,&demand,wrong).is_err());
+    let signal=|who:BTreeSet<String>|Replacement{alternative:"timed".into(),
+        implementation:Implementation::Signals{released_by:who},
+        outputs:BTreeMap::from([("light".into(),Retained::Signal)]),..load.clone()};
+    let one=BTreeSet::from(["eye".into()]);
+    let both=BTreeSet::from(["eye".into(),"sensor".into()]);
+    assert!(request(&simple,&demand[..2],signal(one)).unwrap_err().to_string().contains("sensor"));
+    assert!(request(&simple,&demand,signal(both.clone())).is_err());
+    let detached=request(&simple,&demand[..2],signal(both)).unwrap();
+    let solved=detached.solve(13,1,&refs).unwrap();
+    assert_eq!(solved["supply"].elements().len(),1);
+    assert!(solved["supply"].amps(1).unwrap().abs()<1e-12);
+    let mut false_claim=simple;
+    false_claim.required_outputs.push("current".into());
+    assert_eq!(replaceable(&false_claim,&BTreeSet::new()).unwrap_err(),vec!["current"]);
+}
+

@@ -55,12 +55,14 @@ use super::project::Content;
 use super::{Castle, caption, group};
 
 pub(super) mod assembly;
-mod cables;
+pub(super) mod cables;
 mod libraries;
 mod marks;
 mod parts;
 mod protoboard;
 mod seat;
+#[cfg(test)]
+pub(crate) use seat::tests as samples;
 pub(super) mod values;
 pub(super) mod wires;
 
@@ -88,8 +90,8 @@ pub(crate) struct Work {
     pub(crate) lamps: RefCell<super::lamps::Lamps>,
     /// The one wake-up the lamps asked for: their next due edge, or the solver's next tick.
     pub(crate) wake: Cell<Option<lince_content::world::TimerId>>,
-    /// How far the lamps' clock is behind the program's, ns: what pausing took out of it.
-    pub(crate) behind_ns: Cell<u64>,
+    /// Signed so a stepped or reopened room can be ahead of this process's clock.
+    pub(crate) behind_ns: Cell<i128>,
     /// The lamps' instant at which the clock was paused.
     pub(crate) paused_at: Cell<Option<u64>>,
     /// The reading adopted from the last landed result, with its unit.
@@ -238,6 +240,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     typed(w, section, view);
     import_preview(w, section, view);
     instruments(w, section, view);
+    super::lamps::sheet::controls(w, section, view);
     readings(w, section, view);
     to_sheet(w, section, view);
 }
@@ -334,6 +337,9 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 shown.borrow_mut().insert(name, text);
             }
             if let Some(shared) = v.shared(w) {
+                if let Some(&position)=committed.get("position") {
+                    lines.push(shared.work.experiment.position(w,position));
+                }
                 // The knob body's angle reaches the circuit only through a bound shaft.
                 if let Some(degrees) = committed.get("angle_deg").copied() {
                     lines.push(format!(
@@ -475,8 +481,10 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            super::lamps::resume(w, &shared);
-            v.say(w, "Resumed the lamps' clock from where it was paused.");
+            match super::lamps::resume(w, &shared) {
+                Ok(()) => v.say(w, "Resumed the lamps' clock from where it was paused."),
+                Err(why) => v.say(w, why),
+            }
         });
     }
     {
@@ -493,6 +501,20 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                      cycling and undoing a design edit stay separate commands."
                 ),
             );
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Step to next light", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(index) = super::lamps::acted_on(&shared) else {
+                return v.say(w, "Select a timed copy first.");
+            };
+            let said = super::lamps::step_to_light(w, &shared, index)
+                .unwrap_or_else(|why| format!("Step refused · {why}"));
+            v.say(w, said);
         });
     }
     // Isolation (Blink): the acted-on copy loses its supply, or has it back; no other copy moves.
@@ -520,6 +542,7 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     for label in [
         "Stop copy",
         "Start copy",
+        "Start in detail",
         "Freeze light",
         "Release light",
         "Replay trace",
@@ -556,7 +579,8 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     // Reopen (Package, `detail_reopen`): the room saved mid-run in the project, nothing started
     // on opening; Resume brings each copy back at its phase, or Reset starts them again.
-    for label in ["Save room", "Resume room", "Resume without solver", "Reset room"] {
+    use super::lamps::Restore;
+    for label in ["Save room", "Review saved circuit revision", "Restore paused", "Resume room", "Resume without solver", "Reset room"] {
         let v = view.clone();
         look::button(w, row, label, move |w| {
             let Some(shared) = v.shared(w) else {
@@ -564,8 +588,10 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             };
             let said = match label {
                 "Save room" => super::lamps::save_room(w, &shared),
-                "Resume room" => super::lamps::resume_room(w, &shared, true),
-                "Resume without solver" => super::lamps::resume_room(w, &shared, false),
+                "Review saved circuit revision" => super::lamps::resume_room(w, &shared, Restore::Review),
+                "Restore paused" => super::lamps::resume_room(w, &shared, Restore::Paused),
+                "Resume room" => super::lamps::resume_room(w, &shared, Restore::Run),
+                "Resume without solver" => super::lamps::resume_room(w, &shared, Restore::TimedOnly),
                 _ => super::lamps::reset_room(w, &shared),
             };
             match said {
@@ -643,8 +669,6 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         "Fork timing part",
         "Fork from material",
         "Recheck estimate",
-        "Compare behaviors",
-        "Accept comparison",
         "Keep old revision",
         "Continue with assumption",
     ] {
@@ -764,6 +788,26 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     {
         let v = view.clone();
+        super::value(w, section, "Light scheduler", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("No project opened");
+            };
+            let _ = w.get(shared.turn);
+            let _ = w.get(shared.work.progress);
+            let paused = w.get(shared.work.paused);
+            let armed = shared.work.wake.get().is_some();
+            let solving = w.get(shared.work.solvers) > 0;
+            Arc::from(format!(
+                "{} pending solver job(s) · {} scheduled wake(s) · {} timer(s) · {}",
+                u8::from(armed && solving),
+                u8::from(armed),
+                shared.work.lamps.borrow().live_timers(),
+                if paused { "paused" } else { "running" }
+            ))
+        });
+    }
+    {
+        let v = view.clone();
         super::value(w, section, "Edge count", move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from("0 transitions · no project opened");
@@ -814,7 +858,6 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("no project opened");
             };
             let _ = w.get(shared.turn);
-            let _ = w.get(shared.work.edges);
             let running = shared.work.lamps.borrow().len();
             let saved = match super::lamps::saved_room(&shared) {
                 None => "no room saved".to_owned(),
@@ -890,7 +933,7 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let _ = w.get(shared.work.edges);
             let lamps = shared.work.lamps.borrow();
             let room = format!(
-                "{} electrical load(s) in detail · {} interval estimate(s), each counted once",
+                "{} electrical load(s) · {} interval estimate(s), each counted once",
                 lamps.accounting().electrical_loads().len(),
                 lamps.accounting().counted().len()
             );

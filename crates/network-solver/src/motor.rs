@@ -7,6 +7,8 @@
 //! voltage is never sent to a separate activity that feeds current straight back: that
 //! instantaneous directed loop is refused by [`Coupling::admit`], because a hidden one-tick
 //! delay would change the experiment. Each loss is reported once, at its own [`Location`].
+pub mod powered;
+pub mod reference;
 use crate::{Element, ElementId, Error, Group, Model, Node, groups};
 use std::collections::BTreeSet;
 
@@ -395,7 +397,7 @@ pub struct Reading {
     /// The power the source delivers.
     pub source_watts: f64,
     pub torque_nm: f64,
-    /// Supplied minus the two losses and the shaft output.
+    /// Supplied minus both losses, other consumers and shaft output.
     pub residual_watts: f64,
 }
 
@@ -405,6 +407,7 @@ pub struct Stand {
     drive: Drive,
     wiring: Wiring,
     boundary: Boundary,
+    other_amps: f64,
 }
 
 impl Drive {
@@ -462,6 +465,13 @@ impl Drive {
     /// and the loop drop are solved at once and the rail and the load settle together. This
     /// realizes [`Coupling::SharedGroup`]; no voltage leaves the group and no current comes back.
     pub fn on_stand(self, wiring: Wiring, boundary: Boundary) -> Result<Stand, Error> {
+        self.on_loaded_stand(wiring,boundary,0.)
+    }
+
+    /// A selected shared supply also carries the other simultaneous loads.
+    /// Only the selected winding's old constant draw is replaced.
+    pub fn on_loaded_stand(self,wiring:Wiring,boundary:Boundary,other_amps:f64)->Result<Stand,Error>{
+        if !other_amps.is_finite() || other_amps<0. {return Err(Error::InvalidModel)}
         self.check()?;
         wiring.check()?;
         Coupling::SharedGroup.admit()?;
@@ -469,7 +479,15 @@ impl Drive {
         if !radians_per_s.is_finite() {
             return Err(Error::InvalidModel);
         }
-        let parts = self.elements(wiring, radians_per_s);
+        let mut parts = self.elements(wiring, radians_per_s).to_vec();
+        if other_amps>0. {
+            parts.push(Element {
+                id:wiring.first_id.checked_add(4).ok_or(Error::ResourceLimit)?,
+                a:wiring.terminal,
+                b:wiring.common,
+                model:Model::Current{amps:other_amps},
+            });
+        }
         let mut built = groups(1, 1, &parts, &[wiring.common])?;
         if built.len() != 1 {
             return Err(Error::Unsupported(
@@ -481,6 +499,7 @@ impl Drive {
             drive: self,
             wiring,
             boundary,
+            other_amps,
         })
     }
     /// The algebraic substitute of this drive at a fixed speed: its current, torque and loss
@@ -563,7 +582,7 @@ impl Stand {
             mechanical_watts,
             source_watts,
             torque_nm: self.drive.newton_metres_per_amp * amps,
-            residual_watts: source_watts - loop_watts - winding_watts - mechanical_watts,
+            residual_watts: source_watts - loop_watts - winding_watts - mechanical_watts - rail_volts * self.other_amps,
         })
     }
     /// What an ideal observer at the motor terminals reports against a synthetic threshold, and
@@ -653,18 +672,24 @@ impl Reduced {
     /// signal loop between two activities: nothing is fed back with no delay and nothing is
     /// quietly delayed a tick.
     pub fn on_supply(&self, supply_volts: f64, loop_ohms: f64) -> Result<Reading, Error> {
-        if !supply_volts.is_finite() || !(loop_ohms.is_finite() && loop_ohms > 0.) {
+        self.on_loaded_supply(supply_volts,loop_ohms,0.)
+    }
+    /// The same terminal boundary as a loaded stand, without retaining
+    /// its four electrical elements behind the substitute.
+    pub fn on_loaded_supply(&self,supply_volts:f64,loop_ohms:f64,other_amps:f64)->Result<Reading,Error>{
+        if !other_amps.is_finite() || other_amps<0. || !supply_volts.is_finite() || !(loop_ohms.is_finite() && loop_ohms > 0.) {
             return Err(Error::InvalidModel);
         }
         let emf = self.back_emf_v();
-        let amps = (supply_volts - emf) / (loop_ohms + self.drive.winding_ohms);
+        let amps = (supply_volts - emf - loop_ohms * other_amps) / (loop_ohms + self.drive.winding_ohms);
         if !amps.is_finite() {
             return Err(Error::NonConverged);
         }
-        let rail_volts = supply_volts - loop_ohms * amps;
+        let total=amps+other_amps;
+        let rail_volts = supply_volts - loop_ohms * total;
         let draw = self.at_terminal(rail_volts)?;
-        let loop_watts = amps * amps * loop_ohms;
-        let source_watts = supply_volts * amps;
+        let loop_watts = total * total * loop_ohms;
+        let source_watts = supply_volts * total;
         Ok(Reading {
             radians_per_s: self.radians_per_s,
             back_emf_v: emf,
@@ -675,7 +700,7 @@ impl Reduced {
             mechanical_watts: draw.mechanical_watts,
             source_watts,
             torque_nm: draw.torque_nm,
-            residual_watts: source_watts - loop_watts - draw.winding_watts - draw.mechanical_watts,
+            residual_watts: source_watts - loop_watts - draw.winding_watts - draw.mechanical_watts - rail_volts * other_amps,
         })
     }
     /// What an ideal observer at the motor terminals reports from the reduced model.

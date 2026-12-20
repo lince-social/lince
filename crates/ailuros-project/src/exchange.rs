@@ -456,3 +456,50 @@ impl SourceHandler for BuildSource {
         }
     }
 }
+
+/// The byte-for-byte copy of a verified mechanical export in a release.
+pub(crate) struct Released;
+static SHIPPED: Family = Family {
+    id: "release-solid",
+    directory: "release/",
+    extensions: &[".step", ".3mf"],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+impl SourceHandler for Released {
+    fn family(&self) -> &'static Family { &SHIPPED }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        if path.ends_with(".step") {
+            ExportSource::read(path, bytes).map(|_| ())
+        } else {
+            BuildSource::read(path, bytes)
+        }
+    }
+
+    fn resolve(&self, project: &ProjectId, bytes: &[u8], key: &ObjectKey) -> Result<Resolved, Error> {
+        let ObjectKey::Source { path } = key else {
+            return Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: "Choose the exported solid file.".to_owned(),
+            });
+        };
+        self.validate(path, bytes)?;
+        Ok(Resolved {
+            object: ObjectRef::new(project.clone(), Vec::new(), Discipline::Release, key.clone())?,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        let path = if bytes.starts_with(b"PK") { "release/*.3mf" } else { "release/*.step" };
+        match self.validate(path, bytes) {
+            Ok(()) => Support::Writable,
+            Err(e) => Support::read_only(e.to_string()),
+        }
+    }
+}
+

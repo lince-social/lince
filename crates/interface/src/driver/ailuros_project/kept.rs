@@ -174,7 +174,7 @@ pub(crate) fn kept(session: &Session, result: &ObjectRef) -> Result<Kept, String
     let ObjectKey::Result { experiment, .. } = &result.key else {
         return Err(format!("{result} is not a result"));
     };
-    let inspection = session.inspect(result).map_err(|e| e.to_string())?;
+    let inspection = session.inspect_result(result).map_err(|e| e.to_string())?;
     if !inspection.current {
         return Err(format!(
             "{result} is not current: only a result that holds now is kept; Inspect shows what \
@@ -354,7 +354,7 @@ pub(crate) fn trail(session: &Session, item: &str) -> String {
             ObjectKey::Source { path } if path.starts_with(DIRECTORY) => {
                 format!("{holds} · {}", followed(session, path))
             }
-            ObjectKey::Result { .. } => match session.inspect(evidence) {
+            ObjectKey::Result { .. } => match session.inspect_result(evidence) {
                 Ok(inspection) => format!(
                     "{holds} · {evidence} · inputs: {}{}",
                     inspection

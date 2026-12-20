@@ -666,15 +666,10 @@ pub(crate) fn part_ref(
             },
         );
     };
-    let symbols: BTreeSet<&str> = drawn.pins.values().map(|id| id.symbol.as_str()).collect();
     let bound = crate::driver::experiment::view::live::bindings_of(session)?;
     let owners: BTreeSet<&str> = bound
         .records()
-        .filter(|b| {
-            b.symbol_uuid
-                .as_deref()
-                .is_some_and(|uuid| symbols.contains(uuid))
-        })
+        .filter(|b| b.belongs_to(drawn) && !b.signal(session.scene()))
         .map(|b| b.occurrence.as_str())
         .collect();
     let owner = match owners.len() {
@@ -742,9 +737,16 @@ pub(crate) fn board_local(a: &Assembly, hole: &str) -> Option<V3> {
 /// selected occurrence port's occurrence, the part a sheet pin is drawn in, a selected conductor.
 /// Empty for any other selection, and where the sources do not read.
 pub(crate) fn selected_parts(session: &Session, selected: &ObjectKey) -> BTreeSet<String> {
-    let symbols: BTreeSet<String> = match selected {
+    let symbols: BTreeSet<(String, String)> = match selected {
         ObjectKey::Conductor { part } => return BTreeSet::from([part.clone()]),
-        ObjectKey::SheetPin { symbol, .. } => BTreeSet::from([symbol.clone()]),
+        ObjectKey::SheetPin { sheet_path, symbol, pin } => {
+            let Ok(sheet) = ProjectSheet::read(&kicad_files(session)) else {
+                return BTreeSet::new();
+            };
+            return sheet.placed_pin(&lince_ecad::kicad::sheet::PinId {
+                path: sheet_path.clone(), symbol: symbol.clone(), number: pin.clone(),
+            }).and_then(|id| sheet.reference(id)).into_iter().collect();
+        }
         ObjectKey::Port { occurrence, .. } => {
             let Ok(bound) = crate::driver::experiment::view::live::bindings_of(session) else {
                 return BTreeSet::new();
@@ -752,7 +754,7 @@ pub(crate) fn selected_parts(session: &Session, selected: &ObjectKey) -> BTreeSe
             bound
                 .records()
                 .filter(|b| b.occurrence == *occurrence)
-                .filter_map(|b| b.symbol_uuid.clone())
+                .filter_map(|b| Some((b.sheet_path.clone()?, b.symbol_uuid.clone()?)))
                 .collect()
         }
         _ => return BTreeSet::new(),
@@ -762,7 +764,7 @@ pub(crate) fn selected_parts(session: &Session, selected: &ObjectKey) -> BTreeSe
     };
     parts
         .into_iter()
-        .filter(|p| p.pins.values().any(|id| symbols.contains(&id.symbol)))
+        .filter(|p| p.pins.values().any(|id| symbols.contains(&(id.path.clone(), id.symbol.clone()))))
         .map(|p| p.reference)
         .collect()
 }

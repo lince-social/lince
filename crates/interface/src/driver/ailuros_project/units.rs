@@ -220,7 +220,7 @@ fn selected_placement(shared: &Shared) -> Option<SlotId> {
 }
 
 /// The instant typed, or now in Unix seconds when the field is blank.
-fn when(typed: &str) -> Result<u64, String> {
+pub(super) fn when(typed: &str) -> Result<u64, String> {
     let typed = typed.trim();
     if typed.is_empty() {
         return SystemTime::now()

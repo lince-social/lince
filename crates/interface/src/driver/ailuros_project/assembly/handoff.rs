@@ -47,6 +47,11 @@ pub(super) fn save(session: &Session, text: &str, sequence: bool) -> Result<Edit
     plan.edit()
 }
 
+/// Named harness cuts, each with length and outside diameter in mm.
+pub(crate) fn cables(s: &Session) -> Result<BTreeMap<String, (f64, f64)>, String> {
+    Ok(routing::read(s)?.cuts())
+}
+
 pub(crate) fn instructions(s: &Session) -> Result<Vec<String>, String> {
     let doc = s.scene();
     let Some(root) = model::assembly(doc)? else {
@@ -138,15 +143,11 @@ pub(crate) fn instructions(s: &Session) -> Result<Vec<String>, String> {
             "A saved service path no longer identifies a unit. Review saved removals".into(),
         );
     }
+    lines.extend(plan.instructions(s, &members));
     Ok(lines)
 }
 
-pub(super) fn inspect(
-    doc: &Document,
-    scene: &Scene,
-    travel: &Travel,
-    plan: &routing::Plan,
-) -> Result<(Vec<String>, Kinematics), String> {
+fn check_limits(scene: &Scene, plan: &routing::Plan) -> Result<(), String> {
     if plan
         .limits
         .keys()
@@ -156,8 +157,74 @@ pub(super) fn inspect(
             "A dimensional limit refers to a missing occurrence. Save the limits again".into(),
         );
     }
+    Ok(())
+}
+
+/// Follow the same rooted mate graph as the pose solver. A rotation through
+/// theta can move a point at distance r by at most 2 r sin(theta/2). Sum these
+/// contributions along the path, measuring the lever at the farthest corner.
+/// Common upstream play on two branches is conservatively included on both.
+fn play_bounds(doc: &Document, scene: &Scene, k: &Kinematics) -> Vec<f64> {
+    let mates = &doc.placements[&scene.placement].mates;
+    let mut paths = BTreeMap::<SlotId, Vec<usize>>::new();
+    for m in &scene.members {
+        if paths.contains_key(&m.slot) { continue; }
+        paths.insert(m.slot, Vec::new());
+        let mut next = std::collections::VecDeque::from([m.slot]);
+        while let Some(slot) = next.pop_front() {
+            for (i, c) in k.constraints.iter().enumerate() {
+                let (a, b) = (k.paths[c.a][0], k.paths[c.b][0]);
+                let child = if a == slot { b } else if b == slot { a } else { continue };
+                if !paths.contains_key(&child) {
+                    let mut path = paths[&slot].clone();
+                    path.push(i);
+                    paths.insert(child, path);
+                    next.push_back(child);
+                }
+            }
+        }
+    }
+    scene.boxes.iter().map(|body| paths[&body.slot].iter().map(|&i| {
+        let c = &k.constraints[i];
+        let tolerance = &mates[i].tolerance;
+        let angle = tolerance.angular.to_f64().abs().min(180.).to_radians();
+        let reach = [&c.anchor_a, &c.anchor_b].into_iter().flat_map(|anchor| {
+            let pivot = model::scale(anchor.origin_m, 1000.);
+            body.corners().map(|p| {
+                let d = model::sub(p, pivot);
+                model::dot(d, d).sqrt()
+            })
+        }).fold(0., f64::max);
+        tolerance.linear.to_f64().abs() * 1000. + 2. * reach * (0.5 * angle).sin()
+    }).sum()).collect()
+}
+
+pub(super) fn apply_limits(doc: &Document, scene: &mut Scene, travel: &Travel, plan: &routing::Plan) -> Result<(), String> {
+    check_limits(scene, plan)?;
+    let poses = model::poses(doc, scene.placement, travel)?;
+    let k = kinematics(doc, scene.placement, &poses, Vec::new()).map_err(|e| e.to_string())?;
+    let play = play_bounds(doc, scene, &k);
+    for (body, play) in scene.boxes.iter_mut().zip(play) {
+        body.limit_mm = plan
+            .limits
+            .get(&body.slot.to_string())
+            .copied()
+            .unwrap_or(0.) + play;
+    }
+    Ok(())
+}
+
+pub(super) fn inspect(
+    doc: &Document,
+    scene: &Scene,
+    travel: &Travel,
+    plan: &routing::Plan,
+) -> Result<(Vec<String>, Kinematics), String> {
+    check_limits(scene, plan)?;
     let poses = model::poses(doc, scene.placement, travel)?;
     let mut lines = Vec::new();
+    let mut k = kinematics(doc, scene.placement, &poses, Vec::new()).map_err(|e| e.to_string())?;
+    let play = play_bounds(doc, scene, &k);
     let mut contacts = Vec::new();
     let bodies = scene
         .boxes
@@ -170,19 +237,41 @@ pub(super) fn inspect(
                 continue;
             }
             let (x, y) = (&bodies[i], &bodies[j]);
-            let limits =
-                [a, b].map(|w| plan.limits.get(&w.slot.to_string()).copied().unwrap_or(0.));
-            let c = spatial::clearance(x, y)?.with_limits(limits[0] + limits[1]);
+            let limits = [a, b].map(|body| {
+                plan.limits
+                    .get(&body.slot.to_string())
+                    .copied()
+                    .unwrap_or(0.)
+            });
+            let c = spatial::clearance(x, y)?.with_limits(limits[0] + limits[1] + play[i] + play[j]);
+            let mate = doc.placements[&scene.placement].mates.iter().enumerate().find(|(_, m)| {
+                (a.path.starts_with(&m.a.path) && b.path.starts_with(&m.b.path))
+                    || (a.path.starts_with(&m.b.path) && b.path.starts_with(&m.a.path))
+            });
+            let relation = mate.map_or_else(String::new, |(n, m)| format!(
+                " · mate {} {} on {} ↔ {} · play {} mm, {}°",
+                n + 1, m.kind.word(), m.a.frame.name, m.b.frame.name,
+                m.tolerance.linear.to_f64() * 1000., m.tolerance.angular
+            ));
             let envelope = x.envelope || y.envelope;
             let (lo, hi) = c.interval_mm();
-            let decision = if c.clear() {
+            let preview = x.preview || y.preview;
+            let decision = if preview {
+                "unresolved contact"
+            } else if c.clear() {
                 "clear"
+            } else if mate.is_some() && !envelope && limits == [0.,0.] && play[i] + play[j] == 0.
+                && c.gap_mm.abs() <= 1e-7 && c.bound_mm <= 1e-6
+            {
+                "nominal mate contact"
             } else if !envelope && c.interfering() {
                 "interference"
             } else {
                 "unresolved contact"
             };
-            let basis = if envelope {
+            let basis = if preview {
+                "preview only · physical dimensions unverified"
+            } else if envelope {
                 "outer envelope only"
             } else {
                 "accepted geometry"
@@ -201,9 +290,9 @@ pub(super) fn inspect(
                 )
             });
             let points = c.witness.map(|p| p.point_mm);
-            lines.push(format!("{} ↔ {} · {decision} · {basis} · gap {:.4} mm · limits ±{} + ±{} mm · geometry ±{:.6} mm · interval [{lo:.6}, {hi:.6}] mm · witnesses {:.4?} and {:.4?} mm",
-                names[0],names[1],c.gap_mm,limits[0],limits[1],x.error_mm+y.error_mm,points[0],points[1]));
-            if !c.clear() {
+            lines.push(format!("{} ↔ {} · {decision} · {basis} · gap {:.4} mm · limits ±{} + ±{} mm · accumulated play ±{:.6} + ±{:.6} mm{relation} · geometry ±{:.6} mm · interval [{lo:.6}, {hi:.6}] mm · witnesses {:.4?} and {:.4?} mm",
+                names[0],names[1],c.gap_mm,limits[0],limits[1],play[i],play[j],x.error_mm+y.error_mm,points[0],points[1]));
+            if preview || !c.clear() {
                 contacts.push(ContactPair {
                     paths: [a.path.clone(), b.path.clone()],
                     features: names,
@@ -211,15 +300,45 @@ pub(super) fn inspect(
                     gap_m: c.gap_mm / 1000.,
                     bound_m: c.bound_mm / 1000.,
                     envelope,
+                    preview,
                 });
             }
         }
     }
-    let k = kinematics(doc, scene.placement, &poses, contacts).map_err(|e| e.to_string())?;
+    k.contacts = contacts;
     Ok((lines, k))
 }
 
-fn motion(k: &Kinematics) -> String {
+/// A single solved snapshot for the inspector and Motion study. Geometry is
+/// in assembly millimetres, poses and joint anchors in metres. No editor keeps
+/// a second list of mates or contact candidates.
+pub(crate) struct MotionInput {
+    pub root: SlotId,
+    pub members: Vec<Member>,
+    pub poses: BTreeMap<SlotId, lince_scene::doc::Pose>,
+    pub boxes: Vec<WorldBox>,
+    pub kinematics: Kinematics,
+    pub intervals: Vec<String>,
+}
+
+pub(crate) fn transfer(session: &Session, turn: u64, travel: &Travel) -> Result<MotionInput, String> {
+    let found = model::designs(&session.project().0, turn, session);
+    let mut scene = scene_of(session, &found, travel)?;
+    let plan = routing::read(session)?;
+    let doc = session.scene();
+    let (intervals, kinematics) = inspect(doc, &scene, travel, &plan)?;
+    let poses = model::poses(doc, scene.placement, travel)?;
+    let play = play_bounds(doc, &scene, &kinematics);
+    for (body, play) in scene.boxes.iter_mut().zip(play) {
+        body.limit_mm = plan.limits.get(&body.slot.to_string()).copied().unwrap_or(0.) + play;
+    }
+    Ok(MotionInput {
+        root: scene.placement, members: scene.members, poses, boxes: scene.boxes,
+        kinematics, intervals,
+    })
+}
+
+pub(crate) fn motion(k: &Kinematics) -> String {
     let mut lines = vec![format!(
         "{} bodies · {} joints · {} contact candidates",
         k.paths.len(),
@@ -254,7 +373,9 @@ fn motion(k: &Kinematics) -> String {
             pair.points_m,
             pair.gap_m,
             pair.bound_m,
-            if pair.envelope {
+            if pair.preview {
+                " · preview only · physical gap unknown"
+            } else if pair.envelope {
                 " · outer envelope only"
             } else {
                 ""
@@ -315,8 +436,7 @@ pub(super) fn controls(
         let travel = st.borrow().travel.clone();
         let check = || -> Result<[String; 2], String> {
             let s = shared.session.borrow();
-            let scene = scene_of(&s, &model::designs(&shared.project.0, turn, &s), &travel)?;
-            let (lines, k) = inspect(s.scene(), &scene, &travel, &routing::read(&s)?)?;
+            let MotionInput { intervals: lines, kinematics: k, .. } = transfer(&s, turn, &travel)?;
             Ok([
                 if lines.is_empty() {
                     "No distinct parts to compare".into()

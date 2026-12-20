@@ -52,7 +52,7 @@ fn reports(w: &mut World) -> Rc<Reports> {
 }
 
 /// The members a report reads: the power record, the bench and every board.
-fn inputs(session: &Session) -> Result<BTreeMap<String, String>, String> {
+pub(in crate::driver::ailuros_project) fn inputs(session: &Session) -> Result<BTreeMap<String, String>, String> {
     let mut paths_read = vec![record::PATH.to_owned()];
     paths_read.extend(["bench/layout.json", "bench/contacts.csv"].map(str::to_owned));
     paths_read.extend(paths::boards_of(session)?.into_iter().map(|(path, _, _)| path));

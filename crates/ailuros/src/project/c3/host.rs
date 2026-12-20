@@ -81,6 +81,14 @@ pub fn package(project: &BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, V
     for path in PORTABLE {
         package.insert(path.to_owned(), take(path)?.clone());
     }
+    for module in ["loopback","motion","local"] {
+        let path=format!("src/{module}.rs");
+        if let Some(source)=project.get(&path){
+            package.insert(path,source.clone());
+            package.get_mut("src/lib.rs").ok_or("Missing portable root.")?
+                .extend_from_slice(format!("pub mod {module};\n").as_bytes());
+        }
+    }
     Ok(package)
 }
 
@@ -106,7 +114,7 @@ pub fn run(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<(Stri
             "The program selected for cargo.test is absent; select it again in Tools".into(),
         );
     }
-    super::own_toolchain(adapter.id, &provider.path)?;
+    super::pinned_program(adapter.id, provider)?;
     if !provider.reviewed {
         return Err(format!(
             "The program selected for cargo.test reports version {}, which is not reviewed: {}",

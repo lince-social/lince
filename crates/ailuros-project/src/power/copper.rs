@@ -173,6 +173,7 @@ pub fn physical(
     record: &PowerRecord,
     celsius: Option<f64>,
 ) -> Result<Copper, Error> {
+    lince_ecad::kicad::finished::current(input.file).map_err(Error::Refused)?;
     let names = layout.layers.names.clone();
     let stated = record.board_copper(input.path);
     let mut assumed = Vec::new();
@@ -251,6 +252,8 @@ pub fn physical(
         }
     };
     let (board_nm, board_whence) = match file_board(input.file) {
+        _ if input.file.source().root().child("setup").and_then(|s| s.child("stackup")).is_some() =>
+            (lince_ecad::kicad::layout::stack(input.file).map_err(Error::Refused)?.thickness(), "board stack"),
         Some(nm) => (nm, "board file"),
         None => {
             assumed.push(format!(
@@ -501,7 +504,7 @@ fn net_on(input: &BoardInput<'_>, layout: &Layout, pin: &Pin) -> Result<String, 
 /// The net pad `pin` of `input`'s board is on: the net whose estimated paths a replacement
 /// removes.
 pub fn pad_net(input: &BoardInput<'_>, pin: &Pin) -> Result<String, Error> {
-    let layout = lince_ecad::kicad::layout::copper(input.file)
+    let layout = input.layout()
         .map_err(|why| Error::Refused(format!("{}: {why}", input.path)))?;
     net_on(input, &layout, pin)
 }
@@ -602,7 +605,7 @@ pub fn calculate(
     amps: f64,
     celsius: Option<f64>,
 ) -> Result<Calculated, Error> {
-    let layout = lince_ecad::kicad::layout::copper(input.file)
+    let layout = input.layout()
         .map_err(|why| Error::Refused(format!("{}: {why}", input.path)))?;
     let (net, other) = (net_on(input, &layout, from)?, net_on(input, &layout, to)?);
     if net != other {

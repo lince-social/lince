@@ -24,6 +24,7 @@ pub trait Chunks: Send + 'static {
 #[derive(Debug)]
 pub struct DirChunks {
     dir: PathBuf,
+    _writer: Option<crate::writer::Lease>,
 }
 
 fn hex(hash: &Hash) -> String {
@@ -34,6 +35,7 @@ impl DirChunks {
     /// Opens (creating it if needed) the chunk directory `dir`, and removes chunks left
     /// half-written by a crash.
     pub fn open(dir: &Path) -> io::Result<DirChunks> {
+        let writer = crate::writer::for_journal(dir)?;
         fs::create_dir_all(dir)?;
         for entry in fs::read_dir(dir)? {
             let name = entry?.file_name();
@@ -43,6 +45,7 @@ impl DirChunks {
         }
         Ok(DirChunks {
             dir: dir.to_path_buf(),
+            _writer: writer,
         })
     }
 

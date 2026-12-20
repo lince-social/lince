@@ -178,15 +178,23 @@ impl Log {
                 )));
             }
             let earlier = &doc.placements[&slot].service.earlier;
-            let mut intervals = earlier.iter();
-            for event in events.iter().filter(|e| e.phase == Phase::Removed) {
-                if !intervals.any(|i| {
-                    event.unit.as_ref().is_some_and(|u| {
-                        i.from == u.since && &*i.unit == u.serial.as_str() && i.to == Some(event.at)
-                    })
-                }) {
+            // Every removal after the first observation closes exactly one interval.
+            // Inventory that predates observations can only precede this entire suffix.
+            let mut intervals = earlier.iter().rev();
+            for event in events.iter().rev().filter(|e| e.phase == Phase::Removed) {
+                let matches = intervals.next().zip(event.unit.as_ref()).is_some_and(|(i, u)| {
+                    i.from == u.since && &*i.unit == u.serial.as_str() && i.to == Some(event.at)
+                });
+                if !matches {
                     return Err(refuse(&format!("missing observed interval at {key}")));
                 }
+            }
+            let first = &events[0];
+            let start = first.unit.as_ref().map_or(first.at, |u| u.since);
+            if intervals.any(|i| {
+                first.phase == Phase::Commissioned || i.to.is_none_or(|end| end > start)
+            }) {
+                return Err(refuse(&format!("unobserved installation at {key}")));
             }
         }
         Ok(())
@@ -197,7 +205,63 @@ impl Session {
     /// Once the project has observations, the scene and its service record must travel
     /// together. Only the guarded edit path can check that the two still agree.
     pub(crate) fn protects_observation(&self, path: &str) -> bool {
-        path == PATH || (path == crate::scene::PATH && self.bytes_of(PATH).is_some())
+        path == PATH || path == crate::stock::PATH || path == crate::scene::PATH
+    }
+
+    /// A serial may come back to the same slot. Count closed intervals as well as
+    /// recording the start, since several observations can share a clock tick.
+    pub fn installation_key(&self, slot: SlotId) -> Option<(u64, usize)> {
+        let placed = self.scene().placements.get(&slot)?;
+        Some((placed.installed()?.from, placed.service.earlier.len()))
+    }
+
+    /// A stock receipt can only name the last observed removal of a free unit.
+    /// Match the ordinal too, since exchanges can share an observation time.
+    pub fn confirmed_recovery(&self, serial: &str) -> Result<crate::ledger::Movement, Error> {
+        crate::ledger::transfer::available(self, serial).map_err(Error::Refused)?;
+        let doc = self.scene();
+        if doc.installed_at(serial).is_some() {
+            return Err(refuse("the module is still fitted"));
+        }
+        let log = Log::read(self.bytes_of(PATH).ok_or_else(|| refuse("no recorded removal"))?)?;
+        log.check_scene(doc)?;
+        let (slot, interval) = doc.history_of(serial).into_iter()
+            .max_by_key(|(_, i)| (i.to, i.from))
+            .ok_or_else(|| refuse("choose a previously fitted module"))?;
+        let at = interval.to.ok_or_else(|| refuse("record removal first"))?;
+        let prior = &doc.placements[&slot].service.earlier;
+        let index = prior.iter().rposition(|i| std::ptr::eq(i, interval))
+            .ok_or_else(|| refuse("no matching closed installation"))?;
+        let removed = log.placements.get(&slot.to_string()).and_then(|events| {
+            events.iter().rev().filter(|e| e.phase == Phase::Removed).nth(prior.len()-1-index)
+        });
+        if !removed.is_some_and(|e| e.at == at &&
+            e.unit.as_ref().is_some_and(|u| u.serial == serial && u.since == interval.from)) {
+            return Err(refuse("confirm the removal in Physical units before receiving stock"));
+        }
+        Ok(crate::ledger::Movement {
+            item: "recovered module".into(),
+            quantity: 1.,
+            unit: "each".into(),
+            installation: format!("{slot}/{}/{index}", interval.from),
+            unit_serial: Some(serial.into()),
+            at_s: at,
+            confirmed: true,
+        })
+    }
+
+    /// Check supported sources together before adopting an archive or a draft.
+    /// Future formats remain available for read-only inspection.
+    pub(crate) fn check_observations(&self) -> Result<(), Error> {
+        if let Some(bytes) = self.bytes_of(PATH)
+            && self.registry().support(PATH, bytes).writable()
+            && self.bytes_of(crate::scene::PATH).is_none_or(|scene| {
+                self.registry().support(crate::scene::PATH, scene).writable()
+            })
+        {
+            check_scene(bytes, self.scene())?;
+        }
+        Ok(())
     }
 
     /// A project made before service observations has no open replacement.
@@ -233,18 +297,41 @@ impl Session {
         let events = log.placements.entry(slot.to_string()).or_default();
         let phase = match action {
             Action::PowerDown => Phase::PoweredDown,
-            Action::Remove => Phase::Removed,
+            Action::Remove => {
+                if let Some(held) = &unit {
+                    let key = self.installation_key(slot).map(|(from, index)| format!("{slot}/{from}/{index}"));
+                    if crate::ledger::maintenance::history(self, &held.serial)
+                        .map_err(Error::Refused)?.iter().any(|(_, v)| {
+                            key.as_ref() == Some(&v.installation) && v.at > at
+                        }) {
+                        return Err(refuse("the removal precedes maintenance on this installation"));
+                    }
+                }
+                Phase::Removed
+            },
             Action::Fit(serial) => {
                 let serial = serial.trim();
+                let handoff = crate::ledger::transfer::available(self, serial).map_err(Error::Refused)?;
+                if let Some(t) = &handoff {
+                    let first = doc.history_of(serial).iter().all(|(_, i)| i.from < t.removed);
+                    if at < t.removed || first && (slot.to_string() != t.slot ||
+                        !events.last().is_some_and(|e| matches!(e.phase, Phase::PoweredDown | Phase::Removed))) {
+                        return Err(refuse("fit the recovered unit to its powered-down destination after release"));
+                    }
+                }
                 if let Some(other) = doc.installed_at(serial) {
                     return Err(refuse(&format!(
                         "remove {serial} at {other} before fitting it here"
                     )));
                 }
-                let initial = events.is_empty()
+                let history = doc.history_of(serial);
+                if history.iter().any(|(_, i)| i.to.is_none_or(|end| end > at)) {
+                    return Err(refuse("the unit's previous installation has not ended at this time"));
+                }
+                let initial = handoff.is_none() && events.is_empty()
                     && unit.is_none()
                     && doc.placements[&slot].service.earlier.is_empty()
-                    && doc.history_of(serial).is_empty();
+                    && history.is_empty();
                 unit = Some(Unit {
                     serial: serial.to_owned(),
                     since: at,
@@ -263,7 +350,12 @@ impl Session {
                 }
                 Phase::Identified
             }
-            Action::Return => Phase::Returned,
+            Action::Return => {
+                if let Some(held) = &unit {
+                    crate::ledger::transfer::may_bind(self, &held.serial, None).map_err(Error::Refused)?;
+                }
+                Phase::Returned
+            }
         };
         let event = Event { at, phase, unit };
         event.check(events.last())?;

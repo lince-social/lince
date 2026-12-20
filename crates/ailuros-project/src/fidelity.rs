@@ -45,6 +45,8 @@ use serde::{Deserialize, Serialize};
 use crate::Error;
 use crate::RevisionId;
 
+pub mod nested;
+
 /// The schema every version 1 fidelity policy carries.
 pub const SCHEMA: &str = "ailuros.fidelity/1";
 
@@ -424,7 +426,7 @@ pub fn resolve(
             });
         }
     }
-    let supplied: BTreeSet<&String> = policy.required_outputs.iter().collect();
+    let supplied:BTreeSet<&String>=policy.outputs.iter().filter_map(|(k,v)|(!v.trim().is_empty()).then_some(k)).collect();
     for (scope, pinned) in &applicable {
         if pinned.selection != Selection::Pin || **scope == source {
             continue;
@@ -585,9 +587,17 @@ pub fn resolve_demand(
             conflicts.join("; ")
         )));
     }
-    let group_of = |object: &str| -> Option<&BTreeSet<String>> {
-        deps.groups.iter().find(|g| g.contains(object))
-    };
+    // Overlapping groups form a single coupled component. Retain the
+    // reverse index even when the consumer starts at the far end.
+    let mut adjacent: BTreeMap<&str,Vec<&str>> = BTreeMap::new();
+    for group in &deps.groups {
+        if let Some(first) = group.first() {
+            for member in group.iter().skip(1) {
+                adjacent.entry(first).or_default().push(member);
+                adjacent.entry(member).or_default().push(first);
+            }
+        }
+    }
     let mut out = Resolved::default();
     // The work list: (object, output, who needs it).
     let mut pending: Vec<(String, String, String)> = consumers
@@ -603,32 +613,28 @@ pub fn resolve_demand(
     while !pending.is_empty() {
         out.rounds += 1;
         let mut next = Vec::new();
-        for (object, output, asker) in pending {
-            // A coupled group is one unit: the output is required of every member.
-            let members: Vec<String> = match group_of(&object) {
-                Some(g) => g.iter().cloned().collect(),
-                None => vec![object.clone()],
-            };
-            for member in members {
-                let fresh = out
-                    .required
-                    .entry(member.clone())
-                    .or_default()
-                    .insert(output.clone());
-                let askers = out
-                    .consumers_of
-                    .entry((member.clone(), output.clone()))
-                    .or_default();
-                let new_asker = askers.insert(asker.clone());
-                if fresh || new_asker {
-                    for (o, x) in deps
-                        .reads
-                        .get(&(member.clone(), output.clone()))
-                        .into_iter()
-                        .flatten()
-                    {
-                        next.push((o.clone(), x.clone(), asker.clone()));
-                    }
+        for (member, output, asker) in pending {
+            let fresh = out
+                .required
+                .entry(member.clone())
+                .or_default()
+                .insert(output.clone());
+            let askers = out
+                .consumers_of
+                .entry((member.clone(), output.clone()))
+                .or_default();
+            let new_asker = askers.insert(asker.clone());
+            if fresh || new_asker {
+                for other in adjacent.get(member.as_str()).into_iter().flatten() {
+                    next.push(((*other).to_owned(),output.clone(),asker.clone()));
+                }
+                for (o, x) in deps
+                    .reads
+                    .get(&(member.clone(), output.clone()))
+                    .into_iter()
+                    .flatten()
+                {
+                    next.push((o.clone(), x.clone(), asker.clone()));
                 }
             }
         }
@@ -641,16 +647,10 @@ pub fn resolve_demand(
 /// that the run requires. The error names the missing outputs, which are **unavailable**, not
 /// zero: a room may need only light, while a connected battery study also needs a load.
 pub fn replaceable(substitute: &Policy, demand: &BTreeSet<String>) -> Result<(), Vec<String>> {
-    let supplied: BTreeSet<&String> = substitute
-        .required_outputs
-        .iter()
-        .chain(substitute.outputs.keys())
-        .collect();
-    let missing: Vec<String> = demand
-        .iter()
-        .filter(|o| !supplied.contains(o))
-        .cloned()
-        .collect();
+    // A required output is a demand, never evidence of a producer.
+    let missing: Vec<String> = demand.iter().chain(&substitute.required_outputs)
+        .filter(|name| substitute.outputs.get(*name).is_none_or(|port| port.trim().is_empty()))
+        .cloned().collect::<BTreeSet<_>>().into_iter().collect();
     if missing.is_empty() {
         Ok(())
     } else {

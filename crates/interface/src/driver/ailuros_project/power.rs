@@ -82,8 +82,14 @@ use lince_ecad::kicad::circuit::ProjectSheet;
 use super::circuit::{self, kicad_files};
 use super::{Castle, Shared, caption};
 
+pub(in crate::driver::ailuros_project) mod drive;
+mod energy;
+pub(super) mod experiment;
+pub(crate) use experiment::coupled_detail;
+mod link;
 mod paths;
-mod timeline;
+pub(super) mod timeline;
+mod wireless;
 
 /// One traced load of one project, with the prediction it keeps.
 pub(crate) struct Traced {
@@ -239,29 +245,15 @@ fn selected_pin(session: &Session, key: &ObjectKey) -> Result<Pin, String> {
         }
         ObjectKey::SheetPin { sheet_path, symbol, pin } => {
             let sheet = ProjectSheet::read(&kicad_files(session))?;
-            let (wanted, number) = (symbol.as_str(), pin.as_str());
-            let mut found: Vec<(String, String)> = sheet
-                .parts()?
-                .into_iter()
-                .flat_map(move |part| {
-                    let reference = part.reference;
-                    part.pins
-                        .into_values()
-                        .filter(move |id| id.symbol == wanted && id.number == number)
-                        .map(move |id| (id.path, reference.clone()))
-                })
-                .collect();
-            if let Some(exact) = found.iter().position(|(path, _)| path == sheet_path) {
-                found = vec![found.swap_remove(exact)];
-            }
-            match found.as_slice() {
-                [(_, reference)] => Ok(Pin {
-                    part: reference.clone(),
-                    pin: pin.clone(),
-                }),
-                [] => Err(format!("the sheet has no pin {pin} on symbol {symbol}")),
-                _ => Err(format!("symbol {symbol} is placed more than once")),
-            }
+            let id = lince_ecad::kicad::sheet::PinId {
+                path: sheet_path.clone(),
+                symbol: symbol.clone(),
+                number: pin.clone(),
+            };
+            let part = sheet.placed_pin(&id).and_then(|at| sheet.reference(at))
+                .ok_or_else(|| format!("No pin {pin} of {symbol} remains on sheet {sheet_path}."))?;
+            sheet.terminal(&format!("{part}.{pin}"))?;
+            Ok(Pin { part, pin: pin.clone() })
         }
         ObjectKey::BoardPad {
             board,
@@ -278,6 +270,14 @@ fn selected_pin(session: &Session, key: &ObjectKey) -> Result<Pin, String> {
                 .find(|p| p.uuid == *footprint)
                 .and_then(|p| p.reference())
                 .ok_or_else(|| format!("{board} places no footprint {footprint} with a reference"))?;
+            if file.placements().iter().filter(|p| p.reference() == Some(part)).count() != 1 {
+                return Err(format!("Annotate the two or more occurrences of {part} separately."));
+            }
+            if pad.is_empty() || !file.placement(footprint)
+                .is_some_and(|p| p.footprint.pads.iter().any(|p| p.number == *pad))
+            {
+                return Err(format!("No electrical pad {pad} of {part} remains on {board}."));
+            }
             Ok(Pin {
                 part: part.to_owned(),
                 pin: pad.clone(),
@@ -532,20 +532,13 @@ fn ambient_of(text: &str) -> Result<Option<f64>, String> {
 type Placing = Option<(String, BoardFile, RevisionId)>;
 
 fn board_placing(session: &Session, part: &str) -> Result<Placing, String> {
-    let Some((path, staged)) = session
-        .sources()
-        .iter()
-        .find(|(p, _)| p.starts_with("electronics/") && p.ends_with(".kicad_pcb"))
-    else {
-        return Ok(None);
-    };
-    let name = &path["electronics/".len()..];
-    let file = BoardFile::parse(name, &staged.bytes)?;
-    if !board::places(&file, part) {
-        return Ok(None);
+    let mut boards = paths::boards_of(session)?.into_iter()
+        .filter(|(_, file, _)| board::places(file, part));
+    let found = boards.next();
+    if boards.next().is_some() {
+        return Err(format!("{part} is placed on multiple boards. Use distinct references to select a power path."));
     }
-    let revision = RevisionId(format!("{path} sha256 {}", staged.digest));
-    Ok(Some((path.clone(), file, revision)))
+    Ok(found)
 }
 
 /// `part`'s round trip as `session` states it now: on the board when the board places it, its
@@ -800,7 +793,15 @@ fn hole_of(at: &ObjectRef) -> String {
 /// `line` of `traced`, said as stale while a member it read has changed: no fresh verdict is
 /// given until it is traced again.
 pub(crate) fn stale_or(session: &Session, traced: &Traced, line: fn(&Traced) -> String) -> String {
-    let changed = traced.changed(session);
+    let mut changed = traced.changed(session);
+    for path in traced.read.keys().filter(|p| p.ends_with(".kicad_pcb")) {
+        if let Some(bytes) = session.bytes_of(path)
+            && let Err(reason) = lince_ecad::kicad::board::BoardFile::parse(path, bytes)
+                .and_then(|f| lince_ecad::kicad::finished::current(&f))
+        {
+            changed.push(reason);
+        }
+    }
     if changed.is_empty() {
         return line(traced);
     }
@@ -1050,6 +1051,9 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
+    experiment::controls(w, section, view);
+    drive::controls(w,section,view);
+
     // The supply.
     let row = look::wrap_row(w, section);
     let plus = field(w, row, "Supply lead", "J1.1", 70.);
@@ -1291,6 +1295,8 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 
     // The saved experiment's timing limits and source schedule.
+    link::controls(w, section, view);
+    wireless::controls(w, section, view);
     let row = look::wrap_row(w, section);
     let experiment = field(w, row, "Experiment", "", 120.);
     let link = field(w, row, "Link", "", 90.);
@@ -1349,6 +1355,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             Arc::from(experiment_line(&shared.session.borrow(), &id))
         });
     }
+    energy::controls(w, section, view, experiment);
 
     // Every supply and return, followed from the source.
     let row = look::wrap_row(w, section);

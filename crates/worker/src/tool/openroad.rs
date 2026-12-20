@@ -81,7 +81,7 @@ pub const FLOW: Adapter = Adapter {
     stderr: STDERR,
     from_stdout: None,
     unsupported: supported,
-    outputs: &["route.def", "flow.rpt"],
+    outputs: &["route.def", "layout.v", "parasitics.spef", "flow.rpt"],
     max_output_bytes: 64 * 1024 * 1024,
     validate: validate_flow,
     diagnose: diagnose_report,
@@ -150,6 +150,19 @@ pub fn restricted_inputs(inv: &Invocation) -> Vec<String> {
 
 /// A routed DEF names its design and closes its component and net sections; a flow report is text.
 fn validate_flow(name: &str, bytes: &[u8]) -> Result<(), String> {
+    if matches!(name, "parasitics.spef" | "layout.v") {
+        text(name, bytes)?;
+        let expected = if name == "layout.v" {
+            ["module ", "endmodule"]
+        } else {
+            ["*SPEF ", "*DESIGN "]
+        };
+        let src = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+        if expected.iter().any(|key| !src.contains(key)) {
+            return Err(format!("{name} is missing its design or format declaration"));
+        }
+        return Ok(());
+    }
     if name == "route.def" {
         text(name, bytes)?;
         let body = std::str::from_utf8(bytes).map_err(|e| format!("{name} is not UTF-8: {e}"))?;

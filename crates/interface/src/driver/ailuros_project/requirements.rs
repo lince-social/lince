@@ -78,6 +78,14 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             run(w, &v, "Attach requirement", typed.map(Change::Add));
         });
     }
+    super::studies::records::section(w, section, view, "Inspect requirement evidence", move |w,body,v| {
+        super::studies::records::show(w,body,v,"Requirement evidence",move |w,s| {
+            let key = look::field_text(w,id);
+            let set = s.requirements().map_err(|e|e.to_string())?;
+            let r = set.get(key.trim()).ok_or("Choose a requirement id above.")?;
+            Ok(lince_ailuros_project::acceptance::campaign::dossier::trace(s,r))
+        });
+    });
     let row = look::wrap_row(w, section);
     let kind = input(w, row, "Trace kind", 90., 16);
     let object = input(w, row, "Traced object", 260., 400);

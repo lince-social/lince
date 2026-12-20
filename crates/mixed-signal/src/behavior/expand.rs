@@ -231,6 +231,9 @@ pub struct Inputs {
     pub analysis: Analysis,
     /// Whether an occurrence override is admitted for this study.
     pub overrides: bool,
+    /// The SI values resolved on this occurrence before enabling any study
+    /// overrides. Keep them when the study is disabled or a setting removed.
+    pub component: BTreeMap<String, f64>,
     pub values: BTreeMap<String, Supplied>,
 }
 
@@ -244,12 +247,48 @@ impl Inputs {
             revision,
             analysis,
             overrides: false,
+            component: BTreeMap::new(),
             values: BTreeMap::new(),
         }
     }
+    /// Read each required reference against the current sheet occurrence.
+    /// Resolve all references before replacing any component input.
+    pub fn bind_fields(
+        &mut self,
+        definition: &Definition,
+        mut read: impl FnMut(&str, &str) -> Result<f64, String>,
+    ) -> Result<(), String> {
+        if definition.id != self.definition || definition.revision != self.model_revision {
+            return Err("Resolve the fields against the selected model revision.".into());
+        }
+        let mut fields = BTreeMap::new();
+        for (name, spec) in &definition.parameters {
+            let Some(field) = &spec.field else { continue };
+            let value = read(field, &spec.unit).map_err(|e| format!("{name} from {field} · {e}"))?;
+            range(name, value, spec.min, spec.max).map_err(|e| format!("{field} · {e}"))?;
+            fields.insert(name.clone(), value);
+        }
+        // A new reading replaces only the fields it resolved. A measured
+        // override stays above that reading until its study is disabled.
+        for (name, value) in fields {
+            if self.values.get(&name).is_some_and(|v| matches!(v.origin, Origin::Component)) {
+                self.values.remove(&name);
+            }
+            self.component.insert(name, value);
+        }
+        Ok(())
+    }
+
     /// The same with one supplied setting, for the common single-knob case.
     pub fn with(mut self, name: &str, supplied: Supplied) -> Self {
-        self.values.insert(name.to_string(), supplied);
+        if let (Origin::Component, Setting::Number(value)) = (&supplied.origin, supplied.setting) {
+            self.component.insert(name.to_owned(), value);
+            if self.values.get(name).is_some_and(|v| matches!(v.origin, Origin::Component)) {
+                self.values.remove(name);
+            }
+        } else {
+            self.values.insert(name.to_string(), supplied);
+        }
         self
     }
 }
@@ -353,6 +392,10 @@ impl Definition {
         if !self.analyses.contains(&inputs.analysis) {
             return Err(Error::UnsupportedAnalysis(inputs.analysis.to_string()));
         }
+        for (name, &value) in &inputs.component {
+            let spec = self.parameters.get(name).ok_or_else(|| Error::UnknownInput(name.clone()))?;
+            range(name, value, spec.min, spec.max)?;
+        }
         for name in inputs.values.keys() {
             if !self.parameters.contains_key(name) && !self.controls.contains_key(name) {
                 return Err(Error::UnknownInput(name.clone()));
@@ -365,9 +408,9 @@ impl Definition {
             refusals: Vec::new(),
         };
         for (name, spec) in &self.parameters {
-            let fallback = spec
-                .default
-                .map(|value| Supplied::number(value, Origin::Default));
+            let fallback = inputs.component.get(name)
+                .map(|&value| Supplied::number(value, Origin::Component))
+                .or_else(|| spec.default.map(|value| Supplied::number(value, Origin::Default)));
             let supplied = self.admitted(inputs, name, fallback, &mut resolved.refusals)?;
             let supplied = supplied.ok_or_else(|| Error::Unresolved(name.clone()))?;
             let Setting::Number(value) = supplied.setting else {
@@ -411,8 +454,14 @@ impl Definition {
         let Some(supplied) = inputs.values.get(name) else {
             return Ok(fallback);
         };
+        if matches!(supplied.origin, Origin::Default)
+            || (matches!(supplied.origin, Origin::Stimulus) && !self.controls.contains_key(name))
+            || (matches!(supplied.origin, Origin::Component) && !self.parameters.contains_key(name))
+        {
+            return Err(Error::Schema(format!("The declared input {name:?} cannot take a value from {:?}", supplied.origin)));
+        }
         if let Origin::Measured { source } = &supplied.origin
-            && source.trim().is_empty()
+            && (source.trim().is_empty() || source.len() > 512 || source.chars().any(char::is_control))
         {
             return Err(Error::Schema(format!(
                 "input {name:?}: a measured override must name its source"

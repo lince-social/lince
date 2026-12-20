@@ -35,6 +35,7 @@ pub(crate) fn place_copies(
     name: &str,
     count: u64,
 ) -> Result<(ObjectRef, Vec<ObjectRef>), String> {
+    let source = shared.work.lamps.borrow().source.clone();
     let design = {
         let session = shared.session.borrow();
         let held = |object: Option<ObjectRef>| match object.map(|o| o.key) {
@@ -44,15 +45,12 @@ pub(crate) fn place_copies(
             _ => None,
         };
         let room = shared.work.room.borrow().definition.clone();
-        held(room).or_else(|| held(shared.selected()))
+        if source.is_some() { held(room) } else { held(room).or_else(|| held(shared.selected())) }
     };
-    let placed = place_in(
-        &mut shared.session.borrow_mut(),
-        &shared.project,
-        design,
-        name,
-        count,
-    )?;
+    let placed = match source {
+        Some(source) => super::lamps::source::place(&mut shared.session.borrow_mut(), &source, design, count)?,
+        None => place_in(&mut shared.session.borrow_mut(), &shared.project, design, name, count)?,
+    };
     refresh(shared);
     Ok(placed)
 }

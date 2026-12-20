@@ -131,6 +131,11 @@ fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
     assert!(gap(&opening, x, Wall::Right).interfering());
     assert!(gap_text(&session, Wall::Right).starts_with("\u{2212}0.500 mm · interference · "));
     assert_eq!(terminals_text(&session), format!("{PCB}: {GROUPS}"));
+    let moved_trace = impact::trace(&session).expect("connector comparison");
+    assert!(moved_trace.contains("Cutout right · +0.500 mm → −0.500 mm interference"));
+    assert!(moved_trace.contains("Copper before") && moved_trace.contains("Copper now"));
+    assert!(moved_trace.contains("J1.2 · SENSE → SENSE"));
+    assert!(moved_trace.contains("Firmware · ") && moved_trace.contains("Cable · "));
     let board_bytes = session.bytes_of(PCB).expect("the board").to_vec();
 
     // Change only the opening: one source restaged, the board's bytes and place untouched.
@@ -152,6 +157,12 @@ fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
     let (right, _) = read_now(&session);
     assert!((right - 0.5).abs() <= NOMINAL_MM, "{right}");
     assert_eq!(session.bytes_of(PCB), Some(board_bytes.as_slice()));
+    let repaired = impact::trace(&session).expect("follow just the opening edit");
+    assert!(repaired.contains("Cutout right · +0.500 mm → −0.500 mm interference · now +0.500 mm clear"));
+    session.undo().expect("undo the repair");
+    assert_eq!(impact::trace(&session).unwrap(), moved_trace);
+    session.redo().expect("redo the repair");
+    assert_eq!(impact::trace(&session).unwrap(), repaired);
 
     // Save, reopen from the archive alone: +0.50 mm, J1 still at 11 mm, the board where it was
     // placed and every terminal on the copper it started on.

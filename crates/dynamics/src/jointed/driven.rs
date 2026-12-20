@@ -164,6 +164,37 @@ impl Driven {
         })
     }
 
+    /// The accepted zero pose defines a common angular frame even when the
+    /// bodies have different principal axes. Anchors are already body-local.
+    pub fn align_mates(&mut self, axes:&[[f64;3]]) -> Result<(),Refused>{
+        if axes.len()!=self.rig.fixture.mates.len(){return Err(invalid())}
+        let world=&mut self.rig.world;
+        let mut seen=0;
+        for ((_,j),(mate,axis)) in world.impulse_joints.iter_mut().skip(self.pins.len())
+            .zip(self.rig.fixture.mates.iter().zip(axes)){
+            let [a,b]=mate.bodies.map(|k|self.rig.handles[k]);
+            if (a,b)!=(j.body1(),j.body2()) || !finite(axis)||v(*axis).length()<r(1e-9){return Err(invalid())}
+            let common=GenericJoint::complete_ang_frame(v(*axis).normalize());
+            j.data.local_frame1.rotation=world.bodies[a].rotation().inverse()*common;
+            j.data.local_frame2.rotation=world.bodies[b].rotation().inverse()*common;
+            seen+=1;
+        }
+        if seen!=axes.len(){return Err(invalid())}
+        Ok(())
+    }
+
+    /// The force balance and the integrator must share the same gravity and dt.
+    pub fn gravity(&mut self, acceleration:[f64;3])->Result<(),Refused>{
+        if !finite(&acceleration) || !v(acceleration).is_finite(){return Err(invalid())}
+        self.rig.fixture.gravity=acceleration;
+        self.rig.world.gravity=v(acceleration);
+        Ok(())
+    }
+
+    pub fn balance(&self, body:usize)->Option<[f64;6]>{
+        self.rig.constraint_wrench(body)
+    }
+
     pub fn state(&self, body: usize) -> Option<BodyState> {
         self.rig.state(body)
     }
@@ -267,7 +298,8 @@ impl Driven {
         if !(1..=100_000_000).contains(&ns) {
             return Err(invalid());
         }
-        self.rig.world.integration_parameters.dt = r(ns as f64 * 1e-9);
+        self.rig.fixture.step=ns as f64*1e-9;
+        self.rig.world.integration_parameters.dt = r(self.rig.fixture.step);
         self.rig.step();
         Ok(())
     }

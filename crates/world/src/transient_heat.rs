@@ -28,6 +28,12 @@ pub struct Slab {
     pub film: f64,
     pub emissivity: f64,
 }
+/// Implicit evolution for slabs connected by finite thermal contacts.
+pub fn run_connected(network: &crate::connected_heat::Network, dt: f64, steps: usize, settings: &StudySettings)
+    -> Result<crate::connected_heat::Trace, String> {
+    crate::connected_heat::solve(network, Some((dt,steps)), settings)
+}
+
 /// The strict limit on the Biot number for reducing a field to one temperature. The classical
 /// lumped-capacitance limit is 0.1; this one is half of it, so 0.05 is admitted and 0.1 is not.
 pub const BIOT_LIMIT: f64 = 0.05;
@@ -145,6 +151,17 @@ pub fn run(
     steps: usize,
     settings: &StudySettings,
 ) -> Result<Run, StudyError> {
+    run_with_faces(slab, start, dt, steps, [0.; 2], settings)
+}
+
+/// As in run, with prescribed total powers spread uniformly across the
+/// lower and upper faces. Positive values heat the solid. The surface node
+/// owns half a cell of heat capacity but receives the full boundary flux.
+pub fn run_with_faces(
+    slab: Slab, start: &[f64], dt: f64, steps: usize,
+    face_w: [f64; 2], settings: &StudySettings,
+) -> Result<Run, StudyError> {
+    settings.admits()?;
     slab.admits()?;
     if steps == 0 || steps > 1_000_000 {
         return Err(StudyError::Budget {
@@ -169,7 +186,7 @@ pub fn run(
     let (mut absorbed_j, mut lost_j) = (0., 0.);
     for taken in 0..steps {
         let step = slab
-            .advance(&temperature, dt)
+            .advance_with_faces(&temperature, dt, face_w)
             .map_err(|reason| StudyError::Geometry { condition: reason })?;
         temperature = step.temperature;
         absorbed_j += step.absorbed_j;
@@ -224,8 +241,12 @@ impl Slab {
         (values.iter().sum::<f64>() - 0.5 * (values[0] + values[last])) / last as f64
     }
     pub fn advance(self, before: &[f64], dt: f64) -> Result<Step, String> {
+        self.advance_with_faces(before, dt, [0.; 2])
+    }
+
+    pub fn advance_with_faces(self, before: &[f64], dt: f64, face_w: [f64; 2]) -> Result<Step, String> {
         let n = before.len();
-        if !(3..=257).contains(&n)
+        if !(3..=257).contains(&n) || face_w.iter().any(|w| !w.is_finite())
             || ![
                 self.length,
                 self.area,
@@ -272,7 +293,7 @@ impl Slab {
                     diag[i] += g
                 }
                 if face {
-                    r += loss(t[i]);
+                    r += loss(t[i]) - face_w[usize::from(i != 0)];
                     diag[i] += derivative(t[i])
                 }
                 rhs[i] = -r;
@@ -296,7 +317,7 @@ impl Slab {
                 }
             }
             if change < 1e-9 {
-                let absorbed = self.source_w * dt;
+                let absorbed = (self.source_w + face_w[0] + face_w[1]) * dt;
                 let lost = (loss(t[0]) + loss(t[n - 1])) * dt;
                 let balance =
                     self.capacity() * (Self::mean(&t) - Self::mean(before)) - absorbed + lost;
@@ -329,6 +350,12 @@ mod tests {
         };
         let step = slab.advance(&[300.; 9], 2.).unwrap();
         assert!((step.temperature[4] - 300.2).abs() < 1e-9);
+        assert!(step.imbalance_j.abs() < 1e-7);
+        let slab = Slab { source_w: 0., ..slab };
+        let step = slab.advance_with_faces(&[300.; 9], 2., [0., 1000.]).unwrap();
+        assert!(step.temperature[8] > step.temperature[7]);
+        assert!((Slab::mean(&step.temperature) - 300.2).abs() < 1e-9);
+        assert!((step.absorbed_j - 2000.).abs() < 1e-7);
         assert!(step.imbalance_j.abs() < 1e-7);
     }
 }

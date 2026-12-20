@@ -7,7 +7,7 @@
 //! - **Only when asked.** A job is built and dispatched by the `Check with KiCad` button and by
 //!   nothing else: opening, reopening or joining a project runs no tool.
 //! - **Immutable staged inputs.** The job freezes the digests of the one sheet and the project
-//!   file it reads ([`spec`]) and carries their bytes; the worker runs only bytes that hash to
+//!   file it reads ([`for_kind`]) and carries their bytes; the worker runs only bytes that hash to
 //!   what was frozen ([`frozen`]). The verdict is reached against those same bytes, never against
 //!   the sheet as it stands when the reply arrives, and the session lands the reply against its
 //!   own read set: a reply to a sheet that changed since is offered for inspection and never
@@ -27,7 +27,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex, PoisonError};
+use lince_worker::Cancel;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use lince_ailuros_project::Error;
@@ -54,8 +55,8 @@ static NEXT: AtomicU64 = AtomicU64::new(1 << 48);
 static HELD: Mutex<bool> = Mutex::new(false);
 /// Wakes held checks when the hold is released or one of them is stopped.
 static WAKE: Condvar = Condvar::new();
-/// The checks asked to stop ([`cancel`]): one still held never runs, and answers `Cancelled`.
-static CANCELLED: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
+/// Every queued or running check shares its stop channel with the launcher.
+static ACTIVE: Mutex<BTreeMap<u64, Arc<Cancel>>> = Mutex::new(BTreeMap::new());
 /// The spec each check in flight was dispatched with, so a resumed run is compared with exactly
 /// the bytes it froze ([`spec_of`]).
 static SPECS: Mutex<BTreeMap<u64, JobSpec>> = Mutex::new(BTreeMap::new());
@@ -69,14 +70,12 @@ pub(crate) fn hold(on: bool) {
     WAKE.notify_all();
 }
 
-/// Asks check `id` to stop. One still held at its start never runs; one already running cannot
-/// be interrupted, and its late answer is adopted by nothing, because the session let it go.
+/// Stop the launcher too when the check already started.
 pub(crate) fn cancel(id: u64) {
     let _held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
-    CANCELLED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(id);
+    if let Some(cancel) = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).get(&id) {
+        cancel.cancel();
+    }
     WAKE.notify_all();
 }
 
@@ -91,6 +90,7 @@ pub(crate) fn spec_of(id: u64) -> Option<JobSpec> {
 
 /// Forgets the spec of check `id` once its answer is taken.
 pub(crate) fn landed(id: u64) {
+    ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
     SPECS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -98,21 +98,12 @@ pub(crate) fn landed(id: u64) {
 }
 
 /// Waits while checks are held; whether check `id` was stopped meanwhile.
-fn stopped_while_held(id: u64) -> bool {
-    let cancelled = |id: u64| {
-        CANCELLED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(&id)
-    };
+fn stopped_while_held(cancel: &Cancel) -> bool {
     let held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
     let _ = WAKE
-        .wait_timeout_while(held, HOLD_LIMIT, |held| *held && !cancelled(id))
+        .wait_timeout_while(held, HOLD_LIMIT, |held| *held && !cancel.is_cancelled())
         .unwrap_or_else(PoisonError::into_inner);
-    CANCELLED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&id)
+    cancel.is_cancelled()
 }
 
 /// A `kicad-cli` that may run here: the program its grant names, the version stated for it, the
@@ -120,6 +111,7 @@ fn stopped_while_held(id: u64) -> bool {
 #[derive(Clone, Debug)]
 pub(crate) struct Installation {
     program: known::Program,
+    expected: String,
     source: String,
     shim: PathBuf,
 }
@@ -129,6 +121,7 @@ pub(crate) fn installation(
     w: &World,
     source: Option<&str>,
     version: Option<&str>,
+    digest: Option<&str>,
 ) -> Result<Installation, String> {
     let source = source.ok_or("no local kicad-cli installation has been selected here")?;
     let version = version
@@ -154,6 +147,7 @@ pub(crate) fn installation(
          `bounded-tool`, so kicad-cli cannot be started confined",
     )?;
     Ok(Installation {
+        expected: digest.ok_or("Verify the KiCad installation in Tools.")?.into(),
         program: known::Program {
             path,
             version: version.to_owned(),
@@ -166,7 +160,17 @@ pub(crate) fn installation(
 /// The check of `session` as it stands: one sheet and its project file, frozen by digest, their
 /// bytes carried with the job. A project with no sheet, more than one sheet or no project file is
 /// refused with the reason.
+#[cfg(test)]
 pub(crate) fn spec(session: &Session) -> Result<JobSpec, String> {
+    for_kind(session, JobKind::KicadNetlist)
+}
+
+pub(crate) fn for_kind(session: &Session, kind: JobKind) -> Result<JobSpec, String> {
+    let experiment = match kind {
+        JobKind::KicadNetlist => "kicad-check",
+        JobKind::KicadErc => "kicad-erc",
+        _ => return Err("Select an independent KiCad schematic check".into()),
+    };
     let pick = |suffix: &str| -> Vec<(&String, &lince_ailuros_project::session::Staged)> {
         session
             .sources()
@@ -180,7 +184,7 @@ pub(crate) fn spec(session: &Session) -> Result<JobSpec, String> {
         [] => return Err("the project has no sheet to check yet".to_owned()),
         many => {
             return Err(format!(
-                "the reviewed kicad.sch.netlist adapter takes one sheet, and this project has {}; \
+                "the reviewed KiCad check takes one sheet, and this project has {}; \
                  a hierarchical project is not checked partly",
                 many.len()
             ));
@@ -201,10 +205,10 @@ pub(crate) fn spec(session: &Session) -> Result<JobSpec, String> {
     .into_iter()
     .collect();
     Ok(JobSpec::new(
-        JobKind::KicadNetlist,
+        kind,
         read,
         serde_json::json!({
-            "experiment": "kicad-check",
+            "experiment": experiment,
             "sheet": sheet,
             "sheet_text": text(sheet, &sheet_staged.bytes)?,
             "project": project,
@@ -215,13 +219,18 @@ pub(crate) fn spec(session: &Session) -> Result<JobSpec, String> {
 
 /// The sheet and project bytes `spec` carries, when each hashes to the digest the job froze.
 fn frozen(spec: &JobSpec) -> Result<[(String, Vec<u8>); 2], String> {
-    if spec.kind != JobKind::KicadNetlist {
-        return Err(format!("{} is not a KiCad netlist check", spec.kind.id()));
+    if !matches!(spec.kind, JobKind::KicadNetlist | JobKind::KicadErc)
+        || spec.read.len() != 2 || spec.expect.as_slice() != spec.kind.outputs() {
+        return Err("This job does not specify a single complete KiCad check".into());
     }
     let one = |name: &str| -> Result<(String, Vec<u8>), String> {
         let path = spec.settings[name]
             .as_str()
             .ok_or_else(|| format!("the job names no {name}"))?;
+        let suffix = if name == "sheet" { ".kicad_sch" } else { ".kicad_pro" };
+        if !path.starts_with(ELECTRONICS) || !path.ends_with(suffix) {
+            return Err(format!("Invalid {name} input {path}"));
+        }
         let text = spec.settings[format!("{name}_text")]
             .as_str()
             .ok_or_else(|| format!("the job carries no {name}"))?;
@@ -253,9 +262,10 @@ pub(crate) fn dispatch(
     };
     check_inputs(spec)?;
     let [(_, sheet), (_, project)] = frozen(spec).map_err(unavailable)?;
+    let stop = Arc::new(Cancel::new().map_err(|e| unavailable(e.to_string()))?);
     let running = Running {
         id: NEXT.fetch_add(1, Ordering::Relaxed),
-        kind: JobKind::KicadNetlist,
+        kind: spec.kind,
         read_digest: spec.read_digest(),
     };
     let (installation, poster, answered) = (installation.clone(), poster.clone(), running.clone());
@@ -264,14 +274,15 @@ pub(crate) fn dispatch(
         .unwrap_or_else(PoisonError::into_inner)
         .insert(running.id, spec.clone());
     let id = running.id;
+    ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).insert(id, stop.clone());
     std::thread::Builder::new()
         .name("kicad-check".into())
         .spawn(move || {
             // A check stopped while it was held never runs: nothing is exported or adopted.
-            let outcome = if stopped_while_held(id) {
+            let outcome = if stopped_while_held(&stop) {
                 Outcome::Cancelled
             } else {
-                execute(&installation, sheet, project)
+                execute(&installation, sheet, project, answered.kind, &stop)
             };
             let reply = Reply {
                 running: answered,
@@ -279,22 +290,41 @@ pub(crate) fn dispatch(
             };
             poster.post(move |w: &mut World| land(w, reply));
         })
-        .map_err(|e| unavailable(format!("the check could not wait for its worker: {e}")))?;
+        .map_err(|e| {
+            landed(id);
+            unavailable(format!("the check could not wait for its worker: {e}"))
+        })?;
     Ok(running)
 }
 
-/// One confined `kicad.sch.netlist` run, start to finish, on the waiting thread.
-fn execute(installation: &Installation, sheet: Vec<u8>, project: Vec<u8>) -> Outcome {
-    match known::confined(
-        kicad::NETLIST.id,
+/// One confined KiCad check on the waiting thread.
+fn execute(
+    installation: &Installation,
+    sheet: Vec<u8>,
+    project: Vec<u8>,
+    kind: JobKind,
+    cancel: &Cancel,
+) -> Outcome {
+    if let Err(why) = experiment_worker::verify_program(&installation.program.path, &installation.expected) {
+        return Outcome::Unavailable(why);
+    }
+    let (adapter, output, adopted) = match kind {
+        JobKind::KicadNetlist => (kicad::NETLIST.id, "netlist.xml", ADOPTED),
+        JobKind::KicadErc => (kicad::ERC.id, "erc.json", "erc.json"),
+        _ => return Outcome::Unavailable("Unsupported KiCad job".into()),
+    };
+    match known::confined_with(
+        adapter,
         vec![("sheet", sheet), ("project", project)],
         BTreeMap::new(),
         &installation.program,
         &installation.shim,
+        cancel,
     ) {
-        Ok(mut outputs) => match outputs.remove("netlist.xml") {
+        _ if cancel.is_cancelled() => Outcome::Cancelled,
+        Ok(mut outputs) => match outputs.remove(output) {
             Some(netlist) => Outcome::Completed {
-                outputs: [(ADOPTED.to_owned(), netlist)].into_iter().collect(),
+                outputs: [(adopted.to_owned(), netlist)].into_iter().collect(),
                 diagnostics: Vec::new(),
                 tool: Some(Tool {
                     id: kicad::NETLIST.program,
@@ -303,9 +333,11 @@ fn execute(installation: &Installation, sheet: Vec<u8>, project: Vec<u8>) -> Out
                     self_tested: true,
                 }),
             },
-            None => Outcome::Failed("kicad-cli ran but wrote no netlist".to_owned()),
+            None => Outcome::Failed(format!("kicad-cli wrote no {output}")),
         },
-        Err(why) => Outcome::Failed(why),
+        Err(known::RunError::Cancelled) => Outcome::Cancelled,
+        Err(known::RunError::Unavailable(why)) => Outcome::Unavailable(why),
+        Err(known::RunError::Failed(why)) => Outcome::Failed(why),
     }
 }
 
@@ -320,6 +352,16 @@ pub(crate) fn verdict(spec: &JobSpec, netlist: &[u8]) -> Result<String, String> 
                 .map(|name| (name.to_owned(), bytes))
         })
         .collect();
+    if spec.kind == JobKind::KicadErc {
+        let findings = kicad::read_erc(netlist, kicad::ReadLimits::DEFAULT)?;
+        let count = findings.len();
+        let mut lines = vec![format!("KiCad ERC · {count} finding(s)")];
+        lines.extend(findings.into_iter().take(64));
+        if count > 64 {
+            lines.push("All findings are retained in erc.json.".into());
+        }
+        return Ok(lines.join("\n"));
+    }
     compared(&files, netlist)
 }
 
@@ -476,6 +518,14 @@ mod tests {
         let [(sheet, _), (project, _)] = frozen(&spec).expect("the carried bytes are frozen");
         assert!(sheet.ends_with(".kicad_sch") && project.ends_with(".kicad_pro"));
 
+        let mut erc = for_kind(&example.session, JobKind::KicadErc).expect("electrical rules");
+        assert_eq!(erc.read, spec.read);
+        assert_ne!(erc.settings["experiment"], spec.settings["experiment"]);
+        assert_eq!(erc.expect, vec!["erc.json"]);
+        assert!(verdict(&erc, b"<netlist/>").is_err());
+        erc.expect = spec.expect.clone();
+        assert!(frozen(&erc).is_err());
+
         // Bytes other than the frozen ones are never run.
         let mut altered = spec.clone();
         altered.settings["sheet_text"] = serde_json::json!("(kicad_sch)");
@@ -500,8 +550,11 @@ mod tests {
         use lince_ailuros_project::jobs::Jobs;
         use lince_ailuros_project::session::Capability;
         /// A runner that offers the check and counts every dispatch.
-        struct Counting(std::cell::Cell<u32>);
+        struct Counting(std::cell::Cell<u32>, &'static str);
         impl Jobs for Counting {
+            fn provider_key(&self, _: JobKind) -> Option<String> {
+                Some(self.1.into())
+            }
             fn capabilities(&self) -> Vec<Capability> {
                 vec![Capability {
                     id: JobKind::KicadNetlist.id(),
@@ -521,7 +574,7 @@ mod tests {
                 Ok(())
             }
         }
-        let runner = Counting(std::cell::Cell::new(0));
+        let runner = Counting(std::cell::Cell::new(0), "first");
         // What the Castle does on open: read and validate the archive, then offer the runner.
         let mut example = super::super::super::validated(
             super::super::super::EXAMPLE.to_vec(),
@@ -532,8 +585,18 @@ mod tests {
         assert_eq!(runner.0.get(), 0, "opening ran a job");
         // Only an explicit request dispatches, and exactly once.
         let asked = spec(&example.session).expect("the Divider's check");
-        example.session.run(asked, &runner).expect("the check starts when asked");
+        let running = example.session.run(asked, &runner).expect("the check starts when asked");
         assert_eq!(runner.0.get(), 1);
+        example.session.offer(&Counting(std::cell::Cell::new(0), "replacement"));
+        let result = example.session.deliver(Reply {
+            running,
+            outcome: Outcome::Completed {
+                outputs: [(ADOPTED.into(), xml(&groups_of(&divider())))].into(),
+                diagnostics: vec![],
+                tool: None,
+            },
+        });
+        assert!(matches!(result, Err(Error::Unavailable { .. })));
     }
 
     /// The check with KiCad present: the Divider's frozen sheet and project file exported by
@@ -564,6 +627,7 @@ mod tests {
             .map(PathBuf::from)
             .expect("LINCE_BOUNDED_WORKER names the bounded-worker shim");
         let installation = Installation {
+            expected: super::super::digest_of(&std::fs::read(&program).expect("program")),
             program: known::Program {
                 path: program,
                 version: (*version).to_owned(),
@@ -578,7 +642,7 @@ mod tests {
         .expect("the published example");
         let spec = spec(&example.session).expect("the Divider's check");
         let [(_, sheet), (_, project)] = frozen(&spec).expect("frozen");
-        let outcome = execute(&installation, sheet, project);
+        let outcome = execute(&installation, sheet, project, spec.kind, &Cancel::new().unwrap());
         let netlist = outcome
             .outputs()
             .and_then(|outputs| outputs.get(ADOPTED))

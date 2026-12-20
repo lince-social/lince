@@ -21,6 +21,10 @@
 //! through it and every service that runs on or needs any of them
 //! ([`lince_ailuros_project::system::offline`]).
 
+pub(crate) mod exchange;
+mod discovery;
+mod services;
+
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -44,6 +48,21 @@ fn system_of(session: &Session) -> Result<SystemRecord, String> {
 fn keep(session: &mut Session, record: &SystemRecord, what: &str) -> Result<(), String> {
     let bytes = record.bytes().map_err(|e| e.to_string())?;
     stage(session, system::PATH, bytes, what)
+}
+
+/// A project may narrow the existing local receiver permission. It can
+/// never confer permission on a connection or identify an unknown unit.
+pub(super) fn allows_observation(session:&Session, placement:&str, unit:&str, enrolled:Option<&str>, kind:&str)->Result<(),String>{
+    let requirements=system_of(session)?.sockets;
+    if let Some(socket)=requirements.iter().find(|s|s.placement==placement){
+        if socket.identity!=unit && Some(socket.identity.as_str())!=enrolled {
+            return Err(format!("The unit at {placement} differs from the intended identity. Review Module requirements."));
+        }
+        if !socket.permitted.contains(kind) {
+            return Err(format!("The project does not permit {kind} at {placement}. Review Module requirements."));
+        }
+    }
+    Ok(())
 }
 
 /// The record and the joined inventory `session` holds now.
@@ -131,7 +150,7 @@ pub(crate) fn assign_in(
         .filter(|n| !n.is_empty())
         .map(str::to_owned)
         .collect();
-    if let Some(unknown) = needs.iter().find(|n| inventory.module(n).is_none()) {
+    if let Some(unknown) = needs.iter().find(|n| !known(n)) {
         return Err(format!("{unknown:?} is no module of the assembly"));
     }
     record
@@ -401,6 +420,8 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         system_of(session).map_or_else(|why| why, |r| system::services_line(&r))
     });
 
+    exchange::controls(w, column, view);
+    discovery::controls(w, column, view);
     let section = group(w, column, "Plan exchange");
     let row = look::wrap_row(w, section);
     let outgoing = field(w, row, "Outgoing placement", "", 120.);

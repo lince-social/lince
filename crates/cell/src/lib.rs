@@ -14,6 +14,8 @@ pub mod isolated;
 pub mod location;
 pub mod organ;
 pub mod owner_backup;
+pub mod module_transfer;
+pub mod hardware;
 mod pace;
 pub mod social_host;
 pub mod speech;
@@ -387,7 +389,10 @@ impl Cell {
                 tracing::warn!(%error, "Could not close Blob Sync storage");
             }
         }
-        self.runtime.store.pool.close().await;
+        if let Some(journal) = self.runtime.engine.edit_journal() {
+            journal.stop().await;
+        }
+        self.runtime.store.shutdown().await;
     }
 
     pub async fn start_information(

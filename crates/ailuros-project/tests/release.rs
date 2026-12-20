@@ -738,7 +738,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
         library("kicad-library", "CC-BY-SA-4.0", "permitted"),
     ]));
     review
-        .record(Decision {
+        .record_for(Decision {
             item: "kicad-library".to_owned(),
             obligations: vec![Obligation::new(
                 ObligationKind::RetainNotice,
@@ -748,6 +748,8 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             accepted: true,
             recorded_by: "the builder".to_owned(),
             evidence: Vec::new(),
+        }, lince_ailuros_project::dependencies::Permissions {
+            manufacture: true, ..Default::default()
         })
         .expect("a decision with an author and a package-relative obligation");
 
@@ -769,6 +771,7 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
 
     // The derived data that depended on the excluded stack is marked for review.
     assert_eq!(shared.needs_review, vec![path("release/assembly.csv")]);
+    assert!(!shared.included.contains(&path("release/assembly.csv")));
 
     // The required notice travels with what does ship.
     assert_eq!(shared.notices.len(), 1);

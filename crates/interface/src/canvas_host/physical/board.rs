@@ -561,6 +561,7 @@ impl Selection {
         cell: &cell::CellRuntime,
         board: &Board,
         destination: usize,
+        allowed: impl FnOnce() -> bool,
     ) -> Result<adapter::Outcome, String> {
         if board.owner != self.owner
             || board.source != self.source
@@ -582,6 +583,9 @@ impl Selection {
         Handle::current().block_on(async {
             if record_revision(cell, &self.card).await? != self.record_revision {
                 return Err("Task changed during selection.".into());
+            }
+            if !allowed() {
+                return Err("Hand input expired or lost focus before the task move.".into());
             }
             let receipt = nucleus::new_uid("area");
             cell.engine

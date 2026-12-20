@@ -112,6 +112,30 @@ pub struct SymbolInstance {
     pub node: usize,
 }
 
+impl SymbolInstance {
+    /// An order selected by a guarded substitution. A partial pair must
+    /// not silently revert the bill of materials to the footprint label.
+    pub fn component_order(&self) -> Result<Option<(&str, &str)>> {
+        let mut record = None;
+        let mut code = None;
+        for property in &self.properties {
+            let field = match property.key.as_str() {
+                "Ailuros Record" => &mut record,
+                "Ailuros Order" => &mut code,
+                _ => continue,
+            };
+            if property.value.trim().is_empty() || field.replace(property.value.as_str()).is_some() {
+                return Err(format!("{} has an empty or repeated {}", self.reference, property.key));
+            }
+        }
+        match (record, code) {
+            (Some(id), Some(code)) => Ok(Some((id, code))),
+            (None, None) => Ok(None),
+            _ => Err(format!("{} needs both its component record and order code", self.reference)),
+        }
+    }
+}
+
 /// One entry of a symbol's `instances` block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InstancePath {
@@ -650,6 +674,25 @@ impl SheetFile {
         Ok(())
     }
 
+    /// Electrical membership of geometric sites, including wire ends,
+    /// labels and junctions. Extraction uses exactly the same crossing rule
+    /// as the flattened graph. No probe introduces a new site.
+    pub(crate) fn site_pins(&self)->Result<BTreeMap<Point,std::sync::Arc<BTreeSet<PinId>>>>{
+        let mut b=GraphBuilder::default();
+        self.contribute(&mut b,"/")?;
+        b.connect();
+        let mut groups=BTreeMap::<usize,BTreeSet<PinId>>::new();
+        for (pin,site,_) in std::mem::take(&mut b.terminals){
+            groups.entry(b.root(site)).or_default().insert(pin);
+        }
+        let groups=groups.into_iter().map(|(root,g)|(root,std::sync::Arc::new(g))).collect::<BTreeMap<_,_>>();
+        let mut out=BTreeMap::new();
+        for ((_,point),site) in std::mem::take(&mut b.sites){
+            out.insert(point,groups.get(&b.root(site)).cloned().unwrap_or_default());
+        }
+        Ok(out)
+    }
+
     /// Remove a wire by UUID. The partition changes; nothing else does.
     pub fn remove_wire(&mut self, uuid: &str) -> Result<()> {
         let wire = self
@@ -1081,7 +1124,7 @@ impl GraphBuilder {
             self.union(site, member);
         }
     }
-    fn finish(mut self) -> SheetGraph {
+    fn connect(&mut self) {
         // A notable point sitting on a segment joins that segment, which is how a
         // pin anchor, a junction or a wire end touching another wire connects.
         // Two segments crossing at a point nothing marks stay separate.
@@ -1117,6 +1160,9 @@ impl GraphBuilder {
             }
         }
 
+    }
+    fn finish(mut self)->SheetGraph{
+        self.connect();
         // A terminal is connected when something reaches it: a wire through its
         // anchor, a label on its anchor, another terminal at the same anchor, or
         // a sheet port bound through the hierarchy, which shows up as a component
@@ -1199,7 +1245,7 @@ impl GraphBuilder {
 
 /// Whether `p` lies on the closed segment `a`-`b`. Integer arithmetic in `i128`,
 /// so no rounding decides a connection.
-fn on_segment(a: Point, b: Point, p: Point) -> bool {
+pub(super) fn on_segment(a: Point, b: Point, p: Point) -> bool {
     let cross = (i128::from(b[0] - a[0])) * (i128::from(p[1] - a[1]))
         - (i128::from(b[1] - a[1])) * (i128::from(p[0] - a[0]));
     if cross != 0 {
@@ -1226,6 +1272,7 @@ pub fn flatten(files: &BTreeMap<String, SheetFile>, root: &str) -> Result<SheetG
     // been read yet.
     let mut bindings: Vec<(String, Point, String, String)> = Vec::new();
     while let Some((file, path, depth)) = stack.pop() {
+        if visited.len()>=4096 {return Err("The design exceeds 4096 sheet instances".into())}
         if depth > MAX_SHEET_DEPTH {
             return Err(format!(
                 "{file}: sheet hierarchy deeper than {MAX_SHEET_DEPTH} instances at {path}"

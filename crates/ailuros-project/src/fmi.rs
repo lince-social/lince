@@ -66,11 +66,15 @@ use crate::jobs::{Budget, JobKind, JobSpec, Plan, Tool};
 use crate::objects::{Discipline, ObjectKey, ObjectRef};
 use crate::{Error, ProjectId};
 
+mod clock;
+mod metadata;
+pub mod package;
 pub mod stepping;
-pub use stepping::{Capture, FmuDomain, Host, HostError, Offered, Returned, Run};
+pub mod thermal;
+pub use stepping::{Capture, FmuDomain, Host, HostError, Offered, Returned, Run, RuntimeProbe};
 
-/// The only FMI major version this adapter reads.
-pub const FMI_VERSION: &str = "3";
+/// The XML and library version of the FMI 3.0.2 maintenance specification.
+pub const FMI_VERSION: &str = "3.0";
 
 /// The root element of a well-formed description.
 const ROOT: &str = "fmiModelDescription";
@@ -266,6 +270,9 @@ pub struct Variable {
     pub variability: Variability,
     /// The declared start value, when there is one.
     pub start: Option<f64>,
+    /// Optional constraints in the declared unit, inherited from a Float64 type.
+    pub min: Option<f64>,
+    pub max: Option<f64>,
     /// The FMI value reference, unique within one description.
     pub value_reference: u32,
     /// Which way a positive value flows, derived from the causality.
@@ -273,6 +280,11 @@ pub struct Variable {
 }
 
 impl Variable {
+    pub fn admits(&self, value: f64) -> bool {
+        value.is_finite() && self.min.is_none_or(|lo| value >= lo)
+            && self.max.is_none_or(|hi| value <= hi)
+    }
+
     /// Whether the host must supply this variable at every communication point.
     pub fn is_input(&self) -> bool {
         self.causality == Causality::Input
@@ -298,12 +310,18 @@ pub struct Capabilities {
     pub can_handle_variable_step: bool,
     /// `hasEventMode`: the model needs event mode, which the first adapter declines.
     pub event_mode: bool,
-    /// `providesIntermediateUpdate`: intermediate callbacks, which the first adapter declines.
+    /// Optional callbacks. The recorded-input comparator requests none.
     pub provides_intermediate_update: bool,
     /// `canReturnEarlyAfterIntermediateUpdate`. An early return itself is accepted through the
     /// master's checked path ([`stepping::FmuDomain`]); the intermediate update that would ask
     /// for one is declined with [`Capabilities::provides_intermediate_update`].
     pub can_return_early: bool,
+    /// Unprompted early completion differs from an importer-requested callback.
+    pub might_return_early: bool,
+    pub needs_execution_tool: bool,
+    pub single_instance: bool,
+    /// Only an integer number of these internal ticks may be scheduled.
+    pub internal_step_ns: Option<u64>,
 }
 
 /// What travels with the FMU, and what the worker actually used.
@@ -327,8 +345,10 @@ pub struct Provenance {
     pub platforms: Vec<String>,
     /// The binary the worker actually loaded, once it has.
     pub binary: Option<String>,
-    /// Whether a compatible runtime has been tested for restoring a serialized checkpoint.
-    pub runtime_tested: bool,
+    /// Populated only by the live state check, never by modelDescription.xml.
+    live_tested: bool,
+    /// A second compatible runtime restored the first one's advanced state.
+    runtime_tested: bool,
 }
 
 /// Whether the FMU may be passed on.
@@ -361,15 +381,13 @@ impl fmt::Display for Redistribute {
 
 /// What the dependency inventory must record about the model's terms.
 ///
-/// `source_available` is read from the description: an interface that declares source files can be
-/// rebuilt, and one that declares none is compiled only. Nothing else here is inferred — a licence
-/// string is evidence to review, so `redistribute` starts [`Redistribute::Unverified`] until a
-/// builder records a decision.
+/// Source availability requires the listed files to be present in the archive.
+/// A license string can inform review. Only the reviewer can authorize sharing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rights {
     /// The licence or agreement as declared, or `unknown`.
     pub licence: String,
-    /// Whether the archive carries source that can rebuild the model.
+    /// Whether all the declared source files are present.
     pub source_available: bool,
     /// Whether it may be passed on.
     pub redistribute: Redistribute,
@@ -391,7 +409,7 @@ impl Default for Rights {
 /// What one output directly depends on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Feedthrough {
-    /// The description names exactly these inputs.
+    /// The description names these known variables explicitly.
     Declared(Vec<String>),
     /// The description says nothing, so every input is assumed to feed through directly. Unknown
     /// direct dependencies are treated conservatively, because an undeclared algebraic loop that
@@ -486,6 +504,9 @@ pub fn rollback(fmu: &Fmu) -> Rollback {
             reason: "the description does not declare canGetAndSetFMUState".to_owned(),
         };
     }
+    if !fmu.provenance.live_tested {
+        return Rollback::ReplayOnly { reason:"Live state restoration has not been verified".into() };
+    }
     if !fmu.capabilities.can_serialize_state {
         return Rollback::Live;
     }
@@ -544,11 +565,9 @@ impl Default for ReadLimits {
     }
 }
 
-/// One element the bounded reader walked, with the path it sits at.
+/// Parent indices avoid duplicating a long ancestor name at each child.
 #[derive(Clone, Debug, PartialEq)]
 struct Node {
-    /// The ancestor element names, outermost first, excluding this one.
-    path: Vec<String>,
     /// The index of this element's parent in the walked list; `None` for the root.
     parent: Option<usize>,
     /// This element's name.
@@ -563,35 +582,19 @@ impl Node {
         self.attributes.get(name).map(|value| value.trim())
     }
 
-    /// A declared boolean attribute, `false` when absent, as FMI defaults every capability flag.
-    fn flag(&self, name: &str) -> bool {
-        matches!(self.attribute(name), Some("true") | Some("1"))
+    fn flag(&self, name: &str) -> Result<bool, Error> {
+        match self.attribute(name) {
+            Some("true" | "1") => Ok(true),
+            Some("false" | "0") | None => Ok(false),
+            Some(v) => Err(Error::Refused(format!("Invalid boolean {name}={v} on {}", self.name))),
+        }
     }
-
-    /// Whether this element's direct parent is `name`.
-    fn under(&self, name: &str) -> bool {
-        self.path.last().map(String::as_str) == Some(name)
-    }
-}
-
-/// Whether the element at `index` has a direct child named `name`.
-fn has_child(nodes: &[Node], index: usize, name: &str) -> bool {
-    nodes
-        .iter()
-        .any(|node| node.parent == Some(index) && node.name == name)
-}
-
-/// Whether the element at `index` has a grandchild named `name` under a child named `through`.
-fn has_grandchild(nodes: &[Node], index: usize, through: &str, name: &str) -> bool {
-    nodes
-        .iter()
-        .enumerate()
-        .filter(|(_, node)| node.parent == Some(index) && node.name == through)
-        .any(|(child, _)| has_child(nodes, child, name))
 }
 
 /// The most entries an `.fmu` archive may list before [`read_fmu`] reads anything from it.
 pub const MAX_ARCHIVE_ENTRIES: usize = 4096;
+/// Cap the archive before parsing its central directory and computing its digest.
+pub const MAX_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
 
 /// Read an `.fmu` archive's metadata, executing nothing: the bounded metadata reader the inspection
 /// before running uses (FMI, "Add a bounded metadata reader to the project adapter").
@@ -600,11 +603,13 @@ pub const MAX_ARCHIVE_ENTRIES: usize = 4096;
 /// same name twice, or carries no `modelDescription.xml`; and a description declared or found,
 /// while inflating, larger than `limits.max_bytes` — the bytes are counted as they come, so a
 /// stated size is never trusted. The description is then read by [`describe`] under the same
-/// `limits`. Only names are read from the rest of the archive: the platforms whose binary for the
-/// model identifier it carries become [`Provenance::platforms`], and the archive's SHA-256
-/// becomes [`Provenance::sha256`]. No binary is opened here; running one is the worker's.
+/// `limits`. The optional build description follows the same bounds. Only names and member
+/// metadata are read for the remaining entries. The confined worker alone loads a library.
 pub fn read_fmu(archive: &[u8], limits: ReadLimits) -> Result<Fmu, Error> {
     use std::io::Read;
+    if archive.len() > MAX_ARCHIVE_BYTES {
+        return Err(Error::Refused(format!("Choose an FMU up to {MAX_ARCHIVE_BYTES} bytes")));
+    }
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive))
         .map_err(|e| Error::Refused(format!("the FMU is not a readable archive: {e}")))?;
     if zip.len() > MAX_ARCHIVE_ENTRIES {
@@ -619,16 +624,29 @@ pub fn read_fmu(archive: &[u8], limits: ReadLimits) -> Result<Fmu, Error> {
         ));
     }
     let mut names = Vec::with_capacity(zip.len());
-    for name in zip.file_names() {
-        let name = name.map_err(|e| Error::Refused(format!("an FMU entry's name: {e}")))?;
-        names.push(name.into_owned());
+    let mut total=0u64;
+    for index in 0..zip.len() {
+        let entry=zip.by_index(index)
+            .map_err(|e| Error::Refused(format!("FMU member {index} · {e}")))?;
+        let name=entry.name().map_err(|e|Error::Refused(format!("an FMU entry's name: {e}")))?;
+        let path=name.strip_suffix('/').unwrap_or(name.as_ref());
+        if path.is_empty() || name.len()>1024 || name.chars().any(char::is_control)
+            || name.contains(['\\',':']) || path.split('/').any(|part| matches!(part,""|"."|".."))
+            || entry.is_symlink() || entry.enclosed_name().is_none(){
+            return Err(Error::Refused(format!("Unsupported FMU path at member {index}")))
+        }
+        total=total.saturating_add(entry.size());
+        if entry.size()>256*1024*1024 || total>512*1024*1024 {
+            return Err(Error::Refused("FMU exceeds the worker's unpacked byte budget".into()))
+        }
+        if !entry.is_dir(){names.push(name.into_owned());}
     }
     let description = {
         let entry = zip.by_name("modelDescription.xml").map_err(|_| {
             Error::Refused("the FMU carries no modelDescription.xml".to_owned())
         })?;
         let declared = entry.size();
-        let bound = limits.max_bytes as u64;
+        let bound = limits.max_bytes.min(ReadLimits::DEFAULT.max_bytes) as u64;
         if declared > bound {
             return Err(Error::Refused(format!(
                 "the model description is {declared} bytes and at most {bound} are admitted"
@@ -648,20 +666,69 @@ pub fn read_fmu(archive: &[u8], limits: ReadLimits) -> Result<Fmu, Error> {
     };
     let mut fmu = describe(&description, limits)?;
     let identifier = fmu.provenance.model_identifier.clone();
+    // FMI 3 describes source sets in a separate XML member. Do not
+    // classify a binary as rebuildable from a model-description claim.
+    let build="sources/buildDescription.xml";
+    let files=names.iter().map(String::as_str).collect::<BTreeSet<_>>();
+    fmu.rights.source_available=if files.contains(build) {
+        let mut data=Vec::new();
+        let max=limits.max_bytes.min(ReadLimits::DEFAULT.max_bytes) as u64;
+        zip.by_name(build).map_err(|e|Error::Refused(e.to_string()))?
+            .take(max+1).read_to_end(&mut data).map_err(|e|Error::Refused(e.to_string()))?;
+        if data.len() as u64>max{return Err(Error::Refused("Oversized FMI source listing".into()))}
+        lists_sources(&data,&identifier,&files,&limits)?
+    } else {false};
+    fmu.rights.notes=if fmu.rights.source_available {
+        "Declared source set present. Build and terms require review.".into()
+    }else{
+        "No complete source listing for this model. Distribution terms unverified.".into()
+    };
     let platforms: BTreeSet<String> = names
         .iter()
         .filter_map(|name| {
             let (platform, file) = name.strip_prefix("binaries/")?.split_once('/')?;
             let (stem, extension) = file.rsplit_once('.')?;
-            (stem == identifier
-                && matches!(extension, "so" | "dll" | "dylib")
-                && !platform.is_empty())
-            .then(|| platform.to_owned())
+            let (arch, os) = platform.split_once('-')?;
+            (stem == identifier && !arch.is_empty()
+                && arch.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                && matches!((os, extension), ("linux", "so") | ("windows", "dll") | ("darwin", "dylib")))
+                .then(|| platform.to_owned())
         })
         .collect();
     fmu.provenance.platforms = platforms.into_iter().collect();
     fmu.provenance.sha256 = Some(crate::session::sha256_hex(archive));
     Ok(fmu)
+}
+
+/// Check only the sources listed for this interface. A local compiler,
+/// headers, license and independent reproducibility are separate decisions.
+fn lists_sources(xml:&[u8],identifier:&str,files:&BTreeSet<&str>,limits:&ReadLimits)->Result<bool,Error>{
+    let nodes=parse(std::str::from_utf8(xml).map_err(|e|Error::Refused(e.to_string()))?,limits)?;
+    let root=nodes.first().ok_or_else(||Error::Refused("Missing FMI source description".into()))?;
+    if root.name!="fmiBuildDescription" || root.attribute("fmiVersion")!=Some("3.0")
+        || nodes.iter().skip(1).any(|n|n.parent.is_none()) {
+        return Err(Error::Refused("Expected one FMI 3.0 build description".into()))
+    }
+    let mut configurations=BTreeSet::new();
+    let mut sets=BTreeMap::new();
+    let mut complete=true;
+    for (i,node) in nodes.iter().enumerate(){
+        match (node.name.as_str(),node.parent){
+            ("BuildConfiguration",Some(0)) if node.attribute("modelIdentifier")==Some(identifier)=>{
+                configurations.insert(i);
+            }
+            ("SourceFileSet",Some(parent)) if configurations.contains(&parent)=>{
+                sets.insert(i,0_usize);
+            }
+            ("SourceFile",Some(parent)) if sets.contains_key(&parent)=>{
+                let name=non_empty(node.attribute("name"),"SourceFile name")?;
+                complete &= files.contains(format!("sources/{name}").as_str());
+                *sets.get_mut(&parent).expect("known source set")+=1;
+            }
+            _=>{}
+        }
+    }
+    Ok(complete && !sets.is_empty() && sets.values().all(|&n|n>0))
 }
 
 /// Read one `modelDescription.xml` as data, executing nothing.
@@ -687,72 +754,38 @@ pub fn describe(model_description_xml: &[u8], limits: ReadLimits) -> Result<Fmu,
     let nodes = parse(text, &limits)?;
     let root = nodes
         .first()
-        .filter(|node| node.path.is_empty() && node.name == ROOT)
+        .filter(|node| node.parent.is_none() && node.name == ROOT)
         .ok_or_else(|| {
             Error::Refused(format!(
                 "the model description does not start with a <{ROOT}> element"
             ))
         })?;
     let fmi_version = root.attribute("fmiVersion").unwrap_or_default().to_owned();
-    if !fmi_version.starts_with(FMI_VERSION) {
+    if fmi_version != FMI_VERSION {
         return Err(Error::Unsupported {
             what: format!("FMI {fmi_version}"),
             reason: format!("this adapter reads FMI {FMI_VERSION} descriptions only"),
         });
     }
-    let id = non_empty(root.attribute("modelName"), "modelName")?;
-    let instantiation_token = root
-        .attribute("instantiationToken")
-        .unwrap_or_default()
-        .to_owned();
+    let id = metadata::identity(root, "modelName", 1024)?;
+    let instantiation_token = metadata::identity(root, "instantiationToken", 4096)?;
     let revision = match root.attribute("version") {
-        Some(version) if !version.is_empty() => version.to_owned(),
-        _ if !instantiation_token.is_empty() => instantiation_token.clone(),
-        _ => {
-            return Err(Error::Refused(format!(
-                "{id} declares neither a version nor an instantiation token, so the revision it \
-                 would be pinned at is unknown"
-            )));
-        }
+        Some(version) if !version.is_empty() => metadata::identity(root, "version", 4096)?,
+        _ => instantiation_token.clone(),
     };
-
     let mut unsupported = Vec::new();
+    let sections = metadata::sections(&nodes)?;
     let (kind, chosen) = choose_interface(&nodes, &id, &mut unsupported)?;
     let interface = &nodes[chosen];
-    let capabilities = Capabilities {
-        can_get_and_set_state: interface.flag("canGetAndSetFMUState"),
-        can_serialize_state: interface.flag("canSerializeFMUState"),
-        provides_directional_derivatives: interface.flag("providesDirectionalDerivatives"),
-        can_handle_variable_step: interface.flag("canHandleVariableCommunicationStepSize"),
-        event_mode: interface.flag("hasEventMode"),
-        provides_intermediate_update: interface.flag("providesIntermediateUpdate"),
-        can_return_early: interface.flag("canReturnEarlyAfterIntermediateUpdate"),
-    };
-    if capabilities.event_mode {
-        unsupported.push(
-            "the model requires event mode, which the first adapter declines".to_owned(),
-        );
-    }
-    if capabilities.provides_intermediate_update {
-        unsupported.push(
-            "the model requires intermediate callbacks, which the first adapter declines"
-                .to_owned(),
-        );
-    }
-    // An early return is accepted: the master's checked path rolls the peers back to the
-    // model's last successful time and processes its event there once
-    // (`lince_kernel::master::SettleError::Early`, `stepping::FmuDomain`).
-    let model_identifier = non_empty(interface.attribute("modelIdentifier"), "modelIdentifier")?;
-    // A rebuildable model declares source files under the interface it is built for. An archive
-    // that declares none is compiled only, whatever its licence says.
-    let source_available = has_grandchild(&nodes, chosen, "SourceFiles", "File");
+    let model_identifier = metadata::identifier(interface)?;
+    let capabilities = metadata::capabilities(interface, &mut unsupported)?;
     let licence = match root.attribute("license") {
         Some(license) if !license.is_empty() => license.to_owned(),
         _ => "unknown".to_owned(),
     };
 
-    let (interface_variables, by_reference) = read_variables(&nodes, &limits, &mut unsupported)?;
-    let dependencies = read_dependencies(&nodes, &interface_variables, &by_reference);
+    let (interface_variables, dependencies) =
+        metadata::variables(&nodes, &sections, &limits, &mut unsupported)?;
 
     Ok(Fmu {
         id,
@@ -768,17 +801,14 @@ pub fn describe(model_description_xml: &[u8], limits: ReadLimits) -> Result<Fmu,
             sha256: None,
             platforms: Vec::new(),
             binary: None,
+            live_tested: false,
             runtime_tested: false,
         },
         rights: Rights {
             licence,
-            source_available,
+            source_available: false,
             redistribute: Redistribute::Unverified,
-            notes: if source_available {
-                "the archive declares source files; the terms still need review".to_owned()
-            } else {
-                "the archive declares no source files, so the model is compiled only".to_owned()
-            },
+            notes: "Inspect the build description and source files in the archive.".to_owned(),
         },
         dependencies,
         unsupported,
@@ -810,7 +840,7 @@ fn choose_interface(
         if let Some((index, _)) = nodes
             .iter()
             .enumerate()
-            .find(|(_, node)| node.name == kind.element() && node.under(ROOT))
+            .find(|(_, node)| node.name == kind.element() && node.parent == Some(0))
         {
             if kind == FmuKind::ModelExchange {
                 unsupported.push(
@@ -834,142 +864,6 @@ fn choose_interface(
     )))
 }
 
-/// Read the scalar Float64 variables, refusing a duplicate value reference and counting every
-/// variable element against the bound.
-fn read_variables(
-    nodes: &[Node],
-    limits: &ReadLimits,
-    unsupported: &mut Vec<String>,
-) -> Result<(Vec<Variable>, BTreeMap<u32, String>), Error> {
-    let declared: Vec<(usize, &Node)> = nodes
-        .iter()
-        .enumerate()
-        .filter(|(_, node)| node.under("ModelVariables"))
-        .collect();
-    if declared.len() > limits.max_variables {
-        return Err(Error::Refused(format!(
-            "the model description declares {} variables and at most {} are admitted",
-            declared.len(),
-            limits.max_variables
-        )));
-    }
-    let mut variables = Vec::new();
-    let mut by_reference: BTreeMap<u32, String> = BTreeMap::new();
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    for (index, node) in declared {
-        let name = non_empty(node.attribute("name"), "variable name")?;
-        if !seen.insert(name.clone()) {
-            return Err(Error::Refused(format!(
-                "the model description declares the variable {name} twice"
-            )));
-        }
-        let reference = node
-            .attribute("valueReference")
-            .and_then(|value| value.parse::<u32>().ok())
-            .ok_or_else(|| {
-                Error::Refused(format!("the variable {name} declares no valueReference"))
-            })?;
-        if let Some(other) = by_reference.insert(reference, name.clone()) {
-            return Err(Error::Refused(format!(
-                "the variables {other} and {name} share value reference {reference}"
-            )));
-        }
-        if node.name != "Float64" {
-            unsupported.push(format!(
-                "the variable {name} is a {} and this adapter begins with scalar Float64 ports",
-                node.name
-            ));
-            continue;
-        }
-        if has_child(nodes, index, "Dimension") {
-            unsupported.push(format!(
-                "the variable {name} is an array and this adapter begins with scalar ports"
-            ));
-            continue;
-        }
-        let causality = match node.attribute("causality") {
-            None => Causality::Local,
-            Some(declared) => Causality::from_id(declared).ok_or_else(|| {
-                Error::Refused(format!(
-                    "the variable {name} declares the causality {declared}, which FMI 3 does not \
-                     define"
-                ))
-            })?,
-        };
-        let variability = match node.attribute("variability") {
-            None => Variability::Continuous,
-            Some(declared) => Variability::from_id(declared).ok_or_else(|| {
-                Error::Refused(format!(
-                    "the variable {name} declares the variability {declared}, which FMI 3 does not \
-                     define"
-                ))
-            })?,
-        };
-        let start = match node.attribute("start") {
-            None => None,
-            Some(declared) => Some(declared.parse::<f64>().map_err(|_| {
-                Error::Refused(format!(
-                    "the start value {declared} of {name} is not a number"
-                ))
-            })?),
-        };
-        let sign = match causality {
-            Causality::Output | Causality::CalculatedParameter | Causality::Local => {
-                Sign::OutOfModel
-            }
-            _ => Sign::IntoModel,
-        };
-        variables.push(Variable {
-            name,
-            unit: node.attribute("unit").unwrap_or_default().to_owned(),
-            causality,
-            variability,
-            start,
-            value_reference: reference,
-            sign,
-        });
-    }
-    Ok((variables, by_reference))
-}
-
-/// Read the declared direct dependencies of each output, conservatively where none are declared.
-fn read_dependencies(
-    nodes: &[Node],
-    variables: &[Variable],
-    by_reference: &BTreeMap<u32, String>,
-) -> BTreeMap<String, Feedthrough> {
-    let mut dependencies = BTreeMap::new();
-    for variable in variables {
-        if variable.causality == Causality::Output {
-            dependencies.insert(variable.name.clone(), Feedthrough::Unknown);
-        }
-    }
-    for node in nodes {
-        if node.name != "Output" || !node.under("ModelStructure") {
-            continue;
-        }
-        let Some(name) = node
-            .attribute("valueReference")
-            .and_then(|value| value.parse::<u32>().ok())
-            .and_then(|reference| by_reference.get(&reference))
-        else {
-            continue;
-        };
-        let declared = match node.attribute("dependencies") {
-            // No attribute at all: the description says nothing, so every input feeds through.
-            None => Feedthrough::Unknown,
-            Some(list) => Feedthrough::Declared(
-                list.split_whitespace()
-                    .filter_map(|value| value.parse::<u32>().ok())
-                    .filter_map(|reference| by_reference.get(&reference).cloned())
-                    .collect(),
-            ),
-        };
-        dependencies.insert(name.clone(), declared);
-    }
-    dependencies
-}
-
 /// Walk the document with `quick-xml`, applying every bound and refusing every construct that
 /// could reach outside it.
 ///
@@ -979,6 +873,11 @@ fn read_dependencies(
 /// `quick-xml` expands no external entity, but a DTD is still a declaration this reader has no
 /// business honouring.
 fn parse(text: &str, limits: &ReadLimits) -> Result<Vec<Node>, Error> {
+    if text.len() > limits.max_bytes.min(ReadLimits::DEFAULT.max_bytes)
+        || text.chars().any(|c| c < ' ' && !matches!(c, '\n' | '\r' | '\t'))
+    {
+        return Err(Error::Refused("Oversized XML or invalid control character".into()));
+    }
     let mut reader = Reader::from_str(text);
     let config = reader.config_mut();
     // A mismatched close is an error, never silence; an empty element stays one event; a lone
@@ -989,7 +888,7 @@ fn parse(text: &str, limits: &ReadLimits) -> Result<Vec<Node>, Error> {
     config.allow_dangling_amp = false;
 
     let mut nodes: Vec<Node> = Vec::new();
-    let mut stack: Vec<String> = Vec::new();
+    let mut declaration = false;
     let mut parents: Vec<usize> = Vec::new();
     loop {
         match reader.read_event().map_err(refusal)? {
@@ -1008,25 +907,33 @@ fn parse(text: &str, limits: &ReadLimits) -> Result<Vec<Node>, Error> {
                 ));
             }
             Event::GeneralRef(reference) => {
-                resolve(&reference)?;
+                let value = resolve(&reference)?;
+                if parents.is_empty() || value.contains('\0') {
+                    return Err(Error::Refused("Misplaced XML character reference".into()));
+                }
             }
             Event::Start(start) => {
-                let index = open(&mut nodes, &stack, &parents, &start, limits)?;
-                stack.push(nodes[index].name.clone());
+                let index = open(&mut nodes, &parents, &start, limits)?;
                 parents.push(index);
             }
             Event::Empty(start) => {
-                open(&mut nodes, &stack, &parents, &start, limits)?;
+                open(&mut nodes, &parents, &start, limits)?;
             }
             Event::End(_) => {
                 // `check_end_names` already proved this closes the element that is open.
-                stack.pop();
                 parents.pop();
             }
-            Event::Text(_) | Event::Comment(_) | Event::Decl(_) | Event::PI(_) => (),
+            Event::Text(t) if parents.is_empty() && !t.as_ref().trim().is_empty() => {
+                return Err(Error::Refused("Content outside the XML document element".into()));
+            }
+            Event::Decl(_) if declaration || !nodes.is_empty() => {
+                return Err(Error::Refused("Misplaced XML declaration".into()));
+            }
+            Event::Decl(_) => declaration = true,
+            Event::Text(_) | Event::Comment(_) | Event::PI(_) => (),
         }
     }
-    if let Some(open) = stack.last() {
+    if let Some(open) = parents.last().map(|&i| &nodes[i].name) {
         return Err(Error::Refused(format!(
             "the model description never closes <{open}>"
         )));
@@ -1038,11 +945,13 @@ fn parse(text: &str, limits: &ReadLimits) -> Result<Vec<Node>, Error> {
 /// inclusion, an attribute pointing outside the document, and the element and depth bounds.
 fn open(
     nodes: &mut Vec<Node>,
-    stack: &[String],
     parents: &[usize],
     start: &BytesStart<'_>,
     limits: &ReadLimits,
 ) -> Result<usize, Error> {
+    if parents.is_empty() && !nodes.is_empty() {
+        return Err(Error::Refused("The XML has more than one root element".into()));
+    }
     let name = start.name().0.to_owned();
     if name.is_empty() {
         return Err(Error::Refused(
@@ -1057,6 +966,12 @@ fn open(
     }
     let attributes = read_tag(&name, start)?;
     for (attribute, value) in &attributes {
+        if value.contains('\0') {
+            return Err(Error::Refused(format!("NUL in {attribute} on {name}")));
+        }
+        if attribute.starts_with("xmlns:") || matches!(attribute.as_str(),"license"|"description") {
+            continue;
+        }
         let lowered = value.trim().to_ascii_lowercase();
         if EXTERNAL.iter().any(|prefix| lowered.starts_with(prefix)) {
             return Err(Error::Refused(format!(
@@ -1064,13 +979,13 @@ fn open(
             )));
         }
     }
-    if nodes.len() >= limits.max_elements {
+    if nodes.len() >= limits.max_elements.min(ReadLimits::DEFAULT.max_elements) {
         return Err(Error::Refused(format!(
             "the model description has more than {} elements",
             limits.max_elements
         )));
     }
-    if stack.len() >= limits.max_depth {
+    if parents.len() >= limits.max_depth.min(ReadLimits::DEFAULT.max_depth) {
         return Err(Error::Refused(format!(
             "the model description nests deeper than {} levels at <{name}>",
             limits.max_depth
@@ -1078,7 +993,6 @@ fn open(
     }
     let index = nodes.len();
     nodes.push(Node {
-        path: stack.to_vec(),
         parent: parents.last().copied(),
         name,
         attributes,
@@ -1195,6 +1109,8 @@ pub struct Binding {
     pub outputs: Vec<String>,
     /// The declared start values the run initializes with.
     pub starts: BTreeMap<String, f64>,
+    /// Initial port values requested by the experiment, independent of model defaults.
+    pub initial_inputs: BTreeMap<String, f64>,
     /// The frozen read set: source path to digest.
     pub read: BTreeMap<String, String>,
     /// The communication points, in milliseconds from the time origin.
@@ -1328,6 +1244,7 @@ pub fn bind(fmu: &Fmu, ports: &BTreeMap<String, Port>) -> Result<Binding, Vec<Mi
         inputs,
         outputs,
         starts,
+        initial_inputs: BTreeMap::new(),
         read,
         schedule_ms: Vec::new(),
         origin_ns: 0,
@@ -1382,6 +1299,7 @@ pub fn plan(fmu: &Fmu, binding: &Binding) -> JobSpec {
         "inputs": binding.inputs,
         "outputs": binding.outputs,
         "start_values": binding.starts,
+        "initial_inputs": binding.initial_inputs,
         "origin_ns": binding.origin_ns.to_string(),
         "communication_ms": binding.schedule_ms,
         "can_handle_variable_step": fmu.capabilities.can_handle_variable_step,
@@ -1587,6 +1505,8 @@ pub fn verdicts(
 /// What one communication step actually did.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
+    /// Invalid data or a clock too coarse to resolve the requested boundary.
+    Invalid,
     /// The requested point was reached within the clock resolution.
     Reached,
     /// The model stopped earlier at its last successful time, with an event. Peers that advanced
@@ -1613,20 +1533,7 @@ pub fn to_fmi_seconds(ns: i128) -> f64 {
 /// [`Step::Early`] and a return past it is [`Step::Overshot`], both of which the master must handle
 /// rather than record as progress.
 pub fn accept_step(requested_ns: i128, returned_s: f64, resolution_ns: i128) -> Step {
-    let requested_s = to_fmi_seconds(requested_ns);
-    let resolution_s = to_fmi_seconds(resolution_ns.abs());
-    let difference = returned_s - requested_s;
-    if difference.abs() <= resolution_s {
-        Step::Reached
-    } else if difference < 0.0 {
-        Step::Early {
-            last_successful_s: returned_s,
-        }
-    } else {
-        Step::Overshot {
-            reported_s: returned_s,
-        }
-    }
+    clock::accept(requested_ns, returned_s, resolution_ns)
 }
 
 /// The communication points for one interval, landing on every edge.
@@ -1646,6 +1553,9 @@ pub fn schedule(
             "a communication interval of zero never advances".to_owned(),
         ));
     }
+    if end_ms==0 || end_ms/interval_ms>=thermal::MAX_POINTS as u64 || edges_ms.len()>thermal::MAX_POINTS {
+        return Err(Error::Refused(format!("Choose a positive duration and at most {} communication points",thermal::MAX_POINTS)));
+    }
     let mut points: BTreeSet<u64> = (0..=end_ms / interval_ms)
         .map(|step| step * interval_ms)
         .collect();
@@ -1657,7 +1567,7 @@ pub fn schedule(
         }
         if edge % interval_ms != 0 && !fmu.capabilities.can_handle_variable_step {
             let before = edge - edge % interval_ms;
-            let after = before + interval_ms;
+            let after = u128::from(before) + u128::from(interval_ms);
             return Err(Error::Refused(format!(
                 "{} declares no canHandleVariableCommunicationStepSize, so it cannot end an \
                  interval at {edge} ms between {before} ms and {after} ms; choose a compatible \
@@ -1666,8 +1576,11 @@ pub fn schedule(
             )));
         }
         points.insert(edge);
+        if points.len()>thermal::MAX_POINTS{return Err(Error::Refused("Too many distinct communication instants".into()))}
     }
-    Ok(points.into_iter().collect())
+    let points = points.into_iter().collect::<Vec<_>>();
+    clock::validate(&points, &fmu.capabilities, 0)?;
+    Ok(points)
 }
 
 /// The temperature an insulated body reaches, in kelvin.
@@ -1714,7 +1627,7 @@ pub fn inventory_item(fmu: &Fmu) -> Item {
             .sha256
             .as_ref()
             .map(|_| "the packaged FMU archive".to_owned()),
-        id: fmu.id.clone(),
+        id: fmu.provenance.sha256.as_deref().map(package::id).unwrap_or_else(|| fmu.id.clone()),
         included: fmu.provenance.path.is_some(),
         kind: fmu.kind.id().to_owned(),
         license: fmu.rights.licence.clone(),
@@ -1731,7 +1644,7 @@ pub fn inventory_item(fmu: &Fmu) -> Item {
         revision: fmu.revision.clone(),
         sha256: fmu.provenance.sha256.clone(),
         source: if fmu.rights.source_available {
-            "source files declared in the FMU".to_owned()
+            "source files listed and present in the FMU".to_owned()
         } else {
             "unavailable".to_owned()
         },

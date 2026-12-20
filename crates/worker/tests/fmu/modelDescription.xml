@@ -18,7 +18,7 @@
     <Float64 name="power" valueReference="1" causality="input" variability="continuous"
              unit="W" start="0"/>
     <Float64 name="temperature" valueReference="2" causality="output" variability="continuous"
-             unit="K" start="300"/>
+             unit="K" initial="exact" start="300"/>
     <Float64 name="capacity" valueReference="3" causality="parameter" variability="fixed"
              unit="J/K" start="10"/>
     <Float64 name="event_time" valueReference="4" causality="parameter" variability="fixed"

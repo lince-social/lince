@@ -10,10 +10,12 @@ case ailuros_project_reopen
 after "ailuros_project_round_trip"
 tags interface ailuros
 timeout 120
-data "ailuros-round-trip"
-grant write "ailuros-round-trip/Head.ailuros"
+recipient
+data "ailuros-round-board"
+grant read "ailuros-round-trip/Head.ailuros"
+grant create "ailuros-round-board/Head.ailuros"
 
-# A new process over the same data directory, not another view of the old one.
+# A separate process with only a fresh copy of the verified archive.
 relaunch
 
 place "Ailuros Project"
@@ -41,6 +43,9 @@ wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 
 # Add the board from the saved bench revision; the sockets stay as an earlier implementation.
 click button "Add board from sheet" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Board proposal · *"
+click button "Accept board proposal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Board adopted as one guarded edit*"
 wait for label "Check findings" in "Ailuros Project" other ""
 wait for label "Terminal groups" in "Ailuros Project" number 3
 
@@ -94,6 +99,10 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Move J1 to (
 wait for label "Right gap" in "Ailuros Project" number -0.5 within 0.001
 wait for label "Right gap" in "Ailuros Project" value "−0.500 mm · interference · *"
 
+click button "Trace connector change" in "Ailuros Project"
+wait for label "Connector edit impact" in "Ailuros Project" value "*Cutout right · +0.500 mm → −0.500 mm interference · now −0.500 mm interference*"
+expect label "Connector edit impact" in "Ailuros Project" value "*Cable · *Copper before · *Copper now · *Firmware · *Checks and prior evidence · *"
+
 # Repair the opening: only its centre, to 11 mm, so the right wall stands at 14 mm, +0.500 mm
 # again, with J1 left where it was moved.
 click field "Opening centre x" in "Ailuros Project"
@@ -104,6 +113,7 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Save opening
 wait for label "Right gap" in "Ailuros Project" number 0.5 within 0.001
 wait for label "Right gap" in "Ailuros Project" value "+0.500 mm · clear · right wall x 14 mm − plug right edge x 13.5 mm · J1 x 11 mm"
 wait for label "Plug" in "Ailuros Project" value "J1 on electronics/* at x 11 mm, read from the board now · *"
+wait for label "Connector edit impact" in "Ailuros Project" value "*Cutout right · +0.500 mm → −0.500 mm interference · now +0.500 mm clear*"
 click button "Check" in "Ailuros Project"
 wait for label "Check findings" in "Ailuros Project" other ""
 click button "As drawn" in "Ailuros Project"
@@ -114,13 +124,21 @@ wait for label "Terminal groups" in "Ailuros Project" number 3
 # Save again, then read the archive back: inventory, roles, digests and the retained bench map,
 # independently of the session that wrote them.
 click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-round-board"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-round-board"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
 wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
 click button "Project" in "Ailuros Project"
 wait for group "Project contents" in "Ailuros Project"
 wait for label "Project contents" in "Ailuros Project" value "*bench*"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
 # And by the driver's own reader, which shares nothing with the app's package code.
-archive "ailuros-round-trip/Head.ailuros" holds "bench/contacts.csv" value "*J1*"
-archive "ailuros-round-trip/Head.ailuros" holds "mechanical/opening.json" value "*board-top*"
+archive "ailuros-round-board/Head.ailuros" holds "bench/contacts.csv" value "*J1*"
+archive "ailuros-round-board/Head.ailuros" holds "mechanical/opening.json" value "*board-top*"
 tree

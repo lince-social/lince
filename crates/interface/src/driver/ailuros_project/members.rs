@@ -131,15 +131,7 @@ fn holding(session: &Session, key: &ObjectKey) -> Option<String> {
             held(format!("experiments/{id}.json"))
         }
         ObjectKey::BoardPad { board, .. } => held(board.clone()),
-        ObjectKey::SheetPin { symbol, .. } => session
-            .sources()
-            .iter()
-            .filter(|(path, _)| path.ends_with(".kicad_sch"))
-            .find(|(_, staged)| {
-                std::str::from_utf8(&staged.bytes)
-                    .is_ok_and(|text| text.contains(&format!("\"{symbol}\"")))
-            })
-            .map(|(path, _)| path.clone()),
+        ObjectKey::SheetPin { .. } => session.sheet_member(key),
         ObjectKey::Contact { .. } => held("bench/layout.json".to_owned())
             .or_else(|| held("bench/contacts.csv".to_owned())),
         ObjectKey::Port { .. } => held("assembly/bindings.json".to_owned()),
@@ -378,12 +370,8 @@ mod tests {
         .expect("the published example");
         let session = &example.session;
         let sheet = "electronics/divider.kicad_sch";
-        let text = std::str::from_utf8(session.bytes_of(sheet).expect("a sheet")).expect("text");
-        let symbol = text
-            .split("(uuid \"")
-            .nth(1)
-            .and_then(|rest| rest.split('"').next())
-            .expect("a uuid in the sheet");
+        let drawing = super::super::circuit::sheet(session).unwrap();
+        let symbol = drawing.terminal("J1.2").unwrap().symbol.as_str();
         let pin = ObjectKey::SheetPin {
             sheet_path: "/".into(),
             symbol: symbol.into(),

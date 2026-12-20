@@ -87,6 +87,7 @@ pub struct DirStorage {
     #[cfg(all(test, feature = "measure"))]
     first_sync: Option<Arc<OnceLock<FirstSegmentSync>>>,
     _lock: File,
+    _writer: Option<crate::writer::Lease>,
 }
 
 fn segment_name(base: u64) -> String {
@@ -108,6 +109,7 @@ impl DirStorage {
     /// Opens (creating it if needed) the journal directory `dir`, takes its lock, and removes
     /// snapshot files left half-written by a crash.
     pub fn open(dir: &Path) -> io::Result<DirStorage> {
+        let writer = crate::writer::for_journal(dir)?;
         fs::create_dir_all(dir)?;
         let lock = OpenOptions::new()
             .create(true)
@@ -137,6 +139,7 @@ impl DirStorage {
             #[cfg(all(test, feature = "measure"))]
             first_sync: None,
             _lock: lock,
+            _writer: writer,
         })
     }
 

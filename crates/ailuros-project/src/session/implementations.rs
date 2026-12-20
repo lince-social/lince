@@ -9,12 +9,12 @@
 //!
 //! The protoboard is compared by terminal label (`R1.2`), as its contact table names them; the
 //! sheet's pins are labelled by their symbols' references. A board is compared by persistent pad
-//! identity through [`BoardFile::compare_checked`].
+//! identity through [`BoardFile::compare_project`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ecad::kicad::board::BoardFile;
-use lince_ecad::kicad::sheet::SheetFile;
+use lince_ecad::kicad::circuit::ProjectSheet;
 
 use super::Session;
 use crate::bench::{Contacts, LayoutDoc, groups};
@@ -31,7 +31,7 @@ pub struct Implementation {
     pub kind: &'static str,
     /// The source it was read from: the contact table, or the board file.
     pub source: String,
-    /// The sheet it was compared with, and that sheet's digest.
+    /// The root sheet and the digest of the complete hierarchy and project identity.
     pub sheet: String,
     pub sheet_digest: String,
     /// The saved revision the draft is based on, `None` for a draft never saved.
@@ -53,27 +53,26 @@ impl Session {
     /// Refused when there is no sheet to compare with; an implementation whose files do not read
     /// is refused by name rather than reported as agreeing.
     pub fn implementations(&self) -> Result<Vec<Implementation>, Error> {
-        let sheet_path = self
-            .first_under("electronics/", ".kicad_sch")
-            .ok_or_else(|| Error::Refused("this draft has no sheet to compare with".to_owned()))?;
-        let staged = &self.staged[&sheet_path];
-        let name = sheet_path.rsplit('/').next().unwrap_or(&sheet_path);
-        let sheet = SheetFile::parse(name, &staged.bytes).map_err(|reason| {
-            Error::Unsupported {
-                what: sheet_path.clone(),
-                reason,
-            }
-        })?;
-        let graph = sheet.graph().map_err(|reason| Error::Unsupported {
-            what: sheet_path.clone(),
-            reason,
-        })?;
+        let files: BTreeMap<String, Vec<u8>> = self.staged.iter()
+            .filter_map(|(path, staged)| {
+                let name = path.strip_prefix("electronics/")?;
+                (name.ends_with(".kicad_sch") || name.ends_with(".kicad_pro"))
+                    .then(|| (name.to_owned(), staged.bytes.clone()))
+            }).collect();
+        let sheet = ProjectSheet::read(&files).map_err(Error::Refused)?;
+        let sheet_path = format!("electronics/{}", sheet.root());
+        let revisions = files.keys().map(|name| {
+            let source = &self.staged[&format!("electronics/{name}")];
+            (name.as_str(), source.digest.as_str())
+        }).collect::<BTreeMap<_, _>>();
+        let sheet_digest = super::sha256_hex(&serde_json::to_vec(&revisions)
+            .map_err(|e| Error::Refused(e.to_string()))?);
         let mut out = Vec::new();
         let answer = |kind, source: &str, differences| Implementation {
             kind,
             source: source.to_owned(),
             sheet: sheet_path.clone(),
-            sheet_digest: staged.digest.clone(),
+            sheet_digest: sheet_digest.clone(),
             revision: self.base.clone(),
             differences,
         };
@@ -83,27 +82,13 @@ impl Session {
         {
             let layout = LayoutDoc::read(&layout.bytes)?;
             let contacts = Contacts::read(&contacts.bytes)?;
-            let reference: BTreeMap<&str, &str> = sheet
-                .symbols()
-                .iter()
-                .map(|symbol| (symbol.uuid.as_str(), symbol.reference.as_str()))
-                .collect();
-            let drawn: Vec<BTreeSet<String>> = graph
-                .groups
-                .iter()
-                .map(|group| {
-                    group
-                        .iter()
-                        .filter_map(|pin| {
-                            reference
-                                .get(pin.symbol.as_str())
-                                .map(|part| format!("{part}.{}", pin.number))
-                        })
-                        .collect()
-                })
+            let drawn: Vec<BTreeSet<String>> = sheet.intended().iter()
+                .map(|pins| pins.iter().filter_map(|pin| sheet.label(pin)).collect())
                 .collect();
             let wired = groups(&layout, &contacts);
-            out.push(answer("protoboard", CONTACTS, partition_differences(&drawn, &wired)));
+            let mut differences = sheet.realized(&wired).unknown;
+            differences.extend(partition_differences(&drawn, &wired));
+            out.push(answer("protoboard", CONTACTS, differences));
         }
 
         // Each board: copper against the sheet by persistent pad identity.
@@ -122,7 +107,7 @@ impl Session {
                     }
                 })?;
             let differences = board
-                .compare_checked(&graph)
+                .compare_project(&sheet)
                 .map_err(|reason| Error::Unsupported {
                     what: path.clone(),
                     reason,

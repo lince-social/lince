@@ -8,7 +8,7 @@
 //! admits a selection here once it is verified and self-tested, and withdraws it when it changes.
 //!
 //! **The Program builds the worker's profile from it** ([`profile`]) for each chain it runs:
-//! `cargo` provides `cargo.vendor`, `cargo.build` and `cargo.test`, `espflash` provides `espflash.save-image`.
+//! `cargo` provides `cargo.vendor`, `cargo.build`, `cargo.metadata` and `cargo.test`, `espflash` provides `espflash.save-image`.
 //! A tool not admitted leaves its capabilities unselected, and the chain is refused before any job
 //! with that reason (`lince_ailuros::project::c3::chain::plan`).
 
@@ -16,11 +16,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use lince_worker::tool::profile::Profile;
+use lince_worker::tool::profile::{Pins, Profile};
 
 /// Each tool the chain needs, and the capabilities it provides.
 pub(crate) const TOOLS: [(&str, &[&str]); 2] = [
-    ("cargo", &["cargo.vendor", "cargo.build", "cargo.test"]),
+    ("cargo", &["cargo.vendor", "cargo.build", "cargo.test", "cargo.metadata"]),
     ("espflash", &["espflash.save-image"]),
 ];
 
@@ -29,6 +29,7 @@ pub(crate) const TOOLS: [(&str, &[&str]); 2] = [
 struct Admitted {
     source: String,
     version: Option<String>,
+    pins: Option<Pins>,
 }
 
 static ADMITTED: Mutex<BTreeMap<String, Admitted>> = Mutex::new(BTreeMap::new());
@@ -41,7 +42,7 @@ fn admitted() -> std::sync::MutexGuard<'static, BTreeMap<String, Admitted>> {
 
 /// The Tools view admits `tool` at `source` with the stated `version`, once it is verified and
 /// self-tested. A tool the chain does not use is ignored.
-pub(crate) fn admit(tool: &str, source: &str, version: Option<&str>) {
+pub(crate) fn admit(tool: &str, source: &str, version: Option<&str>, pins: Option<Pins>) {
     if !TOOLS.iter().any(|(name, _)| *name == tool) {
         return;
     }
@@ -49,6 +50,7 @@ pub(crate) fn admit(tool: &str, source: &str, version: Option<&str>) {
         tool.to_owned(),
         Admitted {
             source: source.to_owned(),
+            pins,
             version: version.map(str::to_owned),
         },
     );
@@ -81,6 +83,9 @@ pub(crate) fn profile(
                 .select(*capability, path.clone())
                 .map_err(|refused| format!("The {tool} selected in Tools: {}", refused.words()))?;
             profile.retest(capability, admitted.version.clone());
+            if let Some(pins) = &admitted.pins {
+                profile.pin(capability, pins.clone());
+            }
         }
     }
     Ok(profile)
@@ -191,9 +196,9 @@ mod tests {
     /// version; a withdrawn one leaves its capabilities unselected.
     #[test]
     fn the_profile_holds_only_admitted_tools_at_their_stated_versions() {
-        admit("cargo", "file:cargo-grant", Some("1.93.0"));
-        admit("espflash", "file:espflash-grant", Some("0.0.1"));
-        admit("kicad-cli", "file:other", None);
+        admit("cargo", "file:cargo-grant", Some("1.93.0"), None);
+        admit("espflash", "file:espflash-grant", Some("0.0.1"), None);
+        admit("kicad-cli", "file:other", None, None);
         let resolve = |source: &str| -> Result<PathBuf, String> {
             match source {
                 "file:cargo-grant" => Ok(PathBuf::from("/opt/toolchain/bin/cargo")),
@@ -202,7 +207,7 @@ mod tests {
             }
         };
         let built = profile(resolve).unwrap();
-        for capability in ["cargo.vendor", "cargo.build", "cargo.test"] {
+        for capability in ["cargo.vendor", "cargo.build", "cargo.test", "cargo.metadata"] {
             let provider = built.provider(capability).unwrap();
             assert_eq!(provider.version.as_deref(), Some("1.93.0"));
             assert!(provider.reviewed, "{capability}");

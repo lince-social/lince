@@ -1,4 +1,5 @@
 //! Export the committed digital trace on its original integer time base.
+pub mod capture;
 use super::*;
 use lince_kernel::What;
 use std::io::{self, Write};

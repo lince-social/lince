@@ -175,6 +175,17 @@ pub(crate) fn inventory_of(
         .map_err(|e| format!("{PATH} could not be typed: {e}"))
 }
 
+/// Read declarations after edits, invalidations and undo, including on a fresh project.
+pub(super) fn inventory(session: &Session) -> Result<Vec<Item>, String> {
+    let mut files = session.sources().iter()
+        .filter(|(p, _)| p.starts_with("requirements/") && p.ends_with("dependencies.json"));
+    let Some((_, file)) = files.next() else { return Ok(Vec::new()) };
+    if files.next().is_some() {
+        return Err("Consolidate the dependency inventories before making a delivery.".into());
+    }
+    Inventory::from_json(&file.bytes).map(|inv| inv.items).map_err(|e|e.to_string())
+}
+
 /// The Project group: what the project holds, and the commands that save it.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Project");
@@ -207,6 +218,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     lists(w, section, view);
+    super::studies::portable::controls(w, section, view);
     saves(w, section, view);
     // An existing KiCad project, captured whole into electronics/.
     super::kicad::controls(w, section, view);
@@ -340,35 +352,39 @@ fn reference(shared: &Rc<Shared>, path: &str) -> Option<ObjectRef> {
     ObjectRef::source(&shared.project, path).ok()
 }
 
+pub(crate) fn save_requested(w:&mut World,v:&Rc<Castle>,copy:bool){
+    let Some(shared) = v.shared(w) else {
+        return v.say(w, "Open or start a project before saving it.");
+    };
+    if let Some(said) = reconcile_first(&shared) {
+        return v.say(w, said);
+    }
+    if shared.destination.borrow().is_none() {
+        v.say(
+            w,
+            format!(
+                "Choose where to write {}.ailuros. {}",
+                suggested(&shared),
+                travelling(&shared)
+            ),
+        );
+        let ask = if copy {
+            Ask::SaveCopy
+        } else {
+            Ask::SaveRevision
+        };
+        return super::pick(w, v.item, ask);
+    }
+    publish(w, v, &shared, copy);
+}
+
 /// `Save revision`, `Save a copy`, `Fork`, `Prepare handoff` and `Add board from sheet`.
 fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     for (label, copy) in [("Save revision", false), ("Save a copy", true)] {
         let v = view.clone();
         look::button(w, row, label, move |w| {
-            let Some(shared) = v.shared(w) else {
-                return v.say(w, "Open or start a project before saving it.");
-            };
-            if let Some(said) = reconcile_first(&shared) {
-                return v.say(w, said);
-            }
-            if shared.destination.borrow().is_none() {
-                v.say(
-                    w,
-                    format!(
-                        "Choose where to write {}.ailuros. {}",
-                        suggested(&shared),
-                        travelling(&shared)
-                    ),
-                );
-                let ask = if copy {
-                    Ask::SaveCopy
-                } else {
-                    Ask::SaveRevision
-                };
-                return super::pick(w, v.item, ask);
-            }
-            publish(w, &v, &shared, copy);
+            save_requested(w, &v, copy);
         });
     }
     {
@@ -470,6 +486,7 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             "m",
             16,
         );
+        super::delivery::review::controls(w, section, view, deliver, class);
         let v = view.clone();
         look::button(w, row, "Prepare handoff", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -499,7 +516,7 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     {
         let v = view.clone();
-        look::button(w, row, "Add board from sheet", move |w| {
+        look::button(w, row, "Propose quick board layout", move |w| {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before adding its board.");
             };
@@ -521,7 +538,7 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     shared.changed(w);
                     v.say(w, summary);
                 }
-                Err(e) => v.say(w, refusal("Add board from sheet", &e)),
+                Err(e) => v.say(w, refusal("Propose quick board layout", &e)),
             }
         });
     }
@@ -569,17 +586,18 @@ fn suggested(shared: &Rc<Shared>) -> String {
 
 /// Exactly what travels in the next revision.
 fn travelling(shared: &Rc<Shared>) -> String {
-    let contents = shared.work.contents.borrow();
-    let sources = contents.iter().filter(|c| c.role == Role::Source).count();
-    let derived = contents.iter().filter(|c| c.role == Role::Derived).count();
-    let evidence = contents.iter().filter(|c| c.role == Role::Evidence).count();
-    let reference = contents
-        .iter()
-        .filter(|c| c.role == Role::Reference)
-        .count();
+    let session = shared.session.borrow();
+    let stale = session.stale_derivations();
+    let count = |role| session.sources().iter().filter(|(p, c)|
+        c.role == role && !stale.contains_key(*p)).count();
+    let (sources, derived, evidence, reference) =
+        (count(Role::Source), count(Role::Derived), count(Role::Evidence), count(Role::Reference));
+    let skipped = if stale.is_empty() { String::new() } else {
+        format!(" {} stale output(s) stay out of this revision. See Generated file history.", stale.len())
+    };
     format!(
         "{sources} source(s), {derived} generated result(s), {evidence} recorded observation(s) \
-         and {reference} independent fixture(s) will travel."
+         and {reference} independent fixture(s) will travel.{skipped}"
     )
 }
 
@@ -767,14 +785,7 @@ fn review(shared: &Rc<Shared>) -> String {
             )
         })
         .collect();
-    let withheld: Vec<String> = shared
-        .work
-        .dependencies
-        .borrow()
-        .iter()
-        .filter(|item| item.is_unresolved())
-        .map(|item| format!("{} ({})", item.id, item.redistribution))
-        .collect();
+    let withheld = session.verified_review().shareable().excluded;
     let delivery: Vec<String> = shared
         .work
         .contents
@@ -1188,6 +1199,40 @@ pub(crate) fn export(
     view.say(w, format!("{said} · writing through its grant…"));
 }
 
+/// Share only the recipient projection. The author's destination, stamp and receipt
+/// are deliberately outside this request.
+pub(super) fn share(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, destination: &str, bundle: bool) {
+    if shared.destination.borrow().as_deref() == Some(destination) {
+        return view.say(w, "Choose a separate file for the shared project.");
+    }
+    let staged = (|| {
+        let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let path = scratch.path().join("recipient.ailuros");
+        let receipt = shared.session.borrow().save_recipient_with_tools(&path, bundle).map_err(|e| e.to_string())?;
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        Ok::<_, String>((receipt, bytes))
+    })();
+    let (receipt, bytes) = match staged {
+        Ok(result) => result,
+        Err(e) => return view.say(w, format!("Sharing refused · {e}")),
+    };
+    let id = w.save_file(destination, Arc::from(bytes), None);
+    let v = view.clone();
+    let attached = w.get(view.attached);
+    w.on_saved(id, move |w, written| {
+        if v.gone.get() || w.get(v.attached) != attached { return }
+        let message = match written {
+            Written::Accepted { .. } => format!(
+                "Shared project {} · revision {} · digest {} · local draft retained",
+                receipt.project, receipt.revision, receipt.sha256
+            ),
+            other => format!("Shared project was not written · {}", not_written(&other)),
+        };
+        v.say(w, message)
+    });
+    view.say(w, "Writing the recipient copy through a separate grant…");
+}
+
 /// What became of the publish through the grant.
 fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: Written) {
     if view.gone.get() {
@@ -1403,10 +1448,7 @@ pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) ->
                 return Vec::new();
             };
             let _ = w.get(shared.turn);
-            shared
-                .work
-                .dependencies
-                .borrow()
+            inventory(&shared.session.borrow()).unwrap_or_default()
                 .iter()
                 .map(|item| {
                     format!(
@@ -1458,30 +1500,18 @@ pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) ->
             return Arc::from("no project opened");
         };
         let _ = w.get(shared.turn);
-        let items = shared.work.dependencies.borrow();
-        let unresolved: Vec<&Item> = items.iter().filter(|i| i.is_unresolved()).collect();
+        let session = shared.session.borrow();
+        let items = match inventory(&session) {
+            Ok(items) => items,
+            Err(e) => return Arc::from(e),
+        };
         if items.is_empty() {
             return Arc::from(
                 "no dependency inventory declared · uncovered inputs are reported as unknown, \
                  never as permitted",
             );
         }
-        if unresolved.is_empty() {
-            return Arc::from(format!(
-                "{} dependency(ies), all with reviewed terms · adoption is not blocked by them",
-                items.len()
-            ));
-        }
-        Arc::from(format!(
-            "{} of {} dependency(ies) block adoption: {}",
-            unresolved.len(),
-            items.len(),
-            unresolved
-                .iter()
-                .map(|i| format!("{} affects {}", i.id, i.affects.join(", ")))
-                .collect::<Vec<_>>()
-                .join("; ")
-        ))
+        Arc::from(format!("{} declared · {}", items.len(), super::openness::adoption(&session)))
     });
     // The review a builder decides in: terms, decisions and the evidence that holds now.
     super::openness::controls(w, section, view);
@@ -1491,6 +1521,7 @@ pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) ->
 /// The `History` panel: every local revision, each openable read-only.
 pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     let section = group(w, parent, "History");
+    super::studies::origins::controls(w, section, view);
     let host = look::column(w, section, 2.);
     let keys = view.clone();
     let built = view.clone();

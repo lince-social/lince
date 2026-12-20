@@ -475,7 +475,7 @@ pub struct ToolReport {
     /// discards and names what it did not declare, which needs the whole listing, not the declared
     /// part of it. The two capture files are not here — the shim made them, not the tool.
     pub staged: Vec<String>,
-    /// Captured stdout and stderr, bounded by [`MAX_CAPTURE`].
+    /// Captured streams, bounded by [`MAX_CAPTURE`] except for a declared metadata report.
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
     /// Whether that capture held more bytes than were read.
@@ -749,6 +749,19 @@ impl Launcher {
         cancel: &Cancel,
         store: &mut dyn Adopt,
     ) -> ToolReport {
+        self.run_tool_captured(request, lease, cancel, store, MAX_CAPTURE)
+    }
+
+    /// The adapter that adopts a complete Cargo graph may need more than one message's
+    /// worth of stdout. The capture stays local and stderr always has its usual bound.
+    pub(crate) fn run_tool_captured(
+        &self,
+        request: ToolRequest,
+        lease: Lease,
+        cancel: &Cancel,
+        store: &mut dyn Adopt,
+        stdout_limit: usize,
+    ) -> ToolReport {
         let started = Instant::now();
         let counters = Counters {
             input_bytes: request.inputs.iter().map(Input::len).sum(),
@@ -904,7 +917,7 @@ impl Launcher {
         let shim_stderr = worker.end();
         let worker_ended = decided.elapsed();
         // The tool has ended: nothing changes its folder from here to the removal below.
-        let (stdout, stdout_truncated) = capture(&worker.staging.join(&job.stdout));
+        let (stdout, stdout_truncated) = capture_up_to(&worker.staging.join(&job.stdout), stdout_limit);
         let (stderr, stderr_truncated) = capture(&worker.staging.join(&job.stderr));
         let staged = staged_names(&worker.staging, &[job.stdout.as_str(), job.stderr.as_str()]);
         let (mut outcome, status, adopted) = match ran {
@@ -1212,20 +1225,32 @@ pub fn tool_outcome(
 /// than were read. A capture that was never made reads as empty, not as an error — a tool that
 /// says nothing is a tool that said nothing.
 pub fn capture(path: &Path) -> (Vec<u8>, bool) {
-    let Ok(file) = fs::File::open(path) else {
+    capture_up_to(path, MAX_CAPTURE)
+}
+
+fn capture_up_to(path: &Path, limit: usize) -> (Vec<u8>, bool) {
+    use std::os::unix::fs::OpenOptionsExt;
+    let Ok(file) = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    else {
+        return (Vec::new(), false);
+    };
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
         return (Vec::new(), false);
     };
     let mut bytes = Vec::new();
     // One byte past the cap: reading it is how the truncation is known.
     if file
-        .take(MAX_CAPTURE as u64 + 1)
+        .take(limit as u64 + 1)
         .read_to_end(&mut bytes)
         .is_err()
     {
         bytes.clear();
     }
-    let truncated = bytes.len() > MAX_CAPTURE;
-    bytes.truncate(MAX_CAPTURE);
+    let truncated = bytes.len() > limit;
+    bytes.truncate(limit);
     (bytes, truncated)
 }
 

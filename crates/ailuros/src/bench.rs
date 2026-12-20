@@ -679,6 +679,9 @@ pub struct Binding {
     /// serial Physical units records for that installation (`lince_ailuros_project::units`).
     /// Observations name it; a recording row of another unit is the wrong unit.
     pub unit: String,
+    /// Installation start and preceding interval count at this placement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation: Option<(u64, usize)>,
     pub kind: Kind,
     /// Counted from 1 per placement; every rebinding starts the next.
     pub session: u32,
@@ -704,6 +707,8 @@ struct Stored {
     #[serde(default)]
     camera: Option<String>,
     unit: String,
+    #[serde(default)]
+    installation: Option<(u64, usize)>,
     kind: Kind,
     session: u32,
     #[serde(default)]
@@ -736,6 +741,7 @@ impl Stored {
             signal: self.signal,
             camera: self.camera,
             unit: self.unit,
+            installation: self.installation,
             kind: self.kind,
             session: self.session,
             retention: self.retention,
@@ -906,6 +912,8 @@ struct File {
     schema: String,
     bindings: Vec<Stored>,
     #[serde(default)]
+    retired: std::collections::BTreeMap<String, u32>,
+    #[serde(default)]
     interfaces: Vec<Interface>,
     #[serde(default)]
     lenses: Vec<KeptLens>,
@@ -918,6 +926,8 @@ struct File {
 struct Written<'a> {
     schema: &'static str,
     bindings: &'a [Binding],
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    retired: &'a std::collections::BTreeMap<String, u32>,
     interfaces: &'a [Interface],
     #[serde(skip_serializing_if = "nothing")]
     lenses: &'a [KeptLens],
@@ -936,6 +946,7 @@ fn nothing<T>(list: &&[T]) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Bindings {
     list: Vec<Binding>,
+    retired: std::collections::BTreeMap<String, u32>,
     interfaces: Vec<Interface>,
     /// In unit order.
     lenses: Vec<KeptLens>,
@@ -1074,8 +1085,15 @@ impl Bindings {
         if let Some(twice) = poses.windows(2).find(|w| w[0].placement == w[1].placement) {
             return Err(format!("{PATH} selects two poses for placement {}", twice[0].placement));
         }
+        for (placement, n) in &file.retired {
+            named("retired placement", placement)?;
+            if *n == 0 || list.iter().any(|b| &b.placement == placement && b.session <= *n) {
+                return Err(format!("{PATH} reuses a retired binding session at {placement}"));
+            }
+        }
         Ok(Bindings {
             list,
+            retired: file.retired,
             interfaces,
             lenses,
             poses,
@@ -1087,6 +1105,7 @@ impl Bindings {
         let mut bytes = serde_json::to_vec_pretty(&Written {
             schema: SCHEMA,
             bindings: &self.list,
+            retired: &self.retired,
             interfaces: &self.interfaces,
             lenses: &self.lenses,
             poses: &self.poses,
@@ -1094,6 +1113,17 @@ impl Bindings {
         .map_err(|e| format!("{PATH} could not be written: {e}"))?;
         bytes.push(b'\n');
         Ok(bytes)
+    }
+
+    /// An assigned module leaves no active device, retention, correction
+    /// or calibration here. Keep a high-water mark to prevent session reuse.
+    pub fn retire(&mut self, serial: &str) {
+        for b in self.list.iter().filter(|b| b.unit == serial) {
+            self.retired.insert(b.placement.clone(), b.session);
+        }
+        self.list.retain(|b| b.unit != serial);
+        self.lenses.retain(|r| r.unit != serial);
+        self.poses.retain(|r| r.unit != serial);
     }
 
     /// Every binding, in placement order.
@@ -1225,6 +1255,18 @@ impl Bindings {
         candidate: &Candidate,
         unit: &str,
     ) -> Result<&Binding> {
+        self.bind_at(placement, profile, candidate, unit, None)
+    }
+
+    /// Associate observations with this particular fit, even when a serial is reused.
+    pub fn bind_at(
+        &mut self,
+        placement: &str,
+        profile: Profile,
+        candidate: &Candidate,
+        unit: &str,
+        installation: Option<(u64, usize)>,
+    ) -> Result<&Binding> {
         named("placement", placement)?;
         named("unit serial", unit)?;
         let kind = profile.admit(candidate)?;
@@ -1279,7 +1321,8 @@ impl Bindings {
             Some(current) => current.session.checked_add(1).ok_or_else(|| {
                 format!("Placement {placement} has used every session number")
             })?,
-            None => 1,
+            None => self.retired.get(placement).copied().unwrap_or(0).checked_add(1)
+                .ok_or_else(|| format!("Placement {placement} has used every session number"))?,
         };
         let binding = Binding {
             placement: placement.to_owned(),
@@ -1288,6 +1331,7 @@ impl Bindings {
             signal,
             camera,
             unit: unit.trim().to_owned(),
+            installation,
             kind,
             session,
             retention: Retention::Nothing,
@@ -1924,6 +1968,19 @@ mod tests {
     }
 
     const CAM: Profile = Profile::GoouuuEsp32S3Cam;
+
+    #[test]
+    fn reassignment_clears_the_binding_without_recycling_observations() {
+        let mut all = Bindings::default();
+        all.bind("front", CAM, &camera("first", "Old"), "A").unwrap();
+        all.retire("A");
+        let mut opened = Bindings::read(Some(&all.bytes().unwrap())).unwrap();
+        assert!(opened.of("front").is_none());
+        let b = opened.bind("front", CAM, &camera("second", "New"), "B").unwrap();
+        assert_eq!(b.session, 2);
+        assert_eq!(b.retention, Retention::Nothing);
+        assert!(b.correction.is_none());
+    }
 
     #[test]
     fn a_record_that_binds_one_unit_twice_or_a_placement_twice_is_refused() {

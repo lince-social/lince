@@ -50,6 +50,8 @@
 //! capture through the live session's own local stop. It reads no projected view, so it is
 //! there and works whether or not a projected view is shown.
 
+pub(in crate::driver::ailuros_project) mod desk;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -1329,8 +1331,8 @@ pub(crate) fn controls(
     {
         let v = view.clone();
         look::button(w, row, "Stop calibration capture", move |w| {
-            let stopped = stop_capture(w, v.item);
             let hands = hand::stop(w, v.item);
+            let stopped = stop_capture(w, v.item);
             if let Some(shared) = v.shared(w) {
                 shared.changed(w);
             }
@@ -1354,6 +1356,16 @@ pub(crate) fn controls(
     }
     transform_controls(w, section, view, &lens_fields);
     lines(w, section, view, panel, observation, &lens_fields);
+    desk::controls(w, section, view, panel, observation);
+    look::paragraph(w, section, look::SMALL, look::MUTED,
+        "Point with one open hand. Pinch for two frames to select, then open to release. Escape or Revoke hand input cancels. To control the table, register first, enable camera capture in Physical Workspace and open the projector.");
+    let view_for_trace = view.clone();
+    let traced = view.item;
+    look::status(w, section, "Input trace", move |w| {
+        let _ = w.get(observation);
+        if let Some(shared) = view_for_trace.shared(w) { let _ = w.get(shared.turn); }
+        Arc::from(hand::trace(w, traced))
+    });
     mark_on_preview(w, view, panel, observation, pixel_field);
     let item = view.item;
     w.on_cleanup(move |w| {
@@ -1504,7 +1516,7 @@ fn transform_controls(
             };
             // A new revision: the running session observed the old one, and a grant of hand
             // input named it.
-            stop_placement(&bench(w), &shared.project, &cal.placement);
+            stop_placement(w, &shared.project, &cal.placement);
             hand::revoke(w, v.item);
             if let Some(found) = calibrations(w)
                 .0
@@ -1640,13 +1652,21 @@ fn transform_controls(
             let installation = recording::installation(&cal.placement, cal.session);
             let granted = hand::registration(&installation, &revision, chosen, now).and_then(
                 |registration| {
-                    hand::grant(
+                    if !watching(&bench(w), v.item, &shared.project, &cal.placement, cal.session) {
+                        return Err("Watch this installation live before granting hand input.".into());
+                    }
+                    let leases = hand::grant(
                         w,
                         v.item,
                         registration,
                         SensorRef::occurrence(&describe(&cal.object)).with_unit(&cal.unit),
                         now,
-                    )
+                    )?;
+                    if let Err(why) = super::leases::controller(w, v.item) {
+                        hand::revoke(w, v.item);
+                        return Err(why);
+                    }
+                    Ok(leases)
                 },
             );
             if granted.is_ok() {
@@ -1800,16 +1820,7 @@ pub(crate) fn fit_line(fitted: &lens_check::Fit) -> String {
 /// Ends every live session of view `item` through its local stop: what `Stop calibration
 /// capture` does, reading no projected view. Returns how many it stopped.
 fn stop_capture(w: &mut World, item: ItemId) -> usize {
-    let bench = bench(w);
-    let mut stopped = 0usize;
-    bench.live.borrow_mut().retain(|l| {
-        let mine = l.item == item;
-        if mine && live::local_stop(&l.stop) {
-            stopped += 1;
-        }
-        !mine
-    });
-    stopped
+    super::leases::stop_source(w, item)
 }
 
 /// The lines next to the feed: the head, its mounting frame, the newest frame's clock

@@ -59,14 +59,15 @@ cost "transition to timed"
 
 # Between deadlines, with the inputs unchanged, nothing is processed: a quarter second passes and
 # the count has not moved.
+wait for label "Light scheduler" in "Ailuros Project" value "0 pending solver job(s) · 1 scheduled wake(s) · 256 timer(s) · running"
+workload begin "ailuros.room"
 advance 0.25
 expect label "Edge count" in "Ailuros Project" value "0 light change(s) emitted across 256 copy(ies)* 0 agenda event(s) processed *"
 expect label "Active solvers" in "Ailuros Project" number 0
 
 # The minute. Edges fall at 0.5 s, 1.0 s … 60.0 s: 120 a copy, 30,720 in all. It is the report's
 # `ailuros.room` workload: its interval, deadline counts and the owners' event and job counts.
-workload begin "ailuros.room"
-advance 60
+advance 59.75
 wait for label "Edge count" in "Ailuros Project" value "30720 light change(s) emitted across 256 copy(ies)* 30720 agenda event(s) processed *"
 workload end "ailuros.room"
 expect label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
@@ -85,6 +86,18 @@ advance 0.2
 expect label "Edge count" in "Ailuros Project" value "120 light change(s) emitted by copy 17 * 30720 across 256 copy(ies)* 30720 agenda event(s) processed *"
 expect label "Active solvers" in "Ailuros Project" number 0
 cost "idle at rest"
+
+# Remove one live timer. Its next deadline is retired while 255 others fire.
+click button "Cut power" in "Ailuros Project"
+wait for label "Light scheduler" in "Ailuros Project" value "0 pending solver job(s) · 1 scheduled wake(s) · 255 timer(s) · running"
+advance 0.5
+wait for label "Edge count" in "Ailuros Project" value "121 light change(s) emitted by copy 17 * 30976 across 256 copy(ies)*"
+wait for label "Lamp phase" in "Ailuros Project" value "copy 17 · light off * unpowered · nothing pending · 0 mA"
+click button "Restore power" in "Ailuros Project"
+wait for label "Light scheduler" in "Ailuros Project" value "0 pending solver job(s) · 1 scheduled wake(s) · 256 timer(s) · running"
+advance 0.5
+wait for label "Edge count" in "Ailuros Project" value "123 light change(s) emitted by copy 17 * 31233 across 256 copy(ies)*"
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
 
 # The heap audit: its own record names `--features measure` when the build lacks it.
 resources

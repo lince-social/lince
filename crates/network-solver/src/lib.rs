@@ -1,5 +1,8 @@
 //! Bounded electrical MNA groups. Times passed by the master are integer ns.
 //! All component parameters use SI. Positive branch current flows from a to b.
+/// Version to retain with native solver evidence.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub mod ac;
 pub mod coupled;
 pub mod devices;
@@ -9,6 +12,7 @@ pub mod equivalent;
 pub mod kinetics;
 mod linear;
 pub mod motor;
+pub mod stepping;
 pub mod noise;
 pub mod policy;
 mod step;
@@ -329,6 +333,18 @@ pub fn groups(
     elements: &[Element],
     references: &[Node],
 ) -> Result<Vec<Group>, Error> {
+    assemble(authority, revision, elements, references, &[])
+}
+
+// Nonempty links are supplied only by coupled::group, which requires
+// exactly one reference and therefore exactly one connected component.
+fn assemble(
+    authority: u64,
+    revision: u64,
+    elements: &[Element],
+    references: &[Node],
+    links: &[coupled::Coupling],
+) -> Result<Vec<Group>, Error> {
     let mut nets = BTreeMap::<Node, Vec<usize>>::new();
     let mut ids = BTreeSet::new();
     for (i, e) in elements.iter().enumerate() {
@@ -405,7 +421,7 @@ pub fn groups(
         let reference = reference.ok_or(Error::MissingReference(root))?;
         let mut parts: Vec<_> = edges.into_iter().map(|i| elements[i]).collect();
         parts.sort_by_key(|e| e.id);
-        result.push(Group::new(authority, revision, reference, &parts)?);
+        result.push(Group::new(authority, revision, reference, &parts, links)?);
     }
     Ok(result)
 }
@@ -455,6 +471,7 @@ impl Group {
         revision: u64,
         reference: Node,
         parts: &[Element],
+        links: &[coupled::Coupling],
     ) -> Result<Self, Error> {
         let nodes: Vec<_> = parts
             .iter()
@@ -477,7 +494,7 @@ impl Group {
                 branch,
             });
         }
-        if n > 512 || parts.len() > 4096 {
+        if n > 512 || parts.len() > 4096 || links.len() > 16 || !links.is_empty() && n > 64 {
             return Err(Error::ResourceLimit);
         }
         let mut graph = vec![BTreeSet::new(); n];
@@ -491,9 +508,15 @@ impl Group {
                 );
             }
         }
-        // A heat element's rows depend on the terminals of the element whose loss it carries.
+        // A Heat source transports the entire loss. Multiple probes may
+        // read it, but a second injection would create energy. Split the
+        // downstream thermal network instead. Also covers topology edits.
+        let mut injected = BTreeSet::new();
         for (p, e) in ports.iter().zip(parts) {
             if let Model::Heat { source } = e.model {
+                if !injected.insert(source) {
+                    return Err(Error::Unsupported("this electrical loss already supplies heat"));
+                }
                 let k = ports
                     .iter()
                     .position(|q| q.id == source)
@@ -556,7 +579,7 @@ impl Group {
             reference,
             nodes,
             ports,
-            couplings: Vec::new(),
+            couplings: links.to_vec(),
             models: parts.iter().map(|e| e.model).collect(),
             time: 0,
             revision,
@@ -566,6 +589,9 @@ impl Group {
             asleep: false,
             pending: None,
         };
+        for &link in links {
+            link.validate(&state)?;
+        }
         let initial = state
             .models
             .iter()

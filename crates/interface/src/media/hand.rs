@@ -34,7 +34,36 @@ pub const ENTRY: crate::store::Entry = crate::store::Entry {
     size: [640., 470.],
     group: lince_workspace::model::StoreGroup::Sands,
 };
+/// Authority is checked again after both the inference queue and the
+/// display queue. A queued pinch cannot survive a new grant.
+#[derive(Clone)]
+pub(crate) struct Authority {
+    pub(crate) lease: std::sync::Weak<lince_av::feed::observation::Lease>,
+    pub(crate) focus: Option<Arc<AtomicBool>>,
+    pub(crate) until_ns: u64,
+    pub(crate) captured_ns: u64,
+}
+impl Authority {
+    pub(crate) fn current(&self) -> bool {
+        let now = lince_wire::time::now_ns();
+        self.focus.as_ref().is_none_or(|f|f.load(Ordering::Acquire))
+            && now < self.until_ns && now >= self.captured_ns
+            && now - self.captured_ns <= lince_hand_input::registration::STALE_NS
+            && self.lease.upgrade().is_some_and(|lease| lease.current())
+    }
+}
+
+pub(crate) struct Observation {
+    pub(crate) item: ItemId,
+    pub(crate) motion: HandMotion,
+    pub(crate) sequence: u64,
+    pub(crate) confidence: f32,
+    pub(crate) authority: Authority,
+    pub(crate) reply: Box<dyn FnOnce(String) + Send>,
+}
+
 pub enum Job {
+    Observed(Box<Observation>, Option<crate::canvas_host::physical::stationary::Route>),
     Outputs {
         poster: lince_content::jobs::Poster,
         answers: Signal<Vec<(usize, String)>>,
@@ -48,6 +77,30 @@ pub enum Job {
 }
 pub fn apply<H: Host>(stage: &mut Stage<H>, locked: bool, job: Job) {
     match job {
+        Job::Observed(mut frame, surface) => {
+            let invalid = locked || !stage.session_active() || !frame.authority.current();
+            if invalid {frame.motion = HandMotion::Cancel;}
+            if let Some(route) = surface {
+                frame.authority.focus = Some(stage.projected_hand(frame.item, frame.motion));
+                route.offer(frame);
+                return;
+            }
+            let motion = frame.motion;
+            let before = stage.hand_dragging(frame.item);
+            stage.hand_motion(frame.item, 0, motion);
+            let after = stage.hand_dragging(frame.item);
+            let action = match motion {
+                _ if invalid => "cancelled · expired, locked or revoked before display",
+                HandMotion::Hover(_) if stage.hand_pointing(frame.item) => "pointer shown",
+                HandMotion::Begin(_) if after => "selected and focused",
+                HandMotion::Begin(_) => "missed selection · no movable Sand at the hit",
+                HandMotion::Move(_) if before && after => "drag moved",
+                HandMotion::End(_) if before && !after => "released",
+                HandMotion::Cancel => "cancelled",
+                _ => "ignored · no active hit or focus",
+            };
+            (frame.reply)(action.into());
+        }
         Job::Outputs { poster, answers } => {
             let list = stage
                 .output_descs()

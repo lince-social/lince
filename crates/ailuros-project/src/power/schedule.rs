@@ -94,6 +94,9 @@ pub struct ExperimentPower {
     pub timing: Vec<TimingLimit>,
     #[serde(default)]
     pub schedule: Vec<Interval>,
+    /// Measured totals over one declared interval, independent of the planned schedule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget: Option<crate::coupled::Budget>,
 }
 
 fn refuse(experiment: &str, why: String) -> Error {
@@ -109,6 +112,7 @@ impl ExperimentPower {
                 experiment: experiment.to_owned(),
                 timing: Vec::new(),
                 schedule: Vec::new(),
+                budget: None,
             });
         };
         let kept: ExperimentPower = serde_json::from_slice(bytes)
@@ -141,6 +145,9 @@ impl ExperimentPower {
     /// Every value finite and positive, each link limited once.
     pub fn validate(&self) -> Result<(), Error> {
         let bad = |why: String| Err(refuse(&self.experiment, why));
+        if let Some(budget) = &self.budget {
+            budget.check().map_err(|why| refuse(&self.experiment, why))?;
+        }
         if self.timing.len() > MAX_ROWS || self.schedule.len() > MAX_ROWS {
             return bad(format!("states more than {MAX_ROWS} limits or intervals"));
         }

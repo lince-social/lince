@@ -1890,6 +1890,8 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
     })
 }
 
+pub mod shop;
+
 /// The bounds a delivered XML document is read under. Defaults: 4 MiB of input, 32 nested
 /// elements, 65 536 elements and 4 096 bytes in one attribute value. A doctype declaration and an
 /// external DTD are refused outright, at any size, and so is any entity the five XML predefines do
@@ -2091,6 +2093,8 @@ fn named<'a>(nodes: &'a [Node], name: &'static str) -> impl Iterator<Item = &'a 
 /// to show that a broken path with unchanged net attributes is in fact broken.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Readback {
+    /// Every drilled feature, including the named ends of its actual span.
+    pub drills: Vec<(Point, Hole, bool, String, String)>,
     pub placements: Vec<(String, Point, i32, Side)>,
     /// Component holes: where, the hole itself, and whether it is plated.
     pub holes: Vec<(Point, Hole, bool)>,
@@ -2110,6 +2114,51 @@ pub struct Readback {
     /// Every delivered `SlotCavity`: the pin it names, its centre, its oval's width and height
     /// and the rotation it states, in thousandths of a degree. Its hole is in `holes` as well.
     pub slots: Vec<(String, Point, Point, i32)>,
+}
+
+/// Independently reconstruct IPC-2581C physical spans, including dielectric
+/// sublayers. A matching layer count alone cannot establish a matching stack.
+pub fn check_stack(xml: &str, expected: &[crate::rules::stack::Ply]) -> Result<()> {
+    use crate::rules::stack::Ply;
+    let nodes = scan(xml, &ReadLimits::default())?;
+    let mut layers = BTreeMap::new();
+    for layer in named(&nodes, "Layer") {
+        let key = layer.attr("name").ok_or("Unnamed delivered layer")?;
+        if layers.insert(key, layer.attr("layerFunction")).is_some() {
+            return Err(format!("Repeated delivered layer {key}"));
+        }
+    }
+    let mut sequence = BTreeMap::new();
+    for item in named(&nodes, "StackupLayer") {
+        let i = item.attr("sequence").and_then(|n| n.parse::<usize>().ok())
+            .ok_or("Invalid stack layer sequence")?;
+        let name = item.attr("layerOrGroupRef").ok_or("Missing physical layer")?;
+        let thickness = xml_nm(item.attr("thickness").ok_or("Missing physical thickness")?)?;
+        if sequence.insert(i, (name, thickness)).is_some() {
+            return Err(format!("Repeated stack layer {i}"));
+        }
+    }
+    if sequence.len() != expected.len() { return Err("The number of physical layers changed".into()); }
+    let mut sum = 0_i64;
+    for (index, ply) in expected.iter().enumerate() {
+        let number = index + 1;
+        let &(name, nm) = sequence.get(&number).ok_or("Gap in physical layer numbering")?;
+        let function = layers.get(name).copied().flatten().ok_or("Unknown layer reference")?;
+        let matched = match ply {
+            Ply::Copper { name: want, thickness } => function == "CONDUCTOR" && name == want && *thickness == nm,
+            Ply::Dielectric { kind, material, thickness, permittivity } =>
+                matches!(function, "DIELBASE" | "DIELPREG") && *thickness == nm
+                && name.ends_with(&format!("-{kind}-{material}-Er{permittivity}")),
+        };
+        if !matched || nm <= 0 { return Err(format!("Layer {number} ({name}) differs from the board construction")); }
+        sum = sum.checked_add(nm).ok_or("Physical layer thickness overflow")?;
+    }
+    let mut stacks = named(&nodes, "Stackup");
+    let thickness = stacks.next().and_then(|n| n.attr("overallThickness")).ok_or("Missing stack thickness")?;
+    if stacks.next().is_some() || sum != xml_nm(thickness)? {
+        return Err("The finished thickness disagrees with the physical stack".into());
+    }
+    Ok(())
 }
 
 /// An exact decimal in millimetres from the delivery, in nanometres.
@@ -2227,6 +2276,7 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
     }
 
     let mut out = Readback::default();
+    let ends = |(a,b): (usize,usize)| (order[a].2.to_string(),order[b].2.to_string());
     for part in named(&nodes, "Component") {
         let reference = part.attr("refDes").ok_or("a component without a refDes")?;
         let at = location(part, &format!("component {reference}"))?;
@@ -2259,7 +2309,12 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                                 xml_nm(item.attr("x").ok_or("a hole without x")?)?,
                                 xml_nm(item.attr("y").ok_or("a hole without y")?)?,
                             ];
-                            spans.push(([at, at], span));
+                            let plated = item.attr("platingStatus") != Some("NONPLATED");
+                            if plated {
+                                spans.push(([at, at], span));
+                            }
+                            let (first,last) = ends(span);
+                            out.drills.push((at,Hole::Round { diameter },plated,first,last));
                             match item.attr("platingStatus") {
                                 Some("VIA") | Some("VIA_CAPPED") => {
                                     out.vias.push((at, Hole::Round { diameter }))
@@ -2314,7 +2369,11 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                                     at[1] + (k * half * sin).round() as i64,
                                 ]
                             };
-                            spans.push(([end(-1.), end(1.)], span));
+                            if plated {
+                                spans.push(([end(-1.), end(1.)], span));
+                            }
+                            let (first,last) = ends(span);
+                            out.drills.push((at,Hole::Slot { size, offset:[0,0] },plated,first,last));
                             out.holes.push((
                                 at,
                                 Hole::Slot {
@@ -2608,7 +2667,7 @@ pub fn blocks_release(
             vec![source_digest.to_owned(), published_digest.to_owned()],
         );
     }
-    out.extend(review(readback, doc, true));
+    out.extend(review(readback, doc, true, true));
     out
 }
 
@@ -2617,11 +2676,11 @@ pub fn blocks_release(
 /// IPC-D-356A cannot state. The checks of [`blocks_release`] that need neither a recorded review
 /// nor routed copper, so a board is held back by them from its first delivery.
 pub fn blocks_placement(readback: &Readback, doc: &Document) -> Vec<Blocking> {
-    review(readback, doc, false)
+    review(readback, doc, false, true)
 }
 
 /// The geometry checks, then with `connectivity` the declared nets and the copper continuity.
-fn review(readback: &Readback, doc: &Document, connectivity: bool) -> Vec<Blocking> {
+fn review(readback: &Readback, doc: &Document, connectivity: bool, requires_d356: bool) -> Vec<Blocking> {
     let mut out = Vec::new();
     let mut block = |reason: String, objects: Vec<String>| out.push(Blocking { reason, objects });
     let d = doc.design();
@@ -2767,13 +2826,15 @@ fn review(readback: &Readback, doc: &Document, connectivity: bool) -> Vec<Blocki
                     i.label,
                     crate::fabrication::contact_name(t, k, c)
                 );
-                block(
-                    format!(
-                        "pad {name} (footprint pad {}) is a slot, which an IPC-D-356A test record can state only as a round hole at its land",
-                        c.pad
-                    ),
-                    vec![name.clone()],
-                );
+                if requires_d356 {
+                    block(
+                        format!(
+                            "pad {name} (footprint pad {}) is a slot, which an IPC-D-356A test record can state only as a round hole at its land",
+                            c.pad
+                        ),
+                        vec![name.clone()],
+                    );
+                }
                 if let Some(slot) = crate::contact_slot(i, c) {
                     let [x, y, _] = to_assembly(&frame, slot.centre, Side::Both);
                     expected_slots.insert(

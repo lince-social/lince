@@ -765,7 +765,8 @@ pub struct Imported {
 /// `value` in `unit` as an SI magnitude and the SI unit it is in. The table is the whole of what
 /// this crate converts: an unlisted unit is refused rather than assumed.
 pub fn to_si(value: f64, unit: &str) -> Result<(f64, &'static str)> {
-    let table: [(&str, f64, &'static str); 18] = [
+    let table: [(&str, f64, &'static str); 19] = [
+        ("1", 1., "1"),
         ("kg/m3", 1., "kg/m3"),
         ("g/cm3", 1000., "kg/m3"),
         ("Pa", 1., "Pa"),

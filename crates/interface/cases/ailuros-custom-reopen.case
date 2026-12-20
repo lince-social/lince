@@ -1,0 +1,45 @@
+case ailuros_custom_reopen
+after "ailuros_custom"
+tags ailuros-journey
+timeout 360
+recipient
+data "ailuros-custom"
+grant read "ailuros-custom/Head.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-custom/Head.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Head.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
+click button "Show controls" in "Ailuros Project"
+wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · passed\nboard · electronics/*.kicad_pcb · passed"
+wait for label "Right gap" in "Ailuros Project" number 0.5 within 0.001
+click button "Verify generated files" in "Ailuros Project"
+wait for label "Workshop files" in "Ailuros Project" value "Offline reproduction matched · 3 file(s) at inspected revision * · kit of project Head · for review only · pending observations continuity, drills, faces, fit · *release/Head.xml*release/assembly.sheet.svg*release/mount.svg*peak 294.350000 K"
+wait for label "Delivery target" in "Ailuros Project" value "kit of project Head · revision * · * source(s) inspected"
+wait for label "Delivery readback" in "Ailuros Project" value "3 placement(s) · 7 plated component hole(s) · 1 via(s) · 3 connected group(s) · 3 island(s) · 0 finding(s) · agrees with the accepted layout in one frame"
+wait for label "Delivery materials" in "Ailuros Project" value "*mechanical/mount.json: alloy at revision 1*"
+wait for label "Delivery blocked" in "Ailuros Project" value "*drills has no recorded observation*"
+click button "Publish delivery" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not published: *drills has no recorded observation*Nothing was written and editing stays available.*"
+wait for label "Delivery accepted" in "Ailuros Project" value "No delivery accepted yet*"
+
+# A refused publication leaves the housing editable. This change invalidates the inspected set.
+click field "Opening centre x" in "Ailuros Project"
+key Ctrl+A
+type "11.1"
+click button "Save opening" in "Ailuros Project"
+wait for label "Left gap" in "Ailuros Project" number 0.4 within 0.001
+wait for label "Right gap" in "Ailuros Project" number 0.6 within 0.001
+wait for label "Workshop files" in "Ailuros Project" value "Workshop inputs changed*"
+click button "Verify generated files" in "Ailuros Project"
+wait for label "Workshop files" in "Ailuros Project" value "Verify generated files refused · *"
+wait for label "Delivery accepted" in "Ailuros Project" value "No delivery accepted yet*"
+tree

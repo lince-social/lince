@@ -5,6 +5,11 @@
 pub mod bench;
 pub mod configuration;
 pub mod firmware;
+#[path = "../firmware/c3/src/motion.rs"]
+pub mod motion;
+#[path = "../firmware/c3/src/local.rs"]
+pub mod local;
+pub mod processor;
 pub mod profile;
 pub mod project;
 pub mod sensing;

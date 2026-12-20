@@ -41,7 +41,7 @@
 //! ([`lince_wire::time::now_ns`]); a device clock is the device's own.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use super::FrameRef;
@@ -529,15 +529,21 @@ impl Scope {
 /// which generation that is. Revoking bumps the generation and zeroes the count at once, so a
 /// lease issued before it is no longer current and no longer counted.
 struct Counters {
-    live: AtomicUsize,
+    // Serialize generation changes with every count update. Reads of the
+    // generation on the frame path still need just the atomic load.
+    live: Mutex<usize>,
     generation: AtomicU64,
 }
 
 impl Counters {
     const NEW: Counters = Counters {
-        live: AtomicUsize::new(0),
+        live: Mutex::new(0),
         generation: AtomicU64::new(0),
     };
+
+    fn live(&self) -> std::sync::MutexGuard<'_, usize> {
+        self.live.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 static SCOPES: [Counters; 5] = [const { Counters::NEW }; 5];
@@ -565,17 +571,15 @@ pub struct Lease {
 
 impl Lease {
     /// Takes a lease in `scope` for `sensor`, holding `buffer` until its last authorized use
-    /// ends. `None` if the scope has been revoked and not granted again.
+    /// ends. A concurrent revocation can invalidate the request before it takes effect.
     pub fn take(scope: Scope, sensor: SensorRef, buffer: Option<Arc<Vec<u8>>>) -> Option<Lease> {
         let counters = &SCOPES[scope.slot()];
         let generation = counters.generation.load(Ordering::SeqCst);
-        counters.live.fetch_add(1, Ordering::SeqCst);
+        let mut live = counters.live();
         if counters.generation.load(Ordering::SeqCst) != generation {
-            // Revoked while the lease was being taken: a revoked scope has no outstanding use,
-            // so the count goes back to where `revoke` put it and no lease is handed out.
-            counters.live.store(0, Ordering::SeqCst);
             return None;
         }
+        *live = live.checked_add(1)?;
         Some(Lease {
             scope,
             generation,
@@ -616,12 +620,11 @@ impl Drop for Lease {
         let counters = &SCOPES[self.scope.slot()];
         // Only a lease of the current generation is counted; a revoked one was already
         // discounted by `revoke`, and must not take the count below zero.
-        if self.generation == counters.generation.load(Ordering::SeqCst) {
-            let _ = counters
-                .live
-                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
-                    Some(n.saturating_sub(1))
-                });
+        {
+            let mut live = counters.live();
+            if self.generation == counters.generation.load(Ordering::SeqCst) {
+                *live -= 1;
+            }
         }
         if let Some(buffer) = self.buffer.take()
             && Arc::strong_count(&buffer) == 1
@@ -642,7 +645,7 @@ pub fn outstanding() -> usize {
 
 /// Leases of `scope` still outstanding in this process.
 pub fn outstanding_in(scope: Scope) -> usize {
-    SCOPES[scope.slot()].live.load(Ordering::SeqCst)
+    *SCOPES[scope.slot()].live()
 }
 
 /// Ends every authorized use in `scope`. Afterwards [`outstanding_in`] is zero for it,
@@ -650,8 +653,9 @@ pub fn outstanding_in(scope: Scope) -> usize {
 /// one; the other scopes are untouched.
 pub fn revoke(scope: Scope) {
     let counters = &SCOPES[scope.slot()];
+    let mut live = counters.live();
     counters.generation.fetch_add(1, Ordering::SeqCst);
-    counters.live.store(0, Ordering::SeqCst);
+    *live = 0;
 }
 
 /// Transient buffers discarded in this process because their last authorized use ended.
@@ -1144,6 +1148,10 @@ mod tests {
         revoke(Scope::Inspect);
         assert_eq!(outstanding_in(Scope::Inspect), 0);
         assert!(!held.current());
+        let again = Lease::take(Scope::Inspect, SensorRef::occurrence("new head"), None).unwrap();
         held.release();
+        assert_eq!(outstanding_in(Scope::Inspect), 1);
+        again.release();
+        assert_eq!(outstanding_in(Scope::Inspect), 0);
     }
 }

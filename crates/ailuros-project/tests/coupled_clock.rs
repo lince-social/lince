@@ -184,7 +184,7 @@ fn launch_refuses_what_the_master_cannot_carry_at_both_ends() {
         Err(refusals) if matches!(refusals[0], Refusal::StaleCheckpoint { what: "assembly", .. })
     ));
 
-    // A missing adapter and an exchange interval are named at their ends.
+    // A missing adapter is named. A sampled connection gets its own clocked exchange.
     let mut sampled = graph("counter-1", "a");
     sampled.edges = vec![Edge::new(end(TIMER, 0), end(DRIVEN, 0), "count", 25)];
     let compiled = compile(&sampled).expect("a sampled edge compiles");
@@ -196,13 +196,15 @@ fn launch_refuses_what_the_master_cannot_carry_at_both_ends() {
         .expect_err("refused");
     let ends: Vec<Vec<String>> = refusals.iter().map(Refusal::ends).collect();
     assert!(ends.contains(&vec!["pulsed".to_string()]), "{refusals:?}");
-    assert!(
-        ends.contains(&vec![
-            "mechanics.fired".to_string(),
-            "driven.count".to_string()
-        ]),
-        "{refusals:?}"
-    );
+    sampled.edges[0].delay_ns = 10;
+    assert!(compiled.launch(&sampled,adapters()).is_err());
+    let mut run=compile(&sampled).unwrap().launch(&sampled,adapters()).unwrap();
+    // At 200 ns the timer fires after the sample. At 225 ns the new
+    // count is sampled and arrives 10 ns later.
+    run.authority.advance_to(234).unwrap();
+    assert_ne!(run.output(end(DRIVEN,1)),Some(Value::Int(1)));
+    run.authority.advance_to(235).unwrap();
+    assert_eq!(run.output(end(DRIVEN,1)),Some(Value::Int(1)));
 
     // Terminals of two separate solvers are one circuit split in two.
     let wire = |name: &str| {
@@ -246,3 +248,43 @@ fn launch_refuses_what_the_master_cannot_carry_at_both_ends() {
         vec!["left.a".to_string(), "right.a".to_string()]
     );
 }
+
+#[test]
+fn a_branch_is_one_node_with_three_flows_and_sparse_assembly_ids(){
+    let ids=[DeviceId(0),DeviceId(27),DeviceId(101)];
+    let mut graph=Graph{assembly:"branch".into(),..Default::default()};
+    for d in ids{
+        let name=format!("device-{}",d.0);
+        let interface=Interface::new(&name,vec![
+            Port::terminal(2,"V",Domain::Electrical),
+            Port::terminal(7,"return",Domain::Electrical).required(),
+        ],&[]).unwrap();
+        graph.nodes.push(NodeSpec::new(d,&name,Arc::new(interface),"branch-r1"));
+    }
+    for p in [2,7]{
+        for d in &ids[1..]{graph.edges.push(Edge::new(end(*d,p),end(ids[0],p),"V",0));}
+    }
+    let compiled=compile(&graph).unwrap();
+    assert_eq!(compiled.groups,vec![ids.to_vec()]);
+    assert!(compiled.writers.is_empty());
+    assert_eq!(compiled.nodes.len(),2);
+    let node=compiled.nodes.iter().find(|n|n.ends[0].port==2).unwrap();
+    let flows=BTreeMap::from([(end(ids[0],2),(5.,-3.)),(end(ids[1],2),(5.,1.)),(end(ids[2],2),(5.,2.))]);
+    assert!(node.holds(&flows,1e-9));
+    graph.edges.pop();
+    assert!(compile(&graph).unwrap_err().iter().any(|e|matches!(e,Refusal::OpenReturn{..})));
+}
+
+#[test]
+fn an_interface_edit_without_renaming_the_device_still_invalidates_a_checkpoint(){
+    let mut g=graph("counter","assembly");
+    let before=compile(&g).unwrap();
+    let checkpoint=before.launch(&g,adapters()).unwrap().authority.checkpoint();
+    g.nodes[2].interface=Arc::new(Interface::new("Counter",vec![
+        Port::input(0,"count",Data::Int),Port::output(1,"value",Data::Int),
+        Port::input(2,"extra",Data::Bool),
+    ],&[(0,1)]).unwrap());
+    assert_ne!(before.assembly_hash,compile(&g).unwrap().assembly_hash);
+    assert_ne!(checkpoint.assembly(),compile(&g).unwrap().assembly_hash.as_str());
+}
+

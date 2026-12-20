@@ -12,13 +12,10 @@
 //! [`CallError::Lost`] with why, now and for every later call. Nothing a caller holds can turn
 //! that into a step that happened.
 
-use std::io;
 use std::time::{Duration, Instant};
 
-use rustix::event::{PollFd, PollFlags, Timespec};
-
 use super::{
-    Cancel, Cause, Counters, Ending, Input, Launcher, MAX_INPUTS, Request, START_WAIT, TICK, Wake,
+    Cancel, Cause, Counters, Ending, Input, Launcher, MAX_INPUTS, Request, START_WAIT, Wake,
     Worker, cancellation, classify, data_limit, held, input_slots,
 };
 use crate::admission::Lease;
@@ -92,15 +89,7 @@ impl std::fmt::Debug for Worker {
     }
 }
 
-/// What waiting for an answer woke for.
-enum Heard {
-    Answer(Answer),
-    Exited,
-    Cancelled,
-    Deadline,
-    ProcessLimit,
-    Broken(String),
-}
+mod transport;
 
 impl Launcher {
     /// Opens an FMI session for `request`, whose job must be [`Job::Fmi`], on `lease`. The whole
@@ -279,7 +268,12 @@ impl Launcher {
                 Some(enforcement),
             ));
         }
-        match frame::write(&worker.channel, &ToWorker::Run(request.job.clone())) {
+        let deadline = started + request.limits.wall;
+        let dispatch = worker.channel.set_nonblocking(true).and_then(|()| {
+            let socket = transport::Channel::new(&worker, deadline, cancel);
+            frame::write(socket, &ToWorker::Run(request.job.clone()))
+        });
+        match dispatch {
             Ok(n) => counters.channel_out += n,
             Err(e) => {
                 return Err(fault(
@@ -294,7 +288,6 @@ impl Launcher {
         if let Some(tx) = &cancel.dispatch {
             let _ = tx.try_send(Instant::now());
         }
-        let deadline = started + request.limits.wall;
         let mut session = Session {
             worker,
             lease,
@@ -365,28 +358,34 @@ impl Session {
         if let Some(why) = &self.lost {
             return Err(CallError::Lost(why.clone()));
         }
+        let mut socket = transport::Channel::new(&self.worker, self.deadline, cancel);
         if let Some(call) = call {
-            match frame::write(&self.worker.channel, call) {
+            match frame::write(&mut socket, call) {
                 Ok(n) => self.counters.channel_out += n,
                 Err(e) => return Err(self.lose(format!("the call was not sent: {e}"))),
             }
         }
-        let heard = hear(&mut self.worker, self.deadline, cancel, &mut self.counters);
-        let answer = match heard {
-            Heard::Answer(answer) => answer,
-            Heard::Exited => return Err(self.lose("the worker ended during the call".into())),
-            Heard::Cancelled => return Err(self.lose("the session was cancelled".into())),
-            Heard::Deadline => {
-                return Err(self.lose(format!(
-                    "the session passed its time limit after {:.1} s",
-                    self.started.elapsed().as_secs_f64()
-                )));
+        let answer = match frame::read::<Answer>(&mut socket) {
+            Ok((answer, n)) => {
+                self.counters.channel_in += n;
+                answer
             }
-            Heard::ProcessLimit => return Err(self.lose("the worker hit its process limit".into())),
-            Heard::Broken(why) => return Err(self.lose(why)),
+            Err(e) => return Err(self.lose(format!("the FMU worker's frame: {e}"))),
         };
+        if let Err(e) = socket.ready() {
+            return Err(self.lose(e.to_string()));
+        }
+        if matches!(&answer.reply, Reply::Terminated) != matches!(call, Some(Call::Terminate))
+            && !matches!(&answer.reply, Reply::Refused(_))
+        {
+            return Err(self.lose("the worker sent an unexpected termination response".into()));
+        }
         let room = MAX_SESSION_LOG.saturating_sub(self.log.len());
+        let truncated = answer.log.len() > room;
         self.log.extend(answer.log.into_iter().take(room));
+        if truncated && let Some(last) = self.log.last_mut() {
+            *last = "Additional FMU messages omitted at the session limit".into();
+        }
         match answer.reply {
             Reply::Refused(why) => Err(CallError::Refused(why)),
             Reply::Terminated => {
@@ -518,61 +517,5 @@ fn woke(wake: &Wake) -> String {
         Wake::Deadline => "it did not answer in time".into(),
         Wake::ProcessLimit => "it hit its process limit".into(),
         Wake::Broken(why) => why.clone(),
-    }
-}
-
-/// Waits for one answer, the worker's exit, a cancellation, the deadline or the process limit:
-/// [`Worker::wait`] for the host's frames.
-fn hear(worker: &mut Worker, deadline: Instant, cancel: &Cancel, counters: &mut Counters) -> Heard {
-    loop {
-        if cancel.is_cancelled() {
-            return Heard::Cancelled;
-        }
-        if worker.counters().process_limit_hits > 0 {
-            return Heard::ProcessLimit;
-        }
-        let now = Instant::now();
-        if now >= deadline {
-            return Heard::Deadline;
-        }
-        let tick = (deadline - now).min(TICK);
-        let timeout = Timespec {
-            tv_sec: tick.as_secs() as _,
-            tv_nsec: tick.subsec_nanos() as _,
-        };
-        let (readable, exited) = {
-            let mut fds = vec![
-                PollFd::new(&worker.channel, PollFlags::IN),
-                PollFd::new(&cancel.wait, PollFlags::IN),
-            ];
-            if let Some(pidfd) = &worker.pidfd {
-                fds.push(PollFd::new(pidfd, PollFlags::IN));
-            }
-            match rustix::event::poll(&mut fds, Some(&timeout)) {
-                Ok(_) => {}
-                Err(rustix::io::Errno::INTR) => continue,
-                Err(e) => return Heard::Broken(format!("waiting for the FMU worker: {e}")),
-            }
-            let ready = PollFlags::IN | PollFlags::HUP | PollFlags::ERR;
-            (
-                fds[0].revents().intersects(ready),
-                fds.get(2).is_some_and(|fd| fd.revents().intersects(ready)),
-            )
-        };
-        if readable {
-            let read: io::Result<(Answer, u64)> = frame::read(&worker.channel);
-            return match read {
-                Ok((answer, n)) => {
-                    counters.channel_in += n;
-                    Heard::Answer(answer)
-                }
-                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => Heard::Exited,
-                Err(_) if exited => Heard::Exited,
-                Err(e) => Heard::Broken(format!("the FMU worker's frame: {e}")),
-            };
-        }
-        if exited {
-            return Heard::Exited;
-        }
     }
 }

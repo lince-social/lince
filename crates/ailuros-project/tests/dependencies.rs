@@ -619,7 +619,7 @@ fn a_recipient_copy_is_rebuilt_from_permitted_assets_and_its_references_checked_
     let mut supplied = item("supplier-table", "unknown", "unknown", &["fit the coupon model"]);
     supplied.sha256 = Some(sha256_hex(table));
     let preview = session
-        .preview(&Edit::Dependency(Change::Add(Box::new(supplied))))
+        .preview(&Edit::Dependency(Change::Add(Box::new(supplied.clone()))))
         .expect("declaring the table previews");
     session.apply(preview).expect("the table is declared");
 
@@ -637,6 +637,49 @@ fn a_recipient_copy_is_rebuilt_from_permitted_assets_and_its_references_checked_
     assert!(copy.needs_review.iter().any(|op| op == "fit the coupon model"));
     assert!(copy.members.keys().any(|p| p.ends_with(".kicad_sch")), "the sheet travels");
     assert_eq!(session.sources(), &before, "the author's copy is untouched");
+
+    // A replacement also stays out if the first revision was never approved.
+    let changed = b"sample_id,length_mm,width_mm,thickness_mm,mass_g\nC1,101.00,20.00,2.00,10.00\n";
+    session.stage_source(payload, changed.to_vec(), Role::Source).unwrap();
+    assert_eq!(session.recipient_copy().withheld, copy.withheld);
+    session.stage_source(payload, table.to_vec(), Role::Source).unwrap();
+
+    let change = |session: &mut Session, change| {
+        let preview = session.preview(&Edit::Dependency(change)).unwrap();
+        session.apply(preview).unwrap();
+    };
+    let accept = || Change::Record(Box::new(Decision::accept("supplier-table", "builder")));
+    supplied.license = "CC0-1.0".into();
+    supplied.redistribution = "permitted".into();
+    change(&mut session, Change::Add(Box::new(supplied.clone())));
+    change(&mut session, accept());
+    assert!(session.recipient_copy().members.contains_key(payload));
+
+    // The old approval still exists. Even after restoring the review from the project,
+    // it covers only the old bytes. The fit needs review and the sheet is unaffected.
+    session.stage_source(payload, changed.to_vec(), Role::Source).unwrap();
+    session.reload_review().unwrap();
+    let before = session.sources().clone();
+    let copy = session.recipient_copy();
+    assert_eq!(copy.withheld, [(payload.to_owned(), "supplier-table".to_owned())]);
+    assert!(!copy.members.contains_key(payload));
+    assert_eq!(copy.needs_review, ["fit the coupon model"]);
+    assert!(copy.broken.iter().any(|why| why.contains("coupon-fit.txt") && why.contains(payload)));
+    assert!(copy.members.keys().any(|path| path.ends_with(".kicad_sch")));
+    assert_eq!(session.sources(), &before);
+
+    supplied.sha256 = Some(sha256_hex(changed));
+    change(&mut session, Change::Add(Box::new(supplied)));
+    assert!(!session.recipient_copy().members.contains_key(payload));
+    change(&mut session, accept());
+    let copy = session.recipient_copy();
+    assert_eq!(copy.members[payload].bytes.as_slice(), changed);
+    assert!(copy.needs_review.is_empty());
+
+    session.undo().unwrap();
+    assert!(!session.recipient_copy().members.contains_key(payload));
+    session.redo().unwrap();
+    assert!(session.recipient_copy().members.contains_key(payload));
 }
 
 /// Openness line 85: a design uses a borrowed symbol, a separate library collection and a model
@@ -651,9 +694,9 @@ fn a_symbol_a_collection_and_an_unknown_model_take_distinct_decisions() {
     use lince_ailuros_project::session::{Edit, Seed, Session, sha256_hex};
 
     let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
-    let symbol = ("electronics/vendor/regulator.symbol", b"regulator symbol, upstream rev 4\n");
-    let collection = ("electronics/vendor/passives.collection", b"passives collection 2026.1\n");
-    let model = ("electronics/vendor/regulator.cir", b"* regulator model, terms unknown\n");
+    let symbol: (&str, &[u8]) = ("electronics/vendor/regulator.symbol", b"regulator symbol, upstream rev 4\n");
+    let collection: (&str, &[u8]) = ("electronics/vendor/passives.collection", b"passives collection 2026.1\n");
+    let model: (&str, &[u8]) = ("electronics/vendor/regulator.cir", b"* regulator model, terms unknown\n");
     for (path, bytes) in [symbol, collection, model] {
         session
             .stage_source(path, bytes.to_vec(), Role::Source)
@@ -675,9 +718,9 @@ fn a_symbol_a_collection_and_an_unknown_model_take_distinct_decisions() {
         session.apply(preview).expect("the change applies");
     }
     for (id, license, redistribution, affects, bytes) in [
-        ("regulator-symbol", "CC-BY-SA-4.0", "permitted with attribution", "open the sheet", &symbol.1[..]),
-        ("passives-collection", "proprietary", "royalty per copy", "place the passives", &collection.1[..]),
-        ("regulator-model", "unknown", "unverified", "run the regulator transient", &model.1[..]),
+        ("regulator-symbol", "CC-BY-SA-4.0", "permitted with attribution", "open the sheet", symbol.1),
+        ("passives-collection", "proprietary", "royalty per copy", "place the passives", collection.1),
+        ("regulator-model", "unknown", "unverified", "run the regulator transient", model.1),
     ] {
         let mut declared = item(id, license, redistribution, &[affects]);
         declared.sha256 = Some(sha256_hex(bytes));

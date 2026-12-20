@@ -46,8 +46,10 @@ use crate::frame;
 use crate::limits::MIB;
 use crate::protocol::ConfinementReport;
 
-/// The FMI major version this host speaks.
-pub const FMI_VERSION: &str = "3";
+/// FMI 3.0.2 header version returned by fmi3GetVersion.
+pub const FMI_VERSION: &str = "3.0";
+/// Host version is distinct from the protocol implemented by the FMU.
+pub const HOST_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// State handles one session may hold at once. Every checkpoint of a run asks for one, and a
 /// session that never frees them is refused before it exhausts the worker's memory.
@@ -298,14 +300,25 @@ pub fn serve(
 }
 
 fn answer(channel: &UnixStream, reply: Reply) -> io::Result<()> {
-    frame::write(
-        channel,
-        &Answer {
-            reply,
-            log: take_log(),
-        },
-    )
-    .map(|_| ())
+    frame::write(channel, &response(reply, take_log())).map(|_| ())
+}
+
+// A full serialized checkpoint can leave less room than one line
+// of diagnostics. Keep the state intact and report any omitted lines.
+fn response(reply: Reply, mut log: Vec<String>) -> Answer {
+    if let Reply::Bytes(bytes) = &reply {
+        let mut remaining = frame::MAX_FRAME.saturating_sub(bytes.len() + 128);
+        for (i, line) in log.iter().enumerate() {
+            // Reserve enough for a length prefix even on a 64-bit host.
+            let Some(left) = remaining.checked_sub(line.len() + 10) else {
+                log.truncate(i);
+                log.push("Additional FMU messages omitted to fit the checkpoint".into());
+                break;
+            };
+            remaining = left;
+        }
+    }
+    Answer { reply, log }
 }
 
 /// Unpacks the entries a run needs — the library for `platform` and everything under
@@ -321,6 +334,11 @@ pub fn unpack(
     into: &Path,
     limits: UnpackLimits,
 ) -> Result<PathBuf, String> {
+    if archive.len() > 64*1024*1024 || limits.max_entries > UnpackLimits::DEFAULT.max_entries
+        || limits.max_entry_bytes > UnpackLimits::DEFAULT.max_entry_bytes
+        || limits.max_total_bytes > UnpackLimits::DEFAULT.max_total_bytes {
+        return Err("An FMU must fit the worker's archive and unpacking limits".into());
+    }
     let library = library_member(platform, model_identifier);
     let mut zip = zip::ZipArchive::new(Cursor::new(archive))
         .map_err(|e| format!("the FMU is not a readable archive: {e}"))?;
@@ -347,6 +365,10 @@ pub fn unpack(
         let wanted = name == library || name.starts_with("resources/");
         if !wanted || entry.is_dir() {
             continue;
+        }
+        if name.len()>1024 || name.chars().any(char::is_control) || name.contains(['\\',':'])
+            || name.split('/').any(|part|matches!(part,""|"."|"..")){
+            return Err(format!("{name} in the FMU would be written outside its member path"));
         }
         if entry.is_symlink() {
             return Err(format!("{name} in the FMU is a link"));
@@ -429,9 +451,9 @@ type DoStep = unsafe extern "C" fn(
     f64,
     f64,
     bool,
-    *mut bool,
-    *mut bool,
-    *mut bool,
+    *mut u8,
+    *mut u8,
+    *mut u8,
     *mut f64,
 ) -> Status;
 type GetFmuState = unsafe extern "C" fn(Instance, *mut FmuState) -> Status;
@@ -479,13 +501,18 @@ extern "C" fn log_message(
         }
         // SAFETY: the model passes a NUL-terminated string valid for the length of this call, as
         // `fmi3LogMessageCallback` requires; it is copied before the call returns.
-        let bytes = unsafe { CStr::from_ptr(p) }.to_bytes();
-        String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_LOG_LINE)]).into_owned()
+        let bytes = unsafe {
+            let len = libc::strnlen(p, MAX_LOG_LINE);
+            std::slice::from_raw_parts(p.cast::<u8>(), len)
+        };
+        String::from_utf8_lossy(bytes).into_owned()
     };
     let line = format!("{} [{}] {}", status_name(status), text(category), text(message));
     let mut log = LOG.lock().unwrap_or_else(PoisonError::into_inner);
     if log.len() < MAX_LOG {
         log.push(line);
+    } else if let Some(last) = log.last_mut() {
+        *last = "Additional model messages omitted at the per-call limit".into();
     }
 }
 
@@ -523,6 +550,9 @@ struct Functions {
     deserialize: Option<DeserializeFn>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase { Instantiated, Initializing, Stepping }
+
 /// One instantiated model and the states it holds. Never leaves this process.
 struct Model {
     library: *mut c_void,
@@ -532,6 +562,7 @@ struct Model {
     early_return_allowed: bool,
     states: BTreeMap<u32, FmuState>,
     next: u32,
+    phase: Phase,
     /// Set once the model answered `fmi3Error` or `fmi3Fatal`: it is never called again.
     broken: Option<String>,
     terminated: bool,
@@ -542,7 +573,10 @@ impl Model {
     fn open(open: &Open, archive: &[u8], staging: &Path) -> Result<(Model, Opened), String> {
         let platform = platform()
             .ok_or_else(|| "this build has no FMI platform tuple to load a binary for".to_string())?;
-        if open.model_identifier.is_empty()
+        if open.instance_name.trim().is_empty() || open.instantiation_token.trim().is_empty()
+            || open.instantiation_token.len()>4096 || open.instance_name.len()>1024
+            || open.model_identifier.len()>240
+            || !open.model_identifier.as_bytes().first().is_some_and(|c|c.is_ascii_alphabetic() || *c==b'_')
             || open
                 .model_identifier
                 .contains(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
@@ -560,6 +594,12 @@ impl Model {
             &unpacked,
             open.limits,
         )?;
+        let resources=unpacked.join("resources");
+        fs::create_dir_all(&resources).map_err(|e|format!("FMU resources · {e}"))?;
+        let resources=fs::canonicalize(resources).map_err(|e|e.to_string())?;
+        let name = c_string(open.instance_name.as_bytes())?;
+        let token = c_string(open.instantiation_token.as_bytes())?;
+        let resources = c_string(format!("{}/", resources.to_str().ok_or("FMI needs a UTF-8 resource path")?).as_bytes())?;
         let library_bytes = fs::read(&library_path)
             .map_err(|e| format!("{} could not be read back: {e}", library_path.display()))?;
         let library_blake3 = blake3::hash(&library_bytes).to_hex().to_string();
@@ -637,10 +677,11 @@ impl Model {
             if p.is_null() {
                 String::new()
             } else {
-                CStr::from_ptr(p).to_string_lossy().into_owned()
+                let len = libc::strnlen(p, 32);
+                String::from_utf8_lossy(std::slice::from_raw_parts(p.cast::<u8>(), len)).into_owned()
             }
         };
-        if !fmi_version.starts_with(FMI_VERSION) {
+        if fmi_version != FMI_VERSION {
             // SAFETY: as above.
             unsafe { libc::dlclose(library) };
             return Err(format!(
@@ -658,11 +699,6 @@ impl Model {
             && functions.serialized_size.is_some()
             && functions.serialize.is_some()
             && functions.deserialize.is_some();
-        let resources = unpacked.join("resources");
-        let resources = format!("{}/", resources.display());
-        let name = c_string(open.instance_name.as_bytes())?;
-        let token = c_string(open.instantiation_token.as_bytes())?;
-        let resources = c_string(resources.as_bytes())?;
         // SAFETY: every string is NUL-terminated and lives across the call; no intermediate
         // variables are required (a null array of length 0), event mode is not used, the log
         // callback is this module's and the intermediate-update callback is null, which FMI 3
@@ -710,6 +746,7 @@ impl Model {
             early_return_allowed: open.early_return_allowed,
             states: BTreeMap::new(),
             next: 1,
+            phase: Phase::Instantiated,
             broken: None,
             terminated: false,
         };
@@ -724,6 +761,17 @@ impl Model {
         if self.terminated {
             return Reply::Refused("the model was terminated".to_string());
         }
+        let allowed=match &call {
+            Call::EnterInitialization { start, stop, tolerance } => self.phase==Phase::Instantiated
+                && start.is_finite() && stop.is_none_or(|v|v.is_finite()&&v>*start)
+                && tolerance.is_none_or(|v|v.is_finite()&&v>0.),
+            Call::ExitInitialization => self.phase==Phase::Initializing,
+            Call::SetFloat64{values,..} => values.iter().all(|v|v.is_finite()),
+            Call::GetFloat64{..} | Call::Terminate => true,
+            Call::DeserializeState{bytes} => self.phase==Phase::Stepping && !bytes.is_empty() && bytes.len()<=MAX_STATE_BYTES,
+            _ => self.phase==Phase::Stepping,
+        };
+        if !allowed {return Reply::Refused(format!("Invalid FMI request in {:?}",self.phase))}
         let instance = self.instance;
         let f = &self.functions;
         match call {
@@ -743,11 +791,13 @@ impl Model {
                         stop.unwrap_or(0.0),
                     )
                 };
+                if matches!(status, OK | WARNING) {self.phase=Phase::Initializing;}
                 self.done(status, "fmi3EnterInitializationMode")
             }
             Call::ExitInitialization => {
                 // SAFETY: a live instance.
                 let status = unsafe { (f.exit_initialization)(instance) };
+                if matches!(status, OK | WARNING) {self.phase=Phase::Stepping;}
                 self.done(status, "fmi3ExitInitializationMode")
             }
             Call::SetFloat64 { references, values } => {
@@ -775,7 +825,8 @@ impl Model {
                 if references.len() > MAX_VALUES {
                     return Reply::Refused(format!("at most {MAX_VALUES} values in one get"));
                 }
-                let mut values = vec![0.0f64; references.len()];
+                // Missing writes must never look like measured zeros.
+                let mut values = vec![f64::NAN; references.len()];
                 // SAFETY: both arrays hold `len` elements; the model writes only `values`.
                 let status = unsafe {
                     (f.get_float64)(
@@ -787,20 +838,20 @@ impl Model {
                     )
                 };
                 match self.status(status, "fmi3GetFloat64") {
-                    Ok(()) => Reply::Values(values),
+                    Ok(()) if values.iter().all(|v|v.is_finite()) => Reply::Values(values),
+                    Ok(()) => Reply::Refused("Nonfinite Float64 from model".into()),
                     Err(why) => Reply::Refused(why),
                 }
             }
             Call::DoStep { at, step } => {
-                if !(at.is_finite() && step.is_finite() && step > 0.0) {
+                if !(at.is_finite() && step.is_finite() && step > 0.0 && (at+step).is_finite() && at+step>at) {
                     return Reply::Refused(format!(
                         "a step from {at} s over {step} s is not a step"
                     ));
                 }
-                let mut event = false;
-                let mut terminate = false;
-                let mut early = false;
-                let mut last = at + step;
+                // An untouched out parameter cannot count as a successful step.
+                let (mut event,mut terminate,mut early)=(u8::MAX,u8::MAX,u8::MAX);
+                let mut last = f64::NAN;
                 // SAFETY: a live instance; the four out-parameters are locals of this frame.
                 // `noSetFMUStatePriorToCurrentPoint` is true only when no state can be set back,
                 // which is the one case it promises nothing it cannot keep.
@@ -825,6 +876,12 @@ impl Model {
                 if let Err(why) = self.status(status, "fmi3DoStep") {
                     return Reply::Refused(why);
                 }
+                if event>1 || terminate>1 || early>1 || !last.is_finite() || event!=0 {
+                    let why=if event==1 {"Event mode was not negotiated"} else {"Missing or invalid DoStep result"};
+                    self.broken=Some(why.into());
+                    return Reply::Refused(why.into())
+                }
+                let (early,event,terminate)=(early!=0,event!=0,terminate!=0);
                 if early && !self.early_return_allowed {
                     self.broken = Some(
                         "it returned early although early return was not allowed".to_string(),
@@ -833,6 +890,15 @@ impl Model {
                         "the model returned early at {last} s although early return was not \
                          allowed"
                     ));
+                }
+                let end = at + step;
+                let epsilon = (2. * f64::EPSILON * end.abs()).max(1e-12);
+                if last <= at || (early && last >= end)
+                    || (!early && (last - end).abs() > epsilon)
+                {
+                    let why = format!("DoStep from {at} to {end} s reported {last} s with earlyReturn = {early}");
+                    self.broken = Some(why.clone());
+                    return Reply::Refused(why);
                 }
                 Reply::Stepped(Stepped {
                     last_successful: last,
@@ -854,10 +920,7 @@ impl Model {
                 // SAFETY: a live instance; a null state asks the model for a new one.
                 let status = unsafe { get(instance, &mut state) };
                 match self.status(status, "fmi3GetFMUState") {
-                    Ok(()) if !state.is_null() => Reply::State {
-                        handle: self.keep(state),
-                    },
-                    Ok(()) => Reply::Refused("the model returned no state".to_string()),
+                    Ok(()) => self.keep(state),
                     Err(why) => Reply::Refused(why),
                 }
             }
@@ -898,6 +961,9 @@ impl Model {
                 if let Err(why) = self.status(status, "fmi3SerializedFMUStateSize") {
                     return Reply::Refused(why);
                 }
+                if size == 0 {
+                    return Reply::Refused("The model reported an empty serialized state".into());
+                }
                 if size > MAX_STATE_BYTES {
                     return Reply::Refused(format!(
                         "a serialized state of {size} bytes is more than the {MAX_STATE_BYTES} a \
@@ -927,10 +993,7 @@ impl Model {
                 let status =
                     unsafe { deserialize(instance, bytes.as_ptr(), bytes.len(), &mut state) };
                 match self.status(status, "fmi3DeserializeFMUState") {
-                    Ok(()) if !state.is_null() => Reply::State {
-                        handle: self.keep(state),
-                    },
-                    Ok(()) => Reply::Refused("the model returned no state".to_string()),
+                    Ok(()) => self.keep(state),
                     Err(why) => Reply::Refused(why),
                 }
             }
@@ -954,18 +1017,41 @@ impl Model {
         )
     }
 
-    fn keep(&mut self, state: FmuState) -> u32 {
+    fn keep(&mut self, state: FmuState) -> Reply {
+        if state.is_null() {
+            return Reply::Refused("The model returned no state".into());
+        }
+        if self.states.values().any(|&live| live == state) {
+            let why = "The model reused a live FMU state".to_owned();
+            self.broken = Some(why.clone());
+            return Reply::Refused(why);
+        }
+        // Never recycle a previously issued number during a session.
+        let Some(next) = self.next.checked_add(1) else {
+            let why = "The session exhausted its state handles".to_owned();
+            self.broken = Some(why.clone());
+            return Reply::Refused(why);
+        };
         let handle = self.next;
-        self.next = self.next.wrapping_add(1).max(1);
+        self.next = next;
         self.states.insert(handle, state);
-        handle
+        Reply::State { handle }
     }
 
     /// `Ok` on `fmi3OK` and `fmi3Warning` (whose text is in the log); otherwise why, and an
     /// `fmi3Error` or `fmi3Fatal` ends every further call.
     fn status(&mut self, status: Status, function: &str) -> Result<(), String> {
         match status {
-            OK | WARNING => Ok(()),
+            OK => Ok(()),
+            WARNING => {
+                let mut log=LOG.lock().unwrap_or_else(PoisonError::into_inner);
+                let warning=format!("{function} returned fmi3Warning");
+                if log.len()<MAX_LOG {log.push(warning);}
+                else if let Some(last)=log.last_mut() {
+                    *last=format!("Additional model messages omitted · {warning}");
+                }
+                Ok(())
+            }
             DISCARD => Err(format!("{function} answered fmi3Discard")),
             other => {
                 let why = format!("{function} answered {}", status_name(other));
@@ -1041,6 +1127,17 @@ mod tests {
             writer.write_all(bytes).expect("written");
         }
         writer.finish().expect("finished").into_inner()
+    }
+
+    #[test]
+    fn a_maximum_checkpoint_keeps_its_state_and_announces_omitted_messages() {
+        let state = vec![0xff; MAX_STATE_BYTES];
+        let packed = response(Reply::Bytes(state.clone()), vec!["x".repeat(MAX_LOG_LINE); MAX_LOG]);
+        let mut frame = Vec::new();
+        crate::frame::write(&mut frame, &packed).unwrap();
+        let (saved, _) = crate::frame::read::<Answer>(frame.as_slice()).unwrap();
+        assert_eq!(saved.reply, Reply::Bytes(state));
+        assert!(saved.log.last().unwrap().contains("omitted"));
     }
 
     #[test]

@@ -67,11 +67,13 @@
 //! opening in `mechanical/opening.json`, reading the plug's x from the PCB each time.
 
 mod boards;
+mod insertion;
 mod clearance;
 pub(super) mod handoff;
-mod clearance;
 pub(crate) mod model;
+pub(crate) mod motion;
 mod picture;
+mod routing;
 mod step;
 
 use std::cell::RefCell;
@@ -385,6 +387,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     let at = field(w, row, "Occurrence at", "0, 0, 0", 120.);
     let turn = field(w, row, "Occurrence turn", "0", 60.);
     boards::controls(w, section, view, design);
+    insertion::controls(w, section, view);
     {
         let v = view.clone();
         look::button(w, row, "Add occurrence", move |w| {
@@ -708,7 +711,8 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                 let steps = steps_of(&state.borrow().steps, &typed[1], &typed[2])?;
                 let travel = state.borrow().travel.clone();
                 let session = shared.session.borrow();
-                let scene = scene_of(&session, &found, &travel)?;
+                let mut scene = scene_of(&session, &found, &travel)?;
+                handoff::apply_limits(session.scene(), &mut scene, &travel, &routing::read(&session)?)?;
                 if !scene.members.iter().any(|m| m.number == n) {
                     return Err(format!(
                         "the assembly has {} occurrence(s); there is no occurrence {n}",
@@ -719,7 +723,8 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                     .iter()
                     .map(|s| (s.along.map(Decimal::to_f64), s.distance_mm.to_f64()))
                     .collect();
-                let r = model::removal(&scene.boxes, n, &path)?;
+                let mut r = model::removal(&scene.boxes, n, &path)?;
+                routing::check_removal(&session, &travel, &scene, &mut r)?;
                 let ghost = r.first.as_ref().map_or_else(Vec::new, |c| {
                     let shift = r.shift_at(c.travel_mm);
                     scene
@@ -847,7 +852,8 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                 let release = typed_connection.release(acts)?;
                 let travel = state.borrow().travel.clone();
                 let session = shared.session.borrow();
-                let scene = scene_of(&session, &found, &travel)?;
+                let mut scene = scene_of(&session, &found, &travel)?;
+                handoff::apply_limits(session.scene(), &mut scene, &travel, &routing::read(&session)?)?;
                 let path: Vec<(model::V3, f64)> = steps
                     .iter()
                     .map(|s| (s.along.map(Decimal::to_f64), s.distance_mm.to_f64()))
@@ -855,7 +861,12 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                 let number_of = |plug: &[SlotId]| {
                     scene.members.iter().find(|m| plug == [m.slot]).map(|m| m.number)
                 };
-                let stepped = model::release(&scene.boxes, n, &path, &release, &number_of)?;
+                let mut stepped = model::release(&scene.boxes, n, &path, &release, &number_of)?;
+                for step in &mut stepped {
+                    if let Some(r) = &mut step.found {
+                        routing::check_removal(&session, &travel, &scene, r)?;
+                    }
+                }
                 Ok(model::release_text(&stepped, release.play_mm.to_f64()))
             })();
             let said = checked.unwrap_or_else(|why| format!("Refused: {why}"));
@@ -1252,6 +1263,9 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         Some((said, at)) if *at == turn => said.clone(),
         Some((said, _)) => format!("{said} · the assembly has changed since: press Check release again"),
     });
+    line(w, "Assembly materials", |_, scene, session, _| {
+        material_account(session, scene.placement).unwrap_or_else(|why| format!("Review materials · {why}"))
+    });
     line(w, "Assembly assumptions", |_, scene, _, _| assumptions_text(scene));
     line(w, "Freedoms", |_, scene, session, _| {
         model::freedoms(session.scene(), scene.placement).unwrap_or_else(|why| why)
@@ -1278,6 +1292,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     routing::controls(w, column, view, state.clone(), tick);
     handoff::controls(w, column, view, state.clone(), tick);
     clearance::controls(w, column, view);
+    motion::controls(w,column,view,state.clone());
     // 15: the computer this assembly is, and a planned exchange of one of its modules.
     super::system::controls(w, column, view);
 }
@@ -1922,6 +1937,37 @@ fn saved_text(session: &Session, scene: &Scene) -> String {
         })
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+pub(crate) fn material_account(s: &Session, root: SlotId) -> Result<String, String> {
+    let doc = s.scene();
+    let mut counts = BTreeMap::<String, usize>::new();
+    for occurrence in doc.occurrences(root).map_err(|e| e.to_string())? {
+        if doc.hidden(&occurrence) || occurrence.path.is_empty() {
+            continue;
+        }
+        let resolved = doc.resolve(&occurrence).map_err(|e| e.to_string())?;
+        let definition = doc.definitions.get(&resolved.definition).ok_or("Missing definition")?;
+        if definition.slots.is_empty() {
+            *counts.entry(definition.name.to_string()).or_default() += 1;
+        }
+    }
+    let (mut kg, mut u, mut unknown) = (0., 0., 0usize);
+    let mut lines = Vec::new();
+    for (path, count) in counts {
+        match super::part::materials::mass_of(s, &path, 293.15) {
+            Ok((mass, radius, label)) => {
+                kg += count as f64 * mass;
+                u += count as f64 * radius;
+                lines.push(format!("{count} × {path} · {label} · {mass:.6} ± {radius:.6} kg each"));
+            }
+            Err(why) => {
+                unknown += count;
+                lines.push(format!("{count} × {path} unresolved ({why})"));
+            }
+        }
+    }
+    Ok(format!("Forecast at 293.15 K · assigned subtotal {kg:.6} ± {u:.6} kg · {unknown} unresolved · {}", lines.join(" | ")))
 }
 
 fn assumptions_text(scene: &Scene) -> String {

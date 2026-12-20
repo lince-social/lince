@@ -379,7 +379,7 @@ fn a_late_result_is_inspectable_against_its_inputs_and_replaces_no_newer_one() {
     assert_eq!(session.ledger().current(&target), Some(&newer_result));
 
     // Inspected against its own inputs: the exact sheet it read, and what moved since.
-    let inspection = session.inspect(&older_result).expect("inspects");
+    let inspection = session.inspect_result(&older_result).expect("inspects");
     assert!(!inspection.current);
     assert_eq!(inspection.newer, Some(newer_result.clone()));
     assert_eq!(inspection.moved, vec![SHEET_PATH.to_owned()]);
@@ -554,7 +554,7 @@ fn a_local_solve_lands_like_a_worker_result() {
         Landed::Superseded { result, .. } => result,
         other => panic!("a solve that read the old sheet is superseded, got {other:?}"),
     };
-    let inspection = session.inspect(&late).expect("inspects");
+    let inspection = session.inspect_result(&late).expect("inspects");
     assert!(!inspection.current);
     assert_eq!(inspection.moved, vec![SHEET_PATH.to_owned()]);
     assert_eq!(inspection.inputs.get(SHEET_PATH), Some(&sheet_before));

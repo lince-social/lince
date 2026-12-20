@@ -152,6 +152,8 @@ pub struct Ended {
     /// The owner backup the user asked for in the Sync components: to be captured with the Cell
     /// stopped (`cell::owner_backup::capture_stopped`), then Lince starts again.
     pub backup: Option<cell::owner_backup::BackupRequest>,
+    /// A local hardware transfer starts only when the Cell is drained.
+    pub exchange: Option<cell::module_transfer::Request>,
 }
 
 impl std::fmt::Debug for Ended {
@@ -269,6 +271,7 @@ fn run_inner(
     }
     Ok(Ended {
         backup: after.backup,
+        exchange: after.exchange,
     })
 }
 

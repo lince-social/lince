@@ -4,7 +4,7 @@
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::power::{
     Accounting, Basis, Consumer, Estimate, Path, PathGraph, Question, Round, Segment, Timing,
-    energy, lamp_energy, rise_30_70, series_divider, timing_margin,
+    energy, lamp_energy as estimate_lamp, rise_30_70, series_divider, timing_margin,
 };
 use lince_ailuros_project::{ProjectId, RevisionId};
 
@@ -249,26 +249,33 @@ fn rise_30_70_and_margin() {
 /// `lamp_energy`: 25.083333 mJ per cycle, 1.505 J over 60 cycles, and 1.5025 J over the 30 cycles
 /// the doubled timing resistance leaves in the same nominal minute.
 #[test]
-fn lamp_energy_rows() {
+fn lamp_energy() {
     // 5 V, 10 mA for 0.5 s, plus charging 10 µF from 5/3 V to 10/3 V at the source.
-    let one = lamp_energy(1, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
-    assert!(
-        (one.value - 0.025_083_333).abs() <= 1e-6,
-        "{} J is not 25.083333 mJ per cycle",
-        one.value
-    );
+    // Follow the timed light's handover in Lamps::interval_takes_over, then read
+    // back the energy the project actually counts for the lamp.
+    let mut accounting = Accounting::new();
+    accounting.add_electrical("copy 1");
+    let one = estimate_lamp(1, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
+    accounting.adopt_interval("copy 1", one).unwrap();
+    let recorded = accounting.ask("copy 1", Question::CycleEnergy).unwrap();
+    assert_eq!(recorded.unit, "J");
+    assert!((recorded.value - 0.025_083_333).abs() <= 1e-6);
+    let sixty = estimate_lamp(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
+    let total = 60.0 * recorded.value;
+    assert!((total - 1.505).abs() <= 1e-3, "{total} J over 60 cycles");
+    assert!((sixty.value - 1.505).abs() <= 1e-3);
+    assert!((sixty.value - total).abs() <= 1e-3);
 
-    let sixty = lamp_energy(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
-    assert!(
-        (sixty.value - 1.505).abs() <= 1e-3,
-        "{} J is not 1.505 J within 1 mJ",
-        sixty.value
-    );
+    // Independently integrate the source current over exactly those 60 cycles.
+    let (detailed, period) = detailed::source_energy(detailed::NOMINAL_R1, 60, 5_000_000);
+    assert!((period - 1.0).abs() <= 1e-3, "a 1 s period, found {period} s");
+    assert!((detailed - total).abs() <= 1e-3, "integrated {detailed} J vs {total} J");
+    assert!((detailed - 1.505).abs() <= 1e-3, "integrated {detailed} J");
 
     // After the material change the period is 2 s, so a nominal minute holds 30 complete cycles
     // with 1 s on each. The LED keeps the same total on time; the capacitor charges half as
     // often.
-    let after = lamp_energy(30, 5.0, 0.010, 1.0, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
+    let after = estimate_lamp(30, 5.0, 0.010, 1.0, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
     assert!(
         (after.value - 1.5025).abs() <= 1e-3,
         "{} J is not 1.5025 J within 1 mJ",
@@ -301,7 +308,7 @@ fn an_interval_model_counts_once() {
     let adopted = accounting
         .adopt_interval(
             "lamp-01",
-            lamp_energy(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0),
+            estimate_lamp(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0),
         )
         .expect("the interval model may take over");
     close(adopted.counted_once.value, 1.505);
@@ -450,27 +457,6 @@ mod detailed {
     }
 }
 
-/// `lamp_energy`, compared with the detailed circuit: the source current integrated over the
-/// same 60 complete cycles, independently of the closed form, agrees within 1 mJ.
-#[test]
-fn lamp_energy_against_the_integrated_source_current() {
-    let (detailed, period) = detailed::source_energy(detailed::NOMINAL_R1, 60, 5_000_000);
-    assert!(
-        (period - 1.0).abs() <= 1e-3,
-        "a 1 s period, found {period} s"
-    );
-    let interval = lamp_energy(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
-    assert!(
-        (detailed - interval.value).abs() <= 1e-3,
-        "integrated {detailed} J against the interval model's {} J",
-        interval.value
-    );
-    assert!(
-        (detailed - 1.505).abs() <= 1e-3,
-        "{detailed} J is not 1.505 J"
-    );
-}
-
 /// 12-power after the material change: the earlier estimate expires even though the lamp still
 /// looks the same, refuses to be reused until rechecked, and the rechecked estimate — a 2 s
 /// period, the same charge per cycle, 30 complete cycles in the nominal minute — is 1.5025 J,
@@ -485,7 +471,7 @@ fn a_material_change_expires_the_lamp_estimate_until_it_is_rechecked() {
     accounting
         .adopt_interval_on(
             "lamp-01",
-            lamp_energy(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0),
+            estimate_lamp(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0),
             Basis {
                 material: before.clone(),
                 period_s: 1.0,
@@ -510,7 +496,7 @@ fn a_material_change_expires_the_lamp_estimate_until_it_is_rechecked() {
         accounting
             .adopt_interval_on(
                 "lamp-01",
-                lamp_energy(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0),
+                estimate_lamp(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0),
                 Basis {
                     material: before,
                     period_s: 1.0,
@@ -527,7 +513,7 @@ fn a_material_change_expires_the_lamp_estimate_until_it_is_rechecked() {
         (period - 2.0).abs() <= 2e-3,
         "a 2 s period, found {period} s"
     );
-    let rechecked = lamp_energy(30, 5.0, 0.010, period / 2.0, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
+    let rechecked = estimate_lamp(30, 5.0, 0.010, period / 2.0, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
     assert!(
         (rechecked.value - 1.5025).abs() <= 1e-3,
         "{} J is not 1.5025 J",
@@ -561,3 +547,18 @@ fn a_material_change_expires_the_lamp_estimate_until_it_is_rechecked() {
         Some(&after)
     );
 }
+
+#[test]
+fn a_parent_estimate_and_its_real_branches_never_both_count() {
+    let mut a=Accounting::new();
+    a.add_electrical("hall.lamp.charger");
+    a.adopt_interval("hall.lamp",energy(&[(0.025,1.)])).unwrap();
+    assert!(a.adopt_interval("hall.lamp.charger",energy(&[(0.02,1.)])).is_err());
+    a.add_electrical("hall.lamp.charger");
+    assert!(a.counted().is_empty());
+    assert!(a.electrical_loads().contains("hall.lamp.charger"));
+    a.add_electrical("hall.lamp-2");
+    a.release("hall.lamp",false);
+    assert_eq!(a.electrical_loads().iter().map(String::as_str).collect::<Vec<_>>(),vec!["hall.lamp-2"]);
+}
+

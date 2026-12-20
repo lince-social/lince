@@ -1,0 +1,121 @@
+case ailuros_commodity_lamp
+after "ailuros_simulation_detail"
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-lamp-board"
+grant read "ailuros-detail/Lamp.ailuros"
+grant create "ailuros-lamp-board/Lamp.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-detail/Lamp.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Lamp.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Lamp · revision *"
+click button "Show controls" in "Ailuros Project"
+click button "Restore paused" in "Ailuros Project"
+click field "Copy number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select copy" in "Ailuros Project"
+wait for label "Copy circuit" in "Ailuros Project" value "copy 1 · the room's timing part *half-period 500 ms *accepted*"
+
+# A synthetic material. A strip of this conductivity doubles only the first period.
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "sense-strip"
+click field "Material revision" in "Ailuros Project"
+key Ctrl+A
+type "B"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "electrical_conductivity"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "6.9314718056"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "S/m"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "assumed"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "Synthetic timing example"
+click button "Add property" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "*electrical_conductivity*"
+click button "Start material" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Start material sense-strip@B *materials/library.json*applied as one guarded edit*"
+click field "Strip material" in "Ailuros Project"
+key Ctrl+A
+type "sense-strip@B"
+click field "Strip" in "Ailuros Project"
+key Ctrl+A
+type "10 mm, 1 mm, 10 µm, 20 °C"
+click button "Fork from material" in "Ailuros Project"
+wait for label "Circuit revision review" in "Ailuros Project" value "passed · 1 repeated · 1 retained * room · sheet · period 1000.000 ms * copy 1 · sense-strip@B · period 2000.000 ms *"
+wait for label "Copy circuit" in "Ailuros Project" value "copy 1 · the room's timing part *half-period 500 ms *accepted*"
+click button "Accept circuit revision" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Accepted circuit revision · 1 repeated · 1 retained · 1 energy estimate(s) need recheck *"
+wait for label "Copy circuit" in "Ailuros Project" value "copy 1 · its own timing part* sense-strip@B *half-period 1000 ms *accepted*"
+click button "Recheck estimate" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "copy 1 rechecked: period 2 s*"
+click field "Copy number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Select copy" in "Ailuros Project"
+wait for label "Copy circuit" in "Ailuros Project" value "copy 2 · the room's timing part *half-period 500 ms *accepted*"
+
+# A board changes the inputs of both alternatives. It has pads, but no routes yet.
+click field "Board outline width" in "Ailuros Project"
+key Ctrl+A
+type "150"
+click field "Board outline height" in "Ailuros Project"
+key Ctrl+A
+type "60"
+click button "Add board from sheet" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Board proposal · *"
+click button "Accept board proposal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Board adopted as one guarded edit*"
+wait for label "Sheet timer comparison" in "Ailuros Project" value "stale · passed *"
+click button "Review circuit revision" in "Ailuros Project"
+wait for label "Circuit revision review" in "Ailuros Project" value "passed · 2 repeated · 0 retained *board *ideal connections only · 14 pads · *routing unverified*"
+click button "Accept circuit revision" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Accepted circuit revision · 2 repeated · 0 retained · 2 energy estimate(s) need recheck *"
+wait for label "Sheet timer comparison" in "Ailuros Project" value "passed *accepted for light timing only"
+click button "Review circuit revision" in "Ailuros Project"
+wait for label "Circuit revision review" in "Ailuros Project" value "passed · 0 repeated · 2 retained *"
+click button "Discard circuit review" in "Ailuros Project"
+click button "Recheck estimate" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "copy 2 rechecked: period 1 s*"
+click field "Copy number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select copy" in "Ailuros Project"
+click button "Recheck estimate" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "copy 1 rechecked: period 2 s*"
+click button "Save room" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Room saved to experiments/room.json*"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-lamp-board"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-lamp-board"
+click field "Name" in "File picker"
+type "Lamp.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Lamp · revision * · digest *"
+
+tree

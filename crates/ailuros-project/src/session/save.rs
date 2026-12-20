@@ -91,7 +91,7 @@ pub enum Prepared {
         /// The revision the snapshot carries.
         revision: RevisionId,
         /// The kept results whose frozen input digests no longer match the sources this
-        /// snapshot carries: evidence of an earlier draft, saved as stale, never as current.
+        /// snapshot carries. Generated files stay with their earlier revisions.
         stale: Vec<ObjectRef>,
     },
     /// Nothing was written: the place holds something this save may not replace.
@@ -203,8 +203,9 @@ impl Session {
         // The journal names this scene revision together with exactly the sources it saves.
         self.journal_staged("save")?;
         let stale = self.stale_evidence();
-        let revision = self.revision_to_issue();
-        let snapshot = self.snapshot(&revision)?;
+        let members = self.publishable_members();
+        let revision = self.revision_to_issue(&members);
+        let snapshot = self.snapshot_of(&revision, &members)?;
         if let Some(conflict) = self.same_identity_other_content(to, &expect) {
             return Ok(Prepared::Conflicted(conflict));
         }
@@ -227,7 +228,8 @@ impl Session {
         };
         self.pending_receipt = Some(receipt.clone());
         self.wrote_save(&receipt)?;
-        self.prepared = Some((receipt.clone(), revision.clone(), self.staged.clone()));
+        let adoption = self.verified_review().releasable(&revision);
+        self.prepared = Some((receipt.clone(), revision.clone(), members, adoption));
         self.prepared_at = Some(self.store.seen());
         Ok(Prepared::Written {
             receipt,
@@ -244,7 +246,7 @@ impl Session {
     /// prepared one is refused and adopts nothing, so an older or foreign write can never move
     /// the base.
     pub fn adopt_prepared(&mut self, receipt: &Receipt) -> Result<SaveOutcome, Error> {
-        let (receipt, revision, members) = match self.prepared.take() {
+        let (receipt, revision, members, adoption) = match self.prepared.take() {
             Some(prepared) if prepared.0 == *receipt => prepared,
             other => {
                 self.prepared = other;
@@ -263,7 +265,7 @@ impl Session {
         // The exported revision and the journal head are tracked apart: the head moves with
         // every edit, the export only here.
         self.exported_at = self.prepared_at.take();
-        let outcome = match self.verified_review().releasable(&revision) {
+        let outcome = match adoption {
             Ok(()) => {
                 self.base = Some(revision.clone());
                 SaveOutcome::Saved {
@@ -300,8 +302,9 @@ impl Session {
         self.freeze_draft()?;
         self.scene_travels()?;
         self.journal_staged("save")?;
-        let revision = self.revision_to_issue();
-        let snapshot = self.snapshot(&revision)?;
+        let members = self.publishable_members();
+        let revision = self.revision_to_issue(&members);
+        let snapshot = self.snapshot_of(&revision, &members)?;
         self.begin_save(&revision)?;
         let outcome = write::write_snapshot_interrupted(&snapshot, to, &expect, self.limits, at)
             .map_err(|error| match error {
@@ -328,10 +331,10 @@ impl Session {
     /// Changed contents get a fresh, content-derived revision. Unchanged contents keep the
     /// revision they were opened or last saved at, whatever label an earlier writer gave it, so
     /// saving an untouched design never makes it look like a new one.
-    fn revision_to_issue(&self) -> RevisionId {
+    fn revision_to_issue(&self, members: &BTreeMap<String, super::Staged>) -> RevisionId {
         match &self.exported {
-            Some(revision) if self.unsaved().is_empty() => revision.clone(),
-            _ => revision_of(&self.project, &self.entry, &self.staged),
+            Some(revision) if members == &self.exported_members => revision.clone(),
+            _ => revision_of(&self.project, &self.entry, members),
         }
     }
 
@@ -381,18 +384,38 @@ impl Session {
             .map_err(|error| Error::Package(error.to_string()))
     }
 
+    /// Write a distinct, reviewable recipient snapshot without adopting a revision,
+    /// changing the draft, or granting the recipient any of the author's authority.
+    pub fn save_recipient(&self, to: &Path) -> Result<Receipt, Error> {
+        self.save_recipient_with_tools(to, false)
+    }
+
+    pub fn save_recipient_with_tools(&self, to: &Path, bundle: bool) -> Result<Receipt, Error> {
+        let copy = self.recipient_with_tools(bundle);
+        if !copy.refusals.is_empty() {
+            return Err(Error::Refused(format!(
+                "Resolve the recipient references before sharing · {}", copy.refusals.join(" · ")
+            )));
+        }
+        let revision = revision_of(&self.project, &self.entry, &copy.members);
+        let snapshot = self.snapshot_of(&revision, &copy.members)?;
+        write::write_snapshot(&snapshot, to, &Expectation::absent(), self.limits)
+            .map_err(|error| Error::Package(error.to_string()))
+    }
+
     /// The sources edited since the last save, which belong to no copy of it.
     pub fn unsaved(&self) -> Vec<String> {
+        let stale = self.stale_derivations();
         let mut out: Vec<String> = self
             .staged
             .iter()
             .filter(|(path, staged)| {
-                self.exported_members.get(*path).map(|saved| &saved.digest) != Some(&staged.digest)
+                !stale.contains_key(*path) && self.exported_members.get(*path) != Some(*staged)
             })
             .map(|(path, _)| path.clone())
             .collect();
         for path in self.exported_members.keys() {
-            if !self.staged.contains_key(path) {
+            if !self.staged.contains_key(path) || stale.contains_key(path) {
                 out.push(path.clone());
             }
         }
@@ -452,12 +475,16 @@ impl Session {
                 recipient.id
             )));
         }
-        let revision = self
-            .exported
-            .clone()
-            .unwrap_or_else(|| revision_of(&self.project, &self.entry, &self.staged));
-        let shared = self.review.shareable();
-        let blocked = match self.verified_review().releasable(&revision) {
+        let verified = self.verified_review();
+        let shared = verified.shareable();
+        let mut exclude = shared.excluded.clone();
+        let copy = self.recipient_projection(false, recipient.local_libraries, &verified, shared);
+        if !copy.refusals.is_empty() {
+            return Err(Error::Refused(format!("Resolve the recipient references before handing off · {}", copy.refusals.join(" · "))));
+        }
+        let revision = revision_of(&self.project, &self.entry, &copy.members);
+        let portable = verified.for_delivery(&copy.members);
+        let blocked = match portable.releasable(&revision) {
             Ok(()) => Vec::new(),
             Err(blocked) => blocked,
         };
@@ -479,7 +506,7 @@ impl Session {
                     one.to_string()
                 };
                 (Status::Blocked, Some(detail))
-            } else if shared.needs_review.iter().any(|one| one == operation) {
+            } else if copy.needs_review.iter().any(|one| one == operation) {
                 (
                     Status::Blocked,
                     Some(format!(
@@ -530,19 +557,16 @@ impl Session {
                 reason,
             });
         }
-        let mut include: Vec<String> = self.staged.keys().cloned().collect();
-        include.sort();
-        if !recipient.local_libraries {
-            // The project-local libraries are part of the project and always travel; it is the
-            // *original machine's* personal libraries that must not be required to open it.
-            include.retain(|path| !path.starts_with("electronics/_personal/"));
-        }
+        let include = copy.members.into_keys().collect();
+        exclude.extend(copy.withheld.into_iter().map(|(_, item)| item));
+        exclude.sort();
+        exclude.dedup();
         Ok(Handoff {
             project: self.project.clone(),
             revision,
             include,
-            exclude: shared.excluded,
-            notices: shared.notices,
+            exclude,
+            notices: copy.notices,
             blocked,
             operations,
             requirements: self.requirement_review()?,
@@ -584,11 +608,6 @@ impl Session {
     /// consumed is stale ([`Session::stale_results`]).
     fn stale_against(&self, members: &BTreeMap<String, super::Staged>) -> Vec<ObjectRef> {
         self.stale_in(members)
-    }
-
-    /// The snapshot of the working branch at `revision`.
-    fn snapshot(&self, revision: &RevisionId) -> Result<Snapshot, Error> {
-        self.snapshot_of(revision, &self.staged)
     }
 
     /// Make the scene design travel: `assembly/scene.json` is the encoding of exactly the design
@@ -637,6 +656,9 @@ impl Session {
             return Err(Error::Refused(
                 "a blank draft has no source to pack yet".to_owned(),
             ));
+        }
+        if let Some((path, reason)) = super::derivation::stale(members).first_key_value() {
+            return Err(Error::Refused(format!("A stale output cannot enter revision {revision} · {path} · {reason}")));
         }
         let entry_path = PackagePath::new(entry)?;
         if !members.contains_key(entry) {

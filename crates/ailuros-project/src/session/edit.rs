@@ -103,6 +103,8 @@ pub enum Edit {
     /// published as the ops of the one guarded journal edit, with `assembly/scene.json`
     /// restaged from the design they leave.
     Scene(Vec<DocOp>),
+    /// A builder confirmed the actual measured cut, independently of its forecast.
+    Stock(crate::stock::Cut),
     /// One observed service step. A drawing or a batch cannot publish one incidentally.
     Service {
         slot: lince_scene::ids::SlotId,
@@ -152,6 +154,9 @@ impl Edit {
             Edit::Fidelity { .. } | Edit::Study(_) => {
                 out.insert(Discipline::Experiments);
             }
+            Edit::Stock(_) => {
+                out.insert(Discipline::Materials);
+            }
             Edit::Material { region, .. } => {
                 out.insert(Discipline::Materials);
                 out.insert(region.discipline);
@@ -198,6 +203,7 @@ impl Edit {
             Edit::Criterion(_) => "criterion",
             Edit::Part { .. } => "part",
             Edit::Scene(_) => "scene",
+            Edit::Stock(_) => "stock",
             Edit::Service { .. } => "service",
             Edit::Connector(_) => "connector",
             Edit::Requirement(_) => "requirement",
@@ -321,6 +327,9 @@ impl fmt::Display for Conflict {
 
 /// What the session holds between a preview and its application.
 pub(super) struct PendingEdit {
+    /// Direct staging and imported files can change the read set without
+    /// issuing a drawing edit. Bind the preview to the same source graph.
+    pub(super) snapshot: RevisionId,
     /// The exact ops previewed, including the intervals derived from an observation.
     pub(super) scene: Vec<DocOp>,
     /// The edit itself, kept so `apply` publishes exactly what was previewed.
@@ -343,10 +352,37 @@ pub(super) struct Undoable {
     pub(super) applied: Applied,
     /// The previous staged bytes of every source it touched; `None` for one it created.
     pub(super) before: BTreeMap<String, Option<Staged>>,
+    /// Guard historical comparisons against a later direct replacement.
+    after: BTreeMap<String, (Role, String, Option<String>)>,
     /// The edit itself, so redo republishes the same thing.
     pub(super) edit: Edit,
     /// The scene ops the next undo or redo publishes: the inverses of what last applied.
     pub(super) scene: Vec<DocOp>,
+}
+
+impl Undoable {
+    fn identity(file: &Staged) -> (Role, String, Option<String>) {
+        (file.role, file.digest.clone(), file.basis.clone())
+    }
+
+    pub(super) fn holds(&self, path: &str, current: Option<&Staged>) -> bool {
+        self.after.get(path) == current.map(Self::identity).as_ref()
+    }
+}
+
+/// Shared by direct drawings and queued edits recovered from disk.
+pub(super) fn changes_installation(op: &DocOp) -> bool {
+    match op {
+        DocOp::Install { from, to, .. } => {
+            from.as_ref().map(|i| (&i.unit, i.from, i.to))
+                != to.as_ref().map(|i| (&i.unit, i.from, i.to))
+        }
+        DocOp::Service { from, to, .. } => from.earlier != to.earlier,
+        DocOp::Place { placement, .. } | DocOp::Remove { was: placement, .. } => {
+            placement.installed().is_some() || !placement.service.is_empty()
+        }
+        _ => false,
+    }
 }
 
 impl Session {
@@ -357,6 +393,13 @@ impl Session {
     /// computed and held aside until the matching `apply`.
     pub fn preview(&self, edit: &Edit) -> Result<Preview, Error> {
         let (mut bytes, ops) = match edit {
+            Edit::Stock(cut) => {
+                let path = crate::stock::PATH;
+                self.may_write(path, &[FamilyWriter::Native("stock")])?;
+                let log = crate::stock::Record::with_cut(self, cut.clone())?.write()?;
+                let staged = Staged::new(log, self.registry.role_of(path));
+                (BTreeMap::from([(path.to_owned(), staged)]), Vec::new())
+            }
             Edit::Service { slot, at, action } => {
                 let path = crate::service::PATH;
                 self.may_write(path, &[FamilyWriter::Native("service")])?;
@@ -386,11 +429,13 @@ impl Session {
             {
                 crate::service::check_scene(&log.bytes, &copy)?;
             }
-            if ops.iter().any(|op| matches!(op, DocOp::Remove { was, .. }
-                if was.installed().is_some() || !was.service.is_empty()))
+            // Guard even an unobserved placement, including a Place inside a batch.
+            // Calibration, wear and ratings can still be edited independently.
+            if !matches!(edit, Edit::Service { .. })
+                && ops.iter().any(changes_installation)
             {
                 return Err(Error::Refused(
-                    "removing a drawing would discard a physical installation or its history".into(),
+                    "a drawing cannot change an installation or its history. Use Physical units".into(),
                 ));
             }
             self.may_write(crate::scene::PATH, &[FamilyWriter::Native("scene")])?;
@@ -407,7 +452,11 @@ impl Session {
         // exception is an unfamiliar file whose whole new text an editor of text supplies
         // (`Edit::Source`): nothing here rewrites bytes it does not understand.
         let whole = whole_sources(edit);
-        for path in bytes.keys() {
+        for (path, next) in &bytes {
+            if next.role == Role::Evidence || self.staged.get(path).is_some_and(|m|m.role==Role::Evidence) {
+                return Err(Error::Refused(format!("{path} is physical evidence. Record a new observation instead.")));
+            }
+            crate::fmi::package::admit(self, path, &next.bytes, next.role, Some(&bytes))?;
             let Some(staged) = self.staged.get(path) else {
                 continue;
             };
@@ -464,6 +513,7 @@ impl Session {
         self.pending.borrow_mut().insert(
             token,
             PendingEdit {
+                snapshot: super::revision_of(&self.project, &self.entry, &self.staged),
                 edit: edit.clone(),
                 scene: ops,
                 generation: self.generation,
@@ -526,11 +576,19 @@ impl Session {
                 }));
             }
         }
+        if pending.snapshot != super::revision_of(&self.project, &self.entry, &self.staged) {
+            return Err(Error::Refused(
+                "The staged sources changed after this preview. Preview the edit again.".into(),
+            ));
+        }
         self.publish(&pending)
     }
 
     /// Undo the complete edit: restore every source it touched and publish one guarded edit.
     pub fn undo(&mut self) -> Result<Applied, Error> {
+        if self.undo.last().is_some_and(|last| matches!(last.edit, Edit::Stock(_))) {
+            return Err(Error::Refused("Undo cannot reverse a confirmed physical cut".into()));
+        }
         // Keep the boundary on the stack. Repeated Undo cannot reach a pre-exchange scene.
         if self.undo.last().is_some_and(|last| {
             matches!(last.edit, Edit::Service { .. }) || last.scene.iter().any(|op| {
@@ -545,7 +603,10 @@ impl Session {
         let Some(mut undoable) = self.undo.pop() else {
             return Err(Error::Refused("there is nothing to undo".to_owned()));
         };
-        let applied = self.restore(&mut undoable)?;
+        let applied = match self.restore(&mut undoable) {
+            Ok(applied) => applied,
+            Err(error) => { self.undo.push(undoable); return Err(error); }
+        };
         self.redo.push(undoable);
         Ok(applied)
     }
@@ -555,7 +616,10 @@ impl Session {
         let Some(mut undoable) = self.redo.pop() else {
             return Err(Error::Refused("there is nothing to redo".to_owned()));
         };
-        let applied = self.restore(&mut undoable)?;
+        let applied = match self.restore(&mut undoable) {
+            Ok(applied) => applied,
+            Err(error) => { self.redo.push(undoable); return Err(error); }
+        };
         self.undo.push(undoable);
         Ok(applied)
     }
@@ -714,7 +778,9 @@ impl Session {
         for (path, staged) in &pending.bytes {
             self.put_staged(path, staged.clone());
         }
-        self.apply_reviews(&pending.edit)?;
+        if pending.bytes.keys().any(|p| super::review_document(p)) {
+            self.review = self.rebuild_review();
+        }
         self.generation = self.generation.next();
         for target in &pending.stale {
             self.ledger.advance(target);
@@ -727,28 +793,12 @@ impl Session {
         self.undo.push(Undoable {
             applied: applied.clone(),
             before,
+            after: pending.bytes.iter().map(|(p, m)| (p.clone(), Undoable::identity(m))).collect(),
             edit: pending.edit.clone(),
             scene: undo_ops,
         });
         self.redo.clear();
         Ok(applied)
-    }
-
-    /// Apply every dependency change this edit carries, at any batch depth.
-    fn apply_reviews(&mut self, edit: &Edit) -> Result<(), Error> {
-        match edit {
-            Edit::Dependency(change) => {
-                self.review.apply(change.clone())?;
-                Ok(())
-            }
-            Edit::Batch(edits) => {
-                for one in edits {
-                    self.apply_reviews(one)?;
-                }
-                Ok(())
-            }
-            _ => Ok(()),
-        }
     }
 
     /// Restore the staged bytes an undoable recorded, as one guarded journal edit.
@@ -757,6 +807,13 @@ impl Session {
     /// restores, so undo and redo alternate over the same record and each replays the complete
     /// edit rather than reapplying one half of it.
     fn restore(&mut self, undoable: &mut Undoable) -> Result<Applied, Error> {
+        for path in undoable.before.keys() {
+            if !undoable.holds(path, self.staged.get(path)) {
+                return Err(Error::Refused(format!(
+                    "{path} changed outside this edit. Preserve its current revision before undoing or redoing."
+                )));
+            }
+        }
         // The journal takes the scene ops and the restored files first; nothing is restaged and
         // the undo record is unchanged if it refuses them.
         let changes = self.source_changes(
@@ -795,6 +852,14 @@ impl Session {
                 }
             }
         }
+        if swapped.keys().any(|p| super::review_document(p)) {
+            self.review = self.rebuild_review();
+        }
+        // The redo guard expects the state just restored, including an
+        // absent member when undo removed a creation.
+        undoable.after = undoable.before.iter().filter_map(|(path, prior)| {
+            Some((path.clone(), Undoable::identity(prior.as_ref()?)))
+        }).collect();
         undoable.before = swapped;
         self.generation = self.generation.next();
         for target in &undoable.applied.stale {
@@ -813,7 +878,7 @@ impl Session {
     /// the whole tree is gathered first and staged in one call, because the codec compares a
     /// multi-file change set against its intent as a unit and refuses the whole set on any
     /// mismatch — staging them one at a time would let a later edit overwrite an earlier one.
-    fn compose(&self, edit: &Edit) -> Result<BTreeMap<String, Staged>, Error> {
+    pub(super) fn compose(&self, edit: &Edit) -> Result<BTreeMap<String, Staged>, Error> {
         let mut out = BTreeMap::new();
         let mut kicad = Vec::new();
         collect_kicad(edit, &mut kicad);
@@ -867,6 +932,39 @@ impl Session {
                 reason,
             }
         })?;
+        if edits.iter().any(|e| matches!(&e.change, lince_ecad::kicad::edit::Change::Hierarchy(_))) {
+            use lince_ecad::kicad::{circuit::ProjectSheet, project::{ProjectFile, SheetRef}};
+            let mut reopened = files.iter().filter(|(n,_)| n.ends_with(".kicad_sch"))
+                .map(|(name, src)| (name.clone(),src.bytes().to_vec())).collect::<BTreeMap<_, _>>();
+            for (path, source) in &self.staged {
+                let Some(file) = path.strip_prefix(prefix).filter(|n| n.ends_with(".kicad_pro")) else { continue };
+                reopened.insert(file.to_owned(), source.bytes.clone());
+                let sheets = ProjectSheet::read(&reopened).map_err(Error::Refused)?;
+                let root = sheets.at("/").ok_or_else(|| Error::Refused("Missing root sheet".into()))?;
+                let mut doc = ProjectFile::parse(file, &source.bytes).map_err(Error::Refused)?;
+                let mut entries = doc.sheets().map_err(Error::Refused)?;
+                let previous = entries.clone();
+                if entries.is_empty() {
+                    entries.push(SheetRef { uuid: root.uuid().into(), name: "Root".into() });
+                }
+                for ch in root.sheets() {
+                    if let Some(entry) = entries.iter_mut().find(|item| item.uuid == ch.uuid) {
+                        entry.name.clone_from(&ch.name);
+                    } else {
+                        entries.push(SheetRef { uuid: ch.uuid.clone(), name: ch.name.clone() });
+                    }
+                }
+                if entries != previous {
+                    self.may_write(path, &[FamilyWriter::Native("sheet")])?;
+                    doc.set_sheets(&entries);
+                    let bytes = doc.write();
+                    if ProjectFile::parse(file, &bytes).and_then(|d| d.sheets()).map_err(Error::Refused)? != entries {
+                        return Err(Error::Refused("The project lost a sheet placement".into()));
+                    }
+                    out.insert(path.clone(), Staged::new(bytes, self.registry.role_of(path)));
+                }
+            }
+        }
         for (name, bytes) in written.bytes {
             let path = format!("{prefix}{name}");
             self.may_write(&path, &[FamilyWriter::Native("sheet")])?;
@@ -888,9 +986,7 @@ impl Session {
                         selection.occurrence
                     )));
                 }
-                let path = self
-                    .first_under("assembly/", "model-selections.json")
-                    .unwrap_or_else(|| "assembly/model-selections.json".to_owned());
+                let path = sources::MODEL_SELECTIONS_PATH.to_owned();
                 // An earlier change of the same batch is built on, not overwritten.
                 let mut selections = match out.get(&path).or_else(|| self.staged.get(&path)) {
                     Some(staged) => sources::read_model_selections(&staged.bytes)?,
@@ -909,7 +1005,7 @@ impl Session {
                 Ok(())
             }
             Edit::Dependency(change) => {
-                let decisions = self.compose_decisions(change)?;
+                let decisions = self.compose_decisions(change, out)?;
                 for (path, bytes) in decisions {
                     self.may_write(&path, &[FamilyWriter::Native("dependency")])?;
                     out.insert(path, Staged::new(bytes, Role::Source));
@@ -944,11 +1040,18 @@ impl Session {
                 Ok(())
             }
             Edit::Source { path, bytes } => {
+                crate::silicon::sharing::allow(self,path,bytes,&[]).map_err(Error::Refused)?;
                 let refuse = |why: &str| Error::Refused(format!("{path}: {why}"));
                 if crate::objects::discipline_of(path).is_none() {
                     return Err(refuse("not under one of the eleven version 1 directories"));
                 }
                 // The scene's file is written from the design's own ops; text cannot move it.
+                if crate::acceptance::campaign::reserved(path) {
+                    return Err(refuse("preserve the original criteria and observations. Record a new comparison in Acceptance"));
+                }
+                if path == crate::stock::PATH {
+                    return Err(refuse("record a confirmed cut in Materials"));
+                }
                 if path == crate::service::PATH {
                     return Err(refuse("record observed steps through Physical units"));
                 }
@@ -990,6 +1093,7 @@ impl Session {
             // The scene's ops travel in the journal edit itself; its source is encoded at preview
             // from the design they leave, once for the whole tree.
             Edit::Scene(_) => Ok(()),
+            Edit::Stock(_) => Err(Error::Refused("confirm each cut separately".into())),
             Edit::Service { .. } => Err(Error::Refused(
                 "record a physical observation separately from other edits".into(),
             )),
@@ -1157,15 +1261,24 @@ impl Session {
     fn compose_decisions(
         &self,
         change: &dependencies::Change,
+        prior: &BTreeMap<String, Staged>,
     ) -> Result<BTreeMap<String, Vec<u8>>, Error> {
         let inventory_path = self
             .first_under("requirements/", "dependencies.json")
             .unwrap_or_else(|| "requirements/dependencies.json".to_owned());
-        let mut inventory = match self.staged.get(&inventory_path) {
+        let mut inventory = match prior.get(&inventory_path).or_else(||self.staged.get(&inventory_path)) {
             Some(staged) => lince_ailuros_package::Inventory::from_json(&staged.bytes)?,
             None => lince_ailuros_package::Inventory::new(Vec::new()),
         };
-        let mut review = self.review.clone();
+        // Preserve all decisions from earlier edits in the same transaction,
+        // including changes to permissions and invalidation edges.
+        let mut review = if let Some(doc) = prior.get("requirements/decisions.json") {
+            let mut current = dependencies::Review::from_inventory(&inventory);
+            current.restore_decisions(&doc.bytes)?;
+            current
+        } else {
+            self.review.clone()
+        };
         match change {
             dependencies::Change::Add(item) => {
                 inventory.items.retain(|existing| existing.id != item.id);
@@ -1175,9 +1288,16 @@ impl Session {
             dependencies::Change::Remove { item } => {
                 inventory.items.retain(|existing| &existing.id != item);
             }
-            dependencies::Change::Record(_) | dependencies::Change::Invalidate { .. } => {}
+            dependencies::Change::Record(_) | dependencies::Change::Authorize(_, _)
+            | dependencies::Change::Invalidate { .. } => {}
         }
         review.apply(change.clone())?;
+        if let dependencies::Change::Record(d) | dependencies::Change::Authorize(d, _) = change {
+            review.pin_sources(&d.item, |p| prior.get(p).or_else(|| self.staged.get(p)));
+        }
+        for (path, member) in self.staged.iter().chain(prior) {
+            review.bind_payload(path, &member.digest);
+        }
         let mut out = BTreeMap::new();
         out.insert(inventory_path, inventory.to_json()?.into_bytes());
         out.insert(
@@ -1228,7 +1348,8 @@ impl Session {
                     dependencies::Change::Add(item) => item.id.clone(),
                     dependencies::Change::Remove { item }
                     | dependencies::Change::Invalidate { item } => item.clone(),
-                    dependencies::Change::Record(decision) => decision.item.clone(),
+                    dependencies::Change::Record(decision)
+                    | dependencies::Change::Authorize(decision, _) => decision.item.clone(),
                 };
                 out.insert(ObjectRef::new(
                     self.project.clone(),
@@ -1239,6 +1360,9 @@ impl Session {
             }
             Edit::Material { region, .. } => {
                 out.insert(region.clone());
+            }
+            Edit::Stock(_) => {
+                out.insert(ObjectRef::source(&self.project, crate::stock::PATH)?);
             }
             Edit::Service { slot, .. } => {
                 out.insert(ObjectRef::new(

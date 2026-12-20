@@ -158,7 +158,16 @@ pub(crate) fn host_tests_spec(
 fn job(session: &Session, controller: &Controller, purpose: Purpose) -> Result<JobSpec, String> {
     let mut files = sources(session, controller);
     if purpose != Purpose::Target {
-        let wanted: Vec<String> = emulation::INPUTS.iter().map(|p| controller.path(p)).collect();
+        let mut wanted: Vec<String> = emulation::INPUTS.iter().map(|p| controller.path(p)).collect();
+        if purpose==Purpose::HostTests {
+            for module in ["motion","loopback","local"] {
+                let path=controller.path(&format!("src/{module}.rs"));
+                if files.contains_key(&path){wanted.push(path)}
+            }
+        }
+        if purpose==Purpose::Emulation && files.contains_key(&controller.path("src/motion.rs")){
+            return Err("The single-channel RV32I sample cannot stand in for a paired controller. Use Controller or the wired isolated feedback target.".into())
+        }
         files.retain(|path, _| wanted.contains(path));
         if let Some(missing) = wanted.iter().find(|path| !files.contains_key(*path)) {
             return Err(format!("{missing} is missing, and {} reads it", purpose.word()));

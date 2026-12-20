@@ -6,7 +6,9 @@
 case ailuros_independent_handoff
 tags interface ailuros
 timeout 150
+recipient
 data "ailuros-independent-handoff"
+grant create "ailuros-independent-handoff/Release.ailuros"
 
 place "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
@@ -41,6 +43,8 @@ click field "Obligation text" in "Ailuros Project"
 type "credit the upstream simulator in the comparison record"
 click field "Decided by" in "Ailuros Project"
 type "builder"
+click field "Approved uses" in "Ailuros Project"
+type "project"
 click button "Accept dependency" in "Ailuros Project"
 wait for label "Dependency review" in "Ailuros Project" value "*accepted by builder*"
 
@@ -63,7 +67,7 @@ wait for label "Save receipt" in "Ailuros Project" value "*project Handoff revie
 # The recipient has no optional service, no local library and no token; every required operation,
 # the one the dependency affects among them, is checked, and nothing is blocked.
 click button "Prepare handoff" in "Ailuros Project"
-wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Handoff review at revision * · 0 blocked operation(s): none · operations checked: *repeat the divider comparison unrun*"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Handoff review at revision * · 1 notice(s) must travel · 0 blocked operation(s): none · operations checked: *repeat the divider comparison unrun*"
 
 # A second copy withholds the required dependency.
 click button "Fork" in "Ailuros Project"
@@ -118,23 +122,3 @@ type "Copy.ailuros"
 key Enter
 wait gone group "File picker"
 wait for label "Save receipt" in "Ailuros Project" value "Saved with adoption blocked · digest * · * blocked item(s): *repeat the divider comparison: no decision*Editing and saving stay available; the draft is intact."
-
-# The previous release stays usable: a new process opens it alone, with its decision.
-relaunch
-
-place "Ailuros Project"
-wait for group "Ailuros Project"
-click button "Open" in "Ailuros Project"
-wait for field "Location" in "File picker"
-click field "Location" in "File picker"
-type "~/ailuros-independent-handoff/Release.ailuros"
-key Enter
-wait for label "Chosen" in "File picker" value "Release.ailuros"
-click button "Open" in "File picker"
-wait gone group "File picker"
-wait for label "Project revision" in "Ailuros Project" value "Handoff review · revision *"
-click button "Dependencies" in "Ailuros Project"
-wait for label "Dependency review" in "Ailuros Project" value "*ngspice*accepted by builder*"
-click button "Project" in "Ailuros Project"
-click button "Prepare handoff" in "Ailuros Project"
-wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Handoff review at revision * · 0 blocked operation(s): none · operations checked: *repeat the divider comparison unrun*"

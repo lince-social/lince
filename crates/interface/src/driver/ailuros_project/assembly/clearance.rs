@@ -44,7 +44,7 @@ use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
 use lince_ecad::kicad::board::{BoardFile, PadRef};
-use lince_ecad::kicad::circuit::{ProjectSheet, SheetPart};
+use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_scene::doc::Document;
 use lince_world::interference::Clearance;
 
@@ -87,27 +87,19 @@ pub(crate) fn opening_of(session: &Session) -> Result<Opening, String> {
 
 /// The project's port bindings and the source they were read from.
 fn bindings_of(session: &Session) -> Result<(Bindings, String), String> {
-    if let Some(bytes) = session.bytes_of(bindings::ONE_PATH) {
-        return Bindings::read_one(bytes)
-            .map(|set| (set, bindings::ONE_PATH.to_owned()))
-            .map_err(|e| format!("{} does not read: {e}", bindings::ONE_PATH));
-    }
-    let files: BTreeMap<String, Vec<u8>> = session
-        .sources()
-        .iter()
-        .filter(|(path, _)| path.starts_with(bindings::DIR_PATH))
-        .map(|(path, staged)| (path.clone(), staged.bytes.clone()))
-        .collect();
-    if files.is_empty() {
+    let records = bindings::for_sheet(session.sources()).map_err(|e| e.to_string())?;
+    if records.is_empty() {
         return Err(format!(
             "the project binds no port yet: neither {} nor {} is present",
-            bindings::ONE_PATH,
-            bindings::DIR_PATH
+            bindings::ONE_PATH, bindings::DIR_PATH
         ));
     }
-    Bindings::read_dir(&files)
-        .map(|set| (set, bindings::DIR_PATH.to_owned()))
-        .map_err(|e| format!("{} does not read: {e}", bindings::DIR_PATH))
+    let source = if session.sources().keys().any(|s| s.starts_with(bindings::DIR_PATH)) {
+        bindings::DIR_PATH
+    } else {
+        bindings::ONE_PATH
+    };
+    Ok((records, source.to_owned()))
 }
 
 /// The project's electronics files, by their name inside `electronics/`.
@@ -120,16 +112,6 @@ fn electronics(session: &Session) -> BTreeMap<String, Vec<u8>> {
                 .map(|name| (name.to_owned(), staged.bytes.clone()))
         })
         .collect()
-}
-
-/// The parts the sheet places now, or none when the project has no sheet.
-fn sheet_parts(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<SheetPart>, String> {
-    if !files.keys().any(|name| name.ends_with(".kicad_sch")) {
-        return Ok(Vec::new());
-    }
-    ProjectSheet::read(files)
-        .and_then(|sheet| sheet.parts())
-        .map_err(|e| format!("the KiCad sheet does not read: {e}"))
 }
 
 /// Every board the project holds now.
@@ -172,15 +154,19 @@ pub(crate) fn occurrence_key(
     }
     let (set, from) = bindings_of(session)?;
     let files = electronics(session);
+    let sheet = files.keys().any(|k| k.ends_with(".kicad_sch"))
+        .then(|| ProjectSheet::read(&files)).transpose()?;
+    let parts = sheet.as_ref().map(ProjectSheet::parts).transpose()?.unwrap_or_default();
+    let canonical = |path: &str| sheet.as_ref().map_or(path, |s| s.instance_path(path)).to_owned();
     let mut symbols: BTreeSet<String> = BTreeSet::new();
     let mut footprints: BTreeSet<String> = BTreeSet::new();
     let asked = if !typed.is_empty() {
         if set.records().any(|b| b.occurrence == typed) {
             return Ok(Some(typed.to_owned()));
         }
-        for part in sheet_parts(&files)? {
+        for part in &parts {
             if part.reference == typed {
-                symbols.extend(part.pins.values().map(|id| id.symbol.clone()));
+                symbols.extend(part.pins.values().map(|id| format!("{}/{}", id.path.trim_end_matches('/'), id.symbol)));
             }
         }
         for board in boards(&files)? {
@@ -207,8 +193,8 @@ pub(crate) fn occurrence_key(
                     })?;
                 return bound(&set, &from, key, "the selected placement");
             }
-            Some(ObjectKey::SheetPin { symbol, .. }) => {
-                symbols.insert(symbol.clone());
+            Some(ObjectKey::SheetPin { sheet_path, symbol, .. }) => {
+                symbols.insert(canonical(&format!("{}/{}", sheet_path.trim_end_matches('/'), symbol)));
                 format!("the selected sheet pin's symbol {symbol}")
             }
             Some(ObjectKey::BoardPad { footprint, .. }) => {
@@ -224,22 +210,34 @@ pub(crate) fn occurrence_key(
             }
         }
     };
+    let expand_units = |symbols: &mut BTreeSet<String>| {
+        for part in &parts {
+            let paths = part.pins.values()
+                .map(|pin| format!("{}/{}", pin.path.trim_end_matches('/'), pin.symbol))
+                .collect::<BTreeSet<_>>();
+            if !symbols.is_disjoint(&paths) {
+                symbols.extend(paths);
+            }
+        }
+    };
+    expand_units(&mut symbols);
     for board in boards(&files)? {
         for placement in board.placements() {
-            let symbol = placement.symbol_uuid();
+            let symbol = placement.path.as_deref().map(canonical);
             if footprints.contains(&placement.uuid) {
                 if let Some(symbol) = symbol {
-                    symbols.insert(symbol.to_owned());
+                    symbols.insert(symbol);
                 }
-            } else if symbol.is_some_and(|s| symbols.contains(s)) {
+            } else if symbol.is_some_and(|s| symbols.contains(&s)) {
                 footprints.insert(placement.uuid.clone());
             }
         }
     }
+    expand_units(&mut symbols);
     let found: BTreeSet<&str> = set
         .records()
         .filter(|b| {
-            b.symbol_uuid.as_ref().is_some_and(|s| symbols.contains(s))
+            b.sheet_pin().is_some_and(|pin| symbols.contains(&canonical(&format!("{}/{}", pin.path.trim_end_matches('/'), pin.symbol))))
                 || b.footprint_uuid.as_ref().is_some_and(|f| footprints.contains(f))
         })
         .map(|b| b.occurrence.as_str())
@@ -297,15 +295,18 @@ pub(crate) fn plug_of(session: &Session, opening: &Opening) -> Result<Plug, Stri
             })?,
             format!("footprint {uuid} bound to {pair} in {from}"),
         ),
-        (None, Some(symbol)) => (
-            file.placements()
-                .iter()
-                .find(|p| p.symbol_uuid() == Some(symbol.as_str()))
+        (None, Some(symbol)) => {
+            let drawing = ProjectSheet::read(&electronics(session))?;
+            let mapped = drawing.pins_on(&file)?;
+            let placement = binding.sheet_pin()
+                .and_then(|pin| drawing.placed_pin(&pin))
+                .and_then(|pin| mapped.pad(pin))
+                .and_then(|pad| file.placement(&pad.footprint))
                 .ok_or_else(|| {
                     format!("{pair} is bound to symbol {symbol}, which no footprint of {board} answers to")
-                })?,
-            format!("the footprint of symbol {symbol} bound to {pair} in {from}"),
-        ),
+                })?;
+            (placement, format!("the footprint of symbol {symbol} bound to {pair} in {from}"))
+        }
         (None, None) => {
             return Err(format!("{pair} is bound to neither a symbol nor a footprint yet"));
         }
@@ -708,8 +709,10 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     line(w, "Board terminals", terminals_text);
     line(w, "Board placement", placement_text);
     correction::controls(w, section, view);
+    impact::controls(w, section, view);
 }
 
 #[cfg(test)]
 mod tests;
 mod correction;
+mod impact;

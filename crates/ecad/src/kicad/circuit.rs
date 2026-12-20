@@ -19,6 +19,8 @@
 //!
 //! Nothing here edits anything. Sheet edits go through [`crate::kicad::edit`], the KiCad writer.
 
+mod pads;
+pub use pads::BoardPins;
 use crate::kicad::component::local_part;
 use crate::kicad::sheet::{PinId, SheetFile, SheetGraph, flatten};
 use crate::{Board, Design, Document, Id, Instance, MAX_COORD, Module, Net, Part, Pin, Result};
@@ -134,6 +136,61 @@ impl ProjectSheet {
         &self.root
     }
 
+    /// Resolve a file by occurrence path, allowing the same drawing to be
+    /// placed more than once and a fork to keep its local symbol identities.
+    pub fn at(&self,path:&str)->Option<&SheetFile>{
+        let mut sheet=self.files.get(&self.root)?;
+        for id in path.split('/').filter(|p|!p.is_empty()){
+            let child=sheet.sheets().iter().find(|ch|ch.uuid==id)?;
+            sheet=self.files.get(&child.file)?;
+        }
+        Some(sheet)
+    }
+    /// The same instance can be written with or without the root UUID.
+    /// Apply this to both sheet paths and paths ending in a placement UUID.
+    pub fn instance_path<'a>(&self, path: &'a str) -> &'a str {
+        let Some(root) = self.files.get(&self.root).map(|s| s.uuid()).filter(|s| !s.is_empty()) else {
+            return path;
+        };
+        match path.strip_prefix('/').and_then(|p| p.strip_prefix(root)) {
+            Some("") => "/",
+            Some(tail) if tail.starts_with('/') => tail,
+            _ => path,
+        }
+    }
+
+    /// Look up the exact pin of this instance. KiCad can include the root
+    /// UUID in a path. The flattened graph always starts at `/`.
+    pub fn placed_pin(&self, pin: &PinId) -> Option<&PinId> {
+        pin.path.strip_prefix('/')?;
+        let mut id = pin.clone();
+        id.path = self.instance_path(&pin.path).to_owned();
+        let label = self.label(&id)?;
+        self.by_label.get(&label)?.iter().find(|p| **p == id)
+    }
+
+    /// UUIDs inside a drawing are reused by all its placements, and a
+    /// fork can keep those UUIDs in a different file.
+    pub fn drawing(&self, pin: &PinId) -> Option<&SheetFile> {
+        self.at(&self.placed_pin(pin)?.path)
+    }
+
+    /// Reference designators already in use, including the annotations of
+    /// every placed child, even for parts with no physical leads seated yet.
+    pub fn references(&self) -> BTreeSet<String> {
+        self.by_label.values().flatten().filter_map(|pin| self.reference(pin)).collect()
+    }
+
+    /// Count placements of this drawing that carry the given symbol.
+    /// Multiple units and pins of one placement count once.
+    pub fn placements_of(&self, drawing: &str, symbol: &str) -> usize {
+        self.by_label.values().flatten()
+            .filter(|p| p.symbol == symbol)
+            .map(|p| p.path.as_str()).collect::<BTreeSet<_>>()
+            .into_iter().filter(|path| self.at(path).is_some_and(|s| s.source().file()==drawing))
+            .count()
+    }
+
     /// The intended graph.
     pub fn graph(&self) -> &SheetGraph {
         &self.graph
@@ -149,21 +206,17 @@ impl ProjectSheet {
     /// The symbol instance a terminal belongs to, with the reference its sheet instance gives it.
     /// A sheet port (a terminal of a placed sub-sheet) has no reference and answers `None`.
     pub fn reference(&self, pin: &PinId) -> Option<String> {
-        let symbol = self
-            .files
-            .values()
-            .flat_map(|f| f.symbols().iter().map(move |s| (f, s)))
-            .find(|(_, s)| s.uuid == pin.symbol)?;
+        let f=self.at(&pin.path)?;
+        let symbol = f.symbol_by_uuid(&pin.symbol)?;
         let root_uuid = self.files.get(&self.root).map(SheetFile::uuid).unwrap_or("");
         let tail = if pin.path == "/" { "" } else { pin.path.as_str() };
         let full = format!("/{root_uuid}{tail}");
         let annotated = symbol
-            .1
             .instances
             .iter()
             .find(|i| i.path == full || (pin.path == "/" && i.path == "/"))
             .map(|i| i.reference.clone());
-        Some(annotated.unwrap_or_else(|| symbol.1.reference.clone()))
+        Some(annotated.unwrap_or_else(|| symbol.reference.clone()))
     }
 
     /// How a builder reads a terminal: `REF.PIN`. A sub-sheet port has no reference: `None`.
@@ -183,10 +236,16 @@ impl ProjectSheet {
         }
     }
 
-    /// The intended groups, by terminal identity. A terminal on no wire is in none of them and
-    /// is listed in [`SheetGraph::dangling`].
+    /// The groups of physical terminals, by instance path and pin. Sheet ports
+    /// join the graph across file boundaries but have no leads to seat or compare.
+    /// Retain them in the source graph for tracing. Dangling pins stay separate.
     pub fn intended(&self) -> Vec<BTreeSet<PinId>> {
-        self.graph.groups.clone()
+        let mut groups: Vec<BTreeSet<_>> = self.graph.groups.iter()
+            .map(|g| g.iter().filter(|pin| self.reference(pin).is_some()).cloned().collect())
+            .filter(|group: &BTreeSet<_>| !group.is_empty())
+            .collect();
+        groups.sort();
+        groups
     }
 
     /// Resolve the actual graph's `REF.PIN` groups to sheet terminals. A lead the sheet does not
@@ -374,11 +433,7 @@ impl ProjectSheet {
             let Some(reference) = self.reference(pin) else {
                 continue;
             };
-            let symbol = self
-                .files
-                .values()
-                .flat_map(|f| f.symbols())
-                .find(|s| s.uuid == pin.symbol)
+            let symbol = self.at(&pin.path).and_then(|f|f.symbol_by_uuid(&pin.symbol))
                 .ok_or_else(|| format!("{reference}: its symbol is not in the sheet"))?;
             // No footprint is a leaded part tested on a breadboard: `local_part` reads its leads,
             // or refuses it by name when its symbol measures none, and no board takes it.
@@ -519,7 +574,11 @@ impl ProjectSheet {
                 .graph
                 .net_names
                 .get(&index)
-                .and_then(|n| n.iter().next().cloned())
+                .and_then(|n| {
+                    // An exported board net keeps the global or root label when the
+                    // matching port also has a qualified child-local alias.
+                    n.iter().min_by_key(|label| label.starts_with('/')).cloned()
+                })
                 .unwrap_or_else(|| format!("Net-{}", index + 1));
             design.nets.insert(
                 index as Id + 1,

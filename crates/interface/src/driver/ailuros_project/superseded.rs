@@ -5,7 +5,7 @@
 //! - [`kept`]: a landing that got `Landed::Superseded` records the result for its project. The
 //!   KiCad check calls it (`tools.rs`); the experiment's study and selected runs and the firmware
 //!   build call it the same way.
-//! - [`controls`]: `Inspect` shows `Session::inspect` of the last kept result: the files that
+//! - [`controls`]: `Inspect` shows `Session::inspect_result` of the last kept result: the files that
 //!   moved since, the fields that changed, the stale results it consumed, the newer result and
 //!   the exact input bytes the journal kept for that run.
 //! - [`described`]: that text, for a builder.
@@ -109,7 +109,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             None => {
                 "Nothing to inspect: no result has arrived after its inputs changed.".to_owned()
             }
-            Some(result) => match shared.session.borrow().inspect(&result) {
+            Some(result) => match shared.session.borrow().inspect_result(&result) {
                 Ok(inspection) => described(&inspection),
                 Err(e) => format!("{result} cannot be inspected: {e}"),
             },

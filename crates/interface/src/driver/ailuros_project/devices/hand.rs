@@ -44,7 +44,8 @@ struct Hands(std::cell::RefCell<Vec<(ItemId, Path)>>);
 #[derive(Default)]
 pub(crate) struct Path {
     gate: Gate,
-    leases: Vec<(LeaseToken, Lease)>,
+    leases: Vec<(LeaseToken, Arc<Lease>)>,
+    trace: Trace,
     next: u64,
     /// The installation whose camera-to-base pose maps hands to the surface for the grant in
     /// place ([`mapped`]).
@@ -85,7 +86,7 @@ impl Path {
         self.next += 1;
         let token = LeaseToken(self.next);
         g.hold(token);
-        self.leases.push((token, lease));
+        self.leases.push((token, Arc::new(lease)));
         Ok(g.leases())
     }
 
@@ -194,13 +195,14 @@ pub(crate) fn grant(
     sensor: SensorRef,
     now_ns: u64,
 ) -> Result<usize, String> {
+    if mapping(w, item).is_some() { revoke(w, item); }
     path(w, item, |p| p.grant(registration, sensor, now_ns))
 }
 
 /// Ends view `item`'s input by `end`, and cancels a drag in progress in the Workspace.
 fn ended(w: &mut World, item: ItemId, end: impl FnOnce(&mut InputGate) -> Cancelled) -> Cancelled {
     let cancelled = path(w, item, |p| p.end(end));
-    if cancelled.drag_cancelled {
+    if cancelled.drag_cancelled || cancelled.leases_released > 0 {
         send(w, item, HandMotion::Cancel);
     }
     cancelled
@@ -227,7 +229,7 @@ pub(crate) fn mapping(w: &mut World, item: ItemId) -> Option<(Mapping, Registrat
 /// line until a fresh grant.
 pub(crate) fn invalidate(w: &mut World, item: ItemId, why: String) -> Cancelled {
     let cancelled = path(w, item, |p| p.invalidate(why));
-    if cancelled.drag_cancelled {
+    if cancelled.drag_cancelled || cancelled.leases_released > 0 {
         send(w, item, HandMotion::Cancel);
     }
     cancelled
@@ -240,6 +242,9 @@ pub(crate) fn stop(w: &mut World, item: ItemId) -> Cancelled {
 
 /// Sends one hand motion of view `item` to the Workspace, on its first display.
 fn send(w: &mut World, item: ItemId, motion: HandMotion) {
+    if let Ok(Some(route))=crate::canvas_host::physical::stationary::route(w,item) {
+        route.cancel();
+    }
     if let Some(adder) = w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()) {
         adder.hand(crate::media::hand::Job::Motion {
             item,
@@ -272,48 +277,100 @@ pub(crate) fn gesture(
         Some(PointerGesture::Update(p)) => Some(HandMotion::Move(p)),
         Some(PointerGesture::End(p)) => Some(HandMotion::End(p)),
         Some(PointerGesture::Cancel) => Some(HandMotion::Cancel),
-        Some(PointerGesture::Hover(_)) | None => None,
+        Some(PointerGesture::Hover(p)) => Some(HandMotion::Hover(p)),
+        None => None,
     }
 }
 
-/// What the session thread needs to turn hands into Workspace input: the gate, and where its
-/// gestures go.
+type Trace = Arc<Mutex<std::collections::VecDeque<String>>>;
+
+fn record(trace: &Trace, message: String) {
+    if let Ok(mut trace) = trace.lock() {
+        if trace.len() == 48 { trace.pop_front(); }
+        trace.push_back(message);
+    }
+}
+
+pub(super) fn trace(w: &mut World, item: ItemId) -> String {
+    let trace = path(w, item, |p| p.trace.clone());
+    let Ok(messages) = trace.lock() else { return "Input trace unavailable".into() };
+    if messages.is_empty() {return "No live hand observations in this view.".into()}
+    messages.iter().rev().take(8).cloned().collect::<Vec<_>>().join("\n")
+}
+
 #[derive(Clone)]
 pub(crate) struct Input {
     pub(crate) gate: Gate,
     pub(crate) adder: crate::adding::Adder,
     pub(crate) item: ItemId,
+    lease: std::sync::Weak<Lease>,
+    until: u64,
+    installation: String,
+    trace: Trace,
+    surface: Option<crate::canvas_host::physical::stationary::Route>,
 }
 
 impl Input {
-    /// The view's input, when this window can send hand motions at all.
-    pub(crate) fn of(w: &mut World, item: ItemId) -> Option<Input> {
-        let adder = w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone())?;
-        Some(Input {
-            gate: gate(w, item),
-            adder,
-            item,
+    pub(crate) fn of(w: &mut World, item: ItemId) -> Result<Input,String> {
+        let adder = w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone())
+            .ok_or("Workspace input is unavailable")?;
+        let surface = crate::canvas_host::physical::stationary::route(w, item)?;
+        path(w, item, |p| {
+            let gate = p.gate.clone();
+            let r = gate.lock().ok().and_then(|g| g.registration().cloned())
+                .ok_or("A current registration is required")?;
+            let lease = p.leases.last().ok_or("A control lease is required")?;
+            Ok(Input {gate, adder, item, surface, lease:Arc::downgrade(&lease.1),
+                until:r.until_ns, installation:r.installation, trace:p.trace.clone()})
         })
     }
 
-    /// Whether a registration is in place, so hands are worth reading at all.
     pub(crate) fn registered(&self) -> bool {
-        self.gate
-            .lock()
-            .is_ok_and(|g| g.registration().is_some() && !g.stopped())
+        self.lease.upgrade().is_some_and(|l| l.current())
+            && self.surface.as_ref().is_none_or(|r| r.live())
+            && self.gate.lock().is_ok_and(|g| g.registration()
+                .is_some_and(|r| r.admits(lince_wire::time::now_ns())) && !g.stopped())
     }
 
-    /// Offers hands seen in a frame captured at `captured` to the gate ([`gesture`]), and sends
-    /// the Workspace whatever motion it answers.
-    pub(crate) fn offer(&self, captured: &Capture, hands: &[lince_hand_input::HandObservation]) {
-        if let Some(motion) = gesture(&self.gate, captured, hands) {
-            self.adder.hand(crate::media::hand::Job::Motion {
-                item: self.item,
-                output: 0,
-                motion,
-                time: std::time::Instant::now(),
-            });
+    pub(crate) fn offer(&self, sequence:u64, captured: &Capture, hands: &[lince_hand_input::HandObservation], confidence:f32) -> Option<[f32;2]> {
+        if !self.registered() { return None; }
+        let motion = gesture(&self.gate, captured, hands);
+        let step = self.gate.lock().ok().and_then(|g|g.trace().last().copied());
+        let now = lince_wire::time::now_ns();
+        let action = step.map_or_else(||"input gate unavailable".to_owned(), |step|step_words(&step,now));
+        let source = format!("{} · frame {sequence} at {} ns ± {} ns · {action}",self.installation,captured.monotonic_ns,captured.error_ns);
+        let motion = match motion {
+            Some(motion) => motion,
+            None if step.is_some_and(|s|s.cause.is_some()) => HandMotion::Cancel,
+            None => {record(&self.trace, source); return None;}
+        };
+        let point=match motion {
+            HandMotion::Hover(p) | HandMotion::Begin(p) | HandMotion::Move(p) | HandMotion::End(p) => Some(p),
+            _=>None,
+        };
+        let trace=self.trace.clone();
+        let earliest=captured.earliest_ns();
+        let frame=crate::media::hand::Observation{
+            item:self.item,motion,sequence,confidence,
+            authority:crate::media::hand::Authority{lease:self.lease.clone(),focus:None,until_ns:self.until,captured_ns:earliest},
+            reply:Box::new(move|result|{
+                let delay=lince_wire::time::now_ns().saturating_sub(earliest);
+                record(&trace,format!("{source} · {result} · capture to decision ≤ {:.1} ms",delay as f64/1e6));
+            }),
+        };
+        if !self.adder.hand(crate::media::hand::Job::Observed(Box::new(frame),self.surface.clone())) {
+            record(&self.trace,format!("Frame {sequence} · Workspace input closed"));
+            return None;
         }
+        point
+    }
+
+    pub(super) fn cancel(&self, reason:&str) {
+        record(&self.trace, format!("{} · cancelled · {reason}", self.installation));
+        self.adder.hand(crate::media::hand::Job::Motion {
+            item:self.item, output:0,motion:HandMotion::Cancel,time:std::time::Instant::now(),
+        });
+        if let Some(route)=&self.surface {route.cancel();}
     }
 }
 
@@ -540,7 +597,7 @@ mod tests {
         assert!(
             matches!(
                 motions.as_slice(),
-                [None, Some(HandMotion::Begin(_)), Some(HandMotion::Move(_))]
+                [Some(HandMotion::Hover(_)), Some(HandMotion::Begin(_)), Some(HandMotion::Move(_))]
             ),
             "{motions:?}"
         );

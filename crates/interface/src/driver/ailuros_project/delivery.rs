@@ -61,11 +61,13 @@ use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
-use lince_ecad::fabrication::export_ipc2581;
+pub(super) fn fitted(file: &BoardFile,p: &lince_ecad::kicad::board::Placement) -> bool {
+    shop::fitted(file,p)
+}
 use lince_ecad::fabrication_review::ReadLimits;
 use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::footprint::{DrillHole, PadKind};
-use lince_ecad::kicad::layout;
+use lince_ecad::kicad::finished::Finished;
 use lince_scene::doc::Document;
 use lince_scene::ids::SlotId;
 
@@ -74,6 +76,11 @@ use super::{Castle, caption, group, value};
 pub(crate) mod accepted;
 pub(crate) mod drawing;
 pub(crate) mod inspection;
+pub(super) mod review;
+mod occurrences;
+mod shop;
+pub(super) use shop::check_cut;
+mod production;
 
 const ELECTRONICS: &str = "electronics/";
 const MECHANICAL: &str = "mechanical/";
@@ -99,7 +106,13 @@ pub(crate) struct Prepared {
     /// Each region with its 06 assignment, or none.
     pub(crate) materials: Vec<(String, Option<MaterialUse>)>,
     /// The reference designators of each footprint UUID, for the parts list.
-    pub(crate) references: BTreeMap<String, String>,
+    pub(crate) references: BTreeMap<(String, String), String>,
+    population_notes: Vec<String>,
+    layouts: Vec<String>,
+    fabrication: Vec<String>,
+    // Files which could change automatic selection by appearing after
+    // preparation, such as a second layout, omitted profile or new kit.
+    candidates: BTreeSet<String>,
     /// What each inspection step's observation is judged against, from the accepted layout.
     pub(crate) expected: inspection::Expected,
     /// The dimensioned drawings of the accepted parts and of the assembly ([`drawing`]).
@@ -279,7 +292,9 @@ pub(crate) fn accepted(board: &BoardFile) -> Result<ReadbackResult, String> {
             continue;
         };
         references.insert(placement.uuid.as_str(), reference);
-        placements += 1;
+        if placement.footprint.pads.iter().any(|p|p.kind.conducts()) {
+            placements += 1;
+        }
         let side = face(placement.side);
         for pad in &placement.footprint.pads {
             let plated = pad.kind == PadKind::ThruHole;
@@ -292,7 +307,7 @@ pub(crate) fn accepted(board: &BoardFile) -> Result<ReadbackResult, String> {
             if pad.number.is_empty() || pad.kind == PadKind::NpThruHole {
                 continue;
             }
-            let at = placement.pad_at(pad);
+            let at = lince_ecad::kicad::finished::land(placement, pad);
             pads.insert(
                 format!("{reference}.{}", pad.number),
                 PadCentre {
@@ -309,7 +324,13 @@ pub(crate) fn accepted(board: &BoardFile) -> Result<ReadbackResult, String> {
         }
     }
     for via in board.vias() {
-        drills.push(through(release::millimetres(via.drill), true));
+        let layers=board.copper_layers();
+        let span=board.via_span(via,&layers)?;
+        let mut ends=layers.iter().filter(|name|span.contains(*name));
+        let from=ends.next().ok_or_else(||format!("via {} has no starting layer",via.uuid))?;
+        let to=ends.next_back().ok_or_else(||format!("via {} has no ending layer",via.uuid))?;
+        drills.push(Drill { from_layer:from.clone(),to_layer:to.clone(),
+            diameter_mm:release::millimetres(via.drill),plated:true });
     }
     let islands = board
         .islands()
@@ -350,17 +371,20 @@ struct Board {
     expected: ReadbackResult,
     observed: ReadbackResult,
     findings: Vec<Finding>,
+    fabrication: Vec<String>,
     placements: Vec<PlacementCheck>,
+    unpopulated: BTreeSet<String>,
 }
 
 /// Export `board` and read it back, comparing in one frame.
-fn read_board(name: &str, board: &BoardFile) -> Result<Board, String> {
+fn read_board(session:&Session, name: &str, board: &BoardFile, omit:&BTreeSet<String>) -> Result<Board, String> {
+    let physical = Finished::read(board, [0,0])?;
     let expected = accepted(board)?;
-    let layout = layout::design(board).map_err(|e| format!("{name} is not a design: {e}"))?;
-    let doc = lince_ecad::Document::new(1, layout.design.clone())
-        .map_err(|e| format!("{name} is not accepted as a design: {e}"))?;
-    let xml = export_ipc2581(&doc, doc.revision(), &layout.layers)
+    let chosen=super::board::chosen(session)?;
+    let job=lince_ecad::fabrication::shop::prepare(&physical,&chosen.process,
+        &super::board::constraints(session,board),omit)
         .map_err(|e| format!("{name} does not export as IPC-2581C: {e}"))?;
+    let xml=job.xml;
     let reader = Ipc2581 {
         limits: ReadLimits::default(),
         copper_layers: board.copper_layers().len(),
@@ -371,10 +395,15 @@ fn read_board(name: &str, board: &BoardFile) -> Result<Board, String> {
     let findings = release::check_readback(&expected, &observed);
     let got = observed.geometry.in_board_frame();
     let mut placements = Vec::new();
+    let mut unpopulated = BTreeSet::new();
     for placement in board.placements() {
+        if !placement.footprint.pads.iter().any(|p|p.kind.conducts()){continue}
         let Some(reference) = placement.reference() else {
             continue;
         };
+        if omit.contains(&placement.uuid) {
+            unpopulated.insert(reference.to_owned());
+        }
         let side = face(placement.side);
         let prefix = format!("{reference}.");
         let mirrored = expected
@@ -394,8 +423,49 @@ fn read_board(name: &str, board: &BoardFile) -> Result<Board, String> {
         expected,
         observed,
         findings,
+        fabrication: job.blocks.into_iter().map(|why| format!("fabrication: {name}: {why}")).collect(),
         placements,
+        unpopulated,
     })
+}
+
+/// Compare in each board's own frame before combining counts. Names carry
+/// the same board prefix in the copper, placements and inspection sheet.
+fn include_board(
+    delivery: &mut Delivery,
+    expected: &mut inspection::Expected,
+    prefix: &str,
+    placements: Vec<PlacementCheck>,
+    unpopulated: &BTreeSet<String>,
+    observed: ReadbackResult,
+) {
+    for mut placement in placements {
+        let empty = unpopulated.contains(&placement.reference);
+        placement.reference.insert_str(0, prefix);
+        if empty {
+            expected.unpopulated.insert(placement.reference.clone());
+        } else {
+            expected.faces.insert((placement.reference.clone(), placement.side));
+        }
+        // The footprint still participates in copper and orientation checks.
+        delivery.placements.push(placement);
+    }
+    if prefix.is_empty() {
+        delivery.readback = Some(observed);
+        return;
+    }
+    let all = delivery.readback.get_or_insert_with(|| ReadbackResult::counts(0, 0, 0, 0));
+    all.placements += observed.placements;
+    all.component_holes += observed.component_holes;
+    all.vias += observed.vias;
+    all.groups += observed.groups;
+    all.mismatches.extend(observed.mismatches);
+    let geometry = observed.geometry.in_board_frame();
+    all.geometry.drills.extend(geometry.drills);
+    all.geometry.pads.extend(geometry.pads.into_iter().map(|(pin, at)| (format!("{prefix}{pin}"), at)));
+    for island in geometry.islands {
+        all.geometry.islands.insert(island.into_iter().map(|pin| format!("{prefix}{pin}")).collect());
+    }
 }
 
 /// The assembly's occurrences, each with the design it places.
@@ -450,13 +520,10 @@ pub(crate) fn started(session: &Session) -> Result<ObjectRef, String> {
 
 /// Where each referenced part sits now, read from the current bytes of every board the delivery
 /// inspected.
-fn faces_now(session: &Session, sources: &[SourceCheck]) -> BTreeMap<String, Side> {
+fn faces_now(session: &Session, layouts: &[String]) -> BTreeMap<String, Side> {
     let mut faces = BTreeMap::new();
-    for source in sources {
-        let path = source.path.as_str();
-        if !path.ends_with(".kicad_pcb") {
-            continue;
-        }
+    for (index, path) in layouts.iter().enumerate() {
+        let path = path.as_str();
         let Some(bytes) = session.bytes_of(path) else {
             continue;
         };
@@ -466,11 +533,29 @@ fn faces_now(session: &Session, sources: &[SourceCheck]) -> BTreeMap<String, Sid
         };
         for placement in file.placements() {
             if let Some(reference) = placement.reference() {
-                faces.insert(reference.to_owned(), face(placement.side));
+                let key = if layouts.len() > 1 {
+                    format!("B{}/{reference}", index + 1)
+                } else {
+                    reference.to_owned()
+                };
+                faces.insert(key, face(placement.side));
             }
         }
     }
     faces
+}
+
+fn candidates(session: &Session, kind: DeliveryKind) -> BTreeSet<String> {
+    session.sources().keys().filter(|path| {
+        let path = path.as_str();
+        path.starts_with("experiments/handoff.")
+            || path == OPENING
+            || (kind != DeliveryKind::Board && ["mechanical/", "assembly/", "materials/", "bench/"]
+                .iter().any(|prefix| path.starts_with(*prefix)))
+            || (kind != DeliveryKind::Mount && kind != DeliveryKind::Drawing
+                && path.starts_with(ELECTRONICS))
+            || (kind == DeliveryKind::ProgrammedUnit && path.starts_with(FIRMWARE))
+    }).cloned().collect()
 }
 
 /// Build the delivery of `typed` (or of the selection) from the project as it stands, its parts
@@ -495,7 +580,7 @@ pub(crate) fn prepare(
     let doc = session.scene();
     let members = match kind {
         DeliveryKind::Board => Vec::new(),
-        _ => assembly(doc).map(|(_, m)| m).unwrap_or_default(),
+        _ => occurrences::leaves(doc)?,
     };
     let source = |path: &str| ObjectRef::source(&project, path).map_err(|e| e.to_string());
     let sheets: Vec<String> = session
@@ -509,11 +594,32 @@ pub(crate) fn prepare(
     let mut unread = Vec::new();
     let mut references = BTreeMap::new();
     let mut occurrences = Vec::new();
-    let mut parts_of: BTreeMap<ObjectKey, String> = BTreeMap::new();
+    let mut parts_of: BTreeMap<ObjectRef, String> = BTreeMap::new();
+    let mut population_notes = Vec::new();
+    let mut fabrication = Vec::new();
     let mut regions: Vec<String> = Vec::new();
     let mut expected = inspection::Expected::default();
 
-    for path in &with_boards {
+    let mut omitted = BTreeSet::new();
+    let mut quantities: BTreeMap<String, usize> = BTreeMap::new();
+    for member in &members {
+        *quantities.entry(member.design.clone()).or_default() += 1;
+    }
+    shop::process::include(session,&mut delivery,board.as_deref(),&mut inspected,&mut quantities,&mut omitted)
+        .unwrap_or_else(|e|unread.push(format!("Workshop decisions · {e}")));
+    let mut process_inputs = inspected.clone();
+    process_inputs.extend(session.sources().keys().filter(|path|path.starts_with(ELECTRONICS)
+        && (path.ends_with(".kicad_pro") || path.ends_with(".kicad_dru"))).cloned());
+
+    let orders = if with_boards.is_empty() {
+        super::library::Orders::default()
+    } else {
+        super::library::Orders::read(session)?
+    };
+    process_inputs.extend(orders.inputs.iter().cloned());
+    process_inputs.retain(|p| !sheets.contains(p));
+
+    for (index, path) in with_boards.iter().enumerate() {
         let bytes = session
             .bytes_of(path)
             .ok_or_else(|| format!("the project does not hold {path}"))?;
@@ -521,33 +627,50 @@ pub(crate) fn prepare(
         let file = BoardFile::parse(name, bytes).map_err(|e| format!("{path} does not read: {e}"))?;
         inspected.insert(path.clone());
         inspected.extend(sheets.iter().cloned());
+        inspected.extend(process_inputs.iter().cloned());
+        let mut skip=BTreeSet::new();
+        let copies = occurrences::copies(&members, path);
+        if file.placements().len().saturating_mul(copies.len()).saturating_add(occurrences.len()) > 100_000 {
+            return Err("This assembly exceeds 100,000 board positions.".into());
+        }
         for placement in file.placements() {
             let Some(reference) = placement.reference() else {
                 continue;
             };
-            references.insert(placement.uuid.clone(), reference.to_owned());
+            references.insert((path.clone(), placement.uuid.clone()), reference.to_owned());
+            if !shop::fitted(&file,placement) || omitted.contains(&format!("{path}/{}",placement.uuid)) {
+                skip.insert(placement.uuid.clone());
+                population_notes.push(format!("Unpopulated · {path} · {reference} ×{}",copies.len()));
+                continue;
+            }
+            let part = orders.board(placement)?;
+            let Some(pad) = placement.footprint.pads.iter().find(|p| !p.number.trim().is_empty()) else {
+                // Mechanical footprints may have mounting holes but no
+                // terminal identity. Their kit position is the footprint UUID.
+                population_notes.push(format!("{part} ×{} · {reference} on {path} · no numbered pads",copies.len()));
+                continue;
+            };
             let key = ObjectKey::BoardPad {
                 board: path.clone(),
                 footprint: placement.uuid.clone(),
-                pad: placement
-                    .footprint
-                    .pads
-                    .first()
-                    .map(|pad| pad.number.clone())
-                    .unwrap_or_default(),
+                pad: pad.number.clone(),
             };
-            let part = match placement.footprint.property("Value") {
-                Some(value) => format!("{} {value}", placement.lib_id),
-                None => placement.lib_id.clone(),
-            };
-            parts_of.insert(key.clone(), part);
-            occurrences.push(
-                ObjectRef::new(project.clone(), Vec::new(), Discipline::Electronics, key)
-                    .map_err(|e| e.to_string())?,
-            );
+            for location in &copies {
+                let object = ObjectRef::new(project.clone(), location.clone(), Discipline::Electronics, key.clone())
+                    .map_err(|e| e.to_string())?;
+                parts_of.insert(object.clone(), part.clone());
+                occurrences.push(object);
+            }
         }
-        match read_board(path, &file) {
-            Ok(read) => {
+        match read_board(session,path, &file, &skip) {
+            Ok(mut read) => {
+                fabrication.append(&mut read.fabrication);
+                let prefix = if with_boards.len() > 1 {
+                    population_notes.push(format!("B{} · {path}", index + 1));
+                    format!("B{}/", index + 1)
+                } else {
+                    String::new()
+                };
                 let stem = name.trim_end_matches(".kicad_pcb");
                 let out = lince_ailuros_package::path::PackagePath::new(&format!(
                     "{}{stem}.xml",
@@ -555,14 +678,14 @@ pub(crate) fn prepare(
                 ))
                 .map_err(|e| e.to_string())?;
                 let mut inputs = vec![source(path.as_str())?];
-                for sheet in &sheets {
+                for sheet in sheets.iter().chain(&process_inputs).filter(|input| *input != path) {
                     inputs.push(source(sheet.as_str())?);
                 }
                 // What the export's numbers mean, as `lince_ecad::fabrication` writes them.
                 let basis = release::Basis::new(
                     "mm (IPC-2581 CadHeader MILLIMETER)",
                     "board top view, y up (the board's y reversed), origin at the source origin",
-                    &format!("bare printed board from the stack and design rules kept in {path} (11)"),
+                    &format!("Board, stencil, legend and exposed test points from {path}. {}. Via tenting defaults to both faces. Single-stroke markings.",super::board::chosen(session)?.text()),
                 );
                 delivery.files.insert(
                     out,
@@ -572,25 +695,17 @@ pub(crate) fn prepare(
                 expected
                     .drills
                     .extend(read.expected.geometry.drills.iter().map(|d| d.diameter_mm));
-                expected.faces.extend(
-                    read.placements
-                        .iter()
-                        .map(|p| (p.reference.clone(), p.side)),
-                );
                 findings.extend(read.findings);
-                delivery.placements.extend(read.placements);
-                delivery.readback = Some(read.observed);
+                include_board(&mut delivery, &mut expected, &prefix, read.placements, &read.unpopulated, read.observed);
             }
             Err(why) => unread.push(why),
         }
     }
-    for (slot, design) in &members {
-        let key = ObjectKey::Placement(*slot);
-        parts_of.insert(key.clone(), design.clone());
-        occurrences.push(
-            ObjectRef::new(project.clone(), Vec::new(), Discipline::Assembly, key)
-                .map_err(|e| e.to_string())?,
-        );
+    for member in &members {
+        let object = member.object(&project)?;
+        let design = &member.design;
+        parts_of.insert(object.clone(), design.clone());
+        occurrences.push(object);
         if is_part(design) {
             regions.push(design.clone());
         }
@@ -605,7 +720,7 @@ pub(crate) fn prepare(
             inspected.insert(path.clone());
         }
     }
-    let of = |object: &ObjectRef| parts_of.get(&object.key).cloned();
+    let of = |object: &ObjectRef| parts_of.get(object).cloned();
     delivery.parts = release::resolve_quantities(&occurrences, &of);
 
     // Materials, through the one seam to 06.
@@ -676,14 +791,24 @@ pub(crate) fn prepare(
         let faces: Vec<String> = delivery
             .placements
             .iter()
-            .map(|p| format!("{} {}", p.reference, p.side))
+            .map(|p| {
+                if expected.unpopulated.contains(&p.reference) {
+                    format!("{} DNP", p.reference)
+                } else {
+                    format!("{} {}", p.reference, p.side)
+                }
+            })
             .collect();
-        delivery.inspection.push(step(
-            "faces",
-            "each part sits on its accepted face, unreflected",
-            "visual inspection against the assembly drawing",
-            faces.join(", "),
-        ));
+        if !faces.is_empty() {
+            delivery.inspection.push(step(
+                "faces",
+                "each fitted part sits on its accepted face and DNP positions are empty",
+                "visual inspection against the assembly drawing",
+                faces.join(", "),
+            ));
+        }
+    }
+    if !expected.drills.is_empty() {
         let mut diameters = expected.drills.clone();
         diameters.sort_by(|a, b| b.total_cmp(a));
         let diameters: Vec<String> = diameters.iter().map(|d| d.to_string()).collect();
@@ -714,10 +839,6 @@ pub(crate) fn prepare(
     }
 
     // The dimensioned drawings of every part, from the accepted histories, and of the assembly.
-    let mut quantities: BTreeMap<String, usize> = BTreeMap::new();
-    for (_, design) in &members {
-        *quantities.entry(design.clone()).or_default() += 1;
-    }
     let mut drawings = drawing::draw(session, &materials, &quantities, class);
     for sheet in &drawings.sheets {
         if let Some(record) = lince_world::cad::exchange::part_of(&sheet.part)
@@ -730,11 +851,15 @@ pub(crate) fn prepare(
     if kind != DeliveryKind::Board
         && let Some((slot, _)) = assembly(doc)
     {
+        if let Err(why) = super::assembly::handoff::instructions(session) {
+            drawings.unresolved.push(format!("Review the installation sequence · {why}"));
+        }
         drawings.assembly = Some(drawing::assembly(session, &delivery, slot));
         for path in [
             lince_ailuros_project::connectors::PATH,
             lince_ailuros_project::removals::PATH,
             super::assembly::handoff::PATH,
+            lince_ailuros_project::stock::PATH,
         ] {
             if session.bytes_of(path).is_some() {
                 inspected.insert(path.to_owned());
@@ -760,7 +885,7 @@ pub(crate) fn prepare(
         {
             inputs.push(source(&record)?);
         }
-        let svg = drawing::svg(&sheet.drawing.sheet, &sheet.lengths, &[], &sheet.drawing.notes);
+        let svg = drawing::svg(&sheet.drawing.sheet, &sheet.lengths, &[], &sheet.drawing.notes,&sheet.views);
         match svg {
             Ok(bytes) => drawn.push((
                 format!("{}{}.svg", release::DIRECTORY, sheet.drawing.sheet),
@@ -790,15 +915,33 @@ pub(crate) fn prepare(
             for path in [
                 OPENING,
                 lince_ailuros_project::scene::PATH,
+                lince_ailuros_project::board_measurements::PATH,
+                lince_ailuros_project::bench::LAYOUT_PATH,
+                lince_ailuros_project::bench::CONTACTS_PATH,
                 lince_ailuros_project::connectors::PATH,
                 lince_ailuros_project::removals::PATH,
                 super::assembly::handoff::PATH,
+                lince_ailuros_project::stock::PATH,
             ] {
                 if present(path) {
                     inputs.push(source(path)?);
                 }
             }
-            match drawing::svg("assembly", &fit, &listed, &notes) {
+            // Both the occurrence transforms and the shapes that they place are drawing inputs.
+            let mut designs = BTreeSet::new();
+            designs.extend(members.iter().map(|member| member.design.as_str()).filter(|path| present(path)));
+            designs.extend(materials.iter().map(|(path, _)| path.as_str()));
+            designs.extend(with_boards.iter().map(String::as_str));
+            for path in designs {
+                if !inputs.iter().any(|input| input.path() == Some(path)) {
+                    inputs.push(source(path)?);
+                }
+            }
+            let geometry = production::assembly(session).unwrap_or_else(|why| {
+                drawings.unresolved.push(format!("Incomplete assembly view · {why}"));
+                Vec::new()
+            });
+            match drawing::svg("assembly", &fit, &listed, &notes,&geometry) {
                 Ok(bytes) if !inputs.is_empty() => {
                     drawn.push((drawing::ASSEMBLY_SVG.to_owned(), bytes, inputs));
                 }
@@ -833,9 +976,31 @@ pub(crate) fn prepare(
         }
     }
 
-    // The dependency review's own release blocks.
-    if let Err(blocked) = session.verified_review().releasable(&at) {
+    for sheet in &drawings.sheets{
+        if let Err(e)=production::exports(session,&mut delivery,sheet,&mut inspected){
+            unread.push(format!("{} · {e}",sheet.part))
+        }
+    }
+    // Trace the inputs of each output, including drawings derived from another
+    // generated file. A permission to share a project does not cover this act.
+    let review = session.verified_review();
+    let mut bindings = review.bindings(session);
+    for (path, file) in &delivery.files {
+        bindings.output(path.as_str(), file.input_paths().into_iter().map(|p| p.to_string()), &file.depends);
+    }
+    for (path, file) in &mut delivery.files {
+        file.depends = bindings.inputs_for(path.as_str()).into_iter().collect();
+    }
+    for path in ["requirements/dependencies.json", "requirements/decisions.json"] {
+        if session.bytes_of(path).is_some() {
+            inspected.insert(path.to_owned());
+        }
+    }
+    if let Err(blocked) = review.releasable(&at) {
         delivery.unresolved = blocked;
+    }
+    for file in delivery.files.values() {
+        inspected.extend(file.input_paths().into_iter().map(|p| p.to_string()));
     }
     delivery.sources = inspected
         .iter()
@@ -864,6 +1029,10 @@ pub(crate) fn prepare(
         unread,
         materials,
         references,
+        population_notes,
+        layouts: with_boards,
+        fabrication,
+        candidates: candidates(session, kind),
         expected,
         drawings,
     })
@@ -927,7 +1096,7 @@ pub(crate) fn current(session: &Session, prepared: &Prepared) -> Delivery {
             .bytes_of(check.path.as_str())
             .map_or_else(|| "absent".to_owned(), release::digest);
     }
-    let faces = faces_now(session, &prepared.delivery.sources);
+    let faces = faces_now(session, &prepared.layouts);
     for placement in &mut delivery.placements {
         if faces
             .get(&placement.reference)
@@ -953,20 +1122,37 @@ pub(crate) fn current(session: &Session, prepared: &Prepared) -> Delivery {
 /// available whatever is listed.
 pub(crate) fn blocking(session: &Session, prepared: &Prepared) -> Vec<String> {
     let delivery = current(session, prepared);
+    let review = session.verified_review();
     let mut reasons: Vec<String> = delivery
-        .blocks(&delivery.revision, &session.verified_review())
+        .blocks(&delivery.revision, &review)
         .iter()
         .map(Blocking::to_string)
         .collect();
+    for path in candidates(session, delivery.kind).difference(&prepared.candidates) {
+        reasons.push(format!("{path} was added after preparation. Review the handoff again."));
+    }
+    let share = delivery.shareable(&review);
+    reasons.extend(share.refused);
+    reasons.extend(share.excluded.into_iter().map(|(path, why)|format!("{path} · {why}")));
+    reasons.extend(share.needs_review.into_iter().map(|p|format!("Review the withheld inputs of {p}")));
+    for path in ["requirements/dependencies.json", "requirements/decisions.json"] {
+        if session.bytes_of(path).is_some() && !delivery.sources.iter().any(|c| c.path.as_str()==path) {
+            reasons.push(format!("New {path} · prepare the delivery again."));
+        }
+    }
     for (region, found) in &prepared.materials {
         if found.is_none() {
             reasons.push(format!("{region}: no material assigned"));
         }
     }
-    // A board needing what its selected fabrication process cannot make (11) is explained here,
-    // before release, read from the board as the project holds it now.
-    for check in &prepared.delivery.sources {
+    // Keep the findings of the exact exported population. A changed board
+    // also gets a new explanation, without silently replacing that review.
+    reasons.extend(prepared.fabrication.iter().cloned());
+    for check in &delivery.sources {
         let path = check.path.as_str();
+        if check.found == check.inspected || !prepared.layouts.iter().any(|p| p == path) {
+            continue;
+        }
         if let Some(bytes) = session
             .bytes_of(path)
             .filter(|_| path.ends_with(".kicad_pcb"))
@@ -1009,7 +1195,7 @@ pub(crate) fn lines(session: &Session, prepared: &Prepared) -> Vec<(&'static str
             list.join(" | ")
         }
     };
-    let parts = delivery
+    let mut parts:Vec<String> = delivery
         .parts
         .iter()
         .map(|line| {
@@ -1017,11 +1203,14 @@ pub(crate) fn lines(session: &Session, prepared: &Prepared) -> Vec<(&'static str
                 .from
                 .iter()
                 .map(|o| match &o.key {
-                    ObjectKey::BoardPad { footprint, .. } => prepared
-                        .references
-                        .get(footprint)
-                        .cloned()
-                        .unwrap_or_else(|| footprint.clone()),
+                    ObjectKey::BoardPad { board, footprint, .. } => {
+                        let name = prepared.references.get(&(board.clone(), footprint.clone()))
+                            .cloned().unwrap_or_else(|| footprint.clone());
+                        if o.occurrence.is_empty() { name } else {
+                            format!("{name} at {}", o.occurrence_path())
+                        }
+                    }
+                    ObjectKey::Placement(_) if !o.occurrence.is_empty() => format!("occurrence {}",o.occurrence_path()),
                     ObjectKey::Placement(slot) => format!("occurrence {slot}"),
                     other => format!("{other:?}"),
                 })
@@ -1029,6 +1218,10 @@ pub(crate) fn lines(session: &Session, prepared: &Prepared) -> Vec<(&'static str
             format!("{} ×{} ({})", line.reference, line.quantity, named.join(", "))
         })
         .collect();
+    parts.extend(prepared.population_notes.iter().cloned());
+    if let Some((_,file))=delivery.files.iter().find(|(p,_)|p.as_str()=="release/kit-list.json"){
+        parts.push(String::from_utf8_lossy(&file.bytes).into_owned());
+    }
     let materials = prepared
         .materials
         .iter()
@@ -1227,6 +1420,7 @@ fn field(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
 /// inspection`, `Publish delivery` and `Restore delivery`.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Delivery");
+    shop::controls(w,section,view);
     for (at, name) in SECTIONS.into_iter().enumerate() {
         let v = view.clone();
         value(w, section, name, move |w| {
@@ -1276,6 +1470,15 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let step = field(w, row, "Inspection step", 90.);
     let observed = field(w, row, "Inspection observed", 220.);
+    use super::studies::records;
+    caption(w,section,"Record each inspection separately. Give the original capture time in Unix milliseconds or now. For gaps and holes, enter absolute uncertainty in mm. Use zero only for exact counts or face identifications.");
+    let [device,settings,time,error]=records::fields(w,section,[
+        ("Inspection instrument","",155.),("Inspection configuration","",180.),
+        ("Inspection time","",130.),("Inspection uncertainty","",90.)
+    ]);
+    records::show(w,section,view,"Inspection observations",move|w,s|{
+        inspection::describe(s,&records::string(w,step))
+    });
     {
         let v = view.clone();
         look::button(w, row, "Record inspection", move |w| {
@@ -1297,7 +1500,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 ),
                 Some(prepared) => {
                     let mut session = shared.session.borrow_mut();
-                    inspection::record(&mut session, &prepared, &id, &text)
+                    let [device,config,time,error]=records::values(w,[device,settings,time,error]);
+                    lince_ailuros_project::study::measurement::Setup::read(
+                        &device,&config,&time,&error,inspection::unit(id.trim())
+                    ).and_then(|setup|inspection::record(&mut session, &prepared, &id, &text,&setup))
                 }
             };
             match said {

@@ -166,6 +166,12 @@ impl HandTracker {
     }
 
     pub fn observe_hands(&self, image: &RgbImage) -> Result<Vec<HandObservation>, String> {
+        self.scored_hands(image).map(|(hands, _)| hands)
+    }
+
+    /// The lowest landmark model confidence among the returned hands.
+    /// Keep the value from this inference for calibrated surface input.
+    pub fn scored_hands(&self, image: &RgbImage) -> Result<(Vec<HandObservation>, f32), String> {
         if image.width() == 0 || image.height() == 0 {
             return Err("Empty camera frame".into());
         }
@@ -183,6 +189,7 @@ impl HandTracker {
         candidates.sort_by(|(_, a), (_, b)| b.total_cmp(a));
         let mut regions: Vec<(Point, f32)> = Vec::new();
         let mut hands = Vec::new();
+        let mut confidence = 1.0_f32;
         for (index, _) in candidates {
             let anchor = anchor(index);
             let values = &outputs[0][index * 18..(index + 1) * 18];
@@ -247,6 +254,7 @@ impl HandTracker {
                 .chain(pointer.iter())
                 .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
             {
+                confidence = confidence.min(outputs[1][0]);
                 hands.push(HandObservation {
                     center: point,
                     pointer,
@@ -257,7 +265,8 @@ impl HandTracker {
                 }
             }
         }
-        Ok(hands)
+        if hands.is_empty() { confidence = 0.; }
+        Ok((hands, confidence))
     }
 }
 

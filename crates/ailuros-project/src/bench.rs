@@ -248,14 +248,33 @@ impl LayoutDoc {
         self.jumpers.values().map(|j| j.part.as_str()).collect()
     }
 
-    /// The conductive groups, each as the set of hole names that touch.
+    /// Conductor of each hole. Solder bridges join the lands permanently.
+    /// With a contact table, also join the strips connected by both ends
+    /// of each attached jumper. Loose ends and bends make no connection.
+    pub fn conductors(&self, contacts: Option<&Contacts>) -> BTreeMap<&str, &str> {
+        let mut parent: BTreeMap<&str, &str> = self.holes.values()
+            .map(|h| (h.group.as_str(), h.group.as_str())).collect();
+        let mut connect = |a:&str, b:&str| {
+            if let (Some(left), Some(right)) = (self.holes.get(a), self.holes.get(b)) {
+                join(&mut parent, &left.group, &right.group);
+            }
+        };
+        for [a,b] in &self.bridges { connect(a,b); }
+        if let Some(table) = contacts {
+            for part in self.jumper_parts() {
+                if let Ok([a,b]) = table.ends_of(part) { connect(&a,&b); }
+            }
+        }
+        self.holes.iter().map(|(name,h)| {
+            (name.as_str(),find(&parent,h.group.as_str()))
+        }).collect()
+    }
+
+    /// Connected lands, before placing any jumpers.
     pub fn conductive_groups(&self) -> BTreeMap<&str, BTreeSet<&str>> {
         let mut groups: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-        for (name, hole) in &self.holes {
-            groups
-                .entry(hole.group.as_str())
-                .or_default()
-                .insert(name.as_str());
+        for (name, group) in self.conductors(None) {
+            groups.entry(group).or_default().insert(name);
         }
         groups
     }
@@ -299,6 +318,23 @@ impl LayoutDoc {
             return Err(Error::Refused(format!(
                 "a bench layout holds at most {MAX_HOLES} holes"
             )));
+        }
+        for (name, hole) in &self.holes {
+            if name.trim().is_empty() || hole.group.trim().is_empty()
+                || hole.at.iter().any(|v| !(-lince_ecad::MAX_COORD..=lince_ecad::MAX_COORD).contains(v)) {
+                return Err(Error::Refused(format!("Invalid hole or conductive group at {name}")));
+            }
+        }
+        for [a,b] in &self.bridges {
+            let valid = self.holes.get(a).zip(self.holes.get(b)).is_some_and(|(left,right)| {
+                let distance = i128::from(left.at[0].abs_diff(right.at[0]))
+                    + i128::from(left.at[1].abs_diff(right.at[1]));
+                a < b && left.surface == Surface::Perfboard && right.surface == Surface::Perfboard
+                    && distance == i128::from(self.pitch_nm)
+            });
+            if !valid {
+                return Err(Error::Refused(format!("Bridge {a} to {b} requires adjacent perfboard lands in name order")));
+            }
         }
         let mut parts = BTreeSet::new();
         for jumper in self.jumpers.values() {
@@ -650,30 +686,8 @@ impl Contacts {
 /// `{J1.3, R2.2}`. Sets with no component terminal — an empty row, or a row holding only a
 /// jumper end — are left out.
 pub fn groups(layout: &LayoutDoc, contacts: &Contacts) -> Vec<BTreeSet<String>> {
-    let mut parent: BTreeMap<&str, &str> = BTreeMap::new();
-    for hole in layout.holes.values() {
-        parent
-            .entry(hole.group.as_str())
-            .or_insert(hole.group.as_str());
-    }
-    let hole_group: BTreeMap<&str, &str> = layout
-        .holes
-        .iter()
-        .map(|(name, hole)| (name.as_str(), hole.group.as_str()))
-        .collect();
+    let hole_group = layout.conductors(Some(contacts));
     let jumpers = layout.jumper_parts();
-    for part in &jumpers {
-        let Ok(ends) = contacts.ends_of(part) else {
-            continue;
-        };
-        let (Some(a), Some(b)) = (
-            hole_group.get(ends[0].as_str()),
-            hole_group.get(ends[1].as_str()),
-        ) else {
-            continue;
-        };
-        join(&mut parent, a, b);
-    }
     let mut sets: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for row in contacts.rows() {
         if jumpers.contains(row.part.as_str()) {
@@ -682,8 +696,7 @@ pub fn groups(layout: &LayoutDoc, contacts: &Contacts) -> Vec<BTreeSet<String>> 
         let Some(group) = hole_group.get(row.socket.as_str()) else {
             continue;
         };
-        let root = find(&parent, group);
-        sets.entry(root).or_default().insert(row.label());
+        sets.entry(*group).or_default().insert(row.label());
     }
     sets.into_values().filter(|s| !s.is_empty()).collect()
 }
@@ -2137,6 +2150,8 @@ impl Tip {
 pub enum Occurrence {
     /// The UUID of one of its symbols (any unit): what a new or renamed symbol never changes.
     Symbol(String),
+    /// One copy of a reusable sheet. Symbols within copies share their UUID.
+    At { sheet_path: String, symbol: String },
     /// Its reference, accepted only where exactly one occurrence of the sheet carries it.
     Reference(String),
 }
@@ -2156,6 +2171,9 @@ impl Occurrence {
                 .collect::<Vec<_>>()
         };
         let found = match self {
+            Occurrence::At { sheet_path, symbol } => {
+                matching(&|o| &o.sheet_path == sheet_path && o.symbols.contains(symbol))
+            }
             Occurrence::Symbol(uuid) => matching(&|o| o.symbols.contains(uuid)),
             Occurrence::Reference(reference) => matching(&|o| &o.reference == reference),
         };
@@ -2163,7 +2181,7 @@ impl Occurrence {
             [one] => Ok(*one),
             [] => Err(Error::Refused(format!("the sheet holds no occurrence of {self}"))),
             _ => Err(Error::Refused(format!(
-                "{self} names {} occurrences of the sheet: name it by one of its symbol UUIDs",
+                "{self} names {} occurrences of the sheet: give its sheet path and symbol UUID",
                 found.len()
             ))),
         }
@@ -2173,6 +2191,7 @@ impl Occurrence {
 impl std::fmt::Display for Occurrence {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Occurrence::At { sheet_path, symbol } => write!(f, "symbol {symbol} on {sheet_path}"),
             Occurrence::Symbol(uuid) => write!(f, "symbol {uuid}"),
             Occurrence::Reference(reference) => write!(f, "{reference}"),
         }

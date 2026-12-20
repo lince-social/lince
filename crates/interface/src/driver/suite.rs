@@ -119,8 +119,8 @@ pub struct Options {
     pub tests: Option<PathBuf>,
     /// `--revision ID`: the revision this run verifies; a test log for another one is stale.
     pub revision: Option<String>,
-    /// `--needs a,b`: capabilities the selected design depends on, required even where the record
-    /// calls their items optional.
+    /// `--needs a,b`: groups (e.g. logic, silicon, sensing, fmi) or exact checklist keys,
+    /// required even where the record calls their items optional.
     pub needs: Vec<String>,
 }
 
@@ -383,7 +383,15 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
                 o.tests = Some(std::path::absolute(&file).map_err(|e| format!("--tests {}: {e}", file.display()))?);
             }
             "--revision" => o.revision = Some(args.next().filter(|r| !r.trim().is_empty()).ok_or("--revision needs the revision this run verifies")?),
-            "--needs" => o.needs = args.next().ok_or("--needs needs capabilities, separated by commas")?.split(',').map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned).collect(),
+            "--needs" => {
+                let names = args.next().ok_or("Give --needs a group or checklist key.")?;
+                for item in names.split(',').map(str::trim) {
+                    if item.is_empty() {
+                        return Err("Give one group or checklist key between commas in --needs.".into());
+                    }
+                    o.needs.push(item.to_owned());
+                }
+            }
             "--trials" => o.trials = args.next().and_then(|v| v.parse().ok()).filter(|n| (1..=50).contains(n)).ok_or("--trials needs a count from 1 to 50")?,
             "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
             "--one" => {
@@ -605,8 +613,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-simulation-detail.case"),
     ),
     (
+        "ailuros-simulation-detail-reopen.case",
+        include_str!("../../cases/ailuros-simulation-detail-reopen.case"),
+    ),
+    (
         "ailuros-independent-build.case",
         include_str!("../../cases/ailuros-independent-build.case"),
+    ),
+    (
+        "ailuros-independent-build-reopen.case",
+        include_str!("../../cases/ailuros-independent-build-reopen.case"),
     ),
     (
         "ailuros-recovery.case",
@@ -671,6 +687,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "ailuros-solid-exchange.case",
         include_str!("../../cases/ailuros-solid-exchange.case"),
+    ),
+    (
+        "ailuros-mount-study.case",
+        include_str!("../../cases/ailuros-mount-study.case"),
     ),
     (
         "ailuros-material-assign.case",
@@ -749,8 +769,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-kept-result.case"),
     ),
     (
+        "ailuros-kept-result-reopen.case",
+        include_str!("../../cases/ailuros-kept-result-reopen.case"),
+    ),
+    (
         "ailuros-independent-handoff.case",
         include_str!("../../cases/ailuros-independent-handoff.case"),
+    ),
+    (
+        "ailuros-independent-handoff-reopen.case",
+        include_str!("../../cases/ailuros-independent-handoff-reopen.case"),
     ),
     (
         "ailuros-delivery.case",
@@ -779,6 +807,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "ailuros-open-example.case",
         include_str!("../../cases/ailuros-open-example.case"),
+    ),
+    (
+        "ailuros-packaged-study.case",
+        include_str!("../../cases/ailuros-packaged-study.case"),
+    ),
+    (
+        "ailuros-package-repeat.case",
+        include_str!("../../cases/ailuros-package-repeat.case"),
     ),
     (
         "ailuros-connectors.case",
@@ -833,6 +869,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-requirements.case"),
     ),
     (
+        "ailuros-laboratory-offers.case",
+        include_str!("../../cases/ailuros-laboratory-offers.case"),
+    ),
+    (
+        "ailuros-energy-balance.case",
+        include_str!("../../cases/ailuros-energy-balance.case"),
+    ),
+    (
         "ailuros-tools-provider.case",
         include_str!("../../cases/ailuros-tools-provider.case"),
     ),
@@ -853,8 +897,20 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-commodity-sheet.case"),
     ),
     (
+        "ailuros-commodity-lamp.case",
+        include_str!("../../cases/ailuros-commodity-lamp.case"),
+    ),
+    (
+        "ailuros-commodity-lamp-reopen.case",
+        include_str!("../../cases/ailuros-commodity-lamp-reopen.case"),
+    ),
+    (
         "ailuros-custom.case",
         include_str!("../../cases/ailuros-custom.case"),
+    ),
+    (
+        "ailuros-custom-reopen.case",
+        include_str!("../../cases/ailuros-custom-reopen.case"),
     ),
     (
         "ailuros-blink-room.case",
@@ -974,28 +1030,20 @@ pub fn select(
 /// digest, the fixtures it was given by theirs, this build, its providers, its place in the run,
 /// and its first divergence.
 fn reproduced(cases: &[(PathBuf, Case)], results: &[serde_json::Value]) -> Vec<serde_json::Value> {
-    use super::verification::{reproduce, sha256};
-    let example = sha256(super::ailuros_project::example_bytes());
     results
         .iter()
         .enumerate()
         .filter_map(|(order, result)| {
-            let name = result["case"].as_str()?;
-            let (file, case) = cases.iter().find(|(_, c)| c.name == name)?;
-            let source = std::fs::read(file).unwrap_or_default();
-            // The example archive every case can open; the fixtures its head lines placed.
-            let mut read = vec![("Divider.ailuros".to_owned(), example.clone())];
-            if case.schema1.is_some() {
-                read.push(("b43.json".to_owned(), sha256(B43)));
-            }
-            if case.kicad.is_some() {
-                read.push(("KiCad sample, from Divider.ailuros".to_owned(), example.clone()));
-            }
-            if let Some((_, upstream)) = &case.library {
-                let which = if *upstream { "upstream" } else { "current" };
-                read.push((format!("parts sample ({which}), built into this program"), String::new()));
-            }
-            Some(reproduce(order, name, &source, &read, &case.providers, result))
+            let (_, case) = cases.get(order)?;
+            let read: Vec<(String, String)> = result["staged"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|input| Some((input[0].as_str()?.into(), input[1].as_str()?.into())))
+                .collect();
+            Some(super::verification::reproduce(
+                order, &case.name, &case.source_sha256, &read, &case.providers, result,
+            ))
         })
         .collect()
 }
@@ -1020,6 +1068,7 @@ fn verification_report(
     let log = match &o.tests {
         Some(file) => Some(super::verification::tests(
             &std::fs::read_to_string(file).map_err(|e| format!("--tests {}: {e}", file.display()))?,
+            &record,
         )),
         None => None,
     };
@@ -1075,14 +1124,21 @@ fn notes(cases: &[(PathBuf, Case)]) -> Vec<&'static str> {
 
 /// The Records a case asks for, made in its Cell before the program starts; with the fixture
 /// scene the window opens on.
-fn prepare(config: &Config, case: &Case) -> Result<(), String> {
+fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String> {
+    use super::verification::sha256;
+    let mut read = vec![("Divider.ailuros".to_owned(), sha256(super::ailuros_project::example_bytes()))];
+    if case.name == "ailuros_packaged_study" || case.name == "ailuros_package_repeat" {
+        read.push(("Divider-study.ailuros".to_owned(), sha256(super::ailuros_project::STUDY_EXAMPLE)));
+    }
     if let Some((folder, upstream)) = &case.library {
         // Only in the run's scratch HOME (set by `spawn`), never the user's.
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|h| made_here(&h.join("x")))
             .ok_or("a case's library is placed only in the driver's scratch HOME")?;
-        super::parts::samples::place(&home.join(folder), *upstream)?;
+        let dir = home.join(folder);
+        super::parts::samples::place(&dir, *upstream)?;
+        read.extend(super::parts::samples::manifest(&dir, *upstream)?);
     }
     if let Some(file) = &case.schema1 {
         // Only in the run's scratch HOME (set by `spawn`), never the user's.
@@ -1095,6 +1151,7 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
         std::fs::write(&path, B43).map_err(|e| format!("{}: {e}", path.display()))?;
+        read.push(("b43.json".into(), sha256(B43)));
     }
     if let Some(folder) = &case.kicad {
         // Only in the run's scratch HOME (set by `spawn`), never the user's.
@@ -1102,7 +1159,7 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             .map(PathBuf::from)
             .filter(|h| made_here(&h.join("x")))
             .ok_or("a case's KiCad project is placed only in the driver's scratch HOME")?;
-        super::ailuros_project::kicad::place_sample(&home.join(folder))?;
+        read.extend(super::ailuros_project::kicad::place_sample(&home.join(folder))?);
     }
     if !case.folders.is_empty() {
         // Only in the run's scratch HOME (set by `spawn`), never the user's.
@@ -1115,7 +1172,7 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
     }
-    place_providers(case)?;
+    place_providers(case, &mut read)?;
     let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
         .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
     let made = (|| -> Result<(), String> {
@@ -1159,7 +1216,7 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
         Ok(())
     })();
     backend.shutdown();
-    made
+    made.map(|()| read)
 }
 
 /// Each `provider` line's program, found on the driver's own `PATH` and copied into the run's
@@ -1167,7 +1224,7 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
 /// builder's separate installation; the case then selects it in the Tools view through the file
 /// picker, states its digest and runs its self-test. A program that is not installed stops the
 /// case by name: a configured-provider case never passes on an absent tool.
-fn place_providers(case: &Case) -> Result<(), String> {
+fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), String> {
     if case.providers.is_empty() {
         return Ok(());
     }
@@ -1193,6 +1250,7 @@ fn place_providers(case: &Case) -> Result<(), String> {
         let to = folder.join(program);
         std::fs::copy(&found, &to)
             .map_err(|e| format!("{}: provider \"{program}\": {e}", case.path))?;
+        read.push((format!("provider/{program}"), super::verification::file_sha256(&to)?));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1324,7 +1382,7 @@ fn mint_grants(
         let path = home.join(&grant.path);
         let mode = match grant.mode {
             case::GrantMode::Read => Mode::Read,
-            case::GrantMode::Write => Mode::ReadWrite,
+            case::GrantMode::Write | case::GrantMode::Unpacked => Mode::ReadWrite,
             case::GrantMode::Create => Mode::Create,
         };
         match grant.mode {
@@ -1346,6 +1404,9 @@ fn mint_grants(
         }
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        }
+        if grant.mode == case::GrantMode::Unpacked {
+            std::fs::create_dir(&path).map_err(|e| format!("Cannot prepare {} · {e}", grant.path))?;
         }
         let scope = if path.is_dir() {
             Scope::Folder
@@ -1510,6 +1571,24 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         .first()
         .ok_or("drive --one runs exactly one case file")?;
     let mut case = case::read(file)?;
+    if let Ok(expected) = std::env::var("LINCE_DRIVER_RECIPE_SHA256")
+        && expected != case.source_sha256
+    {
+        return Err("The case changed after it was selected.".into());
+    }
+    let installation = if case.offline {
+        match offline::begin(&mut case) {
+            Ok(image) => Some(image),
+            Err(reason) => {
+                let refused = json!({"case":case.name,"passed":false,"refused":true,"failure":{"reason":reason}});
+                std::fs::write(config.data_dir.join("result.json"), format!("{refused:#}"))
+                    .map_err(|e| format!("cannot write the offline refusal · {e}"))?;
+                return Ok((refused, false));
+            }
+        }
+    } else {
+        None
+    };
     if o.patient {
         case.patience = 0.0;
     }
@@ -1523,7 +1602,10 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     }
     let program = data_config(config, &case)?;
     survey_origin(&program, &case)?;
-    prepare(&program, &case)?;
+    let mut staged = prepare(&program, &case)?;
+    if o.temperature == Temperature::Mixed && measured(&case) {
+        staged.push(("background-room".into(), super::verification::sha256(BACKGROUND_PRELUDE.as_bytes())));
+    }
     // The case's own model provider, from before the program starts until the case ends.
     let provider = if case.scripted_provider {
         let provider = super::provider::Scripted::start()?;
@@ -1556,10 +1638,14 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     };
     let ran = crate::window::run(&program, &options);
     drop(provider);
-    let result = match ran {
+    let mut result = match ran {
         Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),
     };
+    result["staged"] = json!(staged);
+    if let Some(image) = installation {
+        result["installation"] = image;
+    }
     let passed = result
         .get("passed")
         .and_then(serde_json::Value::as_bool)
@@ -1620,7 +1706,7 @@ fn pictures_dir(dir: &Path, case: &str) -> PathBuf {
 /// folder one case saves is there for the next case to open (a reopen in a new process).
 ///
 /// A `recipient` case is given its own `root` — [`installation`], beside its case directory —
-/// instead, so its HOME and XDG folders are fresh and empty and hold only what [`hand_over`]
+/// instead, so its HOME and XDG folders are fresh and empty and hold only what the verified transfer
 /// copies there.
 fn profile(root: &Path) -> Vec<(&'static str, PathBuf)> {
     let home = root.join("home");
@@ -1647,46 +1733,8 @@ fn installation(dir: &Path) -> PathBuf {
     dir.with_file_name(name)
 }
 
-/// A `recipient` case's one belonging: a fresh copy of each place it was granted, taken from the
-/// run's shared HOME into the recipient's own, which holds nothing else — no Cell, journal, cache
-/// or settings of the installation that saved the archive. A missing input is left missing, and
-/// `prepare`'s own grant check then refuses the case by name ([`mint_grants`]).
-fn hand_over(case: &Case, shared: &Path, own: &Path) -> Result<(), String> {
-    for grant in &case.grants {
-        if grant.mode == case::GrantMode::Create {
-            continue;
-        }
-        let (from, to) = (shared.join(&grant.path), own.join(&grant.path));
-        if !from.is_file() {
-            continue;
-        }
-        if let Some(folder) = to.parent() {
-            std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        }
-        std::fs::copy(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
-    }
-    Ok(())
-}
-
-/// What a `recipient` case made, brought back into the run's shared HOME: each place it was
-/// granted to create, under the same relative name. A recipient saves inside its own installation,
-/// so without this the phase after it would have nothing to be given a fresh copy of. Nothing is
-/// taken from a recipient but what it was granted to write.
-fn collect_delivery(case: &Case, own: &Path, shared: &Path) {
-    for grant in &case.grants {
-        if grant.mode != case::GrantMode::Create {
-            continue;
-        }
-        let (from, to) = (own.join(&grant.path), shared.join(&grant.path));
-        if !from.is_file() {
-            continue;
-        }
-        if let Some(folder) = to.parent() {
-            let _ = std::fs::create_dir_all(folder);
-        }
-        let _ = std::fs::copy(&from, &to);
-    }
-}
+mod inputs;
+mod offline;
 
 /// Starts this program again for one case and waits for it, at most `limit` seconds (the run's
 /// `--limit`, or the case's own `limit` when longer): the case's record.
@@ -1739,15 +1787,21 @@ fn spawn_as(
     if !o.instrumented {
         command.arg("--instrumentation").arg("off");
     }
+    command.env("LINCE_DRIVER_RECIPE_SHA256", &case.source_sha256);
     command.arg(file).stdout(std::process::Stdio::null());
     // A recipient is a clean installation: its own HOME, holding only what it was granted.
-    let own = installation(dir);
-    let env = profile(&profile_at.map_or_else(|| profile_root(case, dir, o), Path::to_path_buf));
-    if case.recipient
-        && let Err(e) = hand_over(case, &o.root.join("home"), &own.join("home"))
-    {
-        return failed(e);
-    }
+    let own = profile_at.map_or_else(|| profile_root(case, dir, o), Path::to_path_buf);
+    let env = profile(&own);
+    let bank = o.root.join("verified-inputs");
+    let home = own.join("home");
+    let received = if case.recipient {
+        match inputs::supply(case, &bank, &home) {
+            Ok(inputs) => inputs,
+            Err(why) => return failed(why),
+        }
+    } else {
+        Vec::new()
+    };
     for (name, value) in env {
         command.env(name, value);
     }
@@ -1783,14 +1837,36 @@ fn spawn_as(
             Err(e) => return failed(format!("the case's process could not be waited for: {e}")),
         }
     };
-    if case.recipient {
-        collect_delivery(case, &own.join("home"), &o.root.join("home"));
-    }
     let result = std::fs::read_to_string(dir.join("result.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
     let journal = std::fs::read_to_string(dir.join(JOURNAL)).unwrap_or_default();
     match (result, status) {
+        (Some(mut result), status) if case.recipient => {
+            result["received"] = json!(received);
+            if result["passed"] == json!(true) {
+                if !status.is_some_and(|code| code.success()) {
+                    return failed("A recipient must finish successfully to supply its outputs.".into());
+                }
+                let image = if case.offline {
+                    match offline::compare(&result["installation"], &received) {
+                        Ok(digest) => Some(digest),
+                        Err(reason) => {
+                            result["passed"] = json!(false);
+                            result["failure"] = json!({"reason":reason});
+                            return result;
+                        }
+                    }
+                } else {
+                    None
+                };
+                match inputs::collect(case, &home, &bank, image) {
+                    Ok(delivered) => result["delivered"] = json!(delivered),
+                    Err(why) => return failed(why),
+                }
+            }
+            result
+        }
         (Some(result), _) => result,
         (None, None) => without_result(
             name,
@@ -2121,6 +2197,43 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
 mod tests {
     use super::*;
 
+    #[test]
+    fn reproduction_pins_the_selected_recipe_and_the_staged_bytes() {
+        use crate::driver::{ailuros_project::kicad, parts::samples, verification::sha256};
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("parts.case");
+        let source = "case parts\nlibrary \"parts\" upstream\nkey Tab\n";
+        std::fs::write(&file, source).unwrap();
+        let case = case::read(&file).unwrap();
+        let dir = root.path().join("parts");
+        samples::place(&dir, true).unwrap();
+        let mut staged = samples::manifest(&dir, true).unwrap();
+        let pcb = root.path().join("pcb");
+        staged.extend(kicad::place_sample(&pcb).unwrap());
+        let result = json!({"case":"parts","passed":true,"staged":staged});
+
+        // The report must not reread the case or a database edited in the window.
+        let sql = std::fs::read(dir.join("parts.sqlite")).unwrap();
+        std::fs::write(dir.join("parts.sqlite"), b"later").unwrap();
+        std::fs::write(&file, "case changed\nkey Tab\n").unwrap();
+        assert_ne!(case::read(&file).unwrap().source_sha256, case.source_sha256);
+        let rows = reproduced(&[(file, case)], &[result]);
+        let row = &rows[0];
+        assert_eq!(row["recipe"]["sha256"], json!(sha256(source.as_bytes())));
+        let reads = row["read"].as_array().unwrap();
+        let recorded = |key: &str| {
+            reads.iter().find(|r| r["input"] == key).unwrap()["sha256"].clone()
+        };
+        assert_eq!(recorded("parts/parts.sqlite"), json!(sha256(&sql)));
+        assert_ne!(recorded("parts/parts.sqlite"), json!(sha256(b"later")));
+        let symbol = "symbols/Lince_Passive.kicad_sym";
+        assert_eq!(recorded(&format!("parts/{symbol}")), json!(sha256(&std::fs::read(dir.join(symbol)).unwrap())));
+        for name in ["divider.kicad_prl", "_autosave-divider.kicad_sch", "divider.kicad_sch"] {
+            assert_eq!(recorded(&format!("KiCad/{name}")), json!(sha256(&std::fs::read(pcb.join(name)).unwrap())));
+        }
+        assert!(reads.iter().all(|r| r["sha256"].as_str().unwrap().len() == 64));
+    }
+
     /// A recipient's HOME is a clean installation beside its case directory. Inside it, the owner's
     /// Lince data would sit inside lince-interface's own, and the program refuses to start.
     #[test]
@@ -2169,6 +2282,9 @@ mod tests {
         assert!(o.tests.as_deref().is_some_and(|t| t.is_absolute() && t.ends_with("t.log")));
         assert_eq!((o.revision.as_deref(), o.needs.as_slice()), (Some("r2"), &["logic".to_owned(), "fmi".to_owned()][..]));
         assert!(args(&["--revision", " ", "a.case"]).is_err() && args(&["--tests"]).is_err());
+        let grouped = args(&["--suite", "ailuros", "--needs", "logic", "--needs", "silicon"]).unwrap();
+        assert_eq!(grouped.needs, vec!["logic".to_owned(), "silicon".to_owned()]);
+        assert!(args(&["--suite", "ailuros", "--needs", "logic, "]).is_err());
         assert!(args(&["--report", "run.ailuros", "a.case"]).is_err(), "a report is never a project");
         let o = args(&["--pictures", "/p/new/{case}/before", "a.case"]).expect("pictures");
         assert_eq!(
@@ -2292,6 +2408,7 @@ mod tests {
         let names: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
         // A case that needs separately installed tools runs only where they were installed.
         assert!(!names.contains(&"ailuros_tools_provider"), "{names:?}");
+        assert!(!names.contains(&"ailuros_package_repeat"), "{names:?}");
         assert!(!names.contains(&"ailuros_kicad_check"), "{names:?}");
         let (whole, _) = select(&all, "all").expect("the whole suite");
         assert!(whole.iter().all(|c| c.providers.is_empty()), "no provider case in all");
@@ -2308,18 +2425,14 @@ mod tests {
             "ailuros_bench_rewire",
             "ailuros_bench_clock",
             "ailuros_bench_staging",
-            "ailuros_material_assign",
-            "ailuros_material_evidence",
-            "ailuros_coupon_assignment",
-            "ailuros_coupon_assignment_reopen",
             "ailuros_board_edit",
             "ailuros_narrow_layout",
             "ailuros_component_behavior",
             "ailuros_component_behavior_reopen",
-            "ailuros_material_grade",
-            "ailuros_material_grade_reopen",
             "ailuros_simulation_detail",
+            "ailuros_simulation_detail_reopen",
             "ailuros_independent_build",
+            "ailuros_independent_build_reopen",
             "ailuros_recovery",
             "ailuros_castle_views",
             "ailuros_project_views",
@@ -2333,6 +2446,13 @@ mod tests {
             "ailuros_bracket_part",
             "ailuros_sketch",
             "ailuros_solids",
+            "ailuros_mount_study",
+            "ailuros_material_assign",
+            "ailuros_material_evidence",
+            "ailuros_coupon_assignment",
+            "ailuros_coupon_assignment_reopen",
+            "ailuros_material_grade",
+            "ailuros_material_grade_reopen",
             "ailuros_assembly",
             "ailuros_assembly_nested",
             "ailuros_measured_board",
@@ -2345,7 +2465,9 @@ mod tests {
             "ailuros_kicad_capture",
             "ailuros_dependencies",
             "ailuros_kept_result",
+            "ailuros_kept_result_reopen",
             "ailuros_independent_handoff",
+            "ailuros_independent_handoff_reopen",
             "ailuros_delivery",
             "ailuros_workshop_delivery",
             "ailuros_unpack",
@@ -2353,6 +2475,7 @@ mod tests {
             "ailuros_draft_crash",
             "ailuros_draft_recover",
             "ailuros_open_example",
+            "ailuros_packaged_study",
             "ailuros_connectors",
             "ailuros_replacement",
             "ailuros_release",
@@ -2366,6 +2489,8 @@ mod tests {
             "ailuros_access",
             "ailuros_bench_views",
             "ailuros_requirements",
+            "ailuros_laboratory_offers",
+            "ailuros_energy_balance",
         ];
         assert_eq!(
             &names[1..=fast.len()],
@@ -2378,7 +2503,10 @@ mod tests {
                 "ailuros_commodity",
                 "ailuros_commodity_reopen",
                 "ailuros_commodity_sheet",
-                "ailuros_custom"
+                "ailuros_commodity_lamp",
+                "ailuros_commodity_lamp_reopen",
+                "ailuros_custom",
+                "ailuros_custom_reopen"
             ],
             "the journeys last: Commodity in two processes, its sheet start, then Custom"
         );
@@ -2401,7 +2529,10 @@ mod tests {
             "ailuros_commodity",
             "ailuros_commodity_reopen",
             "ailuros_commodity_sheet",
+            "ailuros_commodity_lamp",
+            "ailuros_commodity_lamp_reopen",
             "ailuros_custom",
+            "ailuros_custom_reopen",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
@@ -2487,6 +2618,34 @@ mod tests {
     }
 
     #[test]
+    fn ailuros_reopens_have_an_input_from_one_declared_producer_or_a_recovery_journal() {
+        let all = bundled().unwrap();
+        for case in all.iter().filter(|c| {
+            c.path.starts_with("cases/ailuros-")
+                && c.steps.iter().any(|s| matches!(s.step, case::Step::Relaunch))
+        }) {
+            let previous: Vec<_> = all.iter().filter(|c| case.after.contains(&c.name)).collect();
+            if !case.recipient {
+                assert!(case.data.is_some(), "{} needs a journal", case.name);
+                assert_eq!(previous.len(), 1, "{}", case.name);
+                assert!(!previous[0].recipient);
+                assert_eq!(previous[0].data, case.data, "{}", case.name);
+                continue;
+            }
+            assert!(case.input_grants().next().is_some(), "{}", case.name);
+            for input in case.input_grants() {
+                let providers: Vec<_> = previous.iter().filter(|p| {
+                    p.recipient && p.grants.iter().any(|g| {
+                        g.mode != case::GrantMode::Read && g.path == input.path
+                    })
+                }).collect();
+                assert_eq!(providers.len(), 1, "{} needs {}", case.name, input.path);
+                assert!(!case.offline || providers[0].offline, "{}", case.name);
+            }
+        }
+    }
+
+    #[test]
     fn a_case_runs_on_its_own_because_its_producers_run_first_in_the_same_run() {
         let all = bundled().expect("every bundled case reads");
         let named = |name: &str| -> Case {
@@ -2497,6 +2656,8 @@ mod tests {
         };
         // Every Ailuros case that opens another case's files names it.
         let producers = [
+            ("ailuros_independent_handoff_reopen", "ailuros_independent_handoff"),
+            ("ailuros_kept_result_reopen", "ailuros_kept_result"),
             ("ailuros_blank_project_reopen", "ailuros_blank_project"),
             ("ailuros_blank_project_recovered", "ailuros_blank_project_reopen"),
             ("ailuros_new_component_reopen", "ailuros_new_component"),
@@ -2506,10 +2667,16 @@ mod tests {
             ("ailuros_project_reopen", "ailuros_project_round_trip"),
             ("ailuros_native_bench_reopen", "ailuros_native_bench"),
             ("ailuros_component_behavior_reopen", "ailuros_component_behavior"),
+            ("ailuros_independent_build_reopen", "ailuros_independent_build"),
             ("ailuros_commodity_reopen", "ailuros_commodity"),
             ("ailuros_material_grade_reopen", "ailuros_material_grade"),
             ("ailuros_release_reopen", "ailuros_release"),
+            ("ailuros_simulation_detail_reopen", "ailuros_simulation_detail"),
+            ("ailuros_commodity_lamp", "ailuros_simulation_detail"),
+            ("ailuros_commodity_lamp_reopen", "ailuros_commodity_lamp"),
+            ("ailuros_package_repeat", "ailuros_packaged_study"),
             ("ailuros_custom", "ailuros_commodity"),
+            ("ailuros_custom_reopen", "ailuros_custom"),
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),
             ("ailuros_unpack_reopen", "ailuros_unpack"),

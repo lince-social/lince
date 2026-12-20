@@ -32,14 +32,20 @@
 
 mod board;
 mod consumers;
+mod derivation;
 mod drafts;
 mod edit;
 mod history;
+mod impact;
+pub use impact::SourceEdit;
 mod implementations;
 mod kicad_capture;
 mod reproduction;
+mod recipient;
 mod save;
 mod status;
+mod terminals;
+use terminals::sheet_member;
 mod work;
 
 use std::cell::{Cell, RefCell};
@@ -193,12 +199,18 @@ impl Seed {
 /// A recipient copy rebuilt from permitted assets ([`Session::recipient_copy`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RecipientCopy {
-    /// What travels, byte for byte as staged.
+    /// The permitted payloads and the inventory describing this recipient copy.
     pub members: BTreeMap<String, Staged>,
     /// What is withheld, with the item whose terms keep it back.
     pub withheld: Vec<(String, String)>,
     /// References that no longer hold in the copy, each named.
     pub broken: Vec<String>,
+    /// Output -> direct input that kept it out of the copy, including indirect effects.
+    pub derived_review: BTreeMap<String, String>,
+    /// Completed study fields the author deliberately omitted, with their compact records.
+    pub omitted_results: std::collections::BTreeSet<String>,
+    /// Conditions preventing the filtered package from being written.
+    pub refusals: Vec<String>,
     /// The operations that depended on a withheld item and need review.
     pub needs_review: Vec<String>,
     /// The notices that travel with what ships.
@@ -218,6 +230,8 @@ pub struct Staged {
     pub producer: Option<String>,
     /// Lowercase hexadecimal SHA-256 over `bytes`.
     pub digest: String,
+    /// Frozen identity of a generated member and its upstream graph.
+    pub(super) basis: Option<String>,
 }
 
 impl Staged {
@@ -229,6 +243,7 @@ impl Staged {
             role,
             inputs: Vec::new(),
             producer: None,
+            basis: None,
             digest,
         }
     }
@@ -241,6 +256,7 @@ impl Staged {
             role: Role::Derived,
             inputs,
             producer: Some(producer),
+            basis: None,
             digest,
         }
     }
@@ -384,6 +400,8 @@ struct Tracked {
     query: u32,
     /// The frozen read set it ran against: source path -> digest.
     read: BTreeMap<String, String>,
+    /// Producer and complete input graph for generated reads.
+    derived: BTreeMap<String,String>,
     /// The fact digest of that frozen read set, which is what a later refresh compares against.
     frozen: String,
     /// The experiment it belongs to.
@@ -419,6 +437,7 @@ pub struct Session {
     exported_members: BTreeMap<String, Staged>,
     generation: Generation,
     capabilities: Vec<Capability>,
+    job_providers: BTreeMap<jobs::JobKind, String>,
     store: ModelStore<DirStorage, DirChunks>,
     draft: Overlay,
     home: PathBuf,
@@ -453,7 +472,8 @@ pub struct Session {
     pending_receipt: Option<Receipt>,
     /// The snapshot [`Session::prepare_revision`] last wrote and nothing has adopted yet: its
     /// receipt, its revision and the members it holds.
-    prepared: Option<(Receipt, RevisionId, BTreeMap<String, Staged>)>,
+    prepared: Option<(Receipt, RevisionId, BTreeMap<String, Staged>,
+        Result<(), Vec<crate::dependencies::Blocked>>)>,
     history: Vec<RevisionId>,
     origin: Option<(ProjectId, RevisionId)>,
     writers: BTreeMap<Discipline, Writer>,
@@ -546,6 +566,9 @@ impl Session {
         for file in package.files() {
             let path = file.path.as_str().to_owned();
             let bytes = read_member(source, &path)?;
+            if sha256_hex(&bytes) != file.sha256 {
+                return Err(Error::Refused(format!("{path} changed after package validation.")));
+            }
             members.push((file, path, bytes));
         }
         // The scene design comes back from its own source before anything else opens: a version
@@ -565,6 +588,7 @@ impl Session {
         for (file, path, bytes) in members {
             let staged = Staged {
                 digest: file.sha256.clone(),
+                basis: None,
                 bytes,
                 role: file.role,
                 inputs: file
@@ -578,7 +602,10 @@ impl Session {
             };
             session.put_staged(&path, staged);
         }
+        session.check_observations()?;
         session.entry = package.entry().as_str().to_owned();
+        session.verify_revision(&revision)?;
+        derivation::restore(&mut session.staged)?;
         // The snapshot's sources become the journal's source root beside the design read from
         // them, so the journal holds one set of sources and every cache below is rebuilt from it.
         session.journal_staged("open")?;
@@ -705,41 +732,110 @@ impl Session {
     /// that resolves. A reference to a missing file or to a stale or superseded result is not a
     /// verified alternative, so the operation it would unblock stays blocked and is named.
     pub fn verified_review(&self) -> crate::dependencies::Review {
-        self.review.with_evidence_that(|evidence| self.evidence_holds(evidence))
+        self.review.verified_for(self, |evidence| self.evidence_holds(evidence))
     }
 
     /// The recipient copy rebuilt from permitted assets, with its references validated again
     /// (Openness, "Rebuild a recipient copy from permitted assets and validate its references
-    /// again"). A member whose exact bytes are a payload the review excludes is withheld, naming
+    /// again"). A changed payload or one the review excludes is withheld, naming
     /// its item; every remaining member is validated by its own family again, and a derived
     /// member whose input was withheld is named as broken rather than shipped as if whole. The
     /// author's own staged sources are untouched.
     pub fn recipient_copy(&self) -> RecipientCopy {
-        let shared = self.review.shareable();
+        self.recipient_with_tools(false)
+    }
+
+    pub fn recipient_with_tools(&self, bundle: bool) -> RecipientCopy {
+        use crate::dependencies::Purpose;
+        let verified = self.verified_review();
+        let shared = verified.for_recipient(if bundle { Purpose::Bundle } else { Purpose::Project });
+        self.recipient_projection(bundle, true, &verified, shared)
+    }
+
+    fn recipient_projection(
+        &self,
+        bundle: bool,
+        local_libraries: bool,
+        verified: &Review,
+        shared: crate::dependencies::Shared,
+    ) -> RecipientCopy {
+        let restricted = crate::silicon::sharing::Restrictions::of(self);
+        let component_assets = recipient::component_restrictions(self);
         let mut copy = RecipientCopy::default();
+        copy.needs_review.extend(restricted.operations);
         for (path, staged) in &self.staged {
-            if let Some(item) = self.review.item_at(&staged.digest)
-                && shared.excluded.iter().any(|one| one == item)
-            {
+            let mut permitted = true;
+            for item in verified.withheld_by(path, &staged.digest, &shared) {
+                permitted = false;
                 copy.withheld.push((path.clone(), item.to_owned()));
-                continue;
+                copy.needs_review
+                    .extend(self.review.operations(item).into_iter().map(str::to_owned));
             }
-            copy.members.insert(path.clone(), staged.clone());
+            if permitted && let Some(reason) = component_assets.get(path) {
+                permitted = false;
+                copy.withheld.push((path.clone(), (*reason).to_owned()));
+                copy.needs_review.push(format!("review component terms for {path}"));
+            }
+            if permitted && !local_libraries && path.starts_with("electronics/_personal/") {
+                permitted = false;
+                copy.withheld.push((path.clone(), "personal library".into()));
+            }
+            if permitted && let Some(reason) = recipient::guard(path, staged, verified, bundle) {
+                permitted = false;
+                copy.withheld.push((path.clone(), reason.into()));
+                copy.needs_review.push(format!("review {path} before sharing"));
+            }
+            if permitted && crate::fmi::package::is_fmu(path)
+                && !crate::fmi::package::shareable(self, path, staged) {
+                permitted = false;
+                let id = crate::fmi::package::id(&staged.digest);
+                copy.needs_review.extend(self.review.operations(&id).into_iter().map(str::to_owned));
+                copy.withheld.push((path.clone(), id));
+            }
+            if let Some(item) = restricted.paths.get(path) {
+                if permitted {
+                    copy.withheld.push((path.clone(), item.clone()));
+                }
+                permitted = false;
+                for input in &staged.inputs {
+                    if restricted.paths.contains_key(input) {
+                        copy.broken.push(format!("{path} was made from withheld {input}"));
+                    }
+                }
+            }
+            if permitted && path.starts_with(crate::silicon::sharing::RELEASE) {
+                let allowed = crate::silicon::sharing::allow(self, path, &staged.bytes, &staged.inputs);
+                if allowed.is_err() || staged.producer.as_deref() != Some(crate::silicon::submission::RELEASE_TOOL) {
+                    permitted = false;
+                    copy.withheld.push((path.clone(), allowed.err().unwrap_or_else(|| "Unverified submission producer".into())));
+                    copy.needs_review.push("silicon.submission".into());
+                }
+            }
+            if permitted {
+                copy.members.insert(path.clone(), staged.clone());
+            }
+        }
+        copy.notices = shared.notices;
+        if let Err(e) = copy.prepare(self, verified, &shared.excluded) {
+            copy.notices.clear();
+            copy.refusals.push(format!("Recipient inventory · {e}"));
         }
         for (path, staged) in &copy.members {
             for input in &staged.inputs {
                 if !copy.members.contains_key(input) {
-                    copy.broken.push(format!(
+                    copy.refusals.push(format!(
                         "{path} was made from {input}, which this copy withholds"
                     ));
                 }
             }
             if let Err(why) = self.registry.validate(path, &staged.bytes) {
-                copy.broken.push(format!("{path}: {why}"));
+                copy.refusals.push(format!("{path}: {why}"));
             }
         }
-        copy.notices = shared.notices;
-        copy.needs_review = shared.needs_review;
+        copy.broken.extend(copy.refusals.iter().cloned());
+        copy.needs_review.extend(shared.needs_review);
+        copy.needs_review.sort();
+        copy.needs_review.dedup();
         copy
     }
 
@@ -748,6 +844,7 @@ impl Session {
             return false;
         }
         match &evidence.key {
+            // verified_for compares all source pins to the same current input graph.
             ObjectKey::Source { path } => self.staged.contains_key(path),
             ObjectKey::Result { .. } => self.evidence.get(evidence).is_some_and(|ran| {
                 self.evidence_is_current(ran) && self.ledger.current(&ran.target) == Some(evidence)
@@ -781,33 +878,7 @@ impl Session {
         if other.project != self.project {
             return None;
         }
-        let ours: BTreeMap<&str, &str> = if self.exported.as_ref() == Some(&other.revision) {
-            self.exported_members
-                .iter()
-                .map(|(path, staged)| (path.as_str(), staged.digest.as_str()))
-                .collect()
-        } else {
-            self.saved_digests(&other.revision.0)?
-        };
-        let theirs: BTreeMap<&str, &str> = other
-            .files
-            .iter()
-            .map(|file| (file.path.as_str(), file.digest.as_str()))
-            .collect();
-        if theirs == ours {
-            return None;
-        }
-        let differing = theirs
-            .iter()
-            .filter(|(path, digest)| ours.get(*path) != Some(*digest))
-            .map(|(path, _)| *path)
-            .chain(
-                ours.keys()
-                    .copied()
-                    .filter(|path| !theirs.contains_key(path)),
-            )
-            .next()
-            .unwrap_or_default();
+        let differing = self.different_member(other)?;
         Some(Conflict::Destination {
             project: other.project.clone(),
             revision: other.revision.clone(),
@@ -847,11 +918,19 @@ impl Session {
     /// Replace the capability report, which the interface composes from its granted providers.
     pub fn set_capabilities(&mut self, capabilities: Vec<Capability>) {
         self.capabilities = capabilities;
+        self.job_providers.clear();
     }
 
     /// Merge a runner's capability report into this session's.
     pub fn offer(&mut self, jobs: &dyn Jobs) {
         for capability in jobs.capabilities() {
+            if let Some(kind) = jobs::KINDS.into_iter().find(|kind| kind.id() == capability.id) {
+                if let Some(key) = jobs.provider_key(kind) {
+                    self.job_providers.insert(kind, key);
+                } else {
+                    self.job_providers.remove(&kind);
+                }
+            }
             match self
                 .capabilities
                 .iter_mut()
@@ -935,10 +1014,27 @@ impl Session {
     /// The requirements' unknowns and conflicts against this working branch: a trace holds when
     /// its object resolves here, and evidence when its member is staged here.
     pub fn requirement_review(&self) -> Result<crate::requirements::Review, Error> {
-        Ok(self.requirements()?.review(
+        use crate::requirements::{Finding as Open, TraceKind};
+        let set = self.requirements()?;
+        let mut result = set.review(
             |object| self.resolve(object).is_ok(),
             |path| self.staged.contains_key(path),
-        ))
+        );
+        for r in set.requirements.iter().filter(|r| r.method.needs_trial()) {
+            let paths = r.evidence.iter().map(|e| e.path.as_str())
+                .chain(r.traces.iter().filter(|t| t.kind == TraceKind::Trial)
+                    .filter_map(|t| t.object.path())).collect::<BTreeSet<_>>();
+            for path in paths {
+                let Some(member) = self.staged.get(path) else { continue };
+                if member.role == Role::Derived || !path.starts_with("evidence/") {
+                    result.unknowns.push(Open {
+                        requirement: r.id.clone(),
+                        what: format!("{path} leaves the physical {} open", r.method.label()),
+                    });
+                }
+            }
+        }
+        Ok(result)
     }
 
     /// The primary design of this working branch.
@@ -990,6 +1086,7 @@ impl Session {
             return Err(Error::Unresolved(object.clone()));
         }
         match &object.key {
+            ObjectKey::SheetPin { .. } => terminals::resolve(&self.staged, object, self.base.clone()),
             ObjectKey::Definition(revision) => {
                 if !self.store.document().definitions.contains_key(revision) {
                     return Err(Error::Unresolved(object.clone()));
@@ -1240,6 +1337,9 @@ impl Session {
                 }),
             }
         }
+        for reason in crate::logic::open_choices(self) {
+            findings.push(Finding::plain("logic.required.blocked", Severity::Error, Vec::new(), &reason));
+        }
         match self.verified_review().adoptable(Phase::Custom) {
             Ok(()) => findings.push(Finding::plain(
                 DEPENDENCIES_ADOPTION_PASSED,
@@ -1352,11 +1452,43 @@ impl Session {
         })
     }
 
+    fn with_provider(
+        &self,
+        mut spec: jobs::JobSpec,
+        runner: &dyn Jobs,
+    ) -> Result<jobs::JobSpec, Error> {
+        let key = runner.provider_key(spec.kind);
+        let previous = spec.settings.get("_provider").and_then(serde_json::Value::as_str);
+        if self.job_providers.get(&spec.kind) != key.as_ref()
+            || (previous.is_some() && previous != key.as_deref())
+        {
+            return Err(Error::Unavailable {
+                capability: spec.kind.id(),
+                reason: "The selected provider changed. Request a new run.".into(),
+            });
+        }
+        if let Some(key) = key {
+            let settings = spec.settings.as_object_mut()
+                .ok_or_else(|| Error::Refused("A provider needs named settings".into()))?;
+            settings.insert("_provider".into(), key.into());
+        }
+        Ok(spec)
+    }
+
+    /// The exact question still awaiting this runner's reply. A resumed
+    /// study must be handled by its original comparison, on the same read set.
+    pub fn pending_spec(&self, running: &Running) -> Option<&jobs::JobSpec> {
+        self.specs.get(&running.id).filter(|spec| {
+            spec.kind == running.kind && spec.read_digest() == running.read_digest
+        })
+    }
+
     /// Start a job against immutable staged inputs.
     ///
     /// Refuses an over-expanded input set and an unavailable capability *before* dispatch, so no
     /// process is ever asked to do something this session already knows it cannot do.
     pub fn run(&mut self, spec: jobs::JobSpec, runner: &dyn Jobs) -> Result<Running, Error> {
+        let spec = self.with_provider(spec, runner)?;
         jobs::check_inputs(&spec)?;
         let plan = self.plan(&spec)?;
         if !plan.unavailable.is_empty() {
@@ -1428,7 +1560,12 @@ impl Session {
     /// its inputs had when it started, and a superseded generation lands
     /// [`jobs::Landed::Superseded`] — inspectable, and changing no newer verdict.
     pub fn deliver(&mut self, reply: Reply) -> Result<jobs::Landed, Error> {
-        if !self.has(reply.running.kind.id()) {
+        let pending = self.specs.get(&reply.running.id);
+        let changed = pending.is_some_and(|spec| {
+            spec.settings.get("_provider").and_then(serde_json::Value::as_str)
+                != self.job_providers.get(&spec.kind).map(String::as_str)
+        });
+        if !self.has(reply.running.kind.id()) || changed {
             // Access is rechecked at publication, not only at execution: a grant revoked between
             // completion and adoption must not adopt. The lease is returned and the last good
             // result stays current.
@@ -1437,9 +1574,11 @@ impl Session {
             self.specs.remove(&reply.running.id);
             return Err(Error::Unavailable {
                 capability: reply.running.kind.id(),
-                reason: "the capability was revoked between completion and adoption, so nothing \
-                         was published"
-                    .to_owned(),
+                reason: if changed {
+                    "The provider changed before adoption. Nothing was published.".into()
+                } else {
+                    "the capability was revoked between completion and adoption, so nothing was published".into()
+                },
             });
         }
         // Current only while everything it read still holds: its files, the object fields it
@@ -1503,10 +1642,12 @@ impl Session {
             ),
             None => (BTreeMap::new(), BTreeSet::new(), false),
         };
+        let derived = self.frozen_versions(&read);
         self.tracked.insert(
             target.clone(),
             Tracked {
                 query,
+                derived,
                 read,
                 frozen,
                 experiment: experiment.to_owned(),
@@ -1547,6 +1688,7 @@ impl Session {
         // A field it read moved, or a result it consumed went stale: stale too, transitively.
         let mut direct: BTreeSet<ObjectRef> = stale.into_iter().collect();
         direct.extend(self.fields_moved());
+        direct.extend(self.stale_targets(&self.staged));
         self.consumers_of(direct)
     }
 
@@ -1593,8 +1735,15 @@ impl Session {
 
     /// Recover a draft saved by [`Session::save_draft`], over this session's current document.
     pub fn recover_draft(&mut self, path: &Path) -> Result<(), Error> {
-        let mut draft = Overlay::load(path, &self.store)?;
-        draft.rehold(&self.store);
+        let draft = Overlay::load(path, &self.store)?;
+        if draft.queue().iter().flat_map(|q| &q.edit.ops).any(edit::changes_installation) {
+            return Err(Error::Refused(
+                "A recovered drawing cannot change an installation. Record the observation in Physical units.".into(),
+            ));
+        }
+        if !draft.queue().is_empty() && let Some(log) = self.bytes_of(crate::service::PATH) {
+            crate::service::check_scene(log, draft.document())?;
+        }
         self.draft = draft;
         Ok(())
     }
@@ -1613,6 +1762,15 @@ impl Session {
     /// back after a reopen. The path must lie under one of the eleven version 1 directories, and
     /// the bytes are kept exactly as given.
     pub fn stage_source(&mut self, path: &str, bytes: Vec<u8>, role: Role) -> Result<(), Error> {
+        if role == Role::Derived {
+            return Err(Error::Refused("A generated file must name its producer and actual inputs.".into()));
+        }
+        crate::acceptance::campaign::admit(self,path,&bytes,role)?;
+        crate::fmi::package::admit(self, path, &bytes, role, None)?;
+        crate::silicon::sharing::allow(self,path,&bytes,&[]).map_err(Error::Refused)?;
+        if path == crate::stock::PATH {
+            return Err(Error::Refused("record a confirmed cut in Materials".into()));
+        }
         if self.protects_observation(path) {
             return Err(Error::Refused(
                 "record observed steps through Physical units".into(),
@@ -1625,11 +1783,20 @@ impl Session {
                 "{path} is not under one of the eleven version 1 directories"
             )));
         }
+        if self.staged.get(&path).is_some_and(|f|f.role == Role::Evidence || role == Role::Evidence) {
+            return Err(Error::Refused(format!("{path} is already occupied. Preserve the observation and choose a new name.")));
+        }
         let staged = Staged::new(bytes, role);
         // The journal names the new bytes first; a refusal stages nothing.
         let changes = self.source_changes(std::iter::once((path.as_str(), Some(&staged))))?;
+        // Record the evidence role before the journal can publish the bytes.
+        // A crash between the two leaves no observation to claim.
+        self.write_role_intent(&path, Some(&staged))?;
         self.journal_changes("stage", &changes)?;
         self.put_staged(&path, staged);
+        if review_document(&path) {
+            self.review = self.rebuild_review();
+        }
         Ok(())
     }
 
@@ -1644,7 +1811,7 @@ impl Session {
         inputs: Vec<String>,
         producer: String,
     ) -> Result<(), Error> {
-        if self.protects_observation(path) {
+        if self.protects_observation(path) || crate::acceptance::campaign::reserved(path) {
             return Err(Error::Refused(
                 "a physical observation cannot be derived".into(),
             ));
@@ -1655,6 +1822,9 @@ impl Session {
             return Err(Error::Refused(format!(
                 "{path} is not under one of the eleven version 1 directories"
             )));
+        }
+        if self.staged.get(&path).is_some_and(|old| old.role != Role::Derived) {
+            return Err(Error::Refused(format!("Preserve the original member at {path}. Choose a separate generated path.")));
         }
         if inputs.is_empty() || producer.trim().is_empty() {
             return Err(Error::Refused(format!(
@@ -1668,6 +1838,13 @@ impl Session {
                 )));
             }
         }
+        if path.starts_with(crate::silicon::sharing::RELEASE)
+            && (producer != crate::silicon::submission::RELEASE_TOOL || self.bytes_of(&path).is_some())
+        {
+            return Err(Error::Refused("Use a fresh independent qualification for a silicon submission.".into()));
+        }
+        crate::fmi::package::admit(self, &path, &bytes, Role::Derived, None)?;
+        crate::silicon::sharing::allow(self,&path,&bytes,&inputs).map_err(Error::Refused)?;
         // A family that is itself derived reads its bytes and its inputs before they are staged:
         // a STEP export or a 3MF build must read, and must name the mechanical source it was
         // made from ([`crate::exchange::check_inputs`]).
@@ -1693,8 +1870,9 @@ impl Session {
                     .map(|source| (input.clone(), source.digest.clone()))
             })
             .collect();
-        self.put_staged(&path, Staged::derived(bytes, inputs, producer));
+        let next = self.pin_result(&path, Staged::derived(bytes, inputs, producer))?;
         self.track_result(&path, read)?;
+        self.put_staged(&path, next);
         Ok(())
     }
 
@@ -1710,10 +1888,19 @@ impl Session {
     /// Remove one staged source, for a caller restoring a revision that no longer carries it.
     pub fn unstage_source(&mut self, path: &str) -> Option<Staged> {
         // An older drawing cannot erase the observations that keep a unit out of service.
-        if self.protects_observation(path) {
+        if self.protects_observation(path) || crate::acceptance::campaign::reserved(path)
+            || self.staged.get(path).is_some_and(|m| m.role == Role::Evidence) {
             return None;
         }
-        self.drop_staged(path)
+        self.staged.get(path)?;
+        let changes = self.source_changes(std::iter::once((path, None))).ok()?;
+        self.write_role_intent(path, None).ok()?;
+        self.journal_changes("unstage", &changes).ok()?;
+        let removed = self.drop_staged(path)?;
+        if review_document(path) {
+            self.review = self.rebuild_review();
+        }
+        Some(removed)
     }
 
     /// Track one result target and the exact sources it read.
@@ -1787,6 +1974,7 @@ impl Session {
             exported_members: BTreeMap::new(),
             generation: Generation::START,
             capabilities: Vec::new(),
+            job_providers: BTreeMap::new(),
             store,
             draft,
             home: home.to_path_buf(),
@@ -1829,6 +2017,7 @@ impl Session {
     fn put_staged(&mut self, path: &str, staged: Staged) {
         let slot = self.slot_of(path);
         self.engine.set(slot, Fact(staged.digest.clone()));
+        self.review.bind_payload(path, &staged.digest);
         self.staged.insert(path.to_owned(), staged);
     }
 
@@ -1843,6 +2032,9 @@ impl Session {
         let root = self.store.source_files()?;
         let mut changes = Vec::new();
         for (path, member) in members {
+            if self.staged.get(path).is_some_and(|old|old.role == Role::Evidence && Some(old) != member) {
+                return Err(Error::Refused(format!("{path} is immutable physical evidence.")));
+            }
             let key = lince_scene::model::Text::from(path);
             match member.filter(|staged| staged.role != Role::Derived) {
                 Some(staged) => {
@@ -1947,13 +2139,14 @@ impl Session {
     fn path_of(&self, key: &ObjectKey) -> Option<String> {
         match key {
             ObjectKey::Source { path } => Some(path.clone()),
-            ObjectKey::SheetPin { .. } => self.first_under("electronics/", ".kicad_sch"),
+            ObjectKey::SheetPin { .. } => self.sheet_member(key),
             ObjectKey::BoardPad { board, .. } => Some(board.clone()),
             ObjectKey::Contact { .. } => self.first_under("bench/", "contacts.csv"),
             ObjectKey::Conductor { .. } => self.first_under("bench/", "layout.json"),
             ObjectKey::Copper { board, .. } => Some(board.clone()),
-            ObjectKey::Port { .. } => self
-                .first_under("assembly/", "model-selections.json")
+            ObjectKey::Port { .. } => self.staged
+                .get_key_value(crate::sources::MODEL_SELECTIONS_PATH)
+                .map(|(path, _)| path.clone())
                 .or_else(|| self.first_under("assembly/", "bindings.json")),
             ObjectKey::Experiment { .. } | ObjectKey::Result { .. } => {
                 self.first_under("experiments/", ".json")
@@ -1962,6 +2155,12 @@ impl Session {
             ObjectKey::Criterion { .. } => self.first_under("requirements/", ".json"),
             ObjectKey::Definition(_) | ObjectKey::Placement(_) | ObjectKey::Unit { .. } => None,
         }
+    }
+
+    /// Select only a pin drawn by this exact instance of a sheet. A
+    /// deleted instance does not resolve through a surviving sibling.
+    pub fn sheet_member(&self, key: &ObjectKey) -> Option<String> {
+        sheet_member(&self.staged, key)
     }
 
     /// The first staged path under `prefix` whose name ends with `suffix`.
@@ -1995,6 +2194,9 @@ impl Session {
             Ok(inventory) => Review::from_inventory(&inventory),
             Err(_) => return Review::new(),
         };
+        for (path, member) in &self.staged {
+            review.bind_payload(path, &member.digest);
+        }
         // The recorded decisions come back with the revision they were recorded against. A
         // document that cannot be restored leaves every item undecided, which blocks adoption
         // rather than passing it: an unreadable decision is no decision.
@@ -2039,6 +2241,10 @@ fn experiment_of(spec: &jobs::JobSpec) -> String {
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned)
         .unwrap_or_else(|| spec.kind.id().to_owned())
+}
+
+fn review_document(path: &str) -> bool {
+    path.starts_with("requirements/") && (path.ends_with("dependencies.json") || path.ends_with("decisions.json"))
 }
 
 /// The dependency inventory member of a package, if it declares one.
@@ -2122,6 +2328,7 @@ fn editor_capability(family: &'static str) -> &'static str {
         "firmware-enrollment" => "editor.firmware-enrollment",
         "assembly-bindings" => "editor.assembly-bindings",
         "assembly-model-selections" => "editor.assembly-model-selections",
+        "logic-source" | "fpga-choice" | "fpga-programming" => "editor.logic-source",
         "assembly-scene" => "editor.assembly-scene",
         "assembly-connectors" => "editor.assembly-connectors",
         "assembly-removals" => "editor.assembly-removals",
@@ -2143,7 +2350,7 @@ fn editor_capability(family: &'static str) -> &'static str {
         "bench-cables" => "editor.bench-cables",
         "experiment-rating-checks" => "editor.experiment-rating-checks",
         "release-ipc2581" => "editor.release-ipc2581",
-        "release-record" => "editor.release-record",
+        "release-record" | "release-solid" => "editor.release-record",
         "release-drawing" => "editor.release-drawing",
         "requirement-decisions" => "editor.requirement-decisions",
         "system" => "editor.system",
@@ -2233,13 +2440,30 @@ pub fn revision_of(
     entry: &str,
     members: &BTreeMap<String, Staged>,
 ) -> RevisionId {
+    revision_except(project, entry, members, None)
+}
+
+/// Reconstruct the snapshot inspected immediately before a single result
+/// was added. It uses the same ordering, domain, roles and bytes as a save.
+pub fn revision_except(
+    project: &ProjectId, entry: &str, members: &BTreeMap<String, Staged>, result: Option<&str>,
+) -> RevisionId {
     let mut hasher = ContentHasher::new(REVISION_DOMAIN);
-    hasher.str(&project.0).str(entry).u64(members.len() as u64);
+    let count = members.len() - usize::from(result.is_some_and(|path| members.contains_key(path)));
+    hasher.str(&project.0).str(entry).u64(count as u64);
     for (path, staged) in members {
+        if Some(path.as_str()) == result {
+            continue;
+        }
         hasher
             .str(path)
             .str(&staged.digest)
-            .str(staged.role.as_str());
+            .str(staged.role.as_str())
+            .str(staged.producer.as_deref().unwrap_or(""))
+            .u64(staged.inputs.len() as u64);
+        for input in &staged.inputs {
+            hasher.str(input);
+        }
     }
-    RevisionId(hasher.finish().to_hex()[..32].to_owned())
+    RevisionId(format!("rev1-{}", &hasher.finish().to_hex()[..32]))
 }

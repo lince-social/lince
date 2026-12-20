@@ -64,6 +64,8 @@ use lince_ecad::kicad::{Identities, mm_to_nm};
 use super::circuit::{self, Circuit};
 use super::{Castle, caption, group};
 
+mod hierarchy;
+
 const ELECTRONICS: &str = "electronics/";
 
 /// A jumper's identity, derived from the two holes it joins, so moving a jumper keeps its identity
@@ -119,14 +121,15 @@ pub(crate) fn place(
     at: [i64; 2],
     ids: &mut Identities,
 ) -> Result<kicad_edit::Edit, String> {
-    let (name, file) = root(session)?;
+    let project = circuit::sheet(session)?;
+    let name = project.root().to_owned();
     if lib_id.split_once(':').is_none_or(|(n, s)| n.is_empty() || s.is_empty()) {
         return Err(format!("{lib_id:?} is not a library symbol: write it as Library:Name"));
     }
     if reference.trim().is_empty() || value.trim().is_empty() {
         return Err("a placed symbol needs a reference designator and a value".to_owned());
     }
-    if file.symbols().iter().any(|s| s.reference == reference) {
+    if project.references().contains(reference) {
         return Err(format!("{name} already places {reference}; choose another reference"));
     }
     Ok(kicad_edit::Edit {
@@ -154,35 +157,20 @@ pub(crate) fn rename(
     selected: Option<&ObjectKey>,
     reference: &str,
 ) -> Result<(kicad_edit::Edit, String), String> {
-    let Some(ObjectKey::SheetPin { symbol, .. }) = selected else {
-        return Err(
-            "select the symbol first: one of its terminals, with Select sheet terminal".to_owned(),
-        );
-    };
+    let (file, _, symbol) = selected_symbol(session,selected)?;
     let reference = reference.trim();
     if reference.is_empty() {
         return Err("give the New reference, such as R5".to_owned());
     }
-    for (name, bytes) in circuit::kicad_files(session) {
-        if !name.ends_with(".kicad_sch") {
-            continue;
-        }
-        let file = SheetFile::parse(&name, &bytes)?;
-        if let Some(found) = file.symbols().iter().find(|s| s.uuid == *symbol) {
-            let old = found.reference.clone();
-            let edit = kicad_edit::Edit {
-                file: name,
-                target: Target::Symbol {
-                    uuid: symbol.clone(),
-                },
-                change: Change::RenameReference {
-                    reference: reference.to_owned(),
-                },
-            };
-            return Ok((edit, old));
-        }
+    if symbol.reference != reference && circuit::sheet(session)?.references().contains(reference) {
+        return Err(format!("The project already places {reference}; choose another reference"));
     }
-    Err("no sheet of the project draws the selected symbol any more".to_owned())
+    let edit = kicad_edit::Edit {
+        file,
+        target: Target::Symbol { uuid: symbol.uuid },
+        change: Change::RenameReference { reference: reference.to_owned() },
+    };
+    Ok((edit, symbol.reference))
 }
 
 /// The selected symbol (a terminal of it selected) in whichever sheet file draws it.
@@ -190,21 +178,25 @@ fn selected_symbol(
     session: &Session,
     selected: Option<&ObjectKey>,
 ) -> Result<(String, SheetFile, lince_ecad::kicad::sheet::SymbolInstance), String> {
-    let Some(ObjectKey::SheetPin { symbol, .. }) = selected else {
+    let Some(ObjectKey::SheetPin { sheet_path, symbol, pin }) = selected else {
         return Err(
             "select the symbol first: one of its terminals, with Select sheet terminal".to_owned(),
         );
     };
-    for (name, bytes) in circuit::kicad_files(session) {
-        if !name.ends_with(".kicad_sch") {
-            continue;
-        }
-        let file = SheetFile::parse(&name, &bytes)?;
-        if let Some(found) = file.symbols().iter().find(|s| s.uuid == *symbol).cloned() {
-            return Ok((name, file, found));
-        }
+    let drawing = circuit::sheet(session)?;
+    let terminal = lince_ecad::kicad::sheet::PinId {
+        path: sheet_path.clone(), symbol: symbol.clone(), number: pin.clone()
+    };
+    let sheet = drawing.drawing(&terminal).ok_or("This instance no longer holds the selected terminal")?;
+    let name = sheet.source().file();
+    if drawing.placements_of(name, symbol) > 1 {
+        return Err(format!("{name} is shared. Fork this sheet before editing just this occurrence."));
     }
-    Err("no sheet of the project draws the selected symbol any more".to_owned())
+    let mut placed = sheet.symbol_by_uuid(symbol).ok_or("The selected symbol has left the sheet")?.clone();
+    if let Some(reference) = drawing.placed_pin(&terminal).and_then(|id| drawing.reference(id)) {
+        placed.reference = reference;
+    }
+    Ok((name.to_owned(), sheet.clone(), placed))
 }
 
 /// The edit that turns the selected symbol a quarter turn counter-clockwise about its anchor, the
@@ -247,11 +239,11 @@ pub(crate) fn delete(
     ))
 }
 
-/// The first reference with `reference`'s letters that no symbol of `file` carries: R1 copies to
+/// The first unused designator across the project. R1 copies to
 /// the lowest free R<n>.
-fn free_reference(file: &SheetFile, reference: &str) -> String {
+fn free_reference(project: &ProjectSheet, reference: &str) -> String {
     let prefix: String = reference.chars().take_while(|c| !c.is_ascii_digit()).collect();
-    let taken: BTreeSet<&str> = file.symbols().iter().map(|s| s.reference.as_str()).collect();
+    let taken = project.references();
     (1..)
         .map(|n| format!("{prefix}{n}"))
         .find(|candidate| !taken.contains(candidate.as_str()))
@@ -266,8 +258,8 @@ pub(crate) fn copy(
     selected: Option<&ObjectKey>,
     ids: &mut Identities,
 ) -> Result<(kicad_edit::Edit, String), String> {
-    let (name, file, symbol) = selected_symbol(session, selected)?;
-    let reference = free_reference(&file, &symbol.reference);
+    let (name, _, symbol) = selected_symbol(session, selected)?;
+    let reference = free_reference(&circuit::sheet(session)?, &symbol.reference);
     let unit = u8::try_from(symbol.unit)
         .map_err(|_| format!("{} is unit {}, past what a copy places", symbol.reference, symbol.unit))?;
     let said = format!("Copy {} as {reference}", symbol.reference);
@@ -592,15 +584,21 @@ pub(crate) fn terminal_of(session: &Session, object: &ObjectRef) -> Result<PinId
                 symbol: symbol.clone(),
                 number: pin.clone(),
             };
-            match sheet.label(&pin) {
-                Some(_) => Ok(pin),
-                // A selection that names the reference rather than the symbol's identity.
-                None => sheet
-                    .terminal(&format!("{}.{}", pin.symbol, pin.number))
-                    .cloned(),
-            }
+            sheet.placed_pin(&pin).cloned().ok_or_else(|| {
+                format!("The selection no longer names pin {} of symbol {} on {}", pin.number, pin.symbol, pin.path)
+            })
         }
         ObjectKey::Port { occurrence, port } => {
+            let bindings = crate::driver::experiment::view::live::bindings_of(session)?;
+            if let Some(b) = bindings.get(occurrence, port) {
+                let pin = b.sheet_pin().ok_or_else(|| format!("{occurrence}.{port} has no sheet pin"))?;
+                if let Some(label) = sheet.label(&pin)
+                    && sheet.terminal(&label)? == &pin
+                {
+                    return Ok(pin);
+                }
+                return Err(format!("The sheet no longer holds the pin bound to {occurrence}.{port}"));
+            }
             sheet.terminal(&format!("{occurrence}.{port}")).cloned()
         }
         ObjectKey::Contact { hole } => {
@@ -820,6 +818,7 @@ pub(crate) fn accept(session: &Session, ids: &mut Identities) -> Result<Acceptan
 /// The Sheet tools group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Sheet tools");
+    hierarchy::controls(w, section, view);
     let input = |w: &mut World, row: NodeIdx, name: &'static str, default: &str, width: f32| {
         caption(w, row, name);
         look::input(

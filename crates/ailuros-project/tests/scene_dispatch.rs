@@ -221,6 +221,8 @@ fn observed_replacement() {
     };
     submit(&mut session, Edit::Scene(ops)).unwrap();
     let step = |at, action| Edit::Service { slot, at, action };
+    let raw = units::fit(session.scene(), slot, "A", 10).unwrap();
+    assert!(session.preview(&Edit::Batch(vec![Edit::Scene(raw)])).is_err());
     submit(&mut session, step(10, Action::Fit("A".into()))).unwrap();
     submit(
         &mut session,
@@ -242,6 +244,15 @@ fn observed_replacement() {
     submit(&mut session, step(13, Action::Remove)).unwrap();
     assert_eq!(session.scene().installed_at("A"), None);
     assert!(session.preview(&step(14, Action::Fit("C".into()))).is_err());
+    let (_, empty, drawing) = define_and_place("Replacement");
+    submit(&mut session, Edit::Scene(drawing)).unwrap();
+    submit(&mut session, Edit::Service {
+        slot: empty, at: 11, action: Action::PowerDown,
+    }).unwrap();
+    // At 12 this serial was still fitted to the first placement.
+    assert!(session.preview(&Edit::Service {
+        slot: empty, at: 12, action: Action::Fit("A".into()),
+    }).is_err());
     let fit = session.preview(&step(14, Action::Fit("B".into()))).unwrap();
     assert_eq!(
         fit.sources,
@@ -336,4 +347,32 @@ fn observed_replacement() {
     let fork = session.fork("Spare").unwrap();
     assert!(fork.bytes_of(PATH).is_none());
     assert!(fork.scene().installed_at("B").is_none());
+}
+
+#[test]
+fn a_recovered_drawing_cannot_bypass_observed_replacement() {
+    use lince_journal::model::{
+        ModelStore,
+        codec::Edit as JournalEdit,
+        overlay::{Kind, Overlay},
+    };
+    let (mut session, _) = Session::new_project("Service", Seed::Sheet).unwrap();
+    let (_, slot, ops) = define_and_place("Pump");
+    let p = session.preview(&Edit::Scene(ops)).unwrap();
+    session.apply(p).unwrap();
+    let scratch = tempdir().unwrap();
+    let doc = session.scene().clone();
+    let installation = lince_ailuros_project::units::fit(&doc, slot, "Pump4", 4).unwrap();
+    let journal = ModelStore::create_dir(scratch.path(), doc).unwrap();
+    let mut overlay = Overlay::hold(&journal, Kind::Draft, None);
+    overlay.push(JournalEdit {
+        request: Text::from("drawing"),
+        actor: None,
+        ops: installation,
+    }).unwrap();
+    let path = scratch.path().join("Pump.draft");
+    overlay.save(&path).unwrap();
+    assert!(session.recover_draft(&path).is_err());
+    assert!(session.draft_is_empty());
+    assert_eq!(session.scene().installed_at("Pump4"), None);
 }

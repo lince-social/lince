@@ -74,6 +74,7 @@
 use super::*;
 use crate::routing::{AssemblyFrame, Layers};
 use std::fmt::Write;
+pub mod shop;
 pub type Files = BTreeMap<String, String>;
 fn mm(n: i64) -> String {
     format!("{:.6}", n as f64 / 1e6)
@@ -960,6 +961,56 @@ fn ipc2581_xform(mdeg: i32) -> String {
 /// schema's `SlotCavity` of an `Oval`, turned with its part; vias are named `VIA<n>`. The
 /// history's dates are the epoch: the document is a pure function of the revision it names.
 pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<String> {
+    let stack = crate::rules::stack::Stack::standard(&layers.names)?;
+    export_ipc2581_stack(doc, revision, layers, stack.plies())
+}
+
+/// IPC-2581C from the same construction used by the physical board. Layer
+/// references distinguish individual dielectric sublayers in production order.
+pub fn export_ipc2581_stack(
+    doc: &Document,
+    revision: u64,
+    layers: &Layers,
+    plies: &[crate::rules::stack::Ply],
+) -> Result<String> {
+    ipc_stack(doc, revision, layers, plies, None)
+}
+
+fn ipc_stack(
+    doc: &Document,
+    revision: u64,
+    layers: &Layers,
+    plies: &[crate::rules::stack::Ply],
+    art: Option<&shop::Artwork>,
+) -> Result<String> {
+    use crate::rules::stack::Ply;
+    let mut construction = Vec::new();
+    let mut copper = Vec::new();
+    let mut stack_nm = 0_i64;
+    for (index, ply) in plies.iter().enumerate() {
+        let (name, thickness, dielectric) = match ply {
+            Ply::Copper { name, thickness } => {
+                copper.push(name.clone());
+                (name.clone(), *thickness, false)
+            }
+            Ply::Dielectric { kind, material, thickness, permittivity } => {
+                if !permittivity.is_finite() || *permittivity < 1.0 {
+                    return Err("Invalid dielectric permittivity".into());
+                }
+                (format!("Insulator{}-{}-{}-Er{}", index + 1, kind, material, permittivity), *thickness, true)
+            }
+        };
+        if thickness <= 0 || name.chars().any(char::is_control) {
+            return Err(format!("Invalid physical layer {name}"));
+        }
+        stack_nm = stack_nm.checked_add(thickness).ok_or("Stack thickness overflow")?;
+        construction.push((name, thickness, dielectric));
+    }
+    if copper != layers.names || !matches!(plies.first(), Some(Ply::Copper {..}))
+        || !matches!(plies.last(), Some(Ply::Copper {..}))
+        || plies.windows(2).any(|w| matches!(w, [Ply::Copper{..}, Ply::Copper{..}])) {
+        return Err("The physical stack must insulate the board's copper layers in order".into());
+    }
     if revision != doc.revision() {
         return Err("stale fabrication revision".into());
     }
@@ -969,7 +1020,7 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
     let d = doc.design();
     d.validate()?;
     let frame = AssemblyFrame {
-        stack_nm: 1_600_000,
+        stack_nm,
         origin_nm: [0, 0],
     };
     let at = |p: Point| {
@@ -1052,6 +1103,13 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
         }
     }
 
+    if let Some(art) = art {
+        for h in &art.unplated {
+            drilled.entry((0, count - 1)).or_default().push(Drilled {
+                net: String::new(), text: h.xml(),
+            });
+        }
+    }
     let mut text = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     text.push_str("<IPC-2581 revision=\"C\" xmlns=\"http://webstds.ipc.org/2581\">\n");
     writeln!(
@@ -1059,8 +1117,11 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
         "  <Content roleRef=\"Owner\"><FunctionMode mode=\"FABRICATION\"/><StepRef name=\"{step}\"/>"
     )
     .unwrap();
-    for layer in &layers.names {
+    for (layer, _, _) in &construction {
         writeln!(text, "    <LayerRef name=\"{}\"/>", xml(layer)).unwrap();
+    }
+    if let Some(art) = art {
+        art.references(&mut text);
     }
     for &(from, to) in drilled.keys() {
         writeln!(
@@ -1084,18 +1145,24 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
         "  <Bom name=\"assembly\"><BomHeader assembly=\"{step}\" revision=\"{revision}\"><StepRef name=\"{step}\"/></BomHeader>"
     )
     .unwrap();
-    let mut groups: BTreeMap<Id, Vec<&Instance>> = BTreeMap::new();
+    let fitted = |i: &Instance| art.is_none_or(|a| !a.omitted.contains(&i.label));
+    let part_name = |i: &Instance| {
+        let p = &d.parts[&i.part];
+        art.and_then(|a| a.parts.get(&i.label)).cloned()
+            .unwrap_or_else(|| format!("{} {} {}", p.library, p.symbol, p.version))
+    };
+    let mut groups: BTreeMap<(Id, String), Vec<&Instance>> = BTreeMap::new();
     for i in d.instances.values() {
-        groups.entry(i.part).or_default().push(i);
+        groups.entry((i.part,part_name(i))).or_default().push(i);
     }
     let face_name = |i: &Instance| &layers.names[if i.mirrored { layers.bottom() } else { 0 }];
-    for (part, members) in &groups {
+    for ((part, name), members) in &groups {
         let p = &d.parts[part];
         writeln!(
             text,
             "    <BomItem OEMDesignNumberRef=\"{}\" quantity=\"{}\" pinCount=\"{}\" category=\"ELECTRICAL\" description=\"{}\">",
-            xml(&format!("{} {} {}", p.library, p.symbol, p.version)),
-            members.len(),
+            xml(name),
+            members.iter().filter(|i| fitted(i)).count(),
             p.terminals.len(),
             xml(&p.footprint)
         )
@@ -1103,8 +1170,9 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
         for i in members {
             writeln!(
                 text,
-                "      <RefDes name=\"{}\" populate=\"true\" layerRef=\"{}\"/>",
+                "      <RefDes name=\"{}\" populate=\"{}\" layerRef=\"{}\"/>",
                 xml(&i.label),
+                fitted(i),
                 xml(face_name(i))
             )
             .unwrap();
@@ -1134,6 +1202,12 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
         )
         .unwrap();
     }
+    if let Some(art) = art {
+        art.layers(&mut text);
+    }
+    for (layer, _, _) in construction.iter().filter(|p| p.2) {
+        writeln!(text, "      <Layer name=\"{}\" layerFunction=\"DIELBASE\" side=\"INTERNAL\" polarity=\"POSITIVE\"/>", xml(layer)).unwrap();
+    }
     for &(from, to) in drilled.keys() {
         writeln!(
             text,
@@ -1146,18 +1220,16 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
     }
     writeln!(
         text,
-        "      <Stackup name=\"stack\" overallThickness=\"{0}\" tolPlus=\"0\" tolMinus=\"0\" whereMeasured=\"METAL\" stackupStatus=\"PROPOSED\"><StackupGroup name=\"copper\" thickness=\"{0}\" tolPlus=\"0\" tolMinus=\"0\">",
+        "      <Stackup name=\"stack\" overallThickness=\"{0}\" tolPlus=\"0\" tolMinus=\"0\" whereMeasured=\"METAL\" stackupStatus=\"PROPOSED\"><StackupGroup name=\"laminate\" thickness=\"{0}\" tolPlus=\"0\" tolMinus=\"0\">",
         mm_trim(frame.stack_nm)
     )
     .unwrap();
-    for (index, layer) in layers.names.iter().enumerate() {
+    for (index, (layer, thickness, _)) in construction.iter().enumerate() {
         writeln!(
             text,
-            "        <StackupLayer layerOrGroupRef=\"{}\" thickness=\"0\" tolPlus=\"0\" tolMinus=\"0\" sequence=\"{}\"/>",
-            xml(layer),
-            index + 1
-        )
-        .unwrap();
+            "        <StackupLayer layerOrGroupRef=\"{}\" thickness=\"{}\" tolPlus=\"0\" tolMinus=\"0\" sequence=\"{}\"/>",
+            xml(layer), mm_trim(*thickness), index + 1
+        ).unwrap();
     }
     text.push_str("      </StackupGroup></Stackup>\n");
     writeln!(text, "      <Step name=\"{step}\" type=\"BOARD\">").unwrap();
@@ -1167,7 +1239,8 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
     writeln!(
         text,
         "        <Profile>{}</Profile>",
-        ipc2581_polygon(&[up([x0, y0]), up([x1, y0]), up([x1, y1]), up([x0, y1])])
+        art.map(shop::Artwork::profile).unwrap_or_else(||
+            ipc2581_polygon(&[up([x0, y0]), up([x1, y0]), up([x1, y1]), up([x0, y1])]))
     )
     .unwrap();
     // Placements. The side is the layer the body sits on; a mirrored package sits on the back.
@@ -1192,11 +1265,14 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
             text,
             "        <Component refDes=\"{}\" part=\"{}\" layerRef=\"{}\" mountType=\"{mount}\">{xform}<Location {}/></Component>",
             xml(&i.label),
-            xml(&format!("{} {} {}", part.library, part.symbol, part.version)),
+            xml(&part_name(i)),
             xml(face_name(i)),
             at(i.board_at)
         )
         .unwrap();
+    }
+    if let Some(art) = art {
+        art.features(&mut text);
     }
     // Layer features: the real copper, per layer, grouped by the net each piece declares.
     for (index, layer) in layers.names.iter().enumerate() {

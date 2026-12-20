@@ -30,6 +30,10 @@
 //! substitute still supplies everything requested across its boundary ([`fidelity::replaceable`]);
 //! otherwise the copy stays in detail and says which consumer holds it.
 
+mod subscription;
+mod probe;
+pub(crate) use probe::Probe;
+pub(crate) use subscription::{Request, Requests, allowed};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -90,6 +94,10 @@ const TERMINAL_EQUIVALENT: &str = r#"{
 }
 "#;
 
+fn heat_id(index: usize) -> String {
+    format!("copy {} heat study",index+1)
+}
+
 /// The id of copy `index`'s internal current request.
 fn request_id(index: usize) -> String {
     format!("copy {} internal current", index + 1)
@@ -115,13 +123,45 @@ fn experiment_id(index: usize, name: &str) -> String {
     format!("copy {} experiment {name}", index + 1)
 }
 
-/// What a saved experiment requests across the copy's boundary: each probe's quantity by its
-/// unit — `A` a current, `V` a voltage, `1` the light — and otherwise the probe's own name, so an
-/// unfamiliar probe is requested rather than dropped.
+/// Only the declared signal ports survive a functional replacement.
+/// A dimensionless quantity on an internal node is still an internal probe.
 fn experiment_outputs(bytes: &[u8]) -> Result<Vec<String>, String> {
     let experiment =
         lince_ailuros_project::study::Experiment::read(bytes).map_err(|e| e.to_string())?;
-    Ok(probe_outputs(&experiment.probes))
+    let mut names = std::collections::BTreeSet::new();
+    for probe in &experiment.probes {
+        if probe.name.trim().is_empty() || !names.insert(&probe.name)
+            || experiment.expected.get(&probe.name).is_some_and(|q| q.unit != probe.unit)
+        {
+            return Err(format!("Review the name and expected unit of probe {}", probe.name));
+        }
+    }
+    let mut outputs = probe_outputs(&experiment.probes);
+    if !experiment.stimuli.is_empty() {
+        outputs.push("terminal load".into());
+    }
+    if !experiment.initial.is_empty() {
+        outputs.push("internal state".into());
+    }
+    for binding in experiment.inputs.values() {
+        match binding.unit.as_str() {
+            "1" if matches!(binding.to.as_str(), "enabled" | "hall-power") => (),
+            "1" if matches!(binding.to.as_str(), "light" | "lens-emission") => outputs.push("light".into()),
+            "W" | "J" | "K" => outputs.push("heat".into()),
+            _ => outputs.push("terminal load".into()),
+        }
+    }
+    if experiment.probes.iter().any(|p|p.loading.is_some()){
+        outputs.push("terminal load".into());
+    }
+    if experiment.probes.iter().any(|p| p.unit=="A"
+        && (!matches!(p.plus.as_str(),"VCC"|"supply"|"battery") ||
+            p.minus.as_deref().is_some_and(|n|n!="RET"))) {
+        outputs.push("internal current".into());
+    }
+    outputs.sort();
+    outputs.dedup();
+    Ok(outputs)
 }
 
 /// The outputs `probes` request, by unit.
@@ -131,19 +171,14 @@ fn probe_outputs(probes: &[lince_ailuros_project::study::Probe]) -> Vec<String> 
         .map(|p| match p.unit.as_str() {
             "A" => "current".to_owned(),
             "V" => "voltage".to_owned(),
-            "1" => "light".to_owned(),
-            _ => p.name.clone(),
+            "W" | "J" | "K" => "heat".to_owned(),
+            "1" if matches!(p.plus.as_str(), "light" | "lens-emission") && p.minus.is_none() => "light".to_owned(),
+            _ => format!("probe {} at {} ({})", p.name, p.plus, p.unit),
         })
         .collect();
     outputs.sort();
     outputs.dedup();
     outputs
-}
-
-/// Whether copy `index` may drop its terminals for the timed light alone: every consumer of the
-/// copy must still be supplied across that boundary.
-pub(crate) fn light_alone_allowed(shared: &super::Shared, index: usize) -> Result<(), String> {
-    may_return(&shared.work.detail.consumers.borrow(), index, false)
 }
 
 /// Removes the consumer `id` of copy `index`, saying what it removed or that there was none.
@@ -280,6 +315,8 @@ pub(crate) struct Detail {
     entered: Cell<Option<usize>>,
     /// Who requests what of each copy now: internal requests, open displays, hidden assertions.
     consumers: RefCell<Vec<Consumer>>,
+    studies: RefCell<std::collections::BTreeMap<String,Request>>,
+    study_hold: RefCell<Option<String>>,
 }
 
 impl Detail {
@@ -294,10 +331,35 @@ impl Detail {
             requested: Cell::new(false),
             entered: Cell::new(None),
             consumers: RefCell::default(),
+            studies: RefCell::default(),
+            study_hold: RefCell::default(),
         }
     }
 
-    /// The copy entered for inspection.
+    /// Apply the saved room policy without carrying inspection requests between rooms.
+    pub(crate) fn restore_room(&self, timed: bool) {
+        self.policies.borrow_mut()[BEHAVIOR] = if timed { Policy::Pin } else { Policy::Inherit };
+        self.temporary.take();
+        self.requested.set(false);
+        self.entered.set(None);
+        self.consumers.borrow_mut().clear();
+        self.studies.borrow_mut().clear();
+        self.study_hold.take();
+        self.preview.take();
+        self.basis.take();
+    }
+
+    pub(crate) fn restored_basis(&self, basis: Option<String>) {
+        *self.basis.borrow_mut() = basis;
+    }
+
+    pub(crate) fn inspect(&self, index: usize) {
+        if self.entered.get() != Some(index) {
+            self.requested.set(false);
+        }
+        self.entered.set(Some(index));
+    }
+
     pub(crate) fn entered(&self) -> Option<usize> {
         self.entered.get()
     }
@@ -311,9 +373,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Simulation detail");
     rows(w, section, view);
     policies(w, section, view);
+    super::lamps::source::controls(w, section, view);
     simplify(w, section, view);
     navigation(w, section, view);
     requests(w, section, view);
+    super::power::coupled_detail(w, section, view);
     {
         let v = view.clone();
         look::status(w, section, "Simulation detail", move |w| detail_text(w, &v));
@@ -387,26 +451,25 @@ fn policies(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 .borrow()
                 .is_some_and(|(index, _)| index == at);
             if policy == Policy::Inherit && overridden {
-                let suspended = detail.temporary.borrow_mut().take();
-                if let Some((_, room)) = suspended {
+                let copy = detail.entered.get();
+                if let Some(index) = copy.filter(|_| at == BEHAVIOR) {
+                    let equivalent = shared.work.lamps.borrow().equivalent(index);
+                    let allowed = allowed(&shared,index,equivalent);
+                    if let Err(why) = allowed.and_then(|_| super::lamps::time(w, &shared, &[index])) {
+                        return v.say(w, format!("Copy {} stays in detail · {why}", index + 1));
+                    }
+                }
+                if let Some((_, room)) = detail.temporary.take() {
                     detail.policies.borrow_mut()[at] = room;
                 }
-                let copy = detail.entered.get();
-                let said = match copy {
-                    Some(index) if at == BEHAVIOR => {
-                        match super::lamps::time(w, &shared, &[index]) {
-                            Ok(()) => format!(
-                                "Copy {} inherits the room's timed light again: its phase carries \
-                                 from the capacitor's voltage and its solver is released.",
-                                index + 1
-                            ),
-                            Err(why) => format!("Copy {} could not go timed: {why}", index + 1),
-                        }
-                    }
-                    _ => format!("{} inherits the room's setting again.", CONTROLS[at]),
-                };
                 shared.changed(w);
-                return v.say(w, said);
+                return v.say(w, match copy {
+                    Some(index) if at == BEHAVIOR => format!(
+                        "Copy {} inherits the room's timed light again with phase carried from the capacitor.",
+                        index + 1
+                    ),
+                    _ => format!("{} inherits the room's setting again.", CONTROLS[at]),
+                });
             }
             detail.policies.borrow_mut()[at] = policy;
             // Changing the policy ends any temporary override of that control.
@@ -447,22 +510,28 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 .selected()
                 .map(|o| describe(&o))
                 .unwrap_or_else(|| "the whole assembly".to_owned());
-            let half = super::lamps::Circuit::BLINK.half_ns() / 1e6;
+            let half = shared.work.lamps.borrow().nominal().half_ns() / 1e6;
+            let rounded = half.round();
             let previewed = format!(
                 "Substitute for {selected}: a timed light with a power input, current phase and \
                  next edge, on {half:.3} ms and off {half:.3} ms from the circuit's τ ln 2, \
-                 proposed rounded to 500 ms. Inputs: supply voltage and the control timeline. \
+                 proposed rounded to {rounded:.0} ms. Inputs: supply voltage and the control timeline. \
                  Retained outputs: light state, next edge instant, average power. Lost \
                  observations: internal currents, capacitor voltage, temperature and battery \
                  depletion — a timed blink cannot reveal any of them. Cost: one scheduled \
                  activity instead of one electrical solve."
             );
+            if let Err(why) = super::lamps::sheet::current(w, &shared) {
+                return v.say(w, why);
+            }
+            if shared.work.lamps.borrow().len() == 0
+                && let Err(why) = shared.work.lamps.borrow().require_timer(None) {
+                return v.say(w, why);
+            }
             *shared.work.detail.preview.borrow_mut() = Some(previewed.clone());
             // The room's behavior is pinned to the timed light: every copy that does not hold an
             // override of its own goes timed now, its phase carried from its circuit, and a copy
             // placed later starts timed.
-            shared.work.room.borrow_mut().timed = true;
-            shared.work.detail.policies.borrow_mut()[BEHAVIOR] = Policy::Pin;
             let overridden = shared
                 .work
                 .detail
@@ -472,7 +541,18 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let copies: Vec<usize> = (0..shared.work.lamps.borrow().len())
                 .filter(|i| Some(*i) != overridden)
                 .collect();
+            for &index in &copies {
+                let equivalent = shared.work.lamps.borrow().equivalent(index);
+                if let Err(why) = allowed(&shared,index,equivalent) {
+                    return v.say(w, format!("Copy {} still needs detail · {why}", index + 1));
+                }
+            }
             let switched = super::lamps::time(w, &shared, &copies);
+            if switched.is_ok() {
+                shared.work.room.borrow_mut().timed = true;
+                shared.work.detail.policies.borrow_mut()[BEHAVIOR] = Policy::Pin;
+                *shared.work.detail.basis.borrow_mut() = shared.work.lamps.borrow().timing_basis();
+            }
             shared.changed(w);
             v.say(
                 w,
@@ -500,25 +580,17 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             if detail.requested.replace(false)
                 && let Some(index) = detail.entered.get()
             {
-                *detail.temporary.borrow_mut() = Some((BEHAVIOR, Policy::Pin));
-                // The probe's request, apart from any load the experiment attaches.
-                let mut consumers = detail.consumers.borrow_mut();
-                consumers.retain(|c| c.id() != request_id(index));
-                consumers.push(Consumer::Meter {
-                    id: request_id(index),
-                    closed: false,
-                    outputs: vec!["light".to_owned(), "current".to_owned()],
-                });
-                drop(consumers);
-                let said = match super::lamps::detail(w, &shared, index) {
-                    Ok(volts) => format!(
+                let volts = match super::lamps::detail(w, &shared, index) {
+                    Ok(volts) => volts,
+                    Err(why) => return v.say(w, format!("Copy {} could not enter detail: {why}", index + 1)),
+                };
+                detail.started_in_detail(index);
+                let said = format!(
                         "Accepted the temporary override for copy {}: its circuit is solved in \
                          detail from a capacitor rebuilt at {volts:.6} V, and the timer's pending \
                          edge was retired. Every other copy keeps its timer.",
                         index + 1
-                    ),
-                    Err(why) => format!("Copy {} could not enter detail: {why}", index + 1),
-                };
+                    );
                 shared.changed(w);
                 return v.say(w, said);
             }
@@ -529,33 +601,16 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                      retained outputs, lost observations and cost shown.",
                 );
             }
-            // A validated approximation must point at its comparison, tolerance, range and source
-            // revision. Without a landed comparison it is assumed, however good it looks.
-            let compared = shared.work.report.borrow().as_ref().is_some_and(|report| {
-                report
-                    .findings
-                    .iter()
-                    .any(|f| f.expected.is_some() && f.observed.is_some())
-            });
-            let revision = shared
-                .session
-                .borrow()
-                .base()
-                .map(|r| r.0.clone())
-                .unwrap_or_else(|| "the unsaved working draft".to_owned());
-            let basis = if compared {
-                format!(
-                    "validated · compared against the check's expected and observed quantities at \
-                     the solver tolerance, over the conditions the check read, at revision \
-                     {revision}"
-                )
-            } else {
-                format!(
-                    "assumed · taken as given for this scenario at revision {revision}; no \
-                     comparison, tolerance or range supports it, and it is not evidence about real \
-                     hardware"
-                )
-            };
+            if let Err(why) = super::lamps::sheet::current(w, &shared) {
+                return v.say(w, why);
+            }
+            let target = super::lamps::acted_on(&shared);
+            if let Err(why) = shared.work.lamps.borrow().require_timer(target) {
+                return v.say(w, why);
+            }
+            let basis = super::lamps::basis(w, &shared, target).unwrap_or_else(||
+                "assumed for this scenario · no accepted comparison covers the timeline".into()
+            );
             *detail.basis.borrow_mut() = Some(basis.clone());
             shared.changed(w);
             v.say(w, format!("Accepted for this use · {basis}"));
@@ -564,9 +619,8 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     lens(w, section, view);
 }
 
-/// The lens shape: the Appearance control alone. A shape changes how the light output is drawn
-/// on every copy and nothing else — the circuit, the copies' behaviors and their next edges are
-/// read before and after and must not move.
+/// Appearance belongs to the selected copy. With no selection the choice
+/// applies to future placements, including ones made after binding a sheet.
 fn lens(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     super::caption(w, row, "Lens shape");
@@ -577,9 +631,9 @@ fn lens(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             .w(lince_content::style::Sizing::Fixed(140.)),
         "Lens shape",
         "",
-        24,
+        256,
     );
-    let shape = w.signal(Arc::<str>::from("dome"));
+    look::tip(w, field, "Use sphere, dome, disc, bar or a project part like mechanical/lens.json", false);
     let kept = w.signal(Arc::<str>::from("no shape applied yet"));
     {
         let v = view.clone();
@@ -588,12 +642,7 @@ fn lens(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let typed = look::field_text(w, field).trim().to_owned();
-            if !["dome", "sphere", "disc", "bar"].contains(&typed.as_str()) {
-                return v.say(
-                    w,
-                    format!("Lens shape: {typed} is not one of dome, sphere, disc or bar."),
-                );
-            }
+            let selected = super::lamps::acted_on(&shared);
             // What the shape must leave alone, read before and after.
             let read = |shared: &super::Shared| {
                 let lamps = shared.work.lamps.borrow();
@@ -605,7 +654,12 @@ fn lens(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 )
             };
             let before = read(&shared);
-            w.set(shape, Arc::from(typed.as_str()));
+            let applied = shared.work.lamps.borrow_mut().choose_lens(
+                &shared.session.borrow(), selected, &typed,
+            );
+            if let Err(why) = applied {
+                return v.say(w, why);
+            }
             let after = read(&shared);
             let untouched = before == after;
             w.set(
@@ -620,13 +674,17 @@ fn lens(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 }),
             );
             shared.changed(w);
-            v.say(w, format!("The light output is drawn as a {typed} on every copy."));
+            let target = selected.map_or_else(|| "new copies".to_string(), |i| format!("copy {}", i+1));
+            v.say(w, format!("Lens for {target} · {typed}"));
         });
     }
+    let v = view.clone();
     look::status(w, section, "Lens appearance", move |w| {
+        let Some(shared) = v.shared(w) else { return Arc::from("No project") };
+        let _ = w.get(shared.turn);
         Arc::from(format!(
             "{} · appearance only · {}",
-            w.get(shape),
+            shared.work.lamps.borrow().lens_of(super::lamps::acted_on(&shared)).name(),
             w.get(kept)
         ))
     });
@@ -643,11 +701,14 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             };
             // The selected copy, or the first one: examining it starts no calculation.
             let copies = shared.work.lamps.borrow().len();
-            let index = super::lamps::selected_copy(&shared).unwrap_or(0);
+            let index = super::lamps::selected_copy(&shared).or(shared.work.detail.entered()).unwrap_or(0);
             if index >= copies {
                 return v.say(w, "Place a copy in the Workspace before entering one.");
             }
-            shared.work.detail.entered.set(Some(index));
+            if shared.work.detail.entered.get().is_some_and(|old| old != index) {
+                return v.say(w, "Return from the current copy before entering another one.");
+            }
+            shared.work.detail.inspect(index);
             shared.changed(w);
             v.say(
                 w,
@@ -671,18 +732,26 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             };
             let at = BEHAVIOR;
             detail.focus.set(at);
+            if !detail.has_probe(index) {
+                let result = detail.attach_probe(&shared.work.lamps.borrow(), Probe::Current);
+                if let Err(why) = result { return v.say(w, why); }
+            }
+            shared.changed(w);
+            if shared.work.lamps.borrow().stopped(index) == Some(true)
+                || shared.work.lamps.borrow().powered(index) == Some(false) {
+                return v.say(w, "Internal probe attached. Start in detail to run the stopped or unpowered circuit.");
+            }
+            if !shared.work.lamps.borrow().solver() {
+                return v.say(w, "The internal probe requests detail, but this room has no detailed solver.");
+            }
             let policy = detail.policies.borrow()[at];
-            if policy != Policy::Pin {
-                v.say(
-                    w,
-                    format!(
-                        "{} is {}, so an internal probe needs no override: the detailed model is \
-                         admitted directly.",
-                        CONTROLS[at],
-                        policy.label()
-                    ),
-                );
-                return;
+            if policy != Policy::Pin || shared.work.lamps.borrow().detailed(index) == Some(true) {
+                if let Err(why) = super::lamps::detail(w, &shared, index) {
+                    return v.say(w, why);
+                }
+                detail.requested.set(false);
+                shared.changed(w);
+                return v.say(w, format!("Reading copy {}'s active probes in detail.", index + 1));
             }
             // The conflict is shown; the override waits for `Accept for this use`, and is then
             // temporary and explicit.
@@ -712,14 +781,11 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             detail.requested.set(false);
             // The inspection's own request ends with it; what others request stays.
             if let Some(index) = entered {
-                detail
-                    .consumers
-                    .borrow_mut()
-                    .retain(|c| c.id() != request_id(index));
+                detail.end_probes(index);
             }
             let held = entered.and_then(|index| {
                 let equivalent = shared.work.lamps.borrow().equivalent(index);
-                may_return(&detail.consumers.borrow(), index, equivalent)
+                allowed(&shared,index,equivalent)
                     .err()
                     .map(|why| (index, why))
             });
@@ -731,7 +797,7 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(
                     w,
                     format!(
-                        "Copy {} stays in detail: {why}. Remove that request, then Return.",
+                        "Copy {} stays open · {why}. Resolve the request, then Return.",
                         index + 1
                     ),
                 );
@@ -741,11 +807,14 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 Some((at, policy)) => {
                     // The pin comes back only if its conditions still hold: an accepted substitute
                     // whose basis is only assumed does not re-establish a validated pin.
-                    let holds = detail
-                        .basis
-                        .borrow()
-                        .as_deref()
-                        .is_none_or(|basis| basis.starts_with("validated"));
+                    let holds = match detail.basis.borrow().as_deref() {
+                        Some(basis) if basis.starts_with("validated") => {
+                            super::lamps::basis(w, &shared, entered).is_some()
+                        }
+                        Some(_) => false,
+                        None => shared.work.lamps.borrow().basis_at(entered).is_none()
+                            || super::lamps::basis(w, &shared, entered).is_some(),
+                    };
                     if holds {
                         detail.policies.borrow_mut()[at] = policy;
                         let timed = match entered {
@@ -765,7 +834,7 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     } else {
                         format!(
                             "Returned to the previous view. The pin on {} was not restored: the \
-                             accepted substitute's basis is assumed, so the pin's conditions no \
+                             substitute lacks current timing evidence, so the pin's conditions no \
                              longer hold. Resume the previous behavior, keep the study pinned or \
                              save the changed design as a new revision.",
                             CONTROLS[at]
@@ -784,6 +853,47 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
 /// copy: requests, not loads.
 fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
+    let v = view.clone();
+    probe::controls(w, section, row, view);
+    super::value(w, section, "Internal lamp current", move |w| {
+        let Some(shared) = v.shared(w) else { return Arc::from("No project") };
+        let _ = w.get(shared.turn);
+        let _ = w.get(shared.work.progress);
+        let detail = &shared.work.detail;
+        let Some(index) = detail.entered.get() else { return Arc::from("No copy entered") };
+        if !detail.attached(index, Probe::Current) {
+            return Arc::from("No active current probe");
+        }
+        let lamps = shared.work.lamps.borrow();
+        let amps = match lamps.internal_current(index) {
+            Ok(value) => value,
+            Err(why) => return Arc::from(why),
+        };
+        let last = lamps.crossing(index).map_or_else(
+            || "waiting for the next circuit transition".to_owned(),
+            |ns| format!("circuit transition at {ns} ns · light {}", if lamps.on(index) == Some(true) { "on" } else { "off" }),
+        );
+        Arc::from(format!("Copy {} · supply {:.6} mA · {last}", index + 1, amps * 1e3))
+    });
+    let dashboard=view.clone();
+    super::value(w, section, "Lamp boundary", move |w| {
+        let Some(shared)=dashboard.shared(w) else{return Arc::from("No project")};
+        let _=w.get(shared.turn);
+        let _=w.get(shared.work.progress);
+        let Some(index)=shared.work.detail.entered.get().or_else(||super::lamps::acted_on(&shared)) else{
+            return Arc::from("Select a copy to see its supply and heat")
+        };
+        let lamps=shared.work.lamps.borrow();
+        let status=if lamps.due(index).is_some() {
+            match allowed(&shared,index,lamps.equivalent(index)){
+                Ok(())=>"Bound requests covered".to_owned(),
+                Err(why)=>format!("Study unavailable · {why} · use Run in detail")
+            }
+        }else if lamps.detailed(index)==Some(true) {
+            "Circuit active · one electrical solve".into()
+        }else{"No active circuit".into()};
+        Arc::from(format!("{}\n{status}",lamps.balance(index)))
+    });
     caption(w, row, "Saved experiment");
     let experiment = look::input(
         w,
@@ -795,13 +905,18 @@ fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
     for label in [
         "Close probe display",
+        "Remove current probe",
+        "Remove timing probe",
         "Add hidden assertion",
         "Remove hidden assertion",
         "Connect battery study",
         "Disconnect battery study",
+        "Connect heat study",
+        "Disconnect heat study",
         "Add offscreen sensor",
         "Remove offscreen sensor",
         "Bind saved experiment",
+        "Approve signal-only study",
         "Unbind saved experiment",
     ] {
         let v = view.clone();
@@ -815,17 +930,10 @@ fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             };
             let name = look::field_text(w, experiment).trim().to_owned();
             // A saved experiment's requests come from its own file, read before anything changes.
-            let bound = if label == "Bind saved experiment" {
-                let path = format!("experiments/{name}.json");
-                let read = shared
-                    .session
-                    .borrow()
-                    .bytes_of(&path)
-                    .map(experiment_outputs)
-                    .unwrap_or_else(|| Err(format!("the project holds no {path}")));
-                match read {
-                    Ok(outputs) => Some(outputs),
-                    Err(why) => return v.say(w, format!("Bind saved experiment refused: {why}")),
+            let bound = if matches!(label,"Bind saved experiment"|"Approve signal-only study") {
+                match detail.bind_study(&shared.session.borrow(),index,&name,label=="Approve signal-only study") {
+                    Ok(c) => Some(c),
+                    Err(why) => return v.say(w, format!("{label} refused · {why}")),
                 }
             } else {
                 None
@@ -833,18 +941,35 @@ fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let said = {
                 let mut consumers = detail.consumers.borrow_mut();
                 match label {
+                    "Remove current probe" | "Remove timing probe" => {
+                        let (probe, name) = if label=="Remove current probe" {
+                            (Probe::Current,"current probe")
+                        } else {
+                            (Probe::Timing,"timing probe")
+                        };
+                        let result=remove_consumer(&mut consumers, &probe.id(index), name, index);
+                        if !consumers.iter().any(|c| c.active() && (c.id()==request_id(index) || c.id()==Probe::Timing.id(index))) {
+                            detail.requested.set(false);
+                        }
+                        result
+                    }
                     "Disconnect battery study" => {
                         remove_consumer(&mut consumers, &battery_id(index), "battery study", index)
                     }
                     "Remove offscreen sensor" => {
                         remove_consumer(&mut consumers, &sensor_id(index), "offscreen sensor", index)
                     }
-                    "Unbind saved experiment" => remove_consumer(
-                        &mut consumers,
-                        &experiment_id(index, &name),
-                        &format!("experiment {name}"),
-                        index,
-                    ),
+                    "Unbind saved experiment" => {
+                        let id=experiment_id(index,&name);
+                        detail.studies.borrow_mut().remove(&id);
+                        remove_consumer(&mut consumers,&id,&format!("experiment {name}"),index)
+                    }
+                    "Connect heat study" => {
+                        consumers.retain(|c|c.id()!=heat_id(index));
+                        consumers.push(Consumer::Device{id:heat_id(index),outputs:vec!["heat".into()]});
+                        format!("Copy {} · the heat study needs individual loss terms from the circuit",index+1)
+                    }
+                    "Disconnect heat study" => remove_consumer(&mut consumers,&heat_id(index),"heat study",index),
                     "Connect battery study" => {
                         consumers.retain(|c| c.id() != battery_id(index));
                         consumers.push(Consumer::Device {
@@ -870,12 +995,12 @@ fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                             index + 1
                         )
                     }
-                    "Bind saved experiment" => {
-                        let outputs = bound.unwrap_or_default();
-                        let id = experiment_id(index, &name);
-                        consumers.retain(|c| c.id() != id);
-                        let listed = outputs.join(", ");
-                        consumers.push(Consumer::Experiment { id, outputs });
+                    "Bind saved experiment" | "Approve signal-only study" => {
+                        let c=bound.expect("resolved above");
+                        consumers.retain(|old|old.id()!=c.id());
+                        let mut listed=c.outputs().join(", ");
+                        if label=="Approve signal-only study"{listed.push_str(" · signals alone approved for this revision")}
+                        consumers.push(c);
                         format!(
                             "Experiment {name} is bound to copy {} and requests {}.",
                             index + 1,
@@ -883,24 +1008,17 @@ fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         )
                     }
                     "Close probe display" => {
-                        match consumers.iter_mut().find(|c| c.id() == request_id(index)) {
-                            Some(Consumer::Meter { closed, .. }) => {
-                                *closed = true;
-                                format!(
-                                    "Closed the probe display of copy {}: its subscription ended. \
-                                     A meter attached in the experiment stays in the circuit \
-                                     until Detach meter.",
-                                    index + 1
-                                )
-                            }
-                            _ => format!("Copy {} has no probe display open.", index + 1),
+                        if detail.close(&mut consumers,index) {
+                            format!("Closed the probe display of copy {}. Its subscriptions ended. An attached meter stays in the experiment until Detach meter.", index+1)
+                        } else {
+                            format!("Copy {} has no probe display open.", index + 1)
                         }
                     }
                     "Add hidden assertion" => {
                         consumers.retain(|c| c.id() != assertion_id(index));
                         consumers.push(Consumer::Assertion {
                             id: assertion_id(index),
-                            outputs: vec!["current".to_owned()],
+                            outputs: vec!["internal current".to_owned()],
                         });
                         format!(
                             "A hidden assertion now requests copy {}'s current; no display \
@@ -980,9 +1098,14 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let running = {
         let lamps = shared.work.lamps.borrow();
         match super::lamps::acted_on(&shared).and_then(|i| lamps.detailed(i).map(|d| (i, d))) {
+            Some((i, _)) if lamps.stopped(i) == Some(true) => format!("copy {} is stopped", i + 1),
+            Some((i, _)) if lamps.powered(i) == Some(false) => format!("copy {} is unpowered", i + 1),
             Some((i, true)) => format!("copy {} runs the detailed circuit", i + 1),
             Some((i, false)) => format!("copy {} runs the timed light", i + 1),
             None if lamps.len() == 0 => "no copy placed".to_owned(),
+            None if lamps.live_timers() + lamps.solvers() as u64 != lamps.len() as u64 => {
+                format!("{} detailed · {} timed · {} stopped or unpowered", lamps.solvers(), lamps.live_timers(), lamps.len().saturating_sub(lamps.solvers() + lamps.live_timers() as usize))
+            }
             None if lamps.solvers() == 0 => {
                 format!("all {} copy(ies) run the timed light", lamps.len())
             }
@@ -993,8 +1116,10 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
             ),
         }
     };
+    let held = detail.study_hold.borrow().as_ref()
+        .map(|why| format!(" · paused · {why}")).unwrap_or_default();
     Arc::from(format!(
-        "{running} · {effective} · acting on {} · consumed by {consumers} · requested {} · active \
+        "{running}{held} · {effective} · acting on {} · consumed by {consumers} · requested {} · active \
          {} · {} · basis: {} · cost: {} solve(s) and {} transition(s) measured{}",
         CONTROLS[at],
         if detail.preview.borrow().is_some() {
@@ -1007,12 +1132,22 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
         } else {
             "the behavior the effective settings select"
         },
-        w.get(shared.work.experiment.which()).name(),
-        detail
-            .basis
-            .borrow()
-            .clone()
-            .unwrap_or_else(|| "no substitute accepted".to_owned()),
+        {
+            let selected = w.get(shared.work.experiment.which());
+            let room = shared.work.lamps.borrow();
+            match &room.source {
+                Some(source) if selected != source.which => format!("{selected} selected · room held on {}", source.which),
+                _ => selected.to_string(),
+            }
+        },
+        match detail.basis.borrow().clone() {
+            Some(held) if held.starts_with("validated") => {
+                super::lamps::basis(w, &shared, super::lamps::acted_on(&shared))
+                    .unwrap_or_else(|| "no current comparison for these inputs".to_owned())
+            }
+            Some(held) => held,
+            None => "no substitute accepted".to_owned(),
+        },
         w.get(shared.work.solvers),
         w.get(shared.work.edges),
         if detail.temporary.borrow().is_some() {
@@ -1095,8 +1230,14 @@ mod tests {
             loading: None,
             unit: unit.to_owned(),
         };
-        let outputs = probe_outputs(&[probe("drain", "A"), probe("glow", "1"), probe("odd", "lx")]);
-        assert_eq!(outputs, vec!["current", "light", "odd"]);
+        let mut light = probe("glow", "1");
+        light.plus = "light".into();
+        let outputs = probe_outputs(&[probe("drain", "A"), light, probe("odd", "lx")]);
+        assert_eq!(outputs, vec!["current", "light", "probe odd at SENSE (lx)"]);
+        for internal in [probe("light", "1"), probe("light", "lx"), probe("current", "1")] {
+            let outputs = probe_outputs(&[internal]);
+            assert!(!outputs.iter().any(|o| matches!(o.as_str(), "light" | "current")));
+        }
         consumers.push(Consumer::Experiment {
             id: experiment_id(0, "drain"),
             outputs,

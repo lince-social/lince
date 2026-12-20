@@ -353,45 +353,13 @@ fn highlight_in(
         let number = label[reference.len() + 1..].to_owned();
         Ok((reference, number))
     };
-    // Conductive groups joined by jumpers: one root per electrically joined set of holes.
-    let mut parent: BTreeMap<String, String> = layout
-        .holes
-        .values()
-        .map(|h| (h.group.clone(), h.group.clone()))
-        .collect();
-    fn root(parent: &BTreeMap<String, String>, mut of: String) -> String {
-        while let Some(next) = parent.get(&of) {
-            if *next == of {
-                break;
-            }
-            of = next.clone();
-        }
-        of
-    }
-    let group_of = |hole: &str| layout.holes.get(hole).map(|h| h.group.clone());
-    for part in layout.jumper_parts() {
-        let Ok(ends) = contacts.ends_of(part) else {
-            continue;
-        };
-        if let (Some(a), Some(b)) = (group_of(ends[0].as_str()), group_of(ends[1].as_str())) {
-            let (a, b) = (root(&parent, a), root(&parent, b));
-            if a != b {
-                parent.insert(a, b);
-            }
-        }
-    }
+    let conductors = layout.conductors(Some(contacts));
     let (reference, number) = split(terminal)?;
-    let strip = match contacts.socket_of(&reference, &number).and_then(group_of) {
+    let strip = match contacts.socket_of(&reference, &number).and_then(|hole| conductors.get(hole)) {
         None => Vec::new(),
-        Some(group) => {
-            let joined = root(&parent, group);
-            layout
-                .holes
-                .iter()
-                .filter(|(_, h)| root(&parent, h.group.clone()) == joined)
-                .map(|(name, _)| name.clone())
-                .collect()
-        }
+        Some(group) => conductors.iter()
+            .filter_map(|(&name, id)| (id == group).then(|| name.to_owned()))
+            .collect(),
     };
     let graph = sheet.graph();
     let mut net = Vec::new();
@@ -429,6 +397,7 @@ pub(crate) fn copper(
         return Ok(None);
     };
     let board = BoardFile::parse(&name, bytes)?;
+    let pins = sheet.pins_on(&board)?;
     let mut groups: Vec<BTreeSet<PinId>> = board
         .islands()?
         .into_iter()
@@ -436,7 +405,7 @@ pub(crate) fn copper(
             island
                 .pads
                 .into_iter()
-                .filter_map(|pad| board.cross_probe(pad))
+                .filter_map(|pad| pins.pin(&pad).cloned())
                 .collect::<BTreeSet<PinId>>()
         })
         .filter(|group| !group.is_empty())
@@ -634,30 +603,52 @@ pub(crate) fn trace(session: &Session, circuit: &Circuit, pin: &PinId) -> Result
     if !found.left.is_empty() {
         out.push(format!("apart on the bench from {}", list(&found.left)));
     }
-    // The strips the selected lead and the terminals it is wrongly joined to sit on, and every
-    // jumper with both ends on two of them: the path the short takes.
+    // Trace each accidental connection through real edges. A solder bridge
+    // or a strip with only two jumper ends can be in the middle of a path.
     let strip = |label: &str| {
         socket(label).and_then(|hole| layout.holes.get(&hole).map(|h| h.group.clone()))
     };
-    let strips: BTreeSet<String> = std::iter::once(pin)
-        .chain(&found.joined)
-        .filter_map(|p| strip(&name(p)))
-        .collect();
-    let mut through = Vec::new();
+    let mut edges: BTreeMap<&str, Vec<(&str, String)>> = BTreeMap::new();
+    let mut edge = |a: &str, b: &str, part: &str| {
+        if let Some((x, y)) = layout.holes.get(a).zip(layout.holes.get(b)) {
+            let message = format!("{part} {a}–{b}");
+            edges.entry(&x.group).or_default().push((&y.group, message.clone()));
+            edges.entry(&y.group).or_default().push((&x.group, message));
+        }
+    };
     for part in layout.jumper_parts() {
-        let Ok([a, b]) = contacts.ends_of(part) else {
-            continue;
-        };
-        let ends = (
-            layout.holes.get(&a).map(|h| &h.group),
-            layout.holes.get(&b).map(|h| &h.group),
-        );
-        if let (Some(x), Some(y)) = ends
-            && x != y
-            && strips.contains(x)
-            && strips.contains(y)
-        {
-            through.push(format!("{part} {a}–{b}"));
+        if let Ok([a, b]) = contacts.ends_of(part) {
+            edge(&a, &b, part);
+        }
+    }
+    for [a, b] in &layout.bridges {
+        edge(a, b, "solder");
+    }
+    let mut through = Vec::new();
+    if let Some(start) = strip(&name(pin)) {
+        let mut paths = BTreeMap::from([(start.as_str(), None)]);
+        let mut queue = std::collections::VecDeque::from([start.as_str()]);
+        while let Some(group) = queue.pop_front() {
+            for (next, via) in edges.get(group).into_iter().flatten() {
+                if let std::collections::btree_map::Entry::Vacant(entry) = paths.entry(*next) {
+                    entry.insert(Some((group, via)));
+                    queue.push_back(*next);
+                }
+            }
+        }
+        let mut used = BTreeSet::new();
+        for target in found.joined.iter().filter_map(|p| strip(&name(p))) {
+            let mut at = target.as_str();
+            let mut chain = Vec::new();
+            while let Some(Some((parent, via))) = paths.get(at) {
+                chain.push(*via);
+                at = parent;
+            }
+            for via in chain.into_iter().rev() {
+                if used.insert(via) {
+                    through.push(via.clone());
+                }
+            }
         }
     }
     if !through.is_empty() {

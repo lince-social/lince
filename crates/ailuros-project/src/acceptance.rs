@@ -22,6 +22,8 @@
 //! connection. Reopening a project here reads criteria and evidence and starts nothing, because
 //! there is nothing it could start.
 
+pub mod campaign;
+
 use crate::RevisionId;
 use crate::check;
 use crate::objects::{Discipline, ObjectKey, ObjectRef, Quantity};
@@ -58,7 +60,8 @@ impl Method {
 }
 
 /// The bound a criterion sets.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all="snake_case")]
 pub enum Limit {
     /// At most this value.
     AtMost(f64),
@@ -69,13 +72,19 @@ pub enum Limit {
 }
 
 impl Limit {
+    pub fn valid(self) -> bool {
+        match self {
+            Self::AtMost(n) | Self::AtLeast(n) => n.is_finite(),
+            Self::Between(a,b) => a.is_finite() && b.is_finite() && a <= b,
+        }
+    }
     /// The verdict a bounded measurement interval supports.
     ///
     /// The interval is `(low, high)`, both endpoints included. A pass needs the whole interval
     /// inside the bound; a fail needs the whole interval outside it; anything else straddles the
     /// bound and is inconclusive.
     pub fn decide(&self, (low, high): (f64, f64)) -> check::Status {
-        if !(low.is_finite() && high.is_finite()) {
+        if !(low.is_finite() && high.is_finite() && low <= high && self.valid()) {
             return check::Status::Inconclusive;
         }
         match *self {
@@ -217,7 +226,28 @@ pub fn evaluate(
     criteria
         .iter()
         .map(|criterion| {
-            let found = observations.iter().find(|o| o.subject() == criterion.id);
+            // Keep the decisive observation. A more favorable repetition
+            // must not conceal a failed interval or incompatible units.
+            let classify = |o: &Observation| {
+                if !criterion.set_before_trial
+                    || o.value.unit != criterion.unit || o.uncertainty.unit != criterion.unit
+                    || !o.uncertainty.value.is_finite() || o.uncertainty.value < 0.
+                    || !o.value.value.is_finite() || o.instrument.trim().is_empty()
+                    || o.configuration.trim().is_empty()
+                {
+                    check::Status::Blocked
+                } else {
+                    criterion.limit.decide(o.interval())
+                }
+            };
+            let found = observations.iter().filter(|o| o.subject() == criterion.id)
+                .max_by_key(|o| match classify(o) {
+                    check::Status::Blocked => 4,
+                    check::Status::Failed => 3,
+                    check::Status::Inconclusive => 2,
+                    check::Status::Unrun => 1,
+                    check::Status::Passed => 0,
+                });
             let Some(observation) = found else {
                 return Verdict {
                     criterion: criterion.id.clone(),
@@ -228,11 +258,7 @@ pub fn evaluate(
                     unit_under_test: None,
                 };
             };
-            let status = if observation.value.unit != criterion.unit {
-                check::Status::Blocked
-            } else {
-                criterion.limit.decide(observation.interval())
-            };
+            let status = classify(observation);
             Verdict {
                 criterion: criterion.id.clone(),
                 status,

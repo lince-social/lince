@@ -51,3 +51,37 @@ impl Study for Method {
         ))
     }
 }
+
+/// Free expansion along the same through-thickness coordinate used by the
+/// slab solver. Piecewise linear temperature, constant alpha. The coefficient
+/// and temperature intervals are systematic over the full length.
+pub fn transfer_mm(length_mm:f64, field_k:&[f64], reference_k:f64, alpha_per_k:[f64;2],
+    temperature_error_k:f64)->Result<(f64,f64),String>{
+    if !(2..=4097).contains(&field_k.len()) || !(0.001..=10000.).contains(&length_mm)
+        || !(1.0..=5000.).contains(&reference_k) || field_k.iter().any(|t|!(1.0..=5000.).contains(t))
+        || !(0.0..=5000.).contains(&temperature_error_k) {
+        return Err("Review the thermal field, free length and temperature uncertainty".into())
+    }
+    let [alpha,uncertainty]=alpha_per_k;
+    if !alpha.is_finite() || !uncertainty.is_finite() || uncertainty<0.
+        || field_k.iter().any(|t|((t-reference_k).abs()+temperature_error_k)*(alpha.abs()+uncertainty)>0.01){
+        return Err("Outside the one percent linear expansion range".into())
+    }
+    let dx=length_mm/(field_k.len()-1) as f64;
+    let integral=field_k.windows(2).map(|v|((v[0]+v[1])*0.5-reference_k)*dx).sum::<f64>();
+    let nominal=alpha*integral;
+    let bound=integral.abs()*uncertainty+length_mm*temperature_error_k*(alpha.abs()+uncertainty);
+    Ok((nominal,bound))
+}
+
+#[cfg(test)]
+mod transfer_tests{
+    #[test]
+    fn gradient_and_systematic_uncertainty(){
+        // 50 K mean rise on 100 mm at 12 ppm/K.
+        let (travel,u)=super::transfer_mm(100.,&[300.,325.,350.,375.,400.],300.,[12e-6,1e-6],1.).unwrap();
+        assert!((travel-0.060).abs()<1e-10);
+        assert!((u-0.0063).abs()<1e-10);
+        assert!(super::transfer_mm(100.,&[300.],300.,[12e-6,1e-6],0.).is_err());
+    }
+}

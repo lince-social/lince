@@ -90,6 +90,47 @@ impl Binding {
         self.sheet_path.is_some() && self.symbol_uuid.is_some() && self.pin.is_some()
     }
 
+    /// Normalize only the root UUID of this project. An unresolved child may
+    /// never fall back to another copy that happens to share its symbol.
+    pub(crate) fn flatten_path(&mut self, root: &str) {
+        let Some(path) = self.sheet_path.as_deref() else { return };
+        if let Some(tail) = path.strip_prefix('/').and_then(|s| s.strip_prefix(root)) {
+            if tail.is_empty() {
+                self.sheet_path = Some("/".into());
+            } else if tail.starts_with('/') {
+                self.sheet_path = Some(tail.to_owned());
+            }
+        }
+    }
+
+    /// A reusable sheet has one symbol UUID per definition and one path per copy.
+    pub fn sheet_pin(&self) -> Option<lince_ecad::kicad::sheet::PinId> {
+        Some(lince_ecad::kicad::sheet::PinId {
+            path: self.sheet_path.clone()?,
+            symbol: self.symbol_uuid.clone()?,
+            number: self.pin.clone()?,
+        })
+    }
+
+    /// A logic port can name the source of a measurement without owning a
+    /// physical lead. Several lamp copies may subscribe to one anode.
+    pub fn signal(&self, scene: &lince_scene::doc::Document) -> bool {
+        use lince_scene::doc::{self, DefinitionKind, PortKind};
+        let Some(slot) = doc::keyed(scene, &self.occurrence) else { return false };
+        let Some(definition) = scene.definitions.get(&scene.placements[&slot].definition) else { return false };
+        matches!(&definition.kind, DefinitionKind::Device { interface }
+            if interface.ports.iter().any(|p| p.name.as_ref() == self.port.as_str()
+                && matches!(p.kind, PortKind::Signal(_))))
+    }
+
+    /// Identify the occurrence independently of its reference and terminal names.
+    pub fn belongs_to(&self, part: &lince_ecad::kicad::circuit::SheetPart) -> bool {
+        part.pins.values().any(|pin| {
+            self.sheet_path.as_ref() == Some(&pin.path)
+                && self.symbol_uuid.as_ref() == Some(&pin.symbol)
+        })
+    }
+
     /// Whether a board, footprint and at least one pad are all named.
     pub fn has_layout(&self) -> bool {
         self.board.is_some() && self.footprint_uuid.is_some() && !self.pad_uuids.is_empty()
@@ -606,6 +647,28 @@ pub fn writer(
 /// two files, is refused rather than merged; a seed file with no record counts as none.
 pub fn of_project(staged: &BTreeMap<String, crate::session::Staged>) -> Result<Bindings, Error> {
     project_records(staged).map(|(set, _)| set)
+}
+
+/// Resolve KiCad's absolute paths against the root file, without rewriting any
+/// stored association. A project without a sheet can still list unbound ports.
+pub fn for_sheet(staged: &BTreeMap<String, crate::session::Staged>) -> Result<Bindings, Error> {
+    let mut bindings = of_project(staged)?;
+    if !bindings.records().any(|b| b.sheet_path.as_deref().is_some_and(|p| p != "/")) {
+        return Ok(bindings);
+    }
+    let files = staged.iter().filter_map(|(path, f)| {
+        let name = path.strip_prefix("electronics/")?;
+        (name.ends_with(".kicad_sch") || name.ends_with(".kicad_pro"))
+            .then(|| (name.to_owned(), f.bytes.clone()))
+    }).collect();
+    if let Ok(sheet) = lince_ecad::kicad::circuit::ProjectSheet::read(&files)
+        && let Some(root) = sheet.at("/")
+    {
+        for record in bindings.records.values_mut() {
+            record.flatten_path(root.uuid());
+        }
+    }
+    Ok(bindings)
 }
 
 /// [`of_project`], with the file each record was read from.

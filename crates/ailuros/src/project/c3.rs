@@ -100,6 +100,16 @@ pub fn own_toolchain(id: &str, program: &Path) -> Result<()> {
     Ok(())
 }
 
+/// All three C3 job paths use the same compiler release, even if the generic
+/// worker knows how to use other Cargo releases for unrelated projects.
+fn pinned_program(id: &str, provider: &lince_worker::tool::profile::Provider) -> Result<()> {
+    own_toolchain(id, &provider.path)?;
+    if id.starts_with("cargo.") && provider.version.as_deref() != Some(RUST_TOOLCHAIN) {
+        return Err(format!("Select the C3 toolchain {RUST_TOOLCHAIN} for {id} in Tools."));
+    }
+    Ok(())
+}
+
 /// The pinned bare-metal board layer. It stands in the artifact's `idf` field
 /// the way ESP-IDF does for the S3, so one field names the platform SDK of
 /// whichever chip produced the image.

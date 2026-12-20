@@ -64,7 +64,7 @@ simulation = { workspace = true }
 transport = { workspace = true, features = ["terminal"] }
 utils = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2 = { workspace = true }
 serde.workspace = true
 toml.workspace = true
@@ -214,6 +214,8 @@ heap-audit = ["measure"]
 jemalloc = ["dep:tikv-jemallocator", "dep:tikv-jemalloc-sys"]
 
 [dev-dependencies]
+# Resolve the verification entries to actual Rust test declarations.
+syn = { version = "=2.0.119", features = ["full"] }
 fiote.workspace = true
 # Generate private recordings for the native file-source tests.
 image = { workspace = true, features = ["gif"] }

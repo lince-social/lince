@@ -252,10 +252,13 @@ impl StudySettings {
                 limit: "a positive, finite value".into(),
             });
         }
-        if self.elements() > self.max_elements {
+        if self.max_wall_ms == 0 || self.max_wall_ms > 600_000 {
+            return Err(Error::Budget { what: "the study wall time".into(), limit: "1 to 600000 ms".into() });
+        }
+        if self.refinement > 8 || self.elements() > self.max_elements.min(1_048_576) {
             return Err(Error::Budget {
                 what: format!("a mesh of {} elements", self.elements()),
-                limit: format!("{} elements", self.max_elements),
+                limit: format!("{} elements", self.max_elements.min(1_048_576)),
             });
         }
         Ok(())
@@ -372,7 +375,25 @@ pub fn property(
     at_k: f64,
 ) -> Result<f64, Error> {
     match query(material, name, direction, at_k) {
-        Answer::Value { value, .. } => Ok(value),
+        Answer::Value { value, unit, .. } => {
+            let error = |reason| Error::Material { property: name.into(), reason };
+            let (si, dimension) = lince_specimen::properties::material::to_si(value, &unit)
+                .map_err(error)?;
+            let expected = match name {
+                "youngs_modulus" | "yield_strength" | "tensile_strength" => "Pa",
+                "poisson_ratio" => "1",
+                "thermal_expansion" | "thermal_expansion_coefficient" => "1/K",
+                "thermal_conductivity" => "W/(m K)",
+                "density" => "kg/m3",
+                "specific_heat" | "specific_heat_capacity" => "J/(kg K)",
+                "heat_capacity" => "J/K",
+                _ => dimension,
+            };
+            if dimension != expected {
+                return Err(error(format!("expected {expected}, found {unit}")));
+            }
+            Ok(si)
+        }
         Answer::Unavailable { property, reason } => Err(Error::Material { property, reason }),
     }
 }

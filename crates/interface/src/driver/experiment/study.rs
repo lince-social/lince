@@ -2668,7 +2668,7 @@ mod tests {
         assert!(stale.contains(&result), "{stale:?}");
         assert!(
             session
-                .inspect(&result)
+                .inspect_result(&result)
                 .is_ok_and(|i| i.moved.iter().any(|p| p == ROOT)),
             "Inspect names the sheet that moved"
         );
@@ -2844,7 +2844,7 @@ mod tests {
         };
         assert!(late.line().contains("press Inspect"), "{}", late.line());
         assert!(
-            session.inspect(result).is_ok_and(|i| !i.current),
+            session.inspect_result(result).is_ok_and(|i| !i.current),
             "kept against its own inputs"
         );
     }

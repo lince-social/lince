@@ -39,3 +39,13 @@ Of 19 coded checkboxes beginning with a named test, 16 have an exact Rust test f
 | [drive_detail](institute/trails/ailuros/17-simulation.lingua#L59) | [Drive comparison](crates/network-solver/tests/drive.rs#L182) | Check both operating points and the startup refusal. |
 
 For each row, identify the builder's route and the independently derived expected result. Give the covering test the plan's exact name so the manager can locate it in the validation results.
+
+## Pass-one follow-up
+
+The fixes below await independent review and pass-two validation. The [verification record](crates/interface/verification/ailuros.json) links the affected plan items to their controls and expected results. No plan marks changed.
+
+1. **Supplier copy.** In Dependencies, enter the project payload path when declaring the item. The review retains the path when the bytes change. Redeclare the new revision and accept it before it travels. The [coupon test](crates/ailuros-project/tests/dependencies.rs) checks both unreviewed and previously approved replacements, the dependent fit, the unrelated sheet, review reload, undo and redo.
+2. **Energy.** In Inspector → Power, name the experiment and use **Record energy balance**. The [native case](crates/interface/cases/ailuros-energy-balance.case) covers 2–4 s over the drive and housing. The residual is 10 − 9.17 − (2 × 0.25) − 0.3 = 0.03 J. The 0.8 J winding transfer stays inside the boundary. The combined uncertainty is √0.001 J, about 0.031623 J, against a numerical tolerance of 0.001 J.
+3. **Credit.** [The journey test](crates/interface/src/driver/requirements.rs) requires the bench and reopen to pass in order. Simulation detail supplies the single-case check.
+4. **Laboratory.** The [panel](crates/interface/src/driver/panel.rs) offers New Ailuros project and Open .ailuros. The [suite](crates/interface/src/driver/suite.rs) includes the case once in both the common interface run and the Ailuros selection, after the mandatory Protein case.
+5. **Named checks.** Find [`lamp_energy`](crates/ailuros-project/tests/power.rs) in the project group, [`firmware_target`](crates/ailuros/tests/firmware_chain.rs) in the dedicated firmware-target job and [`drive_detail`](crates/network-solver/tests/drive.rs) in the circuits group. The firmware chain needs the pinned toolchain and runs separately from ordinary crate tests.

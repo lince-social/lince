@@ -131,11 +131,7 @@ struct Join {
 
 impl<'a> Board<'a> {
     fn new(layout: &'a LayoutDoc, contacts: &'a Contacts) -> Board<'a> {
-        let strip: BTreeMap<&str, &str> = layout
-            .holes
-            .iter()
-            .map(|(name, hole)| (name.as_str(), hole.group.as_str()))
-            .collect();
+        let strip = layout.conductors(None);
         let mut joins: BTreeMap<&str, Vec<Join>> = BTreeMap::new();
         for part in layout.jumper_parts() {
             // A jumper with one end or three carries nothing the bench can state.

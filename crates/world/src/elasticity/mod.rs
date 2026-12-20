@@ -7,6 +7,8 @@ mod multigrid;
 /// The mount study of Ailuros 07 over the part's own named regions, behind a bounded job. The
 /// pinned fixture below stays the control.
 pub mod study;
+/// Selected solid studies on the same incompatible-mode bricks as the controls.
+pub mod selected;
 use grid::{Grid, SIZE};
 use multigrid::Hierarchy;
 use serde::{Deserialize, Serialize};

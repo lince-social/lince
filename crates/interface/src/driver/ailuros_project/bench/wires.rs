@@ -80,7 +80,7 @@ pub(crate) fn start_of(
 ) -> Result<String, String> {
     let hole = match selected {
         ObjectKey::Contact { hole } => hole.clone(),
-        ObjectKey::SheetPin { .. } | ObjectKey::BoardPad { .. } => {
+        ObjectKey::SheetPin { .. } | ObjectKey::BoardPad { .. } | ObjectKey::Port { .. } => {
             match seat::terminal_holes(session, selected)? {
                 Some((holes, line)) => holes
                     .into_iter()
@@ -100,7 +100,7 @@ pub(crate) fn start_of(
 }
 
 /// `hole` when it is free, else the nearest free hole of its conductive group.
-fn nearest_free(layout: &LayoutDoc, contacts: &Contacts, hole: &str) -> Result<String, String> {
+pub(super) fn nearest_free(layout: &LayoutDoc, contacts: &Contacts, hole: &str) -> Result<String, String> {
     let at = layout
         .holes
         .get(hole)
@@ -109,10 +109,11 @@ fn nearest_free(layout: &LayoutDoc, contacts: &Contacts, hole: &str) -> Result<S
     if !occupied.contains_key(hole) {
         return Ok(hole.to_owned());
     }
+    let groups = layout.conductors(None);
     layout
         .holes
         .iter()
-        .filter(|(name, h)| h.group == at.group && !occupied.contains_key(name.as_str()))
+        .filter(|(name, _)| groups.get(name.as_str()) == groups.get(hole) && !occupied.contains_key(name.as_str()))
         .min_by_key(|(name, h)| {
             let (dx, dy) = (
                 i128::from(h.at[0] - at.at[0]),
@@ -216,6 +217,21 @@ pub(crate) fn plan_new(
     bends: &[[i64; 2]],
     end: &str,
 ) -> Result<Planned, String> {
+    let (mut layout_after, mut after) = (layout.clone(), contacts.clone());
+    let (_, mut plan) = append_wire(&mut layout_after, &mut after, start, bends, end)?;
+    plan.lines.extend(affected((layout, contacts), (&layout_after, &after)));
+    Ok(plan)
+}
+
+/// Reserve both free sockets on a scratch board while planning a bundle.
+/// The returned edits still go through the ordinary guarded prototype.
+pub(super) fn append_wire(
+    layout: &mut LayoutDoc,
+    contacts: &mut Contacts,
+    start: &str,
+    bends: &[[i64; 2]],
+    end: &str,
+) -> Result<(u64, Planned), String> {
     if start == end {
         return Err(format!(
             "a wire needs two holes; {start} is where it starts"
@@ -229,24 +245,21 @@ pub(crate) fn plan_new(
         bends: bends.to_vec(),
         rgb: RGB,
     };
-    let mut layout_after = layout.clone();
-    layout_after
+    layout
         .define_jumper(id, jumper.clone())
         .map_err(|e| e.to_string())?;
-    let mut after = contacts.clone();
     for (pin, socket) in [("1", start), ("2", end)] {
-        after
+        contacts
             .occupy(&part, pin, socket)
             .map_err(|e| e.to_string())?;
     }
-    let mut lines = vec![format!(
+    let lines = vec![format!(
         "{part}: {start} → {end}{}",
         match bends.len() {
             0 => String::new(),
             n => format!(" through {n} bend(s)"),
         }
     )];
-    lines.extend(affected((layout, contacts), (&layout_after, &after)));
     // Declared, then attached through the prototype guard, which writes its two end rows.
     let attach = Command::Attach {
         id,
@@ -258,7 +271,7 @@ pub(crate) fn plan_new(
         Edit::Bench(Command::DefineJumper { id, jumper }),
         Edit::Bench(attach),
     ]);
-    Ok(Planned { edit, lines })
+    Ok((id, Planned { edit, lines }))
 }
 
 /// The jumper end in `hole`: its part and pin.
@@ -606,22 +619,20 @@ pub(crate) fn plan_duplicate(
         .filter(|p| !jumpers.contains(*p))
         .collect();
     if !parts.is_empty() {
-        let file = seat::root_sheet(session).ok_or("this project has no root sheet")?;
-        let bytes = session
-            .bytes_of(&file)
-            .ok_or_else(|| format!("{file} is not staged"))?;
-        let sheet = lince_ecad::kicad::sheet::SheetFile::parse(&file, bytes)
-            .map_err(|e| format!("{file} does not read: {e}"))?;
+        let sheet = crate::driver::ailuros_project::circuit::sheet(session)?;
+        let drawn = sheet.parts()?;
         let libraries = libraries::collect(session);
         let mut beyond = 0;
         for part in parts {
-            let placed = sheet
-                .symbols()
-                .iter()
-                .find(|s| s.reference == part)
-                .ok_or_else(|| {
-                    format!("{part} is on the bench but not on the sheet, so it has no symbol to duplicate")
-                })?;
+            let mut found = drawn.iter().filter(|p| p.reference == part);
+            let Some(source) = found.next() else {
+                return Err(format!("{part} is on the bench but not on the sheet, so it has no symbol to duplicate"));
+            };
+            if found.next().is_some() {
+                return Err(format!("Annotate the copies of {part} separately before duplicating"));
+            }
+            let placed = source.pins.values().find_map(|pin| sheet.drawing(pin)?.symbol_by_uuid(&pin.symbol))
+                .ok_or_else(|| format!("No placed symbol for {part}"))?;
             let mut candidate = libraries
                 .parts
                 .iter()
@@ -1300,7 +1311,7 @@ mod tests {
             ])
         );
         // Each copy is a symbol of the same library part and value, with a model selection.
-        let file = seat::root_sheet(&session).expect("a root sheet");
+        let file = format!("electronics/{}", crate::driver::ailuros_project::circuit::sheet(&session).unwrap().root());
         let sheet = lince_ecad::kicad::sheet::SheetFile::parse(
             &file,
             session.bytes_of(&file).expect("staged"),

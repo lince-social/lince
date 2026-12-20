@@ -32,6 +32,18 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Not publishe
 # A wrong entry is refused; an open is recorded and blocks; the right observations hold.
 click field "Inspection step" in "Ailuros Project"
 type "continuity"
+click field "Inspection instrument" in "Ailuros Project"
+key Ctrl+A
+type "inspection bench 1"
+click field "Inspection configuration" in "Ailuros Project"
+key Ctrl+A
+type "continuity and position"
+click field "Inspection time" in "Ailuros Project"
+key Ctrl+A
+type "1734000000000"
+click field "Inspection uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0"
 click field "Inspection observed" in "Ailuros Project"
 type "3"
 click button "Record inspection" in "Ailuros Project"
@@ -46,7 +58,7 @@ click field "Inspection observed" in "Ailuros Project"
 key Ctrl+A
 type "3, 0"
 click button "Record inspection" in "Ailuros Project"
-wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded continuity in evidence/inspection/continuity.json: 3 continuous group(s) and no unintended join. It meets * and the step holds."
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded continuity in evidence/inspection/continuity.000002.json: 3 continuous group(s) and no unintended join. It meets * and the step holds."
 click field "Inspection step" in "Ailuros Project"
 key Ctrl+A
 type "faces"
@@ -58,6 +70,18 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded fac
 click field "Inspection step" in "Ailuros Project"
 key Ctrl+A
 type "drills"
+click field "Inspection instrument" in "Ailuros Project"
+key Ctrl+A
+type "pin gauge set"
+click field "Inspection configuration" in "Ailuros Project"
+key Ctrl+A
+type "finished diameter mm"
+click field "Inspection time" in "Ailuros Project"
+key Ctrl+A
+type "1734000001000"
+click field "Inspection uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
 click field "Inspection observed" in "Ailuros Project"
 key Ctrl+A
 type "1, 1, 1, 0.4"

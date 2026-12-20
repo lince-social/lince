@@ -410,13 +410,13 @@ pub(super) fn sheet_pin_of(
     board: &BoardFile,
     pad: &PadRef,
 ) -> Result<(PinId, String), String> {
-    let pin = board.cross_probe(pad.clone()).ok_or_else(|| {
+    let sheet = super::circuit::sheet(session)?;
+    let pin = sheet.pins_on(board)?.pin(pad).cloned().ok_or_else(|| {
         format!(
-            "pad {} of placement {} answers to no sheet pin: its placement has no path",
+            "pad {} of placement {} answers to no sheet pin on this hierarchy",
             pad.pad, pad.footprint
         )
     })?;
-    let sheet = super::circuit::sheet(session)?;
     let label = sheet.label(&pin).ok_or_else(|| {
         format!("the sheet has no symbol {} for pad {}", pin.symbol, pad.pad)
     })?;
@@ -444,51 +444,35 @@ pub(super) fn selected_terminal(
     path: &str,
     board: &BoardFile,
 ) -> Result<Option<(Vec<PadRef>, String)>, String> {
-    let parts = || -> Result<_, String> {
-        lince_ecad::kicad::circuit::ProjectSheet::read(files)?.parts()
-    };
-    let (part, number) = match selected {
-        Some(ObjectKey::BoardPad {
-            board: on,
-            footprint,
-            pad,
-        }) if on == path => {
-            let placement = board
-                .placement(footprint)
-                .ok_or_else(|| format!("the board has no placement {footprint}"))?;
-            let reference = placement
-                .reference()
-                .ok_or_else(|| format!("placement {footprint} has no reference"))?;
-            let part = parts()?
-                .into_iter()
-                .find(|p| p.reference == reference)
-                .ok_or_else(|| format!("the sheet has no part {reference}"))?;
-            (part, pad.clone())
+    if !matches!(selected, Some(ObjectKey::SheetPin { .. }))
+        && !matches!(selected, Some(ObjectKey::BoardPad { board: on, .. }) if on == path)
+    {
+        return Ok(None);
+    }
+    let sheet = ProjectSheet::read(files)?;
+    let mapped = sheet.pins_on(board)?;
+    let id = match selected {
+        Some(ObjectKey::BoardPad { footprint, pad, .. }) => {
+            let at = PadRef { footprint: footprint.clone(), pad: pad.clone() };
+            mapped.pin(&at).cloned().ok_or_else(|| {
+                format!("No sheet terminal for {footprint} pad {pad}")
+            })?
         }
-        Some(ObjectKey::SheetPin {
-            sheet_path,
-            symbol,
-            pin,
-        }) => {
-            let Some(part) = parts()?.into_iter().find(|p| {
-                p.pins
-                    .values()
-                    .any(|id| &id.path == sheet_path && &id.symbol == symbol)
-            }) else {
-                return Ok(None);
-            };
-            (part, pin.clone())
+        Some(ObjectKey::SheetPin { sheet_path, symbol, pin }) => {
+            let pin = PinId { path: sheet_path.clone(), symbol: symbol.clone(), number: pin.clone() };
+            let Some(id) = sheet.placed_pin(&pin) else { return Ok(None) };
+            id.clone()
         }
         _ => return Ok(None),
     };
-    let terminal = local_terminal(files, &part.symbol, &number)?.ok_or_else(|| {
+    let part = sheet.parts()?.into_iter()
+        .find(|p| p.pins.get(&id.number) == Some(&id))
+        .ok_or_else(|| format!("Missing component for {} pin {}", id.symbol, id.number))?;
+    let number = &id.number;
+    let terminal = local_terminal(files, &part.symbol, number)?.ok_or_else(|| {
         format!("{} {} has no terminal {number}", part.reference, part.symbol)
     })?;
-    let Some(placement) = board
-        .placements()
-        .iter()
-        .find(|p| p.reference() == Some(part.reference.as_str()))
-    else {
+    let Some(placement) = mapped.pad(&id).and_then(|p| board.placement(&p.footprint)) else {
         return Ok(Some((
             Vec::new(),
             format!("{} {} · not placed on this board", part.reference, terminal.line()),
@@ -520,8 +504,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     // Add board from sheet: the stack, the outline and the footprints.
     let row = look::wrap_row(w, section);
     let stack = field(w, row, "Stack", "2", 40.);
-    let width = field(w, row, "Outline width", "40", 60.);
-    let height = field(w, row, "Outline height", "20", 60.);
+    let width = field(w, row, "Board outline width", "60", 60.);
+    let height = field(w, row, "Board outline height", "25", 60.);
     let footprints = field(w, row, "Footprints", "", 200.);
     {
         let v = view.clone();
@@ -628,6 +612,23 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     Err(why) => format!("the selection names no terminal: {why}"),
                 },
             )
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Finished board", move |w| {
+            let Some(shared) = v.shared(w) else { return Arc::from("No project opened.") };
+            let _ = w.get(shared.turn);
+            Arc::from(the_board(&shared).and_then(|(_, _, board)| {
+                let finished = lince_ecad::kicad::finished::Finished::read(&board, [0, 0])?;
+                let mut lines = vec![finished.summary()];
+                for part in board.placements() {
+                    let frame = lince_ecad::kicad::finished::attachment(&finished.axes, part);
+                    lines.push(format!("{} · {:?} · attachment {:?} nm · {}° · outward {:?}",
+                        part.reference().unwrap_or(&part.uuid), frame.side, frame.at, frame.angle as f64 / 1000., frame.axes[2]));
+                }
+                Ok(lines.join("\n"))
+            }).unwrap_or_else(|e| e))
         });
     }
     // The fabrication process the board is checked against, and the cross-section's planes.
@@ -747,10 +748,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 None => "no board yet".to_owned(),
                 Some(Err(why)) => format!("the board cannot be read: {why}"),
                 Some(Ok((_, name, board))) => {
-                    match lince_ailuros_project::bindings::of_project(
+                    match lince_ailuros_project::bindings::for_sheet(
                         shared.session.borrow().sources(),
                     ) {
-                        Ok(bindings) => bindings_text(&bindings, &name, &board),
+                        Ok(bindings) => bindings_text(&shared.session.borrow(), &bindings, &name, &board),
                         Err(why) => format!("the bindings cannot be read: {why}"),
                     }
                 }
@@ -798,29 +799,38 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             };
             let t = [net, from, to, first, last, via_x, via_y, track]
                 .map(|f| look::field_text(w, f));
-            let edits = (|| -> Result<Vec<kicad_edit::Edit>, String> {
+            let edits = (|| -> Result<_, String> {
                 let (_, name, board) = the_board(&shared)?;
                 let via = match (t[5].trim(), t[6].trim()) {
                     ("", "") => None,
                     (x, y) => Some([length("via x", x)?, length("via y", y)?]),
                 };
                 let request = RouteRequest {
-                    net: t[0].trim().to_owned(),
+                    net: if t[0].trim().is_empty() {
+                        // Bench proposals can assign a generated name. Resolve it from the pad
+                        // and let route_net verify both endpoints and both layers as usual.
+                        let (part, pad) = lince_ecad::kicad::new_board::board_pad(&board, t[1].trim())?;
+                        part.nets.get(&pad.number).cloned()
+                            .ok_or_else(|| format!("{} has no assigned net", t[1].trim()))?
+                    } else {
+                        t[0].trim().to_owned()
+                    },
                     from: t[1].trim().to_owned(),
                     to: t[2].trim().to_owned(),
                     layers: (t[3].trim().to_owned(), t[4].trim().to_owned()),
                     via,
                     width: length("track width", &t[7])?,
                 };
-                route_net(&board, &name, &request, &mut Identities::fresh())
+                let edits = route_net(&board, &name, &request, &mut Identities::fresh())?;
+                Ok((request, edits))
             })();
             match edits {
                 Err(why) => v.say(w, format!("Not routed: {why}")),
-                Ok(edits) => super::apply_edit(
+                Ok((route, edits)) => super::apply_edit(
                     w,
                     &v,
                     &shared,
-                    &format!("Route {} from {} to {}", t[0].trim(), t[1].trim(), t[2].trim()),
+                    &format!("Route {} from {} to {}", route.net, route.from, route.to),
                     Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
                 ),
             }
@@ -2072,7 +2082,7 @@ fn pad_labels<'a>(board: &BoardFile, pads: impl IntoIterator<Item = &'a PadRef>)
 /// difference, the groups the copper forms.
 pub(super) fn copper_text(sheet: &ProjectSheet, board: &BoardFile) -> String {
     let checked = (|| -> Result<_, String> {
-        Ok((board.compare_checked(sheet.graph())?, board.islands()?))
+        Ok((board.compare_project(sheet)?, board.islands()?))
     })();
     let (found, islands) = match checked {
         Ok(both) => both,
@@ -2113,6 +2123,7 @@ pub(super) fn copper_text(sheet: &ProjectSheet, board: &BoardFile) -> String {
                     pieces.join(" | ")
                 )
             }
+            DiscrepancyKind::Unrouted if d.pads.is_empty() => d.nets.join(", "),
             DiscrepancyKind::Unrouted => format!(
                 "unrouted: {} on sheet net {} reach no copper beyond their pads",
                 pad_labels(board, &d.pads),
@@ -2127,16 +2138,25 @@ pub(super) fn copper_text(sheet: &ProjectSheet, board: &BoardFile) -> String {
 /// terminal (symbol UUID and pin) alone, and whether the layout fields it stored still name that
 /// pad (`head-test.sense → J1.2 on the front · stored pad agrees`). A stored footprint or pad this
 /// board no longer carries is named, not silently followed.
-pub(super) fn bindings_text(bindings: &Bindings, name: &str, board: &BoardFile) -> String {
+pub(super) fn bindings_text(session: &Session, bindings: &Bindings, name: &str, board: &BoardFile) -> String {
+    let sheet = match super::circuit::sheet(session) {
+        Ok(sheet) => sheet,
+        Err(e) => return format!("The sheet cannot be read · {e}"),
+    };
+    let mapped = match sheet.pins_on(board) {
+        Ok(pins) => pins,
+        Err(e) => return e,
+    };
     let mut lines = Vec::new();
     for b in bindings.records() {
         let port = format!("{}.{}", b.occurrence, b.port);
-        let (Some(symbol), Some(pin)) = (&b.symbol_uuid, &b.pin) else {
+        let Some(id) = b.sheet_pin() else {
             lines.push(format!("{port} → no sheet pin yet"));
             continue;
         };
-        let found = board
-            .cross_probe_pin(&PinId::root(symbol, pin))
+        let (symbol, pin) = (&id.symbol, &id.number);
+        let found = sheet.placed_pin(&id)
+            .and_then(|pin| mapped.pad(pin).cloned())
             .and_then(|pad| Some((board.placement(&pad.footprint)?, pad)));
         let Some((placement, pad)) = found else {
             lines.push(format!("{port} → pin {pin} of symbol {symbol} has no pad on {name}"));
@@ -2316,7 +2336,7 @@ pub(super) const LIMITS: rules::Limits = rules::Limits {
     min_width: 200_000,
     min_drill: 250_000,
     min_ring: 100_000,
-    edge: 300_000,
+    edge: lince_ecad::kicad::finished::POUR_EDGE,
 };
 
 /// The one project revision the board's checks are read from: the saved revision the draft is
@@ -2475,64 +2495,18 @@ pub(crate) fn release_blocks(session: &Session, board: &BoardFile, path: &str) -
         Ok(chosen) => chosen,
         Err(why) => return vec![format!("fabrication: the selected process does not read: {why}")],
     };
-    let mut out = Vec::new();
-    let checked = (|| -> Result<_, String> {
-        let layout = layout::design(board)?;
-        let stack = layout::stack(board)?;
-        let doc = Document::new(1, layout.design)?;
-        let found = constraints(session, board);
-        process::check(
-            &doc,
-            &process::Board {
-                layers: &layout.layers,
-                stack: &stack,
-                mask_expansion: layout::mask_expansion(board)?,
-                constraints: &found,
-            },
-            &chosen.process,
-            &[],
-        )
-    })();
+    let omitted = board.placements().iter()
+        .filter(|p| !super::delivery::fitted(board,p))
+        .map(|p|p.uuid.clone())
+        .collect();
+    let checked = lince_ecad::kicad::finished::Finished::read(board, [0, 0])
+        .and_then(|physical| fabrication::shop::prepare(
+            &physical, &chosen.process, &constraints(session,board), &omitted,
+        ));
     match checked {
-        Ok(checked) => out.extend(
-            checked
-                .unsupported
-                .iter()
-                .map(|u| format!("fabrication: {path}: {}", u.what)),
-        ),
-        Err(why) => out.push(format!("fabrication: {path} was not checked: {why}")),
+        Ok(job) => job.blocks.into_iter().map(|why| format!("fabrication: {path}: {why}")).collect(),
+        Err(why) => vec![format!("fabrication: {path} was not checked: {why}")],
     }
-    out.extend(delivery_blocks(board).into_iter().map(|why| format!("fabrication: {path}: {why}")));
-    out
-}
-
-/// What the delivery of `board` itself states wrong (11, known export faults): the files are
-/// written, the drill file is read back against the document ([`fabrication_review::compare`],
-/// which refuses a slot routed off its true centre line), and the IPC-2581C document is read back
-/// and checked by [`fabrication_review::blocks_placement`]: a part or land turned the wrong way,
-/// and every slot, by pad, while IPC-D-356A cannot state one. Each reason names its pads.
-fn delivery_blocks(board: &BoardFile) -> Vec<String> {
-    let checked = (|| -> Result<Vec<String>, String> {
-        let layout = layout::design(board)?;
-        let doc = Document::new(1, layout.design)?;
-        let files = fabrication::export_stack(&doc, doc.revision(), &layout.layers)?;
-        fabrication_review::compare(&doc, &files)
-            .map_err(|why| format!("the delivery reads back refused: {why}"))?;
-        let xml = fabrication::export_ipc2581(&doc, doc.revision(), &layout.layers)?;
-        let back =
-            fabrication_review::readback_ipc2581(&xml, fabrication_review::ReadLimits::default())?;
-        Ok(fabrication_review::blocks_placement(&back, &doc)
-            .into_iter()
-            .map(|b| {
-                if b.objects.is_empty() {
-                    b.reason
-                } else {
-                    format!("{} ({})", b.reason, b.objects.join(", "))
-                }
-            })
-            .collect())
-    })();
-    checked.unwrap_or_else(|why| vec![format!("the delivery was not checked: {why}")])
 }
 
 /// `Board rules`: the rule check of `board` against the process the project selects, with the
@@ -2574,6 +2548,7 @@ pub(super) fn rules_text(board: &BoardFile) -> String {
 /// not read yet, is named rather than left out).
 pub(super) fn rules_report(board: &BoardFile, chosen: &Chosen, constraints: &Constraints) -> String {
     let checked = (|| -> Result<(Document, process::Checked), String> {
+        lince_ecad::kicad::finished::current(board)?;
         let layout = layout::design(board)?;
         let stack = layout::stack(board)?;
         let expansion = layout::mask_expansion(board)?;
@@ -2658,7 +2633,8 @@ pub(super) fn rules_report(board: &BoardFile, chosen: &Chosen, constraints: &Con
 /// [`fabrication_review::compare`], or why nothing was delivered.
 pub(super) fn fabrication_text(board: &BoardFile) -> String {
     let delivered = (|| -> Result<String, String> {
-        let layout = layout::design(board)?;
+        let physical = lince_ecad::kicad::finished::Finished::read(board, [0,0])?;
+        let layout = physical.fabrication()?;
         let doc = Document::new(1, layout.design)?;
         let files = fabrication::export_stack(&doc, doc.revision(), &layout.layers)?;
         let names: Vec<&str> = files.keys().map(String::as_str).collect();
@@ -3541,15 +3517,52 @@ mod tests {
             .expect("the codec reads it")
     }
 
+    #[test]
+    fn board_identity_uses_the_root_and_keeps_same_named_nets_separate() {
+        use std::collections::BTreeSet;
+        let s = card();
+        let sheet = super::super::circuit::sheet(&s).unwrap();
+        let board = board_in(&s);
+        let pin = sheet.terminal("J1.2").unwrap().clone();
+        let pad = sheet.pins_on(&board).unwrap().pad(&pin).unwrap().clone();
+        let path = board.placement(&pad.footprint).unwrap().path.as_ref().unwrap();
+        let root = sheet.at("/").unwrap().uuid();
+        let alternate = if path.starts_with(&format!("/{root}/")) {
+            sheet.instance_path(path).to_owned()
+        } else {
+            format!("/{root}{path}")
+        };
+        let text = std::str::from_utf8(board.bytes()).unwrap().replace(path.as_str(), &alternate);
+        let changed = BoardFile::parse(CARD_NAME, text.as_bytes()).unwrap();
+        assert_eq!(changed.placement(&pad.footprint).unwrap().path.as_ref(), Some(&alternate));
+        let mapped = sheet.pins_on(&changed).unwrap();
+        assert_eq!(mapped.pin(&pad), Some(&pin));
+        assert_eq!(mapped.pad(&pin), Some(&pad));
+        assert_eq!(copper_text(&sheet, &changed), copper_text(&sheet, &board));
+
+        let mut graph = sheet.graph().clone();
+        let original = graph.group_of(&pin).unwrap();
+        graph.groups[original].remove(&pin);
+        let split = graph.groups.len();
+        graph.groups.push(BTreeSet::from([pin]));
+        for (i, instance) in [(original, "a"), (split, "b")] {
+            graph.names.insert(i, "FB".into());
+            graph.net_names.insert(i, BTreeSet::from([format!("/{instance}/FB")]));
+        }
+        let findings = board.compare_checked(&graph).unwrap();
+        assert!(findings.iter().any(|d| d.kind == DiscrepancyKind::Short
+            && d.nets == ["/a/FB", "/b/FB"]));
+    }
+
     fn copper_of(session: &Session) -> String {
         let sheet = super::super::circuit::sheet(session).expect("the sheet reads");
         copper_text(&sheet, &board_in(session))
     }
 
     fn bindings_of(session: &Session) -> String {
-        let bindings = lince_ailuros_project::bindings::of_project(session.sources())
+        let bindings = lince_ailuros_project::bindings::for_sheet(session.sources())
             .expect("the bindings read");
-        bindings_text(&bindings, CARD_NAME, &board_in(session))
+        bindings_text(session, &bindings, CARD_NAME, &board_in(session))
     }
 
     /// 11, "Test `board_from_sheet` by routing the divider from the saved bench file": the card
@@ -4297,6 +4310,21 @@ mod tests {
         apply_all(&mut session, edits);
         let board = board_in(&session);
         let said = pour::pours_text(&board, ROUTER.edge);
+        // An imported edit may change a zone before the pour is recomputed.
+        // Every physical consumer must flag that revision as stale.
+        {
+            use lince_ecad::kicad::finished::Finished;
+            let mut changed = board.source().clone();
+            let zone = changed.children_named(0, "zone")[0];
+            let drop_fills = changed.children_named(zone, "filled_polygon").into_iter()
+                .map(|node| lince_ecad::kicad::sexpr::Rewrite::Delete { node }).collect::<Vec<_>>();
+            changed.rewrite(&drop_fills).unwrap();
+            let stale = BoardFile::parse(CARD_NAME, changed.bytes()).unwrap();
+            let Err(reason) = Finished::read(&stale, [0, 0]) else { panic!("accepted a stale pour") };
+            assert!(reason.contains("RET") && reason.contains("needs refilling"));
+            assert!(fabrication_text(&stale).contains("needs refilling"));
+            assert!(Finished::read(&board, [0, 0]).is_ok());
+        }
         assert!(said.starts_with("RET pour on F.Cu: ") && said.ends_with(" · filled"), "{said}");
         assert_eq!(copper_of(&session), ROUTED, "the pour joins RET alone");
 

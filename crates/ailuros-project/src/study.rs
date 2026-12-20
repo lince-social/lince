@@ -25,6 +25,10 @@
 //! numerical error stay three separate numbers ([`Prediction`]): adding them up loses which one
 //! would have to change for the comparison to close.
 
+pub mod portable;
+pub mod divider;
+pub mod measurement;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -342,10 +346,16 @@ impl DividerCheck {
                 "a divider check names its id and its deck".to_string(),
             ));
         }
+        if self.analysis != "operating-point" || self.expected.is_empty()
+            || !self.expected.keys().eq(self.absolute_tolerance.keys())
+            || self.expected.values().any(|x| !x.is_finite())
+        {
+            return Err(Error::Refused("Select an operating point with finite readings and one limit per quantity.".into()));
+        }
         for name in self.expected.keys() {
-            if !self.absolute_tolerance.contains_key(name) {
+            if name.trim().is_empty() || !self.absolute_tolerance[name].is_finite() || self.absolute_tolerance[name]<0. {
                 return Err(Error::Refused(format!(
-                    "{}: {name} is expected with no absolute tolerance",
+                    "{}: {name} needs a nonnegative absolute tolerance",
                     self.id
                 )));
             }
@@ -382,6 +392,10 @@ impl DividerCheck {
     /// Whether a reading agrees, by name. An unexpected name, or one with no reading, is refused
     /// rather than passed over.
     pub fn agrees(&self, read: &BTreeMap<String, f64>) -> Result<bool, Error> {
+        self.validate()?;
+        if !read.keys().eq(self.expected.keys()) || read.values().any(|v| !v.is_finite()) {
+            return Err(Error::Refused(format!("{} needs the exact finite observations named in the recipe.",self.id)));
+        }
         for (name, expected) in &self.expected {
             let tolerance = self.absolute_tolerance[name];
             let found = read.get(name).ok_or_else(|| {

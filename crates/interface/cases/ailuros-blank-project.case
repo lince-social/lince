@@ -4,13 +4,14 @@
 # saved twice, and every view closed. The reopen through Files, the revoked destination and the
 # recovery are `ailuros-blank-project-reopen.case`; the recovered file is read back in a process of
 # its own by `ailuros-blank-project-recovered.case`. One case is one process, so each reopen is a
-# genuine relaunch over the same folder.
+# genuine relaunch from a verified copy of the saved file.
 #
 # Expected values are known before the run: a blank sheet project is one root sheet, no sub-sheet
 # and no board, with no example part added.
 case ailuros_blank_project
 tags interface ailuros
 timeout 60
+recipient
 data "ailuros-blank"
 grant create "ailuros-blank/Head.ailuros"
 
@@ -26,9 +27,10 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Started Head
 wait for label "Project structure" in "Ailuros Project" value "1 root sheet · 0 sub-sheets · no board"
 
 # The authoring paths of this build (01), measured from the bundled cases: the project itself is
-# the one path created, edited, saved and reopened, and the one that offers a blank project.
-wait for label "Authoring paths" in "Ailuros Project" value "14 paths · 1 create, edit, save and reopen · *"
+# the one path created, edited, saved and reopened, and one of three that offer a blank project.
+wait for label "Authoring paths" in "Ailuros Project" value "15 paths · 1 create, edit, save and reopen · *"
 expect label "Authoring path · Ailuros Project" in "Ailuros Project" value "Store · Ailuros Project → export: * · create, edit, save and reopen (*) · offers a blank project and Open"
+expect label "Authoring path · New Ailuros project" in "Ailuros Project" value "Laboratory · New Ailuros project → export: * (ailuros_laboratory_offers) · offers a blank project and Open"
 expect label "Authoring path · Karma Castle" in "Ailuros Project" value "Karma · Karma Castle → firmware: *"
 
 # Save once: the first save asks where, and the picker grants exactly the one new file.

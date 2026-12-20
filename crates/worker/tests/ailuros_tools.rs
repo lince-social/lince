@@ -339,7 +339,7 @@ fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reac
         assert!(inv.only_fixed_parts(), "{}", adapter.id);
         for name in adapter.inputs {
             assert!(
-                inv.input_dir().join(name).is_file(),
+                inv.input_dir().join(tool::staged_input(adapter, name)).is_file(),
                 "{}: {name} was not staged",
                 adapter.id
             );
@@ -1466,14 +1466,19 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
         "the manifest's folder is read-only, so the target directory is in staging"
     );
 
-    // Every other adapter may never run what it writes, and every adapter but the two Cargo
+    // Only Cargo build and test run what they write. Every adapter but the Cargo
     // capabilities is given no environment at all. A vendor job has one of its own — a Cargo home
     // inside staging is what keeps a registry token out of reach — and it is not a build's: it
     // carries no CARGO_NET_OFFLINE, because fetching is the whole of what it does. The image step
     // is given one folder and nothing else: an empty home inside its own staging tree, because
     // espflash will not start without a home folder and must not read a person's own.
-    for adapter in adapters().iter().filter(|a| a.id != "cargo.build") {
-        assert!(!adapter.runs_what_it_writes(), "{}", adapter.id);
+    for adapter in adapters().iter().filter(|a| !a.runs_what_it_writes()) {
+        if adapter.id == "cargo.metadata" {
+            assert!(!adapter.needs_network());
+            assert_eq!(tool::environment(adapter), tool::environment(build));
+            assert_eq!(tool::staging_environment(adapter), tool::staging_environment(build));
+            continue;
+        }
         if adapter.id == "cargo.vendor" {
             continue;
         }
@@ -2062,7 +2067,7 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
         .collect();
     assert_eq!(
         staging,
-        ["cargo.build", "cargo.test", "cargo.vendor"],
+        ["cargo.build", "cargo.test", "cargo.metadata", "cargo.vendor"],
         "the registered adapters handed a whole project"
     );
     assert_eq!(tool::STAGES_A_TREE.to_vec(), staging);
@@ -2787,11 +2792,17 @@ fn every_capability_the_trail_names_is_registered_exactly_once() {
         "kicad.pcb.drc",
         "kicad.pcb.ipc2581",
         "ngspice.batch",
+        "icarus.elaborate",
         "icarus.compile",
         "icarus.simulate",
+        "yosys.synthesize",
+        "nextpnr.ice40",
+        "icepack.bitstream",
         "openroad.flow",
         "opensta.timing",
         "cargo.build",
+        "cargo.test",
+        "cargo.metadata",
         "cargo.vendor",
         "esptool.elf2image",
         "espflash.save-image",
@@ -2803,8 +2814,8 @@ fn every_capability_the_trail_names_is_registered_exactly_once() {
     sorted.dedup();
     assert_eq!(sorted.len(), ids.len(), "a capability is registered once");
     assert!(tool::adapter("kicad.sch.erc_and_more").is_none());
-    // Simulation and synthesis stay separate: no registered capability synthesizes anything.
-    assert!(!ids.iter().any(|id| id.contains("synth")));
+    assert!(ids.contains(&"yosys.synthesize"));
+    assert!(!ids.iter().any(|id| id.starts_with("icarus.") && id.contains("synth")));
     // Nothing registered here reaches a device. The image step's `--flash_mode`, `--flash_freq`
     // and `--flash_size` are fields of an image **header**, written into a file: the words that
     // would reach a chip — a port, a baud rate, a write, an erase — appear nowhere at all.
@@ -2952,10 +2963,10 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
     assert!(source.contains(line), "the script reads /etc/os-release");
     let scratch = tempfile::tempdir().expect("scratch");
     let ids: Vec<&str> = adapters().iter().map(|a| a.id).collect();
-    assert_eq!(ids.len(), 14);
+    assert_eq!(ids.len(), 19);
     // Every registered capability is in the script: no carve-out is left.
     let listed_ids: Vec<&str> = ids.clone();
-    assert_eq!(listed_ids.len(), 14);
+    assert_eq!(listed_ids.len(), 19);
 
     for system in ["arch", "nixos"] {
         let release = scratch.path().join(format!("os-release-{system}"));
@@ -3015,10 +3026,8 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
         );
         match system {
             "arch" => {
-                // Every capability but two has an official package; OpenROAD and OpenSTA have
-                // none, and no name is invented for them. The two are the only literal here,
-                // because they are the named exception this repository verified.
-                const WITHOUT_AN_ARCH_PACKAGE: usize = 2;
+                // Two silicon tools and the two pinned FPGA tools use upstream recipes.
+                const WITHOUT_AN_ARCH_PACKAGE: usize = 4;
                 assert_eq!(
                     out.matches("Arch has no official package for it.").count(),
                     WITHOUT_AN_ARCH_PACKAGE,
@@ -3135,3 +3144,24 @@ fn cargo_test_runs_only_the_projects_own_tests_offline_and_reads_each_verdict() 
     assert!((test.validate)(cargo::TEST_REPORT, broken).is_err());
     assert!(cargo::test_results(broken).is_empty());
 }
+
+#[test]
+fn cargo_metadata_is_a_locked_query_with_no_script_or_network_grant() {
+    use lince_worker::tool::{Arg, cargo};
+    let adapter = tool::adapter(cargo::METADATA.id).unwrap();
+    let words: Vec<&str> = adapter.arguments.iter().filter_map(|a| match a {
+        Arg::Word(w) => Some(*w),
+        _ => None,
+    }).collect();
+    assert_eq!(words, ["metadata", "--format-version", "1", "--locked", "--offline",
+        "--filter-platform", "--manifest-path", "--config"]);
+    assert_eq!(adapter.from_stdout, Some(cargo::METADATA_REPORT));
+    assert!(adapter.stages_a_tree());
+    assert!(!adapter.needs_network() && !adapter.runs_what_it_writes());
+    assert!(!adapter.inputs.contains(&cargo::PROJECT_CONFIG));
+    let report = br#"{"version":1,"packages":[{}],"workspace_members":["root"],"resolve":{"nodes":[{"id":"root"}]}}"#;
+    assert!((adapter.validate)(cargo::METADATA_REPORT, report).is_ok());
+    assert!((adapter.validate)(cargo::METADATA_REPORT, &report[..report.len()-1]).is_err());
+    assert!((adapter.validate)(cargo::METADATA_REPORT, br#"{"version":1,"resolve":null}"#).is_err());
+}
+

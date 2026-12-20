@@ -67,7 +67,18 @@ pub(crate) struct Part {
 const PLACED: &str = "leaded: its leads are placed on the breadboard with no footprint; on the \
                       bench the compiled circuit expands its linked model";
 
-pub(crate) const PARTS: [Part; 8] = [
+pub(crate) const PARTS: [Part; 9] = [
+    Part {
+        name: "Schmitt trigger",
+        component: "Starter_Schmitt",
+        reference: "U",
+        model: Some((Family::Trigger, "continuous")),
+        pins: &[("1", "VCC"), ("2", "RET"), ("3", "SENSE"), ("4", "Q")],
+        joined: &[],
+        map: "1=VCC,2=RET,3=SENSE,4=Q",
+        leads: Some(("2.54", "0.5")),
+        declares: "inverting ideal 5 V driver, continuous threshold crossings, no driver losses",
+    },
     Part {
         name: "Resistor",
         component: "Starter_Resistor",
@@ -218,7 +229,7 @@ pub(crate) enum Started {
 /// back, and linked through its own terminal map.
 pub(crate) fn build(part: &Part) -> Result<(ComponentDraft, Option<Authored>), String> {
     let mut draft = ComponentDraft::new(part.component, part.reference)?;
-    draft.draw_body("5.08", "10.16")?;
+    draft.draw_body("5.08", if part.pins.len() > 3 { "12.7" } else { "10.16" })?;
     for (number, name) in part.pins {
         draft.add_pin(number, name, "passive", "left")?;
     }
@@ -247,6 +258,7 @@ pub(crate) fn build(part: &Part) -> Result<(ComponentDraft, Option<Authored>), S
         Some((family, value)) => {
             let authored = author(family, value, behavior::EVALUATORS[0])?;
             let linked = link(&authored, &draft, part.map)?;
+            super::initial_value(&mut draft, &authored);
             draft.link_model(Some(linked));
             Some(authored)
         }
@@ -368,6 +380,7 @@ pub(crate) fn catalogue() -> String {
 /// `Starting example` and `Start from example`, and the value `Starting library`: open any
 /// example as a local copy in the component editor.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    super::devices::controls(w, section, view);
     let row = look::wrap_row(w, section);
     let chosen = super::super::field(w, row, "Starting example", "LED", 170.);
     let v = view.clone();
@@ -400,6 +413,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 };
                 *library.component.borrow_mut() = Some(*draft);
                 library.previewed.borrow_mut().take();
+                library.composer.take();
                 *library.model.borrow_mut() = model.map(|m| *m);
                 library.refused.borrow_mut().take();
                 library.terminal.borrow_mut().take();

@@ -44,6 +44,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::Path;
+use lince_worker::tool::profile::Pins;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -67,12 +68,19 @@ use super::{Castle, caption, group, row_button};
 use crate::driver::experiment::worker as experiment_worker;
 
 mod check;
+pub(super) mod replay;
 mod known;
+mod external;
+pub(super) use external::External;
 
 /// Reviewed programs no job kind or firmware chain names, selected here like any tool: `vvp` runs
 /// what `iverilog` compiled, so Icarus is selected, verified and self-tested as both; `esptool`
 /// writes the application image an ESP32 boot ROM loads (`esptool.elf2image`).
-const RUNTIMES: [(&str, &str); 2] = [
+const RUNTIMES: [(&str, &str); 6] = [
+    ("openroad", "openroad.flow · placement, routing and extraction"),
+    ("sta", "opensta.timing · static timing at one operating point"),
+    ("nextpnr-ice40", "nextpnr.ice40 · placement, routing and timing"),
+    ("icepack", "icepack.bitstream · configuration image only"),
     ("vvp", "icarus.simulate · runs what iverilog compiled"),
     (
         "esptool",
@@ -109,6 +117,7 @@ pub(crate) struct Provider {
     pub(crate) name: Option<String>,
     /// The digest of the selected bytes, once they have been read.
     pub(crate) digest: Option<String>,
+    pub(crate) pins: Option<Pins>,
     /// The reference digest the builder stated to compare against.
     pub(crate) reference: Option<String>,
     /// Whether the comparison agreed.
@@ -151,7 +160,6 @@ impl Providers {
         self.tools.borrow_mut().insert(tool, provider);
     }
 
-    /// Whether the external tool `tool` may be dispatched here, and why not.
     /// The picker granted `source` (named `name`) for `tool`: it becomes the selection, with the
     /// version stated when the picker was asked, unverified and never self-tested.
     fn picked(&self, tool: &'static str, source: &str, name: &str) {
@@ -168,6 +176,24 @@ impl Providers {
         );
     }
 
+    fn key(&self, kind: JobKind) -> Option<String> {
+        let one = |tool| {
+            self.admits(tool).ok()?;
+            let provider = self.get(tool);
+            let compiler = provider.pins.as_ref().and_then(Pins::compiler).unwrap_or_default();
+            Some(format!("{tool}@{}#{}+{compiler}", provider.version?.trim(), provider.digest?))
+        };
+        let mut key = one(kind.tool()?)?;
+        if kind == JobKind::CargoBuild {
+            key.push_str(&format!("+{}", one("espflash")?));
+        }
+        if kind == JobKind::IcarusSimulate {
+            key.push_str(&format!("+{}", one("vvp")?));
+        }
+        Some(key)
+    }
+
+    /// Whether the external tool may be dispatched here.
     fn admits(&self, tool: &'static str) -> Result<(), String> {
         let provider = self.get(tool);
         match (&provider.source, provider.verified, provider.self_tested) {
@@ -293,13 +319,18 @@ pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
         w,
         spice.source.as_deref(),
         spice.version.as_deref(),
+        spice.digest.as_deref(),
     );
     // The independent KiCad check: the selected kicad-cli, its reviewed version and the shim.
     let cli = providers.get("kicad-cli");
-    let kicad = check::installation(w, cli.source.as_deref(), cli.version.as_deref());
+    let kicad = check::installation(w, cli.source.as_deref(), cli.version.as_deref(), cli.digest.as_deref());
     // The pinned firmware chain: cargo and espflash admitted in Tools and the confining shim.
     let cargo = super::firmware::build::installation(w);
+    let selected = KINDS.into_iter().filter_map(|kind| {
+        providers.key(kind).map(|key| (kind, key))
+    }).collect();
     Box::new(Composed {
+        selected,
         providers,
         poster: Some(w.poster()),
         ngspice,
@@ -311,6 +342,7 @@ pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
 /// The composed runner: the bundled native evaluators, and each reviewed external adapter once its
 /// provider has been selected, verified and self-tested here.
 struct Composed {
+    selected: BTreeMap<JobKind, String>,
     providers: Rc<Providers>,
     /// Where a run's reply is posted: the Content thread.
     poster: Option<Poster>,
@@ -328,9 +360,14 @@ impl Composed {
     fn ready(&self, kind: JobKind) -> Result<(), String> {
         let tool = kind.tool().ok_or("no reviewed adapter is registered for this job")?;
         self.providers.admits(tool)?;
+        if self.providers.key(kind).as_ref() != self.selected.get(&kind) {
+            return Err("The selected tool changed. Start the check again.".into());
+        }
         match kind {
+            JobKind::IcarusSimulate => self.providers.admits("vvp"),
+            JobKind::Synthesize => Ok(()),
             JobKind::Ngspice => self.ngspice.as_ref().map(|_| ()).map_err(Clone::clone),
-            JobKind::KicadNetlist => self.kicad.as_ref().map(|_| ()).map_err(Clone::clone),
+            JobKind::KicadNetlist | JobKind::KicadErc => self.kicad.as_ref().map(|_| ()).map_err(Clone::clone),
             JobKind::CargoBuild => self.cargo.as_ref().map(|_| ()).map_err(Clone::clone),
             _ => Err(format!("no reviewed {tool} adapter is registered in this build")),
         }
@@ -338,6 +375,10 @@ impl Composed {
 }
 
 impl Jobs for Composed {
+    fn provider_key(&self, kind: JobKind) -> Option<String> {
+        self.selected.get(&kind).cloned()
+    }
+
     fn capabilities(&self) -> Vec<Capability> {
         KINDS
             .into_iter()
@@ -387,7 +428,7 @@ impl Jobs for Composed {
                     return experiment_worker::dispatch(poster, installation, spec);
                 }
                 // The independent KiCad check, through lince-worker's confined netlist adapter.
-                (Ok(()), _, Some(poster)) if spec.kind == JobKind::KicadNetlist => {
+                (Ok(()), _, Some(poster)) if matches!(spec.kind, JobKind::KicadNetlist | JobKind::KicadErc) => {
                     match &self.kicad {
                         Ok(installation) => {
                             return check::dispatch(poster, installation, spec, kicad_landed);
@@ -400,6 +441,8 @@ impl Jobs for Composed {
                     Ok(chain) => return super::firmware::build::dispatch(poster, chain, spec),
                     Err(reason) => reason.clone(),
                 },
+                (Ok(()), _, _) if matches!(spec.kind, JobKind::IcarusSimulate | JobKind::Synthesize) =>
+                    "Choose a saved Logic study to dispatch the selected implementation with its bindings.".into(),
                 (Ok(()), _, None) => "this runner has no Content thread to answer to".to_owned(),
                 (Ok(()), _, _) => format!("{} has no dispatch in this build", spec.kind.id()),
                 (Err(reason), _, _) => reason,
@@ -430,7 +473,7 @@ impl Jobs for Composed {
         if running.kind == JobKind::CargoBuild {
             super::firmware::build::cancel(running.id);
         }
-        if running.kind == JobKind::KicadNetlist {
+        if matches!(running.kind, JobKind::KicadNetlist | JobKind::KicadErc) {
             check::cancel(running.id);
         }
         Ok(())
@@ -533,6 +576,12 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                 );
             }
             provider.reference = Some(stated.to_ascii_lowercase());
+            provider.verified = false;
+            provider.self_tested = false;
+            provider.pins = None;
+            provider.digest = None;
+            provider.last_test = None;
+            crate::firmware_tools::withdraw(tool);
             providers.set(tool, provider);
             verify(w, &v, tool, &source);
             v.say(
@@ -650,6 +699,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                 .unwrap_or_else(|| "available for dispatch".to_owned())
         ))
     });
+    replay::controls(w, section, view);
     kicad_check(w, section, view);
     super::superseded::controls(w, section, view);
     install_guidance(w, section, view, chosen);
@@ -680,53 +730,61 @@ impl Checks {
 /// `Check with KiCad` and its answer. The one way this job starts: the builder asks.
 fn kicad_check(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
-    let v = view.clone();
-    look::button(w, row, "Check with KiCad", move |w| {
-        let Some(shared) = v.shared(w) else {
-            return v.say(w, "Open or start a project before checking it with KiCad.");
-        };
-        let spec = match check::spec(&shared.session.borrow()) {
-            Ok(spec) => spec,
-            Err(why) => return v.say(w, format!("Not checked: {why}.")),
-        };
-        // Access is rechecked now, at execution: the runner's report is offered again first. The
-        // same sheet and project at the same digests reuse the current result, grant checked.
-        let runner = runner(w);
-        let started = {
-            let mut session = shared.session.borrow_mut();
-            session.offer(runner.as_ref());
-            session.run_or_reuse(spec.clone(), runner.as_ref())
-        };
-        let said = match started {
-            Ok(Started::Reused(result)) => {
-                let verdict = Checks::of(w).verdicts.borrow().get(&result).cloned();
-                format!(
-                    "KiCad check reused, inputs unchanged · {}",
-                    verdict.unwrap_or_else(|| format!("the current result {result}"))
-                )
+    for (label, kind) in [
+        ("Check with KiCad", JobKind::KicadNetlist),
+        ("Check electrical rules with KiCad", JobKind::KicadErc),
+    ] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project before checking it with KiCad.");
+            };
+            if shared.running.borrow().is_some() {
+                return v.say(w, "Wait for the current job or stop it before starting another.");
             }
-            Ok(Started::Running(running)) => {
-                Checks::of(w)
-                    .asked
-                    .borrow_mut()
-                    .insert(running.id, (shared.clone(), spec));
-                // The run going now, which `Stop work at the selection` and `Stop orphaned work`
-                // end through the runner.
-                *shared.running.borrow_mut() = Some(running);
-                shared.owner.set(Some(v.item));
-                "Checking with KiCad: the staged sheet and project file, frozen by digest, are \
-                 exported by the selected kicad-cli in a confined worker."
-                    .to_owned()
-            }
-            Err(e) => format!("Not checked: {e}. Nothing was started."),
-        };
-        Checks::of(w)
-            .said
-            .borrow_mut()
-            .insert(shared.project.clone(), said.clone());
-        shared.changed(w);
-        v.say(w, said);
-    });
+            let spec = match check::for_kind(&shared.session.borrow(), kind) {
+                Ok(spec) => spec,
+                Err(why) => return v.say(w, format!("Not checked: {why}.")),
+            };
+            // Access is rechecked now, at execution: the runner's report is offered again first. The
+            // same sheet and project at the same digests reuse the current result, grant checked.
+            let runner = runner(w);
+            let started = {
+                let mut session = shared.session.borrow_mut();
+                session.offer(runner.as_ref());
+                session.run_or_reuse(spec.clone(), runner.as_ref())
+            };
+            let said = match started {
+                Ok(Started::Reused(result)) => {
+                    let verdict = Checks::of(w).verdicts.borrow().get(&result).cloned();
+                    format!(
+                        "KiCad check reused, inputs unchanged · {}",
+                        verdict.unwrap_or_else(|| format!("the current result {result}"))
+                    )
+                }
+                Ok(Started::Running(running)) => {
+                    Checks::of(w)
+                        .asked
+                        .borrow_mut()
+                        .insert(running.id, (shared.clone(), spec));
+                    // The run going now, which `Stop work at the selection` and `Stop orphaned work`
+                    // end through the runner.
+                    *shared.running.borrow_mut() = Some(running);
+                    shared.owner.set(Some(v.item));
+                    "Checking with KiCad: the staged sheet and project file, frozen by digest, are \
+                     checked by the selected kicad-cli in a confined worker."
+                        .to_owned()
+                }
+                Err(e) => format!("Not checked: {e}. Nothing was started."),
+            };
+            Checks::of(w)
+                .said
+                .borrow_mut()
+                .insert(shared.project.clone(), said.clone());
+            shared.changed(w);
+            v.say(w, said);
+        });
+    }
     let v = view.clone();
     look::status(w, section, "KiCad check", move |w| {
         let Some(shared) = v.shared(w) else {
@@ -785,12 +843,12 @@ fn kicad_landed(w: &mut World, reply: Reply) {
         (Ok(Landed::Current { result }), None) => {
             let verdict = match outcome
                 .outputs()
-                .and_then(|outputs| outputs.get(check::ADOPTED))
+                .and_then(|outputs| outputs.get(*spec.expect.first()?))
             {
                 Some(netlist) => check::verdict(&spec, netlist).unwrap_or_else(|why| {
-                    format!("KiCad's netlist was adopted but could not be compared: {why}")
+                    format!("KiCad's report was adopted but could not be interpreted: {why}")
                 }),
-                None => "KiCad completed but adopted no netlist".to_owned(),
+                None => "KiCad completed but adopted no report".to_owned(),
             };
             checks.verdicts.borrow_mut().insert(result, verdict.clone());
             verdict
@@ -810,7 +868,10 @@ pub(crate) fn hold_checks(on: bool) {
 /// like one `Check with KiCad` started, compared with exactly the bytes it froze. Any other kind
 /// is left to the view that runs it. Whether it is followed here.
 pub(crate) fn resumed(w: &mut World, shared: &Rc<super::Shared>, run: &Running) -> bool {
-    if run.kind != JobKind::KicadNetlist {
+    if run.kind == JobKind::Ngspice {
+        return replay::resume(w, shared, run);
+    }
+    if !matches!(run.kind, JobKind::KicadNetlist | JobKind::KicadErc) {
         return false;
     }
     let Some(spec) = check::spec_of(run.id) else {
@@ -832,7 +893,11 @@ pub(crate) fn resumed(w: &mut World, shared: &Rc<super::Shared>, run: &Running) 
 /// `run` was stopped at the selection: its answer, if one still comes, is followed by nothing,
 /// and the KiCad check says how to start it again.
 pub(crate) fn stopped(w: &mut World, shared: &Rc<super::Shared>, run: &Running) {
-    if run.kind != JobKind::KicadNetlist {
+    if run.kind == JobKind::Ngspice {
+        replay::stopped(shared,run);
+        return;
+    }
+    if !matches!(run.kind, JobKind::KicadNetlist | JobKind::KicadErc) {
         return;
     }
     let checks = Checks::of(w);
@@ -950,7 +1015,7 @@ fn command_text(entry: &'static Install, system: System) -> String {
 /// The install guidance for the tool a capability row named, when this build has a reviewed
 /// adapter for it.
 ///
-/// `native` is the bundled path and asks for nothing. `synthesis` and `fmi` have no reviewed
+/// `native` is the bundled path and asks for nothing. `fmi` has no reviewed
 /// adapter in this build, so there is no program to name: the view says nothing for them rather
 /// than inventing one.
 fn guidance(tool: &str) -> Option<&'static Install> {
@@ -959,6 +1024,11 @@ fn guidance(tool: &str) -> Option<&'static Install> {
         "ipc2581" => "kicad.pcb.ipc2581",
         "ngspice" => "ngspice.batch",
         "iverilog" => "icarus.compile",
+        "yosys" => "yosys.synthesize",
+        "nextpnr-ice40" => "nextpnr.ice40",
+        "icepack" => "icepack.bitstream",
+        "openroad" => "openroad.flow",
+        "sta" => "opensta.timing",
         "cargo" => "cargo.build",
         _ => return None,
     };
@@ -1077,6 +1147,8 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
             version: provider.version.clone().unwrap_or_default(),
         })
     };
+    let mut programs = vec![(program.clone(), provider.digest.clone().unwrap_or_default())];
+    let mut companion = None;
     let mine = known::Program {
         path: program,
         version: provider.version.clone().unwrap_or_default(),
@@ -1084,6 +1156,11 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
     // Every program the run needs, resolved here, on the Content thread, from its grant.
     let run = match tool {
         "ngspice" => known::Known::Ngspice(mine),
+        "yosys" => known::Known::Yosys(mine),
+        "nextpnr-ice40" => known::Known::Route(mine),
+        "icepack" => known::Known::Pack(mine),
+        "openroad" => known::Known::Openroad(mine),
+        "sta" => known::Known::Sta(mine),
         // Icarus is two programs: its self-test runs the selected iverilog and the selected vvp.
         "iverilog" | "vvp" => {
             let name = if tool == "iverilog" { "vvp" } else { "iverilog" };
@@ -1099,6 +1176,8 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
                 Ok(program) => program,
                 Err(why) => return tested(w, view, tool, &source, Err(why)),
             };
+            programs.push((other.path.clone(), theirs.digest.clone().unwrap_or_default()));
+            companion = Some((name, theirs));
             if tool == "iverilog" {
                 known::Known::Icarus {
                     iverilog: mine,
@@ -1135,11 +1214,30 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
     let started = std::thread::Builder::new()
         .name("tool-self-test".into())
         .spawn(move || {
-            let result = run
-                .run(&shim)
-                .map(|answer| format!("{reviewed}, and {answer}"));
+            let result = (|| -> Result<_, String> {
+                let pins = programs.iter()
+                    .map(|(path, expected)| Pins::capture(path, expected))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let answer = run.run(&shim)?;
+                for ((path, _), fingerprints) in programs.iter().zip(&pins) {
+                    fingerprints.verify(path)?;
+                }
+                Ok((format!("{reviewed}, and {answer}"), pins[0].clone()))
+            })();
             poster.post(move |w: &mut World| {
                 if let Some(view) = super::view_of(w, item) {
+                    let services = Providers::of(w);
+                    if services.get(tool) != provider
+                        || companion.is_some_and(|(name, before)| services.get(name) != before)
+                    {
+                        return view.say(w, "The selection changed. Run the self-test again.");
+                    }
+                    let result = result.map(|(message, pins)| {
+                        let mut current = services.get(tool);
+                        current.pins = Some(pins);
+                        services.set(tool, current);
+                        message
+                    });
                     tested(w, &view, tool, &answered, result);
                 }
             });
@@ -1185,9 +1283,10 @@ fn tested(
         },
     });
     let version = provider.version.clone();
+    let pins = provider.pins.clone();
     providers.set(tool, provider);
     if result.is_ok() {
-        crate::firmware_tools::admit(tool, source, version.as_deref());
+        crate::firmware_tools::admit(tool, source, version.as_deref(), pins);
     } else {
         crate::firmware_tools::withdraw(tool);
     }
@@ -1220,6 +1319,10 @@ fn tool_named(text: &str) -> &'static str {
 /// Reads the selected installation's bytes through its grant and compares their digest with the
 /// reference. Nothing is executed.
 fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
+    let before = Providers::of(w).get(tool);
+    if before.source.as_deref() != Some(source) {
+        return view.say(w, "The selection changed. Verify the selected file again.");
+    }
     let id = w.fetch(source, 256 * 1024 * 1024);
     let root = w.rt.root();
     let done = Cell::new(false);
@@ -1231,12 +1334,19 @@ fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
             }
             let Some(got) = w.fetched(id) else { return };
             done.set(true);
+            let before = before.clone();
             w.untrack(move |w| {
                 let Some(view) = super::view_of(w, item) else {
                     return;
                 };
                 let providers = Providers::of(w);
                 let mut provider = providers.get(tool);
+                if provider != before {
+                    return view.say(w, "The selection changed. Verify the selected file again.");
+                }
+                provider.self_tested = false;
+                provider.pins = None;
+                provider.last_test = None;
                 match got {
                     Ok(bytes) => {
                         let digest = digest_of(&bytes);
@@ -1380,6 +1490,7 @@ mod tests {
         // The composed runner reports the same: a native kind without an evaluator here is
         // unavailable with the reason the row shows, never available because it needs no tool.
         let composed = Composed {
+            selected: BTreeMap::new(),
             providers: Rc::new(Providers::default()),
             poster: None,
             ngspice: Err("no local ngspice installation has been selected here".to_owned()),
@@ -1404,7 +1515,7 @@ mod tests {
     fn a_row_states_versions_rights_and_the_last_self_test_with_its_time() {
         assert_eq!(versions_of("ngspice"), "44, 44.2, 45, 45.2");
         assert_eq!(versions_of("vvp"), "12.0, 13.0");
-        assert_eq!(versions_of("synthesis"), "none reviewed in this build");
+        assert_eq!(versions_of("yosys"), "0.52");
         assert!(rights_of("iverilog").starts_with("GPL-2.0-or-later, redistribution "));
         assert_eq!(rights_of("fmi"), "not reviewed");
         assert_eq!(LastTest::words(None), "never run");

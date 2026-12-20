@@ -181,6 +181,7 @@ pub mod elf;
 pub mod espflash;
 pub mod esptool;
 pub mod icarus;
+pub mod fpga;
 pub mod install;
 pub mod kicad;
 pub mod ngspice;
@@ -349,7 +350,9 @@ pub const RUNS_WHAT_IT_WRITES: [&str; 2] = [cargo::BUILD.id, cargo::TEST.id];
 /// [`RUNS_WHAT_IT_WRITES`]: the other adapters would each carry the same `false`, and a reviewer
 /// asking "which tools are handed a whole project?" should read one short list. A test asserts
 /// the list holds exactly the three Cargo steps.
-pub const STAGES_A_TREE: [&str; 3] = [cargo::BUILD.id, cargo::TEST.id, cargo::VENDOR.id];
+pub const STAGES_A_TREE: [&str; 4] = [
+    cargo::BUILD.id, cargo::TEST.id, cargo::METADATA.id, cargo::VENDOR.id,
+];
 
 /// The capabilities whose tool must reach the network. Only a dependency fetch does; every other
 /// job runs with no interfaces at all. Declared here, granted only to the capability named, and
@@ -407,9 +410,14 @@ pub const PRODUCES_A_DIRECTORY: [(&str, &str); 2] = [
 /// Today it is one member for two adapters — the Cargo configuration that replaces `crates-io`
 /// with the vendored registry a confined, offline build or test run must resolve its locked
 /// dependencies from.
-pub const WRITES_ITS_OWN: [(&str, &str, &str); 2] = [
+pub const WRITES_ITS_OWN: [(&str, &str, &str); 3] = [
     (
         cargo::BUILD.id,
+        cargo::VENDORED_CONFIG,
+        cargo::NEEDS_A_VENDORED_REGISTRY,
+    ),
+    (
+        cargo::METADATA.id,
         cargo::VENDORED_CONFIG,
         cargo::NEEDS_A_VENDORED_REGISTRY,
     ),
@@ -489,7 +497,9 @@ impl Adapter {
 /// `CARGO_NET_OFFLINE`, because fetching is the whole point of it.
 pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)] {
     match adapter.id {
-        id if id == cargo::BUILD.id || id == cargo::TEST.id => cargo::ENVIRONMENT,
+        id if id == cargo::BUILD.id || id == cargo::TEST.id || id == cargo::METADATA.id => {
+            cargo::ENVIRONMENT
+        }
         id if id == cargo::VENDOR.id => cargo::VENDOR_ENVIRONMENT,
         _ => &[],
     }
@@ -506,7 +516,9 @@ pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)]
 /// how the image step gets the empty home folder espflash will not start without.
 pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)] {
     match adapter.id {
-        id if id == cargo::BUILD.id || id == cargo::TEST.id => cargo::STAGING_ENVIRONMENT,
+        id if id == cargo::BUILD.id || id == cargo::TEST.id || id == cargo::METADATA.id => {
+            cargo::STAGING_ENVIRONMENT
+        }
         id if id == cargo::VENDOR.id => cargo::VENDOR_STAGING_ENVIRONMENT,
         id if id == espflash::SAVE_IMAGE.id => espflash::STAGING_ENVIRONMENT,
         _ => &[],
@@ -738,18 +750,23 @@ impl Outcome2 {
 }
 
 /// The explicit registry. Registering a job is explicit; nothing else can run.
-static ADAPTERS: [Adapter; 14] = [
+static ADAPTERS: [Adapter; 19] = [
     kicad::ERC,
     kicad::NETLIST,
     kicad::DRC,
     kicad::IPC2581,
     ngspice::BATCH,
+    icarus::ELABORATE,
     icarus::COMPILE,
     icarus::SIMULATE,
+    fpga::SYNTH,
+    fpga::ROUTE,
+    fpga::PACK,
     openroad::FLOW,
     openroad::TIMING,
     cargo::BUILD,
     cargo::TEST,
+    cargo::METADATA,
     cargo::VENDOR,
     esptool::ELF2IMAGE,
     espflash::SAVE_IMAGE,
@@ -789,7 +806,7 @@ pub struct Invocation {
     /// purpose — everything inside goes with the invocation — and the launcher is what moves the
     /// tree there, because only the launcher knows where staging was.
     produces: Option<PathBuf>,
-    provider: Option<(PathBuf, Option<String>)>,
+    provider: Option<Provider>,
     shim: Option<PathBuf>,
 }
 
@@ -852,7 +869,7 @@ impl Invocation {
     /// Bind the local installation this invocation runs. Without one, [`run`] is
     /// [`Outcome2::Unavailable`]: discovery never searches `PATH` on its own.
     pub fn provided_by(mut self, provider: &Provider) -> Invocation {
-        self.provider = Some((provider.path.clone(), provider.version.clone()));
+        self.provider = Some(provider.clone());
         self
     }
 
@@ -993,7 +1010,7 @@ pub fn prepare(
                 value: (*name).into(),
             });
         }
-        let path = made.input_dir.join(*name);
+        let path = made.input_dir.join(staged_input(adapter, name));
         let written = bytes_of(handle)
             .and_then(|bytes| fs::write(&path, bytes))
             .and_then(|()| fs::set_permissions(&path, fs::Permissions::from_mode(0o400)));
@@ -1201,6 +1218,17 @@ fn folders(
     Ok(made)
 }
 
+/// Keep stable logical input handles. KiCad discovers the project file and its
+/// sibling designs by extension and a common basename beside the selected input.
+pub fn staged_input<'a>(adapter: &Adapter, role: &'a str) -> &'a str {
+    match (adapter.program, role) {
+        ("kicad-cli", "sheet") => "project.kicad_sch",
+        ("kicad-cli", "board") => "project.kicad_pcb",
+        ("kicad-cli", "project") => "project.kicad_pro",
+        _ => role,
+    }
+}
+
 /// Every word the program is started with: the adapter's own statics, the staged paths of its
 /// inputs, and the plain names of its declared outputs. Nothing a caller wrote is here.
 fn argv_of(
@@ -1212,7 +1240,7 @@ fn argv_of(
     for arg in adapter.arguments {
         match arg {
             Arg::Word(word) => argv.push(OsString::from(*word)),
-            Arg::Input(name) => argv.push(input_dir.join(*name).into_os_string()),
+            Arg::Input(name) => argv.push(input_dir.join(staged_input(adapter, name)).into_os_string()),
             // Relative to the working directory the launcher gives the tool, which is the one
             // folder it may write and the only place an output can be adopted from.
             Arg::Output(name) => argv.push(OsString::from(*name)),
@@ -1233,7 +1261,9 @@ fn argv_of(
 /// with the one declared read-only directory filled in. The caller chose the directory; the words
 /// around it are this layer's, and neither reaches `argv`.
 fn own_member(adapter: &'static Adapter, directory: &Path) -> Result<Vec<u8>, String> {
-    if adapter.id == cargo::BUILD.id || adapter.id == cargo::TEST.id {
+    if adapter.id == cargo::BUILD.id || adapter.id == cargo::TEST.id
+        || adapter.id == cargo::METADATA.id
+    {
         return cargo::vendored_config(directory).map(String::into_bytes);
     }
     Err(format!("{} writes no member of its own", adapter.id))
@@ -1498,12 +1528,13 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     if cancel.is_cancelled() {
         return Outcome2::Cancelled;
     }
-    let Some((program, version)) = inv.provider.clone() else {
+    let Some(provider) = inv.provider.clone() else {
         return Outcome2::Unavailable(format!(
             "no local installation of {} is selected for {}",
             adapter.program, adapter.id
         ));
     };
+    let Provider { path: program, version, pins, .. } = provider;
     if !program.is_file() {
         return Outcome2::Unavailable(format!(
             "the selected {} is not present at {}",
@@ -1521,6 +1552,11 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
             return Outcome2::Refused(Refused::UnreviewedVersion(v.into()));
         }
         Some(_) => {}
+    }
+    if let Some(pins) = pins
+        && let Err(why) = pins.verify(&program)
+    {
+        return Outcome2::Unavailable(why);
     }
     if inv.handles.len() > MAX_INPUTS {
         return Outcome2::Refused(Refused::TooManyInputs {
@@ -1615,7 +1651,9 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     // Icarus starts its own helpers from its installation's helper directory, which differs per
     // distribution and per store path: it is found beside the selected program and granted, or
     // the run is refused here, before a lease and before anything starts.
-    let icarus_helpers = if adapter.id == icarus::COMPILE.id || adapter.id == icarus::SIMULATE.id {
+    let icarus_helpers = if adapter.id == icarus::COMPILE.id || adapter.id == icarus::SIMULATE.id
+        || adapter.id == icarus::ELABORATE.id
+    {
         match icarus::helpers(&program) {
             Ok(helpers) => Some(helpers),
             Err(why) => return Outcome2::Unavailable(why),
@@ -1646,6 +1684,18 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     {
         readable.push(helpers);
     }
+    if adapter.id == fpga::SYNTH.id
+        && let Ok(binary) = fs::canonicalize(&program)
+        && let Some(root) = binary.parent().and_then(Path::parent)
+        && root.starts_with("/nix/store")
+    {
+        let data = root.join("share/yosys");
+        if data.join("ice40/cells_sim.v").is_file()
+            && fs::canonicalize(&data).is_ok_and(|p| p == data)
+        {
+            readable.push(data);
+        }
+    }
     readable.push(inv.input_dir.clone());
     // The declared read-only directory, granted read **and execute** like every other readable
     // path and never written: a vendored registry a confined, offline build resolves from.
@@ -1664,6 +1714,7 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     // and its toolchain's `lib/` are granted, and `RUSTC` names it. See `cargo::toolchain`.
     if (adapter.id == cargo::BUILD.id
         || adapter.id == cargo::TEST.id
+        || adapter.id == cargo::METADATA.id
         || adapter.id == cargo::VENDOR.id)
         && let Some(own) = cargo::toolchain(&program)
     {
@@ -1723,7 +1774,11 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     let mut holding = Holding {
         dir: inv.output_dir.clone(),
     };
-    let report = launcher.run_tool(request, lease, cancel, &mut holding);
+    let report = if adapter.id == cargo::METADATA.id {
+        launcher.run_tool_captured(request, lease, cancel, &mut holding, cargo::MAX_METADATA)
+    } else {
+        launcher.run_tool(request, lease, cancel, &mut holding)
+    };
     interpret(&inv, version, report, cancel, store)
 }
 
@@ -1853,7 +1908,9 @@ pub fn interpret(
                     report.stderr_truncated,
                 ));
             }
-            if status != 0 && !adapter.exit_code_violations {
+            if status != 0
+                && (!adapter.exit_code_violations || (adapter.id == kicad::ERC.id && status != 5))
+            {
                 return Outcome2::Failed(format!(
                     "{} exited {status}, and this invocation does not signal its findings that \
                      way{}",
@@ -1869,8 +1926,8 @@ pub fn interpret(
                     return Outcome2::Refused(Refused::MalformedOutput {
                         name: name.into(),
                         reason: format!(
-                            "its captured standard output was cut at {MAX_CAPTURE} bytes, so it \
-                             is not a complete report and is not read as one"
+                            "its captured standard output was cut at {} bytes, so it \
+                             is not a complete report and is not read as one", report.stdout.len()
                         ),
                     });
                 }
@@ -1881,7 +1938,7 @@ pub fn interpret(
                     });
                 }
             }
-            match adopt_validated(inv, &lines, cancel, store) {
+            match adopt_validated(inv, &lines, status != 0, cancel, store) {
                 Ok((outputs, diagnostics)) => completed(outputs, diagnostics),
                 // A findings tool that exited non-zero and left no readable report: the tool
                 // itself failed, and nothing was adopted.
@@ -1966,14 +2023,23 @@ fn captured(what: &str, bytes: &[u8], truncated: bool) -> Vec<String> {
 fn adopt_validated(
     inv: &Invocation,
     lines: &[String],
+    violation_exit: bool,
     cancel: &Cancel,
     store: &mut dyn Adopt,
 ) -> Result<(Vec<Adopted>, Vec<String>), Refused> {
     let staged = Staged::collect(inv.adapter, &inv.output_dir)?;
+    staged.validate()?;
+    let findings = staged.diagnostics();
+    if inv.adapter.id == kicad::ERC.id && violation_exit && findings.is_empty() {
+        return Err(Refused::MalformedOutput {
+            name: "erc.json".into(),
+            reason: "KiCad signalled violations but its report lists none".into(),
+        });
+    }
     let revoked = || cancel.is_cancelled();
     let outputs = staged.adopt_into(&inv.hold_dir, &revoked, store)?;
     let mut diagnostics = lines.to_vec();
-    diagnostics.extend(staged.diagnostics());
+    diagnostics.extend(findings);
     for name in staged.discarded() {
         diagnostics.push(format!("discarded undeclared staged file {name:?}"));
     }

@@ -62,6 +62,7 @@ use super::{DRAWING, Editor, current, png_sized, propose, status, value_line};
 struct Solids {
     result: Signal<Arc<str>>,
     running: RefCell<Option<Arc<Cancel>>>,
+    inputs: RefCell<Option<super::exchange::Snapshot>>,
     /// The last answer, with the names its keys read as, for `Show body`.
     answer: RefCell<Option<(String, BTreeMap<String, String>, Evaluation)>>,
     /// `Body volume` and `Section area`: one body's measures from the last answer.
@@ -71,10 +72,21 @@ struct Solids {
     shown_face: Signal<Arc<str>>,
 }
 
+impl Solids {
+    fn stale(&self, w:&mut World, view:&Rc<Castle>)->Option<String>{
+        let held=self.inputs.borrow();
+        let frozen=held.as_ref()?;
+        let Some(shared)=view.shared(w) else {return Some("Reopen the original project.".into())};
+        let _=w.get(shared.turn);
+        frozen.current(&shared).err()
+    }
+}
+
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
     let solids = Rc::new(Solids {
         result: w.signal(Arc::<str>::from("no solid evaluation run")),
         running: RefCell::default(),
+        inputs: RefCell::default(),
         answer: RefCell::default(),
         body: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
         section: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
@@ -158,8 +170,11 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         64,
     );
     {
-        let s = solids.clone();
+        let (s,v) = (solids.clone(),view.clone());
         look::button(w, row, "Show body", move |w| {
+            if let Some(why)=s.stale(w,&v) {
+                return v.say(w,format!("Historical geometry · {why}"));
+            }
             let typed = [body_field, section_field].map(|f| look::field_text(w, f));
             let (body, cut) = match &*s.answer.borrow() {
                 None => (
@@ -173,12 +188,18 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
     {
-        let s = solids.clone();
-        look::status(w, section, "Body volume", move |w| w.get(s.body));
+        let (s,v) = (solids.clone(),view.clone());
+        look::status(w, section, "Body volume", move |w| {
+            let text=w.get(s.body);
+            s.stale(w,&v).map_or(text, |why|Arc::from(format!("Historical · {why}")))
+        });
     }
     {
-        let s = solids.clone();
-        look::status(w, section, "Section area", move |w| w.get(s.section));
+        let (s,v) = (solids.clone(),view.clone());
+        look::status(w, section, "Section area", move |w| {
+            let text=w.get(s.section);
+            s.stale(w,&v).map_or(text, |why|Arc::from(format!("Historical · {why}")))
+        });
     }
 
     // The order of the features: suppress, restore, move or insert, each previewed with every
@@ -213,9 +234,10 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     // What each watched face became in the last evaluation, and the builder's choice among a
     // split face's descendants, journaled with the part.
     {
-        let s = solids.clone();
+        let (s,v) = (solids.clone(),view.clone());
         look::status(w, section, "Face matches", move |w| {
             let _ = w.get(s.result);
+            if let Some(why)=s.stale(w,&v) { return Arc::from(format!("Historical · {why}")); }
             Arc::from(faces_text(&s.answer.borrow()))
         });
     }
@@ -266,6 +288,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                 return v.say(w, "Open or start a project first.");
             };
             let open = current(&shared, &e).map(|(path, _, _)| path);
+            if let Some(why)=s.stale(w,&v) {
+                return v.say(w,format!("Evaluate the current part first · {why}"));
+            }
             let answered = s.answer.borrow().clone();
             let faces = match (answered, open) {
                 (Some((path, _, ev)), Some(open)) if path == open => ev.faces,
@@ -319,9 +344,13 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         },
     );
     {
-        let s = solids.clone();
+        let (s,v) = (solids.clone(),view.clone());
         w.effect(move |w| {
             let _ = w.get(s.result);
+            if s.stale(w,&v).is_some() {
+                w.set_image_pixels(picture,DRAWING,descendants_pixels(None,None).into());
+                return;
+            }
             let shown = w.get(s.shown_face);
             let pixels = {
                 let answer = s.answer.borrow();
@@ -582,6 +611,11 @@ fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<S
     if let Err(why) = super::exchange::attach(&shared.session.borrow(), &mut program) {
         return refuse(w, format!("Refused for {path}: {why}."));
     }
+    let frozen=match super::exchange::Snapshot::freeze(&shared,&path,&program) {
+        Ok(input)=>input,
+        Err(why)=>return refuse(w,why),
+    };
+    let v=view.clone();
     let cancel = match Cancel::new() {
         Ok(cancel) => Arc::new(cancel),
         Err(e) => return refuse(w, format!("Refused: no cancel handle ({e}).")),
@@ -605,15 +639,25 @@ fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<S
                 .map(|e| (evaluation_text(&labels, &e), labels, e))
         },
         move |w, outcome: Result<(String, BTreeMap<String, String>, Evaluation), String>| {
-            s.running.borrow_mut().take();
+            if s.running.borrow_mut().take().is_none_or(|cancel|cancel.is_cancelled()) {
+                return w.set(s.result,Arc::from("Solid evaluation cancelled. Previous answer retained."));
+            }
+            let Some(shared)=v.shared(w) else {
+                return w.set(s.result,Arc::from("Project closed during evaluation."));
+            };
+            if let Err(why)=frozen.current(&shared) {
+                return w.set(s.result,Arc::from(format!("Earlier geometry · {why} · evaluate again.")));
+            }
             let text = match outcome {
                 Ok((text, labels, e)) => {
+                    *s.inputs.borrow_mut() = Some(frozen);
                     *s.answer.borrow_mut() = Some((path.clone(), labels, e));
+                    w.set(s.body,Arc::from("Choose Show body for this evaluation."));
+                    w.set(s.section,Arc::from("Choose Show body for this evaluation."));
                     format!("{path} · {text}")
                 }
                 Err(why) => {
-                    s.answer.borrow_mut().take();
-                    format!("{path} · not evaluated: {why}")
+                    format!("{path} · evaluation unavailable · {why} · previous answer retained")
                 }
             };
             w.set(s.result, Arc::from(text));

@@ -18,6 +18,7 @@
 //!
 //! Nothing here posts: drafts are proposals for a person, kept apart from accepted Records.
 
+pub mod shortages;
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_incremental::Digest;

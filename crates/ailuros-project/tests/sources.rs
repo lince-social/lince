@@ -7,6 +7,10 @@
 
 #[path = "../../ecad/tests/support/parts.rs"]
 mod fixture;
+#[path = "support/campaign.rs"]
+mod sample;
+#[path = "support/sources.rs"]
+mod additional;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
@@ -424,6 +428,9 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         lince_ailuros_package::manifest::Role::Source
     );
 
+    additional::examples(&mut valid);
+    valid.insert("release/plate.step".into(), PLATE_AP242.as_bytes().to_vec());
+    valid.insert("release/plate.3mf".into(), plate_3mf());
     let mut covered: BTreeSet<&'static str> = BTreeSet::new();
     for (path, bytes) in &valid {
         let handler = registry
@@ -541,7 +548,22 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
 
     // Broken samples: each family refuses one, naming the file.
     let build = plate_3mf();
-    let broken: [(&str, &[u8]); 47] = [
+    let broken: &[(&str, &[u8])] = &[
+        ("logic/adder.sv", b"\0"),
+        ("requirements/fpga/selected.json", b"[]"),
+        ("evidence/fpga/serial1.json", b"{}"),
+        ("requirements/acceptance/registration.json", b"[]"),
+        ("evidence/acceptance/low.json", b"{}"),
+        ("materials/stock.json", b"{}"),
+        ("materials/paths.json", b"{}"),
+        ("electronics/components/R.component.json", br#"{"schema":"ailuros.component/1"}"#),
+        ("electronics/components/change.substitution.json", b"[]"),
+        ("experiments/thermal.plate.study.json", b"[]"),
+        ("experiments/thermal.plate.field.json", b"[]"),
+        ("experiments/plate.mount.json", b"{}"),
+        ("experiments/plate.mount-fields.json", b"{}"),
+        ("release/plate.step", BRACKET_STEP.as_bytes()),
+        ("bench/cables.json", b"{}"),
         ("assembly/routing.json", b"{}"),
         ("materials/layups.json", b"[]"),
         (
@@ -656,7 +678,7 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         ),
     ];
     let mut refused: BTreeSet<&'static str> = BTreeSet::new();
-    for (path, bytes) in broken {
+    for &(path, bytes) in broken {
         let handler = registry.handler(path).expect("a family claims the path");
         refused.insert(handler.family().id);
         let why = registry

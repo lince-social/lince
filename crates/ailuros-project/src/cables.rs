@@ -55,6 +55,26 @@ pub struct Observation {
     pub ohms: Option<f64>,
 }
 
+/// One routed, unspliced conductor. Store both ends by sheet path, symbol
+/// UUID and pin number. Labels are for showing the route, never for rebinding it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Through {
+    pub signal: String,
+    pub exit: u32,
+    pub terminals: [[String; 3]; 2],
+    pub jumper: u64,
+}
+
+/// A cable routed through a specific instance of an adapter design.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Route {
+    pub slot: String,
+    pub design: String,
+    pub conductors: BTreeMap<String, Through>,
+}
+
 /// The whole file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -64,6 +84,8 @@ pub struct Cables {
     pub cables: BTreeMap<String, Authored>,
     #[serde(default)]
     pub observations: Vec<Observation>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub routes: BTreeMap<String, Route>,
 }
 
 /// What 05 routes: one harness per authored cable.
@@ -113,6 +135,28 @@ impl Cables {
                 .validate()
                 .map_err(|why| refuse(format!("cable {id}: {why}")))?;
         }
+        let mut used = std::collections::BTreeSet::new();
+        for (id, route) in &self.routes {
+            let Some(source) = self.cables.get(id) else {
+                return Err(refuse(format!("no cable {id} for its adapter route")));
+            };
+            if route.slot.trim().is_empty() || route.design.trim().is_empty()
+                || route.conductors.keys().ne(source.cable.cavities.keys())
+            {
+                return Err(refuse(format!("{id} needs one routed conductor per cavity and an adapter")));
+            }
+            let mut exits = std::collections::BTreeSet::new();
+            for (cavity, leg) in &route.conductors {
+                if leg.signal.trim().is_empty() || leg.exit == 0 || !exits.insert(leg.exit)
+                    || leg.jumper == 0 || !used.insert(leg.jumper)
+                    || leg.terminals.iter().flatten().any(|s| s.trim().is_empty())
+                    || leg.terminals[0] == leg.terminals[1]
+                    || source.cable.cavities[cavity].splice.is_some()
+                {
+                    return Err(refuse(format!("review the adapter contact and jumper on {id} cavity {cavity}")));
+                }
+            }
+        }
         for o in &self.observations {
             if o.serial.trim().is_empty() || o.leg.iter().any(|l| l.trim().is_empty()) {
                 return Err(refuse("an observation names no serial or leg"));
@@ -135,6 +179,9 @@ impl Cables {
     /// Author or replace cable `id`. Observations already taken stay with their serials.
     pub fn author(&mut self, id: &str, authored: Authored) -> Result<(), Error> {
         let mut next = self.clone();
+        if next.routes.contains_key(id.trim()) && next.cables.get(id.trim()) != Some(&authored) {
+            return Err(refuse("Release the cable route before changing the authored conductors."));
+        }
         next.cables.insert(id.trim().to_owned(), authored);
         next.check()?;
         *self = next;

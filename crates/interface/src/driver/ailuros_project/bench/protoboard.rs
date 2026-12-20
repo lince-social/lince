@@ -483,7 +483,15 @@ pub(crate) struct Board {
 
 impl Board {
     pub(crate) fn of(doc: LayoutDoc) -> Board {
-        let layout = prototype::Layout::from_groups(doc.to_holes(), doc.pitch_nm);
+        let mut holes = doc.to_holes();
+        // Show permanent bridges as part of the board. Keep the source
+        // groups intact so removing a bridge can separate the lands again.
+        for (name, group) in doc.conductors(None) {
+            if let Some(hole) = holes.get_mut(name) {
+                hole.group = group.to_owned();
+            }
+        }
+        let layout = prototype::Layout::from_groups(holes, doc.pitch_nm);
         let breaks = layout.as_ref().map(|l| l.breaks()).unwrap_or_default();
         Board {
             doc,
@@ -524,10 +532,10 @@ pub(crate) struct Reveal {
 
 /// The holes joined to `hole`, from the conductive groups alone.
 pub(crate) fn reveal(board: &Board, hole: &str) -> Result<Reveal, String> {
-    let Some(at) = board.doc.holes.get(hole) else {
+    let layout = board.layout.as_ref().map_err(|why| why.clone())?;
+    let Some(at) = layout.holes().get(hole) else {
         return Err(format!("{hole} is not a hole of board {}", board.doc.board));
     };
-    let layout = board.layout.as_ref().map_err(|why| why.clone())?;
     let mut joined: Vec<String> = layout
         .group_members(&at.group)
         .into_iter()
@@ -537,7 +545,7 @@ pub(crate) fn reveal(board: &Board, hole: &str) -> Result<Reveal, String> {
     let mut apart: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for gap in &board.breaks {
         let [a, b] = &gap.between;
-        let (ga, gb) = (&board.doc.holes[a].group, &board.doc.holes[b].group);
+        let (ga, gb) = (&layout.holes()[a].group, &layout.holes()[b].group);
         if *ga == at.group {
             apart
                 .entry(gb.clone())
@@ -588,10 +596,14 @@ pub(crate) fn reveal_text(r: &Reveal) -> String {
 
 /// Every break, labelled, grouped by the two conductors it separates.
 pub(crate) fn breaks_text(board: &Board) -> String {
+    let layout = match &board.layout {
+        Ok(layout) => layout,
+        Err(why) => return why.clone(),
+    };
     let mut by_pair: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     for gap in &board.breaks {
         let [a, b] = &gap.between;
-        let (ga, gb) = (&board.doc.holes[a].group, &board.doc.holes[b].group);
+        let (ga, gb) = (&layout.holes()[a].group, &layout.holes()[b].group);
         let (key, pair) = if ga <= gb {
             ((ga.clone(), gb.clone()), format!("{a} | {b}"))
         } else {
@@ -1292,6 +1304,7 @@ fn draw(
     overlay: &Overlay,
 ) {
     let doc = &board.doc;
+    let Ok(layout) = &board.layout else { return };
     let (mut lo, mut hi) = ([i64::MAX; 2], [i64::MIN; 2]);
     for hole in doc.holes.values() {
         for axis in 0..2 {
@@ -1418,7 +1431,7 @@ fn draw(
                 }
             });
         }
-        holes.push((n, name.clone(), hole.group.clone()));
+        holes.push((n, name.clone(), layout.holes()[name].group.clone()));
     }
     let holes = Rc::new(holes);
     let last: Rc<RefCell<BTreeMap<NodeIdx, (Shown, String)>>> = Rc::default();
@@ -1534,8 +1547,8 @@ fn revealed(
 /// The conductive group a hole belongs to on the session's board, as a builder reads it.
 pub(crate) fn conductor_of(session: &Session, hole: &str) -> String {
     match board_of(session) {
-        Ok(Some(doc)) => match doc.holes.get(hole) {
-            Some(at) => format!("conductive group {} of board {}", at.group, doc.board),
+        Ok(Some(doc)) => match doc.conductors(None).get(hole) {
+            Some(group) => format!("conductive group {group} of board {}", doc.board),
             None => format!("no such hole on board {}", doc.board),
         },
         Ok(None) => "no protoboard yet; choose Add → Add protoboard".to_owned(),
@@ -1666,6 +1679,12 @@ mod tests {
         assert_eq!(board.doc.holes["B2"].at, [2_000_000, 2_000_000]);
         assert_eq!(reveal(&board, "B2").expect("B2").joined, ["B2"]);
         assert_eq!(board.breaks.len(), 17);
+        let mut joined = board.doc;
+        joined.bridges.insert(["A2".into(), "B2".into()]);
+        let board = Board::of(joined);
+        assert_eq!(reveal(&board, "B2").unwrap().joined, ["A2", "B2"]);
+        assert_eq!(board.breaks.len(), 16);
+        assert_ne!(board.doc.holes["A2"].group, board.doc.holes["B2"].group);
 
         // A pattern the bench could not use is refused by the number that is wrong.
         let mut wrong = Pattern::offered("Bench");

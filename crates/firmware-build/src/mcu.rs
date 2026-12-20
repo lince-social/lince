@@ -430,6 +430,23 @@ pub struct Mcu {
 }
 
 impl Mcu {
+    /// Harvard laboratory board for instruction-by-instruction comparison.
+    /// This consumes raw little-endian words, without interpreting them as
+    /// an ELF or as an image for a purchased board.
+    pub fn laboratory_words(rom: &[u32], ram_address: u32, ram: &[u8]) -> Result<Self, Fault> {
+        if rom.is_empty() || rom.len() > IMAGE_LIMIT / 4 || ram.is_empty()
+            || ram.len() > IMAGE_LIMIT - rom.len() * 4
+            || (ram_address as usize) < rom.len() * 4
+            || ram_address.checked_add(ram.len() as u32).is_none_or(|top| top > PERIPHERALS)
+        {
+            return Err(Fault::Image("choose separate bounded ROM and SRAM banks"));
+        }
+        Ok(Self::loaded((0, vec![
+            Segment { address: 0, flags: 5, data: rom.iter().flat_map(|w| w.to_le_bytes()).collect() },
+            Segment { address: ram_address, flags: 6, data: ram.to_vec() },
+        ])))
+    }
+
     /// Load an image into a new device at its reset state.
     pub fn boot(elf: &[u8]) -> Result<Self, Fault> {
         Ok(Self::loaded(load(elf)?))

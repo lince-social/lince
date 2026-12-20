@@ -400,6 +400,11 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             Err(error) => error,
         } })).collect::<Vec<J>>() }),
         ),
+        "modules" => {
+            let _ = access(engine, Request::Inspect).await?;
+            let found = cell::hardware::discover(engine, true, true).await?;
+            Ok(json!({"status":format!("Read-only observations · {}",found.display())}))
+        }
         "ports" => {
             let ports = local(|_| lince_ailuros::serial::ports()).await?;
             Ok(

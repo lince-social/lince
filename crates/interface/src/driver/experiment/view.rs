@@ -65,6 +65,9 @@
 //!   case `ailuros_bench_timing` is the benchmark, kept apart from the correctness tests.
 
 pub(crate) mod clock;
+mod behavior;
+mod portable;
+mod knob;
 pub(crate) mod latency;
 pub(crate) mod live;
 pub(crate) mod shaft;
@@ -86,10 +89,10 @@ use lince_network_instruments::{Reading, Setting};
 use lince_wire::ValuePhase;
 use lince_wire::stepping::Value;
 
-use super::circuit::{self, Device, Which};
+use super::circuit::Which;
 use super::editable::{Landed, Started};
 use super::recipe::{Recipe, Study, Trace};
-use super::selected::{Terminal, part_value_edit, sheet_value, typed_part_value};
+use super::selected::{Terminal, part_value_edit, part_property_edit, typed_part_value};
 use crate::driver::ailuros_project::Shared;
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
 use live::{Live, Rewired};
@@ -134,7 +137,7 @@ impl Hold {
 
 /// What the circuit was compiled for: the topology, the draft generation and the typed values
 /// (as bits, so equal values are equal questions).
-type Compiled = (Which, u64, Vec<(String, u64)>);
+type Compiled = (Which, u64, Arc<str>, Vec<(String, u64)>);
 
 /// What the meter was attached for: the observed terminal and its input resistance, as bits.
 type Observed = (Terminal, Option<u64>);
@@ -153,6 +156,7 @@ pub struct Bench {
     /// The session's compiled circuit, or why there is none.
     live: RefCell<Result<Live, String>>,
     compiled_for: RefCell<Option<Compiled>>,
+    input_study: Signal<Arc<str>>,
     observed_for: RefCell<Option<Observed>>,
     /// Whether the meter is attached, and its input resistance (`None`: ideal).
     attached: Cell<bool>,
@@ -199,6 +203,8 @@ pub struct Bench {
     chosen: RefCell<String>,
     /// The shaft bound to a model's fraction control, once `Bind shaft` binds it.
     shaft: RefCell<Option<shaft::Shaft>>,
+    body_degrees: Signal<f64>,
+    shaft_note: Signal<Arc<str>>,
     /// The knob, as a fraction of the chosen control's design value: one per session, so every
     /// view's knob shows the same.
     scale: Signal<f64>,
@@ -236,6 +242,7 @@ impl Bench {
                 bound: w.signal(0u64),
                 live: RefCell::new(Err("no project is bound to this bench yet".to_owned())),
                 compiled_for: RefCell::default(),
+                input_study: w.signal(Arc::from("")),
                 observed_for: RefCell::default(),
                 attached: Cell::new(false),
                 load_ohms: Cell::new(None),
@@ -260,6 +267,8 @@ impl Bench {
                 fresh: Cell::new(false),
                 chosen: RefCell::new(clock::SUPPLY_SETPOINT.to_owned()),
                 shaft: RefCell::new(None),
+                body_degrees: w.signal(135.0),
+                shaft_note: w.signal(Arc::<str>::from("Free body · no electrical binding")),
                 scale: w.signal(1.0f64),
                 last_scale: Cell::new(1.0),
                 wake: Cell::new(None),
@@ -347,11 +356,14 @@ impl Bench {
         let (meter, supply, found, each, solved) = {
             let session = shared.session.borrow();
             let mut solved = 0u64;
+            let input_study = w.get(self.input_study);
             let key: Compiled = (
                 choice,
                 session.generation().0,
+                input_study.clone(),
                 values
                     .iter()
+                    .filter(|(name,_)| name.as_str()==live::SUPPLY_V)
                     .map(|(name, v)| (name.clone(), v.to_bits()))
                     .collect(),
             );
@@ -363,52 +375,63 @@ impl Bench {
                 // Compile, then carry the groups already solving into it when the edit was local
                 // (`Live::carry`). The samples stay: a reading that fails now keeps its last valid
                 // value, stale, until the circuit is solvable again. A reset compiles afresh.
-                let mut next = Live::build(&session, choice, &values);
+                let mut next = Live::with_study(&session, choice, &values, &input_study);
                 let fresh = self.fresh.replace(false);
-                let mut carried = false;
-                let said = match (&mut next, &*self.live.borrow()) {
-                    (Ok(next), Ok(before)) if before.which == next.which && !fresh => {
-                        match next.carry(before) {
-                            Rewired::InPlace {
-                                removed,
-                                inserted,
-                                groups,
-                            } => {
-                                carried = true;
-                                format!(
-                                    "in place · revision {} · {removed} element(s) out and \
-                                     {inserted} in, through the solving groups' own remove and \
-                                     insert · {groups} group(s) kept with their nets",
-                                    next.revision
-                                )
-                            }
-                            Rewired::Recompiled => format!(
-                                "recompiled · revision {} · a wire joined or separated solver \
-                                 groups, or a net appeared or went",
-                                next.revision
-                            ),
-                        }
+                // Saving an unrelated source cannot add control events or
+                // interrupt an active gesture. Only advance the draft label.
+                let unchanged = !fresh && next.as_ref().is_ok_and(|live| self.run.borrow().current(live))
+                    && self.live.borrow().is_ok();
+                if unchanged {
+                    if let Ok(live) = self.live.borrow_mut().as_mut() {
+                        live.revision = session.generation().0;
                     }
-                    (Ok(next), _) => format!("compiled · {choice} · revision {}", next.revision),
-                    (Err(why), _) => format!(
-                        "not solvable · {why} · each reading keeps its last valid value, stale, \
-                         until the circuit is solvable again"
-                    ),
-                };
-                // The run follows what was compiled (Workbench 43): a change of values goes on, a
-                // structural edit pauses it, a reset starts it afresh.
-                {
-                    let mut run = self.run.borrow_mut();
-                    match &next {
-                        Ok(live) if fresh => run.reset(live),
-                        Ok(live) => run.follow(live, carried),
-                        Err(why) => run.unsolvable(why),
+                } else {
+                    let mut carried = false;
+                    let said = match (&mut next, &*self.live.borrow()) {
+                        (Ok(next), Ok(before)) if before.which == next.which && !fresh => {
+                            match next.carry(before) {
+                                Rewired::InPlace {
+                                    removed,
+                                    inserted,
+                                    groups,
+                                } => {
+                                    carried = true;
+                                    format!(
+                                        "in place · revision {} · {removed} element(s) out and \
+                                         {inserted} in, through the solving groups' own remove and \
+                                         insert · {groups} group(s) kept with their nets",
+                                        next.revision
+                                    )
+                                }
+                                Rewired::Recompiled => format!(
+                                    "recompiled · revision {} · a wire joined or separated solver \
+                                     groups, or a net appeared or went",
+                                    next.revision
+                                ),
+                            }
+                        }
+                        (Ok(next), _) => format!("compiled · {choice} · revision {}", next.revision),
+                        (Err(why), _) => format!(
+                            "not solvable · {why} · each reading keeps its last valid value, stale, \
+                             until the circuit is solvable again"
+                        ),
                     };
+                    // The run follows what was compiled (Workbench 43): a change of values goes on, a
+                    // structural edit pauses it, a reset starts it afresh.
+                    {
+                        let mut run = self.run.borrow_mut();
+                        match &next {
+                            Ok(live) if fresh => run.reset(live),
+                            Ok(live) => run.follow(live, carried),
+                            Err(why) => run.unsolvable(why),
+                        };
+                    }
+                    *self.live.borrow_mut() = next;
+                    self.align_bound(w);
+                    rewired = Some(said);
+                    *self.observed_for.borrow_mut() = None;
                 }
-                *self.live.borrow_mut() = next;
-                rewired = Some(said);
                 *self.compiled_for.borrow_mut() = Some(key);
-                *self.observed_for.borrow_mut() = None;
                 solved += 1;
             }
             let mut live = self.live.borrow_mut();
@@ -568,6 +591,7 @@ impl Bench {
             if let Some(bench) = me.upgrade() {
                 bench.wake.set(None);
                 let caught = bench.run.borrow_mut().catch_up();
+                bench.align_bound(w);
                 if let Err(why) = caught {
                     w.set(bench.said, Arc::from(why));
                 }
@@ -614,6 +638,7 @@ impl Bench {
             }
             said
         };
+        if said.is_ok(){self.align_body(w,&self.chosen.borrow());}
         match said {
             Ok(text) | Err(text) => w.set(self.said, Arc::from(text)),
         }
@@ -663,6 +688,10 @@ impl Bench {
             Ok(name) => name,
             Err(why) => return format!("Choose control · {why}"),
         };
+        self.select_input(w,name)
+    }
+
+    fn select_input(&self, w: &mut World, name: String) -> String {
         let scale = {
             let run = self.run.borrow();
             match (
@@ -747,6 +776,22 @@ impl Bench {
         Ok((name, value, control.said(value)))
     }
 
+    /// The bench form may address one position. Never broadcast its default
+    /// to every occurrence that happens to declare an input of that name.
+    pub(crate) fn position(&self,w:&mut World,position:f64)->String {
+        let candidates:Vec<String>=self.run.borrow().controls().iter()
+            .filter(|c| c.turn.is_some() && c.name.ends_with(" position") && matches!(c.rest,Value::Real(_)))
+            .map(|c| c.name.clone()).collect();
+        let chosen=self.chosen.borrow().clone();
+        let name=match candidates.as_slice(){
+            []=>return "No position control is on the clock.".to_owned(),
+            [one]=>one,
+            many if many.contains(&chosen)=>&chosen,
+            _=>return "Choose the position control of one occurrence first.".to_owned(),
+        };
+        self.typed(w,name,Value::Real(position))
+    }
+
     /// A typed setting applied on the clock: a gesture of one sample.
     fn typed(&self, w: &mut World, name: &str, value: Value) -> String {
         let said = {
@@ -762,18 +807,20 @@ impl Bench {
             }
         };
         self.follow_knob(w);
+        self.align_body(w,name);
         said
     }
 
     /// `Bind shaft`: the shaft turns the chosen control, which must be a model's fraction.
-    fn bind_shaft(&self) -> String {
+    fn bind_shaft(&self, w:&mut World) -> String {
         let name = self.chosen.borrow().clone();
         let run = self.run.borrow();
         match run.controls().iter().find(|c| c.name == name) {
-            Some(c) if c.turn.is_some() && c.unit().is_empty() => {
-                let bound = shaft::Shaft::bind(&name);
+            Some(c) if c.turn.is_some() && c.unit().is_empty() && matches!(c.rest, Value::Real(_)) => {
+                let bound = shaft::Shaft::bind(&name, &c.owner);
                 let said = format!("Shaft {}", bound.text());
                 *self.shaft.borrow_mut() = Some(bound);
+                self.align_body(w,&name);
                 said
             }
             Some(_) => format!(
@@ -878,7 +925,7 @@ impl Bench {
             let run = self.run.borrow();
             run.controls()
                 .iter()
-                .find(|c| c.name == bound.control)
+                .find(|c| c.name == bound.control && c.owner == bound.owner)
                 .and_then(|c| c.turn.as_ref().map(|t| (t.min, t.max)))
         };
         let Some((min, max)) = range else {
@@ -887,10 +934,16 @@ impl Bench {
                 bound.control
             );
         };
+        if (0.0..=bound.travel_deg).contains(&degrees){w.set(self.body_degrees,degrees);}
         match bound.turn(degrees, min, max) {
-            Err(why) => format!("Shaft turn · {why}"),
+            Err(why) => {
+                w.set(self.shaft_note,Arc::from(why.as_str()));
+                format!("Shaft turn · {why}")
+            },
             Ok(shaft::Turned::Uncovered { fraction, min, max }) => {
-                format!("Shaft turn · {}", shaft::uncovered(degrees, fraction, min, max))
+                let why=shaft::uncovered(degrees, fraction, min, max);
+                w.set(self.shaft_note,Arc::from(why.as_str()));
+                format!("Shaft turn · {why}")
             }
             Ok(shaft::Turned::Fraction(fraction)) => format!(
                 "Shaft turn · {degrees}° is {fraction} of travel · {}",
@@ -922,6 +975,7 @@ impl Bench {
 
     /// `Toggle switch`: the chosen switch to its other state, on the clock.
     fn toggle(&self, w: &mut World) -> String {
+        if let Err(why) = self.run.borrow_mut().catch_up() { return why; }
         let name = self.chosen.borrow().clone();
         let said = {
             let mut run = self.run.borrow_mut();
@@ -1043,6 +1097,10 @@ impl Bench {
     /// one, and otherwise nothing electrical changes.
     pub(crate) fn knob_body(&self, w: &mut World, degrees: f64) -> String {
         if self.shaft.borrow().is_none() {
+            if !(0.0..=shaft::TRAVEL_DEG).contains(&degrees){
+                return "The free knob travels between 0° and 270°.".into();
+            }
+            w.set(self.body_degrees,degrees);
             return format!(
                 "the knob body turned to {degrees}°: no shaft is bound, so nothing electrical \
                  changes"
@@ -1431,6 +1489,11 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
         });
 
         clock_controls(w, item, body, bench);
+        if let Some(v) = &castle {
+            behavior::controls(w,body,v,bench);
+            knob::controls(w,body,v,bench);
+            portable::controls(w,body,v,bench);
+        }
 
         let runs = look::wrap_row(w, body);
         let described = bench.clone();
@@ -1718,6 +1781,7 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
         let held = look::field_text(w, duration);
         let value = look::field_text(w, setting);
         let text = pressed.momentary(&held, &value);
+        pressed.align_bound(w);
         w.set(said, Arc::from(text));
         retouch(w, which);
     });
@@ -1726,13 +1790,14 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
     let shaft_row = look::wrap_row(w, body);
     let bind = bench.clone();
     look::button(w, shaft_row, "Bind shaft", move |w| {
-        let text = bind.bind_shaft();
+        let text = bind.bind_shaft(w);
         w.set(said, Arc::from(text));
     });
     for (label, review) in [("Reverse mating", false), ("Review direction", true)] {
         let mating = bench.clone();
         look::button(w, shaft_row, label, move |w| {
             let text = mating.shaft_mating(review);
+            mating.align_bound(w);
             w.set(said, Arc::from(text));
         });
     }
@@ -1777,6 +1842,7 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
                 &look::field_text(w, travel),
                 &look::field_text(w, taper),
             );
+            measuring.align_bound(w);
             w.set(said, Arc::from(text));
         });
     }
@@ -1799,6 +1865,7 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
     let transferring = bench.clone();
     look::button(w, resume_row, "Transfer state", move |w| {
         let text = transferring.transfer();
+        transferring.align_bound(w);
         w.set(said, Arc::from(text));
         retouch(w, which);
     });
@@ -1869,17 +1936,6 @@ fn adopt(w: &mut World, item: ItemId, bench: &Rc<Bench>) {
 /// read against. Enter commits it only while all three are still the same.
 type Shown = (String, String, lince_ailuros_project::Generation);
 
-/// The unit a device's value is stated in, `None` for terminals alone.
-fn unit_of(device: Device) -> Option<&'static str> {
-    match device {
-        Device::Resistor => Some("Ω"),
-        Device::Capacitor => Some("F"),
-        Device::Inductor => Some("H"),
-        Device::Voltage => Some("V"),
-        Device::Terminals => None,
-    }
-}
-
 /// Set the value of the part the selection names, through the session's guarded edit: a design
 /// edit, which takes the next draft generation and leaves every earlier trace readable and stale.
 ///
@@ -1928,12 +1984,15 @@ fn component_value(
                     let part = live
                         .reference_of(&terminal)
                         .ok_or_else(|| "the selection names no placed part".to_owned())?;
-                    let symbol = live.symbol_of(&terminal).unwrap_or_default();
-                    let unit = circuit::device(&symbol).and_then(unit_of).ok_or_else(|| {
-                        format!("{part} ({symbol}) states no value the experiment reads")
-                    })?;
-                    let (quantity, written) =
-                        sheet_value(text, unit).map_err(|why| format!("{part}: {why}"))?;
+                    if let Some(at) = live.binding_at(&terminal)
+                        && let Some(model) = live.bindings().get(&at)
+                        && let Some((_, parameter)) = model.definition.parameters.iter().find(|(_, p)| p.field.as_deref()==Some("Value"))
+                    {
+                        let (quantity, written, unit) = behavior::nominal(model,text,&parameter.unit)?;
+                        let edit = part_property_edit(&session, &part, "Value", &written)?;
+                        return Ok((part, unit, quantity, written, edit));
+                    }
+                    let (quantity, unit, written) = typed_part_value(&session, &part, text)?;
                     let edit = part_value_edit(&session, &part, &written)?;
                     Ok((part, unit, quantity, written, edit))
                 }),

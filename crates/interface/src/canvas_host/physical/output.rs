@@ -36,6 +36,9 @@ pub(super) struct Output {
 }
 
 pub(super) fn open(host: &Host, s: &mut Session, id: &str, pattern: bool) -> Result<(), String> {
+    if !s.registration.as_ref().is_some_and(|r| r.allows(s,id)) {
+        return Err("Confirm a stationary Ailuros assembly and check this surface before opening the projector.".into());
+    }
     if s.watch.is_none() || s.released() {
         return Err("Open the installation controls first.".into());
     }
@@ -101,7 +104,7 @@ pub(super) fn open(host: &Host, s: &mut Session, id: &str, pattern: bool) -> Res
 }
 
 impl Output {
-    fn blank(&mut self) -> Result<(), String> {
+    pub(super) fn blank(&mut self) -> Result<(), String> {
         self.previous = None;
         self.job = None;
         self.window.blank()
@@ -177,6 +180,8 @@ impl Output {
 }
 
 pub(super) fn update(s: &mut Session, surfaces: &BTreeMap<String, projection::Surface>) {
+    super::stationary::reconcile(s);
+    let had_output = !s.outputs.is_empty();
     s.outputs.retain(|id, output| {
         let Ok(surface) = s.model.surface(id, s.ws) else {
             return false;
@@ -197,6 +202,7 @@ pub(super) fn update(s: &mut Session, surfaces: &BTreeMap<String, projection::Su
             }
         }
     });
+    if had_output && s.outputs.is_empty() { super::stationary::close(s); }
 }
 
 pub(super) fn caption(

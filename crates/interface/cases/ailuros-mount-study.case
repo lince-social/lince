@@ -1,0 +1,142 @@
+# 100 × 8 × 5 mm bar. E = 50 GPa, area 40 mm², mass 0.010 kg and capacity 100 J/K.
+case ailuros_mount_study
+tags interface ailuros
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+key Ctrl+A
+type "Mount study"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Mount study*"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "mount"
+click button "New part" in "Ailuros Project"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "100 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "5 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 4000 within 0.01
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "alloy"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "synthetic control"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "2500"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "kg/m3"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "25"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "youngs_modulus"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "GPa"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.5"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "thermal_conductivity"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "W/(m K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "specific_heat"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "10000"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "J/(kg K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click button "Add property" in "Ailuros Project"
+click button "Start material" in "Ailuros Project"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "alloy@1"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/mount.json · alloy@1*"
+click button "Pick left face" in "Ailuros Project"
+click button "Pick right face" in "Ailuros Project"
+click button "Pick bottom face" in "Ailuros Project"
+click button "Pick top face" in "Ailuros Project"
+click field "Axial force N" in "Ailuros Project"
+key Ctrl+A
+type "200"
+click field "Heat mode" in "Ailuros Project"
+key Ctrl+A
+type "insulated"
+click field "Uniform power W" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Save mount study" in "Ailuros Project"
+click button "Run mount study" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "*4 cells*displacement 0.010000 mm*reaction -200.000 N*rise 1.200000 K*stored 120.000000 J*"
+click field "Mount refinement" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Save mount study" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "Stale mount fields*"
+click button "Run mount study" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "*32 cells*displacement 0.010000 mm*reaction -200.000 N*rise 1.200000 K*stored 120.000000 J*"
+click button "Show temperature" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "*XZ section · temperature in K*294.350000*"
+click button "Show displacement" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "*XZ section · cell displacement in mm*"
+click field "Loaded face" in "Ailuros Project"
+key Ctrl+A
+type "top"
+click button "Save mount study" in "Ailuros Project"
+click button "Run mount study" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mount study refused*Unsupported load boundary*"
+click button "Undo" in "Ailuros Project"
+click button "Load mount study" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "*displacement 0.010000 mm*"
+click field "Removed reference" in "Ailuros Project"
+key Ctrl+A
+type "3/face:left"
+click button "Remove reference" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "Stale mount fields*"
+click button "Run mount study" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Unresolved face 3/face:left*"
+click button "Undo" in "Ailuros Project"
+click button "Run mount study" in "Ailuros Project"
+wait for label "Mount fields" in "Ailuros Project" value "*32 cells*displacement 0.010000 mm*reaction -200.000 N*rise 1.200000 K*stored 120.000000 J*"

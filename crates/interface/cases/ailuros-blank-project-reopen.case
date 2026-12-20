@@ -16,12 +16,13 @@ case ailuros_blank_project_reopen
 after "ailuros_blank_project"
 tags interface ailuros
 timeout 120
-data "ailuros-blank"
-grant write "ailuros-blank"
+recipient
+data "ailuros-blank-reopen"
+grant read "ailuros-blank/Head.ailuros"
 grant create "ailuros-blank-site/Head.ailuros"
 grant create "ailuros-blank-granted/Head.ailuros"
 
-# A new process over the same data directory, not another view of the old one.
+# A new process receives the saved archive alone.
 relaunch
 
 # Reopen via Files: the File Explorer shows the folder it is given, and opening the archive offers

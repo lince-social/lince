@@ -257,7 +257,7 @@ pub fn build(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<u8>
             "The program selected for {BUILD_CAPABILITY} is absent; select it again in Tools"
         ));
     }
-    super::own_toolchain(adapter.id, &provider.path)?;
+    super::pinned_program(adapter.id, provider)?;
     if !provider.reviewed {
         return Err(format!(
             "The program selected for {BUILD_CAPABILITY} reports version {}, which is not \

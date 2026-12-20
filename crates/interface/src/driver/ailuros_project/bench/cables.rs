@@ -5,6 +5,8 @@
 //! `Continuity checklist` lists every leg of every cable with what each physical cable read, and
 //! `Harnesses` what 05 routes. Both writes are guarded Source edits, saved and undone like any.
 
+pub(crate) mod route;
+
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -204,6 +206,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Arc::from(checklists_text(&shared.session.borrow()).as_str())
         });
     }
+    route::controls(w, section, view, id);
     let v = view.clone();
     value(w, section, "Harnesses", move |w| {
         let Some(shared) = v.shared(w) else {

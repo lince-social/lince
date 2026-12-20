@@ -86,6 +86,15 @@ pub struct Accepted {
 }
 
 impl Accepted {
+    fn scheduled(&self) -> Scheduled {
+        Scheduled {
+            domain: self.domain,
+            port: self.port,
+            value: self.value,
+            occurrence: self.occurrence.clone(),
+        }
+    }
+
     /// One line: `0.000000100 s · µ0 · source 1 · pulse → domain 1 port 0 = true`.
     pub fn line(&self) -> String {
         format!(
@@ -373,6 +382,8 @@ impl Timing {
 pub enum ClockError {
     /// The instant has already passed on the run's clock.
     Past { now: Time, asked: Time },
+    /// No distinct input stamp or schedule index remains.
+    Exhausted { at: Time },
     /// No domain of that number.
     UnknownDomain(DomainId),
     /// The port is not an input of the domain, does not exist, or does not take the value.
@@ -402,6 +413,7 @@ impl std::fmt::Display for ClockError {
                 f,
                 "{asked} ns has already passed: the run's clock stands at {now} ns."
             ),
+            ClockError::Exhausted { at } => write!(f, "Input sequence exhausted at {at} ns."),
             ClockError::UnknownDomain(d) => write!(f, "The run has no domain {d}."),
             ClockError::Port { domain, error } => write!(f, "Domain {domain}: {error}"),
             ClockError::NotAnOutput { domain, port } => write!(
@@ -436,6 +448,7 @@ impl std::error::Error for ClockError {}
 pub fn settle_reason(error: &SettleError) -> String {
     match error {
         SettleError::Past => "the instant has already passed".to_string(),
+        SettleError::Cancelled { at } => format!("the advance to {at} ns was cancelled"),
         SettleError::TooManyInputs => "too many inputs at one instant".to_string(),
         SettleError::DuplicateWriter(d, p) => {
             format!("domain {d} port {p} has more than one writer")
@@ -481,15 +494,17 @@ pub fn settle_reason(error: &SettleError) -> String {
     }
 }
 
-/// A checkpoint of the whole run: the master's fork point, the schedule, the journal's length and
-/// the digests it was taken on.
+/// Keep the actual journal and watched history with the fork point. An
+/// independently rebuilt authority has no local history to truncate.
 #[derive(Debug)]
 pub struct ClockCheckpoint {
     master: Checkpoint,
     pending: BTreeMap<(Stamp, u64), Scheduled>,
-    journal: usize,
-    /// The watched changes recorded by then, and the stamp they were recorded up to.
-    samples: usize,
+    journal: Vec<(u64, Accepted)>,
+    next: u64,
+    sources: Vec<String>,
+    watches: Vec<Watch>,
+    samples: Vec<Sample>,
     settled: Stamp,
     model: String,
     assembly: String,
@@ -522,6 +537,7 @@ pub fn wall_clock() -> WallClock {
 }
 
 /// A watched output.
+#[derive(Clone, Debug)]
 struct Watch {
     domain: DomainId,
     port: PortId,
@@ -605,6 +621,26 @@ impl Authority {
         to: (DomainId, PortId),
     ) -> Result<(), ClockError> {
         self.master.connect(from, to).map_err(ClockError::Connect)
+    }
+
+    /// Start selected continuous levels at the receiving ports. Event
+    /// wires keep change-only semantics. Call once after connecting all
+    /// domains, before the first batch or checkpoint.
+    pub fn initialize_levels(&mut self, outputs: &std::collections::BTreeSet<(DomainId, PortId)>) -> Result<(), ClockError> {
+        if self.master.now() != 0 || !self.journal.is_empty() {
+            return Err(ClockError::Past { now: self.master.now(), asked: 0 });
+        }
+        let before = self.master.delivered.clone();
+        for (i,wire) in self.master.wires.iter().enumerate() {
+            if outputs.contains(&wire.from) {
+                self.master.delivered[i] = None;
+            }
+        }
+        if let Err(error) = self.reach(0) {
+            self.master.delivered=before;
+            return Err(error);
+        }
+        Ok(())
     }
 
     /// The source called `name`: the same id every time it is asked for, in the order first
@@ -727,21 +763,26 @@ impl Authority {
         }
         // One port, one nanosecond: each further input takes the next microstep, so a pulse of
         // no width still delivers both of its edges, in the order they were scheduled.
-        let same = |d: DomainId, p: PortId, t: Time| d == domain && p == port && t == at;
-        let earlier = self
+        let exhausted = || ClockError::Exhausted { at };
+        let next = self.next.checked_add(1).ok_or_else(exhausted)?;
+        let latest = self
             .pending
-            .iter()
-            .filter(|((stamp, _), s)| same(s.domain, s.port, stamp.time))
-            .map(|((stamp, _), _)| stamp.micro + 1)
-            .chain(
-                self.journal
-                    .iter()
-                    .filter(|(_, a)| same(a.domain, a.port, a.stamp.time))
-                    .map(|(_, a)| a.stamp.micro + 1),
-            )
-            .max()
-            .unwrap_or(0);
-        let stamp = Stamp::new(at, earlier, source);
+            // Only events at this instant can consume a microstep. Scanning
+            // the whole recording per input makes long CSV replay quadratic.
+            .range((Stamp::new(at, 0, 0), 0)..=(Stamp::new(at, u32::MAX, u32::MAX), u64::MAX))
+            .filter(|(_, s)| s.domain == domain && s.port == port)
+            .map(|((stamp, _), _)| stamp.micro)
+            // A delivered batch has closed for every port. Another input
+            // at that instant must follow it even from a lower source ID.
+            .chain(self.journal.last().and_then(|(_, a)| {
+                (a.stamp.time == at).then_some(a.stamp.micro)
+            }))
+            .max();
+        let micro = match latest {
+            Some(prior) => prior.checked_add(1).ok_or_else(exhausted)?,
+            None => 0,
+        };
+        let stamp = Stamp::new(at, micro, source);
         self.pending.insert(
             (stamp, self.next),
             Scheduled {
@@ -751,7 +792,7 @@ impl Authority {
                 occurrence: occurrence.to_string(),
             },
         );
-        self.next += 1;
+        self.next = next;
         Ok(stamp)
     }
 
@@ -1102,8 +1143,11 @@ impl Authority {
         ClockCheckpoint {
             master: self.master.checkpoint(),
             pending: self.pending.clone(),
-            journal: self.journal.len(),
-            samples: self.samples.len(),
+            journal: self.journal.clone(),
+            next: self.next,
+            sources: self.sources.clone(),
+            watches: self.watches.clone(),
+            samples: self.samples.clone(),
             settled: self.settled,
             model: self.model(),
             assembly: self.assembly.clone(),
@@ -1129,28 +1173,66 @@ impl Authority {
                 found: checkpoint.assembly.clone(),
             });
         }
+        if self.sources.iter().zip(&checkpoint.sources).any(|(a, b)| a != b) {
+            return Err(ClockError::Stale {
+                what: "source order",
+                expected: format!("{:?}", self.sources),
+                found: format!("{:?}", checkpoint.sources),
+            });
+        }
+        let mut watches = checkpoint.watches.clone();
+        for w in &self.watches {
+            if let Some(saved) = watches.iter().find(|s| s.name == w.name) {
+                if (w.domain, w.port) != (saved.domain, saved.port) {
+                    return Err(ClockError::Watched(w.name.clone()));
+                }
+            } else {
+                watches.push(w.clone());
+            }
+        }
+        // Keep later inputs, including ones delivered after the saved
+        // boundary. Reusing an order number with different input bytes
+        // would silently splice incompatible histories together.
+        let past: BTreeMap<_, _> = checkpoint.journal.iter()
+            .map(|(order, entry)| (*order, entry)).collect();
+        let mut pending = checkpoint.pending.clone();
+        let delivered = self.journal.iter().map(|(order, e)| ((e.stamp, *order), e.scheduled()));
+        let waiting = self.pending.iter().map(|(k, s)| (*k, s.clone()));
+        for ((stamp, order), event) in delivered.chain(waiting) {
+            if order < checkpoint.next {
+                if let Some(saved) = past.get(&order) {
+                    if saved.stamp == stamp && saved.scheduled() == event {
+                        continue;
+                    }
+                } else if checkpoint.pending.get(&(stamp, order)) == Some(&event) {
+                    continue;
+                }
+            } else if stamp.time >= checkpoint.now()
+                && !checkpoint.journal.last().is_some_and(|(_, last)| {
+                    stamp.time == last.stamp.time && stamp.micro <= last.stamp.micro
+                })
+            {
+                pending.insert((stamp, order), event);
+                continue;
+            }
+            return Err(ClockError::Stale {
+                what: "input journal",
+                expected: format!("a compatible event at index {order}"),
+                found: format!("a different schedule at {stamp}"),
+            });
+        }
         let at = Stamp::new(checkpoint.now(), 0, SOURCE_INPUT);
         self.master
             .rewind(&checkpoint.master)
             .map_err(|error| ClockError::Settle { at, error })?;
-        let replay = self.journal.split_off(checkpoint.journal.min(self.journal.len()));
-        for (order, accepted) in replay {
-            self.pending.insert(
-                (accepted.stamp, order),
-                Scheduled {
-                    domain: accepted.domain,
-                    port: accepted.port,
-                    value: accepted.value,
-                    occurrence: accepted.occurrence,
-                },
-            );
+        self.pending = pending;
+        self.next = self.next.max(checkpoint.next);
+        if self.sources.len() < checkpoint.sources.len() {
+            self.sources.clone_from(&checkpoint.sources);
         }
-        for (key, scheduled) in &checkpoint.pending {
-            self.pending.insert(*key, scheduled.clone());
-        }
-        // What was recorded after the checkpoint is recorded again by the replay. A watch added
-        // since keeps its name and starts from the value at the checkpoint.
-        self.samples.truncate(checkpoint.samples);
+        self.journal.clone_from(&checkpoint.journal);
+        self.watches = watches;
+        self.samples.clone_from(&checkpoint.samples);
         self.settled = checkpoint.settled;
         for watch in &mut self.watches {
             watch.last = self
@@ -1546,6 +1628,42 @@ mod tests {
             per_advance: 1,
         });
         a
+    }
+
+    #[test]
+    fn a_fresh_authority_recovers_the_journal_sources_and_watched_changes() {
+        let build = || {
+            let mut clock = Authority::new("same assembly");
+            let left = clock.add(Box::new(counter()), "left");
+            let right = clock.add(Box::new(counter()), "right");
+            (clock, left, right)
+        };
+        let (mut clock, left, right) = build();
+        let first = clock.source("first");
+        let second = clock.source("second");
+        clock.watch(right, 1, "right").unwrap();
+        clock.advance_to(10).unwrap();
+        clock.apply(second, left, 0, Value::Int(1), "left").unwrap();
+        let event = clock.apply(first, right, 0, Value::Int(1), "right").unwrap();
+        assert_eq!(event.stamp, Stamp::new(10, 1, first));
+        clock.schedule(20, second, right, 0, Value::Int(0), "return").unwrap();
+        let saved = clock.checkpoint();
+        let (mut copy, _, _) = build();
+        copy.restore(&saved).unwrap();
+        assert_eq!(copy.source("second"), second);
+        assert_eq!(copy.source("third"), second + 1);
+        clock.advance_to(20).unwrap();
+        copy.advance_to(20).unwrap();
+        assert_eq!(clock.samples(), copy.samples());
+        assert!(clock.journal().eq(copy.journal()));
+        assert_eq!(counted(&copy, right), Some(Value::Int(2)));
+
+        let (mut different, _, _) = build();
+        different.schedule(15, first, left, 0, Value::Int(2), "other").unwrap();
+        assert!(matches!(different.restore(&saved),
+            Err(ClockError::Stale { what: "input journal", .. })));
+        assert_eq!(different.now(), 0);
+        assert_eq!(different.pending().count(), 1);
     }
 
     #[test]

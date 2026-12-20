@@ -47,6 +47,13 @@
 //! placeable: a refused model never becomes zero resistance, zero load or a passed check.
 
 mod behavior;
+#[cfg(test)]
+pub(crate) use behavior::blink::lamp as blink_sheet;
+pub(crate) use behavior::composer::granted as model_granted;
+mod ratings;
+mod orders;
+pub(crate) use orders::Orders;
+mod substitute;
 mod catalogue;
 pub(super) mod draw;
 
@@ -89,6 +96,7 @@ pub(crate) struct Library {
     previewed: RefCell<Option<(ComponentDraft, SheetPreview)>>,
     /// The behavior last written and checked for the component being drawn.
     model: RefCell<Option<behavior::Authored>>,
+    composer: RefCell<behavior::composer::Editor>,
     /// Why the last model was refused, when one was.
     refused: RefCell<Option<String>>,
     /// The pin or pad number of the terminal selected in this editor, for a part not yet placed.
@@ -103,6 +111,7 @@ impl Library {
             component: RefCell::default(),
             previewed: RefCell::default(),
             model: RefCell::default(),
+            composer: RefCell::default(),
             refused: RefCell::default(),
             terminal: RefCell::default(),
             parts: catalogue::Parts::default(),
@@ -415,6 +424,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
     component_controls(w, section, view);
     behavior_controls(w, section, view);
+    ratings::controls(w,section,view);
+    substitute::controls(w,section,view);
 }
 
 /// `Kept part changes` (09, "Keep a purchased part in Custom when it passes the relevant
@@ -515,6 +526,7 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     *shared.work.library.component.borrow_mut() = Some(draft);
                     shared.work.library.previewed.borrow_mut().take();
                     shared.work.library.model.borrow_mut().take();
+                    shared.work.library.composer.take();
                     shared.work.library.refused.borrow_mut().take();
                     shared.work.library.terminal.borrow_mut().take();
                     shared.changed(w);
@@ -1389,8 +1401,10 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         link.map_text()
                     );
                     if let Some(open) = library.component.borrow_mut().as_mut() {
+                        behavior::initial_value(open, &authored);
                         open.link_model(Some(link));
                     }
+                    library.composer.take();
                     *library.model.borrow_mut() = Some(authored);
                     library.refused.borrow_mut().take();
                     shared.changed(w);
@@ -1410,28 +1424,7 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
-    {
-        let v = view.clone();
-        look::button(w, tools, "Save draft", move |w| {
-            let Some(shared) = v.shared(w) else {
-                return v.say(w, "Open or start a project first.");
-            };
-            let library = &shared.work.library;
-            let Some(draft) = library.component.borrow().clone() else {
-                return v.say(w, "There is no draft to save.");
-            };
-            v.say(
-                w,
-                format!(
-                    "Draft kept: {} with {} pin(s) and {} pad(s). A draft is not a revision: \
-                     nothing cites it and no study may claim it as evidence.",
-                    draft.name,
-                    draft.pins.len(),
-                    draft.pads.len()
-                ),
-            );
-        });
-    }
+    behavior::composer::save_controls(w, tools, view, terminals_field);
     {
         let v = view.clone();
         look::button(w, tools, "Publish revision", move |w| {
@@ -1451,6 +1444,9 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     "A published revision needs a behavior. Press New component, then Behavior.",
                 );
             };
+            if let Err(why) = behavior::composer::publishable(library, &authored) {
+                return v.say(w, why);
+            }
             let present = shared
                 .session
                 .borrow()
@@ -1511,7 +1507,7 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 format!(
                     "{} · {} · {} · {}",
                     draft.name,
-                    behavior::describe(&model),
+                    behavior::description(&model, false),
                     match &draft.model {
                         Some(link) => format!("terminal map {}", link.map_text()),
                         None => "not linked".to_owned(),
@@ -1527,7 +1523,9 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             (None, _) => "no draft · press New component to start one".to_owned(),
         })
     });
+    behavior::composer::show(w, section, view, terminals_field, evaluator_field);
     behavior::inspection_controls(w, section, view);
+    behavior::refresh::controls(w, section, view);
     behavior::starting_controls(w, section, view);
     behavior::origin_controls(w, section, view, [family_field, value_field, evaluator_field]);
     behavior::import_controls(w, section, view, terminals_field, evaluator_field);

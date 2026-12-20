@@ -1226,6 +1226,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         look::paragraph(w, shelf, look::SMALL, look::MUTED, GREETING_NOTE);
 
+        super::ailuros_project::offers(w, shelf);
         let line = look::wrap_row(w, shelf);
         look::button(w, line, "Showoff workspace", super::showoff::open);
         look::button(w, line, "Domains", super::showoff::open_domains);

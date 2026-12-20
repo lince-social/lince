@@ -181,8 +181,9 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
         }]),
     );
     for (slot, serial) in [(head, "HS-1"), (lamp, "L-7")] {
-        let fit = units::fit(session.scene(), slot, serial, 1).expect("the unit fits");
-        apply(&mut session, Edit::Scene(fit));
+        apply(&mut session, Edit::Service {
+            slot, at: 1, action: lince_ailuros_project::service::Action::Fit(serial.into()),
+        });
         let calibrated =
             units::calibrate(session.scene(), slot, Pose::IDENTITY).expect("it calibrates");
         apply(&mut session, Edit::Scene(calibrated));

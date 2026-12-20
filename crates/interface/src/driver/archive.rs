@@ -140,10 +140,18 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Read, String> {
             return Err(format!("{name} is in the archive twice"));
         }
     }
+    let (project, revision) = inventory(&members)?;
+    members.remove(MANIFEST);
+    Ok(Read { project, revision, members })
+}
+
+/// Apply the same inventory checks to the members of an unpacked project
+/// before copying them into another installation.
+pub(super) fn inventory(members: &BTreeMap<String, Vec<u8>>) -> Result<(String, String), String> {
     let manifest = members
-        .remove(MANIFEST)
+        .get(MANIFEST)
         .ok_or("the archive carries no manifest.json")?;
-    let manifest: serde_json::Value = serde_json::from_slice(&manifest)
+    let manifest: serde_json::Value = serde_json::from_slice(manifest)
         .map_err(|e| format!("manifest.json is not JSON: {e}"))?;
     let text = |key: &str| {
         manifest[key]
@@ -163,6 +171,9 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Read, String> {
         let digest = file["sha256"]
             .as_str()
             .ok_or_else(|| format!("{path} has no sha256 in the manifest"))?;
+        if path == MANIFEST {
+            return Err("The inventory cannot list itself as a payload.".into());
+        }
         if !declared.insert(path.to_owned()) {
             return Err(format!("{path} is declared twice"));
         }
@@ -176,14 +187,10 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Read, String> {
             ));
         }
     }
-    if let Some(stray) = members.keys().find(|path| !declared.contains(*path)) {
+    if let Some(stray) = members.keys().find(|path| path.as_str() != MANIFEST && !declared.contains(*path)) {
         return Err(format!("{stray} is in the archive but not declared"));
     }
-    Ok(Read {
-        project: text("project")?,
-        revision: text("revision")?,
-        members,
-    })
+    Ok((text("project")?, text("revision")?))
 }
 
 #[cfg(test)]

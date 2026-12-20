@@ -173,3 +173,31 @@ fn a_claimed_new_member_is_created_and_undo_removes_it() {
     assert_eq!(reopened.bytes_of(BEHAVIOR), Some(MODEL));
     assert_eq!(reopened.sources()[BEHAVIOR].role, Role::Source);
 }
+
+#[test]
+fn a_preview_or_history_entry_never_replaces_an_import_made_since() {
+    let (mut s, _) = Session::new_project("Lamp", Seed::Sheet).unwrap();
+    let change = source(BEHAVIOR, MODEL);
+    let imported = br#"{"schema":"ailuros.behavior/1","id":"from-supplier"}"#;
+    let first = s.preview(&change).unwrap();
+    s.stage_source(BEHAVIOR, imported.to_vec(), Role::Source).unwrap();
+    assert!(s.apply(first).is_err());
+    assert_eq!(s.bytes_of(BEHAVIOR), Some(imported.as_slice()));
+
+    s.unstage_source(BEHAVIOR).unwrap();
+    let current = s.preview(&change).unwrap();
+    s.apply(current).unwrap();
+    s.stage_source(BEHAVIOR, imported.to_vec(), Role::Source).unwrap();
+    assert!(s.undo().is_err());
+    assert_eq!(s.bytes_of(BEHAVIOR), Some(imported.as_slice()));
+    s.stage_source(BEHAVIOR, MODEL.to_vec(), Role::Source).unwrap();
+    s.undo().unwrap();
+    assert!(s.bytes_of(BEHAVIOR).is_none());
+
+    s.stage_source(BEHAVIOR, imported.to_vec(), Role::Source).unwrap();
+    assert!(s.redo().is_err());
+    assert_eq!(s.bytes_of(BEHAVIOR), Some(imported.as_slice()));
+    s.unstage_source(BEHAVIOR).unwrap();
+    s.redo().unwrap();
+    assert_eq!(s.bytes_of(BEHAVIOR), Some(MODEL));
+}

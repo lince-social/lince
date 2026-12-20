@@ -989,6 +989,7 @@ impl<H: Host> Stage<H> {
     /// `to` remembers where to give it back when it is dismissed.
     pub(crate) fn note_focus_taken(&mut self, from: Target, to: Target) {
         if from != to {
+            self.cancel_hand();
             self.recent_used(to);
         }
         if let Target::Native(item) = to

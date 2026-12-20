@@ -311,6 +311,8 @@ pub struct ContactPair {
     pub gap_m: f64,
     pub bound_m: f64,
     pub envelope: bool,
+    /// The witness describes a preview whose distance has no physical error bound.
+    pub preview: bool,
 }
 
 /// The geometric input to a study, before choosing masses or a floor.
@@ -458,6 +460,22 @@ pub fn from_assembly(
     floor: &[FloorContact],
     reference: &Frame,
 ) -> Result<Assembly, AssemblyError> {
+    with_poses(doc, placement, masses, floor, reference, None)
+}
+
+/// Use the positions solved by the assembly editor. Descendants still use
+/// their own frame and any per-occurrence override, exactly once.
+pub fn from_solved(
+    doc:&Document, placement:SlotId, poses:&BTreeMap<SlotId,Pose>,
+    masses:&MassTable, floor:&[FloorContact], reference:&Frame,
+)->Result<Assembly,AssemblyError>{
+    with_poses(doc,placement,masses,floor,reference,Some(poses))
+}
+
+fn with_poses(
+    doc:&Document, placement:SlotId,masses:&MassTable, floor:&[FloorContact], reference:&Frame,
+    solved:Option<&BTreeMap<SlotId,Pose>>,
+)->Result<Assembly,AssemblyError>{
     if !doc.placements.contains_key(&placement) {
         return Err(AssemblyError::Missing(format!("placement {placement}")));
     }
@@ -473,12 +491,22 @@ pub fn from_assembly(
         let resolved = doc
             .resolve(&occurrence)
             .map_err(|_| AssemblyError::Missing(path_text(path)))?;
-        if (resolved.pose.scale - 1.0).abs() > 1e-12 {
+        let pose=if let Some(poses)=solved{
+            let (root,tail)=path.split_first().ok_or_else(||AssemblyError::Missing(path_text(path)))?;
+            let mut pose=*poses.get(root).ok_or_else(||AssemblyError::Missing(path_text(path)))?;
+            let mut child=Occurrence{placement,path:vec![*root]};
+            for slot in tail{
+                child.path.push(*slot);
+                pose=pose.compose(&doc.resolve(&child).map_err(|_|AssemblyError::Missing(path_text(&child.path)))?.own);
+            }
+            pose
+        }else{resolved.pose};
+        if (pose.scale - 1.0).abs() > 1e-12 {
             return Err(AssemblyError::Scaled {
                 occurrence: path.clone(),
             });
         }
-        Ok(resolved.pose)
+        Ok(pose)
     };
 
     let mut bodies = Vec::new();

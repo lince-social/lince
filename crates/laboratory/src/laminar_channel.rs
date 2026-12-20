@@ -1,5 +1,6 @@
 use crate::scalar_study::{Specimen, Study, range};
 pub struct Method;
+pub mod vents;
 
 struct Profile {
     u: Vec<f64>,

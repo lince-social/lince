@@ -543,3 +543,35 @@ fn a_renamed_reference_keeps_its_sockets_in_the_same_edit() {
     assert_eq!(reopened.generation(), generation);
     assert_eq!(contacts(&reopened), before);
 }
+
+#[test]
+fn a_solder_bridge_and_a_jumper_share_one_contact_graph() {
+    let mut board = layout();
+    let mut contacts = Contacts::new();
+    for (part, pin, socket) in [
+        ("R1", "1", "P1"),
+        ("W1", "1", "P2"),
+        ("W1", "2", "A3"),
+        ("U1", "2", "C3"),
+    ] {
+        contacts.occupy(part, pin, socket).unwrap();
+    }
+    assert_eq!(bench::groups(&board, &contacts).len(), 2);
+    let bridge = ["P1".to_owned(), "P2".to_owned()];
+    board.bridges.insert(bridge.clone());
+    let mut back = LayoutDoc::read(&board.write().unwrap()).unwrap();
+    let strips = back.conductors(None);
+    assert_eq!(strips["P1"], strips["P2"]);
+    assert_ne!(strips["P1"], strips["C3"]);
+    let all = back.conductors(Some(&contacts));
+    assert_eq!(all["P1"], all["C3"]);
+    assert_eq!(bench::groups(&back, &contacts), vec![std::collections::BTreeSet::from([
+        "R1.1".to_owned(), "U1.2".to_owned(),
+    ])]);
+    assert!(bench::propose_sheet(&back, &contacts).open.is_empty());
+    back.bridges.remove(&bridge);
+    assert_eq!(bench::groups(&back, &contacts).len(), 2);
+    assert_eq!(bench::propose_sheet(&back, &contacts).open, ["R1.1", "U1.2"]);
+    back.bridges.insert(["A1".to_owned(), "A2".to_owned()]);
+    assert!(back.write().is_err());
+}

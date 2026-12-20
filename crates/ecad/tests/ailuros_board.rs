@@ -1417,3 +1417,57 @@ fn a_drawn_outline_chains_its_arc_and_finds_its_cutouts_and_stray_holes() {
         "{open}"
     );
 }
+
+/// The three consumers get the same geometry, without turning a back pad twice.
+#[test]
+fn finished_board_frames_and_stack() {
+    use lince_ecad::{fabrication, fabrication_review, kicad::{
+        Side as KiSide, board::BoardFile, edit::Change, finished::{Finished, attachment},
+    }};
+    let bytes = reference_board();
+    let board = BoardFile::parse("divider.kicad_pcb", &bytes).unwrap();
+    let physical = Finished::read(&board, [0, 0]).unwrap();
+    let expected = [
+        ("J1", "1", [10_000_000, -5_000_000, 0]),
+        ("J1", "2", [10_000_000, -7_540_000, 0]),
+        ("J1", "3", [10_000_000, -10_080_000, 0]),
+        ("R1", "1", [21_000_000, -5_000_000, -1_600_000]),
+        ("R1", "2", [21_000_000, -7_540_000, -1_600_000]),
+        ("R2", "1", [30_000_000, -7_540_000, -1_600_000]),
+        ("R2", "2", [30_000_000, -10_080_000, -1_600_000]),
+    ];
+    for (r, n, want) in expected {
+        let part = board.placement(&placement_uuid(&board, r)).unwrap();
+        assert_eq!(physical.pad(part, part.footprint.pad(n).unwrap()), want);
+    }
+    assert!(physical.frame.holes.iter().any(|h| {
+        h.at == [16_000_000, 7_540_000] && h.layers == ["F.Cu", "B.Cu"]
+    }));
+    let id = placement_uuid(&board, "R1");
+    let moved = write_board(&bytes, &id, Change::MoveFootprint {
+        to: [21_000_000, 5_000_000], rotation_mdeg: 30_000, side: KiSide::Back,
+    }).unwrap();
+    let board = BoardFile::parse("divider.kicad_pcb", &moved).unwrap();
+    let shifted = Finished::read(&board, [1_000_000, 1_500_000]).unwrap();
+    let r1 = board.placement(&id).unwrap();
+    let frame = attachment(&shifted.axes, r1);
+    assert_eq!(frame.at, [20_000_000, -3_500_000, -1_600_000]);
+    assert_eq!(frame.axes[2], [0., 0., -1.]);
+    assert!((frame.axes[0][1] - 0.5).abs() < 1e-12);
+    let [x, y, z] = shifted.pad(r1, r1.footprint.pad("2").unwrap());
+    assert_eq!([x, z], [21_270_000, -1_600_000]);
+    assert!((y + 5_699_705).abs() <= 1);
+
+    let file = BoardFile::parse("tee.kicad_pcb", include_bytes!("fixtures/power-tee.kicad_pcb")).unwrap();
+    let physical = Finished::read(&file, [0, 0]).unwrap();
+    let layout = physical.fabrication().unwrap();
+    let doc = lince_ecad::Document::new(1, layout.design).unwrap();
+    let xml = fabrication::export_ipc2581_stack(
+        &doc, doc.revision(), &layout.layers, &physical.construction,
+    ).unwrap();
+    assert!(xml.contains("thickness=\"1.46\""));
+    assert!(xml.contains("thickness=\"0.07\""));
+    fabrication_review::check_stack(&xml, &physical.construction).unwrap();
+    let wrong = xml.replacen("thickness=\"1.46\"", "thickness=\"1.47\"", 1);
+    assert!(fabrication_review::check_stack(&wrong, &physical.construction).is_err());
+}

@@ -143,9 +143,9 @@ fn occurrences_make_one_assembly_numbered_in_order() {
 }
 
 /// A part is boxed by its closed form's extent in its assembly frame (its left face, the datum,
-/// at x = 0), and the bore it does not subtract is said.
+/// at x = 0). The contact solver refines it using the saved bore.
 #[test]
-fn a_part_is_boxed_by_its_extent_and_its_unsubtracted_bore_is_said() {
+fn a_part_is_boxed_by_its_extent_and_refined_at_its_bore() {
     let bytes = plate(80.0, 40.0, 8.0, 10.0).expect("the plate").to_json();
     let design = model::part_design("mechanical/plate.json", &bytes).expect("a design");
     let [one] = design.blocks.as_slice() else {
@@ -153,6 +153,7 @@ fn a_part_is_boxed_by_its_extent_and_its_unsubtracted_bore_is_said() {
     };
     assert!(near(one.half[0], 40.0, 1e-9) && near(one.half[1], 20.0, 1e-9));
     assert!(near(one.half[2], 4.0, 1e-9));
+    assert!(matches!(one.geometry, lince_world::interference::spatial::Geometry::Cells { .. }));
     assert!(near(one.centre[0] - one.half[0], 0.0, 1e-9), "{one:?}");
     assert!(
         design.assumed.iter().any(|a| a.contains("holes")),
@@ -197,6 +198,21 @@ fn a_board_is_its_outline_and_a_body_over_each_placement() {
     assert!(close(u1.half, [1.5, 0.5, 1.25]), "{u1:?}");
     assert!(design.assumed.iter().any(|a| a.contains("1.6 mm thick")));
     assert!(design.assumed.iter().any(|a| a.starts_with("U1: 2.5 mm high")));
+}
+
+#[test]
+fn rotated_board_slot_keeps_its_axis_and_rounded_ends() {
+    let source = DRAWN.replace("@LEFT@", LEFT).replace(
+        "circle (at 0 0) (size 3.2 3.2) (drill 3.2)",
+        "oval (at 0 0 90) (size 6 2) (drill oval 6 2)",
+    );
+    let board = model::board_design("electronics/slot.kicad_pcb", source.as_bytes()).unwrap();
+    let slot = &board.holes[0];
+    assert!(slot.holds([25., -12.1]));
+    assert!(!slot.holds([25.9, -12.1]));
+    assert!(!slot.holds([26.1, -15.]));
+    let tip = slot.rim(0.);
+    assert!((tip[0] - 25.).abs() < 1e-9 && (tip[1] + 12.).abs() < 1e-9);
 }
 
 /// A board drawn as 11's accepted frame reads it (Electronics 11#7): a 30 × 20 mm outline with
@@ -479,6 +495,24 @@ fn removal_finds_the_first_collision_with_witnesses_on_both_occurrences() {
         assert!(up.first.is_none(), "{turn}°: straight up clears C: {up:?}");
         assert!(near(up.minimum_mm, 0.0, 1e-9), "B starts touching A: {up:?}");
     }
+}
+
+#[test]
+fn removal_distinguishes_unknown_extent_from_a_bounded_gap() {
+    use lince_world::interference::spatial::Geometry;
+    let (doc, _) = mated(MateKind::Fixed, None);
+    let mut all = boxes(&doc, &Travel::new());
+    let up = [([0., 0., 1.], 50.)];
+    all[0].geometry = Geometry::Preview;
+    let result = model::removal(&all, 2, &up).unwrap();
+    assert!(model::removal_text(&result).contains("physical dimensions unverified"));
+    all[0].geometry = Geometry::Box;
+    all[0].limit_mm = 0.15;
+    all[1].limit_mm = 0.10;
+    let result = model::removal(&all, 2, &up).unwrap();
+    assert!(result.first.is_none());
+    assert!(result.unresolved.is_some());
+    assert!(near(result.minimum_bound_mm, 0.25, 1e-8));
 }
 
 #[test]
@@ -1126,4 +1160,13 @@ fn motion_receives_the_solved_joint_and_contact_pair() {
     assert_eq!(k.contacts.len(), 1);
     assert!(near(k.contacts[0].bound_m, 0.0005, 1e-8));
     assert!(near(k.contacts[0].points_m[0][2], 0.008, 1e-8));
+
+    plan.limits.clear();
+    let (lines, _) = super::handoff::inspect(&doc, &scene, &travel, &plan).unwrap();
+    assert!(lines[0].contains("nominal mate contact"));
+    let mut doc = doc;
+    doc.placements.get_mut(&placement).unwrap().mates[0].tolerance.linear = d("0.0004");
+    let (lines, k) = super::handoff::inspect(&doc, &scene, &travel, &plan).unwrap();
+    assert!(lines[0].contains("unresolved contact") && lines[0].contains("mate 1"));
+    assert!(near(k.contacts[0].bound_m, 0.0004, 1e-8));
 }

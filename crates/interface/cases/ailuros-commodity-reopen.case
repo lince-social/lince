@@ -36,7 +36,7 @@ wait for label "Terminal groups" in "Ailuros Project" value "*{J1.1, R1.1}*"
 wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, R1.2, R2.1}*"
 wait for label "Terminal groups" in "Ailuros Project" value "*{J1.3, R2.2}*"
 
-# Both probe loads, compared on the reopened revision: ideal 2.500 V, a 1 kΩ meter 1.667 V.
+# The saved R2 is 2 kΩ. R1 is 1 kΩ. A 1 kΩ meter across R2 brings 10/3 V down to 2 V.
 click button "As wired" in "Ailuros Project"
 # The Probe load starts at 1 kΩ: emptied, the meter is ideal.
 click field "Probe load" in "Ailuros Project"
@@ -44,7 +44,7 @@ key Ctrl+A
 type " "
 click button "Attach meter" in "Ailuros Project"
 click button "Run simulation" in "Ailuros Project"
-wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Meter reading" in "Ailuros Project" number 3.333 within 0.001
 click field "Probe load" in "Ailuros Project"
 key Ctrl+A
 type "1 kΩ"
@@ -52,15 +52,15 @@ key Enter
 wait for label "Run status" in "Ailuros Project" value "Probe load: 1 kΩ is 1000 Ω · shown, not attached*"
 key Enter
 wait committed "Meter reading"
-wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
+wait for label "Meter reading" in "Ailuros Project" number 2 within 0.001
 click button "Detach meter" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" value "not attached"
-# An ideal meter attached again reads 2.500 V.
+# Restore the ideal meter.
 click field "Probe load" in "Ailuros Project"
 key Ctrl+A
 type " "
 click button "Attach meter" in "Ailuros Project"
-wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Meter reading" in "Ailuros Project" number 3.333 within 0.001
 
 # Line 38. The second builder holds no library of the first builder's: RV_10k comes from the
 # project's own library, carried in the archive. The meter attached again is ideal.

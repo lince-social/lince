@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmiBuildDescription fmiVersion="3.0">
+  <BuildConfiguration modelIdentifier="insulated_body">
+    <SourceFileSet language="C99">
+      <SourceFile name="insulated_body.c"/>
+    </SourceFileSet>
+  </BuildConfiguration>
+</fmiBuildDescription>

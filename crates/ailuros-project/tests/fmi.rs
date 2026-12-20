@@ -31,11 +31,19 @@ const HOUSING: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
                 canSerializeFMUState="false"
                 providesDirectionalDerivatives="false"
                 canHandleVariableCommunicationStepSize="true"/>
+  <UnitDefinitions>
+    <Unit name="W"><BaseUnit kg="1" m="2" s="-3"/></Unit>
+    <Unit name="V"><BaseUnit kg="1" m="2" s="-3" A="-1"/></Unit>
+    <Unit name="K"><BaseUnit K="1"/></Unit>
+    <Unit name="J/K"><BaseUnit kg="1" m="2" s="-2" K="-1"/></Unit>
+    <Unit name="s"><BaseUnit s="1"/></Unit>
+  </UnitDefinitions>
   <ModelVariables>
+    <Float64 name="time" valueReference="0" causality="independent"/>
     <Float64 name="dissipation" valueReference="1" causality="input" variability="continuous"
              unit="W"/>
     <Float64 name="temperature" valueReference="2" causality="output" variability="continuous"
-             unit="K" start="300"/>
+             unit="K" initial="exact" start="300"/>
   </ModelVariables>
   <ModelStructure>
     <Output valueReference="2" dependencies="1"/>
@@ -87,7 +95,8 @@ fn describe_recovers_variables_units_causality_and_capabilities() {
     assert_eq!(fmu.kind, FmuKind::CoSimulation);
     assert_eq!(fmu.provenance.model_identifier, "housing_thermal");
     assert_eq!(fmu.provenance.instantiation_token, "example-1");
-    assert_eq!(fmu.interface.len(), 2);
+    assert_eq!(fmu.interface.len(), 3);
+    assert_eq!(fmu.variable("time").unwrap().unit, "s");
 
     let dissipation = fmu.variable("dissipation").expect("the power input");
     assert_eq!(dissipation.unit, "W");
@@ -228,21 +237,21 @@ fn describe_refuses_excessive_depth() {
         other => panic!("nesting past the bound must be refused, got {other:?}"),
     }
     // Exactly at the bound the same document reads.
-    let at_bound = ReadLimits::new(1 << 20, 3, 1000, 1000);
+    let at_bound = ReadLimits::new(1 << 20, 4, 1000, 1000);
     assert!(describe(HOUSING.as_bytes(), at_bound).is_ok());
 }
 
 #[test]
 fn describe_refuses_too_many_variables() {
-    // Two variables are declared; one is admitted.
+    // Two exposed variables and the independent clock.
     let limits = ReadLimits::new(1 << 20, 32, 1000, 1);
     match describe(HOUSING.as_bytes(), limits) {
         Err(Error::Refused(reason)) => {
-            assert!(reason.contains("declares 2 variables"), "{reason}");
+            assert!(reason.contains("declares 3 variables"), "{reason}");
         }
         other => panic!("more variables than admitted must be refused, got {other:?}"),
     }
-    assert!(describe(HOUSING.as_bytes(), ReadLimits::new(1 << 20, 32, 1000, 2)).is_ok());
+    assert!(describe(HOUSING.as_bytes(), ReadLimits::new(1 << 20, 32, 1000, 3)).is_ok());
 }
 
 #[test]
@@ -519,17 +528,10 @@ fn an_unmet_communication_point_is_never_reported_as_reached() {
 fn rollback_needs_verified_state_capture() {
     let mut fmu =
         describe(HOUSING.as_bytes(), ReadLimits::DEFAULT).expect("a readable description");
-    // The handle is process local: live rewind only, never a portable checkpoint.
-    assert_eq!(rollback(&fmu), Rollback::Live);
-
+    // Flags in modelDescription cannot establish that a runtime can actually restore.
+    assert!(matches!(rollback(&fmu), Rollback::ReplayOnly { .. }));
     fmu.capabilities.can_serialize_state = true;
-    assert_eq!(
-        rollback(&fmu),
-        Rollback::Live,
-        "serialization without a tested runtime is still not durable"
-    );
-    fmu.provenance.runtime_tested = true;
-    assert_eq!(rollback(&fmu), Rollback::Durable);
+    assert!(matches!(rollback(&fmu), Rollback::ReplayOnly { .. }));
 
     fmu.capabilities.can_get_and_set_state = false;
     assert!(matches!(rollback(&fmu), Rollback::ReplayOnly { .. }));
@@ -587,4 +589,87 @@ fn a_model_exchange_interface_is_declined_before_running() {
         availability(&fmu, Some(&reviewed)),
         Availability::Unavailable { .. }
     ));
+}
+
+#[test]
+fn metadata_never_discards_a_bad_reference_or_assumes_an_empty_connection() {
+    for (from, to) in [
+        (r#"fmiVersion="3.0""#, r#"fmiVersion="3.1""#),
+        (r#"fmiVersion="3.0""#, r#"fmiVersion="30""#),
+        (r#"instantiationToken="example-1""#, ""),
+        (r#"modelIdentifier="housing_thermal""#, r#"modelIdentifier="../engine""#),
+        (r#"canGetAndSetFMUState="true""#, r#"canGetAndSetFMUState="yes""#),
+        (r#"valueReference="0""#, r#"valueReference="1""#),
+        (r#"causality="independent""#, r#"causality="local""#),
+        (r#"causality="input""#, r#"causality="parameter""#),
+        (r#"start="300""#, r#"start="NaN""#),
+        (r#"unit="W""#, r#"unit="missing""#),
+        (r#"unit="W""#, r#"declaredType="bad""#),
+        (r#"kg="1" m="2" s="-3""#, r#"kg="1" m="2" s="-3" A="-1""#),
+        (r#"<BaseUnit K="1"/>"#, r#"<BaseUnit K="1" offset="273.15"/>"#),
+        (r#"dependencies="1""#, r#"dependencies="broken""#),
+        (r#"dependencies="1""#, r#"dependencies="9000""#),
+        (r#"dependencies="1""#, r#"dependencies="1 1""#),
+        (r#"dependencies="1""#, r#"dependenciesKind="dependent""#),
+        (r#"dependencies="1""#, r#"dependencies="1" dependenciesKind="fixed dependent""#),
+        (r#"dependencies="1""#, r#"dependencies="1" dependenciesKind="never""#),
+        (r#"<Output valueReference="2""#, r#"<Output valueReference="1""#),
+        ("<ModelVariables>", "<ModelVariables/><ModelVariables>"),
+        ("</ModelStructure>", r#"<Output valueReference="2" dependencies=""/></ModelStructure>"#),
+        ("</fmiModelDescription>", "</fmiModelDescription><extra/>"),
+    ] {
+        let xml = HOUSING.replacen(from, to, 1);
+        assert_ne!(xml, HOUSING, "{from}");
+        assert!(describe(xml.as_bytes(), ReadLimits::DEFAULT).is_err(), "{to}");
+    }
+    let local = HOUSING.replace("</ModelVariables>",
+        r#"<Float64 name="local" valueReference="9"/></ModelVariables>"#)
+        .replace(r#"dependencies="1""#, r#"dependencies="9""#);
+    let model = describe(local.as_bytes(), ReadLimits::DEFAULT).unwrap();
+    assert_eq!(model.dependencies["temperature"], Feedthrough::Unknown);
+}
+
+#[test]
+fn a_declared_float_type_carries_its_unit_and_bounds_and_inspection_exposes_limits() {
+    let typed = HOUSING.replace("<ModelVariables>",
+        r#"<TypeDefinitions><Float64Type name="Power" unit="W" min="0" max="1"/></TypeDefinitions><ModelVariables>"#)
+        .replace(r#"unit="W""#,r#"declaredType="Power""#)
+        .replacen(r#"name="Power" declaredType="Power""#,r#"name="Power" unit="W""#,1)
+        .replace("<CoSimulation ",r#"<CoSimulation fixedInternalStepSize="0.025" canBeInstantiatedOnlyOncePerProcess="true" "#);
+    let fmu = describe(typed.as_bytes(), ReadLimits::DEFAULT).unwrap();
+    assert!(fmu.runnable());
+    assert_eq!(fmu.capabilities.internal_step_ns, Some(25_000_000));
+    assert!(fmu.capabilities.single_instance);
+    let v = fmu.variable("dissipation").unwrap();
+    assert_eq!(v.unit, "W");
+    assert!(v.admits(0.) && v.admits(1.) && !v.admits(-0.1) && !v.admits(2.));
+    for flag in ["hasEventMode", "needsExecutionTool"] {
+        let unsupported = typed.replace("<CoSimulation ", &format!("<CoSimulation {flag}=\"true\" "));
+        assert!(!describe(unsupported.as_bytes(), ReadLimits::DEFAULT).unwrap().runnable());
+    }
+}
+
+#[test]
+fn clocks_preserve_one_nanosecond_and_reject_unschedulable_intervals() {
+    use lince_ailuros_project::fmi::to_fmi_seconds;
+    assert_eq!(accept_step(100_000_000, 0.099_999_999, 1), Step::Early { last_successful_s: 0.099_999_999 });
+    assert!(matches!(accept_step(100_000_000, 0.100_000_001, 1), Step::Overshot { .. }));
+    assert_eq!(accept_step(i128::MAX, to_fmi_seconds(i128::MAX), 1), Step::Invalid);
+    assert_eq!(accept_step(100, 1e-7, i128::MIN), Step::Invalid);
+    let mut fmu = describe(HOUSING.as_bytes(), ReadLimits::DEFAULT).unwrap();
+    let start = u64::MAX - 100_000_000;
+    let binding = bind(&fmu, &matching_ports()).unwrap()
+        .with_schedule(&[0, 50, 100]).at_origin(i128::from(start));
+    assert_eq!(binding.communication_points(&fmu).unwrap(), [start, start + 50_000_000, u64::MAX]);
+    assert!(binding.clone().at_origin(i128::from(start)+1).communication_points(&fmu).is_err());
+    assert!(binding.clone().at_origin(-1).communication_points(&fmu).is_err());
+    fmu.capabilities.can_handle_variable_step = false;
+    for bad in [&[0, 50, 100, 100][..], &[50, 100], &[0, 50, 25], &[0, 25, 100], &[0, u64::MAX]] {
+        assert!(binding.clone().with_schedule(bad).communication_points(&fmu).is_err());
+    }
+    fmu.capabilities.can_handle_variable_step = true;
+    fmu.capabilities.internal_step_ns = Some(100_000_000);
+    assert!(schedule(100, &[350], 1000, &fmu).is_err());
+    fmu.capabilities.internal_step_ns = Some(25_000_000);
+    assert!(schedule(100, &[350], 1000, &fmu).is_ok());
 }

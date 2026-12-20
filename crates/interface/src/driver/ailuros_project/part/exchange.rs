@@ -436,6 +436,30 @@ pub(super) fn attach(session: &Session, program: &mut Program) -> Result<(), Str
     program.attach(&|file: &str| session.bytes_of(file).map(|b| (b.to_vec(), sha256_hex(b))))
 }
 
+/// Identity of the mounted session and every source a kernel will read.
+/// Compare the bytes even after an undo or a switch to a different project
+/// with the same part names. Unrelated edits leave the answer usable.
+pub(super) struct Snapshot {
+    owner: std::rc::Weak<RefCell<Session>>,
+    read: super::super::studies::Inputs,
+}
+impl Snapshot {
+    pub(super) fn freeze(shared:&super::Shared, path:&str, program:&Program) -> Result<Self,String> {
+        let mut read = super::super::studies::Inputs::default();
+        let s = shared.session.borrow();
+        read.add(&s, path)?;
+        for imported in imported_files(program) { read.add(&s, &imported)?; }
+        Ok(Self { owner:Rc::downgrade(&shared.session), read })
+    }
+
+    pub(super) fn current(&self, shared:&super::Shared) -> Result<(),String> {
+        if self.owner.upgrade().is_none_or(|owner| !Rc::ptr_eq(&shared.session,&owner)) {
+            return Err("The original project session was closed.".into());
+        }
+        self.read.ensure(&shared.session.borrow())
+    }
+}
+
 /// The files a program reads besides its part: each imported solid.
 fn imported_files(program: &Program) -> Vec<String> {
     let mut files: Vec<String> = program
@@ -483,6 +507,10 @@ fn export(
     if let Err(why) = attach(&shared.session.borrow(), &mut program) {
         return refuse(w, format!("Refused for {path}: {why}."));
     }
+    let snapshot = match Snapshot::freeze(&shared,&path,&program) {
+        Ok(s) => s,
+        Err(why) => return refuse(w,why),
+    };
     let request = ExportRequest {
         schema: x::SCHEMA.into(),
         part: part.clone(),
@@ -506,8 +534,7 @@ fn export(
             &request.revision[..12]
         )),
     );
-    let mut inputs = vec![path.clone()];
-    inputs.extend(imported_files(&request.program));
+    let inputs = snapshot.read.paths();
     let frames: BTreeMap<String, Frame> =
         built.frames.iter().map(|(r, f)| (r.to_string(), *f)).collect();
     let axes: BTreeMap<String, Axis> =
@@ -519,7 +546,9 @@ fn export(
         w,
         move || evaluator::export(&sent, &cancel),
         move |w, outcome: Result<ExportAnswer, String>| {
-            x2.running.borrow_mut().take();
+            if x2.running.borrow_mut().take().is_none_or(|cancel|cancel.is_cancelled()) {
+                return w.set(x2.result, Arc::from("Export cancelled. No output was adopted."));
+            }
             let answer = match outcome {
                 Ok(answer) => answer,
                 Err(why) => {
@@ -529,6 +558,9 @@ fn export(
             let Some(shared) = v.shared(w) else {
                 return w.set(x2.result, Arc::from("the project was closed while exporting"));
             };
+            if let Err(why) = snapshot.current(&shared) {
+                return w.set(x2.result, Arc::from(format!("Export was not kept · {why}")));
+            }
             let still = current(&shared, &e).is_some_and(|(p, h, _)| {
                 p == path && h.revision() == request.revision
             });

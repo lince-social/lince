@@ -10,16 +10,15 @@
 //! | The worker | `lince_worker::launcher::Session` | One confined FMI host per model: the binary and every state handle live there |
 //! | The domain | `lince_ailuros_project::fmi::FmuDomain` | The model on the master, through the [`Host`] this file implements over the session |
 //!
-//! [`open`] is what the experiment's *Add external model* control (FMI, the line before this one)
-//! calls once the builder has inspected and bound the model; until that control exists nothing in
-//! the app calls it, which is why the module allows dead code.
+//! The Coupled experiment calls [`open`] after a separate inspection,
+//! typed connection and explicit approval of the selected archive.
 //!
 //! **Confined or not at all.** The session is asked for [`Requirement::Confined`]: a model is
 //! foreign code, so a kernel that does not hold every limit gets no FMU, and the experiment says
 //! the external model is unavailable rather than running it with less.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use lince_ailuros_project::fmi::{
@@ -31,13 +30,13 @@ use lince_worker::{
     Budget, Cancel, Input, Job, Launcher, Limits, MIB, Request, Requirement, SealedBlob,
 };
 
-/// What one FMU worker may hold: half a gibibyte, one core, eight processes, an hour of wall time
+/// What one FMU worker may hold: half a gibibyte, one core, eight processes, 90 seconds of wall time
 /// for the whole session.
 pub const LIMITS: Limits = Limits {
     memory: 512 * MIB,
     cores: 1,
     processes: 8,
-    wall: Duration::from_secs(3600),
+    wall: Duration::from_secs(90),
 };
 
 /// The project's [`Host`] over one confined worker session.
@@ -45,6 +44,7 @@ pub struct WorkerHost {
     session: Option<Session>,
     cancel: Arc<Cancel>,
     offered: Offered,
+    messages: Arc<Mutex<Vec<String>>>,
 }
 
 impl std::fmt::Debug for WorkerHost {
@@ -66,7 +66,7 @@ fn host_error(error: CallError) -> HostError {
 impl WorkerHost {
     /// Starts a confined worker for `fmu`, packed in `archive`, and instantiates it there.
     /// `early_return` asks the model for early returns, which the master's checked path accepts.
-    pub fn start(
+    fn start(
         launcher: &Launcher,
         fmu: &Fmu,
         archive: &[u8],
@@ -115,6 +115,7 @@ impl WorkerHost {
                 session: Some(session),
                 cancel,
                 offered,
+                messages: Arc::default(),
             },
             opened,
         ))
@@ -228,6 +229,7 @@ impl Host for WorkerHost {
             return Ok(());
         };
         let closed = session.close(&self.cancel);
+        self.messages.lock().unwrap_or_else(|e| e.into_inner()).extend(closed.log);
         match closed.failure {
             None => Ok(()),
             Some(why) => Err(HostError::Lost(why)),
@@ -243,27 +245,77 @@ impl Drop for WorkerHost {
     }
 }
 
+pub(crate) struct Execution {
+    pub domain: FmuDomain,
+    pub run: Run,
+    pub version: String,
+    pub messages: Arc<Mutex<Vec<String>>>,
+}
+
 /// Opens `archive` as a domain of the master: reads its metadata bounded, starts its confined
 /// worker, records the binary and platform the worker actually loaded, and negotiates rollback.
-/// Without a portable checkpoint the replay recipe goes to `recipes/<model>.replay.jsonl`.
-pub fn open(
+/// Each execution owns its scratch directory. No model text chooses a file path.
+pub(crate) fn open(
     launcher: &Launcher,
     archive: &[u8],
+    approved_digest: &str,
     binding: &Binding,
     parameters: std::collections::BTreeMap<String, f64>,
     budget: &Budget,
     cancel: Arc<Cancel>,
     recipes: &Path,
-) -> Result<FmuDomain, String> {
+) -> Result<Execution, String> {
     let mut fmu = read_fmu(archive, ReadLimits::DEFAULT).map_err(|e| e.to_string())?;
-    let (host, opened) = WorkerHost::start(launcher, &fmu, archive, budget, cancel, true)?;
+    if fmu.provenance.sha256.as_deref() != Some(approved_digest)
+        || fmu.id != binding.fmu
+        || fmu.revision != binding.revision
+        || !fmu.runnable()
+        || fmu.capabilities.might_return_early
+        || fmu.kind != lince_ailuros_project::fmi::FmuKind::CoSimulation
+        || !worker_fmi::platform().is_some_and(|p| fmu.provenance.platforms.iter().any(|s| s == p))
+    {
+        return Err("The approved Co-Simulation model is unavailable on this platform".into());
+    }
+    binding.communication_points(&fmu).map_err(|e| e.to_string())?;
+    if cancel.is_cancelled() {
+        return Err("Comparison cancelled".into());
+    }
+    // The recorded-input comparator never needs peers to roll back.
+    let (host, opened) = WorkerHost::start(launcher, &fmu, archive, budget, cancel.clone(), false)?;
+    let platform=worker_fmi::platform().ok_or("No supported FMI platform")?;
+    if opened.platform != platform || opened.fmi_version!=worker_fmi::FMI_VERSION
+        || opened.library!=worker_fmi::library_member(platform,&fmu.provenance.model_identifier)
+        || opened.library_blake3.len()!=64
+        || !opened.library_blake3.bytes().all(|b| b.is_ascii_digit() || matches!(b,b'a'..=b'f')) {
+        return Err("The worker did not report the requested FMI interface, platform and binary".into());
+    }
+    let messages = host.messages.clone();
     fmu.provenance.binary = Some(opened.library.clone());
     let run = Run {
         parameters,
-        binary: opened.library,
-        platform: opened.platform,
+        binary: opened.library.clone(),
+        platform: opened.platform.clone(),
         binary_digest: format!("blake3:{}", opened.library_blake3),
-        recipe: recipes.join(format!("{}.replay.jsonl", fmu.provenance.model_identifier)),
+        recipe: recipes.join("thermal.replay.jsonl"),
     };
-    FmuDomain::open(&fmu, binding, Box::new(host), &run).map_err(|e| e.to_string())
+    let (host,probe)=if opened.state.serialize && opened.state.get_and_set {
+        // The two confined instances never overlap. The first closes
+        // before we reserve the second worker's memory and CPU budget.
+        let proof=FmuDomain::probe_runtime(&fmu,binding,Box::new(host),&run).map_err(|e|e.to_string())?;
+        if cancel.is_cancelled() {return Err("Cancelled after state verification".into())}
+        let (mut live,loaded)=WorkerHost::start(launcher,&fmu,archive,budget,cancel,false)?;
+        if loaded!=opened {return Err("The model runtime changed during checkpoint verification".into())}
+        live.messages=messages.clone();
+        (live,proof)
+    }else{(host,None)};
+    let domain=match probe {
+        Some(state)=>FmuDomain::open_after_probe(&fmu,binding,Box::new(host),&run,state),
+        None=>FmuDomain::open(&fmu,binding,Box::new(host),&run),
+    }.map_err(|e|e.to_string())?;
+    Ok(Execution {
+        domain,
+        run,
+        version: opened.fmi_version,
+        messages,
+    })
 }

@@ -18,16 +18,22 @@ pub(super) struct Grid {
 }
 impl Grid {
     pub fn new(n: [usize; 3], e: f64, nu: f64, brick: bool) -> Result<Self, String> {
+        Self::with_size(n, SIZE, e, nu, brick)
+    }
+    pub fn with_size(n: [usize; 3], size:[f64;3], e:f64, nu:f64, brick:bool) -> Result<Self,String> {
+        if size.iter().any(|v|!v.is_finite() || *v <= 0.) {
+            return Err("Every side of the selected solid must be positive".into());
+        }
         if n.contains(&0) || n[0] > 128 || n[1] > 8 || n[2] > 8 {
             return Err("mesh dimensions exceed the admitted part".into());
         }
-        let h = std::array::from_fn(|i| SIZE[i] / n[i] as f64);
+        let h = std::array::from_fn(|i| size[i] / n[i] as f64);
         let field = if brick {
             let mut f = DistanceField::new(Frame::default(), h[1] as f32 / 2.);
             let half = Vec3::new(
-                SIZE[0] as f32 / 2.,
-                SIZE[1] as f32 / 2.,
-                SIZE[2] as f32 / 2.,
+                size[0] as f32 / 2.,
+                size[1] as f32 / 2.,
+                size[2] as f32 / 2.,
             );
             f.apply(Edit {
                 op: Op::Add,
@@ -113,7 +119,16 @@ impl Grid {
         }
     }
     pub fn factor(&self) -> Result<Factor, String> {
+        self.factor_with(&[])
+    }
+    pub fn factor_with(&self,springs:&[f64]) -> Result<Factor,String>{
+        let (index,a)=self.reduced(springs)?;
+        let factor = a.cholesky().ok_or("singular support or material")?;
+        Ok(Factor { index, factor })
+    }
+    pub fn reduced(&self,springs:&[f64])->Result<(Vec<usize>,DMatrix<f64>),String>{
         let f = &self.diag;
+        if !springs.is_empty() && springs.len()!=f.len(){return Err("Spring layout differs from nodes".into())}
         let mut index = vec![usize::MAX; f.len()];
         let mut size = 0;
         for (i, &keep) in self.free.iter().enumerate() {
@@ -139,8 +154,10 @@ impl Grid {
                 }
             }
         }
-        let factor = a.cholesky().ok_or("singular support or material")?;
-        Ok(Factor { index, factor })
+        for (&row,&k) in index.iter().zip(springs) {
+            if row!=usize::MAX {a[(row,row)]+=k;}
+        }
+        Ok((index,a))
     }
     pub fn tip_load(&self, force: f64, axis: usize) -> Vec<f64> {
         let mut f = vec![0.; self.diag.len()];

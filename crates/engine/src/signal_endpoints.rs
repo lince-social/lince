@@ -626,6 +626,10 @@ impl Engine {
         )
         .await?;
         tx.commit().await?;
+        if token_digest.is_none() {
+            self.observed_modules.network(&endpoint.uid, &endpoint.signal_uid,
+                endpoint.credential_epoch, "scalar", reading.value.len());
+        }
         let receipt = Receipt {
             endpoint: endpoint.uid,
             credential_epoch: endpoint.credential_epoch,

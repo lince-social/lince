@@ -330,6 +330,15 @@ pub fn decode_jpeg(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), EngineError> {
 }
 
 impl Runtime {
+    /// Media reception observed here, independent of the project's plan.
+    pub fn active_media_inputs(&self) -> usize {
+        self.channels.lock().map(|channels|channels.values().filter(|channel| {
+            let state=channel.snapshot();
+            state.consumers>0 && state.value.is_some_and(|value| {
+                value.metadata.content_type=="image/jpeg" && value.received.elapsed()<std::time::Duration::from_secs(5)
+            })
+        }).count()).unwrap_or_default()
+    }
     pub fn scalar(&self, signal: &str) -> Result<nucleus::DecimalValue, EngineError> {
         let channels = self
             .channels

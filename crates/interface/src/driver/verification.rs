@@ -13,7 +13,7 @@
 //!   failure, the expected answer and how that answer was obtained independently, units,
 //!   tolerance and the evidence to retain. `limits` names the Record whose tighter limits apply.
 //!   A test the plan names and nobody has written yet is `planned`, under its exact name: mapped,
-//!   and unrun until it exists.
+//!   and blocked until it exists.
 //! - **An example is not authoring.** An item that asks for authoring, building or hardware and
 //!   whose claims are all calculations lists what stays `open`.
 //! - **In scope.** Every page of the trail that holds a checkbox ([`PAGES`]). An item with no entry
@@ -42,6 +42,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+
+#[cfg(test)]
+mod sources;
+mod log;
+pub use log::{Tests, tests};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -106,6 +111,23 @@ pub struct Entry {
     pub claims: Vec<Claim>,
 }
 
+impl Entry {
+    // Capability descriptions often span several clauses, including commas.
+    // Both the group and the exact item are safe, stable CLI arguments.
+    fn group(&self) -> &str {
+        let page = operation(&self.item);
+        match page.split_once('-') {
+            Some((n, rest)) if n.bytes().all(|b| b.is_ascii_digit()) => rest,
+            _ => page,
+        }
+    }
+
+    fn selected_by(&self, need: &str) -> bool {
+        need == self.item || need == self.capability ||
+            need.eq_ignore_ascii_case(operation(&self.item)) || need.eq_ignore_ascii_case(self.group())
+    }
+}
+
 /// One claim of an item, with its exact test or trial.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -136,7 +158,7 @@ pub enum Test {
     /// A trial in `Trials.lingua`, by a phrase it contains.
     Trial(String),
     /// The exact name of a test the plan gives and nobody has written yet: mapped, and counted as
-    /// unrun until it exists.
+    /// blocked until it exists.
     Planned(String),
 }
 
@@ -246,6 +268,18 @@ pub fn check(record: &Record, items: &[Item], known: &Known) -> Checked {
         if entry.claims.is_empty() {
             problems.push(format!("{at}: no claim"));
         }
+        for (field, value) in [
+            ("one_claim", entry.one_claim.as_deref()),
+            ("optional", entry.optional.as_deref()),
+            ("release", entry.release.as_deref()),
+        ] {
+            if value.is_some_and(|s| s.trim().is_empty()) {
+                problems.push(format!("{at}: {field} is empty"));
+            }
+        }
+        if entry.open.iter().any(|reason| reason.trim().is_empty()) {
+            problems.push(format!("{at}: an open obligation needs a reason"));
+        }
         let sentences = item
             .text
             .split(". ")
@@ -269,8 +303,15 @@ pub fn check(record: &Record, items: &[Item], known: &Known) -> Checked {
                  what stays open"
             ));
         }
+        let mut unique = BTreeSet::new();
         for (n, claim) in entry.claims.iter().enumerate() {
             let at = format!("{at} claim {}", n + 1);
+            if !unique.insert((claim.kind.as_str(), claim.claim.trim(), named(&claim.test))) {
+                problems.push(format!("{at}: duplicate claim and test"));
+            }
+            if claim.positive.trim() == claim.failure.trim() {
+                problems.push(format!("{at}: the deliberate failure must differ from the positive case"));
+            }
             for (field, value) in [
                 ("claim", &claim.claim),
                 ("positive", &claim.positive),
@@ -310,6 +351,14 @@ pub fn check(record: &Record, items: &[Item], known: &Known) -> Checked {
             {
                 problems.push(format!("{at}: limits name no Record {limits}"));
             }
+        }
+    }
+    let mut explained = BTreeSet::new();
+    for difference in &record.explained {
+        if difference.test.trim().is_empty() || difference.reason.trim().is_empty()
+            || !explained.insert(&difference.test)
+        {
+            problems.push(format!("Invalid or repeated explanation for {}", difference.test));
         }
     }
     Checked { unmapped, problems }
@@ -357,11 +406,15 @@ pub fn read(root: &Path) -> Result<(Record, Vec<Item>, Checked), String> {
         })
         .collect();
     let trials = std::fs::read_to_string(root.join(TRAIL).join("Trials.lingua")).unwrap_or_default();
+    let declarations = sources::index(root, &record)?;
     let rust = |file: &str, name: &str| {
-        std::fs::read_to_string(root.join(file))
-            .is_ok_and(|t| t.contains(&format!("fn {name}()")))
+        declarations.get(file).is_some_and(|tests| tests.contains(name))
     };
-    let modules = |module: &str| root.join(module).exists();
+    let modules = |module: &str| {
+        let path = Path::new(module);
+        path.starts_with("crates") && path.components().all(|c| matches!(c, std::path::Component::Normal(_)))
+            && root.join(path).exists()
+    };
     let checked = check(
         &record,
         &items_all,
@@ -477,18 +530,51 @@ pub fn summary(record: &Record) -> serde_json::Value {
     let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
     let mut tests: BTreeMap<&str, usize> = BTreeMap::new();
     let mut claims = Vec::new();
+    let locations: BTreeMap<_, _> = PAGES.iter()
+        .flat_map(|(page, source)| items(page, source))
+        .map(|item| (item.key, (item.page, item.line)))
+        .collect();
     for entry in &record.items {
         for claim in &entry.claims {
             *kinds.entry(claim.kind.as_str()).or_default() += 1;
             let (how, name) = named(&claim.test);
             *tests.entry(how).or_default() += 1;
+            // Digest the declared recipe independently of any evidence a
+            // run might later produce. Actual case and artifact digests
+            // live with that run in reproduce().
+            let recipe = serde_json::to_vec(&(
+                &entry.item, &entry.record, &entry.fixture, &claim.positive, &claim.failure,
+                how, &name,
+            )).expect("strings in a fixture recipe");
+            let source = locations.get(&entry.item);
             claims.push(serde_json::json!({
                 "item": entry.item,
+                "page": source.map(|(page, _)| page),
+                "line": source.map(|(_, line)| line),
                 "record": entry.record,
+                "action": entry.action,
+                "module": entry.module,
+                "ui": entry.ui,
+                "capability": entry.capability,
+                "needs_group": entry.group().to_ascii_lowercase(),
+                "fixture": entry.fixture,
+                "fixture_recipe_sha256": sha256(&recipe),
+                "release": entry.release,
+                "optional": entry.optional,
+                "open": entry.open,
+                "one_claim": entry.one_claim,
                 "claim": claim.claim,
                 "kind": claim.kind,
                 "test": how,
                 "name": name,
+                "positive": claim.positive,
+                "failure": claim.failure,
+                "expected": claim.expected,
+                "independent": claim.independent,
+                "units": claim.units,
+                "tolerance": claim.tolerance,
+                "evidence": claim.evidence,
+                "limits": claim.limits.as_ref().unwrap_or(&entry.record),
             }));
         }
     }
@@ -510,43 +596,6 @@ fn named(test: &Test) -> (&'static str, String) {
         Test::Trial(t) => ("trial", t.clone()),
         Test::Planned(n) => ("planned", n.clone()),
     }
-}
-
-/// The outcomes of a `cargo test` log, by test function name, with the revision it states.
-#[derive(Debug, Default, PartialEq)]
-pub struct Tests {
-    /// The first line's `revision ID`, if any.
-    pub revision: Option<String>,
-    /// `true` for `ok`, `false` for `FAILED`, by the last segment of the test's path. An ignored
-    /// test is not listed: it did not run.
-    pub outcomes: BTreeMap<String, Vec<bool>>,
-}
-
-/// Reads a `cargo test` log: `test a::b::name ... ok` and `... FAILED` lines.
-pub fn tests(log: &str) -> Tests {
-    let revision = log
-        .lines()
-        .next()
-        .and_then(|first| first.trim().strip_prefix("revision "))
-        .map(|id| id.trim().to_owned())
-        .filter(|id| !id.is_empty());
-    let mut outcomes: BTreeMap<String, Vec<bool>> = BTreeMap::new();
-    for line in log.lines() {
-        let Some(rest) = line.trim().strip_prefix("test ") else {
-            continue;
-        };
-        let Some((path, outcome)) = rest.rsplit_once(" ... ") else {
-            continue;
-        };
-        let passed = match outcome.trim() {
-            "ok" => true,
-            "FAILED" => false,
-            _ => continue,
-        };
-        let name = path.trim().rsplit("::").next().unwrap_or_default().to_owned();
-        outcomes.entry(name).or_default().push(passed);
-    }
-    Tests { revision, outcomes }
 }
 
 /// What a run knows when it counts.
@@ -618,14 +667,12 @@ fn outcomes(test: &Test, evidence: &Evidence) -> (String, Vec<bool>) {
                 })
                 .collect(),
         ),
-        Test::Rust { name, .. } | Test::Planned(name) => (
-            name.clone(),
-            evidence
-                .tests
-                .and_then(|t| t.outcomes.get(name))
-                .cloned()
-                .unwrap_or_default(),
-        ),
+        Test::Rust { .. } => {
+            let (_, id) = named(test);
+            let seen = evidence.tests.and_then(|t| t.outcomes.get(&id)).cloned().unwrap_or_default();
+            (id, seen)
+        }
+        Test::Planned(name) => (name.clone(), Vec::new()),
         Test::Trial(t) => (t.clone(), Vec::new()),
     }
 }
@@ -633,7 +680,7 @@ fn outcomes(test: &Test, evidence: &Evidence) -> (String, Vec<bool>) {
 /// The status of one claim of `entry`.
 pub fn status(entry: &Entry, claim: &Claim, evidence: &Evidence) -> Status {
     if let Some(reason) = &entry.optional
-        && !evidence.needs.contains(&entry.capability)
+        && !evidence.needs.iter().any(|need| entry.selected_by(need))
     {
         return Status::Optional(reason.clone());
     }
@@ -662,11 +709,15 @@ pub fn status(entry: &Entry, claim: &Claim, evidence: &Evidence) -> Status {
     };
     match &claim.test {
         Test::Trial(_) => Status::Optional(TRIAL.to_owned()),
-        Test::Planned(name) => from_log(
-            name,
-            Status::Blocked(format!("the planned test {name} is not written yet")),
-        ),
-        Test::Rust { name, .. } => from_log(name, Status::Unrun),
+        Test::Planned(name) => Status::Blocked(format!("the planned test {name} is not written yet")),
+        Test::Rust { name, .. } => {
+            let missing = if evidence.tests.is_some_and(|t| t.unresolved.contains(name)) {
+                Status::Inconclusive(format!("No unique source for {name}. Retain the test target headings."))
+            } else {
+                Status::Unrun
+            };
+            from_log(&named(&claim.test).1, missing)
+        }
         Test::Case(name) => {
             let Some(r) = evidence
                 .cases
@@ -710,6 +761,9 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
         "stale",
     ];
     let zero = || COLUMNS.iter().map(|c| (*c, 0usize)).collect::<BTreeMap<_, _>>();
+    let unknown: Vec<_> = evidence.needs.iter()
+        .filter(|need| !record.items.iter().any(|entry| entry.selected_by(need)))
+        .collect();
     let mut counts: BTreeMap<&str, BTreeMap<&str, BTreeMap<&str, usize>>> = BTreeMap::new();
     let mut optional = Vec::new();
     let mut outstanding = Vec::new();
@@ -727,6 +781,7 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
             if let Status::Optional(reason) = &standing {
                 optional.push(serde_json::json!({
                     "item": entry.item, "claim": claim.claim, "test": name, "reason": reason,
+                    "needs_group": entry.group().to_ascii_lowercase(), "capability": entry.capability,
                 }));
                 continue;
             }
@@ -767,6 +822,9 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
             if passed < required {
                 why.push(format!("{} of {required} required checks are not current and passing", required - passed));
             }
+            if !unknown.is_empty() {
+                why.push(format!("Unknown capability selections {unknown:?}"));
+            }
             if !unmapped.is_empty() {
                 why.push(format!("{} items have no mapping", unmapped.len()));
             }
@@ -789,7 +847,9 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
     serde_json::json!({
         "revision": evidence.revision,
         "tests_revision": evidence.tests.and_then(|t| t.revision.as_deref()),
+        "unresolved_tests": evidence.tests.map(|t| &t.unresolved),
         "needs": evidence.needs,
+        "unknown_needs": unknown,
         "counts": counts,
         "outstanding": outstanding,
         "optional": optional,
@@ -865,6 +925,21 @@ pub fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Stream staged executables and generated databases before launching the case.
+pub(super) fn file_sha256(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let n = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Ok(format!("{:x}", hash.finalize()));
+        }
+        hash.update(&buffer[..n]);
+    }
+}
+
 /// What a test run reproduces from, for one case result of a drive report: kept in the report,
 /// never in a design. The recipe is the case, by name and digest; the read set the fixtures it
 /// was given, each with its digest; then this build, the providers it configured, its place in
@@ -874,7 +949,7 @@ pub fn sha256(bytes: &[u8]) -> String {
 pub fn reproduce(
     order: usize,
     case: &str,
-    source: &[u8],
+    source_sha256: &str,
     read: &[(String, String)],
     providers: &[String],
     result: &serde_json::Value,
@@ -894,8 +969,8 @@ pub fn reproduce(
         .collect();
     let mut record = serde_json::json!({
         "order": order,
-        "recipe": { "case": case, "sha256": sha256(source) },
-        "fixture": sha256(source),
+        "recipe": { "case": case, "sha256": source_sha256 },
+        "fixture": source_sha256,
         "read": read.iter().map(|(name, digest)| serde_json::json!({ "input": name, "sha256": digest })).collect::<Vec<_>>(),
         "build": build(),
         "providers": providers,
@@ -910,6 +985,12 @@ pub fn reproduce(
         },
         "artifacts": artifacts,
     });
+    if result["installation"].is_object() {
+        record["build"]["installation"] = result["installation"].clone();
+    }
+    if result["received"].is_array() {
+        record["transfers"] = result["received"].clone();
+    }
     let redacted = redact(&mut record);
     record["redacted"] = serde_json::json!(redacted);
     record
@@ -933,6 +1014,40 @@ mod tests {
         let mut all = checked.problems;
         all.extend(checked.unmapped);
         assert!(all.is_empty(), "{}", all.join("\n"));
+    }
+
+    /// The operations table includes cases that have no checkbox of their own.
+    /// Installed journeys have their own bindings in the driver suite. Here
+    /// the Rust references must name a declared test in its owning source.
+    #[test]
+    fn every_named_test_has_its_rust_check() {
+        let page = |name: &str| PAGES.iter().find(|(p,_)| *p == name).unwrap().1;
+        let quoted = |line: &'static str| line.split('`').skip(1).step_by(2);
+        let mut names: BTreeSet<&str> = page("Verification.lingua").lines()
+            .filter(|line| line.starts_with("| [") || line.starts_with("| Optional ["))
+            .filter_map(|line| line.split('|').nth(2))
+            .flat_map(quoted)
+            .collect();
+        let extra = page("Authoring.lingua").lines()
+            .find(|line| line.contains("tests with no checkbox of their own")).unwrap();
+        names.extend(quoted(extra.split_once("their own:").unwrap().1.split_once(". Use").unwrap().0));
+        // Separate reference checks outside the operation table.
+        names.extend(["fmi_thermal_comparison", "sheet_instances", "study_limits", "independent_handoff"]);
+        names.extend(quoted(page("11-boards.lingua")).filter(|s| s.contains('_') && s.len() > 35
+            && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')));
+        assert!(names.contains("bench_wrong_row") && names.contains("silicon_review"));
+        let mut record: Record = serde_json::from_str(EMBEDDED).unwrap();
+        for entry in &mut record.items {
+            entry.claims.retain(|claim| matches!(&claim.test, Test::Rust { name, .. } if names.contains(name.as_str())));
+        }
+        let declarations = sources::index(&root(), &record).unwrap();
+        let found = |wanted: &str| record.items.iter().flat_map(|e| &e.claims).any(|c| {
+            matches!(&c.test, Test::Rust { file, name } if name == wanted
+                && declarations.get(file).is_some_and(|tests| tests.contains(wanted)))
+        });
+        let missing: Vec<_> = names.into_iter().filter(|n| !found(n)).collect();
+        assert!(missing.is_empty(), "Missing named Rust checks · {missing:?}");
+        assert!(!found("example_unimplemented_check"));
     }
 
     /// Local grants, private inputs and local paths are redacted wherever they stand, and named
@@ -969,7 +1084,7 @@ mod tests {
             "failure": { "line": 4, "step": "wait for label \"V\" value \"2.5\"", "reason": "it read 2.4" },
         });
         let read = [("Divider.ailuros".to_owned(), sha256(b"card"))];
-        let record = reproduce(2, "c", b"case c", &read, &["ngspice".to_owned()], &result);
+        let record = reproduce(2, "c", &sha256(b"case c"), &read, &["ngspice".to_owned()], &result);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(record["order"], 2);
         assert_eq!(record["fixture"], serde_json::json!(sha256(b"case c")));
@@ -984,7 +1099,7 @@ mod tests {
         assert!(!record.to_string().contains(&dir.to_string_lossy().to_string()));
         // A run that never reached a deciding step has no divergence to name.
         let undecided = serde_json::json!({ "case": "c", "passed": false, "failure": { "reason": "no record" } });
-        assert!(reproduce(0, "c", b"", &[], &[], &undecided)["first_divergence"].is_null());
+        assert!(reproduce(0, "c", &sha256(b""), &[], &[], &undecided)["first_divergence"].is_null());
     }
 
     /// The built-in pages are exactly the trail's pages that hold a checkbox, so no page escapes
@@ -1040,6 +1155,17 @@ mod tests {
         let claims: usize = record.items.iter().map(|e| e.claims.len()).sum();
         assert_eq!(summary["claims"].as_array().map(Vec::len), Some(claims));
         assert_eq!(summary["items"], serde_json::json!(record.items.len()));
+        for row in summary["claims"].as_array().unwrap() {
+            assert!(row["line"].is_number() && row["page"].is_string());
+            assert_eq!(row["fixture_recipe_sha256"].as_str().unwrap().len(), 64);
+            for key in [
+                "record", "action", "module", "ui", "capability", "fixture", "claim", "kind",
+                "name", "positive", "failure", "expected", "independent", "units", "tolerance",
+                "evidence", "limits", "release",
+            ] {
+                assert!(row[key].as_str().is_some_and(|v| !v.trim().is_empty()), "{key} · {row}");
+            }
+        }
         assert_eq!(record.items.len() + unmapped.len(), items.len(), "every item mapped or listed");
         // Without its cases, every claim a case checks is refused by name.
         let none = BTreeSet::new();
@@ -1047,18 +1173,56 @@ mod tests {
         assert!(refused.iter().any(|p| p.contains("no bundled case is named ailuros_commodity")));
     }
 
-    /// A test log reads its revision and each outcome by the test's own name.
     #[test]
     fn a_test_log_reads_its_revision_and_each_outcome() {
-        let log = "revision abc123\n\nrunning 3 tests\ntest driver::x::tests::one ... ok\n\
-                   test driver::x::tests::two ... FAILED\ntest driver::x::tests::three ... \
-                   ignored\ntest driver::y::tests::one ... ok\n";
-        let read = tests(log);
+        let record: Record = serde_json::from_str(EMBEDDED).unwrap();
+        let log = "revision abc123\n\
+            Running tests/fidelity.rs (target/debug/deps/fidelity-1234)\n\
+            test detail_scope ... ok\n\
+            test detail_scope ... ok\n\
+            test nested_detail ... ignored\n\
+            Running tests/ailuros_terminals.rs (target/debug/deps/ailuros_terminals-abcd)\n\
+            test detail_scope ... FAILED\n\
+            Running unittests crates/interface/src/lib.rs (target/debug/deps/lince_interface-1234)\n\
+            test driver::ailuros_project::library::behavior::refresh::tests::family_update ... ok\n\
+            test driver::other::tests::family_update ... FAILED\n";
+        let read = tests(log, &record);
         assert_eq!(read.revision.as_deref(), Some("abc123"));
-        assert_eq!(read.outcomes["one"], vec![true, true]);
-        assert_eq!(read.outcomes["two"], vec![false]);
-        assert!(!read.outcomes.contains_key("three"), "an ignored test did not run");
-        assert_eq!(tests("test a ... ok\n").revision, None);
+        assert_eq!(read.outcomes["crates/ailuros-project/tests/fidelity.rs::detail_scope"], [true, true]);
+        assert_eq!(read.outcomes["crates/scene/tests/ailuros_terminals.rs::detail_scope"], [false]);
+        let supplier = "crates/ecad/tests/ailuros_family.rs::family_update";
+        assert!(!read.outcomes.contains_key(supplier));
+        assert_eq!(read.outcomes.len(), 3);
+        let terse = tests("test detail_scope ... ok\n", &record);
+        assert!(terse.outcomes.is_empty() && terse.unresolved.contains("detail_scope"));
+        assert_eq!(terse.revision, None);
+        let mixed = tests(&format!("{log}revision another\ntest {supplier} ... ok\n"), &record);
+        assert_eq!(mixed.revision, None);
+        assert_eq!(mixed.outcomes[supplier], [true]);
+    }
+
+    #[test]
+    fn optional_capabilities_have_comma_free_selectors() {
+        let record: Record = serde_json::from_str(EMBEDDED).unwrap();
+        let one = |name: &str| record.items.iter().find(|e| {
+            e.optional.is_some() && e.selected_by(name) && e.capability.contains(',')
+        }).unwrap();
+        let logic = one("logic");
+        let chip = one("silicon");
+        let model = one("fmi");
+        let capability = |e: &Entry, needs: &BTreeSet<String>| {
+            let required = e.claims.iter().find(|c| matches!(&c.test, Test::Rust { .. } | Test::Case(_))).unwrap();
+            status(e, required, &Evidence { cases: &[], tests: None, revision: None, needs })
+        };
+        let selected = BTreeSet::from(["logic".into(), "fmi".into()]);
+        assert_eq!(capability(logic, &selected), Status::Unrun);
+        assert_eq!(capability(model, &selected), Status::Unrun);
+        assert!(matches!(capability(chip, &selected), Status::Optional(_)));
+        let exact = BTreeSet::from([chip.item.clone()]);
+        assert_eq!(capability(chip, &exact), Status::Unrun);
+        let unknown = BTreeSet::from(["silcon".into()]);
+        let totals = tally(&record, &[], &Evidence { cases: &[], tests: None, revision: None, needs: &unknown });
+        assert_eq!(totals["unknown_needs"], serde_json::json!(["silcon"]));
     }
 
     /// Each status from its own evidence, counted per operation and kind; optional work apart; a
@@ -1095,8 +1259,8 @@ mod tests {
             serde_json::json!({ "case": "refused", "passed": false, "refused": true, "failure": { "reason": "its producer failed" } }),
             serde_json::json!({ "case": "crashed", "passed": false, "failure": { "reason": "the program did not run" } }),
         ];
-        let current = tests("revision r2\ntest m::unit ... ok\n");
-        let old = tests("revision r1\ntest m::unit ... ok\n");
+        let current = tests("revision r2\ntest f.rs::unit ... ok\n", &record);
+        let old = tests("revision r1\ntest f.rs::unit ... ok\n", &record);
         let none = BTreeSet::new();
         let at = |log: Option<&Tests>, needs: &BTreeSet<String>| {
             tally(

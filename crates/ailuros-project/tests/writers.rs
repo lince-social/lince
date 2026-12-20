@@ -295,7 +295,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
         let Ok(writer) = session.writer_of(family.id) else {
             let refused = session.writer_of(family.id).unwrap_err();
             match family.id {
-                "kicad-project" => {}
                 // The two exports and the accepted delivery (19) are regenerated from their
                 // inputs, and say so.
                 "mechanical-step-export"
@@ -304,6 +303,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 | "release-ipc2581"
                 | "release-record"
                 | "release-drawing"
+                | "experiment-field"
+                | "experiment-mount-fields"
                 | "experiment-rating-checks" => assert!(
                     matches!(&refused, Error::Unsupported { reason, .. }
                         if reason.contains("derived") && reason.contains("stage_derived")),
@@ -314,6 +315,21 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
             continue;
         };
         let edit = match (family.id, writer) {
+            ("kicad-project", FamilyWriter::Native("sheet")) => {
+                use lince_ecad::kicad::{hierarchy::{self, Action, Mount}, Identities};
+                let files = session.sources().iter().filter_map(|(path, entry)| {
+                    Some((path.strip_prefix("electronics/")?.to_owned(), entry.bytes.clone()))
+                }).collect();
+                let mount = Mount {
+                    file: "input.kicad_sch".into(),
+                    name: "input".into(),
+                    at: [160_000_000, 60_000_000],
+                    ports: [("A".into(),"R1.1".into()), ("B".into(),"R1.2".into())].into(),
+                };
+                let action = Action::Extract(mount, ["R1".into()].into(), BTreeMap::new());
+                let plan = hierarchy::preview(&files, action, &mut Identities::seeded("writers")).unwrap();
+                Edit::Batch(plan.changes.into_iter().map(Edit::Sheet).collect())
+            }
             ("kicad-sheet", FamilyWriter::Native("sheet")) => {
                 let sheet = SheetFile::parse(
                     "divider.kicad_sch",
@@ -435,6 +451,17 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     )
                     .expect("the contacts read"),
                 }))
+            }
+            (kind @ ("experiment-study" | "experiment-mount" | "material-paths"
+            | "component-record" | "component-substitution"), FamilyWriter::Native("source")) => {
+                let (path, schema) = match kind {
+                    "experiment-study" => ("experiments/head.study.json", "ailuros.study/1"),
+                    "experiment-mount" => ("experiments/head.mount.json", "ailuros.mount/1"),
+                    "material-paths" => ("materials/paths.json", "ailuros.material-paths/1"),
+                    "component-record" => ("electronics/head.component.json", "ailuros.component/1"),
+                    _ => ("electronics/head.substitution.json", "ailuros.substitution/1"),
+                };
+                Edit::Source { path: path.into(), bytes: json(schema, "entries") }
             }
             ("assembly-routing", FamilyWriter::Native("source")) => Edit::Source {
                 path: "assembly/routing.json".into(),
@@ -665,8 +692,10 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        33,
-        "thirty-three families have a writer: {written:?}"
+        registry.families().into_iter().filter(|family| {
+            lince_ailuros_project::sources::family_writer(family.id).is_some()
+        }).count(),
+        "every writable family is exercised: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

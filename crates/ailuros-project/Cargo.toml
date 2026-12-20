@@ -7,6 +7,7 @@ publish = false
 description = "The Ailuros project session: one opened project and working branch, its selection resolution, checks, jobs, dependency review and atomic revisions."
 
 [dependencies]
+ailuros-protocol = { package = "lince-ailuros-protocol", path = "../ailuros/protocol" }
 # Portable bytes: manifest, archive and unpacked readers, the atomic writer and recovery.
 lince-ailuros-package = { workspace = true }
 # The single editable electronic source: the versioned KiCad 10 codec.
@@ -21,10 +22,11 @@ lince-incremental = { path = "../incremental" }
 lince-kernel = { path = "../kernel" }
 # The native circuit evaluators the session plans jobs against.
 lince-network-solver = { path = "../network-solver" }
+lince-mixed-signal = { path = "../mixed-signal" }
 # The readers of a material's evidence: coupon tables, their metadata and supplier packs (06).
 lince-specimen = { path = "../specimen" }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2.workspace = true
 # Bounded reading of an FMU's `modelDescription.xml`. Describing a model never runs it.
 quick-xml.workspace = true
@@ -35,8 +37,6 @@ zip.workspace = true
 workspace = true
 
 [dev-dependencies]
-# The tests resolve `ailuros.behavior/1` model descriptors that model selections refer to.
-lince-mixed-signal = { path = "../mixed-signal" }
 tempfile = "=3.27.0"
 # The kept-part tests build the catalogue fixture, which is async.
 tokio.workspace = true

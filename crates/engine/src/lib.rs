@@ -162,6 +162,7 @@ pub struct Engine {
     pub signal_streams: signal_streams::Runtime,
     /// The `/ailuros/readings` receiver's clock and per-device mappings (Ailuros 16).
     pub ailuros_receiver: ailuros::receiver::Receiver,
+    pub(crate) observed_modules: ailuros::modules::Seen,
     pub projection: projection::Controller,
     pub store: Store,
     pub blobs: tokio::sync::OnceCell<blob_sync::BlobSync>,
@@ -280,6 +281,7 @@ impl Engine {
             knowledge: knowledge::Runtime::default(),
             signal_streams: Default::default(),
             ailuros_receiver: Default::default(),
+            observed_modules: Default::default(),
             projection: projection::Controller::default(),
             store,
             blobs: tokio::sync::OnceCell::new(),
@@ -467,6 +469,7 @@ impl Engine {
     }
 
     pub async fn append(&self, new: NewFact, now: DateTime<Utc>) -> Result<Vec<Fact>, EngineError> {
+        self.ensure_writer(None)?;
         let signer = self.signer.lock().await.clone();
         if let Some(fact) = append::append_one(&self.store, new, now, signer.as_ref()).await? {
             return self.observe_committed_fact(fact, now).await;

@@ -36,7 +36,7 @@ use lince_network_solver::devices::{Conditions, Placement, regulator, zener};
 use lince_network_solver::{Element, ElementId, Model, Node};
 
 use super::circuit::{BLOCKED, Declared, declared};
-use lince_mixed_signal::behavior::{Analysis, Inputs, OccurrenceKey};
+use lince_mixed_signal::behavior::OccurrenceKey;
 
 use lince_mixed_signal::trigger::Bound;
 
@@ -52,7 +52,7 @@ const MAX_DEVICES: usize = 256;
 pub const SUBCIRCUIT: &str = "LINCE_SHEET";
 
 /// A placed part the circuit models, as the builder reads it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Part {
     /// Its designator, such as `R2`, and the sheet it is placed on below the root, such as
     /// `R3 on Stage B`.
@@ -64,7 +64,7 @@ pub struct Part {
 }
 
 /// The map between the sheet's stable terminals and the solver's nodes and elements.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Map {
     nodes: BTreeMap<Terminal, Node>,
     terminals: BTreeMap<Node, Vec<Terminal>>,
@@ -217,6 +217,7 @@ pub struct Checked {
     /// What each part modelled by a linked behavior model declares it leaves out (its model's
     /// `limits`, such as an ideal drive with no driver losses), by designator.
     pub limits: BTreeMap<String, BTreeMap<String, String>>,
+    pub(super) behaviors: BTreeMap<super::inputs::Address, super::inputs::Binding>,
     next_node: Node,
     next_element: ElementId,
 }
@@ -233,6 +234,13 @@ struct Pending {
 }
 
 impl Checked {
+    /// Stable occurrences and the exact linked model revisions used for expansion.
+    pub(crate) fn model_inputs(&self) -> Vec<(&str, &str, &str, &str)> {
+        self.behaviors.iter().map(|((path, symbol), b)| {
+            (path.as_str(), symbol.as_str(), b.file.as_str(), b.digest.as_str())
+        }).collect()
+    }
+
     /// Compile the design's parts, the group holding `reference` as node 0.
     ///
     /// Every sheet instance of the hierarchy contributes its own occurrences, so a sheet placed
@@ -276,6 +284,7 @@ impl Checked {
             self.map.parts.retain(|id, _| !ids.contains(id));
             self.tolerances.retain(|(p, _)| *p != part);
             self.limits.remove(&part);
+            self.behaviors.retain(|_, b| b.key.occurrence != part);
             self.unsupported.push(Unsupported {
                 kind: format!(
                     "{part} carries trigger {} ({}), whose drive switches at each crossing; this \
@@ -359,6 +368,7 @@ impl Checked {
             tolerances: Vec::new(),
             triggers: Vec::new(),
             limits: BTreeMap::new(),
+            behaviors: BTreeMap::new(),
             next_node,
             next_element: 1,
         };
@@ -429,26 +439,32 @@ impl Checked {
                         first_private_node: checked.next_node,
                         first_element: checked.next_element,
                     };
-                    let analysis = if definition.analyses.contains(&Analysis::Dc) {
-                        Analysis::Dc
-                    } else {
-                        Analysis::Transient
+                    let file = fields[lince_ecad::kicad::component::MODEL_PROPERTY]
+                        .trim().rsplit_once('#').ok_or("Missing model revision")?.0.to_owned();
+                    let digest = fields[lince_ecad::kicad::component::MODEL_DIGEST_PROPERTY].trim().to_owned();
+                    let at = (path.clone(),uuid.clone());
+                    let mut binding = super::inputs::Binding::new(file,digest,key,*definition,1);
+                    let built = binding.bind(sheet,&at,&BTreeMap::new()).and_then(|()| {
+                        binding.definition.expand(&binding.key,&binding.base).map_err(|e|e.to_string())
+                    });
+                    let size = binding.definition.private().len() as Node;
+                    let limits = binding.definition.limits.clone();
+                    binding.refused = built.as_ref().err().cloned();
+                    checked.behaviors.insert(at,binding);
+                    let expansion = match built {
+                        Ok(value) => value,
+                        Err(e) => {
+                            checked.unsupported.push(Unsupported {
+                                part,
+                                kind: format!("{supplied}: {e}"),
+                                at: terminals,
+                                analyses: BLOCKED.to_vec(),
+                            });
+                            continue;
+                        }
                     };
-                    let expansion =
-                        match definition.expand(&key, &Inputs::new(&definition, 1, analysis)) {
-                            Ok(expansion) => expansion,
-                            Err(e) => {
-                                checked.unsupported.push(Unsupported {
-                                    part,
-                                    kind: format!("{supplied}: {e}"),
-                                    at: terminals,
-                                    analyses: BLOCKED.to_vec(),
-                                });
-                                continue;
-                            }
-                        };
-                    checked.next_node += definition.private().len() as Node;
-                    checked.limits.insert(part.clone(), definition.limits.clone());
+                    checked.next_node += size;
+                    checked.limits.insert(part.clone(), limits);
                     // The model's ports first, in its order, any other pin after them.
                     let mut ordered = terminals;
                     ordered.sort_by_key(|t| {
@@ -792,21 +808,21 @@ impl Checked {
         self.map.node_of(terminal)
     }
 
-    /// Model the occurrence `symbol` on sheet instance `path` with `elements` in place of
-    /// whatever it compiled to: its earlier elements, their parts, any device built from them and
-    /// any [`Unsupported`] at its pins are removed, then each new element is registered as part
-    /// `reference` on that occurrence's terminals and solved with the rest. With no elements the
-    /// occurrence is left unmodelled, for the caller to report.
+    /// Replace all units covered by a selection together. Keep the model's
+    /// terminal order and the remaining pins of each unit for diagnostics.
     pub(super) fn model_part(
         &mut self,
-        path: &str,
-        symbol: &str,
+        ordered: &[Terminal],
         reference: &str,
         elements: Vec<Element>,
     ) {
-        let ours = |t: &Terminal| t.path == path && t.symbol == symbol;
-        let terminals: Vec<Terminal> =
+        let parts: BTreeSet<_> = ordered.iter().map(|t| (&t.path, &t.symbol)).collect();
+        self.behaviors.retain(|(path, symbol), _| !parts.contains(&(path, symbol)));
+        self.limits.remove(reference);
+        let ours = |t: &Terminal| parts.contains(&(&t.path, &t.symbol));
+        let mut terminals: Vec<Terminal> =
             self.map.nodes.keys().filter(|t| ours(t)).cloned().collect();
+        terminals.sort_by_key(|t| ordered.iter().position(|pin| pin == t).unwrap_or(ordered.len()));
         let earlier: BTreeSet<ElementId> = self
             .map
             .parts
@@ -814,6 +830,7 @@ impl Checked {
             .filter(|(_, part)| part.terminals.iter().any(ours))
             .map(|(&id, _)| id)
             .collect();
+        self.triggers.retain(|t| !earlier.contains(&t.drive) && !earlier.contains(&t.mirror));
         self.elements.retain(|e| !earlier.contains(&e.id));
         self.map.parts.retain(|id, _| !earlier.contains(id));
         self.devices
@@ -1303,7 +1320,6 @@ mod tests {
         let ret = terminal(&sheet, "RET");
         let mut c = Checked::of(&sheet, &ret).expect("it compiles");
         let r2 = c.unsupported[0].at.clone();
-        let (path, symbol) = (r2[0].path.clone(), r2[0].symbol.clone());
         let (a, b) = (
             c.node(&r2[0]).expect("R2.1 is a node"),
             c.node(&r2[1]).expect("R2.2 is a node"),
@@ -1315,7 +1331,7 @@ mod tests {
             b,
             model: Model::Resistor { ohms: 2000. },
         };
-        c.model_part(&path, &symbol, "R2", vec![element]);
+        c.model_part(&r2, "R2", vec![element]);
         assert!(c.unsupported.is_empty(), "{:?}", c.unsupported);
         assert_eq!(c.elements.len(), 2, "R1 and the new R2");
         let part = c.map.part_of(id).expect("registered");
@@ -1323,7 +1339,7 @@ mod tests {
         assert_eq!(part.terminals, r2, "on R2's own pins");
         assert!(c.next_id() > id, "its id is taken");
 
-        c.model_part(&path, &symbol, "R2", Vec::new());
+        c.model_part(&r2, "R2", Vec::new());
         assert_eq!(c.elements.len(), 1, "R1 alone");
         assert!(c.map.part_of(id).is_none());
     }

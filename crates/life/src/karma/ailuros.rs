@@ -13,6 +13,9 @@
 //! opens; the binding is staged there, present and inactive. Adding enables nothing, issues
 //! nothing and keeps no camera index or path.
 
+pub mod drive;
+pub mod service;
+
 use super::{Kept as Castle, Panels, firmware, plain, say};
 use crate::actions::LifeAction;
 use crate::civil;
@@ -349,6 +352,8 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let k0 = k.clone();
     look::button(w, row, "List USB cameras", move |w| list_cameras(w, &k0, item));
     form::note(w, frame, NOTE);
+    service::panel(w, frame);
+    drive::panel(w,frame);
     let k2 = k.clone();
     let rows = w.memo(move |w| Rc::new(form::rows(w, k2.ailuros.sub)));
     let k3 = k.clone();

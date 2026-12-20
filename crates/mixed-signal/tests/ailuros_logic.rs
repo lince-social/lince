@@ -316,3 +316,54 @@ fn the_structural_evaluator_still_works_and_now_carries_its_waveform() {
         "Line 1: unsupported construct always"
     );
 }
+
+#[test]
+fn logic_comparison() {
+    use hdl::{capture,sv::{Design,pixels::{self,Vector}}};
+    let compare = |text: &str| {
+        let design = Design::parse(text, "correct_pixel").unwrap();
+        pixels::compare(design, ["pixel", "bias", "result"], Vector::exhaustive(), 0).unwrap()
+    };
+    let good = compare(pixels::START);
+    assert_eq!(good.vectors.len(), 65536);
+    assert_eq!(good.failed, 0);
+    assert!(good.first.is_none());
+    let output = good.track("result").unwrap();
+    for (i, pair) in good.vectors.iter().enumerate() {
+        let sum = u16::from(pair.pixel) + u16::from(pair.bias);
+        let value = u16::from_str_radix(output.sample(i).unwrap(), 2).unwrap();
+        assert_eq!(value, sum.min(255));
+    }
+    let waveform = capture::write(&good, "correct_pixel").unwrap();
+    let evidence = [Claim::Simulated { trace: "logic/camera/native.vcd".into() }];
+    assert!(hardware_claim(&evidence).is_open());
+    assert_eq!(readable_evidence(&evidence)["simulation"], ["logic/camera/native.vcd"]);
+    let limits = VcdLimits { max_bytes: 16<<20, max_signals: 8, max_changes: 300_000 };
+    let offline = capture::read(&waveform, limits).unwrap();
+    assert_eq!(offline.at("correct_pixel.result", 511).unwrap().number(), Some(255));
+    let shortened = pixels::START.replace("total[8] ? 8'hff : total[7:0]", "total[7:0]");
+    let bad = compare(&shortened);
+    let first = bad.first.as_ref().unwrap();
+    assert_eq!((first.index, first.ns, first.pixel, first.bias), (511, 511, 1, 255));
+    assert_eq!(first.expected, 255);
+    assert_eq!(first.observed, "00000000");
+    assert_eq!(shortened.lines().nth(first.line - 1).unwrap().trim(), "assign result = total[7:0];");
+    assert!(bad.window("line=6 511").unwrap().contains("[0]"));
+    let vcd = capture::read(&capture::write(&bad, "correct_pixel").unwrap(), limits).unwrap();
+    assert_eq!(vcd.at("correct_pixel.total", 511).unwrap().number(), Some(256));
+    assert_eq!(vcd.at("correct_pixel.result", 511).unwrap().number(), Some(0));
+}
+
+#[test]
+fn independent_capture_keeps_scopes_unknown_bits_and_delta_order() {
+    let bytes = b"$timescale 1 ps $end $scope module tb $end $scope module dut $end
+        $var wire 8 ! y [7:0] $end $upscope $end $var reg 8 ! alias $end $upscope $end
+        $enddefinitions $end #0 $dumpvars bx ! $end #999 b10xz ! #1000 b1 ! b10 !";
+    let t = hdl::capture::read(bytes, VcdLimits::default()).unwrap();
+    assert_eq!(t.tick_fs, 1000);
+    assert_eq!(t.at("tb.dut.y", 0).unwrap().text(), "xxxxxxxx");
+    assert_eq!(t.at_tick("tb.alias", 999).unwrap().text(), "000010xz");
+    assert_eq!(t.at("tb.dut.y", 1).unwrap().number(), Some(2));
+    let tiny = VcdLimits { max_changes: 7, ..VcdLimits::default() };
+    assert!(hdl::capture::read(bytes, tiny).is_err());
+}

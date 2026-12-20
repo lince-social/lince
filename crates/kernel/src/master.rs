@@ -58,6 +58,10 @@ use crate::activity::{compatible, cycle_through, strongly_connected};
 use crate::refusal::Refusal;
 
 mod clock;
+mod exchange;
+mod frames;
+pub use frames::FrameClock;
+pub use exchange::Exchange;
 mod transaction;
 pub use clock::{
     Accepted, Authority, ClockCheckpoint, ClockError, DeviceTime, Divergence, Incident, Lacking,
@@ -343,8 +347,19 @@ impl Master {
             .min()
     }
 
-    /// Runs every communication point up to and including `t`, then stands at `t`.
+    fn requires_checked_advance(&self) -> bool {
+        self.entries.iter().any(|e| e.domain.requires_checked_advance())
+    }
+
+    /// Run through the last complete point. External domains always use
+    /// the checked coordinator. Use try_advance_to to see a refusal.
     pub fn advance_to(&mut self, t: Time) -> DomainAdvanced {
+        if self.requires_checked_advance() {
+            return self.try_advance_to(t).unwrap_or_else(|_| DomainAdvanced {
+                reached: self.now,
+                work: 0,
+            });
+        }
         let mut work = 0u32;
         let mut rounds = 0u32;
         let mut last_point = None;
@@ -396,6 +411,9 @@ impl Master {
                 now: self.now,
                 asked: to.time,
             });
+        }
+        if self.requires_checked_advance() {
+            return self.advance_checked_batch(to, batch);
         }
         let mut delivered = 0u32;
         let mut ended_early = false;
@@ -525,6 +543,19 @@ impl Master {
         let Some(e) = self.entries.get_mut(id as usize) else {
             return DomainAdvanced::default();
         };
+        if e.domain.requires_checked_advance() {
+            let local = e.domain.now();
+            let offset = e.offset;
+            let next = e.domain.next_due().and_then(|t| t.checked_add(offset));
+            if e.mode != Mode::Running || next.is_none() {
+                return DomainAdvanced { reached: local, work: 0 };
+            }
+            let done = self.advance_to(next.expect("checked next boundary"));
+            return DomainAdvanced {
+                reached: done.reached.saturating_sub(offset),
+                work: done.work,
+            };
+        }
         let done = match e.domain.next_due() {
             Some(t) => e.domain.advance_to(t),
             None => DomainAdvanced {
@@ -546,7 +577,21 @@ impl Master {
         let Some(e) = self.entries.get_mut(id as usize) else {
             return Ok(());
         };
-        e.domain.set_state(&e.initial)?;
+        if e.domain.rollback_unavailable().is_some() || e.domain.advance_failure().is_some() {
+            return Err(StepError::Unavailable);
+        }
+        let before = e.domain.get_state();
+        if e.domain.advance_failure().is_some() {
+            return Err(StepError::Unavailable);
+        }
+        if let Err(error) = e.domain.set_state(&e.initial) {
+            e.domain.recover_failed_point(&before)?;
+            return Err(error);
+        }
+        if e.domain.now() != e.initial.time || e.domain.state_hash() != e.initial.hash {
+            e.domain.recover_failed_point(&before)?;
+            return Err(StepError::ForeignSnapshot);
+        }
         e.offset = now.saturating_sub(e.domain.now());
         Ok(())
     }
@@ -563,11 +608,17 @@ impl Master {
             return Err(StepError::ForeignSnapshot);
         }
         let now = self.now;
-        let before = self.checkpoint();
+        let before = self.rollback_point(now).map_err(|_| StepError::Unavailable)?;
         for (i, s) in snapshots.iter().enumerate() {
             let e = &mut self.entries[i];
-            if let Err(error) = e.domain.set_state(s) {
-                self.rewind(&before)
+            let restored = e.domain.set_state(s).and_then(|()| {
+                (e.domain.now() == s.time && e.domain.state_hash() == s.hash
+                    && e.domain.advance_failure().is_none())
+                    .then_some(())
+                    .ok_or(StepError::ForeignSnapshot)
+            });
+            if let Err(error) = restored {
+                self.load_point(&before)
                     .map_err(|_| StepError::ForeignSnapshot)?;
                 return Err(error);
             }
@@ -593,7 +644,11 @@ pub fn drive(master: &mut Master, until: Time) -> u64 {
         if due > until {
             break;
         }
-        master.advance_to(due);
+        let at = master.now();
+        let result = master.advance_to(due);
+        if result.reached < due || result.reached == at && master.next_due() == Some(due) {
+            break;
+        }
     }
     master.wakes() - before
 }

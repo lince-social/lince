@@ -11,13 +11,22 @@ use parry3d_f64::{
 };
 use std::sync::Arc;
 
+mod section;
+
 pub type Point = [f64; 3];
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum Geometry {
     #[default]
     Box,
+    /// A verified outer bound. Separation proves clearance, overlap needs refinement.
     Envelope,
+    /// An illustrative shape with unknown extent. Neither result proves clearance.
+    Preview,
+    Cells {
+        parts: Arc<[Vec<Point>]>,
+        error_mm: f64,
+    },
     Profile {
         vertices: Arc<[Point]>,
         error_mm: f64,
@@ -29,7 +38,7 @@ impl Geometry {
     /// enclosure are present in the convex profile. Tapers need the spatial sweep.
     pub fn needs_profile_sweep(&self, half: Point) -> bool {
         let Self::Profile { vertices, .. } = self else {
-            return false;
+            return matches!(self, Self::Cells { .. });
         };
         !(0..8).all(|bits| {
             vertices.iter().any(|p| {
@@ -47,6 +56,13 @@ impl Geometry {
 
     /// Points are relative to the block centre before any occurrence transforms.
     pub fn from_program(program: &Program, centre: Point) -> Self {
+        match Self::convex(program, centre) {
+            Self::Envelope => section::decompose(program, centre).unwrap_or(Self::Envelope),
+            shape => shape,
+        }
+    }
+
+    fn convex(program: &Program, centre: Point) -> Self {
         let [
             Step::Extrude {
                 frame,
@@ -114,12 +130,62 @@ impl Geometry {
     }
 }
 
-pub struct Body {
+/// Earliest possible meeting of a fixed cable span and a translating oriented box.
+/// Inflate each slab by the cable radius plus any manufacturing and chord errors.
+/// A hit near a rounded corner is conservative. With zero padding this is an exact
+/// centreline intersection, even for a span or a stroke parallel to a face.
+pub fn span_sweep(
+    span: [Point; 2],
+    centre: Point,
+    axes: [Point; 3],
+    half: Point,
+    shift: Point,
+    padding: f64,
+) -> Option<(f64, Point)> {
+    let dot = |u: Point, v: Point| (0..3).map(|i| u[i] * v[i]).sum::<f64>();
+    let origin = [0, 1, 2].map(|k| span[0][k] - centre[k]);
+    let delta = [0, 1, 2].map(|k| span[1][k] - span[0][k]);
+    // Clip the unit square in (distance fraction along span, fraction of stroke)
+    // against the six slab inequalities. The remaining vertices bound every hit.
+    let mut uv = vec![[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
+    for (axis, extent) in axes.into_iter().zip(half) {
+        let a = dot(origin, axis);
+        let b = dot(delta, axis);
+        let c = dot(shift, axis);
+        for sign in [-1., 1.] {
+            let gap = |[s, t]: [f64; 2]| sign * (a + b * s - c * t) - extent - padding;
+            let mut before = *uv.last()?;
+            let mut next = Vec::with_capacity(uv.len() + 2);
+            for after in uv {
+                let (p, q) = (gap(before), gap(after));
+                if (p <= 0.) != (q <= 0.) {
+                    next.push([0, 1].map(|i| before[i] + (after[i] - before[i]) * (p / (p - q))));
+                }
+                if q <= 0. {
+                    next.push(after);
+                }
+                before = after;
+            }
+            uv = next;
+        }
+    }
+    let [s, t] = uv.into_iter().min_by(|x, y| x[1].total_cmp(&y[1]))?;
+    Some((t, [0, 1, 2].map(|i| span[0][i] + s * delta[i])))
+}
+
+struct Cell {
     shape: ConvexPolyhedron,
+    min: Point,
+    max: Point,
+}
+
+pub struct Body {
+    cells: Vec<Cell>,
     pub occurrence: Vec<SlotId>,
     pub name: String,
     pub error_mm: f64,
     pub envelope: bool,
+    pub preview: bool,
     reach: f64,
 }
 
@@ -137,50 +203,69 @@ impl Body {
                 [0, 1, 2].map(|i| centre[i] + (0..3).map(|k| axes[k][i] * p[k]).sum::<f64>()),
             )
         };
-        let (points, error_mm) = match geometry {
+        let (groups, error_mm) = match geometry {
+            Geometry::Cells { parts, error_mm } => (
+                parts.iter().map(|part| part.iter().copied().map(transform).collect::<Vec<_>>()).collect(),
+                *error_mm,
+            ),
             Geometry::Profile { vertices, error_mm } => (
-                vertices.iter().copied().map(transform).collect::<Vec<_>>(),
+                vec![vertices.iter().copied().map(transform).collect::<Vec<_>>()],
                 *error_mm,
             ),
             _ => (
-                (0..8)
-                    .map(|bits| {
-                        transform([0, 1, 2].map(|k| {
-                            if bits & (1 << k) == 0 {
-                                -half[k]
-                            } else {
-                                half[k]
-                            }
-                        }))
-                    })
-                    .collect(),
+                vec![(0..8)
+                    .map(|bits| transform([0, 1, 2].map(|k| {
+                        if bits & (1 << k) == 0 { -half[k] } else { half[k] }
+                    }))).collect()],
                 0.,
             ),
         };
-        if points.iter().any(|p| !p.is_finite()) || half.iter().any(|h| !h.is_finite() || *h <= 0.)
+        if groups.is_empty() || half.iter().any(|h| !h.is_finite() || *h <= 0.)
+            || !(error_mm >= 0. && error_mm.is_finite())
+            || axes.iter().enumerate().any(|(i, u)| {
+                axes.iter().enumerate().any(|(j, v)| {
+                    let dot = (0..3).map(|k| u[k] * v[k]).sum::<f64>();
+                    (dot - if i == j {1.} else {0.}).abs() > 1e-8
+                })
+            })
         {
-            return Err(format!("{name} has invalid bounds"));
+            return Err(format!("{name} has invalid bounds or axes"));
         }
-        let shape = ConvexPolyhedron::from_convex_hull(&points)
-            .ok_or_else(|| format!("Unresolved geometry for {name}"))?;
-        let reach = points.iter().map(|p| p.length()).fold(0., f64::max);
+        let mut cells = Vec::with_capacity(groups.len());
+        let mut reach: f64 = 0.;
+        for points in groups {
+            let mut min = [f64::INFINITY;3];
+            let mut max = [f64::NEG_INFINITY;3];
+            for p in &points {
+                if !p.is_finite() { return Err(format!("{name} has nonfinite vertices")); }
+                reach = reach.max(p.length());
+                for (k, v) in p.to_array().into_iter().enumerate() {
+                    min[k] = min[k].min(v);
+                    max[k] = max[k].max(v);
+                }
+            }
+            let shape = ConvexPolyhedron::from_convex_hull(&points)
+                .ok_or_else(|| format!("Unresolved geometry for {name}"))?;
+            cells.push(Cell { shape, min, max });
+        }
         Ok(Self {
-            shape,
+            cells,
             occurrence: path,
             name,
             error_mm: error_mm + 1e-8 + reach * 1e-12,
             envelope: matches!(geometry, Geometry::Envelope),
+            preview: matches!(geometry, Geometry::Preview),
             reach,
         })
     }
 }
 
-fn at(a: &Body, b: &Body, d: Vector) -> Result<Clearance, String> {
+fn at(a: &Body, b: &Body, x: &Cell, y: &Cell, d: Vector) -> Result<Clearance, String> {
     let c = query::contact(
         &Pose::translation(d.x, d.y, d.z),
-        &a.shape,
+        &x.shape,
         &Pose::translation(0., 0., 0.),
-        &b.shape,
+        &y.shape,
         a.reach + b.reach + d.length() + 1.,
     )
     .map_err(|_| "Unsupported contact geometry")?
@@ -201,30 +286,73 @@ fn at(a: &Body, b: &Body, d: Vector) -> Result<Clearance, String> {
 }
 
 pub fn clearance(a: &Body, b: &Body) -> Result<Clearance, String> {
-    at(a, b, Vector::ZERO)
+    Ok(along_path(a, b, &[[0.; 3]], 0.)?.minimum)
+}
+
+/// The minimum of convex distances need not itself be convex. Search each candidate
+/// pair separately. For an interference we report the deepest local overlap of
+/// material cells, not the translation needed to separate the whole assembly.
+pub fn along_path(a: &Body, b: &Body, points: &[Point], threshold: f64) -> Result<PathResult, String> {
+    if points.is_empty() || !threshold.is_finite() || points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("Give a finite clearance and motion path".into());
+    }
+    let lo = [0,1,2].map(|k| points.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min));
+    let hi = [0,1,2].map(|k| points.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
+    let mut best: Option<PathResult> = None;
+    let mut budget = 200_000usize;
+    let cost = 1usize.saturating_add(210usize.saturating_mul(points.len() - 1));
+    for x in &a.cells {
+        for y in &b.cells {
+            if let Some(r) = &best {
+                let margin = r.minimum.gap_mm.max(threshold).max(0.) + a.error_mm + b.error_mm;
+                if (0..3).any(|i| x.min[i] + lo[i] > y.max[i] + margin
+                    || x.max[i] + hi[i] < y.min[i] - margin) { continue; }
+            }
+            budget = budget.checked_sub(cost)
+                .ok_or("Unresolved contact. Reduce the number of path segments or profile details")?;
+            let result = convex_path(a,b,x,y,points,threshold)?;
+            if let Some(r) = &mut best {
+                let bound = result.minimum.bound_mm.max(r.minimum.bound_mm);
+                if result.minimum.gap_mm < r.minimum.gap_mm { r.minimum = result.minimum; }
+                r.minimum.bound_mm = bound;
+                if result.travel_mm.is_some_and(|d| r.travel_mm.is_none_or(|t| d < t)) {
+                    r.first_collision = result.first_collision;
+                    r.travel_mm = result.travel_mm;
+                }
+            } else {
+                best = Some(result);
+            }
+        }
+    }
+    best.ok_or_else(|| "Unresolved contact. No solid cells".into())
 }
 
 /// For convex solids the signed distance along a translation is convex (a supremum
 /// of affine support-plane separations). Bracket its minimum, then bisect the first
 /// crossing on the descending side. A narrow collision between two clear poses counts.
-pub fn along_path(
+fn convex_path(
     a: &Body,
     b: &Body,
+    x: &Cell,
+    y: &Cell,
     points: &[Point],
     threshold: f64,
 ) -> Result<PathResult, String> {
     let mut best = at(
         a,
         b,
+        x,
+        y,
         Vector::from_array(*points.first().ok_or("Empty path")?),
     )?;
-    let mut hit = None;
-    let mut travel = None;
+    let mut floor = best.gap_mm - best.bound_mm;
+    let mut hit = (best.gap_mm <= threshold).then(|| (0, best.clone()));
+    let mut travel = hit.as_ref().map(|_| 0.);
     let mut total = 0.;
     for (i, pair) in points.windows(2).enumerate() {
         let start = Vector::from_array(pair[0]);
         let delta = Vector::from_array(pair[1]) - start;
-        let eval = |t: f64| at(a, b, start + delta * t);
+        let eval = |t: f64| at(a, b, x, y, start + delta * t);
         let (mut l, mut h) = (0., 1.);
         for _ in 0..72 {
             let u = (2. * l + h) / 3.;
@@ -245,6 +373,7 @@ pub fn along_path(
             }
         }
         c.bound_mm += (h - l) * delta.length();
+        floor = floor.min(c.gap_mm - c.bound_mm);
         if c.gap_mm < best.gap_mm {
             best = c.clone()
         }
@@ -263,6 +392,7 @@ pub fn along_path(
         }
         total += delta.length();
     }
+    best.bound_mm = best.bound_mm.max(best.gap_mm - floor);
     Ok(PathResult {
         first_collision: hit,
         minimum: best,
@@ -325,6 +455,21 @@ mod tests {
     }
 
     #[test]
+    fn cable_caught_between_clear_poses() {
+        let axes = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+        let sweep = |height, padding| span_sweep(
+            [[5., -20., height], [5., 20., height]],
+            [0.; 3], axes, [1.; 3], [10., 0., 0.], padding,
+        );
+        let (t, at) = sweep(0., 0.5).unwrap();
+        assert!((t - 0.35).abs() < 1e-12);
+        assert_eq!(at[0], 5.);
+        assert!(at[1].abs() <= 1.5 + 1e-10);
+        assert!((sweep(0., 0.).unwrap().0 - 0.4).abs() < 1e-12);
+        assert_eq!(sweep(1.51, 0.5), None);
+    }
+
+    #[test]
     fn tilted_removal_path() {
         let q = std::f64::consts::FRAC_1_SQRT_2;
         let axes = [[1., 0., 0.], [0., q, q], [0., -q, q]];
@@ -347,5 +492,11 @@ mod tests {
         assert!((r.travel_mm.unwrap() - 3.).abs() < 0.001);
         assert!(r.minimum.interfering());
         assert!(gap.with_limits(3.).needs_refinement());
+        let start = [4., 0., 0.];
+        for points in [vec![start], vec![start, [10., 0., 0.]]] {
+            let r = along_path(&a, &b, &points, -1e-6).unwrap();
+            assert_eq!(r.travel_mm, Some(0.));
+            assert_eq!(r.first_collision.unwrap().0, 0);
+        }
     }
 }

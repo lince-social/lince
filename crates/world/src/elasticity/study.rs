@@ -82,7 +82,7 @@ pub fn axial(
         });
     }
     let load = match mount.boundaries.get(&mount.loaded.name) {
-        Some(Boundary::Load { n }) => n[0],
+        Some(Boundary::Load { n }) if n[0].is_finite() && n[1] == 0. && n[2] == 0. => n[0],
         Some(other) => {
             return Err(Error::UnsupportedBoundary {
                 region: mount.loaded.name.clone(),
@@ -104,6 +104,14 @@ pub fn axial(
             reason: "the support or the loaded face has no entities".into(),
         });
     }
+    if mount.support.reference.tag != "left" || mount.loaded.reference.tag != "right"
+        || mount.boundaries.len() != 2
+    {
+        return Err(Error::UnsupportedBoundary {
+            region: mount.loaded.name.clone(),
+            name: "the axial model holds only the left face and loads the right face along x".into(),
+        });
+    }
     if let Some(taper) = built.solid.taper {
         return Err(Error::Geometry {
             condition: format!(
@@ -117,6 +125,14 @@ pub fn axial(
     if !length_mm.is_finite() || length_mm <= 0. || !area_mm2.is_finite() || area_mm2 <= 0. {
         return Err(Error::Geometry {
             condition: "an axial study needs a positive length and section".into(),
+        });
+    }
+    let full_mm3 = length_mm * area_mm2;
+    if !built.solid.volume_mm3.is_finite() || !built.solid.holes.is_empty()
+        || (built.solid.volume_mm3 - full_mm3).abs() > 1e-9 * full_mm3
+    {
+        return Err(Error::Geometry {
+            condition: "the axial model requires one uncut rectangular prism".into(),
         });
     }
     let axis = mount

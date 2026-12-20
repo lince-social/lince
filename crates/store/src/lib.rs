@@ -42,6 +42,7 @@ pub mod ledger;
 pub mod linguas;
 pub mod location;
 pub mod logins;
+pub mod module_transfer;
 pub mod mail_left;
 pub mod mailbox;
 pub mod message_content;
@@ -109,6 +110,7 @@ pub mod workspace_scene;
 
 pub use database::write_tx;
 use nucleus::projection::ExecutionIdentity;
+pub use lince_journal::{writer, transfer};
 pub use sqlx;
 use sqlx::SqlitePool;
 
@@ -122,7 +124,10 @@ pub struct Store {
     /// from `open`, `open_durable` or `open_existing_durable` lives (`trim`). `None` for every
     /// other pool, which keeps its connections as it is configured.
     _idle_trim: Option<std::sync::Arc<trim::Trim>>,
+    writer: Option<WriterGuard>,
 }
+
+type WriterGuard = std::sync::Arc<std::sync::Mutex<Option<writer::Lease>>>;
 
 /// Error reported by SQLite operations and Store invariant checks.
 pub type StoreError = sqlx::Error;
@@ -134,6 +139,7 @@ impl Store {
             pool,
             execution_identity: None,
             _idle_trim: None,
+            writer: None,
         }
     }
 
@@ -141,6 +147,31 @@ impl Store {
     pub(crate) fn trimmed_by(mut self, trim: Option<std::sync::Arc<trim::Trim>>) -> Self {
         self._idle_trim = trim;
         self
+    }
+
+    fn fenced(mut self, writer: Option<WriterGuard>) -> Self {
+        self.writer = writer;
+        self
+    }
+
+    /// A reconnect must carry the generation of the original edit.
+    pub fn writer_ticket(&self) -> Result<Option<writer::Ticket>, StoreError> {
+        if self.pool.is_closed() {
+            return Err(StoreError::PoolClosed);
+        }
+        self.writer.as_ref().map(|guard| {
+            let guard = guard.lock().map_err(|_| StoreError::PoolClosed)?;
+            guard.as_ref().map(|l| l.ticket.clone()).ok_or(StoreError::PoolClosed)
+        }).transpose()
+    }
+
+    /// Stop accepting work, wait for borrowed connections and commits, and
+    /// finally release the lock even if someone retained a closed handle.
+    pub async fn shutdown(&self) {
+        self.pool.close().await;
+        if let Some(writer) = &self.writer && let Ok(mut guard) = writer.lock() {
+            guard.take();
+        }
     }
 
     /// Associates a trusted execution identity with this Store handle.

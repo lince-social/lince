@@ -369,6 +369,8 @@ pub enum StepError {
     },
     /// The snapshot was taken from another kind of domain, or one of another shape.
     ForeignSnapshot,
+    /// The domain has failed or its worker has closed.
+    Unavailable,
 }
 
 impl fmt::Display for StepError {
@@ -379,6 +381,7 @@ impl fmt::Display for StepError {
             StepError::WrongType { port, expected } => {
                 write!(f, "Port {port} takes {expected}.")
             }
+            StepError::Unavailable => f.write_str("The domain cannot accept further inputs."),
             StepError::ForeignSnapshot => {
                 f.write_str("The snapshot belongs to another domain or another shape.")
             }
@@ -444,6 +447,22 @@ pub trait Stepping {
     /// coordinator reports it as a failure at that point, never as progress.
     fn advance_failure(&self) -> Option<String> {
         None
+    }
+    /// A domain that can run only against a frozen recording must say so
+    /// before a coordinator takes a speculative step on any peer.
+    fn rollback_unavailable(&self) -> Option<String> {
+        None
+    }
+    /// The coordinator must checkpoint peers before an advance that may
+    /// stop early or lose a worker. The fast path is for closed domains.
+    fn requires_checked_advance(&self) -> bool {
+        false
+    }
+    /// Recover the last complete observation after a failed advance. A
+    /// lost external runtime can restore its cached view here only if it
+    /// continues to report failure and refuses any further progress.
+    fn recover_failed_point(&mut self, saved: &Snapshot) -> Result<(), StepError> {
+        self.set_state(saved)
     }
     fn get_state(&self) -> Snapshot;
     /// Opt in only for bounded, allocation-free input, advance and rollback

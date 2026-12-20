@@ -19,7 +19,7 @@
 //!
 //! **Evidence keeps its revision.** Every landed result, current or superseded, keeps what it read
 //! and the revision, draft generation and journal source root it ran at ([`Evidence`]). A result
-//! that arrives late lands beside the newer one and never replaces it; [`Session::inspect`] shows
+//! that arrives late lands beside the newer one and never replaces it; [`Session::inspect_result`] shows
 //! it against its own inputs — the exact bytes the journal kept for them — and says what moved
 //! since.
 
@@ -56,6 +56,8 @@ pub struct Evidence {
     pub kind: JobKind,
     /// The frozen read set: source path -> digest.
     pub read: BTreeMap<String, String>,
+    /// Producer and upstream identity for each generated input.
+    pub derived: BTreeMap<String,String>,
     /// The object fields it read: object -> digest of the resolved value.
     pub fields: BTreeMap<ObjectRef, String>,
     /// The targets whose results it consumed.
@@ -153,7 +155,7 @@ impl Session {
     }
 
     /// Solve `spec` here and land the result as a worker's result lands, so
-    /// [`Session::run_or_reuse`], [`Session::inspect`] and [`Session::stale_after`] cover it.
+    /// [`Session::run_or_reuse`], [`Session::inspect_result`] and [`Session::stale_after`] cover it.
     ///
     /// `solve` receives the exact bytes of every file `spec` reads, by path, and returns the
     /// outputs by name ([`jobs::JobSpec::expect`]); an error from it lands nothing and the last
@@ -279,6 +281,7 @@ impl Session {
         spec: jobs::JobSpec,
         runner: &dyn Jobs,
     ) -> Result<Started, Error> {
+        let spec = self.with_provider(spec, runner)?;
         let plan = self.plan(&spec)?;
         if !plan.unavailable.is_empty() {
             return Err(Error::Unavailable {
@@ -294,7 +297,7 @@ impl Session {
 
     /// `result` against its own inputs: what it read, the exact bytes of those files as the
     /// journal kept them when it ran, what moved since and the newer result, if any.
-    pub fn inspect(&self, result: &ObjectRef) -> Result<Inspection, Error> {
+    pub fn inspect_result(&self, result: &ObjectRef) -> Result<Inspection, Error> {
         let evidence = self
             .evidence
             .get(result)
@@ -401,7 +404,7 @@ impl Session {
     /// Every tracked target stale against `members`, transitively.
     pub(super) fn stale_in(&self, members: &BTreeMap<String, Staged>) -> Vec<ObjectRef> {
         let doc = self.store.document();
-        let direct = self
+        let mut direct: BTreeSet<_> = self
             .tracked
             .iter()
             .filter(|(_, tracked)| {
@@ -414,6 +417,7 @@ impl Session {
             })
             .map(|(target, _)| target.clone())
             .collect();
+        direct.extend(self.stale_targets(members));
         self.consumers_of(direct)
     }
 
@@ -435,12 +439,17 @@ impl Session {
     pub(super) fn consumers_of(&self, direct: BTreeSet<ObjectRef>) -> Vec<ObjectRef> {
         let mut stale = direct;
         loop {
+            let outputs: BTreeSet<&str> = stale.iter().filter_map(|t|match &t.key {
+                ObjectKey::Experiment { id } if self.staged.get(id).is_some_and(|f| f.role==lince_ailuros_package::Role::Derived) => Some(id.as_str()),
+                _ => None,
+            }).collect();
             let more: Vec<ObjectRef> = self
                 .tracked
                 .iter()
                 .filter(|(target, tracked)| {
                     !stale.contains(*target)
-                        && tracked.consumes.iter().any(|consumed| stale.contains(consumed))
+                        && (tracked.consumes.iter().any(|consumed| stale.contains(consumed))
+                            || tracked.read.keys().any(|p|outputs.contains(p.as_str())))
                 })
                 .map(|(target, _)| target.clone())
                 .collect();
@@ -463,6 +472,7 @@ impl Session {
             target: target.clone(),
             kind: spec.kind,
             read: spec.read.clone(),
+            derived: self.frozen_versions(&spec.read),
             fields,
             consumes,
             settings: spec.settings.clone(),
@@ -476,7 +486,8 @@ impl Session {
     /// consumed.
     pub(super) fn evidence_is_current(&self, evidence: &Evidence) -> bool {
         let files = evidence.read.iter().all(|(path, digest)| {
-            self.staged.get(path).map(|staged| &staged.digest) == Some(digest)
+            self.require_current(path).is_ok_and(|staged| &staged.digest == digest
+                && evidence.derived.get(path) == staged.basis.as_ref())
         });
         let fields = evidence
             .fields

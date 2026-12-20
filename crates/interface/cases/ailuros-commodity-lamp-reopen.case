@@ -1,0 +1,35 @@
+case ailuros_commodity_lamp_reopen
+after "ailuros_commodity_lamp"
+tags ailuros-journey
+timeout 120
+recipient
+data "ailuros-lamp-board"
+grant read "ailuros-lamp-board/Lamp.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-lamp-board/Lamp.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Lamp.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Lamp · revision *"
+click button "Show controls" in "Ailuros Project"
+click button "Restore paused" in "Ailuros Project"
+click field "Copy number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select copy" in "Ailuros Project"
+wait for label "Copy circuit" in "Ailuros Project" value "copy 1 · its own timing part* sense-strip@B *board *half-period 1000 ms *accepted*"
+click field "Copy number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Select copy" in "Ailuros Project"
+wait for label "Copy circuit" in "Ailuros Project" value "copy 2 · the room's timing part *board *half-period 500 ms *accepted*"
+click button "Step to next light" in "Ailuros Project"
+wait for label "Light scheduler" in "Ailuros Project" value "0 pending solver job(s) · 0 scheduled wake(s) · 2 timer(s) · paused"
+tree

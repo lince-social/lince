@@ -244,6 +244,8 @@ fn edge_cut_node(shape: &EdgeShape, uuid: &str) -> Result<Node> {
 /// A change this codec knows how to write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
+    /// One member of a guarded, connectivity-checked sheet hierarchy edit.
+    Hierarchy(crate::kicad::hierarchy::Page),
     /// Place a new symbol on a sheet, and `uuid` must be fresh. A `lib_id` the sheet's
     /// `lib_symbols` lacks is copied there from the project symbol library its nickname
     /// names in `sym-lib-table`, as KiCad does on placement; the instance carries the
@@ -263,6 +265,16 @@ pub enum Change {
         unit: u8,
         /// Fresh identity.
         uuid: String,
+    },
+    /// Retain the instance UUID, pin UUIDs, wires, value, annotation and
+    /// drawing pose. A reviewed order code and independently versioned part
+    /// record travel on this occurrence, never on all uses of a symbol.
+    Substitute {
+        expected: String,
+        lib_id:String,
+        footprint:String,
+        record:String,
+        order:String,
     },
     /// Remove a placed symbol, which is what undoing an accepted proposal needs.
     RemoveSymbol,
@@ -378,6 +390,9 @@ pub enum Change {
         /// Net name per pad number. A pad not named here is written without a net.
         nets: BTreeMap<String, String>,
     },
+    /// Refit an approved, land-compatible package at the existing pose.
+    /// Keep the board's actual pad and placement identities and every net.
+    Refit { expected:String, lib_id:String, text:String },
     /// Move a footprint placement, and flip it when `side` is not the side it is on.
     MoveFootprint {
         /// New anchor in board nanometres.
@@ -572,8 +587,10 @@ impl Change {
     /// A short operation name.
     pub fn operation(&self) -> &'static str {
         match self {
+            Self::Hierarchy(_)=>"edit sheet hierarchy",
             Self::AddSymbol { .. } => "add symbol",
             Self::RemoveSymbol => "remove symbol",
+            Self::Substitute{..}=>"substitute component",
             Self::AddLabel { .. } => "add label",
             Self::RemoveLabel => "remove label",
             Self::SetProperty { .. } => "set symbol property",
@@ -586,6 +603,7 @@ impl Change {
             Self::RenameReference { .. } => "rename reference",
             Self::AddFootprint { .. } => "add footprint placement",
             Self::PlaceLibraryFootprint { .. } => "place library footprint",
+            Self::Refit{..}=>"refit component",
             Self::MoveFootprint { .. } => "move footprint",
             Self::AddSegment { .. } => "add segment",
             Self::RemoveSegment => "remove segment",
@@ -615,7 +633,7 @@ impl Change {
     pub fn creates(&self) -> bool {
         matches!(
             self,
-            Self::AddLibrarySymbol { .. }
+            Self::Hierarchy(_) | Self::AddLibrarySymbol { .. }
                 | Self::AddLibraryFootprint { .. }
                 | Self::RegisterLibrary { .. }
                 | Self::CopyLibrarySymbol { .. }
@@ -690,6 +708,8 @@ pub fn operations_for(kind: &str) -> Vec<&'static str> {
             "remove label",
             "rename label",
             "rename reference",
+            "edit sheet hierarchy",
+            "substitute component",
         ],
         "kicad_pcb" => vec![
             "add footprint placement",
@@ -852,6 +872,12 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
             edits.len()
         ));
     }
+    if let Some(page) = edits.iter().find_map(|edit| match &edit.change {
+        Change::Hierarchy(page) => Some(page),
+        _ => None,
+    }) {
+        page.complete(files, edits)?;
+    }
     let mut per_file: BTreeMap<String, Vec<&Edit>> = BTreeMap::new();
     // Identities introduced by the change set itself. `fresh` compares against
     // the file as opened, so two edits in one set could otherwise claim the same
@@ -877,6 +903,11 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
 
     let mut staged: BTreeMap<String, Source> = BTreeMap::new();
     for (name, group) in &per_file {
+        if let Some(page)=group.iter().find_map(|e|match &e.change{Change::Hierarchy(page)=>Some(page),_=>None}){
+            if group.len()!=1 || group[0].target!=Target::Root{return Err("A sheet hierarchy edit cannot be mixed with other edits of the same file".into())}
+            staged.insert(name.clone(),page.apply(name,files.get(name))?);
+            continue;
+        }
         // A file the project does not carry yet starts from what its creating edits need; the
         // footprint's own text is the whole file, so its edit plans nothing further.
         let (opened, is_new) = match files.get(name) {
@@ -902,7 +933,7 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
                     ));
                 }
             }
-            if let Change::AddSymbol { lib_id, .. } = &edit.change
+            if let Change::AddSymbol { lib_id, .. } | Change::Substitute {lib_id,..} = &edit.change
                 && definition(source, lib_id).is_none()
                 && !embedded.contains_key(lib_id)
             {
@@ -1622,6 +1653,42 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
     let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
     let index = locate(source, &edit.target)?;
     match (&edit.change, index) {
+        (Change::Substitute{expected,lib_id,footprint,record,order},Some(index))=>{
+            if source.kind()!="kicad_sch" || !matches!(&edit.target,Target::Symbol{..}){
+                return Err("A substitution names a placed sheet symbol".into())
+            }
+            if definition(source,lib_id).or_else(||embedded.get(lib_id)).is_none(){
+                return Err(format!("Missing replacement definition {lib_id}"))
+            }
+            let id=source.child_named(index,"lib_id").ok_or("No symbol identifier")?;
+            if source.node(id).and_then(|p|p.text(1))!=Some(expected.as_str()){
+                return Err(format!("{} · expected {expected} before substitution",at(index)))
+            }
+            let mut rewrites=vec![Rewrite::Replace{node:id,with:Node::list("lib_id",vec![Node::Atom(Atom::string(lib_id))])}];
+            for (key,value) in [("Footprint",footprint),("Ailuros Record",record),("Ailuros Order",order)]{
+                let found=source.children_named(index,"property").into_iter().filter(|&i|source.node(i).and_then(|p|p.text(1))==Some(key)).collect::<Vec<_>>();
+                match found.as_slice(){
+                    [n]=>{
+                        let Some(Node::List(values))=source.node(*n) else{return Err(format!("Malformed {key}"))};
+                        let mut updated=values.clone();
+                        *updated.get_mut(2).ok_or_else(||format!("Missing {key} value"))?=Node::Atom(Atom::string(value));
+                        rewrites.push(Rewrite::Replace{node:*n,with:Node::List(updated)});
+                    }
+                    []=>{
+                        let (p,_)=crate::kicad::symbol::read_at(source,index)?;
+                        let item=Node::list("property",vec![
+                            Node::Atom(Atom::string(key)),Node::Atom(Atom::string(value)),
+                            Node::list("at",vec![num(p[0]),num(p[1]),num(0)]),
+                            Node::list("effects",vec![
+                                Node::list("font",vec![Node::list("size",vec![num(1_270_000),num(1_270_000)])]),
+                                Node::list("hide",vec![Node::Atom(Atom::symbol("yes"))])])]);
+                        rewrites.push(Rewrite::Append{parent:index,node:item});
+                    }
+                    _=>return Err(format!("Ambiguous duplicate property {key}"))
+                }
+            }
+            Ok(rewrites)
+        }
         (Change::SetProperty { value }, Some(node)) => {
             let current = source
                 .node(node)
@@ -2020,6 +2087,36 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                 parent: 0,
                 node: Node::list("footprint", items),
             }])
+        }
+        (Change::Refit{expected,lib_id,text},Some(index))=>{
+            let board=BoardFile::parse(source.file(),source.bytes())?;
+            let old=board.placements().iter().find(|p|p.node==index).ok_or("Select a board placement")?;
+            if old.locked || old.lib_id!=*expected{return Err(format!("{} changed or is locked",old.uuid))}
+            let placement=Change::PlaceLibraryFootprint{
+                text:text.clone(),lib_id:lib_id.clone(),uuid:old.uuid.clone(),at:old.at,
+                rotation_mdeg:old.rotation_mdeg,side:old.side,path:old.path.clone(),
+                reference:old.reference().ok_or("Missing placement reference")?.into(),
+                value:old.footprint.property("Value").unwrap_or_default().into(),
+                nets:old.nets.clone()
+            };
+            let Node::List(mut parts)=library_placement(source,&placement)? else{return Err("Missing replacement footprint".into())};
+            // Retain the pads themselves, after comparing the fitted locations
+            // and drills in board axes. Keep any board-only pad attributes.
+            let candidate=Source::parse("replacement.kicad_mod",write(&Node::List(parts.clone())).as_bytes())?;
+            let new=crate::kicad::footprint::read_footprint(&candidate,0)?;
+            if old.footprint.pads.len()!=new.pads.len(){return Err("Different pad count needs a board update".into())}
+            let mut seen=BTreeSet::new();
+            for node in parts.iter_mut().filter(|n|n.head()==Some("pad")){
+                let number=node.text(1).ok_or("Unnumbered replacement pad")?;
+                let a=old.footprint.pad(number).ok_or("A replacement pad was added")?;
+                let b=new.pad(number).ok_or("A replacement pad was lost")?;
+                if !seen.insert(number.to_owned()) || a.at!=b.at || a.rotation_mdeg.rem_euclid(360000)!=b.rotation_mdeg.rem_euclid(360000)
+                    || a.shape!=b.shape || a.kind!=b.kind || a.size!=b.size || a.layers!=b.layers || a.drill!=b.drill {
+                    return Err(format!("Pad {number} needs fit and routing review"))
+                }
+                *node=source.node(a.node).ok_or("Original pad missing")?.clone();
+            }
+            Ok(vec![Rewrite::Replace{node:index,with:Node::List(parts)}])
         }
         (change @ Change::PlaceLibraryFootprint { uuid, .. }, _) => {
             if source.kind() != "kicad_pcb" {
@@ -3471,6 +3568,25 @@ fn verify(
     let key = format!("{} {}", edit.file, edit.target.describe());
     let note = |mismatches: &mut Vec<String>, what: String| mismatches.push(what);
     match &edit.change {
+        Change::Hierarchy(page)=>{
+            if source.bytes()!=page.bytes(){return Err(format!("{} changed in the sheet rewrite",source.file()))}
+        }
+        Change::Refit{lib_id,..}=>{
+            if locate(source,&edit.target)?.and_then(|i|source.node(i)).and_then(|n|n.text(1))!=Some(lib_id.as_str()){
+                note(mismatches,format!("{key} lost its replacement land pattern"))
+            }
+        }
+        Change::Substitute{lib_id,footprint,record,order,..}=>{
+            let Some(node)=locate(source,&edit.target)?.and_then(|i|source.node(i)) else{return Err(format!("{key} lost the symbol instance"))};
+            if node.child("lib_id").and_then(|n|n.text(1))!=Some(lib_id.as_str()){
+                note(mismatches,format!("{key} lost the replacement symbol"))
+            }
+            for (field,value) in [("Footprint",footprint),("Ailuros Record",record),("Ailuros Order",order)]{
+                if !node.children("property").any(|p|p.text(1)==Some(field)&&p.text(2)==Some(value.as_str())){
+                    note(mismatches,format!("{key} lost {field}"))
+                }
+            }
+        }
         Change::SetProperty { value } => {
             let Ok(Some(index)) = locate(source, &edit.target) else {
                 note(mismatches, format!("{key}: property missing after reopen"));

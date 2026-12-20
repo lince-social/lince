@@ -52,7 +52,9 @@
 pub mod account;
 pub mod board;
 pub mod copper;
+pub mod link;
 pub mod network;
+pub mod radio;
 pub mod record;
 pub mod route;
 pub mod saved;
@@ -737,6 +739,10 @@ pub struct Basis {
     pub charge_j: f64,
 }
 
+fn within(load:&str, root:&str)->bool {
+    load==root || load.strip_prefix(root).is_some_and(|suffix|suffix.starts_with('.'))
+}
+
 impl Accounting {
     pub fn new() -> Accounting {
         Accounting::default()
@@ -744,6 +750,14 @@ impl Accounting {
 
     /// Declare a detailed electrical load that is currently accounted for.
     pub fn add_electrical(&mut self, object: &str) {
+        // A physical path brings back its whole boundary. Withdraw any
+        // covering estimate, even when the new load is an internal branch.
+        let overlapping = self.counted.keys()
+            .filter(|name|within(object,name)||within(name,object)).cloned().collect::<Vec<_>>();
+        for name in overlapping {
+            self.counted.remove(&name);
+            self.bases.remove(&name);
+        }
         self.electrical_loads.insert(object.to_string());
     }
 
@@ -762,7 +776,11 @@ impl Accounting {
     /// Counting the same object twice is refused: that is exactly the double count the interval
     /// handover exists to avoid.
     pub fn adopt_interval(&mut self, object: &str, energy: Quantity) -> Result<Adopted, Error> {
-        if self.counted.contains_key(object) {
+        if object.trim().is_empty() || energy.unit!="J" || !energy.value.is_finite() || energy.value < 0. {
+            return Err(Error::Refused("Supply finite, nonnegative interval energy in joules".into()));
+        }
+        if self.counted.keys().any(|name|within(name,object)||within(object,name))
+            || self.electrical_loads.iter().any(|load|load!=object && within(object,load)) {
             return Err(Error::Refused(format!(
                 "{object}'s energy is already counted; an interval model counts it once"
             )));
@@ -770,7 +788,7 @@ impl Accounting {
         let removed: Vec<String> = self
             .electrical_loads
             .iter()
-            .filter(|load| load.as_str() == object || load.starts_with(&format!("{object}.")))
+            .filter(|load| within(load,object))
             .cloned()
             .collect();
         for load in &removed {
@@ -827,10 +845,9 @@ impl Accounting {
         if !self.pending.contains_key(object) {
             self.expired.remove(object);
         }
+        self.electrical_loads.retain(|load| !within(load, object));
         if electrical {
-            self.electrical_loads.insert(object.to_string());
-        } else {
-            self.electrical_loads.remove(object);
+            self.add_electrical(object);
         }
         left
     }
@@ -873,11 +890,13 @@ impl Accounting {
                 "{object}: a checked period and charging contribution are required"
             )));
         }
-        self.pending.remove(object);
-        self.expired.remove(object);
-        self.counted.remove(object);
-        let adopted = self.adopt_interval(object, energy)?;
-        self.bases.insert(object.to_string(), basis);
+        let mut next = self.clone();
+        next.pending.remove(object);
+        next.expired.remove(object);
+        next.counted.remove(object);
+        let adopted = next.adopt_interval(object, energy)?;
+        next.bases.insert(object.to_string(), basis);
+        *self = next;
         Ok(adopted)
     }
 

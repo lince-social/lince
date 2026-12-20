@@ -40,8 +40,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use lince_ailuros::bench::{self as file, Binding, Enrolled, Interface, Measured};
 use lince_av::camera::{Camera, CameraState, Frame, WANT_SIZE};
 use lince_av::feed::observation::{Admission, Capture, Scope};
-use lince_content::image::ImageKey;
-use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::runs::RunState;
 use lince_content::vocab::ItemId;
@@ -117,36 +115,7 @@ fn stopped(rx: &mut mpsc::Receiver<()>) -> bool {
     !matches!(rx.try_recv(), Err(TryRecvError::Empty))
 }
 
-/// Where a session posts: the viewer's status, its image and the observation beside it.
-#[derive(Clone)]
-struct Post {
-    poster: Poster,
-    status: Signal<Arc<str>>,
-    observed: Signal<Option<Observed>>,
-}
-
-impl Post {
-    fn say(&self, status: String, observed: Option<Observed>) {
-        let (s, o) = (self.status, self.observed);
-        self.poster.post(move |w| {
-            if w.peek(s).is_some() {
-                w.set(s, Arc::from(status));
-            }
-            if w.peek(o).is_some() {
-                w.set(o, observed);
-            }
-        });
-    }
-
-    fn picture(&self, key: ImageKey, size: [u32; 2], rgba: Vec<u8>) {
-        let s = self.status;
-        self.poster.post(move |w| {
-            if w.peek(s).is_some() {
-                w.set_image_pixels(key, size, rgba.into());
-            }
-        });
-    }
-}
+use super::leases::{Hands, Worker};
 
 /// The receiver's timing in the form a kept sample's record keeps it.
 fn kept_timing(t: &engine::ailuros::receiver::Timing) -> file::Timing {
@@ -236,6 +205,7 @@ fn take(
 /// Runs the scalar head bound by `binding` and answers its stop.
 pub(super) fn readings(
     w: &mut World,
+    post: Worker,
     panel: &Panel,
     observed: Signal<Option<Observed>>,
     held: Slot,
@@ -252,11 +222,6 @@ pub(super) fn readings(
     let Some(device) = binding.device.clone() else {
         return Err(format!("{} is no Karma device, so it sends no reading", binding.unit));
     };
-    let post = Post {
-        poster: w.poster(),
-        status: panel.status,
-        observed,
-    };
     let (tx, mut rx) = mpsc::channel(1);
     w.set(panel.status, Arc::from("Attaching the bound scalar head…"));
     w.set(observed, None);
@@ -266,7 +231,7 @@ pub(super) fn readings(
             // This session's memory as the readings' consumer, for the bench's control limit.
             let mut admission = Admission::new(Scope::Control);
             let ended = loop {
-                if stopped(&mut rx) {
+                if !post.current() || stopped(&mut rx) {
                     break "Capture stopped".to_owned();
                 }
                 // The binding resolves on this Cell every turn: a disabled, expired or moved
@@ -360,6 +325,7 @@ pub(super) fn readings(
 /// signed the stream and its capture placed on the receiver's clock.
 pub(super) fn inertial(
     w: &mut World,
+    post: Worker,
     panel: &Panel,
     observed: Signal<Option<Observed>>,
     held: Slot,
@@ -375,11 +341,6 @@ pub(super) fn inertial(
     };
     let (Some(device), Some(signal)) = (binding.device.clone(), binding.signal.clone()) else {
         return Err(format!("{} is no Karma device, so it streams no sample", binding.unit));
-    };
-    let post = Post {
-        poster: w.poster(),
-        status: panel.status,
-        observed,
     };
     let (tx, mut rx) = mpsc::channel(1);
     w.set(panel.status, Arc::from("Attaching the bound inertial head…"));
@@ -408,7 +369,7 @@ pub(super) fn inertial(
             // This session's memory as the samples' consumer, for the bench's control limit.
             let mut admission = Admission::new(Scope::Control);
             let ended = loop {
-                if stopped(&mut rx) {
+                if !post.current() || stopped(&mut rx) {
                     break "Capture stopped".to_owned();
                 }
                 if channel.is_closed() {
@@ -536,13 +497,14 @@ pub(super) fn inertial(
 /// already kept, so a frame kept after the camera reopens never takes an earlier one's number.
 pub(super) fn usb(
     w: &mut World,
+    post: Worker,
     item: ItemId,
     panel: &Panel,
     observed: Signal<Option<Observed>>,
     held: Numbered,
     binding: Binding,
     interface: Interface,
-    hands: Option<super::hand::Input>,
+    hands: Hands,
 ) -> Result<mpsc::Sender<()>, String> {
     let Some(name) = binding.camera.clone() else {
         return Err(format!(
@@ -550,24 +512,20 @@ pub(super) fn usb(
             binding.unit
         ));
     };
-    let post = Post {
-        poster: w.poster(),
-        status: panel.status,
-        observed,
-    };
-    let key = panel.key;
     let (tx, rx) = mpsc::channel(1);
     // Held until the camera answers; dropped with a reason when it does not, which ends the
     // session for the view.
     let waiting = Rc::new(RefCell::new(Some(rx)));
     w.set(panel.status, Arc::from("Looking for the bound camera on this computer…"));
     w.set(observed, None);
+    let panel_status = panel.status;
     let listing = request(w, item, Request::Cameras);
     w.on_run_end(listing, move |w, end| {
         w.forget_run(listing);
-        let refuse = |w: &mut World, why: String| {
+        if !post.current() { return; }
+        let refuse = |_w: &mut World, why: String| {
             waiting.borrow_mut().take();
-            w.set(post.status, Arc::from(why));
+            post.say(why, None);
         };
         let list = match end {
             RunState::Done(Some(reply)) => reply.get::<Vec<(u32, String)>>().cloned(),
@@ -591,35 +549,32 @@ pub(super) fn usb(
         let opening = request(w, item, Request::Camera(index));
         w.on_run_end(opening, move |w, end| {
             w.forget_run(opening);
+            if !post.current() { return; }
             let camera = match end {
                 RunState::Done(Some(reply)) => reply.get::<Camera>().cloned(),
                 RunState::Failed(why) => {
                     waiting.borrow_mut().take();
-                    return w.set(
-                        post.status,
-                        Arc::from(format!("The camera could not be reached: {why}")),
-                    );
+                    return post.say(format!("The camera could not be reached: {why}"), None);
                 }
                 _ => None,
             };
             let (Some(camera), Some(rx)) = (camera, waiting.borrow_mut().take()) else {
-                return w.set(post.status, Arc::from("The camera did not answer"));
+                return post.say("The camera did not answer".into(), None);
             };
-            let status = post.status;
-            w.set(status, Arc::from("Opening the camera…"));
+            post.say("Opening the camera…".to_owned(), None);
+            let status = panel_status;
             let thread = std::thread::Builder::new()
                 .name("bench-usb-camera".into())
                 .spawn(move || {
                     let into = Sink {
                         post,
-                        key,
                         held: held.slot,
                         first: held.first,
                         hands,
                     };
                     frames(&camera, rx, &into, &binding, &interface);
                 });
-            if let Err(e) = thread {
+            if let Err(e) = thread && w.peek(status).is_some() {
                 w.set(status, Arc::from(format!("The camera session could not start: {e}")));
             }
         });
@@ -630,12 +585,11 @@ pub(super) fn usb(
 /// Where a USB camera's session puts what it takes: the viewer, the observation beside it and
 /// the slot `Keep sample` reads, with the number its first frame takes.
 struct Sink {
-    post: Post,
-    key: ImageKey,
+    post: Worker,
     held: Slot,
     first: u64,
     /// Where hands seen in the camera's frames go, through the view's input gate (Ailuros 16).
-    hands: Option<super::hand::Input>,
+    hands: Hands,
 }
 
 /// Where the hand model is kept, as the Hand Camera loads it.
@@ -652,13 +606,17 @@ struct HandReader {
     unavailable: Option<String>,
     /// When the tap's previous frame was stamped.
     previous: Option<u64>,
+    last: Option<(ItemId, u64)>,
+    pointer: Option<[f32; 2]>,
 }
 
 impl HandReader {
     /// One turn: offers the hands in the newest small frame to `input`'s gate.
-    fn turn(&mut self, camera: &Camera, input: &super::hand::Input) {
+    fn turn(&mut self, camera: &Camera, input: &super::hand::Input, first: u64) {
         if !input.registered() {
+            if self.last.take().is_some() { input.cancel("registration expired or revoked"); }
             self.tap = None;
+            self.pointer = None;
             self.previous = None;
             return;
         }
@@ -681,8 +639,16 @@ impl HandReader {
             return;
         };
         let Some(mut frame) = tap.take() else {
+            if self.last.is_some_and(|(_,at)|lince_wire::time::now_ns().saturating_sub(at)>lince_hand_input::registration::STALE_NS) {
+                let _ = super::hand::gesture(&input.gate, &Capture::unbounded(0,0), &[]);
+                input.cancel("no fresh camera frame");
+                self.last = None;
+                self.pointer = None;
+            }
             return;
         };
+        if self.last.is_some_and(|(item,_)|item!=input.item) { self.previous=None; }
+        self.last=Some((input.item,frame.at));
         // The camera stamps a frame when it has decoded it, and the tap keeps only the newest,
         // so the frame was captured after the previous one was stamped: that interval bounds its
         // capture time. The first frame has no such bound, and no hand is read from it.
@@ -695,9 +661,9 @@ impl HandReader {
         let pixels = std::mem::take(&mut frame.rgb);
         if let Some(rgb) = image::RgbImage::from_raw(frame.size[0], frame.size[1], pixels) {
             // A frame the model cannot read shows no usable hand: the gate cancels on it.
-            let hands = tracker.observe_hands(&rgb).unwrap_or_default();
+            let (hands, confidence) = tracker.scored_hands(&rgb).unwrap_or_default();
             frame.rgb = rgb.into_raw();
-            input.offer(&captured, &hands);
+            self.pointer = input.offer(first.saturating_add(frame.index), &captured, &hands, confidence);
         }
         tap.give_back(frame);
     }
@@ -712,7 +678,7 @@ fn frames(
     binding: &Binding,
     interface: &Interface,
 ) {
-    let (post, key) = (&into.post, into.key);
+    let post = &into.post;
     let taps = match camera.frames(PREVIEW, None) {
         Ok(taps) => taps,
         Err(e) => return post.say(format!("The camera could not be opened: {e}"), None),
@@ -724,11 +690,14 @@ fn frames(
     };
     let mut reader = HandReader::default();
     let ended = loop {
-        if stopped(&mut rx) {
+        if !post.current() || stopped(&mut rx) {
             break "Capture stopped".to_owned();
         }
-        if let Some(input) = &into.hands {
-            reader.turn(camera, input);
+        let input = into.hands.lock().ok().and_then(|active| active.clone());
+        if let Some(input) = input {
+            reader.turn(camera, &input, into.first);
+        } else {
+            reader = HandReader::default();
         }
         let state = camera.state();
         if let CameraState::Failed(why) = &state {
@@ -742,11 +711,25 @@ fn frames(
             let age_ns = lince_wire::time::now_ns().saturating_sub(frame.at);
             let captured_ms =
                 wall_ms().saturating_sub(i64::try_from(age_ns / 1_000_000).unwrap_or(i64::MAX));
-            let rgba: Vec<u8> = frame
+            let mut rgba: Vec<u8> = frame
                 .rgb
                 .chunks_exact(3)
                 .flat_map(|p| [p[0], p[1], p[2], 255])
                 .collect();
+            if let Some([u,v]) = reader.pointer {
+                // Draw on the display copy alone. Never modify a retained frame.
+                let [width,height] = frame.size.map(|v|v as i32);
+                let (x,y) = ((u*width as f32) as i32,(v*height as f32) as i32);
+                for dy in -6_i32..=6 { for dx in -6_i32..=6 {
+                    let (a,b,r) = (x+dx,y+dy,dx*dx+dy*dy);
+                    if (0..width).contains(&a) && (0..height).contains(&b) && ((12..=32).contains(&r)||r<=1) {
+                        let at = (b*width+a) as usize*4;
+                        if let Some(px)=rgba.get_mut(at..at+4) {
+                            px.copy_from_slice(if (16..=25).contains(&r)||r<=1 { &[40,255,224,255] } else { &[0,0,0,255] });
+                        }
+                    }
+                }}
+            }
             let (shown, index) = (frame.size, frame.index);
             taps.give_back(frame);
             let seen = observed::from_frame(
@@ -779,7 +762,7 @@ fn frames(
                     whole.give_back(frame);
                 }
             }
-            post.picture(key, shown, rgba);
+            post.picture(shown, rgba);
             post.say(
                 format!(
                     "Watching {} · frame {} · {}{}",
@@ -798,7 +781,7 @@ fn frames(
         std::thread::sleep(FRAME_TURN);
     };
     let blank = vec![0; (PREVIEW[0] * PREVIEW[1] * 4) as usize];
-    post.picture(key, PREVIEW, blank);
+    post.picture(PREVIEW, blank);
     post.say(ended, None);
 }
 

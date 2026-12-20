@@ -203,7 +203,7 @@ fn scale(suffix: char) -> Option<f64> {
     Some(match suffix {
         'p' => 1e-12,
         'n' => 1e-9,
-        'u' => 1e-6,
+        'u' | 'µ' | 'μ' => 1e-6,
         'm' => 1e-3,
         'k' => 1e3,
         'M' => 1e6,
@@ -217,7 +217,7 @@ fn scale(suffix: char) -> Option<f64> {
 pub fn value(text: &str) -> Option<f64> {
     let text = text.trim();
     let (number, factor) = match text.chars().next_back().and_then(scale) {
-        Some(factor) => (&text[..text.len() - 1], factor),
+        Some(factor) => (text[..text.char_indices().next_back()?.0].trim_end(), factor),
         None => (text, 1.),
     };
     let parsed = number.parse::<f64>().ok()? * factor;

@@ -26,11 +26,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros_project::session::Session;
+use lince_ailuros_project::{parts, session::Session};
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
-use lince_ecad::catalogue::{ArtifactKind, Fork};
+use lince_ecad::catalogue::ArtifactKind;
 use lince_ecad::kicad::component::{ComponentDraft, ModelLink};
 use lince_mixed_signal::behavior::{self, spice};
 use lince_mixed_signal::dialect::{PassiveModel, Profile, Provenance};
@@ -55,13 +55,8 @@ pub(crate) struct Source {
 /// packs no SPICE model.
 pub(crate) fn source(session: &Session, path: &str) -> Result<Source, String> {
     let path = path.trim();
-    let staged = session
-        .sources()
-        .get(path)
-        .ok_or_else(|| format!("the project holds no {path:?}"))?;
-    let kept = path.starts_with(lince_ailuros_project::parts::DIRECTORY)
-        && path.ends_with(&format!("/{}", lince_ailuros_project::parts::FORK));
-    if !kept {
+    let staged = session.require_current(path)?;
+    if !path.starts_with(parts::DIRECTORY) {
         let text = std::str::from_utf8(&staged.bytes)
             .map_err(|_| format!("{path} is not text, so it is no SPICE source"))?;
         return Ok(Source {
@@ -71,17 +66,36 @@ pub(crate) fn source(session: &Session, path: &str) -> Result<Source, String> {
             reuse_terms: "a member of this project, imported for use in it".to_owned(),
         });
     }
-    let fork =
-        Fork::reopen(&staged.bytes).map_err(|why| format!("{path} is not a kept part: {why}"))?;
-    let packed = fork
-        .pinned()
-        .file(ArtifactKind::Simulation)
-        .ok_or_else(|| format!("{path} packs no SPICE model: the part was kept without one"))?;
+    // An attached .lib is another view of a supplier asset, with the
+    // same provenance and reuse restrictions as the packaged source.
+    let at = parts::place(path)?;
+    let package_path = match at.member {
+        parts::Member::Fork | parts::Member::Closure => path.to_owned(),
+        parts::Member::Spice => {
+            let folder = at.folder();
+            [parts::FORK, parts::CLOSURE].into_iter()
+                .map(|member| format!("{folder}{member}"))
+                .find(|p| session.sources().contains_key(p))
+                .ok_or_else(|| format!("No kept supplier package for {path}."))?
+        }
+        parts::Member::Model => return Err(format!("{path} is a mechanical model.")),
+    };
+    let package = parts::pinned(&package_path, &session.require_current(&package_path)?.bytes)?;
+    let packed = package.file(ArtifactKind::Simulation)
+        .ok_or_else(|| format!("{package_path} holds no SPICE source."))?;
+    if at.member == parts::Member::Spice && packed.sha256 != staged.digest {
+        return Err(format!("{path} differs from its kept simulation source in {package_path}."));
+    }
+    if !package.inspection.artifacts_of(ArtifactKind::Simulation)
+        .any(|a| a.path == packed.path && a.rights.local_use == lince_ecad::catalogue::Permission::Allowed)
+    {
+        return Err(format!("Review local use of {} before importing it.",packed.path));
+    }
     let text = std::str::from_utf8(&packed.bytes)
         .map_err(|_| format!("{path}: packed {} is not text", packed.path))?;
     Ok(Source {
         text: text.to_owned(),
-        origin: format!("{path} · packed {}", packed.path),
+        origin: format!("{package_path} · packed {}", packed.path),
         digest: packed.sha256.clone(),
         reuse_terms: format!(
             "packed in the kept part because local use allows it; redistribution {:?}",
@@ -155,7 +169,7 @@ pub(crate) fn import(
 }
 
 /// What a press showed: the source, its digest, the terminal map, the evaluator and the component.
-type Shown = (String, String, String, String, String);
+type Shown = (String, String, String, String, String, String);
 
 /// `Import source` and `Import behavior` beside the Behavior controls, reading the variant's
 /// `Terminal map` and `Evaluator` fields; and the value `Import subsets`.
@@ -203,6 +217,7 @@ pub(crate) fn controls(
         let now = (
             path.clone(),
             imported.digest.clone(),
+            imported.link.digest.clone(),
             map.trim().to_owned(),
             typed_evaluator.trim().to_owned(),
             draft.name.clone(),
@@ -233,6 +248,7 @@ pub(crate) fn controls(
         if let Some(open) = library.component.borrow_mut().as_mut() {
             open.link_model(Some(imported.link));
         }
+        library.composer.take();
         *library.model.borrow_mut() = Some(imported.authored);
         library.refused.borrow_mut().take();
         shared.changed(w);

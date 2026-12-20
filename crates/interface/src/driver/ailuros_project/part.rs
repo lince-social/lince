@@ -95,6 +95,7 @@ mod exchange;
 /// 06's materials; [`materials::material_of`] is the one reading of a region's assignment.
 pub(crate) mod materials;
 mod solids;
+pub(crate) mod loads;
 
 /// The package directory parts live in.
 const MECHANICAL: &str = "mechanical/";
@@ -983,6 +984,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     // Materials (06): a material started from evidence, a revision assigned to the open part and
     // a substitute's effect shown before it is taken.
     materials::controls(w, section, view, &editor);
+    loads::controls(w, body, view, &editor);
 }
 
 /// `Compare kernels`: the open part's plate and closed form, the STEP named in `Part STEP`, and
@@ -1972,7 +1974,7 @@ fn png(pixels: &[u8]) -> Arc<[u8]> {
     png_sized(pixels, SECTION)
 }
 
-fn png_sized(pixels: &[u8], size: [u32; 2]) -> Arc<[u8]> {
+pub(super) fn png_sized(pixels: &[u8], size: [u32; 2]) -> Arc<[u8]> {
     let encoded = image::RgbaImage::from_raw(size[0], size[1], pixels.to_vec()).and_then(
         |img| {
             let mut out = std::io::Cursor::new(Vec::new());

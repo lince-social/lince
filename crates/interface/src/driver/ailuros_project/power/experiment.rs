@@ -1,0 +1,222 @@
+//! Edit the coupling separately from assembly mates. Inspect a proposed
+//! pair before connecting it. Saved references survive device renumbering.
+pub(in crate::driver::ailuros_project) mod external;
+pub(in crate::driver::ailuros_project) mod native;
+pub(crate) use native::coupled_detail;
+mod replay;
+use super::{Castle, Session, Shared, field, stage};
+use lince_ailuros_project::{
+    RevisionId,
+    coupled::recipe::{self, Binding, Recipe, Stimulus},
+    session::revision_of,
+};
+use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
+use lince_controls::look;
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+#[derive(Clone, Copy)]
+struct Fields {
+    id: NodeIdx,
+    pair: [NodeIdx; 6],
+    values: NodeIdx,
+    recording: NodeIdx,
+    index: NodeIdx,
+}
+
+impl Fields {
+    fn id(self, w: &World) -> String {
+        look::field_text(w, self.id).trim().into()
+    }
+    fn binding(self, w: &World, s: &Session) -> Result<Binding, String> {
+        let [a, b, frame, sign, sample, delay] = self.pair.map(|n| look::field_text(w, n));
+        Binding::new(s, &a, &b, &frame, &sign, &sample, &delay)
+    }
+    fn source(self, w: &World, s: &Session) -> Result<Stimulus, String> {
+        let input = Stimulus::parse(
+            &look::field_text(w, self.values),
+            &look::field_text(w, self.recording),
+        )?;
+        input.input(s)?;
+        Ok(input)
+    }
+}
+
+struct Review {
+    revision: RevisionId,
+    id: String,
+    binding: Binding,
+    recipe: Recipe,
+}
+
+fn revision(s: &Session) -> RevisionId {
+    revision_of(s.project(), s.entry(), s.sources())
+}
+
+fn save(w: &mut World, shared: &Shared, id: &str, recipe: &Recipe) -> Result<String, String> {
+    let path = recipe::path(id)?;
+    stage(
+        &mut shared.session.borrow_mut(),
+        &path,
+        recipe.write()?,
+        "Coupled experiment",
+    )?;
+    *shared.work.contents.borrow_mut() =
+        super::super::project::staged_contents(&shared.session.borrow());
+    shared.changed(w);
+    let summary = recipe
+        .inspect(&shared.session.borrow())
+        .unwrap_or_else(|why| format!("Assembly binding unavailable · {why}"));
+    Ok(format!("Staged {path}\n{summary}"))
+}
+
+pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
+    let section = super::super::group(w, body, "Coupled experiment");
+    let title = field(w, section, "Coupled name", "machine", 140.);
+    let row = look::wrap_row(w, section);
+    let pair = [
+        ("From device.port", "", 150.),
+        ("To device.port", "", 150.),
+        ("Common frame", "base", 110.),
+        ("Signal sign", "+ ", 54.),
+        ("Exchange ns", "0", 100.),
+        ("Delay ns", "0", 90.),
+    ]
+    .map(|(name, val, width)| field(w, row, name, val, width));
+    let row = look::wrap_row(w, section);
+    let fields = Fields {
+        id: title,
+        pair,
+        values: field(
+            w,
+            row,
+            "Ideal V A · loop Ω · duration s · tolerance J",
+            "5 2 0.2 1 0.001",
+            230.,
+        ),
+        recording: field(w, row, "Retained CSV under evidence/", "", 250.),
+        index: field(w, row, "Binding number", "1", 90.),
+    };
+    look::paragraph(
+        w,
+        section,
+        look::SMALL,
+        look::MUTED,
+        "Open the assembly ports below. Use 0 ns for a physical node or direct wire. Sample first at the next exchange boundary, then apply the delay. A recording supplies time_ns, supply_V, current_A and load_V in place of the ideal values. The loop and tolerance apply to both.",
+    );
+    let review = Rc::new(RefCell::new(None::<Review>));
+    let status = w.signal(Arc::<str>::from(
+        "Open Coupled experiment to list the keyed assembly ports.",
+    ));
+    let row = look::wrap_row(w, section);
+    for action in [
+        "Coupled experiment",
+        "Preview binding",
+        "Connect ports",
+        "Inspect from",
+        "Inspect to",
+        "Remove binding",
+        "Save coupled input",
+    ] {
+        let (v, r) = (view.clone(), review.clone());
+        look::button(w, row, action, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open an assembly project first.");
+            };
+            let id = fields.id(w);
+            let result = (|| -> Result<String, String> {
+                let mut recipe = Recipe::read(&shared.session.borrow(), &id)?;
+                match action {
+                    "Coupled experiment" => {
+                        r.borrow_mut().take();
+                        w.set_field_text(fields.values, &recipe.source.numbers());
+                        w.set_field_text(
+                            fields.recording,
+                            recipe.source.recording.as_deref().unwrap_or(""),
+                        );
+                        recipe.inspect(&shared.session.borrow())
+                    }
+                    "Preview binding" => {
+                        r.borrow_mut().take();
+                        let s = shared.session.borrow();
+                        let binding = fields.binding(w, &s)?;
+                        recipe.source = fields.source(w, &s)?;
+                        let (recipe, preview) = recipe.propose(&s, &binding)?;
+                        *r.borrow_mut() = Some(Review {
+                            revision: revision(&s),
+                            id,
+                            binding,
+                            recipe,
+                        });
+                        Ok(preview)
+                    }
+                    "Connect ports" => {
+                        let ready = r
+                            .borrow_mut()
+                            .take()
+                            .ok_or("Preview both ends of this connection first.")?;
+                        {
+                            let s = shared.session.borrow();
+                            if ready.id != id
+                                || ready.revision != revision(&s)
+                                || ready.binding != fields.binding(w, &s)?
+                                || ready.recipe.source != fields.source(w, &s)?
+                            {
+                                return Err(
+                                    "The assembly or the proposed binding changed. Preview again."
+                                        .into(),
+                                );
+                            }
+                        }
+                        save(w, &shared, &id, &ready.recipe)
+                    }
+                    "Inspect from" | "Inspect to" => {
+                        let binding = fields.binding(w, &shared.session.borrow())?;
+                        let end = if action == "Inspect from" {
+                            binding.from
+                        } else {
+                            binding.to
+                        };
+                        let (object, line) = end.placement(&shared.session.borrow())?;
+                        shared.select(w, Some(object));
+                        Ok(format!(
+                            "{line} · placement {} · port {}",
+                            end.slot, end.port
+                        ))
+                    }
+                    "Remove binding" => {
+                        let number = look::field_text(w, fields.index)
+                            .trim()
+                            .parse::<usize>()
+                            .map_err(|_| "Choose a binding number.")?;
+                        if !(1..=recipe.links.len()).contains(&number) {
+                            return Err("Choose one of the listed experiment bindings. Assembly mates are edited on the assembly.".into());
+                        }
+                        recipe.links.remove(number - 1);
+                        save(w, &shared, &id, &recipe)
+                    }
+                    _ => {
+                        recipe.source = fields.source(w, &shared.session.borrow())?;
+                        save(w, &shared, &id, &recipe)
+                    }
+                }
+            })();
+            let message = match result {
+                Ok(m) => m,
+                Err(why) => format!("Refused · {why}"),
+            };
+            v.say(
+                w,
+                message
+                    .lines()
+                    .next()
+                    .unwrap_or("Coupled experiment")
+                    .to_owned(),
+            );
+            w.set(status, Arc::from(message));
+        });
+    }
+    look::status(w, section, "Coupled Inspector", move |w| w.get(status));
+    external::controls(w, section, view, fields);
+    replay::controls(w, section, view, fields);
+    native::controls(w, section, view);
+}

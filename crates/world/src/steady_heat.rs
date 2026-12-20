@@ -144,6 +144,9 @@ pub fn solve_region(
     cells: usize,
 ) -> Result<ResultField, study::Error> {
     admits(geometry)?;
+    if !(2..=256).contains(&cells) {
+        return Err(study::Error::Budget { what: format!("{cells} slab cells"), limit: "2 to 256".into() });
+    }
     solve(
         geometry.length_m,
         geometry.area_m2,
@@ -172,6 +175,12 @@ pub fn face_of(region: &str, boundary: &Boundary, ambient_k: f64) -> Result<Face
             name: format!("{} on a face of the 1-D slab model", other.word()),
         }),
     }
+}
+
+/// A steady temperature field and signed heat paths for a set of slabs.
+pub fn solve_connected(network: &crate::connected_heat::Network, settings: &study::StudySettings)
+    -> Result<crate::connected_heat::Trace, String> {
+    crate::connected_heat::solve(network, None, settings)
 }
 
 pub struct ResultField {

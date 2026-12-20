@@ -1,6 +1,6 @@
 //! Serialized physical units at placements (01): fitting, moving, removing and calibrating a
-//! unit and recording its wear and its measured ratings, each answered as the scene ops of one
-//! [`crate::session::Edit::Scene`].
+//! unit and recording its wear and its measured ratings. Publish installation intervals through
+//! [`crate::session::Edit::Service`] and readings through [`crate::session::Edit::Scene`].
 //!
 //! **Three things stay apart.** A design revision is a definition every copy shares; a placement
 //! is one slot of it in this configuration; a physical unit is a serial fitted at a placement over

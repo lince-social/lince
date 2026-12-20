@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 serde.workspace = true
+lince-wire = { path = "../wire" }
 
 [lints]
 workspace = true

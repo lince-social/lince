@@ -151,30 +151,35 @@ pub(crate) fn described(capture: &Capture) -> String {
 
 /// Places a KiCad project in `dir` for a case (`kicad "<folder>"`): the example divider's KiCad
 /// files, with a per-user `.kicad_prl` and an autosave beside them that a capture leaves out.
-pub(crate) fn place_sample(dir: &Path) -> Result<(), String> {
+pub(crate) fn place_sample(dir: &Path) -> Result<Vec<(String, String)>, String> {
     let example = super::validated(super::EXAMPLE.to_vec(), super::EXAMPLE_NAME)?;
-    let write = |path: &Path, bytes: &[u8]| {
+    let mut read = Vec::new();
+    let mut write = |name: &str, bytes: &[u8]| -> Result<(), String> {
+        let path = dir.join(name);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
-        std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+        std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        read.push((format!("KiCad/{name}"), crate::driver::verification::sha256(bytes)));
+        Ok(())
     };
     let mut placed = 0;
     for (path, staged) in example.session.sources() {
         if let Some(rest) = path.strip_prefix(lince_ailuros_project::session::KICAD_DIRECTORY) {
-            write(&dir.join(rest), &staged.bytes)?;
+            write(rest, &staged.bytes)?;
             placed += 1;
         }
     }
     if placed == 0 {
         return Err("the example holds no KiCad files to place".to_owned());
     }
-    write(&dir.join("divider.kicad_prl"), b"{\n  \"board\": {},\n  \"meta\": {}\n}\n")?;
+    write("divider.kicad_prl", b"{\n  \"board\": {},\n  \"meta\": {}\n}\n")?;
     let sheet = example
         .session
         .bytes_of("electronics/divider.kicad_sch")
         .ok_or("the example holds no divider sheet")?;
-    write(&dir.join("_autosave-divider.kicad_sch"), sheet)
+    write("_autosave-divider.kicad_sch", sheet)?;
+    Ok(read)
 }
 
 #[cfg(test)]

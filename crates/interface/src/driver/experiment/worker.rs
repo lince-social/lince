@@ -57,9 +57,8 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Installation {
     program: PathBuf,
+    expected: Option<String>,
     version: String,
-    /// The Tools view's own record of where it came from: a grant's source, never a path.
-    source: String,
     /// The program that answers `lince_worker::TOOL_COMMAND` and confines the tool.
     shim: PathBuf,
 }
@@ -131,6 +130,7 @@ pub(crate) fn installation(
     w: &World,
     source: Option<&str>,
     version: Option<&str>,
+    digest: Option<&str>,
 ) -> Result<Installation, String> {
     let source = source.ok_or("no local ngspice installation has been selected here")?;
     let version = version
@@ -156,9 +156,9 @@ pub(crate) fn installation(
          can be started confined",
     )?;
     Ok(Installation {
+        expected: Some(digest.ok_or("Verify the ngspice installation in Tools.")?.into()),
         program,
         version: version.to_owned(),
-        source: source.to_owned(),
         shim: shim.0.clone(),
     })
 }
@@ -377,8 +377,8 @@ pub(crate) fn cancel(id: u64) {
 pub(crate) fn run_now(spec: &JobSpec, program: PathBuf, version: &str, shim: PathBuf) -> Outcome {
     let installation = Installation {
         program,
+        expected: None,
         version: version.to_owned(),
-        source: "a test's own ngspice".to_owned(),
         shim,
     };
     let deck = match frozen_deck(spec) {
@@ -389,6 +389,35 @@ pub(crate) fn run_now(spec: &JobSpec, program: PathBuf, version: &str, shim: Pat
         Ok(cancel) => execute(&installation, deck.as_bytes(), &cancel),
         Err(e) => Outcome::Unavailable(format!("no cancel channel could be made: {e}")),
     }
+}
+
+/// Check the current executable against the file verified in Tools. Stream the
+/// digest on the waiting thread, retaining no private path in project evidence.
+pub(crate) fn verify_program(program: &std::path::Path, expected: &str) -> Result<String, String> {
+    use std::io::Read;
+    use sha2::{Digest, Sha256};
+
+    const LIMIT: u64 = 256 * 1024 * 1024;
+    let file = std::fs::File::open(program).map_err(|e| e.to_string())?;
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > LIMIT {
+        return Err("Select a nonempty program file of at most 256 MiB.".into());
+    }
+    let mut input = file.take(LIMIT + 1);
+    let (mut selected, mut evidence) = (blake3::Hasher::new(), Sha256::new());
+    let mut block = [0u8; 32768];
+    let mut size = 0;
+    loop {
+        let n = input.read(&mut block).map_err(|e| e.to_string())?;
+        if n == 0 { break; }
+        size += n as u64;
+        selected.update(&block[..n]);
+        evidence.update(&block[..n]);
+    }
+    if size != meta.len() || selected.finalize().to_hex().as_str() != expected {
+        return Err("The selected program changed. Verify the installation in Tools again.".into());
+    }
+    Ok(format!("{:x}", evidence.finalize()))
 }
 
 /// One run through `lince-worker`, start to finish, on the waiting thread.
@@ -429,8 +458,19 @@ fn execute(installation: &Installation, deck: &[u8], cancel: &Cancel) -> Outcome
         Ok(store) => store,
         Err(e) => return Outcome::Unavailable(format!("no store could be made: {e}")),
     };
+    let identity = match installation.expected.as_deref() {
+        Some(expected) => match verify_program(&installation.program, expected) {
+            Ok(pin) => Some(format!("sha256:{pin}")),
+            Err(why) => return Outcome::Unavailable(why),
+        },
+        None => None,
+    };
     let ran = tool::run(invocation, &BUDGET, cancel, &mut store);
-    reply_of(ran, installation)
+    let mut reply = reply_of(ran, installation);
+    if let Outcome::Completed {tool: Some(tool), ..} = &mut reply {
+        tool.provider = identity;
+    }
+    reply
 }
 
 /// What the worker's outcome means to the project session.
@@ -462,7 +502,7 @@ fn reply_of(ran: Outcome2, installation: &Installation) -> Outcome {
                 tool: Some(Tool {
                     id: ngspice::BATCH.program,
                     version: version.or_else(|| Some(installation.version.clone())),
-                    provider: Some(installation.source.clone()),
+                    provider: None,
                     self_tested: true,
                 }),
             }
@@ -537,8 +577,8 @@ mod tests {
     fn installed() -> Installation {
         Installation {
             program: PathBuf::from("/nonexistent/ngspice"),
+            expected: None,
             version: "44.2".to_owned(),
-            source: "file:7".to_owned(),
             shim: PathBuf::from("/nonexistent/lince"),
         }
     }

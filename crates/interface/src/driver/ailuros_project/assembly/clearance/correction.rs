@@ -112,7 +112,7 @@ fn partition(file: &BoardFile) -> Result<BTreeSet<(BTreeSet<PadRef>, BTreeSet<St
         .collect())
 }
 
-fn move_plug(file: &BoardFile, plug: &Plug, x: &str) -> Result<(Edit, f64), String> {
+fn move_plug(session: &Session, file: &BoardFile, plug: &Plug, x: &str) -> Result<(Edit, f64), String> {
     let name = &plug.board[ELECTRONICS.len()..];
     let part = file
         .placement(&plug.uuid)
@@ -157,34 +157,8 @@ fn move_plug(file: &BoardFile, plug: &Plug, x: &str) -> Result<(Edit, f64), Stri
         .placement(&plug.uuid)
         .ok_or("the correction lost the bound footprint")?;
     let frame = frame::frame(&moved)?;
-    if after
-        .footprint
-        .pads
-        .iter()
-        .any(|pad| !frame.on_board(after.pad_at(pad)))
-    {
-        return Err("the correction puts a pad outside the board or in a cutout".into());
-    }
-    let copper = moved.copper_layers();
-    for area in moved.zones() {
-        let Some(rule) = area.keepout else { continue };
-        let layers = area.copper_layers(&copper);
-        let outline = frame::Contour {
-            points: area.outline.clone(),
-            items: Vec::new(),
-        };
-        if (rule.footprints && layers.contains(&after.layer) && outline.contains(after.at))
-            || (rule.pads
-                && after.footprint.pads.iter().any(|pad| {
-                    pad.copper_layers(&copper)
-                        .iter()
-                        .any(|layer| layers.contains(layer))
-                        && outline.contains(after.pad_at(pad))
-                }))
-        {
-            return Err(format!("the correction enters keepout {}", area.uuid));
-        }
-    }
+    let body = super::super::boards::measured_polygon(session, &plug.board, after)?;
+    frame.check_placement(&moved, after, body)?;
     if partition(file)? != partition(&moved)? {
         return Err(
             "the correction changes connected terminals. Repair the routing in Board first".into(),
@@ -227,7 +201,7 @@ pub(super) fn preview(
     let (edit, path, centre) = match owner {
         Owner::Board => {
             select_plug(session)?;
-            let (edit, centre) = move_plug(&file, &plug, x)?;
+            let (edit, centre) = move_plug(session, &file, &plug, x)?;
             (edit, plug.board.as_str(), centre)
         }
         Owner::Housing => {

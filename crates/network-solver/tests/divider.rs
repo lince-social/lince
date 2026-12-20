@@ -77,7 +77,7 @@ fn loaded_probe_recovers_the_ideal_reading_without_changing_the_nets() {
 }
 
 #[test]
-fn divider_tolerance_bounds_come_from_the_four_corners() {
+fn divider_tolerance() {
     // Three quantities kept apart: the component spread, the measurement uncertainty of a
     // reading, and the solver's own numerical tolerance. Only the last one is applied to the
     // analytic comparison below.
@@ -138,7 +138,7 @@ fn divider_tolerance_bounds_come_from_the_four_corners() {
 }
 
 #[test]
-fn bridge_from_blank_cannot_be_two_isolated_dividers() {
+fn bridge_from_blank() {
     const A: u64 = 1;
     const B: u64 = 2;
     const EMPTY: u64 = 9;

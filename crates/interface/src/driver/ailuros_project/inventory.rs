@@ -22,10 +22,8 @@
 //! (`lince_laboratory::bracket`, behind Dimensioned solid) are kept as named rows.
 //!
 //! **Blank and existing projects.** Each row also says whether its entry offers a blank Ailuros
-//! project and opening an existing one: the Store's Ailuros Project does, through its own New
-//! project and Open controls, and the Karma Castle does through New Ailuros project and Open
-//! .ailuros (`super::karma`); the other entries offer them only once their owners place Ailuros
-//! Project from them ([`OFFERS`]).
+//! project and opening an existing one. The Store's Ailuros Project offers both directly,
+//! and Laboratory and Karma place it through New Ailuros project and Open .ailuros.
 
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -35,7 +33,7 @@ use lince_content::world::World;
 use lince_controls::look;
 
 use super::Castle;
-use crate::driver::case::{Case, Line, Step, Target};
+use crate::driver::case::{Case, GrantMode, Line, Step, Target};
 
 /// Where a builder starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,6 +185,13 @@ pub(crate) const PATHS: &[Path] = &[
     },
     Path {
         origin: Origin::Laboratory,
+        entry: super::NEW_PROJECT_OFFER,
+        reaches: "Ailuros Project from a blank sheet or Open .ailuros",
+        owner: Owner::Export,
+        regression: None,
+    },
+    Path {
+        origin: Origin::Laboratory,
         entry: crate::driver::named_nets::BENCH,
         reaches: "lince-ecad Document, prototype and wiring",
         owner: Owner::Model,
@@ -223,10 +228,8 @@ pub(crate) const PATHS: &[Path] = &[
     },
 ];
 
-/// The entries that offer a blank Ailuros project and opening an existing one: Ailuros Project
-/// itself, and Karma, which places it blank or opens a chosen `.ailuros` (`super::karma`). An
-/// entry joins when its owner places Ailuros Project from it.
-pub(crate) const OFFERS: &[&str] = &[super::ENTRY.name, KARMA];
+/// Entries that offer both a blank Ailuros project and opening an existing one.
+pub(crate) const OFFERS: &[&str] = &[super::ENTRY.name, super::NEW_PROJECT_OFFER, KARMA];
 
 /// One path at the level its evidence proves.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -296,6 +299,7 @@ enum Touch {
 
 /// Follows one case's steps for `path`; `open` carries whether the path's bench is the one
 /// shown across the step, and `relaunched` whether a relaunch came after an edit.
+#[derive(Clone, Copy)]
 struct Trail {
     reached: bool,
     edited: bool,
@@ -405,31 +409,44 @@ impl Trail {
     }
 }
 
-/// The level `cases` prove for `path`, and the case that proves it. Cases that share a `data`
-/// directory are followed as one run, in their order: the case that saves and the case that
-/// relaunches over its data prove a workflow together.
+/// Recovery follows a shared journal. A fresh installation instead follows
+/// only the grant and producer that supply its verified input. Two recipients
+/// choosing the same folder name never share a journal.
 pub(crate) fn measure(path: &Path, cases: &[Case]) -> (Option<Level>, Option<String>) {
+    use std::collections::BTreeMap;
     let mut best: (Option<Level>, Option<String>) = (None, None);
-    let mut runs: Vec<(Option<&str>, Trail)> = Vec::new();
+    let mut journals = BTreeMap::<&str, Trail>::new();
+    let mut delivered = BTreeMap::<(&str, &str), Trail>::new();
     for case in cases {
-        let index = match case.data.as_deref() {
-            Some(data) => match runs.iter().position(|(d, _)| *d == Some(data)) {
-                Some(at) => at,
-                None => {
-                    runs.push((Some(data), Trail::new()));
-                    runs.len() - 1
+        let mut trail = Trail::new();
+        if case.recipient {
+            for input in case.input_grants() {
+                let mut matches = case.after.iter().filter_map(|producer| {
+                    delivered.get(&(producer.as_str(), input.path.as_str()))
+                });
+                if let Some(origin) = matches.next()
+                    && matches.next().is_none()
+                    && origin.edited
+                {
+                    trail.reached = true;
+                    trail.edited = true;
                 }
-            },
-            None => {
-                runs.push((None, Trail::new()));
-                runs.len() - 1
             }
-        };
-        let trail = &mut runs[index].1;
-        // Each case starts with nothing shown.
-        trail.open = false;
+        } else if let Some(data) = case.data.as_deref()
+            && let Some(previous) = journals.get(data)
+        {
+            trail = *previous;
+            trail.open = false;
+        }
         for (i, line) in case.steps.iter().enumerate() {
             trail.step(path, line, case.steps.get(i + 1));
+        }
+        if case.recipient {
+            for grant in case.grants.iter().filter(|g| g.mode != GrantMode::Read) {
+                delivered.insert((case.name.as_str(), grant.path.as_str()), trail);
+            }
+        } else if let Some(data) = case.data.as_deref() {
+            journals.insert(data, trail);
         }
         let level = trail.level();
         if level > best.0 {
@@ -572,6 +589,22 @@ mod tests {
     }
 
     #[test]
+    fn a_recipient_follows_the_producer_and_grant_not_the_data_folder_name() {
+        let saved = case("save.case", concat!(
+            "case save\nrecipient\ndata \"solid\"\ngrant create \"work/saved.ailuros\"\n",
+            "place \"Dimensioned solid\"\nclick field \"Width\" in \"Dimensioned solid\"\ntype \"12\"\n",
+        ));
+        let reopen = |producer: &str, file: &str, data: &str| case("open.case", &format!(
+            "case open\nrecipient\ndata \"{data}\"\nafter \"{producer}\"\ngrant read \"{file}\"\n\
+             relaunch\nwait for field \"Width\" in \"Dimensioned solid\" value \"12\"\n"
+        ));
+        let level = |next| measure(&STORE, &[saved.clone(), next]).0;
+        assert_eq!(level(reopen("save", "work/saved.ailuros", "new")), Some(Level::FullWorkflow));
+        assert_eq!(level(reopen("other", "work/saved.ailuros", "solid")), Some(Level::EditableParameters));
+        assert_eq!(level(reopen("save", "other.ailuros", "solid")), Some(Level::EditableParameters));
+    }
+
+    #[test]
     fn a_laboratory_bench_is_reached_by_its_button_and_left_by_another() {
         let opened = case(
             "g.case",
@@ -608,7 +641,7 @@ mod tests {
         let b43 = concat!(env!("CARGO_MANIFEST_DIR"), "/../ecad/tests/fixtures/b43.json");
         assert!(std::path::Path::new(b43).is_file(), "{b43}");
         // Ailuros Project is created, edited, saved and reopened by the blank-project cases; it
-        // and Karma offer a blank project and Open.
+        // and the Laboratory and Karma entries offer a blank project and Open.
         let project = rows
             .iter()
             .find(|r| r.path.entry == "Ailuros Project")
@@ -620,9 +653,15 @@ mod tests {
             .find(|r| r.path.entry == KARMA)
             .expect("the Karma row");
         assert!(karma.line().ends_with("offers a blank project and Open"));
+        let lab = rows
+            .iter()
+            .find(|r| r.path.entry == super::super::NEW_PROJECT_OFFER)
+            .expect("the Laboratory project entry");
+        assert_eq!(lab.proof.as_deref(), Some("ailuros_laboratory_offers"));
+        assert!(lab.line().ends_with("offers a blank project and Open"));
         assert_eq!(
             rows.iter().filter(|r| r.line().contains("offers a blank")).count(),
-            2
+            3
         );
         // Every bundled case parses, so none is silently dropped from the evidence.
         assert_eq!(bundled().len(), crate::driver::suite::BUNDLED.len());

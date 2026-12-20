@@ -191,6 +191,11 @@ impl PublisherSession {
             }),
             Credential::Token { .. } => None,
         };
+        let observation = match metadata.content_type.as_str() {
+            "image/jpeg" => "frames",
+            super::INERTIAL => "inertial",
+            _ => "scalar",
+        };
         let maximum_capture_age = (matches!(&self.credential, Credential::Device(_))
             && metadata.content_type == "image/jpeg")
             .then_some(Duration::from_secs(5));
@@ -217,6 +222,9 @@ impl PublisherSession {
                     .await
             })
             .await?;
+        if let Credential::Device(identity) = &self.credential {
+            engine.observed_modules.network(identity.device(), &self.signal, identity.key_epoch(), observation, bytes.len());
+        }
         Ok(json!({"type":"published","epoch":epoch,"sequence":sequence,"retained":retained}))
     }
 }

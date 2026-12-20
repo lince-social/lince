@@ -145,11 +145,38 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
             w.part_key(button, "geist-authority");
         }
     }
+    look::paragraph(w, body, look::SMALL, look::MUTED,
+        "Only capture-enabled Sands can be assigned. Allowing capture also permits screen sharing. Making a Sand private closes affected outputs.");
+    for (name,on) in [("Allow selected Sands in captures",true),("Keep selected Sands private",false)] {
+        let button = look::button(w, body, name, move |w| p.send(w,Op::ShareSelection(on)));
+        w.part_key(button, "geist-authority");
+    }
     let assign = look::button(w, body, "Assign selected placements", move |w| {
         let s = look::field_text(w, surf);
         p.send(w, Op::Bind(s));
     });
     w.part_key(assign, "geist-authority");
+    look::paragraph(w, body, look::SMALL, look::MUTED,
+        "Use measured surface corners in Calibration JSON. In Ailuros, verify the camera pose and confirm the stationary assembly. Connect both devices here. Check at least three other targets near the centre and edges. Enter one row per target, separated by a newline or semicolon.");
+    let checks = input(w, body, "Surface x y mm, projector x y px, camera x y px", "");
+    if let Some(field) = w.fields.get_mut(&checks) { field.field.multiline = true; }
+    let limits = input(w, body, "Allowed errors in px and mm", "");
+    let measure = look::button(w,body,"Check working surface",move |w| {
+        let Some(desk) = w.ext::<stationary::Desk>() else {
+            return w.set(p.status, "Confirm the stationary assembly in Ailuros first.".into());
+        };
+        if w.peek(p.busy) == Some(true) {return;}
+        let id = look::field_text(w,surf);
+        let rows = look::field_text(w,checks);
+        let tolerance = look::field_text(w,limits);
+        p.send(w, Op::Measure(desk.0.clone(), id, rows, tolerance));
+        w.set_field_text(checks, "");
+    });
+    w.part_key(measure, "geist-authority");
+    look::button(w, body, "End stationary registration", move |w| {
+        if let Some(desk) = w.ext::<stationary::Desk>() { desk.0.stop(); }
+        p.send(w, Op::Travel);
+    });
     let pattern = look::button(w, body, "Preview calibration pattern", move |w| {
         let surface = look::field_text(w, surf);
         p.send(w, Op::Calibration(surface));

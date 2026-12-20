@@ -335,7 +335,7 @@ fn the_wiper_variant_expands_three_resistors_in_port_order() {
 }
 
 #[test]
-fn model_isolation_gives_each_instance_its_own_nodes_and_state() {
+fn model_isolation() {
     let definition = parse(
         document(
             r#""private_nodes":["tap"],"#,
@@ -401,7 +401,7 @@ fn a_private_node_may_not_alias_an_external_node() {
 }
 
 #[test]
-fn model_refusal_names_the_failing_object_and_field() {
+fn model_refusal() {
     let good = track();
     let key = occurrence("RV1", 10, 100);
     let inputs = knob(&good, 10_000., 0.25);
@@ -1320,4 +1320,133 @@ fn diode_curve() {
     assert!(curve(&diode, &inputs, ("ANODE", "ANODE"), &volts).is_err());
     let limits = diode.limits.get("breakdown").map(String::as_str);
     assert_eq!(limits, Some("unmodeled"), "outside the claim, and said");
+}
+
+#[test]
+fn the_editor_compares_a_loaded_tap_by_stimulus_and_units() {
+    use lince_mixed_signal::behavior::sweep::Stimulus;
+
+    let definition = track();
+    let inputs = Inputs::new(&definition, 1, Analysis::Dc)
+        .with("track", Supplied::number(10_000., Origin::Component));
+    let mut fixture = Stimulus {
+        plus: "VIN".into(),
+        minus: "RET".into(),
+        tap: Some("SENSE".into()),
+        load_ohms: Some(10_000.),
+        source_ohms: 0.,
+        control: Some("position".into()),
+        supply_v: 5.,
+        range: [0.25, 0.75],
+        count: 3,
+    };
+    let response = fixture.solve(&definition, &inputs).unwrap();
+    let mut expected = response.clone();
+    for [x, y] in &mut expected.points {
+        *y = 5. * *x / (1. + *x * (1. - *x));
+    }
+    assert_eq!(response.compare(&expected, 1e-6).unwrap().first_outside, None);
+    assert!((response.points[1][1] - 2.).abs() < 1e-6);
+    expected.points[1][1] = 2.5;
+    assert_eq!(response.compare(&expected, 1e-6).unwrap().first_outside, Some(1));
+    expected.points.reverse();
+    assert!(response.compare(&expected, 1e-6).is_err());
+    fixture.tap = None;
+    fixture.load_ohms = None;
+    assert!(fixture.solve(&definition, &inputs).is_err());
+}
+
+#[test]
+fn a_study_can_mask_then_reveal_the_typed_sheet_value() {
+    let mut d=track();
+    d.parameters.get_mut("track").unwrap().field=Some("Value".into());
+    let mut inputs=Inputs::new(&d,9,Analysis::Dc);
+    inputs.bind_fields(&d,|field,unit|{
+        assert_eq!((field,unit),("Value","ohm"));
+        Ok(4700.)
+    }).unwrap();
+    let measured=Origin::Measured{source:"RV7 · meter run 17".into()};
+    inputs=inputs.with("track",Supplied::number(4696.,measured.clone()));
+    let component=d.resolve(&inputs).unwrap();
+    assert_eq!(component.origin("track"),Some(&Origin::Component));
+    assert_eq!(component.number("track"),Ok(4700.));
+    inputs.overrides=true;
+    let other=d.resolve(&inputs).unwrap();
+    assert_eq!(other.number("track"),Ok(4696.));
+    assert_eq!(other.origin("track"),Some(&measured));
+    inputs.overrides=false;
+    assert!(inputs.bind_fields(&d,|_,_|Ok(f64::NAN)).is_err());
+    assert_eq!(d.resolve(&inputs).unwrap().number("track"),Ok(4700.));
+    inputs.bind_fields(&d,|_,_|Ok(10000.)).unwrap();
+    assert_eq!(d.resolve(&inputs).unwrap().number("track"),Ok(10000.));
+    inputs.overrides = true;
+    inputs = inputs.with("track", Supplied::number(3300., Origin::Component));
+    assert_eq!(d.resolve(&inputs).unwrap().number("track"), Ok(4696.));
+    inputs.overrides = false;
+    assert_eq!(d.resolve(&inputs).unwrap().number("track"), Ok(3300.));
+    let mut direct = knob(&d, 10000., 0.5);
+    direct.bind_fields(&d, |_,_| Ok(2200.)).unwrap();
+    assert_eq!(d.resolve(&direct).unwrap().number("track"), Ok(2200.));
+    assert!(d.resolve(&direct.clone().with("track",Supplied::number(1000.,Origin::Stimulus))).is_err());
+    assert!(d.resolve(&direct.with("position",Supplied::number(0.5,Origin::Default))).is_err());
+}
+
+
+#[test]
+fn contact_graph_edited_then_reopened_with_two_independent_wipers() {
+    use lince_mixed_signal::behavior::compose::{Draft, Edit, Term};
+    use lince_network_solver::groups;
+    let original = Draft::read(LINEAR_TRACK.as_bytes()).unwrap();
+    let mut edit = original.revision("contact-test", "2").unwrap()
+        .apply(Edit::AddNode("tap".into())).unwrap();
+    for (id, ends) in [("upper", ["VIN", "tap"]), ("lower", ["tap", "RET"])] {
+        edit = edit.apply(Edit::Reconnect {
+            key: id.into(), pins: ends.map(str::to_string),
+        }).unwrap();
+    }
+    let connected = edit.apply(Edit::Element {
+        key: "tip".into(),
+        kind: "resistor".into(),
+        pins: ["tap".into(), "SENSE".into()],
+        values: vec![Term::Constant(100.)],
+        gate: None,
+    }).unwrap();
+    let limit = |statement: &str| Edit::Limit { key: "wiper".into(), statement: statement.into() };
+    assert!(connected.apply(limit("   ")).is_err());
+    let bytes = connected.apply(limit("100 ohm series contact")).unwrap().bytes().unwrap();
+    let d = parse(&bytes).unwrap();
+    assert_eq!(d.ports, ["VIN", "SENSE", "RET"]);
+    assert_eq!(d.private(), ["tap"]);
+    assert_eq!(d.limits["wiper"], "100 ohm series contact");
+    assert_eq!(original.definition().unwrap().limits["wiper"], "ideal");
+    assert_eq!(d.elements[2].fields["ohms"]["unit"], "ohm");
+    assert_eq!(d.elements[2].fields["ohms"]["value"].as_f64(), Some(100.));
+    assert!(d.provenance.validation.contains("awaiting comparison"));
+    let r1 = occurrence("RV1", 10, 100);
+    let r2 = OccurrenceKey { ports: vec![1, 3, 0], ..occurrence("RV2", 20, 200) };
+    for (p, q) in [(0.5, 0.75), (0.25, 0.5), (0.4, 0.6)] {
+        let left = d.expand(&r1, &knob(&d, 10_000., p)).unwrap();
+        let right = d.expand(&r2, &knob(&d, 10_000., q)).unwrap();
+        assert_ne!(left.nodes["RV1/tap"], right.nodes["RV2/tap"]);
+        let mut circuit = vec![Element { id: 1, a: 1, b: 0, model: Model::Voltage { volts: 5. } }];
+        circuit.extend(left.elements);
+        circuit.extend(right.elements);
+        for load in [None, Some(2), Some(3)] {
+            let mut measured = circuit.clone();
+            if let Some(a) = load {
+                measured.push(Element { id: 2, a, b: 0, model: Model::Resistor { ohms: 10_000. } });
+            }
+            let g = groups(13, 1, &measured, &[0]).unwrap().remove(0);
+            for (terminal, position) in [(2,p), (3,q)] {
+                // Thevenin voltage and resistance looking into the unloaded wiper.
+                let open = 5. * position;
+                let source = 10_000. * position * (1. - position) + 100.;
+                let want = if Some(terminal) == load {
+                    open * 10_000. / (10_000. + source)
+                } else { open };
+                let actual = g.volts(terminal).unwrap();
+                assert!((actual-want).abs() <= 0.001, "node {terminal}, p={p}, q={q}, load={load:?}: {actual} V vs {want} V");
+            }
+        }
+    }
 }

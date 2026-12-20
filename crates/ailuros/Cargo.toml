@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lince-wire = { path = "../wire" }
+lince-journal = { path = "../journal" }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

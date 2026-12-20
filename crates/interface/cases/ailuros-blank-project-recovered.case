@@ -6,8 +6,9 @@ case ailuros_blank_project_recovered
 after "ailuros_blank_project_reopen"
 tags interface ailuros
 timeout 60
-data "ailuros-blank"
-grant write "ailuros-blank-granted"
+recipient
+data "ailuros-blank-recovered"
+grant read "ailuros-blank-granted/Head.ailuros"
 
 relaunch
 

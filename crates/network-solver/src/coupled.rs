@@ -104,3 +104,18 @@ impl Group {
         Ok(())
     }
 }
+
+/// Construct a single group with its laws already in the initial solve.
+/// A current-driven Joule element can be the only return path. Projecting
+/// that network without the law first would leave its driver floating.
+pub fn group(
+    authority: u64,
+    revision: u64,
+    elements: &[crate::Element],
+    reference: Node,
+    links: &[Coupling],
+) -> Result<Group, Error> {
+    crate::assemble(authority, revision, elements, &[reference], links)?
+        .pop()
+        .ok_or(Error::MissingReference(reference))
+}

@@ -76,13 +76,16 @@ pub(super) fn controls(
                 return Vec::new();
             };
             let session = shared.session.borrow();
-            if matches!(session.service_phase(slot), Ok(Some(Phase::Fitted))) {
-                vec![(shared.project.clone(), slot)]
+            if matches!(session.service_phase(slot), Ok(Some(Phase::Fitted)))
+                && let Some(fit) = session.installation_key(slot)
+            {
+                vec![(Rc::as_ptr(&shared.session), shared.project.clone(), slot, fit)]
             } else {
                 Vec::new()
             }
         },
-        move |w, parent, _| {
+        move |w, parent, key| {
+            let (owner, project, slot, fit) = key.clone();
             let row = look::wrap_row(w, parent);
             caption(w, row, "Fresh serial");
             let read = look::input(
@@ -95,6 +98,14 @@ pub(super) fn controls(
             );
             let v = built.clone();
             look::button(w, row, "Identify unit", move |w| {
+                if !v.shared(w).is_some_and(|shared| {
+                    Rc::as_ptr(&shared.session) == owner
+                        && shared.project == project
+                        && selected_placement(&shared) == Some(slot)
+                        && shared.session.borrow().installation_key(slot) == Some(fit)
+                }) {
+                    return v.say(w, "The installation changed. Read its serial again.");
+                }
                 let typed = look::field_text(w, read);
                 record(w, &v, "Identify unit", instant, Action::Identify(typed));
             });

@@ -302,7 +302,7 @@ struct Run<'a> {
     workloads: std::collections::BTreeMap<String, crate::driver::ailuros_project::workload::Begun>,
     /// The places `detach` moved out of reach, to be put back.
     detached: Detached,
-    /// The paths the case's grants name, resolved inside the run's scratch HOME.
+    /// Inputs the case expects at relaunch, resolved inside the run's scratch HOME.
     grants: Vec<(super::case::GrantMode, PathBuf)>,
 }
 
@@ -554,6 +554,9 @@ fn relaunched(
                     .unwrap_or("another process")
             ));
         }
+        if granted == 0 {
+            return Err("A transfer needs a verified input to reopen.".into());
+        }
         if !missing.is_empty() {
             return Err(format!(
                 "the recipient was given nothing to open: {} is not there",
@@ -606,8 +609,7 @@ fn granted(case: &Case) -> Vec<(super::case::GrantMode, PathBuf)> {
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
         return Vec::new();
     };
-    case.grants
-        .iter()
+    case.input_grants()
         .map(|g| (g.mode, home.join(&g.path)))
         .collect()
 }
@@ -1660,7 +1662,7 @@ impl Run<'_> {
 
     /// `archive "file" [holds "member" value "…"]`: the archive read by the driver's own reader
     /// ([`super::archive::read`]), outside the edit path.
-    fn archive(&mut self, file: &str, member: Option<&(String, String)>) -> Told {
+    fn archive(&mut self, file: &str, member: Option<&(String, String)>, absent: Option<&str>) -> Told {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .ok_or("archive: the case has no HOME")?;
@@ -1668,6 +1670,9 @@ impl Run<'_> {
             std::fs::read(home.join(file)).map_err(|e| format!("archive \"{file}\": {e}"))?;
         let read = super::archive::read(&bytes)
             .map_err(|why| format!("archive \"{file}\": {why}"))?;
+        if let Some(path) = absent && read.members.contains_key(path) {
+            return Err(format!("Archive {file} unexpectedly includes {path}"));
+        }
         if let Some((path, value)) = member {
             let held = read
                 .members
@@ -2186,7 +2191,8 @@ impl Run<'_> {
             Step::Alter(file) => self.alter(file),
             Step::Rewrite(file, old, new) => self.rewrite(file, old, new),
             Step::Detach(place) => self.detach(place),
-            Step::Archive(file, member) => self.archive(file, member.as_ref()),
+            Step::Archive(file, member) => self.archive(file, member.as_ref(), None),
+            Step::ArchiveOmits(file, path) => self.archive(file, None, Some(path)),
         }
     }
 }
@@ -2967,6 +2973,29 @@ mod tests {
             assert!(!site.exists());
         }
         assert!(file.is_file());
+    }
+
+    #[test]
+    fn relaunch_requires_inputs_and_leaves_future_destinations_empty() {
+        use crate::driver::case::{GrantMode, parse};
+        let case = parse(
+            "next.case",
+            concat!(
+                "case next\nafter \"first\"\nrecipient\n",
+                "grant read \"first/Input.ailuros\"\n",
+                "grant write \"first/Edit.ailuros\"\n",
+                "grant create \"next/Delivery.ailuros\"\nrelaunch\n",
+            ),
+        ).unwrap();
+        let inputs: Vec<_> = case.input_grants().map(|g| (g.mode, g.path.as_str())).collect();
+        assert_eq!(inputs, [
+            (GrantMode::Read, "first/Input.ailuros"),
+            (GrantMode::Write, "first/Edit.ailuros"),
+        ]);
+        let received = relaunched(None, None, 42, true, &[], inputs.len()).unwrap();
+        assert_eq!(received["granted"], 2);
+        assert!(relaunched(None, None, 42, true, &[], 0).is_err());
+        assert!(relaunched(None, None, 42, true, &["missing".into()], inputs.len()).is_err());
     }
 
     #[test]

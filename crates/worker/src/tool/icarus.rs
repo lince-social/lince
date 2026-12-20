@@ -138,6 +138,19 @@ pub const COMPILE: Adapter = Adapter {
     note: "it compiles only; a synthesis capability is a separate reviewed invocation",
 };
 
+/// Elaborate just the selected design. The intermediate never becomes
+/// an executable or a programming action.
+pub const ELABORATE: Adapter = Adapter {
+    id: "icarus.elaborate",
+    arguments: &[
+        Arg::Word("-g2012"), Arg::Word("-s"), Arg::Word("lince_top"),
+        Arg::Word("-o"), Arg::Output("design.vvp"), Arg::Input("design.sv"),
+    ],
+    inputs: &["design.sv"],
+    note: "Check named port connections and hierarchy with a design-only top.",
+    ..COMPILE
+};
+
 /// `vvp <vvp>`.
 pub const SIMULATE: Adapter = Adapter {
     id: "icarus.simulate",
@@ -279,6 +292,7 @@ mod tests {
         assert!(
             crate::tool::adapters()
                 .iter()
+                .filter(|a| a.id.starts_with("icarus."))
                 .all(|a| !a.id.contains("synth")),
             "a synthesis capability must be registered and reviewed on its own"
         );

@@ -56,7 +56,7 @@ use lince_worker::tool::ngspice::{self, Command};
 use super::checked::Device;
 use super::compiled::{Compiled, MAX_SPAN_NS, compile};
 use super::model::Characterized;
-use super::selected::{PRODUCER, Sheet, Terminal, finish, quantity};
+use super::selected::{PRODUCER, Sheet, SourceSpec, Terminal, finish, quantity};
 use crate::driver::ailuros_project::Shared;
 
 /// The most points one frequency response takes.
@@ -1704,6 +1704,7 @@ fn button_of(analysis: &str) -> &'static str {
 pub(super) struct Kept {
     /// The design compiled for the last study, and the study.
     last: RefCell<Option<(Compiled, Study)>>,
+    blocked: RefCell<Option<(String, String)>>,
     /// Its comparison with the independent evaluator.
     reference: RefCell<Verdict>,
     /// Each comparison said here, by the job result it was made from, for a reuse to say again.
@@ -1737,15 +1738,71 @@ fn percent(text: &str) -> Result<f64, String> {
     Ok(value / 100.)
 }
 
-/// Compile the design as it stands, at the typed reference and temperature.
-fn fresh(w: &mut World, shared: &Shared, fields: Fields) -> Result<(Sheet, Compiled), String> {
+impl Kept {
+    /// A blocked solve has no values to record or send to a reference tool. Keep its
+    /// diagnostics in place of any earlier study, including after a selection change.
+    fn require_groups(
+        &self,
+        analysis: &str,
+        sheet: &Sheet,
+        compiled: &Compiled,
+    ) -> Result<(), String> {
+        if let Err(why) = ready(compiled, sheet) {
+            let mut line = format!("{analysis} at {} · {why}", said(Conditions { kelvin: kelvin(compiled)? }));
+            let missing = gaps(compiled);
+            if !missing.is_empty() {
+                line.push_str(&format!(" · gaps: {}", missing.join("; ")));
+            }
+            *self.last.borrow_mut() = None;
+            *self.reference.borrow_mut() = Verdict::NotRun;
+            *self.blocked.borrow_mut() = Some((compiled.digest.clone(), line.clone()));
+            return Err(line);
+        }
+        Ok(())
+    }
+}
+
+/// Read the sheet and the user's explicit choices before adding any study instruments.
+fn inputs(w: &mut World, shared: &Shared, fields: Fields) -> Result<(Sheet, Terminal, Conditions), String> {
     let reference = look::field_text(w, fields.reference);
     let conditions = temperature(&look::field_text(w, fields.temperature))?;
-    let session = shared.session.borrow();
-    let sheet = Sheet::of(&session)?;
+    let sheet = Sheet::of(&shared.session.borrow())?;
     let reference = sheet.resolve(&reference)?;
+    Ok((sheet, reference, conditions))
+}
+
+/// A bench supply is external to the sheet. The independent operating-point study
+/// only includes one if the builder specifies both the terminal and the voltage.
+fn dc_circuit(
+    sheet: &Sheet,
+    reference: &Terminal,
+    conditions: Conditions,
+    terminal: &str,
+    voltage: &str,
+) -> Result<(Compiled, Option<SourceSpec>), String> {
+    if terminal.trim().is_empty() && voltage.trim().is_empty() {
+        return Ok((compile(sheet, reference, conditions)?, None));
+    }
+    let source = SourceSpec {
+        plus: sheet.resolve(terminal)?,
+        volts: quantity(voltage, "V")?,
+    };
+    let compiled = super::compiled::compile_with(sheet, reference, conditions, |checked| {
+        let plus = checked.node(&source.plus).ok_or("the DC supply is on no node")?;
+        if plus == 0 {
+            return Err("the DC supply terminal is on the reference".to_owned());
+        }
+        checked.push(plus, 0, Model::Voltage { volts: source.volts });
+        Ok(())
+    })?;
+    Ok((compiled, Some(source)))
+}
+
+/// Compile the design as it stands, at the typed reference and temperature.
+fn fresh(w: &mut World, shared: &Shared, fields: Fields) -> Result<(Sheet, Compiled), String> {
+    let (sheet, reference, conditions) = inputs(w, shared, fields)?;
     let mut compiled = compile(&sheet, &reference, conditions)?;
-    compiled.gaps = model_gaps(&session, &sheet);
+    compiled.gaps = model_gaps(&shared.session.borrow(), &sheet);
     Ok((sheet, compiled))
 }
 
@@ -1787,6 +1844,7 @@ pub(super) fn controls(
         };
         let said = recorded(w, shared, local)?;
         let line = format!("{said}{}", study.line());
+        *kept.blocked.borrow_mut() = None;
         *kept.last.borrow_mut() = Some((compiled, study));
         *kept.reference.borrow_mut() = Verdict::NotRun;
         Ok(line)
@@ -1795,11 +1853,27 @@ pub(super) fn controls(
     let row = look::wrap_row(w, body);
     {
         let (shared, kept) = (shared.clone(), kept.clone());
+        let terminal = field(w, row, "DC supply terminal", "", 110.);
+        let voltage = field(w, row, "DC supply voltage", "", 90.);
         look::button(w, row, "Operating point", move |w| {
             let said = (|| -> Result<String, String> {
-                let (sheet, compiled) = fresh(w, &shared, fields)?;
-                let study = operating_point(&compiled, &sheet)?;
-                keep(w, &shared, &kept, (compiled, study), serde_json::json!({}))
+                let (sheet, reference, conditions) = inputs(w, &shared, fields)?;
+                let (mut compiled, source) = dc_circuit(
+                    &sheet, &reference, conditions,
+                    &look::field_text(w, terminal), &look::field_text(w, voltage),
+                )?;
+                compiled.gaps = model_gaps(&shared.session.borrow(), &sheet);
+                kept.require_groups("operating point", &sheet, &compiled)?;
+                let mut study = operating_point(&compiled, &sheet)?;
+                let mut parameters = serde_json::json!({});
+                if let Some(source) = source {
+                    study.assumptions.push(format!(
+                        "ideal {} V supply from {} to {} for this study",
+                        source.volts, sheet.display(&source.plus), compiled.reference
+                    ));
+                    parameters["supply"] = serde_json::json!(source);
+                }
+                keep(w, &shared, &kept, (compiled, study), parameters)
             })();
             finish(w, &shared, notice, said);
         });
@@ -1821,6 +1895,7 @@ pub(super) fn controls(
                     Some(quantity(&crossing, "V")?)
                 };
                 let (sheet, mut compiled) = fresh(w, &shared, fields)?;
+                kept.require_groups("transient", &sheet, &compiled)?;
                 let watched = if watch.trim().is_empty() {
                     None
                 } else {
@@ -1873,6 +1948,7 @@ pub(super) fn controls(
                     .parse()
                     .map_err(|_| format!("{points} is not a count of points"))?;
                 let (sheet, compiled) = fresh(w, &shared, fields)?;
+                kept.require_groups("frequency response", &sheet, &compiled)?;
                 let at = sheet.resolve(&typed)?;
                 let study = frequency(&compiled, &sheet, &drive, &at, (from, to, points))?;
                 let parameters = serde_json::json!({
@@ -1893,6 +1969,7 @@ pub(super) fn controls(
             let said = (|| -> Result<String, String> {
                 let (typed, from, to) = band(w)?;
                 let (sheet, compiled) = fresh(w, &shared, fields)?;
+                kept.require_groups("noise", &sheet, &compiled)?;
                 let at = sheet.resolve(&typed)?;
                 let study = noise(&compiled, &sheet, &at, from, to)?;
                 let parameters = serde_json::json!({
@@ -1983,6 +2060,9 @@ pub(super) fn values(w: &mut World, body: NodeIdx, shared: &Rc<Shared>, kept: &R
         let (shared, kept) = (shared.clone(), kept.clone());
         crate::driver::ailuros_project::value(w, body, "Circuit study", move |w| {
             let _ = w.get(shared.turn);
+            if let Some((digest, line)) = &*kept.blocked.borrow() {
+                return Arc::from(mark(&shared, digest, line.clone()));
+            }
             Arc::from(match &*kept.last.borrow() {
                 None => "no study yet · press Operating point, Transient, Frequency response or \
                          Noise"
@@ -1995,6 +2075,9 @@ pub(super) fn values(w: &mut World, body: NodeIdx, shared: &Rc<Shared>, kept: &R
         let (shared, kept) = (shared.clone(), kept.clone());
         crate::driver::ailuros_project::value(w, body, "Study exposure", move |w| {
             let _ = w.get(shared.turn);
+            if let Some((digest, line)) = &*kept.blocked.borrow() {
+                return Arc::from(mark(&shared, digest, line.clone()));
+            }
             Arc::from(match &*kept.last.borrow() {
                 None => "no study yet".to_owned(),
                 Some((_, study)) => mark(&shared, &study.digest, study.exposure()),
@@ -2558,6 +2641,46 @@ mod tests {
             operating_point(&compiled, &now).is_err_and(|why| why.contains("changed")),
             "a changed design is never studied with the old models"
         );
+    }
+
+    #[test]
+    fn an_external_dc_supply_is_explicit_and_stays_out_of_the_drawing() {
+        let session = super::super::view::live::tests::divider();
+        let sheet = Sheet::of(&session).unwrap();
+        let ret = sheet.resolve("RET").unwrap();
+        let circuit = |at, v| dc_circuit(&sheet, &ret, temperature("27 °C").unwrap(), at, v);
+        assert!(circuit("VIN", "").is_err());
+        assert!(circuit("", "5 V").is_err());
+        assert!(circuit("VIN", "3 A").is_err());
+        assert!(circuit("RET", "5 V").is_err());
+        for (at, voltage, expected) in [("VIN", "5 V", 2.5), ("J1.1", "3 V", 1.5), ("", "", 0.)] {
+            let (compiled, supply) = circuit(at, voltage).unwrap();
+            assert_eq!(supply.is_some(), !at.is_empty());
+            let op = operating_point(&compiled, &sheet).unwrap();
+            close(volts(&op, &sheet, &compiled, "SENSE"), expected, 1e-9, "equal halves");
+        }
+    }
+
+    #[test]
+    fn a_gap_on_the_return_blocks_the_study_and_discards_the_previous_values() {
+        let mut session = drawn("470", true);
+        let (sheet, compiled) = compiled_at(&session, "27 °C");
+        let kept = Kept::default();
+        let study = operating_point(&compiled, &sheet).unwrap();
+        *kept.last.borrow_mut() = Some((compiled, study));
+        redraw_with(&mut session, "470", true, vec![Part {
+            lib: "Lince:OPAMP",
+            reference: "U9",
+            value: "LM358",
+            nets: &["NC1", "NC2", "GND"],
+            fields: Vec::new(),
+        }]);
+        let now = Sheet::of(&session).unwrap();
+        let compiled = compile(&now, &now.resolve("GND").unwrap(), temperature("27 °C").unwrap()).unwrap();
+        let why = kept.require_groups("operating point", &now, &compiled).unwrap_err();
+        assert!(why.contains("nothing is solved") && why.contains(" · gaps: U9:"), "{why}");
+        assert!(kept.last.borrow().is_none());
+        assert_eq!(kept.blocked.borrow().as_ref(), Some(&(now.digest, why)));
     }
 
     /// A part the native evaluator has no equations for — three terminals, no model — is left

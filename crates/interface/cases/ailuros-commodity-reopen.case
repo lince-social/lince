@@ -141,8 +141,14 @@ wait for label "Meter reading" in "Ailuros Project" number 0.714 within 0.001
 click button "Propose sheet from bench" in "Ailuros Project"
 wait for button "Accept sheet" in "Ailuros Project"
 click button "Accept sheet" in "Ailuros Project"
+# The sheet carries no battery. State the external stimulus for this independent DC solve.
+click field "DC supply terminal" in "Ailuros Project"
+type "VIN"
+click field "DC supply voltage" in "Ailuros Project"
+type "5 V"
 click button "Operating point" in "Ailuros Project"
 wait for label "Circuit study" in "Ailuros Project" value "operating point at * · *0.714286 V at *"
+expect label "Study exposure" in "Ailuros Project" value "*ideal 5 V supply from J1.1*to J1.3*"
 expect label "Circuit study" in "Ailuros Project" other "*gaps:*"
 
 # Replace the load with a part the native evaluator has no equations for: Lamp_Test, two leads
@@ -243,6 +249,8 @@ wait for button "Accept sheet" in "Ailuros Project"
 click button "Accept sheet" in "Ailuros Project"
 click button "Operating point" in "Ailuros Project"
 wait for label "Circuit study" in "Ailuros Project" value "operating point at * · gaps: DS1: * unsupported · the native evaluator has no equations for it; blocks *"
+expect label "Circuit study" in "Ailuros Project" value "*nothing is solved*"
+expect label "Circuit study" in "Ailuros Project" other "*0.714286 V at *"
 
 # The exercise travels with the saved placement. No device or access travels with it.
 click field "Placement number" in "Ailuros Project"

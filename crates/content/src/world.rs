@@ -613,6 +613,8 @@ pub enum ShellEvent {
     /// ns) and presents one every `interval` ns: the answer to [`World::request_frame`] (stage
     /// DS-34). What `item` drew before `time` is on screen; what it drew after makes a later vblank.
     Frame { item: ItemId, time: u64, interval: u64 },
+    /// The actual flip containing a specific Content update.
+    Presented { item: ItemId, stamp: u64, time: u64 },
     /// The selection changed: its items in the order they were selected, and its program
     /// windows, both empty when cleared (for the edit panel; no element is told it is selected;
     /// a window that unmaps leaves it, stage DS-48).
@@ -2261,6 +2263,12 @@ impl World {
     /// before the answer is the same request. Nothing is asked while no output shows the item.
     pub fn request_frame(&mut self, item: ItemId) {
         self.shell.push(ShellRequest::FrameRequest { item });
+    }
+
+    /// Ask for the presentation time of this turn, only on an actual
+    /// presented frame. If several writes coalesce, the latest stamp wins.
+    pub fn watch_presentation(&mut self, item: ItemId, stamp: u64) {
+        self.shell.push(ShellRequest::WatchPresentation { item, stamp });
     }
 
     /// Runs `f` for every shell event (a dismissed popup, a tooltip, the edit mode). Goes with

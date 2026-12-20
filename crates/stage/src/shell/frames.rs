@@ -42,6 +42,9 @@ pub struct FrameRequests {
     pending: Vec<ItemId>,
     /// The vblank the newest answer of each item named.
     last: HashMap<ItemId, Ns>,
+    /// Update receipts are distinct from pacing requests. No timer or
+    /// synthetic vblank can acknowledge an unpresented transaction.
+    watches: HashMap<ItemId, std::collections::VecDeque<(u64, u64)>>,
 }
 
 impl FrameRequests {
@@ -91,6 +94,37 @@ impl FrameRequests {
     pub fn forget(&mut self, item: ItemId) {
         self.pending.retain(|&i| i != item);
         self.last.remove(&item);
+        self.watches.remove(&item);
+    }
+
+    pub(crate) fn watching(&self) -> bool {
+        !self.watches.is_empty()
+    }
+
+    pub(crate) fn watch(&mut self, item: ItemId, turn: u64, stamp: u64) {
+        let pending = self.watches.entry(item).or_default();
+        if pending.back().is_some_and(|&(t, _)| t == turn) {
+            pending.pop_back();
+        }
+        // Keep enough for every in-flight presentation and a bounded
+        // history for a hidden item. A newer write supersedes an older
+        // write that never reached a frame.
+        if pending.len() == crate::stage::RECENT_FRAMES {
+            pending.pop_front();
+        }
+        pending.push_back((turn, stamp));
+    }
+
+    fn covered(&mut self, item: ItemId, through: u64) -> Option<u64> {
+        let pending = self.watches.get_mut(&item)?;
+        let mut latest = None;
+        while pending.front().is_some_and(|&(turn, _)| turn <= through) {
+            latest = pending.pop_front().map(|(_, stamp)| stamp);
+        }
+        if pending.is_empty() {
+            self.watches.remove(&item);
+        }
+        latest
     }
 }
 
@@ -136,6 +170,24 @@ impl<H: Host> Stage<H> {
                     .frames
                     .next_allowed(item, self.outputs[o].clock.period_ns);
                 self.arm_idle_for_frame(o, not_before);
+            }
+        }
+    }
+
+    /// Called only for a presentation with known transaction coverage, never
+    /// for a pacing tick or a discarded frame. A newer turn can still be
+    /// awaiting its own flip while this one is on screen.
+    pub(crate) fn turn_presented(&mut self, o: usize, through: u64, time: Ns) {
+        let waiting: Vec<_> = self.frames.watches.keys().copied().collect();
+        for item in waiting {
+            let Some(row) = self.item_row(item) else {
+                self.frames.forget(item);
+                continue;
+            };
+            if self.frame_shown_on(o, row)
+                && let Some(stamp) = self.frames.covered(item, through)
+            {
+                self.send_ui(UiEvent::Presented { item, stamp, time });
             }
         }
     }
@@ -211,6 +263,23 @@ mod tests {
     use super::*;
 
     const P: Ns = 16_666_667;
+
+    #[test]
+    fn only_a_presented_turn_can_acknowledge_its_latest_update() {
+        let mut frames = FrameRequests::default();
+        frames.watch(5, 8, 11);
+        frames.watch(5, 8, 12);
+        frames.watch(5, 10, 13);
+        frames.answer(5, P);
+        assert_eq!(frames.covered(5, 7), None);
+        assert_eq!(frames.covered(5, 9), Some(12));
+        assert_eq!(frames.covered(5, 9), None);
+        assert_eq!(frames.covered(5, 10), Some(13));
+        assert!(!frames.watching());
+        frames.watch(5, 15, 14);
+        frames.forget(5);
+        assert_eq!(frames.covered(5, 20), None);
+    }
 
     #[test]
     fn a_second_request_before_the_answer_is_the_same_request() {

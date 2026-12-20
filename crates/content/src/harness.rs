@@ -149,6 +149,8 @@ pub struct StageDouble {
     /// Frames asked for (`ShellRequest::FrameRequest`), answered at the double's next frame while
     /// the item is Live, held otherwise.
     pub frame_requests: Vec<ItemId>,
+    /// Last update submitted before the next simulated flip of a Live item.
+    presentations: FxHashMap<ItemId, u64>,
     /// The display's refresh period for frame answers: at most one answer per period (0: at
     /// every frame of the double).
     pub vblank_ns: u64,
@@ -195,6 +197,7 @@ impl StageDouble {
             arrangement: FxHashMap::default(),
             placements: Vec::new(),
             frame_requests: Vec::new(),
+            presentations: FxHashMap::default(),
             vblank_ns: 0,
             last_vblank: 0,
             areas_of: FxHashMap::default(),
@@ -534,6 +537,14 @@ impl StageDouble {
             self.c.free(m);
         }
         let now = lince_wire::now_ns();
+        self.presentations.retain(|item, stamp| {
+            let Some(it) = self.items.get(item) else { return false };
+            if it.level != Lod::Live {
+                return true;
+            }
+            self.queue.push_back(UiEvent::Presented { item: *item, stamp: *stamp, time: now });
+            false
+        });
         if !self.frame_requests.is_empty() && now >= self.last_vblank.saturating_add(self.vblank_ns)
         {
             self.last_vblank = now;
@@ -853,6 +864,9 @@ impl StageDouble {
                         mime,
                         data,
                     });
+                }
+                ShellRequest::WatchPresentation { item, stamp } => {
+                    self.presentations.insert(item, stamp);
                 }
                 ShellRequest::FrameRequest { item } => {
                     if !self.frame_requests.contains(&item) {

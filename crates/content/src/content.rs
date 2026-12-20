@@ -272,6 +272,7 @@ impl Content {
                 | UiEvent::Block { .. }
                 | UiEvent::ImageFailed { .. }
                 | UiEvent::Frame { .. }
+                | UiEvent::Presented { .. }
                 | UiEvent::ItemBlock { .. }
                 | UiEvent::Stop
         ) {
@@ -660,6 +661,9 @@ impl Content {
                     time,
                     interval,
                 });
+            }
+            UiEvent::Presented { item, stamp, time } => {
+                self.w.shell_event(&crate::world::ShellEvent::Presented { item, stamp, time });
             }
             UiEvent::FileGranted { item, grants } => self.w.file_granted(item, grants),
             UiEvent::FileRefused { item, reason } => self.w.file_refused(item, reason),

@@ -366,7 +366,7 @@ pub(crate) struct Composed {
 }
 
 /// How many of an output's newest frames [`RecentFrames`] keeps: as deep as any event looks back.
-const RECENT_FRAMES: usize = 32;
+pub(crate) const RECENT_FRAMES: usize = 32;
 
 /// Only the first Content turn covering a native button edge can advance
 /// an existing latch. Each output retires that turn at its own flip.
@@ -2000,6 +2000,11 @@ impl<H: Host> Stage<H> {
         #[cfg(feature = "measure")]
         self.presented_records(o, serial, ts, late);
         presentation_meter::presented(late);
+        if self.frames.watching()
+            && let Some(frame) = self.outputs[o].recent.find(RECENT_FRAMES, serial)
+        {
+            self.turn_presented(o, frame.covers_turn, ts);
+        }
         self.spatial
             .scale
             .presented(serial, ts, late, self.outputs[o].desc.period_ns);
@@ -2366,6 +2371,16 @@ impl<H: Host> Stage<H> {
                 #[cfg(feature = "measure")]
                 StageCtl::Latency { reply } => {
                     let _ = reply.send(self.input_latency());
+                }
+                #[cfg(feature = "measure")]
+                StageCtl::FrameEvidence { reply } => {
+                    let _ = reply.send(self.outputs.first().map(|output| proto::FrameEvidence {
+                        period_ns: output.desc.period_ns,
+                        continuous: self.continuous(0),
+                        composed: output.recent.total(),
+                        frames: self.frame_records(0),
+                        traces: self.input_latency(),
+                    }));
                 }
                 StageCtl::HitProbe { item, reply } => {
                     let _ = reply.send(self.hit_probe(item));
@@ -2944,6 +2959,11 @@ impl<H: Host> Stage<H> {
                     self.show_embedded_effect(slot, item, &source, steps, size, frozen, report);
                 }
                 ShellRequest::FrameRequest { item } => self.request_frame(item),
+                ShellRequest::WatchPresentation { item, stamp } => {
+                    if self.item_row(item).is_some() {
+                        self.frames.watch(item, txn.turn, stamp);
+                    }
+                }
                 ShellRequest::Remove { items } => self.remove_items(&items),
                 ShellRequest::Highlight { target } => self.set_highlight(target),
                 ShellRequest::HideTooltip => self.hide_tooltips(),

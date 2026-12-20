@@ -416,6 +416,13 @@ pub enum UiEvent {
         time: Ns,
         interval: Ns,
     },
+    /// A frame containing the requested transaction was presented. When
+    /// several updates coalesce, identify the newest one in that frame.
+    Presented {
+        item: ItemId,
+        stamp: u64,
+        time: Ns,
+    },
     /// Shut down: finish the turn and exit.
     Stop,
     /// Files the user granted component `item` in the interface's picker (`05u` #40): the sources

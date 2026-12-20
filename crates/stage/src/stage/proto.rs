@@ -189,6 +189,18 @@ pub enum GuestCtl {
     },
 }
 
+/// A single observation after a measured workload, from the primary output.
+/// Read the existing measurement rings together so they refer to the same frame.
+#[cfg(feature = "measure")]
+#[derive(Debug)]
+pub struct FrameEvidence {
+    pub period_ns: Ns,
+    pub frames: Vec<crate::measure::FrameRec>,
+    pub composed: u64,
+    pub traces: crate::input::latency::Traced,
+    pub continuous: bool,
+}
+
 /// Driver → Stage: what the proof's scenarios and tests do to the Stage. Stands in for device
 /// input and shell commands.
 #[derive(Debug)]
@@ -324,6 +336,11 @@ pub enum StageCtl {
     #[cfg(feature = "measure")]
     Latency {
         reply: mpsc::Sender<crate::input::latency::Traced>,
+    },
+    /// Primary output evidence after an interval, with no polling during the run.
+    #[cfg(feature = "measure")]
+    FrameEvidence {
+        reply: mpsc::Sender<Option<FrameEvidence>>,
     },
     /// Keyboard focus to an item, the camera sliding to it and tracking it (`05u` #35).
     FocusFollow {

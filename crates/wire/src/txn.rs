@@ -603,6 +603,13 @@ pub enum ShellRequest {
     FrameRequest {
         item: ItemId,
     },
+    /// Report the actual presentation of the transaction carrying this
+    /// update. Unlike a pacing callback, a prior vblank cannot answer it.
+    /// `stamp` is the Content owner's identity for the update.
+    WatchPresentation {
+        item: ItemId,
+        stamp: u64,
+    },
     /// The user removed these elements (the delete dialog's Delete, an element's own close). The
     /// Stage hides their placements for good: out of drawing, hit testing, keyboard focus,
     /// reveals, popups, tooltips, the selection, frame callbacks and Dynamics; a removed owner's

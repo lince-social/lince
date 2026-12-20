@@ -26,6 +26,24 @@
 # null host (no GPU), after checking the binary is the packaged release build.
 set -euo pipefail
 
+# The service owns only its delegated subtree. Mount that subtree in
+# the offline installation so each external tool and CAD worker can get
+# its own enforced limits and a further private network namespace.
+if [[ ${1:-} == --isolated ]]; then
+    : "${LINCE_WORKER_CGROUP:?a delegated service is required}"
+    root=$2 bin=$3 reports=$4
+    mkdir -p "$root$LINCE_WORKER_CGROUP" "$root/opt/lince/bin" "$root/reports"
+    exec bwrap --die-with-parent --new-session \
+        --unshare-user --unshare-pid --unshare-ipc --unshare-net --unshare-uts \
+        --ro-bind "$root" / --dev /dev --proc /proc --tmpfs /tmp \
+        --ro-bind "$bin" /opt/lince/bin --bind "$reports" /reports \
+        --bind "$LINCE_WORKER_CGROUP" "$LINCE_WORKER_CGROUP" \
+        --clearenv --setenv PATH /usr/local/bin:/usr/bin:/bin --setenv HOME /tmp/home \
+        --setenv LINCE_WORKER_CGROUP "$LINCE_WORKER_CGROUP" \
+        --setenv MODE "$5" --setenv PROVIDERS "$6" --setenv REVISION "$7" \
+        --chdir /tmp /bin/bash -s
+fi
+
 archive=${1:?the packaged lince archive}
 mode=${2:?absent or provided}
 case $mode in
@@ -35,7 +53,12 @@ case $mode in
 esac
 
 unpacked=$(mktemp -d)
-trap 'rm -rf -- "$unpacked"' EXIT
+cleanup() {
+    if [[ -n ${container:-} ]]; then docker rm "$container" >/dev/null; fi
+    chmod -R u+w "$unpacked"
+    rm -rf -- "$unpacked"
+}
+trap cleanup EXIT
 tar -xzf "$archive" -C "$unpacked"
 binary=$unpacked/lince/bin/lince
 [[ -x $binary ]] || { echo "The archive holds no lince/bin/lince" >&2; exit 1; }
@@ -45,23 +68,41 @@ bin=$unpacked/lince/bin
 image=lince-ailuros-installed-$mode
 # The runtime libraries the desktop test image carries (`.github/test-desktop.sh`), and in
 # `provided` mode the external providers, installed through the distribution as a builder would.
-docker build --tag "$image" --build-arg "PROVIDERS=$providers" - <<'DOCKERFILE'
+packages=$unpacked/packages
+mkdir "$packages"
+# Pin the reviewed amd64 packages. A rolling image can upgrade either
+# provider past the versions exercised through the installation picker.
+if [[ $mode == provided ]]; then
+    fetch() {
+        curl --fail --location --retry 4 "https://snapshot.debian.org/file/$2" -o "$packages/$1.deb"
+        printf '%s  %s\n' "$3" "$packages/$1.deb" | sha256sum --check
+    }
+    fetch ngspice 35d6b87f4b56c9d65d83dd7acf68a5ae6d170345 \
+        1e2b8a7a2640ee8bd039d9d1fc7d98e90549c371c08fb64b7ec4cf09bb3f77ee
+    fetch iverilog 98727b913afd04d8b33d6572c714e173960bf49e \
+        50b32f6a6c25733d05b74b447f7c7ea1e402eca6c044d9a32a65f85789029cb2
+fi
+docker build --tag "$image" --file - "$packages" <<'DOCKERFILE'
 FROM debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e
-ARG PROVIDERS=
-RUN apt-get update && apt-get install -y --no-install-recommends \
+COPY . /packages/
+RUN set -eu; set --; if [ -e /packages/ngspice.deb ]; then set -- /packages/*.deb; fi; \
+    apt-get update && apt-get install -y --no-install-recommends \
     libseat1 libudev1 libinput10 libxkbcommon0 libpipewire-0.3-0t64 \
     libdbus-1-3 libasound2t64 libvulkan1 mesa-vulkan-drivers python3 \
-    ca-certificates xkb-data libfontconfig1 fonts-dejavu-core $PROVIDERS \
-    && rm -rf /var/lib/apt/lists/*
+    ca-certificates xkb-data libfontconfig1 fonts-dejavu-core "$@" \
+    && rm -rf /var/lib/apt/lists/* /packages
 DOCKERFILE
 
 reports=${RUNNER_TEMP:-$PWD/target}/out
 mkdir -p "$reports"
-docker run --rm -i --network none --user "$(id -u):$(id -g)" --env HOME=/tmp/home \
-    --env "MODE=$mode" --env "PROVIDERS=$providers" --env "REVISION=${GITHUB_SHA:-unknown}" \
-    --mount "type=bind,source=$(realpath "$reports"),target=/reports" \
-    --mount "type=bind,source=$(realpath "$bin"),target=/opt/lince/bin,readonly" \
-    "$image" bash -s <<'INSIDE'
+# Docker prepares the clean userspace. Bubblewrap runs it without the
+# checkout or network and with only the service's own cgroup writable.
+root=$unpacked/image
+mkdir "$root"
+container=$(docker create --network none "$image" /bin/true)
+docker export "$container" | tar --no-same-owner --exclude='dev/*' -xf - -C "$root"
+bash .github/ailuros-workers.sh bash "$0" --isolated "$root" "$bin" "$(realpath "$reports")" \
+    "$mode" "$providers" "${GITHUB_SHA:-unknown}" <<'INSIDE'
 set -euo pipefail
 lince=/opt/lince/bin/lince
 # The brepkit CAD worker travels in the same bin folder and must run from there.

@@ -8,7 +8,7 @@ name: Ailuros tests
 # The `cases` and `scale` groups build the application and run its Ailuros `.case` files through
 # `lince-interface drive` instead of `cargo test`.
 #
-# `cad-workers` is a job of its own, outside the matrix: it builds all six kernel workers (OCCT,
+# The `cad-workers` group builds all six kernel workers in parallel (OCCT,
 # truck, monstertruck, SolidCraft, arris, brepkit) from their own manifests in Ubuntu 26.04 (whose
 # OCCT has TKDESTEP) and runs the ignored 04 tests `lince-laboratory --test ailuros_cad_workers`
 # against them: brepkit's qualification, and the release rule that must select the packaged
@@ -21,7 +21,7 @@ name: Ailuros tests
 #
 # `s3-regression` is the S3's own worker, apart from `firmware-target`: in `nix develop
 # .#ailuros-rust` (ESP-IDF 5.5.2, espup) it runs the ignored 14 test that links the S3's iroh
-# qualification image in full with ESP Rust esp-1.93.0.0, the optimized link where ESP Rust 1.97's
+# qualification and camera images with ESP Rust esp-1.93.0.0, the optimized link where ESP Rust 1.97's
 # known codegen regression shows and `cargo check` did not, beside the compiler gate that refuses
 # that compiler. Then it gives the ESP Rust `cargo` it installed to the C3 chain, stated as a
 # reviewed 1.93.0, and requires refusal before any job (`iroh_sdk`
@@ -321,12 +321,14 @@ jobs:
           root = Path.cwd()
           manifest, files = [], []
           for messages in out.glob("*.json"):
+              if messages.name.endswith("-report.json"):
+                  continue  # This is a drive report, not Cargo's message stream.
               for line in messages.read_text(errors="replace").splitlines():
                   try:
                       m = json.loads(line)
                   except ValueError:
                       continue
-                  if m.get("reason") != "compiler-artifact" or not m.get("profile", {}).get("test") or not m.get("executable"):
+                  if not isinstance(m, dict) or m.get("reason") != "compiler-artifact" or not m.get("profile", {}).get("test") or not m.get("executable"):
                       continue
                   executable = Path(m["executable"])
                   manifest.append({
@@ -381,52 +383,86 @@ jobs:
   # reference. Qualify topology, precision, STEP readback and redistribution before selecting a
   # kernel for release." The workers are built exactly as stage-checks.yml's "CAD comparison
   # worker" builds them, then the ignored test runs the comparison against them.
-  cad-workers:
+  # Each adapter has its own dependency graph. Link all six and the test
+  # harness concurrently, then compare the exact binaries on one runner.
+  cad-build:
     needs: plan
     if: ${{ needs.plan.outputs.cad == 'true' }}
-    name: cad-workers
-    runs-on: ubuntu-24.04
-    timeout-minutes: 150
-    # The OCCT adapter uses TKDESTEP, available from 7.8 onward.
-    container: ubuntu:26.04
+    name: cad-build (${{ matrix.adapter }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        adapter: [occt, truck, monstertruck, solidcraft, arris, brepkit, tests]
     env:
-      DEBIAN_FRONTEND: noninteractive
+      ADAPTER: ${{ matrix.adapter }}
     steps:
-      - name: Install compiler prerequisites
-        shell: bash
-        run: |
-          set -euo pipefail
-          apt-get update
-          # sudo: the shared linux-build action installs through it, and the container is root.
-          apt-get install -y --no-install-recommends sudo ca-certificates curl git build-essential \
-            pkg-config python3 libocct-data-exchange-dev
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rust-version
         id: toolchain
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
-      # Before linux-build sets the workspace RUSTFLAGS: the workers are separate workspaces built
-      # as stage-checks.yml builds them.
-      - name: Build the six kernel workers
+      - if: matrix.adapter == 'occt'
+        run: bash .github/actions/linux-build/ubuntu.sh --update libocct-data-exchange-dev
+      - if: matrix.adapter == 'tests'
+        run: bash .github/actions/linux-build/ubuntu.sh --update hwdata
+      - if: matrix.adapter == 'tests'
+        uses: ./.github/actions/linux-build
+      - name: Link the adapter or test harness
         shell: bash
         run: |
           set -euo pipefail
-          for adapter in occt truck monstertruck solidcraft arris brepkit; do
-            cargo build --release --manifest-path "crates/laboratory/cad-workers/$adapter/Cargo.toml" \
-              --target-dir "$PWD/target/cad"
-            ls -l "target/cad/release/lince-cad-$adapter"
-          done
-      # lince-laboratory's own build inputs, as the `laboratory` group installs them.
-      - uses: ./.github/actions/linux-build
-      - name: Qualify brepkit and select the released kernel on all six workers' trials
+          mkdir -p target/qualification
+          if [[ $ADAPTER == tests ]]; then
+            program=$(cargo test --locked -p lince-laboratory --test ailuros_cad_workers \
+              --no-run --message-format=json | jq -r \
+              'select(.profile.test == true and .target.name == "ailuros_cad_workers") | .executable')
+            install -m755 "$program" target/qualification/ailuros_cad_workers
+          else
+            manifest="crates/laboratory/cad-workers/$ADAPTER/Cargo.toml"
+            cargo build --locked --release --manifest-path "$manifest" --target-dir "$PWD/target/cad"
+            install -m755 "target/cad/release/lince-cad-$ADAPTER" target/qualification/
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-cad-${{ matrix.adapter }}
+          path: target/qualification/
+          if-no-files-found: error
+          retention-days: 14
+
+  cad-workers:
+    needs: cad-build
+    name: cad-workers
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ailuros-cad-*
+          path: target/qualification
+          merge-multiple: true
+      - name: Install the OCCT runtime and allow private worker namespaces
+        run: |
+          bash .github/actions/linux-build/ubuntu.sh --update libocct-data-exchange-dev
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Qualify the release kernel against the six workers
         shell: bash
         run: |
           set -euo pipefail
-          # The log stays in the workspace: runner.temp names a host path inside a container job.
-          export LINCE_CAD_WORKERS="$PWD/target/cad/release"
-          cargo test --locked -p lince-laboratory --test ailuros_cad_workers -- --include-ignored --nocapture \
-            2>&1 | tee target/cad-workers.log
+          export LINCE_CAD_WORKERS="$PWD/target/qualification" RUST_MIN_STACK=33554432
+          chmod u+x "$LINCE_CAD_WORKERS"/*
+          {
+            echo "revision $GITHUB_SHA"
+            sha256sum "$LINCE_CAD_WORKERS"/*
+            echo "Running tests/ailuros_cad_workers.rs (target/qualification/ailuros_cad_workers)"
+            bash .github/ailuros-workers.sh "$LINCE_CAD_WORKERS/ailuros_cad_workers" \
+              --include-ignored --test-threads=1 --show-output
+          } 2>&1 | tee target/cad-workers.log
       - name: Upload the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -542,12 +578,13 @@ jobs:
             'select(.profile.test == true and .target.name == "iroh_sdk") | .executable')
           test -x "$binary"
           echo "IROH_SDK=$binary" >> "$GITHUB_ENV"
-      - name: Link the S3 qualification image on the S3's own worker
+      - name: Link the qualification and camera images on the S3 worker
         shell: bash
         run: |
           set -euo pipefail
-          nix develop .#ailuros-rust --command "$IROH_SDK" --ignored --exact --nocapture \
+          nix develop .#ailuros-rust --command "$IROH_SDK" --ignored --exact --test-threads=1 --show-output \
             exported_iroh_qualification_links_and_produces_guarded_images \
+            exported_iroh_camera_links_and_preserves_the_enrollment_partition \
             2>&1 | tee -a "$RUNNER_TEMP/out/s3-regression.log"
       - name: Refuse the S3 worker's toolchain for a C3 request
         shell: bash
@@ -587,7 +624,7 @@ jobs:
           set -euo pipefail
           ngspice=$(nix develop .#ailuros-tools --command bash -c 'command -v ngspice')
           "$ngspice" -v || true
-          echo "$(dirname "$ngspice")" >> "$GITHUB_PATH"
+          dirname "$ngspice" >> "$GITHUB_PATH"
       - uses: ./.github/actions/rust-version
         id: toolchain
       - uses: dtolnay/rust-toolchain@master
@@ -616,8 +653,12 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
           export RUST_MIN_STACK=33554432
+          # Both comparisons reserve the process's full external-tool budget.
           bash .github/ailuros-workers.sh cargo test --locked -p lince-interface --lib _with_ngspice -- --ignored \
-            --nocapture 2>&1 | tee "$RUNNER_TEMP/out/ngspice-reference.log"
+            --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/out/ngspice-reference.log"
+      - name: Report any refused simulator calls
+        if: failure()
+        run: sudo journalctl -k --grep='(type=1326|SECCOMP).*comm="ngspice"' --no-pager || true
       - name: Upload the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -704,16 +745,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The two paths belong to the tools shell.
+          # shellcheck disable=SC2016
           found=$(nix develop .#ailuros-tools --command bash -c \
-            'command -v kicad-cli; command -v xmllint; printf "%s\n" "$LINCE_IPC2581_XSD"')
+            'printf "%s\n" "$LINCE_KICAD_CLI"; command -v xmllint; printf "%s\n" "$LINCE_IPC2581_XSD"')
           kicad_cli=$(sed -n 1p <<<"$found")
           xmllint=$(sed -n 2p <<<"$found")
           schema=$(sed -n 3p <<<"$found")
+          readelf -h "$kicad_cli"
           "$kicad_cli" version
           "$xmllint" --version
           test -f "$schema"
-          echo "$(dirname "$kicad_cli")" >> "$GITHUB_PATH"
-          echo "$(dirname "$xmllint")" >> "$GITHUB_PATH"
+          dirname "$kicad_cli" >> "$GITHUB_PATH"
+          dirname "$xmllint" >> "$GITHUB_PATH"
           echo "LINCE_IPC2581_XSD=$schema" >> "$GITHUB_ENV"
       - uses: ./.github/actions/rust-version
         id: toolchain
@@ -750,6 +794,8 @@ jobs:
           cargo build --locked -p lince-worker --bin lince-bounded-worker
           echo "LINCE_BOUNDED_WORKER=$PWD/target/debug/lince-bounded-worker" >> "$GITHUB_ENV"
       - name: Run the Castle's KiCad check with kicad-cli
+        id: castle
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -757,6 +803,19 @@ jobs:
           bash .github/ailuros-workers.sh cargo test --locked -p lince-interface --lib \
             the_divider_checked_with_kicad_cli_agrees_with_its_sheet -- --ignored --nocapture \
             2>&1 | tee "$RUNNER_TEMP/out/kicad-check.log"
+      - name: Configure and use KiCad from the Tools view
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUST_MIN_STACK=33554432
+          cargo build --locked -p lince-interface --bin lince-interface
+          bash .github/ailuros-workers.sh "$PWD/target/debug/lince-interface" drive \
+            --suite ailuros-kicad --host null --revision "$GITHUB_SHA" \
+            --report "$RUNNER_TEMP/out/drive-kicad-report.json" \
+            2>&1 | tee "$RUNNER_TEMP/out/drive-kicad.log"
+      - name: Record worker refusal details
+        if: ${{ !cancelled() && (steps.castle.outcome == 'failure' || failure()) }}
+        run: sudo journalctl -k --no-pager | grep -iE 'seccomp|audit.*(kicad|lince)' | tail -50 || true
       - name: Upload the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -765,10 +824,11 @@ jobs:
           path: |
             ${{ runner.temp }}/out/kicad-reference.log
             ${{ runner.temp }}/out/kicad-check.log
+            ${{ runner.temp }}/out/drive-kicad*
             ${{ runner.temp }}/out/kicad/lince-kicad-netlist-*/*.kicad_sch
           retention-days: 14
       - name: Require all independent comparisons
-        if: ${{ !cancelled() && steps.comparisons.outcome != 'success' }}
+        if: ${{ !cancelled() && (steps.comparisons.outcome != 'success' || steps.castle.outcome != 'success') }}
         run: exit 1
 
   # Ailuros Authoring: "Wire the new crates into the root Cargo workspace and the relevant
@@ -849,6 +909,7 @@ jobs:
       # (04, `kernels::RELEASED_DRIVER`) beside it, which `cargo xtask park release` built for the
       # target and placed beside the application.
       - name: Package the binary
+        id: package
         shell: bash
         run: |
           set -euo pipefail
@@ -860,6 +921,21 @@ jobs:
           [[ $(od -An -tx1 -N4 "$kernel" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected the lince-cad-brepkit ELF beside the application' >&2; exit 1; }
           install -Dm755 "$kernel" "$root/lince/bin/lince-cad-brepkit"
           tar -I 'gzip -1' -cf "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" -C "$root" lince
+      - name: Upload the installed release for headless GPU checks
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-release
+          path: ${{ runner.temp }}/lince-${{ env.BUILD_TARGET }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Prepare isolated installations
+        id: isolation
+        run: |
+          bash .github/actions/linux-build/ubuntu.sh bubblewrap
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Retest with no external provider
         shell: bash
         run: |
@@ -868,7 +944,7 @@ jobs:
           bash .github/ailuros-installed.sh "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" absent 2>&1 \
             | tee "$RUNNER_TEMP/out/installed-absent.log"
       - name: Retest with ngspice and Icarus selected, verified and self-tested in Tools
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.isolation.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -882,7 +958,7 @@ jobs:
         with:
           path: ${{ steps.cache.outputs.paths }}
           key: ${{ steps.cache.outputs.key }}
-      - name: Upload the logs and the binary
+      - name: Upload the installed case reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
@@ -890,5 +966,4 @@ jobs:
           path: |
             ${{ runner.temp }}/out/installed-*.log
             ${{ runner.temp }}/out/installed-*-report.json
-            ${{ runner.temp }}/lince-${{ env.BUILD_TARGET }}.tar.gz
           retention-days: 14

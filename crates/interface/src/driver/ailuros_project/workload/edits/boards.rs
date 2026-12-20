@@ -133,6 +133,7 @@ fn sample(copies: usize, root: &std::path::Path, warm: bool) -> Measured<Value> 
         }
     }
     write_snapshot(&snapshot, &from, &Expectation::absent(), Limits::DEFAULT)?;
+    let input_sha = super::file_sha256(&from)?;
     let (mut session, _) = Session::open(&mut Archive::open_path(&from)?, Limits::DEFAULT)?;
     // Keep the two sizes independent. Warm profiles must hit the products
     // written by the same exercise in the priming process, for both the
@@ -260,7 +261,7 @@ fn sample(copies: usize, root: &std::path::Path, warm: bool) -> Measured<Value> 
         return Err(format!("Unexpected work or incorrect delivery: {rebuilt} meshes, {jobs:?} jobs, {observed:?}, {:?}", prepared.findings).into());
     }
     Ok(
-        json!({"occurrences":copies,"affected":affected.len(),"rebuilt":rebuilt,
+        json!({"input_sha256":input_sha,"occurrences":copies,"affected":affected.len(),"rebuilt":rebuilt,
         "primed":warm,"initial_mesh_builds":before_mesh,"refreshed_from_cache":warm,
         "query_evaluations":stats.ran,"query_hits":stats.hits,"jobs":jobs,
         "obstruction_mm":obstruction,"repaired_mm":repaired,"time_to_preview":time_to_preview,

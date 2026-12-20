@@ -22004,6 +22004,24 @@
      "tolerance": "exact",
      "evidence": "The available memory and cores before, during and after each reservation",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Keep the exact authoring archive and all measured operations fixed in both versions of the trial",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/trials/authoring.rs",
+       "name": "a_different_archive_or_absent_peak_keeps_authoring_comparisons_open"
+      }
+     },
+     "positive": "Record open, edit, undo, save and nine assembly operations separately across five trials",
+     "failure": "Change one assembly archive and remove one delivery memory peak in the third run",
+     "expected": "All 150 audited series retain medians and worst samples, and the altered comparison asks for a repeat",
+     "independent": "The five elapsed values 100, 113, 109, 111 and 132 have median 111 and maximum 132",
+     "units": "nanoseconds, bytes, archive digests",
+     "tolerance": "exact samples and hashes with a review flag above ten percent",
+     "evidence": "Input order, SHA-256, measurements for each attempted run, missing readings, median ratios and repeated increases",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

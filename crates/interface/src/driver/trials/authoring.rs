@@ -1,0 +1,233 @@
+//! The elapsed time of a complete case can hide a slow operation. Preserve
+//! each edit and repair step separately, indexed by the actual
+//! snapshot, workload and occurrence count. This runs outside every clock.
+use super::median;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+const EDIT: &str = "ailuros.open-and-edit";
+const BOARD: &str = "ailuros.board-and-assembly";
+const EDIT_TIMES: &[&str] = &[
+    "grant_to_selection",
+    "change_to_finding",
+    "undo",
+    "save_to_receipt",
+];
+const BOARD_TIMES: &[&str] = &[
+    "time_to_preview",
+    "move",
+    "exact_fit",
+    "copper",
+    "repair_preview",
+    "publish_repair",
+    "repaired_fit",
+    "refresh_mesh",
+    "verify_delivery",
+];
+
+#[derive(Default)]
+struct Observations {
+    inputs: Vec<Value>,
+    samples: BTreeMap<String, Vec<u64>>,
+    missing: Vec<String>,
+}
+
+impl Observations {
+    fn read(&mut self, run: &Value) {
+        let mut inputs = Vec::new();
+        let audited = run["measurement"]["heap_audit"] == true;
+        let mut edits = Vec::new();
+        let mut boards = Vec::new();
+        for series in run["observations"].as_array().into_iter().flatten() {
+            let id = series["sample_for"].as_str().unwrap_or_default();
+            for row in series["observation"]["samples"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                let (name, actions) = match id {
+                    EDIT => {
+                        let revision = row["revision"].as_str().unwrap_or_default();
+                        let n = row["isolated_occurrences"].as_u64();
+                        edits.push((revision, n));
+                        (revision.to_owned(), EDIT_TIMES)
+                    }
+                    BOARD => {
+                        let n = row["occurrences"].as_u64();
+                        boards.push(n);
+                        (format!("assembly-{}", n.unwrap_or_default()), BOARD_TIMES)
+                    }
+                    _ => continue,
+                };
+                let hash = row["input_sha256"].as_str().unwrap_or_default();
+                if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
+                    self.missing.push(format!("{name} has no input digest"));
+                }
+                inputs.push(json!([id, name, hash]));
+                for &action in actions {
+                    for field in ["elapsed_ns", "cpu_ns", "peak_bytes"] {
+                        if field == "peak_bytes" && !audited {
+                            continue;
+                        }
+                        let key = format!("{name}/{action}/{field}");
+                        if let Some(value) = row[action][field].as_u64() {
+                            self.samples.entry(key).or_default().push(value);
+                        } else {
+                            self.missing.push(key);
+                        }
+                    }
+                }
+            }
+        }
+        let expected = ["bench-1", "card-2"].into_iter().flat_map(|rev| {
+            [0, 1, 10, 100].map(move |n| {
+                let name = if n == 0 {
+                    rev.to_owned()
+                } else {
+                    format!("{rev}-isolated-{n}")
+                };
+                (name, Some(n))
+            })
+        });
+        if !expected.eq(edits.into_iter().map(|(name, n)| (name.to_owned(), n)))
+            || boards != [Some(1), Some(100)]
+        {
+            self.missing
+                .push("unexpected order or missing authoring fixtures".into());
+        }
+        if self.inputs.is_empty() {
+            self.inputs = inputs;
+        } else if self.inputs != inputs {
+            self.missing
+                .push("authoring snapshot changed between trials".into());
+        }
+    }
+}
+
+pub(super) fn summary(runs: &[Value]) -> Value {
+    if !runs
+        .iter()
+        .flat_map(|run| run["workloads"].as_array().into_iter().flatten())
+        .any(|r| r["workload"] == EDIT || r["workload"] == BOARD)
+    {
+        return Value::Null;
+    }
+    let mut read = Observations::default();
+    for run in runs {
+        read.read(run);
+    }
+    let mut costs = BTreeMap::new();
+    for (key, samples) in read.samples {
+        let values: Vec<_> = samples.iter().map(|&n| n as f64).collect();
+        costs.insert(
+            key,
+            json!({
+                "samples": samples, "median": median(&values), "worst": samples.iter().max(),
+            }),
+        );
+    }
+    json!({"inputs": read.inputs, "costs": costs, "missing":read.missing})
+}
+
+/// Sub-operation ratios are diagnostic. Keep all flags alongside the whole
+/// workload comparison so a fast save cannot mask an expensive edit.
+pub(super) fn compare(candidate: &Value, baseline: &Value, repeat: &mut Vec<String>) -> Value {
+    if candidate.is_null() && baseline.is_null() {
+        return Value::Null;
+    }
+    let mut ratios = BTreeMap::new();
+    let mut increases = Vec::new();
+    for (side, report) in [("candidate", candidate), ("baseline", baseline)] {
+        if report["missing"]
+            .as_array()
+            .is_none_or(|missing| !missing.is_empty())
+        {
+            repeat.push(format!("{side} lacks complete authoring measurements"));
+        }
+    }
+    if candidate["inputs"] != baseline["inputs"] {
+        repeat.push("different authoring archives or occurrence order".into());
+    }
+    for (key, measure) in candidate["costs"].as_object().into_iter().flatten() {
+        let current = measure["median"].as_f64();
+        let previous = baseline["costs"][key]["median"].as_f64();
+        if let Some((c, b)) = current.zip(previous) {
+            let ratio = (b > 0.).then(|| c / b);
+            if c > 1.10 * b {
+                increases.push(key);
+            }
+            ratios.insert(key, ratio);
+        } else {
+            repeat.push(format!("incomplete authoring comparison for {key}"));
+        }
+    }
+    json!({"median_ratios":ratios,"above_ten_percent":increases})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(cost: u64) -> Value {
+        let measured = |mut row: Value, actions: &[&str]| {
+            row["input_sha256"] = json!("a".repeat(64));
+            for &action in actions {
+                row[action] = json!({"elapsed_ns":cost, "cpu_ns":50, "peak_bytes":1024});
+            }
+            row
+        };
+        let mut edits = Vec::new();
+        for rev in ["bench-1", "card-2"] {
+            for n in [0, 1, 10, 100] {
+                let name = if n == 0 {
+                    rev.to_owned()
+                } else {
+                    format!("{rev}-isolated-{n}")
+                };
+                edits.push(measured(
+                    json!({"revision":name,"isolated_occurrences":n}),
+                    EDIT_TIMES,
+                ));
+            }
+        }
+        let boards = [1, 100].map(|n| measured(json!({"occurrences":n}), BOARD_TIMES));
+        json!({
+            "workloads":[{"workload":EDIT},{"workload":BOARD}],
+            "measurement":{"heap_audit":true},
+            "observations":[
+                {"sample_for":EDIT, "observation":{"samples":edits}},
+                {"sample_for":BOARD, "observation":{"samples":boards}},
+            ]
+        })
+    }
+
+    #[test]
+    fn a_different_archive_or_absent_peak_keeps_authoring_comparisons_open() {
+        let baseline = summary(&[fixture(100)]);
+        let mut runs = [100, 113, 109, 111, 132].map(fixture);
+        let candidate = summary(&runs);
+        assert_eq!(
+            candidate["costs"].as_object().unwrap().len(),
+            3 * (4 * 8 + 9 * 2)
+        );
+        let key = "card-2-isolated-100/save_to_receipt/elapsed_ns";
+        assert_eq!(candidate["costs"][key]["median"], 111.);
+        assert_eq!(candidate["costs"][key]["worst"], 132);
+        let mut repeat = Vec::new();
+        let change = compare(&candidate, &baseline, &mut repeat);
+        assert!(repeat.is_empty(), "{repeat:?}");
+        assert!(
+            change["above_ten_percent"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(key))
+        );
+        let board = &mut runs[2]["observations"][1]["observation"]["samples"][0];
+        board["input_sha256"] = json!("e".repeat(64));
+        board["verify_delivery"]["peak_bytes"] = Value::Null;
+        let broken = summary(&runs);
+        compare(&broken, &baseline, &mut repeat);
+        assert!(!repeat.is_empty());
+        assert_eq!(broken["missing"].as_array().unwrap().len(), 2);
+    }
+}

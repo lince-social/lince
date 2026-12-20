@@ -19,6 +19,8 @@
 
 use serde_json::{Value, json};
 
+mod authoring;
+
 /// Trials per compared workload, unless `drive --trials` says otherwise.
 pub const TRIALS: usize = 5;
 
@@ -212,6 +214,7 @@ pub fn summary(runs: &[Value]) -> Value {
         .collect();
     json!({
         "runs": runs,
+        "authoring": authoring::summary(runs),
         "cpu_ms": { "samples": cpu, "median": median(&cpu), "worst": worst(&cpu, true) },
         "elapsed_ms": { "samples": elapsed, "median": median(&elapsed), "worst": worst(&elapsed, true) },
         "rust_peak_bytes": { "samples": heap, "median": median(&heap), "worst": worst(&heap, true) },
@@ -251,6 +254,7 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
         repeat.push("different throughput units".to_owned());
     }
     let expected = &candidate["runs"][0]["measurement"];
+    let detail = authoring::compare(&candidate["authoring"], &baseline["authoring"], &mut repeat);
     for (word, s) in [("candidate", candidate), ("baseline", baseline)] {
         for run in s["runs"].as_array().into_iter().flatten() {
             if &run["measurement"] != expected {
@@ -318,6 +322,7 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
             else { "compared" },
         "repeat": repeat,
         "review": review,
+        "authoring": detail,
         "cpu_ms_median_ratio": ratio("cpu_ms"),
         "elapsed_ms_median_ratio": ratio("elapsed_ms"),
         "rust_peak_bytes_median_ratio": ratio("rust_peak_bytes"),
@@ -348,7 +353,8 @@ pub fn paired(
         }
         let (candidate, baseline) = (summary(&candidate), summary(&baseline));
         let comparison = compare(&candidate, &baseline, trials);
-        let again = comparison["state"] != json!("compared");
+        let again = comparison["state"] != json!("compared")
+            || comparison["authoring"]["above_ten_percent"].as_array().is_some_and(|flags| !flags.is_empty());
         attempts.push(json!({
             "attempt": attempt,
             "order": (0..trials)
@@ -362,7 +368,17 @@ pub fn paired(
             break;
         }
     }
-    let last = attempts.last().cloned().unwrap_or(Value::Null);
+    let mut last = attempts.last().cloned().unwrap_or(Value::Null);
+    // Keep repeated changes distinct from isolated outliers in one attempt.
+    if attempts.len() > 1
+        && let Some(flags) = last["comparison"]["authoring"]["above_ten_percent"].as_array()
+    {
+        let repeated: Vec<_> = flags.iter().filter(|key| attempts.iter().all(|attempt| {
+            attempt["comparison"]["authoring"]["above_ten_percent"].as_array()
+                .is_some_and(|list| list.contains(key))
+        })).cloned().collect();
+        last["comparison"]["authoring"]["repeated_increases"] = json!(repeated);
+    }
     json!({
         "trials": trials,
         "comparison": last["comparison"],

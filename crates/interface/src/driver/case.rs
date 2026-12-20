@@ -330,6 +330,7 @@ pub enum Step {
     BackgroundRoom,
     CompareRoom,
     CompareEdits,
+    CompareBoards,
     /// `relaunch`: this process must be a new one over the data folder a preceding case saved —
     /// not a second window of the same process, which proves neither a reopen nor a transfer.
     Relaunch,
@@ -1185,6 +1186,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "background" if r.word("room") => Some(Step::BackgroundRoom),
             "compare" if r.word("room") => Some(Step::CompareRoom),
             "compare" if r.word("edits") => Some(Step::CompareEdits),
+            "compare" if r.word("boards") => Some(Step::CompareBoards),
             "revoke" => {
                 let place = r.text("the place, relative to HOME").map_err(at)?;
                 if !inside_home(&place) {

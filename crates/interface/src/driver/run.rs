@@ -2211,6 +2211,9 @@ impl Run<'_> {
             Step::CompareEdits => {
                 crate::driver::ailuros_project::workload::edits::projects().map(Some)
             }
+            Step::CompareBoards => {
+                crate::driver::ailuros_project::workload::edits::boards::compare().map(Some)
+            }
             Step::CompareRoom => {
                 use crate::driver::ailuros_project::lamps::budget;
                 let circuit = find::ask(self.poster()?, budget::source)??;

@@ -68,12 +68,12 @@ pub(super) fn select_plug(session: &Session) -> Result<ObjectRef, String> {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Owner {
+pub(in crate::driver::ailuros_project) enum Owner {
     Board,
     Housing,
 }
 
-pub(super) struct Proposal {
+pub(in crate::driver::ailuros_project) struct Proposal {
     project: ProjectId,
     generation: Generation,
     inputs: BTreeMap<String, String>,
@@ -93,7 +93,7 @@ impl Proposal {
         Ok(())
     }
 
-    pub(super) fn publish(self, session: &Session, fields: [&str; 3]) -> Result<Edit, String> {
+    pub(in crate::driver::ailuros_project) fn publish(self, session: &Session, fields: [&str; 3]) -> Result<Edit, String> {
         self.current(session)?;
         if self.fields.each_ref().map(String::as_str) != fields {
             return Err("The correction inputs changed. Preview the correction again.".into());
@@ -170,7 +170,7 @@ fn move_plug(session: &Session, file: &BoardFile, plug: &Plug, x: &str) -> Resul
     ))
 }
 
-pub(super) fn preview(
+pub(in crate::driver::ailuros_project) fn preview(
     session: &Session,
     owner: Owner,
     fields: [&str; 3],

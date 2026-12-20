@@ -68,7 +68,7 @@
 
 mod boards;
 mod insertion;
-mod clearance;
+pub(super) mod clearance;
 pub(super) mod handoff;
 pub(crate) mod model;
 pub(crate) mod motion;

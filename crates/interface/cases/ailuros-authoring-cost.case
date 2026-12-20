@@ -8,3 +8,7 @@ workload begin "ailuros.open-and-edit"
 compare edits
 workload end "ailuros.open-and-edit"
 cost "reopened, moved W1, undid and saved"
+workload begin "ailuros.board-and-assembly"
+compare boards
+workload end "ailuros.board-and-assembly"
+cost "moved J1, repaired the cutout and read back fabrication"

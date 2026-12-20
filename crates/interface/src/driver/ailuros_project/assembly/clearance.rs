@@ -714,5 +714,5 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
 
 #[cfg(test)]
 mod tests;
-mod correction;
+pub(in crate::driver::ailuros_project) mod correction;
 mod impact;

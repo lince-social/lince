@@ -29,6 +29,8 @@ use std::{
     time::Instant,
 };
 
+pub(crate) mod boards;
+
 type Measured<T> = Result<T, Box<dyn std::error::Error>>;
 const OWNER: &str = "ailuros-edit";
 const SHEET: &str = "electronics/divider.kicad_sch";

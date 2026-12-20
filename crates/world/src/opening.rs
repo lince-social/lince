@@ -143,8 +143,7 @@ impl Opening {
         plug: &[SlotId],
         housing: &[SlotId],
     ) -> Clearance {
-        let wall_x = self.opening_centre_x_mm + self.opening_width_mm / 2.0 + WALL_MM / 2.0;
-        self.gap(plug_centre_x_mm, plug, wall_x, housing)
+        self.gap(plug_centre_x_mm, plug, 1.0, housing)
     }
 
     /// The gap between the opening's left wall and the plug's left edge.
@@ -154,28 +153,47 @@ impl Opening {
         plug: &[SlotId],
         housing: &[SlotId],
     ) -> Clearance {
-        let wall_x = self.opening_centre_x_mm - self.opening_width_mm / 2.0 - WALL_MM / 2.0;
-        self.gap(plug_centre_x_mm, plug, wall_x, housing)
+        self.gap(plug_centre_x_mm, plug, -1.0, housing)
     }
 
     fn gap(
         &self,
         plug_centre_x_mm: f64,
         plug: &[SlotId],
-        wall_x_mm: f64,
+        side: f64,
         housing: &[SlotId],
     ) -> Clearance {
+        let plug = self.plug(plug_centre_x_mm, plug);
+        let wall = self.wall(side, housing);
+        interference::clearance(&Placed::of(&plug), &Placed::of(&wall))
+    }
+
+    /// Plug, left wall and right wall in the board frame. Display meshes
+    /// and exact clearance must use the same envelopes.
+    pub fn envelopes(&self, plug_centre_x_mm: f64) -> [Body; 3] {
+        [
+            self.plug(plug_centre_x_mm, &[]),
+            self.wall(-1.0, &[]),
+            self.wall(1.0, &[]),
+        ]
+    }
+
+    fn plug(&self, plug_centre_x_mm: f64, occurrence: &[SlotId]) -> Body {
         let half = HEIGHT_MM / 2.0;
-        let plug = Body::box_mm(
-            plug.to_vec(),
+        Body::box_mm(
+            occurrence.to_vec(),
             [plug_centre_x_mm, 0.0, half],
             [self.plug_width_mm, DEPTH_MM, HEIGHT_MM],
-        );
-        let wall = Body::box_mm(
+        )
+    }
+
+    fn wall(&self, side: f64, housing: &[SlotId]) -> Body {
+        let half = HEIGHT_MM / 2.0;
+        let wall_x_mm = self.opening_centre_x_mm + side * (self.opening_width_mm / 2.0 + WALL_MM / 2.0);
+        Body::box_mm(
             housing.to_vec(),
             [wall_x_mm, 0.0, half],
             [WALL_MM, DEPTH_MM, HEIGHT_MM],
-        );
-        interference::clearance(&Placed::of(&plug), &Placed::of(&wall))
+        )
     }
 }

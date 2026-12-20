@@ -1542,6 +1542,20 @@ impl Run<'_> {
                         format!("{t} ends {found:.1} px above {other}, not {gap}"),
                     )
                 }
+                State::ClearOf(other) => {
+                    let o = r.one(other)?.at.unwrap_or([0.0; 4]);
+                    if [at, o].iter().any(|b| b[2] <= 0.0 || b[3] <= 0.0)
+                        || meets(at, o).is_some()
+                    {
+                        Err(format!(
+                            "expected distinct boxes for {t} at {} and {other} at {}",
+                            boxed(at),
+                            boxed(o)
+                        ))
+                    } else {
+                        Ok(Some(json!({ "box": at, "other_box": o })))
+                    }
+                }
                 State::Inside => {
                     let u = r.usable.unwrap_or_else(|| r.output());
                     let inside = at[0] >= u[0] - 0.1

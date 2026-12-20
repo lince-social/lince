@@ -165,6 +165,8 @@ pub enum State {
     Measure(usize, f32, f32),
     /// Its bottom edge this far above the top edge of another control, within the tolerance.
     Above(Target, f32, f32),
+    /// Both controls must be on the output without overlapping.
+    ClearOf(Target),
     /// Its box inside the output's usable rectangle (the last `usable` step's, else the output).
     Inside,
     /// Its text on the frame: pixels inside its box that stand out from the box's background
@@ -666,6 +668,7 @@ impl Reader {
             "enabled" => State::Enabled(true),
             "disabled" => State::Enabled(false),
             "inside" => State::Inside,
+            "clear-of" => State::ClearOf(self.target()?),
             "painted" => State::Painted,
             "count" => State::Count(self.number("a count")?),
             "number" => {
@@ -726,7 +729,7 @@ impl Reader {
             }
             other => {
                 return Err(format!(
-                    "{other} is not a state: use shown, absent, value \"…\", focused, ringed, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, number N within T, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
+                    "{other} is not a state: use shown, absent, value \"…\", focused, ringed, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, clear-of ROLE \"Name\", painted, count N, number N within T, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
                 ));
             }
         })

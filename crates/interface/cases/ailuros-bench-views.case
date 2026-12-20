@@ -51,6 +51,8 @@ wait for label "Bench view status" in "Ailuros Project" value "Overhead view*sel
 
 expect image "Bench view" in "Ailuros Project" painted
 snapshot "overhead-selection"
+# Both the cable mapping and the action above the bench must be operable.
+expect button "Author cable" in "Ailuros Project" clear-of field "Cavities" in "Ailuros Project"
 
 # Orbit belongs to the 3D view: the overhead view stays flat and says so.
 click button "Orbit left" in "Ailuros Project"

@@ -317,40 +317,49 @@ fn distribute(
     mut leftover: f32,
     axis: usize,
 ) {
-    let mut open: SmallVec<[(usize, f32); 8]> = fills.iter().copied().collect();
-    for _ in 0..=fills.len() {
-        let total: f32 = open.iter().map(|f| f.1).sum();
+    // A wrapping row has already packed each line using natural widths. A
+    // share can expand a column, but taking back space its fixed children
+    // need would paint (and hit) those children over the next control.
+    // Plain rows and columns start their Fill allocations at zero.
+    let mut open: SmallVec<[(usize, f32, f32); 8]> =
+        fills.iter().map(|&(k, weight)| (k, weight, sizes[k])).collect();
+    for _ in 0..fills.len() {
         if open.is_empty() {
             break;
         }
-        let mut clamped = false;
-        let mut next: SmallVec<[(usize, f32); 8]> = SmallVec::new();
-        for &(k, weight) in &open {
-            let share = if total > 0.0 {
+        let total: f32 = open.iter().map(|f| f.1).sum();
+        let count = open.len() as f32;
+        let share = |weight: f32| {
+            if total > 0.0 {
                 leftover * weight / total
             } else {
-                leftover / open.len() as f32
-            };
-            let cl = *w.styles.l(w.rows.lstyle[ks[k] as usize]);
-            let v = clamp_axis(&cl, axis, share);
-            if v != share {
-                sizes[k] = v;
-                clamped = true;
-            } else {
-                next.push((k, weight));
-                sizes[k] = v;
+                leftover / count
             }
+        };
+        let mut adjustment = 0.0;
+        for &(k, weight, floor) in &open {
+            let request = share(weight);
+            let cl = w.styles.l(w.rows.lstyle[ks[k] as usize]);
+            let size = clamp_axis(cl, axis, request.max(floor));
+            sizes[k] = size;
+            adjustment += size - request;
         }
-        if !clamped {
-            return;
+        if adjustment == 0.0 {
+            break;
         }
-        let taken: f32 = open
-            .iter()
-            .filter(|f| !next.iter().any(|x| x.0 == f.0))
-            .map(|f| sizes[f.0])
-            .sum();
+        // A floor and a ceiling can bind in the same pass. Freeze only
+        // the side that still binds after the remaining shares change.
+        let mut taken = 0.0;
+        open.retain(|&mut (k, weight, _)| {
+            let delta = sizes[k] - share(weight);
+            if (adjustment > 0.0 && delta > 0.0) || (adjustment < 0.0 && delta < 0.0) {
+                taken += sizes[k];
+                false
+            } else {
+                true
+            }
+        });
         leftover = (leftover - taken).max(0.0);
-        open = next;
     }
 }
 
@@ -702,6 +711,54 @@ mod tests {
     use super::*;
     use crate::rows::NodeKind;
     use crate::style::Visual;
+
+    #[test]
+    fn wrapping_columns_keep_wide_fields_clear_of_the_next_button() {
+        let mut w = crate::world::tests::world();
+        let root = w
+            .rows
+            .alloc(NodeKind::Box, 1, Default::default(), Default::default());
+        w.set_layout(root, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0));
+        let mut field = |width: f32, cap: f32| {
+            let column = w.node(
+                root,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.0)).max_w(cap),
+                Visual::NONE,
+            );
+            let input = w.node(
+                column,
+                NodeKind::Box,
+                LayoutStyle::default().fixed(width, 30.0),
+                Visual::NONE,
+            );
+            (column, input)
+        };
+        let (short, _) = field(60.0, 140.0);
+        let (wide, cavities) = field(260.0, 300.0);
+        let author = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::default().fixed(96.0, 30.0),
+            Visual::NONE,
+        );
+        for (width, short_width, wide_width, button_y) in [
+            (480.0, 108.0, 260.0, 0.0),
+            (340.0, 72.0, 260.0, 36.0),
+            (540.0, 140.0, 288.0, 0.0),
+        ] {
+            layout_root(&mut w, root, [width, 400.0]);
+            let b = |n: NodeIdx| w.rows.lbox[n as usize];
+            assert_eq!(b(short).w, short_width);
+            assert_eq!(b(wide).w, wide_width);
+            assert!(b(wide).w >= b(cavities).w);
+            assert_eq!(b(author).y, button_y);
+            assert!(b(author).x + b(author).w <= width);
+            if button_y == 0.0 {
+                assert!(b(wide).x + b(cavities).w + 8.0 <= b(author).x);
+            }
+        }
+    }
 
     /// A wrapping row puts children on a line while they fit, then starts a new line; a Fill child
     /// takes what is left of its line; lines are `gap[1]` apart.

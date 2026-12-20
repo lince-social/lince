@@ -84,6 +84,7 @@ click button "Build a project card*Design asks for access*" in "Fiote Castle"
 wait for button "Allow here" in "Fiote Castle"
 tree
 settle 0.35
+expect label "Who is writing" in "Fiote Castle" value ""
 snapshot "permission"
 click button "Allow here" in "Fiote Castle"
 wait gone button "Allow here" in "Fiote Castle"
@@ -184,6 +185,7 @@ key Enter
 wait for button "Allow here" in "Fiote Castle"
 wait for label "1 of 2" in "Fiote Castle"
 settle 0.35
+expect label "Who is writing" in "Fiote Castle" value ""
 snapshot "two-decisions"
 wait for button "Stop" in "Fiote Castle"
 click button "Stop" in "Fiote Castle"
@@ -192,6 +194,7 @@ expect button "Stop Lince Fiote" shown
 click button "Stop Design"
 wait gone label "1 of 2" in "Fiote Castle"
 wait for label "Lince Fiote asks to create, edit and save sketches*" in "Fiote Castle"
+wait for button "Build a project card for*Lince Fiote asks for access*" in "Fiote Castle"
 expect button "Allow here" in "Fiote Castle" inside
 expect button "Decline" in "Fiote Castle" inside
 click button "Decline" in "Fiote Castle"

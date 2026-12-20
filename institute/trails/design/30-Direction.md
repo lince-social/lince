@@ -2,7 +2,17 @@
 
 [Next · Stage 0 · Verify Fiote](Fiote.md) · [Work order](Design.md#plan) · [Stage B · Live session](Design.md#in-lince) · [Phase 0 capabilities](Design.md#setup) · [Organ pilot](Design.md#pilot) · [Critique vocabulary](Design.md#alpha) · [Component index](31-Index.md) · [Native evidence](Design.md#proof)
 
-**In the current workspace.** Open the Fiote Castle: threads on the left, the open thread on the right. **+** at the top starts a thread (type and press Enter); **Settings** at the bottom holds Providers, Fiotes, Threads, Voice, Permissions and Advanced, and **←** returns to the same thread and draft. The Assistant request in the earlier capture is a separate field. Ask for a custom component or for help with an existing one. Fiote creates and revises real Sands on the same desktop. The [current capture](evidence/workspace/desk.png) and [replay](evidence/workspace/desk.case) show what a person assembled with the native controls. The request stayed unsent. A signed-in conversation completing the work is still an open test.
+**In the current workspace.** Open Fiote Castle. Threads are on the left, with the conversation on the right. On a narrow Castle, **Threads** opens the list. **+** at the top or **Ctrl+N** starts a draft. **Settings** at the bottom holds Providers, Fiotes, Threads, Voice, Permissions and Advanced. **←** returns to the same thread and draft.
+
+**Try a component beside the conversation.** Connect a provider with a tool-capable model. Clear the canvas selection, leave **To** on **Automatic** or choose a Fiote, then send this message.
+
+> Build a project card here with an editable note and a button that shows and hides the next review date. Group the pieces.
+
+Check the name and workspace above the composer and choose **Allow here**. Click the button twice and type your own words into the note. Then ask “Save this as a Custom Castle called Project plan and put a copy beside us.” Edit the copy and try both buttons. Each should affect only its own card. On a small screen, pan to the pieces beside the conversation. After closing and reopening Lince, open **Custom Castles** and choose **Project plan** to add another copy. The saved component works offline.
+
+**Try the result without an account.** The [Linux download](Fiote.md#results) includes `project-plan.castle`. In a test workspace open **Custom Castles** and use the info button to find its folder. Copy just that file there, keeping any existing files. Choose **Refresh custom Castles from disk**, then **Project plan**. Edit the note and press **Toggle details**.
+
+The [scripted conversation](../../../crates/interface/cases/fiote-workspace.case) and [restart](../../../crates/interface/cases/fiote-workspace-reopen.case) exercise the native controls, provider protocol and local edits. The earlier [manual replay](evidence/workspace/desk.case) left the request unsent. The [signed-in session](#doit) checks the choice and quality of the work by your own model.
 
 <a id="prepare"></a>
 
@@ -12,7 +22,7 @@
 2. **Work side by side.** Fiote finds open space, adds editable notes and builds just the part under discussion. The user can type into a note, drag a piece or change a local style. The next turn starts from what is there now.
 3. **Keep a useful version.** Say “Save this group as Contact entry” or select it and choose **Save as Custom Castle**. The same local result should be available through either route. Add a second copy when comparing alternatives. No library needs to be visible.
 
-A missing connection is resolved in **Settings → Providers → Add**: **Continue with ChatGPT** for the native connection, a service that takes a key, or **More ways → Endpoint** for a custom endpoint. A Fiote's model is chosen on its page in **Settings → Fiotes**, and a thread can choose its own in **… → Thread details**. When no Fiote can answer, the conversation and New thread say so with **Connect a provider**. Once connected, keep the current conversation. Never ask a returning user to repeat provider setup to work on another Sand.
+**Connect once.** Open **Settings → Providers → Add**. Choose **Continue with ChatGPT**, a service that takes a key, or **More ways → Endpoint** for a custom endpoint. If you sent a message first, use **Connect a provider** in that conversation. When you return, choose **Ask again** on the unanswered message. You can keep the same thread and the words you already typed.
 
 **Before the signed-in trial.** In **Settings → Providers**, open the account and choose **Check** to list its models. **Send a test message** makes a separate request. In **Fiotes**, open the participant, choose **Model**, turn it on if needed, and choose **Save changes**. Wait for **Saved** and reopen the Fiote to check the choice. To change a ready Fiote later, go to **Settings → Fiotes → Change model** beside its name, pick a model and choose **Save changes**. In a conversation, **… → Thread details → Who answers** shows what that thread uses. Choose **Use Fiote's settings again** to remove its override. Reopen details before sending the next message.
 
@@ -46,7 +56,9 @@ Access belongs to this Fiote, thread and workspace until revoked or Lince closes
 | “Wire this button” | A local show or hide link is ordinary sketch work. Expose the actual target and effect before enabling a real Action. Use its existing authorization and review. Never treat a request for a visual sketch as permission to pair, send or run a device. |
 | “Stop” or “Undo that move” | Cancel pending work. Show completed changes. Undo only the named agent edit when safe. A human correction made afterwards must survive. |
 
-**Using the native conversation.** Select the source before sending. When matching Castles appear, hover to locate the right one and choose **Allow here** in the strip above the composer. A Castle stays read-only. To resume an existing sketch, select all the Sands of its group. To start with an empty canvas, clear the selection. Use **Revoke access** in the strip, **Revoke** in the thread's **Workspace access** under its title, or **Settings → Permissions** to change subjects. **Stop**, beside Send, interrupts pending work and keeps completed edits; with several replies it lists each Fiote and **Stop all**. You can ask Fiote to undo a particular edit in this session. The [native tool](../../../crates/cell/src/fiote/workspace_tool.rs) gets the conversation identity directly from Lince.
+**Using the native conversation.** Select the source before sending. When matching Castles appear, hover to locate the right one and choose **Allow here** above the composer. A source Castle stays read-only. To resume an existing sketch, select all the Sands of its group. A request in another conversation appears under **Needs you**. Each Fiote needs its own decision.
+
+Once approved, open **Workspace access** under the thread title to **Share sketch view**, **Stop sharing view** or **Revoke access**. You can also revoke from **Settings → Permissions**. **Stop**, beside Send, interrupts pending work and keeps completed edits. With several replies it lists each Fiote and **Stop all**. You can ask Fiote to undo a particular edit in this session. The [native tool](../../../crates/cell/src/fiote/workspace_tool.rs) gets the conversation identity directly from Lince.
 
 ### Give Fiote a view of the actual result
 

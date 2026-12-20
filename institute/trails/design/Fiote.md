@@ -20,8 +20,8 @@
 
 1. Read the repository instructions, the Lince rules and Lingua skills, and the [owner's Records](../Lince.lingua) for `@fiote`, `@learn-fiote`, `@step-fiote-inspect`, `@conversations` and `@protein`. Recheck relevant `|>` rules, including header comments. Keep the prepared learning routes usable without credentials. Record changes to this plan in Markdown.
 2. Use the existing checkout. No worktrees. Use disposable Cells, scratch HOME and XDG folders for tests and captures. Never write to the owner's Lince data, settings or Park state. Keep Cargo outputs under the repository's `target/`, with source changes outside it. Run every local Cargo command through nix shell. No compatibility shims. Use fake accounts, providers and peers. Keep credentials out of logs, screenshots and fixtures.
-3. From the repo root inspect `git status -sb` and `git rev-parse HEAD`. Start from current main with the merge above. Preserve unrelated edits. Record the exact revision under test. No need for the old `fiote-cell` branch. If using a new `fiote-*` branch for fixes, the [Fiote workflow](../../../.github/workflows/fiote.yml) runs on push. It also supports manual dispatch on main. A newer run on the same ref cancels the previous one.
-4. Get a fresh Actions run for the revision being tested. [The script](../../../.github/test-fiote.sh) covers check, cell, coverage, castle, interface and cases. Inspect **all six** jobs and the JSON report. The cases job runs the bundled Fiote suite on the null host. Use the debug binary from that same run for screenshots. The artifact expires after seven days. An old green run is historical evidence only.
+3. From the repo root inspect `git status -sb` and `git rev-parse HEAD`. To repeat a recorded run, use its tested revision. For new work, check which Fiote changes are on main before choosing the starting point. Preserve unrelated edits. Record the exact revision under test. No need for the old `fiote-cell` branch. If using a new `fiote-*` branch for fixes, the [Fiote workflow](../../../.github/workflows/fiote.yml) runs on push. It also supports manual dispatch on main. A newer run on the same ref cancels the previous one.
+4. Get a fresh Actions run for the revision being tested. [The script](../../../.github/test-fiote.sh) covers check, cell, coverage, castle, interface and cases. Inspect **all six** jobs and both JSON reports. The cases job runs the bundled Fiote suite on the null host, then draws the project cards, the restart, the two window sizes and the Protein filter in the Linux test image. Use the debug binary from that same run for hardware screenshots. The artifacts expire after seven days. An old green run is historical evidence only.
 
 ### Get and exercise the binary
 
@@ -29,7 +29,7 @@ On a Linux machine with GitHub CLI access, use the Actions UI or these Bash comm
 
 ```bash
 repo=lince-social/lince
-ref=main
+ref=fiote-stage-0-candidate
 gh workflow run fiote.yml --ref "$ref" -R "$repo"
 gh run list -R "$repo" --workflow fiote.yml --branch "$ref" --limit 5
 ```
@@ -43,9 +43,10 @@ printf 'Run %s, checkout %s\n' "$sha" "$(git rev-parse HEAD)"
 mkdir -p target
 out=$(mktemp -d "$PWD/target/fiote-review.XXXXXXXX")
 gh run download "$run" -R "$repo" -n "fiote-interface-$sha" -D "$out"
+gh run download "$run" -R "$repo" -n "fiote-pictures-$sha" -D "$out/actions"
 bin="$out/lince-interface"
 chmod +x "$bin"
-ls -l "$bin" "$out/fiote-cases.json"
+ls -l "$bin" "$out/fiote-cases.json" "$out/actions/fiote-pictures.json" "$out/project-plan.castle"
 ```
 
 On NixOS, if the downloaded ELF needs a local loader, use `patchelf` from a Nix shell on the downloaded copy only. Copy the interpreter and RPATH from a working native Lince binary built for this machine. Make Vulkan available to the headless host through the local Vulkan loader and driver libraries. Record any local patch, GPU and driver. Keep GitHub authentication outside the disposable Lince session.
@@ -57,9 +58,12 @@ On NixOS, if the downloaded ELF needs a local loader, use `patchelf` from a Nix 
   export XDG_DATA_HOME="$out/data" XDG_CACHE_HOME="$out/cache" XDG_RUNTIME_DIR="$out/runtime"
   mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$out/pictures"
   mkdir -m 700 "$XDG_RUNTIME_DIR"
-  unset DISPLAY WAYLAND_DISPLAY
+  unset DISPLAY WAYLAND_DISPLAY LINCE_DATA_DIR LINCE_INTERFACE_DATA
   "$bin" drive --host headless --pictures "$out/pictures" \
     institute/trails/design/evidence/fiote/look-*.case > "$out/walks.json"
+  "$bin" drive --host headless --pictures "$out/pictures" \
+    crates/interface/cases/fiote-workspace.case \
+    crates/interface/cases/fiote-workspace-reopen.case > "$out/workspace.json"
 )
 ```
 
@@ -110,9 +114,25 @@ Append dated entries here. Include the tested SHA, Actions link, six job results
 
 **Exit.** Verify the agent-testable items above on the candidate build. Fix reproducible Fiote failures and repeat affected tests. Report any remaining blockers explicitly. Give the owner the exact build and [signed-in steps](30-Direction.md#doit) for **stage B**. The personal account, real-provider workspace acceptance and [Organ pilot](Design.md#pilot) belong to the owner. Leave [Geist and physical Park verification](Design.md#deferred-geist) deferred. Neither is required to start this work.
 
-### 20 December 2026 · F4 verification
+### 20 December 2026 · Starting on the canvas
 
-**Build and reports.** Started from `d6fe5f866f12f26395b915022791760b72fdf0df` on main ([baseline](https://github.com/lince-social/lince/actions/runs/50670960637)). The baseline passed the five build and test jobs. The JSON report showed 7 of 11 cases passing. Cases failed at Record selection in steps, back and tour, and the dependent reopen failed. The revised paths wait for the matching Record to settle and use Enter to open it. The [first review binary](https://github.com/lince-social/lince/actions/runs/50673492615) at `457eb4340` passed check, Cell and coverage. Its `fiote-cases.json` passed 12/12 cases and 1,149 steps. Castle exposed a faulty revocation fixture, interface exposed an unpumped inspection and cases failed during picture capture. The Ubuntu runner's llvmpipe lacked `VK_KHR_external_fence_fd` and exportable SYNC_FD fences. Keep the null suite on Actions and draw on hardware. Intermediate pushes on the same branch supersede earlier runs.
+**Why another round.** The original tour started on a Record. The desktop fixture supplied a conversation and answered its permission request internally. Neither check sent the first message from a blank canvas and pressed **Allow here** in the visible Castle. Trying that on the earlier candidate exposed three problems. Automatic required a Record, the new thread could have a blank title and a request could be waiting for a different Fiote from the one the Castle still showed.
+
+**[51b4df0d5](https://github.com/lince-social/lince/actions/runs/50689081613)** fixed the parent of new threads, the scope of the on-screen decision and the search for nearby space. Check, coverage, Castle and interface passed. Cell passed 131 and failed one. Cases passed 11/12. The frame still expected a send with no Record to fail. The new Cell assertion also confused the saved parent with a fixed recipient. The revised checks read the actual parent from the sidebar and verify that **To** remains **Automatic**. A local rerun of the frame on that binary connected the provider from the failed message and used **Ask again**. The same message received a reply without a duplicate. An independent loopback endpoint exercised Automatic, a named Fiote, two simultaneous decisions and an existing nearby note on the downloaded binary. All four runs passed, with 97, 106, 123 and 121 steps respectively.
+
+**What now gets tested.** The [new conversation](../../../crates/interface/cases/fiote-workspace.case) starts with an empty canvas. A [loopback endpoint](../../../crates/interface/src/driver/provider.rs) issues ordinary tool calls and checks the desktop's responses. After approval it creates a heading, an editable note, a Square and a detail. The next turn reads the person's changed note before saving the four pieces together and putting a copy on the canvas. Each Square controls its own detail. The [restart](../../../crates/interface/cases/fiote-workspace-reopen.case) runs in a separate process with the endpoint offline. It reopens the two independently edited notes, checks the saved model, adds a third copy from **Custom Castles** and presses the new button twice. The interface archive includes the same four-piece file as `project-plan.castle`. Only that file is taken from the test workspace.
+
+**[54487973d](https://github.com/lince-social/lince/actions/runs/50692176480)** passed all six jobs. The [case report](https://github.com/lince-social/lince/actions/runs/50692176480/artifacts/17393104395) and the local run agreed on 14/14 cases and 1,400 steps. The first version of the restart case exercised both cards but stopped before adding a third from the library.
+
+**What the first pictures missed.** Five tool transcripts appeared as five extra conversations. Reopening a thread while approval was pending could leave “Working…” on a completed step because the new subscription restarted its revision counter. The thread list now follows actual conversations and the adapter carries revisions through a switch. Only a pending request uses the strip. Active grants and sketch sharing are under **Workspace access**. The last revocation returns focus to **Message**. A two-minute unanswered request expired locally without leaving a decision or a new placement.
+
+**Checking the actual text.** In Comfy Pink the project heading, button and detail initially painted zero text pixels. The controls still worked. Moss cropped the same text. New short pieces now reserve space for a line and its border. The [drawing checks](evidence/fiote/review.py) look for both containment and painted glyphs on each of the three labels, before and after copying. The narrow thread title now clips inside its column and leaves the menu clear.
+
+**Who needs me?** The first pictures still said “Design is working…” alongside a request for permission. With two requests the composer said both were working. Both statements persisted for the full 30-second checks. The activity line now leaves off anyone awaiting a decision on this computer. Other speakers and the individual **Stop** choices stay available. The sidebar marks both faces and names the first queued request, matching the one above the composer.
+
+### 20 December 2026 · Earlier F4 verification
+
+**Build and reports.** Started from `d6fe5f866f12f26395b915022791760b72fdf0df` on main ([baseline](https://github.com/lince-social/lince/actions/runs/50670960637)). The baseline passed the five build and test jobs. The JSON report showed 7 of 11 cases passing. Cases failed at Record selection in steps, back and tour, and the dependent reopen failed. The revised paths wait for the matching Record to settle and use Enter to open it. The [first review binary](https://github.com/lince-social/lince/actions/runs/50673492615) at `457eb4340` passed check, Cell and coverage. Its `fiote-cases.json` passed 12/12 cases and 1,149 steps. Castle exposed a faulty revocation fixture, interface exposed an unpumped inspection and cases failed during picture capture. The Ubuntu runner's llvmpipe lacked `VK_KHR_external_fence_fd` and exportable SYNC_FD fences. That round used the null suite on Actions and drew on hardware. Intermediate pushes on the same branch supersede earlier runs.
 
 **[Candidate ab202a1ed](https://github.com/lince-social/lince/actions/runs/50678160471)** · `ab202a1ed2ef0a3249f0c8d20795d453a123fc45` · [Linux debug binary](https://github.com/lince-social/lince/actions/runs/50678160471/artifacts/17388495722) · [JSON report](https://github.com/lince-social/lince/actions/runs/50678160471/artifacts/17387922570). Artifacts expire 27 December at 21:15 UTC. The report and the local Nix build agree on 12/12 cases, 1,165 steps, zero failures. Request 28, frame 56, settings 94, quiet 91, Protein 39, history 62, few steps 74 and reopen 12, back 67, keys 86, Sand 46, tour 510. The drawing tour adds four steps for the two override pictures. For a ready Fiote, **Settings → Fiotes → Change model → model choice → Save changes** shows Saved. Selecting Fiotes explicitly now opens its roster even after a prior visit to another Fiote. Reopening Design confirms the choice and the unsent message survives.
 
@@ -133,12 +153,14 @@ The peer fixture keeps the owner's visibility rule while withdrawing the reader'
 
 **Activity.** In Dark, Light, Pink and Moss, a single sidebar face changed 18, 18, 18 and 19 times in two seconds, within the ten per second ceiling. Pixel differences stayed inside 28 × 27, 28 × 27, 28 × 24 and 28 × 27 px respectively. Long titles now stay clear of the second line and timestamp. Reduced motion kept the ring stationary in all presets while text streamed. Each idle sample after retry, while hidden and after Stop measured zero frames, run requests and progress reports. Wait for Stop to disappear after retry before sampling, since the final text can arrive ahead of turn completion.
 
-**How to repeat the pictures.** Set the run ID to `50678160471` in the download instructions. Use the scratch environment and binary above. The [extra cases](evidence/fiote/review.py) reuse the tour and the walks. Generate them inside the same scratch subshell before its closing parenthesis. Run these alongside the 52 standard pictures. Inspect the trees and compare the pixels of each pair of sidebar captures.
+**How to repeat the pictures.** Use the latest tested run in [results](#results) and its matching checkout. The [extra cases](evidence/fiote/review.py) reuse the tour, the walks and the project card. Generate them inside the same scratch subshell before its closing parenthesis. Run these alongside the 52 standard pictures. Inspect the trees and compare the pixels of each pair of sidebar captures.
 
 ```bash
-python3 institute/trails/design/evidence/fiote/review.py "$HOME/review"
+review=$(mktemp -d)
+trap 'rm -rf -- "$review"' EXIT
+python3 institute/trails/design/evidence/fiote/review.py "$review"
 "$bin" drive --host headless --pictures "$out/pictures" \
-  "$HOME"/review/*.case crates/interface/cases/protein-filter.case > "$out/review.json"
+  "$review"/*.case crates/interface/cases/protein-filter.case > "$out/review.json"
 ```
 
 **Measurements.** Dimensions are in logical pixels. The mounted test changes the preset without closing New thread. The walks read the actual control boxes, including Voice, and the face tests compare foreground and background colours.

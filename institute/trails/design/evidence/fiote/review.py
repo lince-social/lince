@@ -8,6 +8,7 @@ out.mkdir(parents=True, exist_ok=True)
 here = Path(__file__).parent
 cases = Path("crates/interface/cases")
 tour = (cases / "fiote-tour.case").read_text()
+workspace = (cases / "fiote-workspace.case").read_text()
 
 
 def insert(text, anchor, extra):
@@ -53,6 +54,14 @@ expect group "Fiote Castle" width {width} within 2
 expect group "Fiote Castle" height {height} within 2
 tree
 snapshot "rest"
+click field "Thread title" in "Fiote Castle"
+key Ctrl+A
+type "Build a project card here with an editable note and a details button"
+click field "Message" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card*"
+wait rest
+expect button "Thread menu" in "Fiote Castle" inside
+snapshot "long-title"
 click button "Thread menu" in "Fiote Castle"
 wait for button "Thread details" in "Thread menu"
 settle 0.5
@@ -66,6 +75,19 @@ snapshot "details"
 for theme in ("dark", "light", "moss", "pink"):
     look = (here / f"look-{theme}.case").read_text()
     start = look[:look.index("snapshot")]
+    # A Square can respond to a press even when its label is entirely
+    # clipped. Check the text areas and the pixels, on both copies.
+    card = workspace.replace("case fiote_workspace", f"case project_{theme}")
+    card = card.replace('data "fiote-workspace"', f'data "project-{theme}"')
+    if theme != "dark":
+        card = insert(card, 'wait for button "Thread 1*" in "Fiote Castle"',
+                      start[start.index("edit on"):])
+    for shot, count in [("card", 3), ("copy", 6)]:
+        checks = [f'expect label "Text in Sand" #{i} {state}'
+                  for i in range(1, count + 1) for state in ("inside", "painted")]
+        card = insert(card, f'snapshot "{shot}"', "\n".join(checks))
+    write(f"project-{theme}", card)
+
     settings = start.replace("fiote_look_", "instructions_") + '''click button "Settings" in "Fiote Castle"
 wait for button "Fiotes" in "Fiote Castle"
 click button "Fiotes" in "Fiote Castle"

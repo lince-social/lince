@@ -2,7 +2,7 @@
 case fiote_workspace_reopen
 after "fiote_workspace"
 tags fiote
-output 1600x900
+output 2200x1300
 timeout 30
 patience 10
 data "fiote-workspace"
@@ -38,3 +38,29 @@ wait for button "Design" in "Fiote Castle"
 click button "Design" in "Fiote Castle"
 wait for combo "Model" in "Fiote Castle" value "Scripted Careful*"
 tree
+click button "← Build a project card*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+
+# Use the saved Castle without another model request. A fresh instance
+# should start with the note at save time and have its own local link.
+camera 760 550
+settle 0.5
+place "Custom Castles"
+wait for button "Add Project plan"
+camera 0 530
+settle 0.4
+click button "Add Project plan"
+wait for label "Added “Project plan”: 4 items" shown
+camera 0 215
+wait for field "Editable text in Sand" count 3
+wait for button "Toggle details" count 3
+expect field "Editable text in Sand" #3 value "Call Nora on Monday"
+expect field "Editable text in Sand" #2 value "Separate plan"
+wait for label "Text in Sand" showing 9
+wait rest
+tree
+snapshot "from-library"
+click button "Toggle details" #3
+wait for label "Text in Sand" showing 8
+click button "Toggle details" #3
+wait for label "Text in Sand" showing 9

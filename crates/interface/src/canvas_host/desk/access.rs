@@ -241,10 +241,14 @@ pub(crate) fn pending(w: &mut World, item: lince_content::vocab::ItemId) -> Vec<
     }
     let s = state(w);
     w.get(s.changed);
-    s.rows
-        .borrow()
+    let rows = s.rows.borrow();
+    let mut waiting: Vec<_> = rows
         .iter()
         .filter(|(_, b)| b.pending.as_ref().is_some_and(|p| p.work.live()))
+        .collect();
+    waiting.sort_by_key(|(_, b)| b.order);
+    waiting
+        .into_iter()
         .map(|((record, thread), _)| (thread.clone(), record.clone()))
         .collect()
 }

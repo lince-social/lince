@@ -68,7 +68,34 @@ case "${1:-}" in
         mkdir -p fiote-out
         cp target/debug/lince-interface fiote-out/
         # The null host draws nothing: every wait and expectation but `painted`.
-        run bash -c 'target/debug/lince-interface drive --host null --suite fiote > fiote-out/fiote-cases.json'
+        run bash -c 'TMPDIR="$HOME" target/debug/lince-interface drive --keep --host null --suite fiote > fiote-out/fiote-cases.json'
+        # Publish only the example that the offline restart loaded from Custom Castles.
+        # The EXIT trap removes the rest of the disposable workspace.
+        if (( ${#failed[@]} == 0 )); then
+            run cp -- "$scratch"/lince-drive-*/home/fiote-workspace/custom-castles/project-plan-*.castle fiote-out/project-plan.castle
+        fi
+        ;;
+    pictures)
+        # Draw the exact executable from the cases job. The provider is on loopback.
+        bash .github/test-desktop.sh --image-only
+        python3 -B institute/trails/design/evidence/fiote/review.py "$scratch/review"
+        mkdir -p fiote-pictures
+        docker run --rm --network none --user "$(id -u):$(id -g)" \
+            --env RUST_MIN_STACK \
+            --mount "type=bind,source=$PWD/fiote-out/lince-interface,target=/usr/local/bin/lince-interface,readonly" \
+            --mount "type=bind,source=$PWD/crates/interface/cases,target=/cases,readonly" \
+            --mount "type=bind,source=$scratch/review,target=/review,readonly" \
+            --mount "type=bind,source=$PWD/fiote-pictures,target=/pictures" \
+            lince-desktop-test bash -eu -c '
+                export HOME=$(mktemp -d)
+                export XDG_RUNTIME_DIR="$HOME/run" XDG_CACHE_HOME="$HOME/cache"
+                export XDG_STATE_HOME="$HOME/state" XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data"
+                mkdir -m 700 "$XDG_RUNTIME_DIR"
+                dpkg-query -W mesa-vulkan-drivers
+                lince-interface drive --host headless --patient --pictures /pictures \
+                    /cases/fiote-workspace{,-reopen}.case /review/project-*.case \
+                    /review/{compact,wide}.case /cases/protein-filter.case > /pictures/fiote-pictures.json
+            '
         ;;
     *)
         echo "Unknown part: ${1:-}" >&2

@@ -71,7 +71,7 @@ jobs:
           path: fiote-out/fiote-cases.json
           if-no-files-found: ignore
           retention-days: 7
-      - name: Keep the interface and the case report for local testing
+      - name: Keep the interface, example card and case report for local testing
         if: matrix.part == 'cases' && !cancelled()
         uses: actions/upload-artifact@v4
         with:
@@ -80,6 +80,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
           compression-level: 1
+      - name: Draw the project card in four presets and check an offline copy
+        if: matrix.part == 'cases'
+        run: bash .github/test-fiote.sh pictures
+      - name: Keep Fiote pictures and the drawing report
+        if: matrix.part == 'cases' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fiote-pictures-${{ github.sha }}
+          path: fiote-pictures/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         uses: actions/cache/save@v4

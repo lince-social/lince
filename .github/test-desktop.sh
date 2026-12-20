@@ -11,6 +11,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates xkb-data libfontconfig1 fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 DOCKERFILE
 
+# Fiote runs its own drawing cases against the same Mesa image.
+if [[ ${1:-} == --image-only ]]; then exit 0; fi
+
 # A plain docker run has a read-only cgroup tree and blocks the worker's
 # namespaces. Use the installed-suite sandbox on hosted runners so the
 # unchanged executable can start a bounded job during a painted case.

@@ -52,7 +52,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         NodeKind::Box,
         LayoutStyle {
             padding: [0., 0., 8., 0.],
-            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.)
+            // A long first message can extend under the thread menu
+            // when the Castle is narrow. Keep the menu's column clear.
+            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.).clip()
         },
         Visual::NONE,
     );
@@ -106,7 +108,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
                 heading,
                 LayoutStyle {
                     padding: [0., 2., 2., 2.],
-                    ..LayoutStyle::default().w(Sizing::Fill(1.))
+                    ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
                 },
                 Visual::NONE,
                 look::text(look::TITLE, look::INK),
@@ -723,7 +725,7 @@ struct Moving {
     failed: Vec<((String, String), Failure)>,
 }
 
-fn moving(s: &Value, talk: Option<String>) -> Moving {
+fn moving(s: &Value, talk: Option<String>, asking: &[String]) -> Moving {
     let people: Vec<Person> = array(&s["participants"])
         .iter()
         .filter_map(|v| serde_json::from_value::<Person>(v.clone()).ok())
@@ -731,7 +733,9 @@ fn moving(s: &Value, talk: Option<String>) -> Moving {
     let names = |activity: &str| -> Vec<&str> {
         people
             .iter()
-            .filter(|p| p.activity == activity)
+            // The decision names its Fiote. Don't also say that Fiote is
+            // writing or working. Its turn is still available to Stop.
+            .filter(|p| p.activity == activity && !asking.contains(&p.id))
             .map(|p| p.name.as_str())
             .collect()
     };
@@ -802,12 +806,19 @@ fn moving(s: &Value, talk: Option<String>) -> Moving {
 /// answering each other; a reply that failed, with Ask again. Stop sits beside Send ([`stop`]).
 pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let panel = p.clone();
+    let grants = w.ext::<lince_component_hosts::FioteGrants>();
     let now = w.memo(move |w| {
         w.get(panel.redraw);
         w.get(panel.rows);
         let talk = row(&panel, w).and_then(|r| r.talking());
+        let asking: Vec<_> = grants
+            .iter()
+            .flat_map(|g| (g.pending)(w, panel.item))
+            .filter_map(|(thread, record)| (thread == *panel.thread.borrow()).then_some(record))
+            .collect();
         let data = panel.data.borrow().clone();
-        data.map(|s| moving(&s.visible, talk)).unwrap_or_default()
+        data.map(|s| moving(&s.visible, talk, &asking))
+            .unwrap_or_default()
     });
     let col = w.node(
         parent,
@@ -910,7 +921,7 @@ pub(super) fn stop(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let replying = w.memo(move |w| {
         w.get(panel.redraw);
         let data = panel.data.borrow().clone();
-        data.map(|s| moving(&s.visible, None).replying)
+        data.map(|s| moving(&s.visible, None, &[]).replying)
             .unwrap_or_default()
     });
     let stop = w.node(
@@ -1093,4 +1104,29 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
         col
     };
     popover(w, anchor, "Workspace access", [420., 180.], build, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::moving;
+
+    #[test]
+    fn a_workspace_decision_leaves_other_speakers_visible_and_both_replies_stoppable() {
+        let state = serde_json::json!({"participants": [
+            {"id":"a","name":"Design","kind":"fiote","activity":"working"},
+            {"id":"b","name":"Research","kind":"fiote","activity":"working"}
+        ]});
+        let waiting = moving(&state, None, &["a".into()]);
+        assert_eq!(waiting.said, "Research is working…");
+        assert_eq!(waiting.replying.len(), 2);
+        assert!(
+            moving(&state, None, &["a".into(), "b".into()])
+                .said
+                .is_empty()
+        );
+        assert_eq!(
+            moving(&state, None, &[]).said,
+            "Design and Research are working…"
+        );
+    }
 }

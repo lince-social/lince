@@ -384,7 +384,9 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     let lines = w.memo(move |w| {
         let group = w.get(query).group;
         let mut rows = w.get(rows);
-        for (thread, record) in w.get(requests) {
+        // Mark every face, leaving the oldest request's name on the row
+        // to match the decision currently offered above the message.
+        for (thread, record) in w.get(requests).into_iter().rev() {
             if let Some(row) = Rc::make_mut(&mut rows)
                 .iter_mut()
                 .find(|r| r.thread == thread)

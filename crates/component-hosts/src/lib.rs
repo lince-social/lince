@@ -973,7 +973,7 @@ pub struct FioteGrant {
 }
 /// The grants a Fiote Castle's Cell holds, as a tracked read.
 pub type ListFioteGrants = dyn Fn(&mut World, lince_content::vocab::ItemId) -> Vec<FioteGrant>;
-/// Local workspace requests (thread, Fiote Record) waiting for a decision.
+/// Local workspace requests (thread, Fiote Record) waiting for a decision, oldest first.
 pub type PendingFioteGrants =
     dyn Fn(&mut World, lince_content::vocab::ItemId) -> Vec<(String, String)>;
 /// Revokes grant `key` at once.

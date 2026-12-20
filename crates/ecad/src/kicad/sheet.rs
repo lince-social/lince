@@ -268,6 +268,9 @@ pub struct SheetGraph {
     pub net_names: BTreeMap<usize, BTreeSet<String>>,
     /// Terminals that touch no wire and carry no label.
     pub dangling: Vec<PinId>,
+    /// Visible terminals with only their own hidden pads at the same
+    /// anchor. Keep those pads joined for netlist and footprint parity.
+    pub unwired_stacks: Vec<PinId>,
     /// Terminals marked deliberately unconnected.
     pub open: Vec<PinId>,
 }
@@ -279,6 +282,14 @@ impl SheetGraph {
     /// The net name of a terminal.
     pub fn name_of(&self, pin: &PinId) -> Option<&str> {
         self.names.get(&self.group_of(pin)?).map(String::as_str)
+    }
+    /// Logical terminals with no connection to another terminal. A stack
+    /// can have several physical pads and still be one unwired pin.
+    pub fn not_connected(&self) -> impl Iterator<Item = &PinId> {
+        self.dangling
+            .iter()
+            .chain(&self.unwired_stacks)
+            .chain(self.groups.iter().filter(|net| net.len() == 1).flatten())
     }
     /// Total connected terminals.
     pub fn terminals(&self) -> usize {
@@ -626,7 +637,9 @@ impl SheetFile {
     /// sheet instance path.
     fn contribute(&self, builder: &mut GraphBuilder, path: &str) -> Result<()> {
         for instance in &self.symbols {
+            let definition = self.lib_symbols.iter().find(|s| s.name == instance.lib_id);
             for (number, at, electrical) in self.pin_anchors(instance)? {
+                let hidden = definition.and_then(|s| s.pin(&number)).is_some_and(|p| p.hidden);
                 builder.terminal(
                     PinId {
                         path: path.to_string(),
@@ -636,6 +649,7 @@ impl SheetFile {
                     path,
                     at,
                     electrical,
+                    hidden,
                 );
             }
         }
@@ -650,6 +664,7 @@ impl SheetFile {
                     path,
                     port.at,
                     port.electrical,
+                    false,
                 );
             }
         }
@@ -1051,6 +1066,7 @@ struct GraphBuilder {
     segments: Vec<(String, Point, Point)>,
     on_wire: BTreeSet<usize>,
     terminals: Vec<(PinId, usize, ElectricalType)>,
+    hidden: BTreeSet<PinId>,
     label_sites: Vec<(usize, String, LabelKind, String)>,
     label_text: BTreeMap<usize, BTreeSet<String>>,
     no_connect: BTreeSet<usize>,
@@ -1080,7 +1096,10 @@ impl GraphBuilder {
             self.parent[ra.max(rb)] = ra.min(rb);
         }
     }
-    fn terminal(&mut self, pin: PinId, scope: &str, at: Point, electrical: ElectricalType) {
+    fn terminal(&mut self, pin: PinId, scope: &str, at: Point, electrical: ElectricalType, hidden: bool) {
+        if hidden {
+            self.hidden.insert(pin.clone());
+        }
         let site = self.site(scope, at);
         self.terminals.push((pin, site, electrical));
     }
@@ -1184,6 +1203,7 @@ impl GraphBuilder {
         let mut by_root: BTreeMap<usize, BTreeSet<PinId>> = BTreeMap::new();
         let mut dangling = Vec::new();
         let mut open = Vec::new();
+        let mut isolated = BTreeSet::new();
         let terminals = std::mem::take(&mut self.terminals);
         for (pin, site, electrical) in terminals {
             if self.no_connect.contains(&site) || electrical.is_no_connect() {
@@ -1193,11 +1213,13 @@ impl GraphBuilder {
             let root = self.root(site);
             let attached = self.on_wire.contains(&site)
                 || self.label_text.contains_key(&site)
-                || at_site.get(&site).copied().unwrap_or(0) > 1
                 || component.get(&root).copied().unwrap_or(0) > 1;
             if !attached {
-                dangling.push(pin);
-                continue;
+                if at_site.get(&site).copied().unwrap_or(0) <= 1 {
+                    dangling.push(pin);
+                    continue;
+                }
+                isolated.insert(root);
             }
             by_root.entry(root).or_default().insert(pin);
         }
@@ -1221,7 +1243,17 @@ impl GraphBuilder {
         let mut groups = Vec::new();
         let mut names = BTreeMap::new();
         let mut net_names = BTreeMap::new();
+        let mut unwired_stacks = Vec::new();
         for (root, pins) in ordered {
+            if pins.len() > 1 && isolated.contains(&root) {
+                let mut visible = pins.iter().filter(|p| !self.hidden.contains(*p));
+                if let Some(pin) = visible.next()
+                    && visible.next().is_none()
+                    && pins.iter().all(|p| p.symbol == pin.symbol && p.path == pin.path)
+                {
+                    unwired_stacks.push(pin.clone());
+                }
+            }
             if let Some(qualified) = qualified_by_root.remove(&root) {
                 net_names.insert(groups.len(), qualified);
             }
@@ -1242,6 +1274,7 @@ impl GraphBuilder {
             names,
             net_names,
             dangling,
+            unwired_stacks,
             open,
         }
     }

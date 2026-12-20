@@ -62,7 +62,7 @@ pub(crate) struct Finding {
 
 /// The voltage a supply net's name states: `+5V` 5, `+3V3` 3.3, `12V` 12.
 pub(crate) fn supply_volts(name: &str) -> Option<f64> {
-    let n = name.trim().trim_start_matches('+');
+    let n = name.rsplit('/').next()?.trim().trim_start_matches('+');
     let (whole, rest) = n.split_once(['V', 'v'])?;
     if whole.is_empty() || !whole.chars().all(|c| c.is_ascii_digit()) {
         return None;
@@ -78,7 +78,7 @@ pub(crate) fn supply_volts(name: &str) -> Option<f64> {
 /// Whether a net name names a return.
 fn is_return(name: &str) -> bool {
     matches!(
-        name.trim().to_ascii_uppercase().as_str(),
+        name.rsplit('/').next().unwrap_or_default().trim().to_ascii_uppercase().as_str(),
         "GND" | "RET" | "0" | "VSS" | "GNDA" | "GNDD" | "AGND" | "DGND"
     )
 }
@@ -235,7 +235,7 @@ pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
 
 /// The nets of `file` with each terminal's role, read from the sheet's own symbols. A dangling
 /// terminal is a net of its own; one marked deliberately unconnected is left out.
-pub(crate) fn nets_of(file: &SheetFile) -> Result<Vec<Net>, String> {
+pub(crate) fn check_sheet(file: &SheetFile) -> Result<Vec<Finding>, String> {
     let graph = file.graph()?;
     let pin = |id: &PinId| -> Option<Pin> {
         let instance = file.symbol_by_uuid(&id.symbol)?;
@@ -288,7 +288,15 @@ pub(crate) fn nets_of(file: &SheetFile) -> Result<Vec<Net>, String> {
         names: BTreeSet::new(),
         pins: vec![p],
     }));
-    Ok(nets)
+    let mut findings = check(&nets);
+    for terminal in graph.not_connected().filter_map(pin) {
+        findings.push(finding(
+            "pin not connected",
+            &[&terminal],
+            format!("{} has no connection outside its terminal", terminal.name),
+        ));
+    }
+    Ok(findings)
 }
 
 /// `Electrical rules`: each finding with its pins, and its basis where excused.
@@ -332,6 +340,13 @@ mod tests {
             names: names.iter().map(|n| (*n).to_owned()).collect(),
             pins,
         }
+    }
+
+    #[test]
+    fn supply_rules_read_a_scoped_label_without_renaming_its_net() {
+        assert!(is_return("/GND"));
+        assert_eq!(supply_volts("/+3V3"), Some(3.3));
+        assert_eq!(supply_volts("/branch/+5V"), Some(5.));
     }
 
     /// 10 line 43: each rule finds its case and attaches to its pins; an excused part keeps its

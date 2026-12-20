@@ -1010,6 +1010,7 @@ pub(crate) fn with_partition(
     graph.names.clear();
     graph.net_names.clear();
     graph.dangling.clear();
+    graph.unwired_stacks.clear();
     graph.open.clear();
     sheet.digest = sha256_hex(
         format!(

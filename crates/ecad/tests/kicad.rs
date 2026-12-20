@@ -2618,7 +2618,7 @@ fn kicad_reading(name: &str, bytes: &[u8]) -> KicadReading {
 /// Lince's reading of one sheet compared with KiCad's own, for the same bytes: the partition of
 /// every terminal into nets, an untouched terminal being a net of its own as in KiCad's
 /// netlist; the name of every labelled net; and the pins KiCad's ERC calls not connected, which
-/// are exactly the terminals alone on their net and not marked open.
+/// include a visible pin connected only to the hidden pads of its own stack.
 fn agrees_with_kicad(name: &str, bytes: &[u8]) -> SheetGraph {
     let sheet =
         SheetFile::parse(&format!("{name}.kicad_sch"), bytes).unwrap_or_else(|why| panic!("{why}"));
@@ -2653,14 +2653,7 @@ fn agrees_with_kicad(name: &str, bytes: &[u8]) -> SheetGraph {
         );
     }
 
-    let open: BTreeSet<String> = graph.open.iter().map(|p| sheet.display(p)).collect();
-    let alone: BTreeSet<String> = ours
-        .iter()
-        .filter(|net| net.len() == 1)
-        .flatten()
-        .filter(|pin| !open.contains(*pin))
-        .cloned()
-        .collect();
+    let alone: BTreeSet<String> = graph.not_connected().map(|pin| sheet.display(pin)).collect();
     assert_eq!(
         kicad.not_connected, alone,
         "{name}: the pins KiCad's ERC reports not connected"
@@ -2767,6 +2760,8 @@ fn a_split_symbol_with_stacked_pads_partitions_as_kicad_derives() {
         .collect();
     let staged = edit::apply(&mut files, &labels).expect("labels on IN and OUT");
     let graph = agrees_with_kicad("split", &staged.bytes[&file]);
+    assert_eq!(graph.unwired_stacks.len(), 1);
+    assert_eq!(graph.unwired_stacks[0].number, "3");
     assert_eq!(graph.names[&0], "S");
     assert_eq!(graph.net_names[&0], BTreeSet::from(["/S".to_owned()]));
     let sheet = SheetFile::parse(&file, &staged.bytes[&file]).expect("reparses");

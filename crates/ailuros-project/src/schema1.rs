@@ -425,9 +425,11 @@ pub fn preview(
             // A pin on the body's left points left, one on its right points right.
             let side = sides[&instance.part][&t.pad];
             let end = [at[0] + side * STUB, at[1]];
+            // The imported document names nets at project scope. A local
+            // label would re-export DRIVE as /DRIVE and change its identity.
             connections.push_str(&format!(
                 "  (wire (pts (xy {} {}) (xy {} {})) (stroke (width 0) (type default)) \
-                 (uuid {}))\n  (label {} (at {} {} {}) (effects (font (size 1.27 1.27)) \
+                 (uuid {}))\n  (global_label {} (shape passive) (at {} {} {}) (effects (font (size 1.27 1.27)) \
                  (justify {})) (uuid {}))\n",
                 nm_to_mm(at[0]),
                 nm_to_mm(at[1]),

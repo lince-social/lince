@@ -941,8 +941,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             };
             let _ = w.get(shared.turn);
             let session = shared.session.borrow();
-            Arc::from(match root(&session).and_then(|(_, file)| super::erc::nets_of(&file)) {
-                Ok(nets) => super::erc::text(&super::erc::check(&nets)),
+            Arc::from(match root(&session).and_then(|(_, file)| super::erc::check_sheet(&file)) {
+                Ok(findings) => super::erc::text(&findings),
                 Err(why) => format!("electrical rules not run: {why}"),
             })
         });

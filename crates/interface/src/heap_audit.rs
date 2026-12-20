@@ -22,6 +22,19 @@ pub fn report() -> serde_json::Value {
     }
 }
 
+/// Rust payload bytes live at the mark and the high water since the preceding
+/// mark. The process RSS and C/GPU allocations are accounted for separately.
+pub(crate) fn interval() -> Option<(usize, usize)> {
+    #[cfg(feature = "heap-audit")]
+    {
+        Some(counting::interval())
+    }
+    #[cfg(not(feature = "heap-audit"))]
+    {
+        None
+    }
+}
+
 /// Runs `f` with what it allocates counted under `name` instead of the calling thread's name.
 pub fn scope<R>(name: &'static str, f: impl FnOnce() -> R) -> R {
     #[cfg(feature = "heap-audit")]
@@ -60,6 +73,27 @@ mod counting {
     static TAKEN: AtomicUsize = AtomicUsize::new(0);
     static LIVE: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
     static BLOCKS: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
+
+    // One total across threads. Adding each thread's separate maximum would
+    // count blocks that never coexisted. The allocator path cannot allocate.
+    static TOTAL: AtomicUsize = AtomicUsize::new(0);
+    static PEAK: AtomicUsize = AtomicUsize::new(0);
+
+    fn resized(old: usize, new: usize) {
+        if new > old {
+            let growth = new - old;
+            let current = TOTAL.fetch_add(growth, Ordering::Relaxed) + growth;
+            PEAK.fetch_max(current, Ordering::Relaxed);
+        } else if old > new {
+            TOTAL.fetch_sub(old - new, Ordering::Relaxed);
+        }
+    }
+
+    pub(super) fn interval() -> (usize, usize) {
+        let current = TOTAL.load(Ordering::Relaxed);
+        let peak = PEAK.swap(current, Ordering::Relaxed);
+        (current, peak.max(current))
+    }
 
     /// The size of a glibc thread arena's heap: each starts at an address aligned to it.
     const ARENA_HEAP: usize = 64 << 20;
@@ -243,6 +277,7 @@ mod counting {
                 let p = raw.add(h);
                 p.sub(1).write(slot);
                 p.sub(3).cast::<[u8; 2]>().write(pair.to_ne_bytes());
+                resized(0, layout.size());
                 LIVE[slot as usize].fetch_add(layout.size() as i64, Ordering::Relaxed);
                 BLOCKS[slot as usize].fetch_add(1, Ordering::Relaxed);
                 p
@@ -268,6 +303,7 @@ mod counting {
                 let p = raw.add(h);
                 p.sub(1).write(slot);
                 p.sub(3).cast::<[u8; 2]>().write(pair.to_ne_bytes());
+                resized(0, layout.size());
                 LIVE[slot as usize].fetch_add(layout.size() as i64, Ordering::Relaxed);
                 BLOCKS[slot as usize].fetch_add(1, Ordering::Relaxed);
                 p
@@ -280,6 +316,7 @@ mod counting {
             unsafe {
                 let slot = ptr.sub(1).read() as usize % SLOTS;
                 let pair = u16::from_ne_bytes(ptr.sub(3).cast::<[u8; 2]>().read());
+                resized(layout.size(), 0);
                 LIVE[slot].fetch_sub(layout.size() as i64, Ordering::Relaxed);
                 BLOCKS[slot].fetch_sub(1, Ordering::Relaxed);
                 pair_add(pair, -(layout.size() as i64));
@@ -307,6 +344,7 @@ mod counting {
                 if raw.is_null() {
                     return raw;
                 }
+                resized(layout.size(), new_size);
                 LIVE[slot].fetch_add(new_size as i64 - layout.size() as i64, Ordering::Relaxed);
                 let pair = pair_of(slot as u8, heap_of(raw));
                 pair_add(old_pair, -(layout.size() as i64));
@@ -412,6 +450,8 @@ mod counting {
                 })
                 .expect("thread");
             let (v, w) = t.join().expect("joined");
+            let (live, peak) = super::interval();
+            assert!(live >= v.capacity() + w.capacity() && peak >= live);
             assert!(
                 before("audit-test") >= 4 * 1024,
                 "the thread's 4 MiB counted against it"

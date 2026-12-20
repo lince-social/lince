@@ -1998,6 +1998,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             true,
         ));
     }
+    let mut competing = super::cost::competing_jobs();
     let started = Instant::now();
     let mut results = Vec::new();
     let mut stopped = false;
@@ -2068,20 +2069,26 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 }
                 result
             });
-            // The case's own result is the candidate's first run; it passes only when the last
-            // attempt's every run passed, and it carries the whole paired report.
+            // A repeated measurement can resolve noise. It cannot erase a
+            // timeout or a correctness failure in either set of runs.
             let mut result = first.unwrap_or_else(|| json!({ "case": case.name, "file": file }));
-            let clean = report
-                .pointer("/attempts")
-                .and_then(serde_json::Value::as_array)
-                .and_then(|a| a.last())
-                .is_some_and(|last| {
+            let complete = report["attempts"].as_array().is_some_and(|attempts| {
+                !attempts.is_empty() && attempts.iter().all(|attempt| {
                     ["candidate", "baseline"].iter().all(|v| {
-                        last[*v]["failures"].as_array().is_some_and(Vec::is_empty)
+                        attempt[*v]["failures"].as_array().is_some_and(Vec::is_empty)
                     })
-                });
+                })
+            });
+            let clean = complete && report["comparison"]["state"] == "compared";
             if !clean && result.pointer("/failure/reason").is_none() {
-                result["failure"] = json!({ "file": file, "reason": "a paired run failed: see paired.attempts" });
+                let reason = if !complete {
+                    "A paired run failed. See paired.attempts."
+                } else if report["comparison"]["state"] == "review" {
+                    "The repeated comparison exceeds the review threshold. See paired.comparison.review."
+                } else {
+                    "The comparison is still noisy or incomplete. See paired.comparison.repeat."
+                };
+                result["failure"] = json!({ "file": file, "reason": reason });
             }
             result["passed"] = json!(clean);
             result["paired"] = report;
@@ -2190,11 +2197,14 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     let phases = super::cost::phases(&results);
     let cost = (!phases.is_empty() || o.reference.is_some()).then(|| {
         let frozen = frozen(&cases, &results, &o.root, o.temperature);
+        competing.extend(super::cost::competing_jobs());
+        competing.sort();
+        competing.dedup();
         super::cost::verdict(
             &super::cost::installation(&frozen),
             o.reference.as_deref(),
             &phases,
-            &super::cost::competing_jobs(),
+            &competing,
         )
     });
     let report = json!({

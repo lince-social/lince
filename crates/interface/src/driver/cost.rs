@@ -33,6 +33,7 @@ static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::ne
 /// covered answer different questions. The peak is reset for the next phase; `peak_reset` says
 /// whether that worked.
 pub(super) fn mark(phase: &str, sim_ns: Option<u64>) -> Value {
+    let heap = crate::heap_audit::interval();
     let elapsed = ORIGIN.get_or_init(std::time::Instant::now).elapsed();
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let kib = |key: &str| status_kib(&status, key);
@@ -45,6 +46,8 @@ pub(super) fn mark(phase: &str, sim_ns: Option<u64>) -> Value {
         "elapsed_ms": elapsed.as_secs_f64() * 1e3,
         "sim_ms": sim_ns.map(|ns| ns as f64 / 1e6),
         "rss_kib": rss,
+        "rust_live_bytes": heap.map(|(live, _)| live),
+        "rust_peak_bytes": heap.map(|(_, peak)| peak),
         "peak_kib": peak,
         "peak_reset": reset,
     })
@@ -167,6 +170,7 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "build": if cfg!(debug_assertions) { "debug" } else { "release" },
         "measure": cfg!(feature = "measure"),
+        "heap_audit": cfg!(feature = "heap-audit"),
         "test_clock": cfg!(feature = "test-clock"),
         "inputs": cases,
         "assets": assets,
@@ -215,9 +219,23 @@ pub(super) fn competing_jobs() -> Vec<String> {
             let name = e.file_name().to_string_lossy().to_string();
             name.chars().all(|c| c.is_ascii_digit()) && name != me
         })
-        .filter_map(|e| std::fs::read_to_string(e.path().join("comm")).ok())
-        .map(|comm| comm.trim().to_owned())
-        .filter(|comm| JOBS.contains(&comm.as_str()))
+        .filter_map(|e| {
+            let comm = std::fs::read_to_string(e.path().join("comm")).ok()?;
+            let name = comm.trim();
+            if !JOBS.contains(&name) {
+                return None;
+            }
+            // NixOS keeps a socket listener alive even on an idle installation.
+            // A real build still counts, as do active daemon processes.
+            if matches!(name, "nix-daemon" | "rust-analyzer")
+                && std::fs::read_to_string(e.path().join("status")).is_ok_and(|status| {
+                    status.lines().any(|l| l.starts_with("State:") && l.contains("(sleeping)"))
+                })
+            {
+                return None;
+            }
+            Some(name.to_owned())
+        })
         .collect();
     found.sort();
     found.dedup();
@@ -252,6 +270,8 @@ pub(super) fn phases(results: &[Value]) -> Vec<Value> {
                 "elapsed_ms": since("elapsed_ms"),
                 "sim_ms": since("sim_ms"),
                 "rss_kib": mark["rss_kib"],
+                "rust_live_bytes": mark["rust_live_bytes"],
+                "rust_peak_bytes": if before.is_some() { mark["rust_peak_bytes"].clone() } else { Value::Null },
                 "peak_kib": if isolated { mark["peak_kib"].clone() } else { Value::Null },
                 "baseline": before.is_none(),
             }));
@@ -286,6 +306,11 @@ pub(super) fn verdict(
                 "{case} · {name}: the peak could not be isolated from the process's lifetime peak \
                  (/proc/self/clear_refs was not writable)"
             ));
+        }
+        if here["heap_audit"] == json!(true)
+            && (phase["rust_live_bytes"].is_null() || phase["rust_peak_bytes"].is_null())
+        {
+            open.push(format!("{case} · {name}: the Rust heap peak or settled size is missing"));
         }
         if phase["rss_kib"].is_null() {
             open.push(format!("{case} · {name}: the resident memory could not be read"));

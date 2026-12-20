@@ -100,6 +100,12 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
         .filter_map(|p| p["elapsed_ms"].as_f64())
         .collect();
     let (cpu, elapsed, sim) = (total("cpu_ms"), total("elapsed_ms"), total("sim_ms"));
+    // A peak is comparable only if every phase supplied it. A resident
+    // process high water cannot substitute for a peak of live allocations.
+    let peak = |key: &str| -> Option<u64> {
+        measured.iter().map(|p| p[key].as_u64()).collect::<Option<Vec<_>>>()?
+            .into_iter().max()
+    };
     let throughput = match (sim, elapsed) {
         (Some(sim), Some(wall)) if sim > 0. && wall > 0. => {
             json!({ "value": sim / wall, "unit": "simulated s per wall s" })
@@ -139,6 +145,8 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
         "cpu_ms": cpu,
         "elapsed_ms": elapsed,
         "sim_ms": sim,
+        "rust_peak_bytes": peak("rust_peak_bytes"),
+        "peak_resident_kib": peak("peak_kib"),
         "latency_ms": latencies,
         "latency_p95_ms": rank95(&latencies),
         "latency_rank": (!latencies.is_empty())
@@ -154,6 +162,9 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
 pub fn summary(runs: &[Value]) -> Value {
     let all = |f: &dyn Fn(&Value) -> Option<f64>| -> Vec<f64> { runs.iter().filter_map(f).collect() };
     let cpu = all(&|r| r["cpu_ms"].as_f64());
+    let elapsed = all(&|r| r["elapsed_ms"].as_f64());
+    let heap = all(&|r| r["rust_peak_bytes"].as_f64());
+    let rss = all(&|r| r["peak_resident_kib"].as_f64());
     let throughput = all(&|r| r.pointer("/throughput/value").and_then(Value::as_f64));
     let p95 = all(&|r| r["latency_p95_ms"].as_f64());
     let worst = |samples: &[f64], higher_is_worse: bool| {
@@ -169,6 +180,9 @@ pub fn summary(runs: &[Value]) -> Value {
     json!({
         "runs": runs,
         "cpu_ms": { "samples": cpu, "median": median(&cpu), "worst": worst(&cpu, true) },
+        "elapsed_ms": { "samples": elapsed, "median": median(&elapsed), "worst": worst(&elapsed, true) },
+        "rust_peak_bytes": { "samples": heap, "median": median(&heap), "worst": worst(&heap, true) },
+        "peak_resident_kib": { "samples": rss, "median": median(&rss), "worst": worst(&rss, true) },
         "throughput": {
             "samples": throughput,
             "median": median(&throughput),
@@ -195,6 +209,13 @@ fn noisy(samples: &[f64]) -> bool {
 /// The candidate against the baseline by medians, `compared` or `repeat` with every reason.
 pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     let mut repeat: Vec<String> = Vec::new();
+    let audited = [candidate, baseline].iter().any(|s| {
+        s["rust_peak_bytes"]["samples"].as_array().is_some_and(|v| !v.is_empty())
+    });
+    let same_units = candidate["throughput"]["unit"] == baseline["throughput"]["unit"];
+    if !same_units {
+        repeat.push("different throughput units".to_owned());
+    }
     for (word, s) in [("candidate", candidate), ("baseline", baseline)] {
         let runs = s["runs"].as_array().map_or(0, Vec::len);
         if runs < trials {
@@ -203,7 +224,10 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
         if let Some(failures) = s["failures"].as_array().filter(|f| !f.is_empty()) {
             repeat.push(format!("{word}: {} run(s) failed", failures.len()));
         }
-        for key in ["cpu_ms", "throughput"] {
+        for key in ["cpu_ms", "elapsed_ms", "throughput", "peak_resident_kib", "rust_peak_bytes"] {
+            if key == "rust_peak_bytes" && !audited {
+                continue;
+            }
             let samples: Vec<f64> = s[key]["samples"]
                 .as_array()
                 .map(|a| a.iter().filter_map(Value::as_f64).collect())
@@ -229,12 +253,27 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
             _ => None,
         }
     };
+    let mut review = Vec::new();
+    for key in ["cpu_ms", "elapsed_ms", "rust_peak_bytes"] {
+        if ratio(key).is_some_and(|r| r > 1.10) {
+            review.push(format!("{key} rose by more than 10%"));
+        }
+    }
+    let throughput = ratio("throughput").filter(|_| same_units);
+    if throughput.is_some_and(|r| r < 0.90) {
+        review.push("throughput fell by more than 10%".to_owned());
+    }
     json!({
-        "state": if repeat.is_empty() { "compared" } else { "repeat" },
+        "state": if !repeat.is_empty() { "repeat" }
+            else if !review.is_empty() { "review" }
+            else { "compared" },
         "repeat": repeat,
-        // Below 1: the candidate spends less CPU. Above 1: the candidate does more per second.
+        "review": review,
         "cpu_ms_median_ratio": ratio("cpu_ms"),
-        "throughput_median_ratio": ratio("throughput"),
+        "elapsed_ms_median_ratio": ratio("elapsed_ms"),
+        "rust_peak_bytes_median_ratio": ratio("rust_peak_bytes"),
+        "peak_resident_kib_median_ratio": ratio("peak_resident_kib"),
+        "throughput_median_ratio": throughput,
     })
 }
 
@@ -260,7 +299,7 @@ pub fn paired(
         }
         let (candidate, baseline) = (summary(&candidate), summary(&baseline));
         let comparison = compare(&candidate, &baseline, trials);
-        let again = comparison["state"] == json!("repeat");
+        let again = comparison["state"] != json!("compared");
         attempts.push(json!({
             "attempt": attempt,
             "order": (0..trials)
@@ -313,6 +352,23 @@ mod tests {
         assert_eq!(rank95(&[]), None);
         assert_eq!(median(&[3., 1., 2.]), Some(2.));
         assert_eq!(median(&[4., 1., 2., 3.]), Some(2.5));
+    }
+
+    #[test]
+    fn a_regression_is_confirmed_and_the_heap_is_not_inferred_from_residency() {
+        let report = paired(TRIALS, |version, _, _| {
+            let mut run = result(true, &[10.], 10.);
+            let peak = if version == Version::Candidate { 111 } else { 100 };
+            run["steps"][1]["detail"]["rust_peak_bytes"] = json!(peak);
+            run
+        });
+        assert_eq!(report["attempts"].as_array().unwrap().len(), 2);
+        assert_eq!(report["comparison"]["state"], "review");
+        assert_eq!(report["comparison"]["rust_peak_bytes_median_ratio"], 1.11);
+        assert_eq!(report["comparison"]["peak_resident_kib_median_ratio"], 1.0);
+        let unaudited = paired(TRIALS, |_, _, _| result(true, &[10.], 10.));
+        assert!(unaudited["comparison"]["rust_peak_bytes_median_ratio"].is_null());
+        assert_eq!(unaudited["comparison"]["state"], "compared");
     }
 
     /// Five paired trials alternate which version runs first, keep every run, and compare medians;

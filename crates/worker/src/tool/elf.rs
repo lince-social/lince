@@ -223,14 +223,14 @@ pub fn loaded_by(program: &Path) -> Result<Vec<PathBuf>, String> {
     loaded_with(program, None)
 }
 
-/// KiCad loads its schematic or PCB engine on demand. Resolve just the
-/// reviewed engine beside the CLI and its ELF dependencies, never the bin
-/// directory. The graphical engine links a larger, still bounded library set.
+/// Resolve the selected KiCad engines as one bounded dependency graph,
+/// including shared dependencies only once.
 pub(super) fn loaded_with(
     program: &Path,
-    engine: Option<&'static str>,
+    engines: impl IntoIterator<Item = &'static str>,
 ) -> Result<Vec<PathBuf>, String> {
-    let max_objects = if engine.is_some() { MAX_KICAD_OBJECTS } else { MAX_OBJECTS };
+    let mut engines = engines.into_iter().peekable();
+    let max_objects = if engines.peek().is_some() { MAX_KICAD_OBJECTS } else { MAX_OBJECTS };
     let exe = fs::canonicalize(program).map_err(|e| format!("{}: {e}", program.display()))?;
     let main = read(&exe)?;
     let Some(interpreter) = main.interpreter.clone() else {
@@ -261,7 +261,7 @@ pub(super) fn loaded_with(
     let rpath = search(main.rpath.as_deref(), &origin);
     let machine = main.machine;
     queue.push_back((main, origin.clone(), rpath));
-    if let Some(name) = engine {
+    for name in engines {
         let path = origin.join(name);
         if path.try_exists().map_err(|e| format!("{}: {e}", path.display()))? {
             let module = read(&path)?;
@@ -272,7 +272,7 @@ pub(super) fn loaded_with(
             }
             files.push(path);
             let rpath = search(module.rpath.as_deref(), &origin);
-            queue.push_back((module, origin, rpath));
+            queue.push_back((module, origin.clone(), rpath));
         }
     }
     while let Some((object, origin, inherited)) = queue.pop_front() {
@@ -516,6 +516,13 @@ mod tests {
             loaded_with(&program, Some("_eeschema.kiface")).unwrap(),
             [loader, engine.clone(), library_path.clone()]
         );
+        let both = loaded_with(
+            &program,
+            crate::tool::kicad::engines(&crate::tool::kicad::NETLIST).iter().copied(),
+        ).unwrap();
+        assert!(both.contains(&root.join("_pcbnew.kiface")));
+        assert!(both.contains(&engine));
+        assert_eq!(both.iter().filter(|path| *path == &library_path).count(), 1);
         fs::remove_file(&engine).unwrap();
         std::os::unix::fs::symlink(library_path, &engine).unwrap();
         assert!(loaded_with(&program, Some("_eeschema.kiface")).is_err());

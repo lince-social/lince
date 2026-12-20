@@ -576,10 +576,7 @@ pub fn loaded_readable(adapter: &Adapter, program: &Path) -> Vec<PathBuf> {
         .into_iter()
         .filter_map(|path| fs::canonicalize(path).ok())
         .collect();
-    match kicad::engine(adapter) {
-        Some(engine) => elf::loaded_with(program, Some(engine)),
-        None => elf::loaded_by(program),
-    }
+    elf::loaded_with(program, kicad::engines(adapter).iter().copied())
         .unwrap_or_default()
         .into_iter()
         .filter(|path| !covered.iter().any(|declared| path.starts_with(declared)))

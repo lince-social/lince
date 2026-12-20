@@ -1252,15 +1252,17 @@ fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), 
                 )
             })?;
         if program == "kicad-cli" {
-            // KiCad opens the schematic engine beside the executable.
-            let engine = lince_worker::tool::kicad::engine(&lince_worker::tool::kicad::NETLIST)
-                .ok_or("the KiCad netlist adapter has no engine")?;
+            // Retain the same sibling modules the configured CLI loads
+            // in place. Hash each separately with the other provider inputs.
+            use lince_worker::tool::kicad;
             let real = found.canonicalize().map_err(|e| format!("{}: {e}", found.display()))?;
-            let source = real.with_file_name(engine);
-            if source.is_file() {
-                let file = folder.join(engine);
-                std::fs::copy(&source, &file).map_err(|e| format!("{}: {e}", source.display()))?;
-                read.push((format!("provider/{engine}"), super::verification::file_sha256(&file)?));
+            for engine in kicad::engines(&kicad::NETLIST) {
+                let source = real.with_file_name(engine);
+                if source.is_file() {
+                    let file = folder.join(engine);
+                    std::fs::copy(&source, &file).map_err(|e| format!("{}: {e}", source.display()))?;
+                    read.push((format!("provider/{engine}"), super::verification::file_sha256(&file)?));
+                }
             }
         }
         let to = if matches!(program.as_str(), "iverilog" | "vvp") {

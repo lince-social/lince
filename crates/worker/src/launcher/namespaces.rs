@@ -1,7 +1,8 @@
 //! Namespace choices made by the launcher, before it starts the shim.
 //!
 //! ngspice uses libc's tmpfile(), which can open /tmp itself even when TMPDIR
-//! names a private directory. Give it the same disposable, non-executable
+//! names a private directory. KiCad also writes its instance lock there.
+//! Give these tools the same disposable, non-executable
 //! staging folder under that name. A failed mount must stop the launch
 //! before the shim can ever receive a writable rule for /tmp.
 
@@ -31,7 +32,9 @@ impl Plan {
         job: &mut ToolJob,
         shim: &mut PathBuf,
     ) -> Result<Self, String> {
-        if request.name != crate::tool::ngspice::BATCH.id {
+        let kicad = crate::tool::adapter(&request.name)
+            .is_some_and(|a| crate::tool::kicad::engine(a).is_some());
+        if request.name != crate::tool::ngspice::BATCH.id && !kicad {
             return Ok(if request.needs_network {
                 Self::Network
             } else {
@@ -39,7 +42,7 @@ impl Plan {
             });
         }
         if request.needs_network || request.runs_what_it_writes {
-            return Err("The batch solver requires offline, non-executable staging".into());
+            return Err("The tool requires offline, non-executable staging".into());
         }
         let alias = [c"/mnt", c"/var/tmp"]
             .into_iter()
@@ -53,10 +56,10 @@ impl Plan {
                     && !request.readable.iter().any(|p| p.starts_with(path))
                     && !job.argv.iter().any(|a| Path::new(a).starts_with(path))
             })
-            .ok_or("No unused mount point for the solver's private temporary directory")?;
+            .ok_or("No unused mount point for the tool's private temporary directory")?;
         let root = Path::new(std::ffi::OsStr::from_bytes(alias.to_bytes()));
         let staging = CString::new(job.work.as_os_str().as_bytes())
-            .map_err(|_| "Invalid solver staging path")?;
+            .map_err(|_| "Invalid tool staging path")?;
         *shim = input(shim, root)?;
         job.program = input(&job.program, root)?;
         for path in &mut request.readable {

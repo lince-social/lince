@@ -71,13 +71,21 @@ const RIGHTS: Rights = Rights {
             local footprint collections, symbols and third-party 3D assets need individual review",
 };
 
-/// The one KiCad engine that this invocation opens beside the real CLI.
-pub fn engine(adapter: &Adapter) -> Option<&'static str> {
+/// KiCad 10 also loads the board engine when opening a schematic project,
+/// and the schematic engine when checking board parity. Grant these exact
+/// sibling modules and their dependencies, never the installation directory.
+pub fn engines(adapter: &Adapter) -> &'static [&'static str] {
     match adapter.id {
-        "kicad.sch.netlist" | "kicad.sch.erc" => Some("_eeschema.kiface"),
-        "kicad.pcb.drc" | "kicad.pcb.ipc2581" => Some("_pcbnew.kiface"),
-        _ => None,
+        "kicad.sch.netlist" | "kicad.sch.erc" => &["_eeschema.kiface", "_pcbnew.kiface"],
+        "kicad.pcb.drc" => &["_pcbnew.kiface", "_eeschema.kiface"],
+        "kicad.pcb.ipc2581" => &["_pcbnew.kiface"],
+        _ => &[],
     }
+}
+
+/// The primary engine of this invocation.
+pub fn engine(adapter: &Adapter) -> Option<&'static str> {
+    engines(adapter).first().copied()
 }
 
 /// The versions this adapter was reviewed against. KiCad 10.0 is the project source format the

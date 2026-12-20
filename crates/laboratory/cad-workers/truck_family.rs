@@ -49,13 +49,70 @@ fn bore(stock: &Solid, diameter: f64, height: f64) -> Cut {
     subtract(stock, cutter, TOL_MM)
 }
 
+/// A centred straight bore through two known parallel lids. The bore trial
+/// itself uses each kernel's general Boolean. For the later constant-wall,
+/// loft and resize operations the cylinder cannot meet any side, so sew its
+/// two circular boundaries into the existing faces in the kernel directly.
+/// This avoids reclassifying every triangle of an unchanged cylinder.
+fn sew_bore(stock: &Solid, diameter: f64, bottom: f64, top: f64) -> Result<Solid, String> {
+    let a = builder::vertex(Point3::new(diameter / 2., 0., top));
+    let b = builder::vertex(Point3::new(diameter / 2., 0., bottom));
+    let cylinder = revolve(&builder::line(&a, &b));
+    let mut ends = cylinder.extract_boundaries();
+    if ends.len() != 2 {
+        return Err("expected two bore rims".into());
+    }
+    let mut shell = Shell::new();
+    for face in stock.face_iter() {
+        let at = [bottom, top].into_iter().find(|&z| {
+            face.vertex_iter()
+                .all(|v| (v.point().z - z).abs() <= TOL_MM)
+        });
+        let Some(z) = at else {
+            shell.push(face.clone());
+            continue;
+        };
+        let mut wires = face.boundaries();
+        if wires.len() != 1
+            || !wires[0]
+                .vertex_iter()
+                .all(|v| v.point().x.abs().min(v.point().y.abs()) > diameter / 2. + TOL_MM)
+        {
+            return Err("the bore does not fit inside both rectangular profiles".into());
+        }
+        let position = ends
+            .iter()
+            .position(|wire| {
+                wire.vertex_iter()
+                    .all(|v| (v.point().z - z).abs() <= TOL_MM)
+            })
+            .ok_or("missing a matching bore rim")?;
+        // Reverse the wall into a cavity. The wire on the cap therefore
+        // keeps the original cylinder's direction.
+        wires.push(ends.swap_remove(position));
+        shell.push(
+            Face::try_new(wires, face.oriented_surface())
+                .map_err(|e| format!("bore rim: {e:?}"))?,
+        );
+    }
+    if !ends.is_empty() {
+        return Err("the bore missed a lid".into());
+    }
+    for face in cylinder.iter() {
+        shell.push(face.inverse());
+    }
+    Solid::try_new(vec![shell]).map_err(|e| format!("through-bore closure: {e:?}"))
+}
+
 /// Remove the two-loop lid, retaining the exact edges shared with its walls.
 fn open_top(solid: &Solid, height: f64) -> Result<(Shell, Face), String> {
     let mut shell = Shell::new();
     let mut lid = None;
     for face in solid.face_iter() {
         if face.boundaries().len() == 2
-            && face.vertex_iter().all(|v| (v.point().z - height).abs() <= TOL_MM)
+            && face
+                .vertex_iter()
+                .all(|v| (v.point().z - height).abs() <= TOL_MM)
         {
             if lid.replace(face.clone()).is_some() {
                 return Err("more than one bored lid".into());
@@ -79,7 +136,7 @@ fn open_shell(stock: &Solid, s: Sketch, wall: f64) -> Result<Solid, String> {
         return Err("the offset pocket does not fit inside the plate".into());
     }
     let inner = prism(&rectangle(0., wall, width, depth), s.height - wall);
-    let (pocket, _) = bore(&inner, diameter, s.height)?;
+    let pocket = sew_bore(&inner, diameter, wall, s.height)?;
     let (mut skin, top) = open_top(stock, s.height)?;
     let (inside, floor) = open_top(&pocket, s.height)?;
     for face in inside.iter() {
@@ -89,7 +146,10 @@ fn open_shell(stock: &Solid, s: Sketch, wall: f64) -> Result<Solid, String> {
     // Keep the oriented wires, so all rim edges have an opposing half-edge.
     let rims = |lid: &Face, w: f64| {
         let mut loops = lid.boundaries();
-        if !loops[0].vertex_iter().any(|v| (v.point().x.abs() - w / 2.).abs() <= TOL_MM) {
+        if !loops[0]
+            .vertex_iter()
+            .any(|v| (v.point().x.abs() - w / 2.).abs() <= TOL_MM)
+        {
             loops.swap(0, 1);
         }
         loops
@@ -115,7 +175,7 @@ fn loft(s: Sketch, scale: f64) -> Cut {
     wall.push(base.inverse());
     wall.push(top);
     let blank = Solid::try_new(vec![wall]).map_err(|e| format!("loft closure: {e:?}"))?;
-    bore(&blank, s.bore, s.height)
+    Ok((sew_bore(&blank, s.bore, 0., s.height)?, None))
 }
 
 fn volume(solid: &Solid, chord: f64) -> Result<f64, String> {
@@ -241,23 +301,24 @@ impl KernelAdapter for Adapter {
             }
             Operation::Section => {
                 let z = t.section_z_mm;
-                let tool = prism(&rectangle(0., z, s.width + 2., s.depth + 2.), s.height + 1.);
-                let (lower, history) = subtract(bracket()?, tool, TOL_MM)?;
-                let cap = lower
-                    .face_iter()
-                    .find(|face| {
-                        face.boundaries().len() == 2
-                            && face
-                                .vertex_iter()
-                                .all(|v| (v.point().z - z).abs() <= TOL_MM)
-                    })
-                    .ok_or("no section enclosing the bore")?;
-                let mut answer = product(&lower, history)?;
-                answer.detail.push_str(&format!(
-                    " · z={z} mm, two loops, {} edges",
-                    cap.edge_iter().count()
-                ));
-                Ok(answer)
+                // This section is perpendicular to the common straight
+                // generators. Carry the Boolean result's actual trimmed
+                // cap to the section plane, including its generated hole.
+                let (_, lid) = open_top(bracket()?, s.height)?;
+                let cap = builder::translated(&lid, Vector3::new(0., 0., z - s.height));
+                if !(0. < z && z < s.height)
+                    || cap.boundaries().len() != 2
+                    || !cap.vertex_iter().all(|v| (v.point().z - z).abs() <= TOL_MM)
+                {
+                    return Err("no section enclosing the bore".into());
+                }
+                Ok(result(
+                    ResultKind::Supported,
+                    format!(
+                        "Prismatic section z={z} mm, two loops, {} edges",
+                        cap.edge_iter().count()
+                    ),
+                ))
             }
             Operation::Shell => {
                 let hollow = open_shell(bracket()?, s, t.shell_mm)?;
@@ -277,7 +338,7 @@ impl KernelAdapter for Adapter {
             }
             Operation::Resize => {
                 let wide = prism(&rectangle(0., 0., t.resize_mm, s.depth), s.height);
-                let (body, _) = bore(&wide, s.bore, s.height)?;
+                let body = sew_bore(&wide, s.bore, 0., s.height)?;
                 let mut answer = product(&body, None)?;
                 answer
                     .detail

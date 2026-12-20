@@ -9,6 +9,7 @@ use family::Cut;
 use model::{Solid, builder::tsweep as extrude};
 use step::heal;
 
+const DIRECT_BORE: bool = true;
 const ID: (&str, &str) = ("truck", "modeling 0.6.0, shapeops 0.4.0");
 
 fn subtract(stock: &Solid, mut tool: Solid, tol: f64) -> Cut {

@@ -6,6 +6,7 @@ use model::{
     builder::{self, extrude},
 };
 
+const DIRECT_BORE: bool = false;
 const ID: (&str, &str) = ("monstertruck", "modeling, solid and meshing 0.4.3");
 
 fn revolve(line: &Edge) -> Shell {

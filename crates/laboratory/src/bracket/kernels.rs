@@ -561,8 +561,10 @@ impl Comparison {
 ///
 /// - **Rounding and shelling decide it.** brepkit is the only candidate whose adapter rounds edges
 ///   natively (`blend_ops::fillet_v2`) *and* shells natively (`shell_op::shell`). The truck family
-///   (truck, monstertruck, SolidCraft) has no edge-rounding adapter and only imitates a shell by
-///   two Boolean differences; arris has no constraint solver, so the sketch and over-constraint
+///   (truck, monstertruck, SolidCraft) has no edge-rounding adapter and builds the shell by
+///   sewing the offset pocket. Truck and SolidCraft have a specialized centred through-cut
+///   with no cross-operation face history. Their split trial uses the general Boolean on
+///   the disjoint groove. Arris has no constraint solver, so the sketch and over-constraint
 ///   trials are unavailable.
 /// - **Precision.** brepkit reports the bored plate's volume at two deflections, 0.001 and
 ///   0.01 mm, with their difference as its error estimate, which [`Evidence::qualify`] holds to

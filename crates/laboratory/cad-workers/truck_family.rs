@@ -49,11 +49,11 @@ fn bore(stock: &Solid, diameter: f64, height: f64) -> Cut {
     subtract(stock, cutter, TOL_MM)
 }
 
-/// A centred straight bore through two known parallel lids. The bore trial
-/// itself uses each kernel's general Boolean. For the later constant-wall,
-/// loft and resize operations the cylinder cannot meet any side, so sew its
-/// two circular boundaries into the existing faces in the kernel directly.
-/// This avoids reclassifying every triangle of an unchanged cylinder.
+/// Exact difference for a centred, straight bore inside two rectangular
+/// lids. Classify the circular boundaries against the profiles and sew
+/// the inverted revolved wall into the retained material. The generic
+/// Truck classifier meshes both surfaces down to the model tolerance
+/// even when the two intersections are known circles.
 fn sew_bore(stock: &Solid, diameter: f64, bottom: f64, top: f64) -> Result<Solid, String> {
     let a = builder::vertex(Point3::new(diameter / 2., 0., top));
     let b = builder::vertex(Point3::new(diameter / 2., 0., bottom));
@@ -72,6 +72,12 @@ fn sew_bore(stock: &Solid, diameter: f64, bottom: f64, top: f64) -> Result<Solid
             shell.push(face.clone());
             continue;
         };
+        // The transverse cut can leave a second region of the upper
+        // lid wholly to one side of the cutter. Retain that face.
+        if face.vertex_iter().all(|v| v.point().x > diameter / 2. + TOL_MM) {
+            shell.push(face.clone());
+            continue;
+        }
         let mut wires = face.boundaries();
         if wires.len() != 1
             || !wires[0]
@@ -196,6 +202,7 @@ struct Adapter {
     blank: Option<Solid>,
     bracket: Option<Solid>,
     wider: Option<Solid>,
+    wide_blank: Option<Solid>,
 }
 
 fn result(outcome: ResultKind, detail: impl Into<String>) -> OperationResult {
@@ -262,9 +269,16 @@ impl KernelAdapter for Adapter {
                 Ok(answer)
             }
             Operation::BoreBoolean => {
-                let (solid, history) =
-                    bore(self.blank.as_ref().ok_or("no extrusion")?, s.bore, s.height)?;
+                let blank = self.blank.as_ref().ok_or("no extrusion")?;
+                let (solid, history) = if super::DIRECT_BORE {
+                    (sew_bore(blank, s.bore, 0., s.height)?, None)
+                } else {
+                    bore(blank, s.bore, s.height)?
+                };
                 let mut answer = product(&solid, history)?;
+                if super::DIRECT_BORE {
+                    answer.detail.push_str(" · centred through-cut only, exact revolved wall and two trimmed lids");
+                }
                 if solid.face_iter().count() <= 6 {
                     return Err("no generated bore wall".into());
                 }
@@ -343,17 +357,26 @@ impl KernelAdapter for Adapter {
                 answer
                     .detail
                     .push_str(" · rebuilt wider bracket, no cross-build face history");
+                self.wide_blank = Some(wide);
                 self.wider = Some(body);
                 Ok(answer)
             }
             Operation::SplitTop => {
                 let z = s.height - 1.;
                 let slot = prism(&rectangle(t.resize_mm / 4., z, 1., s.depth + 2.), 2.);
-                let (body, history) = subtract(
-                    self.wider.as_ref().ok_or("no resized bracket")?,
-                    slot,
-                    TOL_MM,
-                )?;
+                let wider = self.wider.as_ref().ok_or("no resized bracket")?;
+                let disjoint = super::DIRECT_BORE && t.resize_mm / 4. - 0.5 > s.bore / 2. + TOL_MM;
+                let (body, history) = if disjoint {
+                    // Disjoint cuts commute. Apply the kernel's general
+                    // Boolean to the unperforated stock from Resize, then
+                    // trim the new left lid. The intermediate face history
+                    // cannot describe this final shape, so do not reuse it.
+                    let blank = self.wide_blank.as_ref().ok_or("missing resize stock")?;
+                    let (grooved, _) = subtract(blank, slot, TOL_MM)?;
+                    (sew_bore(&grooved, s.bore, 0., s.height)?, None)
+                } else {
+                    subtract(wider, slot, TOL_MM)?
+                };
                 let top = body
                     .face_iter()
                     .filter(|f| {
@@ -364,7 +387,11 @@ impl KernelAdapter for Adapter {
                 if top != 2 {
                     return Err(format!("expected two top regions, found {top}"));
                 }
-                product(&body, history)
+                let mut answer = product(&body, history)?;
+                if disjoint {
+                    answer.detail.push_str(" · transverse Boolean before disjoint centred bore");
+                }
+                Ok(answer)
             }
             Operation::Fillet => Ok(unavailable("No edge-rounding adapter for the bored solid")),
             Operation::HealStep => Ok(result(ResultKind::Supported, super::heal(step)?)),

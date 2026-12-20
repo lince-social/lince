@@ -10,6 +10,7 @@ use lince_laboratory::bracket::history::History;
 use model::{Solid, builder::tsweep as extrude};
 use step::heal;
 
+const DIRECT_BORE: bool = true;
 const ID: (&str, &str) = (
     "SolidCraft + truck patches",
     "SolidCraft 0.18.2 / 4927214976ff, truck-modeling 0.6.0",

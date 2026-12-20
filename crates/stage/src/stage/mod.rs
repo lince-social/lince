@@ -2960,8 +2960,13 @@ impl<H: Host> Stage<H> {
                 }
                 ShellRequest::FrameRequest { item } => self.request_frame(item),
                 ShellRequest::WatchPresentation { item, stamp } => {
-                    if self.item_row(item).is_some() {
+                    if let Some(row) = self.item_row(item) {
                         self.frames.watch(item, txn.turn, stamp);
+                        // A coalesced text update can leave an otherwise
+                        // idle output without damage for the watched turn.
+                        // Schedule a draw. Only on_presented can answer it.
+                        let bounds = self.row_text_bounds(row);
+                        self.damage_row(row, &bounds);
                     }
                 }
                 ShellRequest::Remove { items } => self.remove_items(&items),

@@ -265,8 +265,9 @@ pub(crate) fn check(
         }
         if id == "ailuros.workspace-interaction" && painted && row["frames"]["passed"] != true {
             gaps.push(format!(
-                "workspace needs a complete 60 Hz frame trace within all limits, see frames: {}",
-                row["frames"]["open"]
+                "workspace needs a complete 60 Hz trace, on time {} (min 0.99), median Stage CPU {} ms (max 1), press p95 {} ms (max 33), continuous at rest {}, gaps {}",
+                row["frames"]["on_time_fraction"], row["frames"]["stage_cpu_p50_ms"],
+                row["frames"]["press_p95_ms"], row["frames"]["continuous_at_rest"], row["frames"]["open"]
             ));
         }
     }

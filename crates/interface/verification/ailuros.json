@@ -15350,6 +15350,24 @@
      "tolerance": "exact",
      "evidence": "the test output",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Reuse parsed electronics only while their inputs match",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/src/session/drawings.rs",
+       "name": "drawings_follow_members_even_across_removal_and_failed_reads"
+      }
+     },
+     "positive": "Select the sheet and board again after editing a note",
+     "failure": "Remove a sheet, add a second project file or replace a board with invalid bytes",
+     "expected": "Unchanged drawings retain identity, removed and malformed data fail, and repair is read anew",
+     "independent": "Compare pointer identity and the restored root against the first read",
+     "units": "shared readings and parse results",
+     "tolerance": "exact identity and errors",
+     "evidence": "Revision, compiled test identity, input, observed result and first failing comparison",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"
@@ -22246,6 +22264,24 @@
      "units": "ns",
      "tolerance": "exact",
      "evidence": "The next poll instant for the unobserved, overdue, replaced and idle units",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "A queued click still paints the pressed control before executing the action",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/content/tests/protocol.rs",
+       "name": "a_queued_release_cannot_hide_pressed_button_feedback"
+      }
+     },
+     "positive": "Queue a complete tap before Content receives the first event",
+     "failure": "Cancel a second tap with the same event ordering",
+     "expected": "The first transaction paints one extra primitive and the next removes it, with exactly one activation across both taps",
+     "independent": "Compare both transaction sequences, their live chunk counts and the click counter directly on the wire rings",
+     "units": "input sequences, primitives and activations",
+     "tolerance": "exact counts",
+     "evidence": "Revision, compiled test identity, input, observed result and first failing comparison",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],

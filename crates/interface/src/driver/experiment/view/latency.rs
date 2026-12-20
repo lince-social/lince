@@ -51,6 +51,11 @@ impl Latency {
         crate::driver::ailuros_project::workload::meter::accepted(at);
     }
 
+    /// Only the last accepted change can have a distinct visible reading.
+    pub(super) fn pending(&self) -> Option<u64> {
+        self.waiting
+    }
+
     /// A reading has one identity, even if several inputs contributed to
     /// it. Only its last input has a separately visible answer.
     pub(crate) fn drawn(&mut self, at: u64) -> Option<u64> {

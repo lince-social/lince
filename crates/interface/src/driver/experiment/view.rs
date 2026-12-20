@@ -346,6 +346,7 @@ impl Bench {
         let mut rewired = None;
         let mut stopped = None;
         // Every borrow is released before any signal is written.
+        let mut reading = None;
         let (meter, supply, found, each, solved) = {
             let session = shared.session.borrow();
             let mut solved = 0u64;
@@ -477,7 +478,10 @@ impl Bench {
                     let meter = match (why_not, live.meter()) {
                         (Some(why), _) => self.commit_meter(Err(why), live, choice),
                         (None, None) => "not attached".to_owned(),
-                        (None, Some(read)) => self.commit_meter(read, live, choice),
+                        (None, Some(read)) => {
+                            reading = read.as_ref().ok().copied().filter(|v| v.is_finite());
+                            self.commit_meter(read, live, choice)
+                        }
                     };
                     let supply = self.commit_supply(live.supply_amps());
                     self.restate(live);
@@ -517,12 +521,8 @@ impl Bench {
         }
         w.set(self.meter, Arc::from(meter));
         w.set(self.supply, Arc::from(supply));
-        // The readings just written hold every input accepted so far: ask when they are seen.
-        let frame = {
-            let mut run = self.run.borrow_mut();
-            run.shown();
-            run.latency.drawn(lince_wire::now_ns())
-        };
+        // A detached probe or a stale fallback cannot answer a new input.
+        let frame = reading.and_then(|volts| self.run.borrow_mut().meter_written(volts));
         if let Some(stamp) = frame && let Some(item) = self.shown_in.get() {
             w.watch_presentation(item, stamp);
         }

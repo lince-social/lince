@@ -823,6 +823,28 @@ impl Run {
         self.shown = (self.mounted.is_some()).then(|| self.authority.now());
     }
 
+    /// Record the state represented by the meter's text. The presentation
+    /// callback runs later and must not sample a more recent solver state.
+    pub(super) fn meter_written(&mut self, volts: f64) -> Option<u64> {
+        use crate::driver::ailuros_project::workload::meter;
+        self.shown();
+        let accepted = self.latency.pending()?;
+        let written = (self.wall)();
+        meter::solved(accepted, || meter::Answer {
+            volts,
+            simulation_ns: self.now(),
+            steps: wired(&self.wiring).steps,
+            backlog_ns: self.backlog,
+            due_ns: self.shown_due(),
+        });
+        self.latency.drawn(written)
+    }
+
+    fn shown_due(&self) -> Option<Time> {
+        let (wall, at) = self.origin?;
+        self.paused.is_none().then_some(wall.saturating_add(self.shown?.saturating_sub(at)))
+    }
+
     /// Simulated seconds per wall second over the last [`SPEED_WINDOW_NS`], when measured.
     fn speed(&self) -> Option<f64> {
         let (&(w0, t0), &(w1, t1)) = (self.pace.front()?, self.pace.back()?);
@@ -837,13 +859,9 @@ impl Run {
         }
         let wall = (self.wall)();
         let steps = wired(&self.wiring).steps;
-        let age = match (self.origin, self.shown, &self.paused) {
-            (_, _, Some(_)) => "paused: the reading shown is the clock's, which stands".to_owned(),
-            (Some((w, at)), Some(t), None) => {
-                // The wall instant the shown sample's run time stands for, and how long ago.
-                let due = w.saturating_add(t.saturating_sub(at));
-                format!("reading shown {} old", ms(wall.saturating_sub(due)))
-            }
+        let age = match (self.shown_due(), &self.paused) {
+            (_, Some(_)) => "paused: the reading shown is the clock's, which stands".to_owned(),
+            (Some(due), None) => format!("reading shown {} old", ms(wall.saturating_sub(due))),
             _ => "no reading shown yet".to_owned(),
         };
         let state = if self.paused.is_some() || self.origin.is_none() {

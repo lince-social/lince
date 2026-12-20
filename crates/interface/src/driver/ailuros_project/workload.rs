@@ -264,7 +264,10 @@ pub(crate) fn check(
             gaps.push(format!("{id} at line {line} lacks its owner counts"));
         }
         if id == "ailuros.meter-response" && row["meter"]["passed"] != true {
-            gaps.push("meter needs 100 distinct ordered presentations and p95 below 100 ms".into());
+            gaps.push(format!(
+                "meter needs 100 distinct ordered loaded readings with clock evidence and p95 below 100 ms, first divergence {}",
+                row["meter"]["first_divergence"]
+            ));
         }
         if id == "ailuros.workspace-interaction" && painted && row["frames"]["passed"] != true {
             gaps.push(format!(

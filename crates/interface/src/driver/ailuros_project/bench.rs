@@ -109,9 +109,13 @@ pub(crate) struct Work {
     /// Light changes the lamps emitted, written from [`super::lamps::Lamps::total_edges`] each
     /// time they advance.
     pub(crate) edges: Signal<u64>,
-    /// The work the lamps have done — agenda events processed plus integration steps taken —
-    /// written each time they advance. It moves only when work is done, so a label that reads it
-    /// stays as it was between deadlines.
+    /// Last edge count sent to the views. The clock can process multiple
+    /// overdue batches before the next frame. Observers still receive each
+    /// batch via `edges`, even when the panel cannot draw that fast.
+    pub(crate) view_edges: Signal<u64>,
+    /// Time of the most recent intermediate update during a burst.
+    pub(crate) backlog_update: Cell<Option<u64>>,
+    /// Agenda events plus integration steps at the most recent view update.
     pub(crate) progress: Signal<u64>,
     /// The selected hole of the prototype layout.
     pub(crate) hole: RefCell<String>,
@@ -147,10 +151,11 @@ impl Work {
         root: ScopeId,
         owner: Rc<Cell<Option<lince_content::vocab::ItemId>>>,
     ) -> Work {
-        let (paused, solvers, edges, progress) = w.within(root, |w| {
+        let (paused, solvers, edges, view_edges, progress) = w.within(root, |w| {
             (
                 w.signal(false),
                 w.signal(0u32),
+                w.signal(0u64),
                 w.signal(0u64),
                 w.signal(0u64),
             )
@@ -173,6 +178,8 @@ impl Work {
             attached: RefCell::default(),
             solvers,
             edges,
+            view_edges,
+            backlog_update: Cell::new(None),
             progress,
             hole: RefCell::default(),
             proposal: RefCell::default(),
@@ -819,7 +826,7 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("0 transitions · no project opened");
             };
             let _ = w.get(shared.turn);
-            let total = w.get(shared.work.edges);
+            let total = w.get(shared.work.view_edges);
             let _ = w.get(shared.work.progress);
             let paused = w.get(shared.work.paused);
             let lamps = shared.work.lamps.borrow();
@@ -852,7 +859,7 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("no project opened");
             };
             let _ = w.get(shared.turn);
-            let _ = w.get(shared.work.edges);
+            let _ = w.get(shared.work.view_edges);
             super::lamps::phase_text(&shared)
         });
     }
@@ -881,7 +888,7 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("no project opened");
             };
             let _ = w.get(shared.turn);
-            let _ = w.get(shared.work.edges);
+            let _ = w.get(shared.work.view_edges);
             let lamps = shared.work.lamps.borrow();
             Arc::from(match super::lamps::acted_on(&shared).filter(|i| *i < lamps.len()) {
                 Some(index) => match lamps.interfaces(index) {
@@ -904,7 +911,7 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("no project opened");
             };
             let _ = w.get(shared.turn);
-            let _ = w.get(shared.work.edges);
+            let _ = w.get(shared.work.view_edges);
             let lamps = shared.work.lamps.borrow();
             Arc::from(match super::lamps::acted_on(&shared).filter(|i| *i < lamps.len()) {
                 Some(index) => lamps.fork_text(index),
@@ -920,7 +927,7 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("no project opened");
             };
             let _ = w.get(shared.turn);
-            let _ = w.get(shared.work.edges);
+            let _ = w.get(shared.work.view_edges);
             let lamps = shared.work.lamps.borrow();
             Arc::from(match super::lamps::acted_on(&shared).filter(|i| *i < lamps.len()) {
                 Some(index) => lamps.scope_text(index),
@@ -936,7 +943,7 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("no project opened");
             };
             let _ = w.get(shared.turn);
-            let _ = w.get(shared.work.edges);
+            let _ = w.get(shared.work.view_edges);
             let lamps = shared.work.lamps.borrow();
             let room = format!(
                 "{} electrical load(s) · {} interval estimate(s), each counted once",

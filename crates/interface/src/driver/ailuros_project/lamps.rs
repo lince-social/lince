@@ -1998,11 +1998,7 @@ impl Lamps {
         }
         self.at_ns = self.at_ns.max(reached);
         let backlog = if early {
-            self.agenda
-                .sorted()
-                .iter()
-                .filter(|p| p.stamp.time <= now)
-                .count()
+            self.agenda.pending_through(now)
         } else {
             0
         };
@@ -2628,7 +2624,12 @@ pub(crate) fn run(w: &mut World, shared: &Rc<Shared>) {
     if let Err(why) = &advanced {
         w.notices.push(Arc::from(format!("The lamps stopped: {why}")));
     }
-    publish(w, shared);
+    let backlog = advanced.as_ref().map_or(0, |r| r.backlog);
+    // An ordinary tick publishes in full. Only a burst with work
+    // left after this batch needs to consult the display clock.
+    let wall_ns = if backlog == 0 { 0 } else { lince_wire::time::real_ns() };
+    let refresh = refresh_due(&shared.work.backlog_update, backlog, wall_ns);
+    publish_batch(w, shared, refresh);
     if advanced.is_ok() {
         schedule(w, shared);
     } else if let Some(id) = shared.work.wake.take() {
@@ -2636,8 +2637,29 @@ pub(crate) fn run(w: &mut World, shared: &Rc<Shared>) {
     }
 }
 
+/// Keep the first sign of a backlog, a bounded cadence while it lasts
+/// and its final state. Only redraw requests use the monotonic wall clock.
+/// Timers and observations still advance in their original batches.
+fn refresh_due(last: &std::cell::Cell<Option<u64>>, backlog: usize, wall_ns: u64) -> bool {
+    const FRAME_NS: u64 = 1_000_000_000 / 60;
+    if backlog == 0 {
+        last.set(None);
+        return true;
+    }
+    if last.get().is_some_and(|at| wall_ns.saturating_sub(at) < FRAME_NS) {
+        return false;
+    }
+    last.set(Some(wall_ns));
+    true
+}
+
 /// `Active solvers` and `Edge count` written from what the lamps did.
 pub(crate) fn publish(w: &mut World, shared: &Rc<Shared>) {
+    shared.work.backlog_update.set(None);
+    publish_batch(w, shared, true);
+}
+
+fn publish_batch(w: &mut World, shared: &Rc<Shared>, refresh: bool) {
     let (solvers, edges, progress) = {
         let lamps = shared.work.lamps.borrow();
         (
@@ -2651,6 +2673,12 @@ pub(crate) fn publish(w: &mut World, shared: &Rc<Shared>) {
     }
     if w.peek(shared.work.edges) != Some(edges) {
         w.set(shared.work.edges, edges);
+    }
+    if !refresh {
+        return;
+    }
+    if w.peek(shared.work.view_edges) != Some(edges) {
+        w.set(shared.work.view_edges, edges);
     }
     if w.peek(shared.work.progress) != Some(progress) {
         w.set(shared.work.progress, progress);
@@ -3867,6 +3895,43 @@ mod tests {
         }
         assert_eq!(cost.at_rest, (0, 1, 1, 1, 0), "{}", cost.text());
         assert!(cost.text().contains("timed is cheaper"), "{}", cost.text());
+    }
+
+    #[test]
+    fn catching_up_keeps_every_light_event_and_exposes_progress_until_the_last_batch() {
+        let mut room = Lamps::new(Circuit::BLINK);
+        let mut reference = Lamps::new(Circuit::BLINK);
+        for _ in 0..256 {
+            room.add_timed(0);
+            reference.add_timed(0);
+        }
+        let to = 30_000 * MS;
+        reference.advance(to).unwrap();
+        let last = std::cell::Cell::new(None);
+        let mut displayed = Vec::new();
+        let mut at = 0;
+        for turn in 0..240 {
+            let reached = room.advance_bounded(to, BATCH).unwrap();
+            assert_eq!(reached.emitted, BATCH as u64);
+            // Each light has exactly one pending entry until its last
+            // deadline. Count the agenda, not all later recurrences.
+            let delivered = (turn + 1) * BATCH as u64;
+            assert_eq!(reached.backlog as u64, (15_360 - delivered).min(256));
+            assert!(reached.at_ns >= at);
+            at = reached.at_ns;
+            let wall = turn * MS;
+            if refresh_due(&last, reached.backlog, wall) {
+                displayed.push((wall, room.total_edges(), reached.backlog));
+            }
+        }
+        assert_eq!(at, to);
+        assert_eq!(room.delivered, reference.delivered);
+        assert_eq!(room.next_due(), reference.next_due());
+        assert_eq!(displayed[0], (0, 64, 256));
+        assert_eq!(displayed[1], (17 * MS, 18 * 64, 256));
+        assert_eq!(displayed.last(), Some(&(239 * MS, 15_360, 0)));
+        assert!(displayed.len() <= 16);
+        assert!(refresh_due(&last, 192, 239 * MS), "a new burst reports its backlog");
     }
 
     /// Fidelity line 49, `detail_binding`: 256 timed copies all due at one instant, taken ten

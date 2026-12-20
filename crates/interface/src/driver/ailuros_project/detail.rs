@@ -1149,7 +1149,7 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
             None => "no substitute accepted".to_owned(),
         },
         w.get(shared.work.solvers),
-        w.get(shared.work.edges),
+        w.get(shared.work.view_edges),
         if detail.temporary.borrow().is_some() {
             " · a pin is suspended by an explicit override and Return will reconsider it"
         } else {

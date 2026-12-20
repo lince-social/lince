@@ -348,7 +348,7 @@ pub(crate) fn controls(
             return Arc::from("No project");
         };
         let _ = w.get(s.turn);
-        let _ = w.get(s.work.edges);
+        let _ = w.get(s.work.view_edges);
         let lamps = s.work.lamps.borrow();
         let Some(source) = &lamps.source else {
             return Arc::from("Bind a lamp circuit and its supply to expose its signals");

@@ -90,6 +90,7 @@ pub(crate) fn observe(w: &mut World, count: u64, paused: bool) -> Result<Value, 
         if shared.work.paused_at.get().is_some() != paused
             || shared.work.wake.get().is_some() == paused
             || w.peek(shared.work.edges) != Some(total)
+            || w.peek(shared.work.view_edges) != Some(total)
             || room.total_edges() != total || room.events() != total || room.backlog() != 0
             || room.solvers() != 0 || room.steps() != 0 || room.live_timers() != ROOM as u64
         {

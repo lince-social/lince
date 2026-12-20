@@ -176,7 +176,7 @@ pub(crate) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
             w.effect(move |w| {
                 let Some(shared) = view.shared(w) else { return };
                 let _ = w.get(shared.turn);
-                let _ = w.get(shared.work.edges);
+                let _ = w.get(shared.work.view_edges);
                 let selected = super::acted_on(&shared) == Some(index);
                 let lamps = shared.work.lamps.borrow();
                 let lens = lamps.lens_of(Some(index));
@@ -194,7 +194,7 @@ pub(crate) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
                     return Arc::from("No room");
                 };
                 let _ = w.get(s.turn);
-                let _ = w.get(s.work.edges);
+                let _ = w.get(s.work.view_edges);
                 let lamps = s.work.lamps.borrow();
                 let state = if lamps.shown(index) == Some(true) {
                     "on"

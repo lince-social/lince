@@ -127,7 +127,8 @@ pub(crate) fn background(w: &mut lince_content::world::World) -> Option<Backgrou
         timers: room.live_timers(),
         solvers: room.solvers(),
         running: shared.work.paused_at.get().is_none() && shared.work.wake.get().is_some(),
-        observed: w.peek(shared.work.edges) == Some(room.total_edges()),
+        observed: w.peek(shared.work.edges) == Some(room.total_edges())
+            && w.peek(shared.work.view_edges) == Some(room.total_edges()),
     })
 }
 

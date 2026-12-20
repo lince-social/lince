@@ -18387,6 +18387,24 @@
      "tolerance": "30,720 edges and zero integration steps",
      "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
      "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "Separate the display cadence from the delivery of all timed changes",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/lamps.rs",
+       "name": "catching_up_keeps_every_light_event_and_exposes_progress_until_the_last_batch"
+      }
+     },
+     "positive": "Deliver a half minute in batches of 64, retaining intermediate backlog and final state",
+     "failure": "An overdue frame drops a light event or hides a new backlog",
+     "expected": "Deliver 15,360 changes and the same next deadlines, with the first backlog, a bounded display cadence and an immediate final update",
+     "independent": "Compare with a single unrestricted advance and the analytic 60 changes per lamp",
+     "units": "events and ns",
+     "tolerance": "Exact counts, instants and ordering",
+     "evidence": "Agenda and room assertions with the first differing batch or delivery",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
     }
    ]
   },
@@ -20651,6 +20669,24 @@
      "units": "events",
      "tolerance": "zero",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "Count pending work through each exact deadline without copying the queue",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/kernel/src/agenda.rs",
+       "name": "pending_through_counts_all_microsteps_without_consuming_the_agenda"
+      }
+     },
+     "positive": "Ask at and between two deliveries at different microsteps, then consume one earlier event",
+     "failure": "Counting either hides a simultaneous event or consumes an entry",
+     "expected": "Return the exact count, with the same next event as before",
+     "independent": "Hand list of four scheduled inputs",
+     "units": "events and ns",
+     "tolerance": "Exact counts, instants and ordering",
+     "evidence": "Agenda and room assertions with the first differing batch or delivery",
      "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
     }
    ]

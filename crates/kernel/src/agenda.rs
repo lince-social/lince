@@ -316,6 +316,13 @@ impl Agenda {
         true
     }
 
+    /// Entries still to process through the given instant, including retired
+    /// generations that must be taken off the heap. Counting the backlog
+    /// needs neither a second queue nor an ordering of the entries.
+    pub fn pending_through(&self, time: Time) -> usize {
+        self.heap.iter().filter(|entry| entry.0.stamp.time <= time).count()
+    }
+
     /// The entries in their order, for hashing a state.
     pub fn sorted(&self) -> Vec<Pending> {
         let mut v: Vec<Pending> = self.heap.iter().map(|r| r.0).collect();
@@ -337,6 +344,22 @@ mod tests {
     use lince_wire::stepping::SECOND;
 
     use super::*;
+
+    #[test]
+    fn pending_through_counts_all_microsteps_without_consuming_the_agenda() {
+        let mut a = Agenda::default();
+        assert_eq!(a.pending_through(0), 0);
+        for (time, micro) in [(20, 0), (10, 2), (5, 0), (10, 0)] {
+            a.push(Stamp::new(time, micro, 1), 0, Job::Start, None);
+        }
+        assert_eq!(a.pending_through(4), 0);
+        assert_eq!(a.pending_through(9), 1);
+        assert_eq!(a.pending_through(10), 3);
+        assert_eq!(a.pending_through(20), 4);
+        assert_eq!(a.pop().unwrap().stamp.time, 5);
+        assert_eq!(a.pending_through(10), 2);
+        assert_eq!(a.peek().unwrap().stamp.micro, 0);
+    }
 
     #[test]
     fn the_agenda_pops_by_stamp_then_by_making_order() {

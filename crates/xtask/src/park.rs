@@ -168,7 +168,7 @@ fn released_kernel(target: &OsString) -> Result<()> {
     let program = format!("lince-cad-{RELEASED_KERNEL}");
     let mut command = cargo_command();
     command
-        .args(["build", "--release", "--manifest-path"])
+        .args(["build", "--locked", "--release", "--manifest-path"])
         .arg(format!("crates/laboratory/cad-workers/{RELEASED_KERNEL}/Cargo.toml"))
         .arg("--target")
         .arg(target)

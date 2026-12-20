@@ -218,6 +218,22 @@ fn each_refusal_has_its_own_reason() {
     );
 }
 
+#[test]
+fn workshop_readback_preserves_utf8_names_and_bounds_their_bytes() {
+    let (_, xml) = delivery();
+    let renamed = xml.replace("J1", "Jação_Ω_&amp;_六");
+    let back = read(&renamed);
+    assert!(back.placements.iter().any(|p| p.0 == "Jação_Ω_&_六"));
+    assert!(back.nets.values().any(|pins| pins.contains("Jação_Ω_&_六.1")));
+    let limits = ReadLimits { max_bytes: renamed.chars().count(), ..Default::default() };
+    assert!(readback_ipc2581(&renamed, limits).unwrap_err().contains("byte read limit"));
+    for bad in ["\u{1}", "&#1;", "\u{ffff}"] {
+        assert!(readback_ipc2581(&xml.replace("J1", bad), ReadLimits::default()).is_err());
+    }
+    let other = renamed.replace("UTF-8", "ISO-8859-1");
+    assert!(readback_ipc2581(&other, ReadLimits::default()).unwrap_err().contains("expected UTF-8"));
+}
+
 /// The reader is bounded and refuses what it will not implement: an oversized document, excessive
 /// depth, too many elements, a doctype declaration and an entity reference.
 #[test]

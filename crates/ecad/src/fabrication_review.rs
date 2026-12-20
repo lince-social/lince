@@ -1933,6 +1933,17 @@ impl Node {
 /// The IPC-2581 namespace the delivery must declare.
 pub const IPC2581_NAMESPACE: &str = "http://webstds.ipc.org/2581";
 
+/// Rust strings already guarantee UTF-8 scalar values. XML 1.0 further
+/// excludes most C0 controls and the two noncharacters U+FFFE and U+FFFF.
+fn xml_chars(text: &str) -> Result<()> {
+    if let Some(c) = text.chars().find(|&c| {
+        (c < ' ' && !matches!(c, '\t' | '\n' | '\r')) || matches!(c, '\u{fffe}' | '\u{ffff}')
+    }) {
+        return Err(format!("invalid XML character U+{:04X}", c as u32));
+    }
+    Ok(())
+}
+
 /// A bounded pull over the document, driven by `quick-xml`. There is no DTD support and no
 /// external resolution: a doctype is refused outright rather than honoured. Character references
 /// and the five predefined entities resolve; any other named entity is an error that names it.
@@ -1944,9 +1955,7 @@ fn scan(text: &str, limits: &ReadLimits) -> Result<Vec<Node>> {
             limits.max_bytes
         ));
     }
-    if !text.is_ascii() {
-        return Err("the delivery profile is ASCII".into());
-    }
+    xml_chars(text)?;
     let mut reader = Reader::from_str(text);
     let config = reader.config_mut();
     // A mismatched close is an error, never silence; an empty element stays one event; a lone
@@ -1986,7 +1995,15 @@ fn scan(text: &str, limits: &ReadLimits) -> Result<Vec<Node>> {
                 // `check_end_names` already proved this closes the open element.
                 stack.pop();
             }
-            Event::Text(_) | Event::Comment(_) | Event::Decl(_) | Event::PI(_) => (),
+            Event::Decl(decl) => {
+                if let Some(encoding) = decl.encoding() {
+                    let encoding = encoding.map_err(|e| format!("invalid XML encoding: {e}"))?;
+                    if !encoding.eq_ignore_ascii_case("UTF-8") {
+                        return Err(format!("the delivery declares {encoding}, expected UTF-8"));
+                    }
+                }
+            }
+            Event::Text(_) | Event::Comment(_) | Event::PI(_) => (),
         }
     }
     if !stack.is_empty() {
@@ -2048,6 +2065,7 @@ fn attributes(start: &BytesStart<'_>, limits: &ReadLimits) -> Result<BTreeMap<St
         let value = attribute
             .normalized_value(XmlVersion::Implicit1_0)
             .map_err(refusal)?;
+        xml_chars(&value)?;
         attrs.insert(key, value.into_owned());
     }
     Ok(attrs)
@@ -2057,7 +2075,9 @@ fn attributes(start: &BytesStart<'_>, limits: &ReadLimits) -> Result<BTreeMap<St
 /// is refused by name, because a silently empty expansion would read as missing data.
 fn resolve(reference: &BytesRef<'_>) -> Result<String> {
     if let Some(character) = reference.resolve_char_ref().map_err(refusal)? {
-        return Ok(character.to_string());
+        let decoded = character.to_string();
+        xml_chars(&decoded)?;
+        return Ok(decoded);
     }
     let name: &str = reference;
     resolve_predefined_entity(name)

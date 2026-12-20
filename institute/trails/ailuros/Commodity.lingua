@@ -41,7 +41,7 @@ The example uses 5 V only in simulation. For the physical exercise, first compar
 ## Take the lamp home
 
 - [/] Make the [blinking lamp](Blink.lingua) from loose parts with typed values. Change the period on the circuit, compare lighter alternatives and bind one to a visible light in Workspace. No detailed housing or microscopic material calculation is needed.
-- [/] Pass `ailuros_simulation_detail` through the installed interface, [`blink_room`](Blink.lingua), [`detail_budget`](Fidelity.lingua) and [`detail_reopen`](Package.lingua) before closing Commodity. Show that the circuit solver stops when the timer takes over and the lamp still reacts to its inputs. Open a fresh copy of the project on a second installation and verify the same choices.
+- [x] Pass `ailuros_simulation_detail` through the installed interface, [`blink_room`](Blink.lingua), [`detail_budget`](Fidelity.lingua) and [`detail_reopen`](Package.lingua) before closing Commodity. Show that the circuit solver stops when the timer takes over and the lamp still reacts to its inputs. Open a fresh copy of the project on a second installation and verify the same choices.
 - [/] Retain the circuit behind the light. When [Custom](Custom.lingua) adds a fabricated resistor or a board, repeat the comparison against the new revision. Carry over a prior result only where its inputs still match.
 
 ## From a reading to a working head

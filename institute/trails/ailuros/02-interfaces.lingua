@@ -3,7 +3,7 @@ Use the definitions and placements from [01](01-project.lingua). Make attachment
 
 ## Rust implementation in Lince
 
-- [/] After 01, add **Define connector** and **Try replacement** to the selected occurrence. Edit mating frame, numbered contacts, roles, limits and evidence together. Highlight both endpoints of a failed condition and offer to save the proposal without fitting it.
+- [x] After 01, add **Define connector** and **Try replacement** to the selected occurrence. Edit mating frame, numbered contacts, roles, limits and evidence together. Highlight both endpoints of a failed condition and offer to save the proposal without fitting it.
 - [x] Extend `crates/scene/src/doc/behavior.rs` and its journal codec with typed terminal and stream descriptions. Preserve directed signals on migration. In `lince-ailuros-project` translate occurrence and port IDs to `lince_kernel::ports` endpoints and persist the cross-editor identity in `assembly/bindings.json`. Resolve sheet, socket and pad through 09–11 as each becomes available. Keep the terminal identity when a physical unit changes.
 - [x] Test `replacement_preview` with the three loads below. Require the 0.10 A shortfall, then an unknown result when a rating is removed. Rename J1, save and reopen. Resolve the same contact. Delete and recreate the symbol with the old label and require explicit rebinding.
 
@@ -12,9 +12,9 @@ Begin `replacement_preview` with typed contacts on an occurrence. At this point 
 ## Describe the boundary of a module
 
 - [x] Map the stable device and port identities in `crates/scene/src/doc/behavior.rs` to the terminal, signal and stream checks in `crates/kernel/src/ports.rs`. The scene currently describes directed signals. Extend it to represent physical terminals without assigning them an artificial direction. Replace the Laboratory editor’s B42-only selection with project occurrences. Expand grouped connectors to individual contacts.
-- [/] Describe mating frames, keying, fastening points, occupied and removal volumes, load directions, permitted motion and contact order. Give each limit a unit, source, range and revision. A purchased module can expose a measured envelope while its interior remains unknown.
-- [/] Match supply and return, current demand, allowable temperature, direction, signal levels, protocol revisions, timing, bandwidth and required capabilities. Distinguish physical connections from messages. Check the combined load of all occupants against the host's shared budgets.
-- [/] Offer a comparison at the selected slot. List the conditions met, violated and still unverified. Highlight both endpoints of a mismatch and identify the dependent functions lost. Model an adapter as another part with its own space, mass, losses, delay and failure modes.
+- [x] Describe mating frames, keying, fastening points, occupied and removal volumes, load directions, permitted motion and contact order. Give each limit a unit, source, range and revision. A purchased module can expose a measured envelope while its interior remains unknown.
+- [x] Match supply and return, current demand, allowable temperature, direction, signal levels, protocol revisions, timing, bandwidth and required capabilities. Distinguish physical connections from messages. Check the combined load of all occupants against the host's shared budgets.
+- [x] Offer a comparison at the selected slot. List the conditions met, violated and still unverified. Highlight both endpoints of a mismatch and identify the dependent functions lost. Model an adapter as another part with its own space, mass, losses, delay and failure modes.
 
 ## Follow a contact across editors
 

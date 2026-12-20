@@ -3,9 +3,9 @@ Use the assembly in 05 and the property evidence in 06. Find how far the sensor 
 
 ## Rust implementation in Lince
 
-- [/] After 05–06, choose **Loads and heat** on a part or assembly. Pick supports, loads, heat sources and boundary faces. Inspect mesh quality, displacement, temperature and reaction values on the part. Begin with imposed loads. Later connect 08 reactions and 17 losses by location.
+- [x] After 05–06, choose **Loads and heat** on a part or assembly. Pick supports, loads, heat sources and boundary faces. Inspect mesh quality, displacement, temperature and reaction values on the part. Begin with imposed loads. Later connect 08 reactions and 17 losses by location.
 - [x] Extend `lince_world::elasticity`, `steady_heat` and `transient_heat` behind bounded jobs. Translate named regions to mesh entities, carry material axes and map results back to the selected faces. Save the study and refinement settings in `experiments/` and bind generated fields to the geometry and material hashes. Report unsupported boundary conditions and constrain use of the existing slab model to its valid geometry.
-- [/] Test `mount_study` against the 0.010 mm extension and 1.2 K rise below. Repeat with finer discretization. Delete a supported face in 04 and require an unresolved reference before rerunning. Undo and compare the restored study to its original results.
+- [x] Test `mount_study` against the 0.010 mm extension and 1.2 K rise below. Repeat with finer discretization. Delete a supported face in 04 and require an unresolved reference before rerunning. Undo and compare the restored study to its original results.
 
 ## Make the studies reusable
 

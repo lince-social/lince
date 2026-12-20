@@ -76,6 +76,7 @@ pub(crate) struct Begun {
     cpu_ms: f64,
     pub(crate) simulation_ns: Option<u64>,
     pub(crate) background: Option<Background>,
+    pub(crate) room_origin: Option<u64>,
     presses: u64,
 }
 
@@ -183,6 +184,7 @@ pub(crate) fn begin(id: &str) -> Result<Begun, String> {
         cpu_ms: super::super::run::cpu_ms(),
         simulation_ns: None,
         background: None,
+        room_origin: None,
         presses: 0,
         counts,
         interval: Accounting::begin(),
@@ -222,7 +224,10 @@ fn record(
         "on_time": a.on_time,
         "late": a.late,
         "unknown": a.unknown,
+        // Session publications and lamp agenda deliveries have different
+        // owners. The latter are read from the room at the clock boundary.
         "events": delta.map(|d| d.0),
+        "event_source": "published session changes",
         "jobs": delta.map(|d| d.1),
         "instrumentation": if before.is_some() && after.is_some() { "on" } else { "off" },
     })
@@ -290,6 +295,16 @@ pub(crate) fn check(
                 "meter needs 100 distinct ordered loaded readings and p95 below 100 ms, first divergence {}, display refusal {}",
                 row["meter"]["first_divergence"], row["meter"]["display_refusal"]
             ));
+        }
+        if id == "ailuros.room" {
+            if row["sim_ns"] != 60_000_000_000u64 || (instrumented && row["jobs"] != 0) {
+                gaps.push("the timed room needs 60 simulated seconds and zero dispatched jobs".into());
+            }
+            if instrumented && painted
+                && (row["render"]["complete"] != true || row["render"]["gpu_complete"] != true)
+            {
+                gaps.push("the painted room needs Stage and GPU costs for every callback".into());
+            }
         }
         if !instrumented {
             // Presentation callbacks are part of normal Stage accounting.
@@ -408,6 +423,33 @@ mod tests {
             check(&case, &mut run, false, true);
             assert_eq!(run["passed"], passed, "{run}");
         }
+    }
+
+    #[test]
+    fn a_painted_timed_room_needs_the_whole_minute_and_each_render_cost() {
+        let case = crate::driver::case::parse(
+            "r.case",
+            "workload begin \"ailuros.room\"\nworkload end \"ailuros.room\"",
+        ).unwrap();
+        let valid = json!({"passed":true, "steps":[{"line":2, "detail":{
+            "workload":"ailuros.room","t1_ns":10,"ms":8.,"cpu_ms":4.,
+            "events":0,"jobs":0,"instrumentation":"on","sim_ns":60_000_000_000u64,
+            "render":{"complete":true,"gpu_complete":true}
+        }}]});
+        for (field, value) in [
+            ("jobs", json!(1)),
+            ("sim_ns", json!(59_999_999_999u64)),
+            ("render", json!({"complete":true,"gpu_complete":false})),
+            ("render", Value::Null),
+        ] {
+            let mut run = valid.clone();
+            run["steps"][0]["detail"][field] = value;
+            check(&case, &mut run, true, true);
+            assert_eq!(run["passed"], false, "{run}");
+        }
+        let mut run = valid;
+        check(&case, &mut run, true, true);
+        assert_eq!(run["passed"], true, "{run}");
     }
 
     #[test]

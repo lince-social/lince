@@ -18426,6 +18426,24 @@
      "tolerance": "Exact stamps and indices with no electrical steps",
      "evidence": "Rust test log and two bounded trace checks in blink_room",
      "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "Report the rendered cost of the timed minute apart from the timer and solver comparison",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/workload.rs",
+       "name": "a_painted_timed_room_needs_the_whole_minute_and_each_render_cost"
+      }
+     },
+     "positive": "Finish a painted minute with complete Stage and GPU counts and no jobs",
+     "failure": "Lose a GPU sample, drop the trace, shorten the virtual minute or dispatch a job",
+     "expected": "Only the complete room measurement passes",
+     "independent": "Stage callback counts, GPU timestamp queries and the separate virtual clock",
+     "units": "ns, jobs and frames",
+     "tolerance": "Exactly 60 simulated seconds, zero jobs, every displayed frame accounted for",
+     "evidence": "The test result and the room interval's separate render and timer samples",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
     }
    ]
   },

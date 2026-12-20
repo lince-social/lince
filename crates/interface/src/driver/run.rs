@@ -2319,7 +2319,18 @@ impl Run<'_> {
                 } else {
                     None
                 };
+                // A quiet session can publish no edits while its scheduler
+                // delivers thousands of events. Inspect the latter directly,
+                // outside the timed interval, in both release builds.
+                let room_origin = if id == "ailuros.room" {
+                    use crate::driver::ailuros_project::lamps::budget;
+                    let initial = find::ask(self.poster()?, |w| budget::observe(w, 0, false))??;
+                    Some(initial["start_ns"].as_u64().ok_or("missing room origin")?)
+                } else {
+                    None
+                };
                 let mut begun = workload::begin(id)?;
+                begun.room_origin = room_origin;
                 begun.background = background;
                 begun.simulation_ns = self.clock.as_ref().map(|clock| clock.now());
                 self.workloads.insert(id.clone(), begun);
@@ -2330,6 +2341,14 @@ impl Run<'_> {
                 let begun = self.workloads.remove(id)
                     .ok_or_else(|| format!("workload {id} was not begun"))?;
                 let mut row = workload::end(id, begun);
+                if let Some(origin) = begun.room_origin {
+                    use crate::driver::ailuros_project::lamps::budget;
+                    let room = find::ask(self.poster()?, |w| budget::observe(w, 120, false))??;
+                    if room["start_ns"] != origin {
+                        return Err("the measured room was replaced during the minute".into());
+                    }
+                    row["room"] = room;
+                }
                 if id == "ailuros.meter-response" {
                     let (readings, refusal) = find::ask(self.poster()?, workload::meter::displayed)?
                         .ok_or("the measured foreground bench is unavailable or ambiguous")?;

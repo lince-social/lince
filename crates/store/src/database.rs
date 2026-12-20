@@ -134,8 +134,13 @@ enum FileMode {
 }
 
 pub(crate) fn single_connection_pool() -> SqlitePoolOptions {
+    // A cancelled SQLx acquire drops an idle connection if it is still
+    // awaiting the checkout ping. This is the sole handle keeping an
+    // in-memory database (or a read-only snapshot transaction) alive.
+    // Hand it out without a suspension point after taking it off the queue.
     SqlitePoolOptions::new()
         .max_connections(1)
+        .test_before_acquire(false)
         .idle_timeout(None)
         .max_lifetime(None)
 }

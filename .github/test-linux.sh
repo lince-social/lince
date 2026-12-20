@@ -89,7 +89,7 @@ if selected engine; then
     cargo test --locked -p lince-cell --lib fiote::
 fi
 if selected store; then
-    cargo test --locked -p store --test 'transfer_*' --test transport
+    cargo test --locked -p store --test 'transfer_*' --test transport --test memory_pool
 fi
 if selected maps; then
     cargo test --locked -p lince-map --features software --tests -- --test-threads=1

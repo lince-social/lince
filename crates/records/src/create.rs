@@ -1113,7 +1113,7 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
                 }
             };
             let (s2, f2) = (s.clone(), f.clone());
-            kit::text_button(
+            let button = kit::text_button(
                 w,
                 r,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
@@ -1125,6 +1125,11 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
                     }
                 },
             );
+            // The field owns the keyboard while its matches are open. Taking
+            // focus on pointer down and returning it to the field would cancel
+            // the press before the matching release. Arrows and Enter stay
+            // with the field, and the button keeps its accessible action.
+            w.rows.handlers.entry(button).or_default().focusable = false;
             let (highlight, f3) = (s.highlight, f.clone());
             w.effect(move |w| {
                 let i = w.get(index);

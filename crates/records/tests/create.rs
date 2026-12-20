@@ -281,6 +281,50 @@ fn a_press_on_a_match_opens_it() {
 }
 
 #[test]
+fn a_match_keeps_the_field_focused_through_a_separate_press_and_release() {
+    use lince_wire::{Mods, PointerKind, PointerSource, UiEvent, button};
+
+    for cancel in [true, false] {
+        let (mut d, _r) = matched();
+        let title = d.find(Role::TextInput, "Title").unwrap();
+        let milk = d.find(Role::Button, "Buy milk  @milk").unwrap();
+        let [x, y, w, h] = d.node_rect(milk).unwrap();
+        let (item, node, bind_gen, local, _) = d.hit([x + w / 2., y + h / 2.]).unwrap();
+        assert_eq!(node.0, milk);
+        let event = |seq, kind| UiEvent::Pointer {
+            seq,
+            source: PointerSource::Mouse,
+            item,
+            node,
+            bind_gen,
+            kind,
+            local,
+            mods: Mods(0),
+            pen: None,
+            time: 0,
+        };
+        d.send(event(1, PointerKind::Press { button: button::LEFT, clicks: 1 }));
+        pump(&mut d);
+        assert_eq!(focused(&d), Some(title));
+        assert_eq!(d.c.w.pressed, Some((item, milk)));
+        assert!(subscriptions(&d).iter().all(|(s, _)| *s != VIEW_SUB));
+        let end = if cancel {
+            PointerKind::Cancel
+        } else {
+            PointerKind::Release { button: button::LEFT }
+        };
+        d.send(event(2, end));
+        pump(&mut d);
+        assert!(d.c.w.pressed.is_none());
+        let opened = subscriptions(&d).iter().any(|(s, q)| {
+            *s == VIEW_SUB && q == &format!("record {MILK}")
+        });
+        assert_eq!(opened, !cancel);
+        assert_eq!(d.find(Role::List, "Matches").is_some(), cancel);
+    }
+}
+
+#[test]
 fn the_query_says_what_it_holds() {
     let (mut d, _r) = opened();
     assert_eq!(

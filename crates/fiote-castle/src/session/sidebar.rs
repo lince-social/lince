@@ -225,18 +225,9 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let initial = w.peek(query).unwrap_or_default().search;
     let holder = holder(w, top);
     let pad = FIELD_PAD;
-    let high = field_h(w, holder);
-    let search = look::input(
-        w,
-        holder,
-        LayoutStyle {
-            padding: pad,
-            ..LayoutStyle::default().w(Sizing::Fill(1.)).min_h(high)
-        },
-        "Search",
-        &initial,
-        256,
-    );
+    let layout = settings::parts::field_layout(w, holder);
+    let search = look::input(w, holder, layout, "Search", &initial, 256);
+    follow_height(w, search, layout);
     w.set_visual(
         search,
         Visual {
@@ -778,15 +769,17 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                     });
                 });
             }
+            // Each filter needs the full sidebar width, including its popup.
+            let filters = look::column(w, slot, 4.);
             for record in [true, false] {
                 // Record, Protein, participant, then this workspace (Fiote.md, Sidebar).
                 if !record {
-                    protein(w, line, query, proteins);
+                    protein(w, filters, query, proteins);
                 }
                 let (choices, known, chosen) = (options.clone(), options.clone(), options.clone());
                 let combo = lince_controls::dropdown(
                     w,
-                    line,
+                    filters,
                     lince_controls::DropdownDef {
                         name: if record { "Record" } else { "Participant" },
                         placeholder: if record { "Any Record" } else { "Anyone" },
@@ -823,7 +816,7 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                 );
                 quiet_combo(w, combo);
             }
-            this_workspace(w, line, query);
+            this_workspace(w, filters, query);
         });
     });
     let (total, names, loaded) = (p.total, known, p.listed);

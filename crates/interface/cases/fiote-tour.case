@@ -31,7 +31,9 @@ wait for field "Title" in "Record Castle"
 click field "Title" in "Record Castle"
 type "Organ redesign"
 wait for button "Organ redesign*" in "Matches"
-click button "Organ redesign*" in "Matches"
+wait for list "Matches" value "Organ redesign"
+wait rest
+key Enter
 wait for button "Fiote" in "Record Castle"
 click button "Fiote" in "Record Castle"
 wait for field "Message" in "Fiote" focused
@@ -470,6 +472,8 @@ wait for button "Review this, please.* · Stopped · *" in "Fiote"
 #     The message is empty here, so an Enter that lands in it sends nothing.
 click button "Where does adding a contact*" in "Fiote"
 wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
+wait for button "Organ redesign" in "Fiote"
+wait rest
 click field "Thread title" in "Fiote"
 key Tab
 expect button "Organ redesign" in "Fiote" focused

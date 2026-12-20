@@ -9,6 +9,8 @@
 //!
 //! **Models.** It lists two, with an identifier and a human name each ([`MODELS`]).
 //!
+//! The reserved identifier "rejected-id" returns a model error on inference.
+//!
 //! **Replies.** What it answers depends on the last user message of the request, ignoring case:
 //! - containing "fail once": an HTTP 500 the first time that text is asked, an ordinary reply
 //!   after (the failed reply, then Ask again);
@@ -353,6 +355,13 @@ fn chat(
     failed_once: &Mutex<HashSet<String>>,
 ) -> std::io::Result<()> {
     let model = body["model"].as_str().unwrap_or("scripted").to_string();
+    if model == "rejected-id" {
+        return respond(
+            stream,
+            "400 Bad Request",
+            &error("Unknown model rejected-id."),
+        );
+    }
     let said = last_user_text(body);
     let (chunks, pause) = match answer(&said, &model, failed_once) {
         Answer::Fail => {
@@ -436,6 +445,93 @@ fn chat(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An independent Cell read and a request over HTTP after each reopen.
+    #[tokio::test]
+    async fn fiote_reopens_the_saved_model_and_recovers_after_a_provider_rejection() {
+        use cell::{FioteRequest as Request, FioteService, fiote::Host};
+        let server = Scripted::start().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
+        let open = || Host::open(engine.clone(), root.path().join("fiote"));
+        let mut host = open().await.unwrap();
+        host.handle(Request::Directory).await.unwrap();
+        let threads = || Request::ThreadList {
+            query: Default::default(),
+        };
+        let row = host
+            .handle(threads())
+            .await
+            .unwrap()
+            .thread_list
+            .unwrap()
+            .rows
+            .remove(0);
+        let record = row.source.unwrap();
+        let connected = host
+            .handle(Request::Connect {
+                record: record.clone(),
+                provider: "openai".into(),
+                auth_method: "none".into(),
+                endpoint: server.url().into(),
+                api_key: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(connected.settings.model, "brisk-1");
+        let mut settings = connected.settings;
+        for (model, expected) in [
+            ("rejected-id", None),
+            ("careful-2", Some("Scripted Careful answers")),
+        ] {
+            settings.model = model.into();
+            let saved = host
+                .handle(Request::Configure {
+                    record: record.clone(),
+                    settings: settings.clone(),
+                    api_key: None,
+                })
+                .await
+                .unwrap();
+            assert!(saved.saved.as_deref().unwrap().starts_with("Saved"));
+            drop(host);
+            host = open().await.unwrap();
+            let inspect = || Request::InspectThread {
+                thread: row.thread.clone(),
+            };
+            let stored = host.handle(inspect()).await.unwrap();
+            assert_eq!(stored.settings.model, model);
+            assert_eq!(stored.settings.endpoint, server.url());
+            host.send(&row.thread, "Check the saved model")
+                .await
+                .unwrap()
+                .unwrap();
+            tokio::time::timeout(Duration::from_secs(15), async {
+                while !host.handle(inspect()).await.unwrap().running.is_empty() {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let result = host
+                .handle(threads())
+                .await
+                .unwrap()
+                .thread_list
+                .unwrap()
+                .rows
+                .remove(0);
+            let failed = result
+                .participants
+                .iter()
+                .any(|p| p.id == record && p.failure.is_some());
+            if let Some(answer) = expected {
+                assert!(!failed && result.preview.contains(answer), "{result:?}");
+            } else {
+                assert!(failed, "{result:?}");
+            }
+        }
+    }
 
     /// One request to the provider at `url`, and all it answered.
     fn exchange(url: &str, request: &str) -> String {

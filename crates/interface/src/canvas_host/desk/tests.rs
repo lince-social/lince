@@ -343,8 +343,69 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
     );
 }
 
+/// Script the conversation, but use the Cell's normal workspace tool and wait
+/// for each receipt before constructing the next call.
+struct Sketch(tokio::sync::mpsc::UnboundedSender<Value>);
+
+#[async_trait::async_trait]
+impl fiote::provider::Provider for Sketch {
+    async fn complete(
+        &self,
+        _: &str,
+        messages: &[fiote::provider::Message],
+        tools: &[fiote::provider::ToolDefinition],
+    ) -> Result<fiote::provider::Reply, String> {
+        use fiote::provider::{Message, Reply, ToolCall};
+        assert!(tools.iter().any(|tool| tool.name == "lince_workspace"));
+        let request = match messages.last().unwrap() {
+            Message::User(_) => json!({"op":"inspect"}),
+            Message::Tool { id, name, result } => {
+                assert_eq!(name, "lince_workspace");
+                self.0.send(result.clone()).unwrap();
+                if result["ok"] != true {
+                    return Err(result.to_string());
+                }
+                let revision = &result["result"]["revision"];
+                match id.as_str() {
+                    "inspect" => json!({"op":"edit","revision":revision,"request_id":"notes",
+                    "pieces":[
+                        {"kind":"note","text":"Real journal","id":"note","y":-150},
+                        {"kind":"note","text":"Label the next step","id":"second","y":0}
+                    ]}),
+                    "notes" => json!({"op":"edit","revision":revision,"request_id":"group",
+                    "pieces":[
+                        {"kind":"square","id":"scan","text":"Scan","group":"entry","y":150,"target":"detail"},
+                        {"kind":"text","id":"detail","text":"Camera","group":"entry","y":210,"tone":"ink"}
+                    ]}),
+                    "group" => json!({"op":"save","revision":revision,"request_id":"publish",
+                        "group":"entry","name":"Contact entry"}),
+                    "publish" => json!({"op":"add","revision":revision,"request_id":"instance",
+                        "name":"Contact entry"}),
+                    "instance" => {
+                        return Ok(Reply {
+                            text: "Saved and copied the sketch.".into(),
+                            ..Default::default()
+                        });
+                    }
+                    _ => panic!("unexpected tool receipt {id}"),
+                }
+            }
+            _ => panic!("unexpected provider input"),
+        };
+        Ok(Reply {
+            calls: vec![ToolCall {
+                id: request["request_id"].as_str().unwrap_or("inspect").into(),
+                name: "lince_workspace".into(),
+                arguments: json!({"request": request.to_string()}),
+                signatures: None,
+            }],
+            ..Default::default()
+        })
+    }
+}
+
 #[tokio::test]
-async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_turn() {
+async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_next_turn() {
     use lince_content::{
         harness::{StageDouble, headless_content},
         rows::Role,
@@ -354,6 +415,39 @@ async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_
     use std::{rc::Rc, time::Duration};
     let dir = tempfile::tempdir().unwrap();
     let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
+    use cell::{FioteRequest, FioteService};
+    let (tx, mut receipts) = tokio::sync::mpsc::unbounded_channel();
+    let host = cell::fiote::Host::open(engine.clone(), dir.path().join("fiote"))
+        .await
+        .unwrap()
+        .with_provider(Arc::new(Sketch(tx)));
+    host.handle(FioteRequest::Directory).await.unwrap();
+    let mut list = host
+        .handle(FioteRequest::ThreadList {
+            query: Default::default(),
+        })
+        .await
+        .unwrap()
+        .thread_list
+        .unwrap();
+    let row = list.rows.remove(0);
+    let record = row.source.unwrap();
+    let thread = row.thread;
+    host.handle(FioteRequest::Configure {
+        record: record.clone(),
+        settings: cell::FioteSettings {
+            enabled: true,
+            provider: fiote::config::ProviderKind("openai".into()),
+            auth_method: "none".into(),
+            endpoint: "http://127.0.0.1:1/v1/".into(),
+            model: "sketch".into(),
+            ..Default::default()
+        },
+        api_key: None,
+    })
+    .await
+    .unwrap();
+    let target = (record.clone(), thread.clone());
     let cell = cell::CellRuntime {
         speech: None,
         commands: Default::default(),
@@ -424,21 +518,26 @@ async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_
     w.add_item(
         1,
         "Conversation",
-        Rc::new(|w, _, root| {
+        Rc::new(move |w, _, root| {
             w.set_layout(root, lince_controls::look::column_layout());
-            controls(w, root, ("fiote".into(), "here".into()));
+            controls(w, root, target.clone());
         }),
     );
     stage.place(1, [0., 0.], [1100., 260.], Lod::Live);
     stage.attach();
     stage.pump();
-    let approve = engine.ask_workspace("agent", "fiote", "here", json!({"op":"inspect"}));
-    tokio::pin!(approve);
+    host.send(
+        &thread,
+        "Make two editable notes and a contact sketch. Save it and add a copy.",
+    )
+    .await
+    .unwrap()
+    .unwrap();
     let mut clicks = 0;
     let result=tokio::time::timeout(Duration::from_secs(12),async{
         loop{
             tokio::select!{
-                reply=&mut approve=>break reply,
+                reply=receipts.recv()=>break reply,
                 _=tokio::time::sleep(Duration::from_millis(2))=>{
                     stage.pump();
                     if stage.find(Role::Button,"Allow here").is_some(){
@@ -453,51 +552,52 @@ async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_
         }
     }).await.unwrap().unwrap();
     assert_eq!(clicks, 1);
+    assert_eq!(result["ok"], true, "{result}");
+    let result = &result["result"];
     let edit = json!({"op":"edit","revision":result["revision"],"request_id":"first","pieces":[{"kind":"note","text":"Real journal","id":"note"}]});
     assert!(
         engine
-            .ask_workspace("agent", "fiote", "other", edit.clone())
+            .ask_workspace(&record, &record, "other", edit.clone())
             .await
             .is_err()
     );
-    let done = engine
-        .ask_workspace("agent", "fiote", "here", edit.clone())
-        .await
-        .unwrap();
-    assert_eq!(done["pieces"][0]["text"], "Real journal");
+    let mut results = Vec::new();
+    for _ in 0..4 {
+        let response = tokio::time::timeout(Duration::from_secs(12), receipts.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(response["ok"], true, "{response}");
+        results.push(response["result"].clone());
+    }
+    let done = &results[0];
     assert_eq!(done["verified"], true);
-    let made = engine.ask_workspace("agent", "fiote", "here", json!({
-        "op":"edit","revision":done["revision"],"request_id":"group",
-        "pieces":[
-            {"kind":"square","id":"scan","text":"Scan","group":"entry","y":120,"target":"detail"},
-            {"kind":"text","id":"detail","text":"Camera","group":"entry","y":180,"tone":"ink"}
-        ]
-    })).await.unwrap();
-    assert_eq!(made["verified"], true);
-    let saved = engine
-        .ask_workspace(
-            "agent",
-            "fiote",
-            "here",
-            json!({
-                "op":"save","revision":made["revision"],"request_id":"publish",
-                "group":"entry","name":"Contact entry"
-            }),
-        )
+    assert_eq!(done["pieces"].as_array().unwrap().len(), 2);
+    assert!(
+        done["pieces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["text"] == "Real journal")
+    );
+    assert_eq!(results[1]["verified"], true);
+    assert_eq!(results[2]["count"], 2);
+    assert_eq!(results[3]["verified"], true);
+    assert_eq!(results[3]["pieces"].as_array().unwrap().len(), 6);
+    // Inspect in a separate turn using the original conversation's grant.
+    let latest = engine
+        .ask_workspace(&record, &record, &thread, json!({"op":"inspect"}))
         .await
         .unwrap();
-    assert_eq!(saved["count"], 2);
-    let copy = engine.ask_workspace("agent", "fiote", "here", json!({
-        "op":"add","revision":saved["revision"],"request_id":"instance","name":"Contact entry"
-    })).await.unwrap();
-    assert_eq!(copy["verified"], true);
-    assert_eq!(copy["pieces"].as_array().unwrap().len(), 5);
+    assert_eq!(latest["revision"], results[3]["revision"]);
+    let mut edit = edit;
+    edit["revision"] = latest["revision"].clone();
     stage.pump();
     stage.click(Role::Button, "Revoke access").unwrap();
     stage.pump();
     assert!(
         engine
-            .ask_workspace("agent", "fiote", "here", edit)
+            .ask_workspace(&record, &record, &thread, edit)
             .await
             .is_err()
     );
@@ -508,7 +608,7 @@ async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_
     journal.close();
     let (journal, read, senders) =
         Journal::open(&dir.path().join("journal"), Options::default()).unwrap();
-    assert_eq!(read.scene.placements.len(), 5);
+    assert_eq!(read.scene.placements.len(), 6);
     assert_eq!(read.scene.groups.len(), 2);
     for p in read
         .scene

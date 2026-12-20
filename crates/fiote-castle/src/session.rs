@@ -537,8 +537,13 @@ const MARKER: f32 = 12.;
 const MARKER_GLYPH: &str = "▼";
 /// Every one-line field's and picker's height in the item of node `at`: Search, In, To and the
 /// message, Settings' one height for its preset ([`settings::parts::value_height`]).
-fn field_h(w: &World, at: NodeIdx) -> f32 {
-    settings::parts::value_height(w, at)
+fn follow_height(w: &mut World, node: NodeIdx, layout: LayoutStyle) {
+    // Theme changes rescale padding in place. The line height is computed
+    // separately and must follow them too, even for an already open thread.
+    w.effect(move |w| {
+        w.track_theme();
+        w.set_layout(node, layout.min_h(settings::parts::value_height(w, node)));
+    });
 }
 /// A picker's caption's width at its left ("In", "To"), so their fields start together.
 const CAPTION_W: f32 = 24.;
@@ -571,7 +576,7 @@ fn popover_look() -> Visual {
 fn quiet_combo(w: &mut World, toggle: NodeIdx) {
     w.set_visual(toggle, field_look());
     // set_layout applies the theme once, including the gap between text and marker.
-    w.set_layout(toggle, settings::parts::value_box(w, toggle));
+    follow_height(w, toggle, settings::parts::value_box(w, toggle));
     if let Some(marker) = w.rows.children(toggle).last() {
         let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
         let style = w
@@ -682,21 +687,16 @@ fn caption_left(w: &mut World, line: NodeIdx, caption: &str) {
 /// The **To** picker in New thread and in a conversation alike, "To" outside it as In's caption:
 /// the field's quiet edge and height, a tint under the pointer, its marker at the end
 /// ([`picker_marker`]). Its content is centred with no padding above and below, so its 20 px
-/// faces never make it taller than [`field_h`]. Returns the picker.
+/// faces never make it taller than [`follow_height`]. Returns the picker.
 fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let row = captioned(w, parent, "To");
-    let high = field_h(w, row);
-    let line = w.node(
-        row,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(6.)
-            .min_h(high)
-            .pad_xy(FIELD_PAD[0], 0.)
-            .align(Align::Start, Align::Centre),
-        field_look(),
-    );
+    let layout = LayoutStyle::row()
+        .w(Sizing::Fill(1.))
+        .gap(6.)
+        .pad_xy(FIELD_PAD[0], 0.)
+        .align(Align::Start, Align::Centre);
+    let line = w.node(row, NodeKind::Box, layout, field_look());
+    follow_height(w, line, layout);
     look::hover_visual(
         w,
         line,

@@ -29,6 +29,7 @@ case "${1:-}" in
         ;;
     cell)
         run cargo test --locked -p lince-cell --lib fiote::
+        run cargo test --locked -p lince-cell --test geist_karma fiote_turn
         ;;
     coverage)
         run cargo test --locked -p lince-cell --test geist_coverage
@@ -57,6 +58,12 @@ case "${1:-}" in
         cp target/debug/lince-interface fiote-out/
         # The null host draws nothing: every wait and expectation but `painted`.
         run bash -c 'target/debug/lince-interface drive --host null --suite fiote > fiote-out/fiote-cases.json'
+        # Keep the pictures separate so inspecting a run needs no binary download.
+        mkdir -p fiote-review/pictures
+        cp fiote-out/fiote-cases.json fiote-review/
+        run bash -c 'target/debug/lince-interface drive --host headless --pictures "$PWD"/fiote-review/pictures \
+            institute/trails/design/evidence/fiote/look-*.case \
+            crates/interface/cases/protein-filter.case > fiote-review/walks.json'
         ;;
     *)
         echo "Unknown part: ${1:-}" >&2

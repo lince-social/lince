@@ -918,20 +918,20 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     let holder = holder(w, parent);
     let style = look::text(look::INPUT, look::INK);
     let pad = FIELD_PAD;
-    let high = field_h(w, holder);
+    let layout = LayoutStyle {
+        max: [f32::INFINITY, 160.],
+        padding: pad,
+        ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
+    };
     let field = w.field(
         holder,
-        LayoutStyle {
-            min: [0., high],
-            max: [f32::INFINITY, 160.],
-            padding: pad,
-            ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
-        },
+        layout,
         field_look(),
         style,
         FieldBinding::Local,
         true,
     );
+    follow_height(w, field, layout);
     placeholder(w, holder, field, "Message…", style, pad);
     w.semantics(
         field,

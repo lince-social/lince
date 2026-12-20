@@ -463,21 +463,6 @@ fn closed_as(
     body
 }
 
-/// How wide a [`line`]'s value is in the item of node `at` before it is laid out: the item's
-/// width less the page's padding and, beside the caption, the caption's column.
-pub(in crate::session) fn value_width(w: &mut World, at: NodeIdx) -> f32 {
-    let item = w.rows.item[at as usize];
-    let width = w.item_size(item)[0];
-    let theme = w.theme_of(item);
-    let (pad, gap) = (theme.padding(), theme.spacing());
-    let caption = if width < NARROW {
-        0.
-    } else {
-        CAPTION + CAPTION_GAP * gap
-    };
-    (width - 2. * 16. * pad - caption).max(0.)
-}
-
 /// A setting line: the caption in the 112 px column and the value beside it; on a page under
 /// 420 px the value goes under its caption. Returns the value's column.
 pub(in crate::session) fn line(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
@@ -1079,6 +1064,7 @@ pub(in crate::session) fn field(
 ) -> NodeIdx {
     let layout = field_layout(w, parent);
     let f = look::input(w, parent, layout, name, initial, max);
+    crate::session::follow_height(w, f, layout);
     w.set_visual(f, FIELD);
     f
 }
@@ -1444,6 +1430,7 @@ fn picker_as(
 ) -> NodeIdx {
     let boxed = value_box(w, parent);
     let toggle = w.node(parent, NodeKind::Box, boxed, FIELD);
+    crate::session::follow_height(w, toggle, boxed);
     let shown = w.memo(shown);
     w.bound_label(
         toggle,

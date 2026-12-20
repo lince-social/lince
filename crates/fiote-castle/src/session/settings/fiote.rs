@@ -702,6 +702,7 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     },
                 );
                 if !multiline {
+                    crate::session::follow_height(w, f, layout);
                     continue;
                 }
                 let more = w.signal(false);
@@ -736,46 +737,25 @@ fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     }
 }
 
-/// Sets `more` while the Instructions text has more lines than their edge shows, at once from the
-/// text (each paragraph wrapped at the text box's width at an average glyph's width: the box as
-/// laid out, or as the page will lay it out), and again once the page is laid out.
+/// Compare the same laid-out boxes the scroll area uses. Character counts
+/// cannot distinguish wide letters, narrow letters or actual word breaks.
 fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) {
-    let measure = Rc::new(move |w: &mut World, text: &str| {
-        if !w.rows.is_live(frame) || !w.rows.is_live(field) {
-            return;
-        }
-        let item = w.rows.item[field as usize];
-        let (font, pad) = {
-            let theme = w.theme_of(item);
-            (theme.font(), theme.padding())
-        };
-        let laid = w.rows.lbox[frame as usize].w;
-        let outer = if laid > 0. {
-            laid
-        } else {
-            super::parts::value_width(w, frame)
-        };
-        let width = outer - 2. * FIELD_PAD * pad;
-        // Proportional text averages about half its size per glyph.
-        let per_line = (width / (0.5 * look::INPUT * font)).floor().max(1.);
-        let lines: f32 = text
-            .split('\n')
-            .map(|p| (p.chars().count() as f32 / per_line).ceil().max(1.))
-            .sum();
-        w.set(more, lines > INSTRUCTIONS_LINES);
-    });
-    let again = measure.clone();
+    let item = w.rows.item[frame as usize];
+    let edited = w.fields[&field].changed;
     w.effect(move |w| {
-        let text = w.field_value(field).map(|(t, _)| t.to_string());
-        let text = text.unwrap_or_default();
-        w.untrack(|w| measure(w, &text));
+        w.track_signal(edited);
+        w.track_theme();
+        w.set_layout(frame, frame_layout(w, frame));
+        w.item_size(item);
+        // Effects run before layout. Coalesce edits and resizes and read the
+        // resulting extent once, without polling while the page is at rest.
+        let id = w.after(50_000_000, move |w| {
+            let height = w.rows.lbox[frame as usize].h;
+            let content = lince_content::list::content_size(w, frame)[1];
+            w.set(more, height > 0. && content > height);
+        });
+        w.on_cleanup(move |w| w.cancel_timer(id));
     });
-    // Once the page is laid out, with the text box's real width.
-    let id = w.after(50_000_000, move |w| {
-        let text = w.field_text(field).unwrap_or_default().to_owned();
-        again(w, &text);
-    });
-    w.on_cleanup(move |w| w.cancel_timer(id));
 }
 
 /// The model the staged settings name, as its account lists it.

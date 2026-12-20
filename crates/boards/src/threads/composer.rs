@@ -246,18 +246,19 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     } else {
         32.0
     };
+    let layout = LayoutStyle {
+        min: [0.0, high],
+        max: [f32::INFINITY, 160.0],
+        padding: if st.single {
+            single::FIELD_PAD
+        } else {
+            [6.0; 4]
+        },
+        ..LayoutStyle::default().w(Sizing::Fill(1.0)).clip()
+    };
     let field = w.field(
         row,
-        LayoutStyle {
-            min: [0.0, high],
-            max: [f32::INFINITY, 160.0],
-            padding: if st.single {
-                single::FIELD_PAD
-            } else {
-                [6.0; 4]
-            },
-            ..LayoutStyle::default().w(Sizing::Fill(1.0)).clip()
-        },
+        layout,
         if st.single {
             single::field_visual()
         } else {
@@ -272,6 +273,10 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         true,
     );
     if st.single {
+        w.effect(move |w| {
+            w.track_theme();
+            w.set_layout(field, layout.min_h(single::field_height(w, field)));
+        });
         single::placeholder(
             w,
             row,

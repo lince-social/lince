@@ -58,6 +58,7 @@ wait rest
 snapshot "pink-fiotes"
 click button "Lince Fiote" in "Fiote Castle"
 wait for button "Back to fiotes" in "Fiote Castle"
+wait for field "Instructions" in "Fiote Castle"
 wait rest
 snapshot "pink-fiote"
 tree

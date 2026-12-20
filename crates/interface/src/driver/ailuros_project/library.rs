@@ -1348,8 +1348,8 @@ fn preview_pins(preview: &SheetPreview) -> String {
 
 /// The component drawing and the sheet preview drawing, redrawn whenever the session moves.
 fn drawings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
-    let drawing = w.image_from_bytes(Arc::<[u8]>::from(draw::blank_png(draw::DRAWING)));
-    let sheet = w.image_from_bytes(Arc::<[u8]>::from(draw::blank_png(draw::SHEET)));
+    let drawing = w.image_canvas(draw::DRAWING);
+    let sheet = w.image_canvas(draw::SHEET);
     let row = look::wrap_row(w, section);
     for (key, size, alt) in [
         (drawing, draw::DRAWING, "Component drawing"),

@@ -24159,6 +24159,39 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
+    },
+    {
+     "claim": "Deliver the first rendered frame and every accepted replacement without waiting for a placeholder",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/content/tests/images.rs",
+       "name": "a_live_canvas_keeps_its_first_drawing_through_layout_zoom_and_release"
+      }
+     },
+     "positive": "Draw in the turn that attaches the canvas, replace its pixels, zoom and release it",
+     "failure": "Reject an undersized pixel buffer without changing the last image",
+     "expected": "The first draw appears in the named slot and a later zoom cannot replace it with a decoded placeholder",
+     "independent": "Compare every byte of two known pixel buffers with the Stage double and check the referenced slot",
+     "units": "RGBA bytes and image slots",
+     "tolerance": "Identical pixels, one live slot then zero after release",
+     "evidence": "First and second frames, absence of a decode, slot and resident counts",
+     "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
+    },
+    {
+     "claim": "Show each view of the selected contact in the installed editor",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_bench_views"
+     },
+     "positive": "Reveal B3 through R1, orbit in 3D and frame the contact overhead",
+     "failure": "Reject an overhead orbit and fail any camera that produces an empty frame",
+     "expected": "Three painted views keep B3 selected and leave the circuit and unverified fit unchanged",
+     "independent": "Known divider hole coordinates, package envelope, camera angles and scale bars, plus a captured image at each position",
+     "units": "degrees, pixels and mm",
+     "tolerance": "Exact selected contact and displayed values with nonempty painted crops",
+     "evidence": "Installed case steps and real GPU snapshots of overhead, orbit and framed cameras",
+     "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
     }
    ]
   },

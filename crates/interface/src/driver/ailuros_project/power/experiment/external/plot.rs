@@ -1,7 +1,7 @@
 //! One axis and one set of communication instants. Dots distinguish
 //! coincident series. The cursor reports actual samples without interpolation.
 use super::*;
-use app::library::draw::{Canvas, blank_png};
+use app::library::draw::Canvas;
 use lince_ailuros_project::fmi::thermal::Point;
 use lince_content::{
     image::ImageFit,
@@ -155,7 +155,7 @@ pub(super) fn chart(w: &mut World, body: NodeIdx, trace: Signal<Option<Arc<Trace
             sample(last)
         ))
     });
-    let image = w.image_from_bytes(Arc::<[u8]>::from(blank_png(SIZE)));
+    let image = w.image_canvas(SIZE);
     let n = w.image(
         body,
         LayoutStyle::default().fixed(SIZE[0] as f32, SIZE[1] as f32),

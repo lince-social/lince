@@ -224,6 +224,58 @@ fn a_picture_with_transparent_parts_has_no_placeholder_under_it() {
     );
 }
 
+#[test]
+fn a_live_canvas_keeps_its_first_drawing_through_layout_zoom_and_release() {
+    let mut d = double();
+    let first: Arc<[u8]> = Arc::from(vec![7; 64 * 32 * 4]);
+    let initial = first.clone();
+    let key = Rc::new(std::cell::Cell::new(None));
+    let canvas = key.clone();
+    d.w().add_item(
+        1,
+        "Canvas",
+        Rc::new(move |w: &mut World, _, root| {
+            let k = w.image_canvas([64, 32]);
+            canvas.set(Some(k));
+            w.image(
+                root,
+                LayoutStyle::default().fixed(64., 32.),
+                Visual::NONE,
+                k,
+                ImageFit::Fill,
+            );
+            w.set_image_pixels(k, [64, 32], initial.clone());
+        }),
+    );
+    d.place(1, [0., 0.], [100., 100.], Lod::Live);
+    d.pump();
+    let k = key.get().unwrap();
+    assert_eq!(d.images.len(), 1);
+    let slot = *d.images.keys().next().unwrap();
+    assert_eq!(d.images[&slot], ([64, 32], first));
+    assert!(
+        d.prims(1)
+            .iter()
+            .any(|(p, _)| p.kind_bits() == Kind::Image as u32 && p.id_bits() == slot)
+    );
+    let changed: Arc<[u8]> = Arc::from(vec![23; 64 * 32 * 4]);
+    d.w().set_image_pixels(k, [64, 32], changed.clone());
+    d.w().set_image_pixels(k, [64, 32], Arc::from([1u8; 4]));
+    d.zoom = 3.;
+    d.relevel();
+    d.pump();
+    d.pump();
+    assert_eq!(d.images[&slot], ([64, 32], changed));
+    assert!(d.c.w.images.entries[&k].pending.is_none());
+    assert!(d.c.w.images.entries[&k].bytes.is_none());
+    d.w().release_item(1);
+    d.pump();
+    d.pump();
+    assert!(d.images.is_empty());
+    assert!(!d.c.w.images.entries.contains_key(&k));
+    assert_eq!(d.c.w.images.resident, 0);
+}
+
 /// A picture that changes by itself: new pixels go to the slot it has, with no decode; a picture
 /// not shown takes none.
 #[test]

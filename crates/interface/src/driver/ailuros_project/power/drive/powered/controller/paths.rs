@@ -1,7 +1,7 @@
 //! Compare an integrated request, fused estimate and independent reference
 //! without treating simulated motion as a physical observation.
 use super::*;
-use crate::driver::ailuros_project::library::draw::{Canvas, blank_png};
+use crate::driver::ailuros_project::library::draw::Canvas;
 use lince_content::{
     image::ImageFit,
     rows::{Role, Semantics},
@@ -354,7 +354,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
         ],
         "summary",
     );
-    let key = w.image_from_bytes(Arc::<[u8]>::from(blank_png(SIZE)));
+    let key = w.image_canvas(SIZE);
     let node = w.image(
         form.section,
         LayoutStyle::default().fixed(SIZE[0] as f32, SIZE[1] as f32),

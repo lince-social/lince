@@ -81,7 +81,7 @@ pub(crate) fn camera(w: &mut World, parent: NodeIdx, view: &Rc<Castle>, names: [
     ] {
         look::button(w, row, label, move |w| w.set(which, index));
     }
-    let picture = w.image_from_bytes(png(&section_pixels(None)));
+    let picture = w.image_canvas(SECTION);
     let node = w.image(
         row,
         LayoutStyle::default().fixed(SECTION[0] as f32, SECTION[1] as f32),

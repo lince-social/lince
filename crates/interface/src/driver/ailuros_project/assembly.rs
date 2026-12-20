@@ -496,7 +496,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         Ok("Framed the whole assembly.".to_owned())
     });
 
-    let key = w.image_from_bytes(Arc::<[u8]>::from(picture::blank_png()));
+    let key = w.image_canvas([W, H]);
     let image = w.image(
         section,
         LayoutStyle::default().fixed(W as f32, H as f32),

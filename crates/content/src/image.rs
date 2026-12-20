@@ -262,7 +262,9 @@ pub fn fit_size(natural: [u32; 2], target: [u32; 2]) -> [u32; 2] {
 #[derive(Debug, Default)]
 pub struct Entry {
     pub bytes: Option<Arc<[u8]>>,
-    /// Known after the first decode.
+    /// A live pixel producer owns this image until its last node is released.
+    pub canvas: bool,
+    /// Known at creation for canvases and after the first decode for files.
     pub natural: Option<[u32; 2]>,
     pub average: u32,
     /// The Stage's slot for it, once a version was sent.
@@ -591,6 +593,31 @@ impl crate::world::World {
     /// A picture from bytes Content has (a pasted image, a test).
     pub fn image_from_bytes(&mut self, bytes: Arc<[u8]>) -> ImageKey {
         self.images.add_bytes(bytes)
+    }
+
+    /// A fixed-size drawing, attached with [`Self::image`] in the same turn
+    /// and filled by [`Self::set_image_pixels`]. The first drawing can arrive
+    /// before layout. A decode can never overwrite a later drawing or zoom.
+    /// Its key and slot live until the last node goes away.
+    pub fn image_canvas(&mut self, size: [u32; 2]) -> ImageKey {
+        assert!(
+            size.into_iter()
+                .all(|n| (1..=slots::MAX_IMAGE_SIDE).contains(&n))
+        );
+        let key = ImageKey(self.images.next);
+        self.images.next += 1;
+        let slot = self.images.alloc_slot();
+        self.images.entries.insert(
+            key,
+            Entry {
+                natural: Some(size),
+                slot: Some(slot),
+                canvas: true,
+                ..Default::default()
+            },
+        );
+        self.images.ask = true;
+        key
     }
 
     /// A node showing the picture at `source` (a stored file or blob a Record names, a URL):
@@ -1162,7 +1189,7 @@ impl crate::world::World {
                     *resident = resident.saturating_sub(resident_bytes(size));
                     drops.push(slot);
                 }
-                if e.users == 0 && e.source.is_some() {
+                if e.users == 0 && (e.source.is_some() || e.canvas) {
                     if e.thumb_users == 0 {
                         unused.push(key);
                     } else if e.thumb.is_some() && e.thumb_pending.is_none() {

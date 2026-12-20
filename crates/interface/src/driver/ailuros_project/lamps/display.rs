@@ -2,7 +2,7 @@
 //! following an output never start, wake or replace its electrical group.
 use super::super::{
     Castle,
-    library::draw::{Canvas, blank_png},
+    library::draw::Canvas,
 };
 use super::{Lens, Shared, selected_copy};
 use lince_content::{
@@ -155,7 +155,7 @@ pub(crate) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
         },
         move |w, row, &index| {
             let parent = look::column(w, row, 2.);
-            let image = w.image_from_bytes(Arc::<[u8]>::from(blank_png(SIZE)));
+            let image = w.image_canvas(SIZE);
             let n = w.image(
                 parent,
                 LayoutStyle::default().fixed(SIZE[0] as f32, SIZE[1] as f32),

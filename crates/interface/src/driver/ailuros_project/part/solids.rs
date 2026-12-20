@@ -56,7 +56,7 @@ use lince_world::cad::solid::{Evaluation, FaceMatch};
 use lince_world::cad_history::Match;
 
 use super::super::{Castle, caption};
-use super::{DRAWING, Editor, current, png_sized, propose, status, value_line};
+use super::{DRAWING, Editor, current, propose, status, value_line};
 
 /// The evaluation this group runs, besides the part's own bytes.
 struct Solids {
@@ -327,7 +327,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
     // The split face's descendants drawn on its plane: the chosen one teal, the others amber.
-    let picture = w.image_from_bytes(png_sized(&descendants_pixels(None, None), DRAWING));
+    let picture = w.image_canvas(DRAWING);
     let image = w.image(
         section,
         LayoutStyle::default().fixed(DRAWING[0] as f32, DRAWING[1] as f32),

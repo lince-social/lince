@@ -40,18 +40,6 @@ fn selected(canvas: &mut Canvas, at: [i64; 2], r: i64) {
     }
 }
 
-/// An opaque picture of `size`, so an image key has a natural size before its first drawing.
-pub(in crate::driver::ailuros_project) fn blank_png(size: [u32; 2]) -> Vec<u8> {
-    use image::ImageEncoder;
-    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-    let pixels = vec![0u8; (size[0] * size[1] * 4) as usize];
-    let mut out = Vec::new();
-    let encoded =
-        PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter)
-            .write_image(&pixels, size[0], size[1], image::ExtendedColorType::Rgba8);
-    if encoded.is_err() { Vec::new() } else { out }
-}
-
 /// RGBA pixels with plotting helpers.
 pub(in crate::driver::ailuros_project) struct Canvas {
     size: [u32; 2],

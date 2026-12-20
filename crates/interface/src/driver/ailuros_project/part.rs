@@ -280,7 +280,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     // The section picture and the accepted solid: Dimensioned solid's surface.
-    let picture = w.image_from_bytes(png(&section_pixels(None)));
+    let picture = w.image_canvas(SECTION);
     let image = w.image(
         section,
         LayoutStyle::default().fixed(SECTION[0] as f32, SECTION[1] as f32),
@@ -788,7 +788,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    let drawing_picture = w.image_from_bytes(png_sized(&drawing_pixels(None), DRAWING));
+    let drawing_picture = w.image_canvas(DRAWING);
     let drawing_image = w.image(
         section,
         LayoutStyle::default().fixed(DRAWING[0] as f32, DRAWING[1] as f32),
@@ -1966,25 +1966,6 @@ fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
         }
     }
     pixels.into()
-}
-
-/// The section picture encoded as PNG, the first time it is shown, so its natural size is the
-/// size every later frame is drawn at.
-fn png(pixels: &[u8]) -> Arc<[u8]> {
-    png_sized(pixels, SECTION)
-}
-
-pub(super) fn png_sized(pixels: &[u8], size: [u32; 2]) -> Arc<[u8]> {
-    let encoded = image::RgbaImage::from_raw(size[0], size[1], pixels.to_vec()).and_then(
-        |img| {
-            let mut out = std::io::Cursor::new(Vec::new());
-            image::DynamicImage::ImageRgba8(img)
-                .write_to(&mut out, image::ImageFormat::Png)
-                .ok()?;
-            Some(out.into_inner())
-        },
-    );
-    Arc::from(encoded.unwrap_or_default())
 }
 
 #[cfg(test)]

@@ -352,6 +352,8 @@ jobs:
           if [[ $GROUP == owners ]]; then
             cargo test --locked -p lince-content --lib -- layout::tests:: encode::tests::chunk_band_ 2>&1 | tee "$out/content-layout.log"
             echo "content-layout ${PIPESTATUS[0]}" >> "$out/status.txt"
+            cargo test --locked -p lince-content --test images 2>&1 | tee "$out/content-images.log"
+            echo "content-images ${PIPESTATUS[0]}" >> "$out/status.txt"
             cargo test --locked -p lince-content --test protocol 2>&1 | tee "$out/lince-content.log"
             echo "lince-content ${PIPESTATUS[0]}" >> "$out/status.txt"
             cargo test --locked -p lince-content --test protocol --no-run --message-format=json \

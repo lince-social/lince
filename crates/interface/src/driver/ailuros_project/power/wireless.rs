@@ -571,7 +571,7 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
         "Plan view · exposed above closed, idle left and running right. The first station has a white ring. Inspect a station to highlight it.",
     );
     let blank = map(&[], 0, "").0;
-    let image_key = w.image_from_bytes(super::super::part::png_sized(&blank, SIZE));
+    let image_key = w.image_canvas(SIZE);
     let image = w.image(
         form.section,
         LayoutStyle::default().fixed(SIZE[0] as f32, SIZE[1] as f32),

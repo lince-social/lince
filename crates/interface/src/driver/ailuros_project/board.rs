@@ -144,7 +144,7 @@ use lince_ecad::rules::{self, Object};
 use lince_ecad::{Document, fabrication, fabrication_review};
 use lince_ecad::{Point, Side};
 
-use super::library::draw::{Canvas, Fit, blank_png};
+use super::library::draw::{Canvas, Fit};
 use super::{Castle, Shared, caption, group};
 
 /// Where the KiCad project of a package lives.
@@ -535,7 +535,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     // The board view, both faces.
-    let drawing = w.image_from_bytes(Arc::<[u8]>::from(blank_png(DRAWING)));
+    let drawing = w.image_canvas(DRAWING);
     let n = w.image(
         section,
         LayoutStyle::default().fixed(DRAWING[0] as f32, DRAWING[1] as f32),

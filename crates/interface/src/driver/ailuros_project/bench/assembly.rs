@@ -1353,18 +1353,6 @@ fn sockets(session: &Session) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// An opaque picture of the view's size, so the image has its natural size before it is drawn.
-fn blank_png() -> Vec<u8> {
-    use image::ImageEncoder;
-    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-    let pixels = vec![0u8; (VIEW_W * VIEW_H * 4) as usize];
-    let mut out = Vec::new();
-    let encoded =
-        PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter)
-            .write_image(&pixels, VIEW_W, VIEW_H, image::ExtendedColorType::Rgba8);
-    if encoded.is_err() { Vec::new() } else { out }
-}
-
 /// An assembly under its project and session turn.
 type Turned = ((String, u64), Rc<Result<Assembly, String>>);
 
@@ -1521,7 +1509,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    let key = w.image_from_bytes(Arc::<[u8]>::from(blank_png()));
+    let key = w.image_canvas([VIEW_W, VIEW_H]);
     let picture = w.image(
         section,
         LayoutStyle::default().fixed(VIEW_W as f32, VIEW_H as f32),

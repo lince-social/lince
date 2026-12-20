@@ -992,7 +992,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, editor: 
             w.set(heat, thermal);
         });
     }
-    let picture = w.image_from_bytes(png(&section_pixels(None)));
+    let picture = w.image_canvas(SECTION);
     let image = w.image(
         section,
         LayoutStyle::default().fixed(SECTION[0] as f32, SECTION[1] as f32),

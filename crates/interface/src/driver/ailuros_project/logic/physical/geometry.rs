@@ -1,7 +1,7 @@
 //! Select a design signal or source line, an instance, a device or
 //! terminal, and its metal. Manual edits stay on the chosen cell source.
 use super::*;
-use crate::driver::ailuros_project::library::draw::{Canvas, Fit, blank_png};
+use crate::driver::ailuros_project::library::draw::{Canvas, Fit};
 use chip::{
     geometry::{
         Drawing, Rect, Shape, Tap,
@@ -138,7 +138,7 @@ fn render(c: &Context, d: &Drawing, a: &Audit, query: &str) -> Arc<[u8]> {
     canvas.done()
 }
 fn picture(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, pick: Pick) {
-    let image = w.image_from_bytes(Arc::<[u8]>::from(blank_png(SIZE)));
+    let image = w.image_canvas(SIZE);
     let node = w.image(
         panel,
         LayoutStyle::default().fixed(SIZE[0] as f32, SIZE[1] as f32),

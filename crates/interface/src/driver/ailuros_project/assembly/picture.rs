@@ -421,15 +421,3 @@ pub(crate) fn scale_bar(px_per_mm: f64) -> f64 {
         .find(|mm| (40.0..=160.0).contains(&(mm * px_per_mm)))
         .unwrap_or(10.0)
 }
-
-/// An opaque picture of the view's size, so the image has its natural size before it is drawn.
-pub(crate) fn blank_png() -> Vec<u8> {
-    use image::ImageEncoder;
-    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-    let pixels = vec![0u8; (W * H * 4) as usize];
-    let mut out = Vec::new();
-    let encoded =
-        PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter)
-            .write_image(&pixels, W, H, image::ExtendedColorType::Rgba8);
-    if encoded.is_err() { Vec::new() } else { out }
-}

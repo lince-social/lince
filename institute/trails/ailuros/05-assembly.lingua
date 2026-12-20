@@ -4,19 +4,19 @@ Use the interfaces in 02 and solids in 04. Move a sensor head between the statio
 ## Rust implementation in Lince
 
 - [/] After 02 and 04, use **Add occurrence**, **Mate** and **Check removal** in the assembly. Pick faces directly in 3D. Drag a joint within its limits and inspect the first collision along a removal path. Start with the bench envelope. Use the board geometry once 11 is available.
-- [/] Extend `crates/scene/src/doc/mount.rs` and the journal codec to store paired local frames, mate type, tolerances, limits and harness endpoints. Solve placements from these inputs. In `crates/world/src/interference.rs` retain error bounds through orientation and motion. Return witness points keyed to the two occurrences. Save mates and removal steps under `assembly/`. Derive visual meshes separately.
+- [x] Extend `crates/scene/src/doc/mount.rs` and the journal codec to store paired local frames, mate type, tolerances, limits and harness endpoints. Solve placements from these inputs. In `crates/world/src/interference.rs` retain error bounds through orientation and motion. Return witness points keyed to the two occurrences. Save mates and removal steps under `assembly/`. Derive visual meshes separately.
 - [/] Test `connector_clearance` with the board and opening below. Move J1 and see the right gap change from +0.50 to −0.50 mm. Change only the opening, reopen and recover +0.50 mm. Assert that the board did not move again and the seven electrical terminals stayed connected.
 
 ## Build the assembly
 
 - [/] Journal native Lince occurrences, mates and limits as the assembly definition. Nest assemblies and pick faces, axes and frames for fixed, hinge and sliding connections. Show remaining freedoms and trace a conflict to its mates. Derive solved poses and STEP AP242 placements from this definition. Keep exploded views separate.
-- [/] Describe the fasteners, latch travel, keys, contact surfaces and tools at each connection. Record insertion direction, allowable play and the ordered steps to release a part. Check the path of the tool, fingers, plug and leaving part at each step.
+- [x] Describe the fasteners, latch travel, keys, contact surfaces and tools at each connection. Record insertion direction, allowable play and the ordered steps to release a part. Check the path of the tool, fingers, plug and leaving part at each step.
 - [/] Bring a measured board envelope into the first assembly. Later let 11 supply the actual board outline, holes, component heights and keepouts in that frame. Navigate from the obstructed plug to its footprint. Preview either a board or a housing correction and publish to the appropriate owner.
-- [/] Route a harness by its endpoints, clamps and slack. Track length, minimum bend radius, strain relief and the space swept by a moving loop. Report when a connector can mate only by stretching the cable.
+- [x] Route a harness by its endpoints, clamps and slack. Track length, minimum bend radius, strain relief and the space swept by a moving loop. Report when a connector can mate only by stretching the cable.
 
 ## Show the limiting clearance
 
-- [/] Generalize the upright bodies in `lince_world::interference` to nested, arbitrarily oriented solids. Bound approximation error, refine close pairs against accepted geometry and report unresolved contact. Show witness points, part identities and the combination of dimensional tolerances responsible for each result.
+- [x] Generalize the upright bodies in `lince_world::interference` to nested, arbitrarily oriented solids. Bound approximation error, refine close pairs against accepted geometry and report unresolved contact. Show witness points, part identities and the combination of dimensional tolerances responsible for each result.
 - [/] Hand 08 the same joint frames, limits and contact pairs. Give 19 the assembly sequence, required tools and replaceable units.
 
 ## Move J1 in the board from 11

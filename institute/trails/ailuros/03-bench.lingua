@@ -4,14 +4,14 @@ Use [01](01-project.lingua) and [02](02-interfaces.lingua) to describe a compute
 ## Rust implementation in Lince
 
 - [/] After 02, add **Bind device** and **Replay observations** to a placement. Use `crates/life/src/karma/ailuros.rs` for the device choice and `crates/interface/src/driver/camera_feeds.rs` for the live view. Display unit, session, measured age, source and retention choice. Begin with a camera. Bring in the separate Rust sensor after 14.
-- [/] Have `crates/engine/src/ailuros/receiver.rs` and the Signal adapters supply source identity and timing to the session. Resolve a live binding locally. Store a consented sample and its timing as evidence and the expected interface as design data. Route replay into a separate consumer with no device or Karma action grants.
-- [/] Test `bench_replay` with the five rows below. Only the first qualifies. Reopen without hardware, change the session and verify zero live messages and zero device actions.
+- [x] Have `crates/engine/src/ailuros/receiver.rs` and the Signal adapters supply source identity and timing to the session. Resolve a live binding locally. Store a consented sample and its timing as evidence and the expected interface as design data. Route replay into a separate consumer with no device or Karma action grants.
+- [x] Test `bench_replay` with the five rows below. Only the first qualifies. Reopen without hardware, change the session and verify zero live messages and zero device actions.
 
 ## Build the shortest usable path
 
 - [/] Let a person add an existing device to a project from Karma Castle, select a profile and bind the observed unit to a placement. Begin with a purchased USB camera and the separate RISC-V scalar head in [14](14-firmware.lingua). Keep the existing `esp32s3` and `goouuu-esp32s3-cam-v1.5` profiles as migration cases. Their pins, binaries and authorizations cannot be transferred to the new controller. Keep the computer running the Workspace separate from the microcontroller producing the readings.
 - [/] Reuse Ailuros enrollment, Signals and the video viewer. Connect the new Rust firmware workflow to the same identities. Show source, units or frame dimensions, sequence, time, freshness and connection state beside the observation. Preserve the difference between a live reading, a recorded sample and a generated one.
-- [/] Offer a disconnected rehearsal with recorded observations. An offline run must be reproducible without credentials or a live camera. Keep real device access separately granted. Let the operator see and stop capture and choose which observations to retain.
+- [x] Offer a disconnected rehearsal with recorded observations. An offline run must be reproducible without credentials or a live camera. Keep real device access separately granted. Let the operator see and stop capture and choose which observations to retain.
 
 ## Exercise observation identity before touching hardware
 

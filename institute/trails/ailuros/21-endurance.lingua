@@ -3,20 +3,20 @@ After [20](20-acceptance.lingua), measure what the computer costs to keep workin
 
 ## Rust implementation in Lince
 
-- [/] After 20, create a **Service study** from the measured duty cycle. Edit availability, charge windows and intervals of use. Compare energy delivered, demand missed and service needs per unit. Open the installed unit's history before substituting a pack or retiring a connector.
-- [/] Build a time-ordered ledger in `lince-ailuros-project` using 12 load intervals and 17 traces. Split intervals at state changes and storage bounds, account for losses once and keep unserved demand explicit. Link repairs to the unit and installation IDs from 15. Feed only confirmed stock movements to `crates/store/src/inventory.rs`. Simulation must leave stock unchanged.
-- [/] Test `storage_schedule` with the same 4 Wh offered before and after demand. Require the two different closing states below. Verify 2 Wh unused in the 6 Wh case. Exchange one unit, reopen and recover both maintenance histories with no inherited permissions.
+- [x] After 20, create a **Service study** from the measured duty cycle. Edit availability, charge windows and intervals of use. Compare energy delivered, demand missed and service needs per unit. Open the installed unit's history before substituting a pack or retiring a connector.
+- [x] Build a time-ordered ledger in `lince-ailuros-project` using 12 load intervals and 17 traces. Split intervals at state changes and storage bounds, account for losses once and keep unserved demand explicit. Link repairs to the unit and installation IDs from 15. Feed only confirmed stock movements to `crates/store/src/inventory.rs`. Simulation must leave stock unchanged.
+- [x] Test `storage_schedule` with the same 4 Wh offered before and after demand. Require the two different closing states below. Verify 2 Wh unused in the 6 Wh case. Exchange one unit, reopen and recover both maintenance histories with no inherited permissions.
 
 ## Compare complete days
 
-- [/] Extend the source and load histories in 12 and the experiment in 17. Use measured work, travel, standby and sleep intervals. Account for charging, storage losses, self-discharge and the power needed to wake, reconnect and resume the Workspace. Compare a desk supply, a removable pack and an intermittent source such as a solar dock under the same workload.
-- [/] Model incoming energy over time, usable storage limits, unavailable periods and excess energy that cannot be stored. Report unmet demand and time below the required reserve. Charge recovered energy against the corresponding mechanical work or external source. Include the added mass, area, cost and travel demand of the collection system.
-- [/] Let a person compare reducing frame rate, postponing optional work, returning to a dock and exchanging a pack. Keep stopping, shutdown and data preservation within their reserved budgets. Offer a proposed schedule in Karma with its assumptions and the consequences of declining it.
+- [x] Extend the source and load histories in 12 and the experiment in 17. Use measured work, travel, standby and sleep intervals. Account for charging, storage losses, self-discharge and the power needed to wake, reconnect and resume the Workspace. Compare a desk supply, a removable pack and an intermittent source such as a solar dock under the same workload.
+- [x] Model incoming energy over time, usable storage limits, unavailable periods and excess energy that cannot be stored. Report unmet demand and time below the required reserve. Charge recovered energy against the corresponding mechanical work or external source. Include the added mass, area, cost and travel demand of the collection system.
+- [x] Let a person compare reducing frame rate, postponing optional work, returning to a dock and exchanging a pack. Keep stopping, shutdown and data preservation within their reserved budgets. Offer a proposed schedule in Karma with its assumptions and the consequences of declining it.
 
 ## Design for a second owner
 
-- [/] Attach observed capacity, connector cycles, surface wear, drift and repairs to each physical unit. Compare lifetime and service time across material and mount revisions. Turn inspection findings into service Needs and keep reusable modules in inventory after disassembly.
-- [/] Reassign a recovered module to another computer. Preserve permitted maintenance evidence, remove previous access and require calibration where its new mounting changes the measurement.
+- [x] Attach observed capacity, connector cycles, surface wear, drift and repairs to each physical unit. Compare lifetime and service time across material and mount revisions. Turn inspection findings into service Needs and keep reusable modules in inventory after disassembly.
+- [x] Reassign a recovered module to another computer. Preserve permitted maintenance evidence, remove previous access and require calibration where its new mounting changes the measurement.
 
 ## Evidence
 

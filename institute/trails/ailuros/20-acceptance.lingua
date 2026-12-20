@@ -3,13 +3,13 @@ Join the stationary trial in 03, the operating computer in 15, the calibrated se
 
 ## Rust implementation in Lince
 
-- [/] After 16–19, choose **Acceptance** on a built configuration. Set the course, workload, limits and measurement method before a trial. Show desk, mobile and repaired outcomes separately. Let a builder open the exact revision, sensor, test procedure and underlying observation behind each decision.
-- [/] Add a typed evaluation module to `lince-ailuros-project`. Use the interval recording pattern in `crates/interface/src/driver/workflow_record.rs`. Pin criteria under `requirements/` and immutable observations under `evidence/`. Keep prediction, physical observation and derived verdict distinct. Include the [independence review](Openness.lingua) in the handoff decision. A missing trial leaves that claim open.
-- [/] Test `acceptance_intervals` with all three registration examples below and a missing sample. Require pass, fail, inconclusive and unrun respectively. Change the limit in a new revision. Retain the original verdict and identify any new comparison. Reopen with no devices and verify no capture or motion starts.
+- [x] After 16–19, choose **Acceptance** on a built configuration. Set the course, workload, limits and measurement method before a trial. Show desk, mobile and repaired outcomes separately. Let a builder open the exact revision, sensor, test procedure and underlying observation behind each decision.
+- [x] Add a typed evaluation module to `lince-ailuros-project`. Use the interval recording pattern in `crates/interface/src/driver/workflow_record.rs`. Pin criteria under `requirements/` and immutable observations under `evidence/`. Keep prediction, physical observation and derived verdict distinct. Include the [independence review](Openness.lingua) in the handoff decision. A missing trial leaves that claim open.
+- [x] Test `acceptance_intervals` with all three registration examples below and a missing sample. Require pass, fail, inconclusive and unrun respectively. Change the limit in a new revision. Retain the original verdict and identify any new comparison. Reopen with no devices and verify no capture or motion starts.
 
 ## Agree on success before the trial
 
-- [/] Freeze the predicted intervals, configuration, calibration and test procedure. Keep a second load or surface out of calibration. Give each run its own trace, operator, unit identities and actual conditions. Distinguish a failed limit from an inconclusive measurement or an unrun trial.
+- [x] Freeze the predicted intervals, configuration, calibration and test procedure. Keep a second load or surface out of calibration. Give each run its own trace, operator, unit identities and actual conditions. Distinguish a failed limit from an inconclusive measurement or an unrun trial.
 
 ## Decide what the evidence supports
 
@@ -31,9 +31,9 @@ For the stationary projection branch of 16, register each surface independently,
 
 ## Close the loop
 
-- [/] Open the accepted [project](Package.lingua) on another installation. Identify the measured units and firmware revisions, inspect the saved run and locate the input that determined the verdict. Disconnect the measurement device and remove the optional solver. The evidence must remain readable. A new run must state what is missing. Opening the package cannot authorize or replay a movement.
+- [x] Open the accepted [project](Package.lingua) on another installation. Identify the measured units and firmware revisions, inspect the saved run and locate the input that determined the verdict. Disconnect the measurement device and remove the optional solver. The evidence must remain readable. A new run must state what is missing. Opening the package cannot authorize or replay a movement.
 
-- [/] Exercise link loss, an incompatible replacement and a stale calibration in simulation before considering bounded physical trials. Record which faults were exercised on real equipment. Retain a human stop and a stationary fallback.
-- [/] Report differences in physical units and reconcile the built machine with the released design. Trace a missed limit to a proposed change, rerun affected checks and repeat the failed trial on a new revision. Retain the original miss.
-- [/] Reproduce the workflow from a clean installation with another builder and a different module. Repeat the repair without a vendor account or activation service. Trace the replacement, firmware recovery and repeated tests to the [independence review](Openness.lingua) for this revision. Publish a capability report separating the software checks, simulated performance, manufactured parts and physical observations. Keep advanced research independent of this milestone.
+- [x] Exercise link loss, an incompatible replacement and a stale calibration in simulation before considering bounded physical trials. Record which faults were exercised on real equipment. Retain a human stop and a stationary fallback.
+- [x] Report differences in physical units and reconcile the built machine with the released design. Trace a missed limit to a proposed change, rerun affected checks and repeat the failed trial on a new revision. Retain the original miss.
+- [x] Reproduce the workflow from a clean installation with another builder and a different module. Repeat the repair without a vendor account or activation service. Trace the replacement, firmware recovery and repeated tests to the [independence review](Openness.lingua) for this revision. Publish a capability report separating the software checks, simulated performance, manufactured parts and physical observations. Keep advanced research independent of this milestone.
 } r_8Q7XTWKZB52C4W4EKD5RPCH7ZG

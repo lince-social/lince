@@ -324,12 +324,14 @@ fn incomplete_records_and_unsupported_observations_are_reported() {
 fn a_run_stops_at_its_step_limit_and_reports_what_it_could_not_check() {
     let circuit = rc(BASE_OHMS);
     let mut e = experiment(&circuit);
-    e.limits.steps = 50;
+    // Dense sampling reuses accepted steps. Set a budget small enough to
+    // stop even the fastest candidate before the first timed assertion.
+    e.limits.steps = 8;
     let results = e.run(&circuit).unwrap();
     for run in &results.runs {
         assert_eq!(run.stop, Some(Stop::Budget));
-        assert!(run.budget.steps > 50);
-        assert!(run.budget.simulated_ns < STOP);
+        assert!(run.budget.steps > e.limits.steps);
+        assert!(run.budget.simulated_ns < STEP_NS + 1_000_000);
         assert_eq!(run.verdicts[1], Verdict::Incomplete);
         assert_eq!(run.verdicts[2], Verdict::Incomplete);
         assert!(!run.passed());

@@ -578,6 +578,34 @@ fn refined_from(plan: &Plan, s: &State, x: &[f64], ticks: u64) -> Result<Vec<f64
     integrate(plan, s, &mid, half)
 }
 
+/// A stiff edge (for example a 10 Ω driver discharging 100 pF) can move
+/// appreciably within one clock tick. Refine the internal SDIRK stages,
+/// keeping the public sample and crossing on the integer nanosecond grid.
+/// Use the same error test as a longer step. Never publish a partial tick.
+fn resolve_tick(
+    plan: &Plan,
+    s: &State,
+    mut coarse: Vec<f64>,
+    cancel: &impl Fn() -> bool,
+) -> Result<Vec<f64>, Error> {
+    // The caller has already compared one stage pair to two half steps.
+    for parts in [4, 8, 16, 32, 64, 128, 256, 512] {
+        let dt = RESOLUTION_NS as f64 * 1e-9 / f64::from(parts);
+        let mut fine = s.x.clone();
+        for _ in 0..parts {
+            if cancel() {
+                return Err(Error::Cancelled);
+            }
+            fine = integrate(plan, s, &fine, dt)?;
+        }
+        if scaled_distance(&coarse, &fine, STEP_ABSOLUTE, STEP_RELATIVE) / 3. <= 1. {
+            return Ok(fine);
+        }
+        coarse = fine;
+    }
+    Err(Error::TimeResolution)
+}
+
 /// One accepted step from where `s` stands, of the size the controller chose: rejected sizes are
 /// retried smaller, and a monitored crossing inside the step ends it at the crossing, located to
 /// the nanosecond. Nothing about any request's end enters it.
@@ -609,10 +637,11 @@ fn take_step(
         let next_step = ((h as f64 * scale) as u64).max(RESOLUTION_NS);
         if error > 1. {
             if h == RESOLUTION_NS {
-                return Err(Error::TimeResolution);
+                next = resolve_tick(plan, s, next, cancel)?;
+            } else {
+                h = next_step.min(h - 1);
+                continue;
             }
-            h = next_step.min(h - 1);
-            continue;
         }
         let mut accepted = h;
         let mut fired = Vec::new();

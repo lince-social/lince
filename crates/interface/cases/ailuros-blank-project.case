@@ -50,7 +50,7 @@ wait for label "Unpublished changes" in "Ailuros Project" value "* · 0 unsaved 
 # Save twice: the second save asks nothing, replaces what the first wrote through the same grant
 # and keeps the revision, because nothing changed.
 click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
+wait for label "Save replies" in "Ailuros Project" number 2
 wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
 expect label "Project revision" in "Ailuros Project" value "Head · revision *"
 expect label "Project structure" in "Ailuros Project" value "1 root sheet · 0 sub-sheets · no board"

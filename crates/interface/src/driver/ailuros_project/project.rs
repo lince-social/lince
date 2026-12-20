@@ -227,6 +227,14 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "Save receipt", move |w| receipt_text(w, &v));
+        let v = view.clone();
+        look::status(w, section, "Save replies", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(format!("{} completed save request(s) in this session", shared.work.save_replies.get()))
+        });
     }
 }
 
@@ -1272,6 +1280,8 @@ fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: 
         }
         other => not_written(&other),
     };
+    let replies = &shared.work.save_replies;
+    replies.set(replies.get().saturating_add(1));
     *shared.work.receipt.borrow_mut() = Some(said.clone());
     shared.changed(w);
     view.say(w, said);

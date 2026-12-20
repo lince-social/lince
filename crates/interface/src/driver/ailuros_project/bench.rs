@@ -78,6 +78,9 @@ pub(crate) struct Work {
     pub(crate) dependencies: RefCell<Vec<Item>>,
     /// What the last save said.
     pub(crate) receipt: RefCell<Option<String>>,
+    /// Responses from the destination, including refusals. Saving the same
+    /// bytes twice may yield identical receipts.
+    pub(crate) save_replies: Cell<u64>,
     /// The board proposal waiting to be accepted, left editable until it is.
     pub(crate) board: RefCell<Option<Preview>>,
     /// The last check over a frozen read set.
@@ -155,6 +158,7 @@ impl Work {
             contents: RefCell::default(),
             dependencies: RefCell::default(),
             receipt: RefCell::default(),
+            save_replies: Cell::new(0),
             board: RefCell::default(),
             report: RefCell::default(),
             plan: RefCell::default(),

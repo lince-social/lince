@@ -43,7 +43,7 @@ click button "Save revision" in "Ailuros Project"
 wait for label "Save receipt" in "Ailuros Project" value "Not written: the destination is not as it was read (The file changed on disk since it was opened). Nothing there was overwritten and the draft is intact. Press Choose destination to save the draft to another place.*"
 # Refused again, not retried over it: the external edit still stands.
 click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
+wait for label "Save replies" in "Ailuros Project" number 3
 wait for label "Save receipt" in "Ailuros Project" value "Not written: the destination is not as it was read (*). *Press Choose destination*"
 
 # The way on: another place, granted here, holds the draft.

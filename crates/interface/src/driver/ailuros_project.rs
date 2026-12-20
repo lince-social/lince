@@ -2320,8 +2320,8 @@ fn changes_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let session = shared.session.borrow();
     let unsaved = session.unsaved();
     Arc::from(format!(
-        "{} draft edit(s) since the opened base · {} unsaved source(s){}",
-        session.generation().0,
+        "{} · {} unsaved source(s){}",
+        if unsaved.is_empty() { "No pending changes" } else { "Changes pending" },
         unsaved.len(),
         if unsaved.is_empty() {
             String::new()

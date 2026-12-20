@@ -339,19 +339,26 @@ pub(crate) fn fit_half(edges_ns: &[u64]) -> Result<Fit, String> {
 
 /// Measured light changes as typed: instants in ms, separated by commas or spaces.
 pub(crate) fn measured_edges(text: &str) -> Result<Vec<u64>, String> {
-    text.split([',', ' '])
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .map(|t| {
-            t.trim_end_matches("ms")
-                .trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|v| v.is_finite() && *v >= 0.0)
-                .map(|v| (v * 1e6).round() as u64)
-                .ok_or_else(|| format!("{t:?} is no instant in ms"))
-        })
-        .collect()
+    let mut edges = Vec::new();
+    for segment in text.split(',') {
+        let mut tokens = segment.split_whitespace().peekable();
+        while let Some(token) = tokens.next() {
+            let number = match token.strip_suffix("ms") {
+                Some(number) => number,
+                None => {
+                    tokens.next_if_eq(&"ms");
+                    token
+                }
+            };
+            let ns = number.parse::<f64>().ok()
+                .filter(|ms| *ms >= 0.0)
+                .map(|ms| (ms * 1e6).round())
+                .filter(|ns| *ns < u64::MAX as f64)
+                .ok_or_else(|| format!("{token:?} is no instant in ms"))?;
+            edges.push(ns as u64);
+        }
+    }
+    Ok(edges)
 }
 
 /// Light changes a comparison follows, and the error allowed after them (Blink, `blink_circuit`).
@@ -2361,8 +2368,8 @@ fn one_run(circuit: Circuit, timed: bool, duration_ns: u64, idle_ns: u64) -> Res
             lamps.cut(lamp, cut_at)?;
             cut = true;
         }
-        let events = lamps.events();
-        if lamps.advance(now)? == 0 && lamps.events() == events {
+        let work = (lamps.events(), lamps.steps());
+        if lamps.advance(now)? == 0 && (lamps.events(), lamps.steps()) == work {
             idle_ticks += 1;
         }
         peak_solvers = peak_solvers.max(lamps.solvers());
@@ -3994,7 +4001,9 @@ mod tests {
         let detailed = lamps.add(0).unwrap();
         let timed = lamps.add_timed(0);
         let saved = lamps
-            .checkpoint(1_250 * MS, Some("definition".into()), false, &placements(2))
+            // The first placement overrides the room in detail. The second
+            // inherits the room's approved timer, as in detail_reopen.
+            .checkpoint(1_250 * MS, Some("definition".into()), true, &placements(2))
             .unwrap();
         let bytes = saved.write();
         let read = RoomCheckpoint::read(&bytes).unwrap();
@@ -4164,6 +4173,11 @@ mod tests {
             measured_edges("0, 1001 ms 2002").unwrap(),
             vec![0, 1_001 * MS, 2_002 * MS]
         );
+
+        assert!(measured_edges("ms 1001").is_err());
+        assert!(measured_edges("0ms ms").is_err());
+        assert!(measured_edges("0, ms").is_err());
+        assert!(measured_edges("1e300 ms").is_err());
 
         // A builder's assumption reads as one; the comparison is a separate verdict.
         let doubled = typed_fork("144269.504 Ω", Circuit::BLINK).unwrap();

@@ -287,6 +287,7 @@ struct Run<'a> {
     /// The clock `advance` moves, installed on this thread and on the Content thread; `None`
     /// without `clock virtual`, when the program reads the real clock and `advance` is refused.
     clock: Option<Arc<lince_wire::time::test_clock::VirtualClock>>,
+    clock_ready: bool,
     /// What the process before left over this case's project ([`LAUNCH`]); `None`: this is the
     /// first process over it, or the case keeps no `data "…"` folder.
     launch: Option<serde_json::Value>,
@@ -2015,6 +2016,19 @@ impl Run<'_> {
     }
 
     fn step(&mut self, step: &Step) -> Told {
+        // Install before placing anything. Otherwise the program integrates
+        // real time until the first advance and then jumps backwards.
+        if !self.clock_ready && let Some(clock) = self.clock.clone() {
+            let expected = clock.now();
+            let installed = find::ask(self.poster()?, move |_: &mut World| {
+                lince_wire::time::test_clock::install(Some(clock));
+                lince_wire::now_ns()
+            })?;
+            if installed != expected {
+                return Err("clock virtual needs a build with --features test-clock".into());
+            }
+            self.clock_ready = true;
+        }
         match step {
             Step::Click(t, right) => self.click(t, *right),
             Step::Hover(t) => self
@@ -2448,8 +2462,8 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
     use lince_wire::time::test_clock;
     let deadline = reach.limit.map(|limit| Instant::now() + limit);
     // `clock virtual`: the driver's thread reads the same clock it moves, so a wait's own
-    // bookkeeping and the program's deadlines agree. The Content thread is given it by the first
-    // `advance` ([`Run::advance`]), which also refuses when the build cannot read it at all.
+    // bookkeeping and the program's deadlines agree from the first step.
+    let previous_clock = test_clock::current();
     let clock = (case.clock == super::case::Clock::Virtual).then(|| {
         let clock = test_clock::VirtualClock::new();
         test_clock::install(Some(Arc::clone(&clock)));
@@ -2469,6 +2483,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         usable: None,
         case_deadline: None,
         clock,
+        clock_ready: false,
         launch,
         origin: read_origin(case),
         recipient: case.recipient,
@@ -2482,6 +2497,12 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
     run.revoked.restore();
     // Every place a `detach` step took away is put back where it was.
     run.detached.restore();
+    if run.clock.is_some() {
+        test_clock::install(previous_clock);
+        if run.clock_ready && let Ok(poster) = run.poster() {
+            let _ = find::ask(poster, |_: &mut World| test_clock::install(None));
+        }
+    }
     record
 }
 

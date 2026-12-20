@@ -80,6 +80,31 @@ pub(super) struct Frozen {
     pub(super) temperature: &'static str,
 }
 
+/// cgroup v2 applies the smallest finite limit anywhere from the task's
+/// leaf to the mount. The host root normally has no memory.max file, while
+/// the root of a container's cgroup namespace can itself be limited.
+fn memory_allowance(root: &Path, own: &Path) -> Option<String> {
+    let relative = own.strip_prefix(root).ok()?;
+    if relative.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let mut limit: Option<u64> = None;
+    let mut observed = false;
+    for group in relative.ancestors() {
+        let value = match std::fs::read_to_string(root.join(group).join("memory.max")) {
+            Ok(value) => value,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        };
+        observed = true;
+        if value.trim() != "max" {
+            let bytes = value.trim().parse::<u64>().ok()?;
+            limit = Some(limit.map_or(bytes, |current| current.min(bytes)));
+        }
+    }
+    observed.then(|| limit.map_or_else(|| "max".into(), |v| v.to_string()))
+}
+
 /// What a measurement depends on, as far as this process can read it: the build and its feature
 /// set, the frozen inputs and assets, the random seed, the machine, OS, CPU and GPU, the memory
 /// installed and allowed, the power mode, the display size, scale and refresh, the worker limits,
@@ -155,7 +180,8 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         "logical_cpus": std::thread::available_parallelism().map(|n| n.get()).ok(),
         "memory_kib": status_kib(&read("/proc/meminfo"), "MemTotal:"),
         // The cgroup's limit, `max` when none is set.
-        "memory_allowance": trimmed("/sys/fs/cgroup/memory.max"),
+        "memory_allowance": lince_worker::cgroup::own_cgroup().ok()
+            .and_then(|own| memory_allowance(Path::new("/sys/fs/cgroup"), &own)),
         "power_mode": power,
         // The driver renders each case off screen at its `output` size and scale; it presents no
         // frames, so there is no refresh rate to hold fixed.
@@ -164,8 +190,11 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         "cache_state": frozen.cache_state.clone(),
         "temperature": frozen.temperature,
         // Mixed repeats the warm foreground task beside the background Castle's room.
-        "background": (frozen.temperature == "mixed")
-            .then_some("256 timed Blink lamps with an observer, in the Ailuros Background Room"),
+        "background": if frozen.temperature == "mixed" {
+            "256 timed Blink lamps with an observer, in the Ailuros Background Room"
+        } else {
+            "none"
+        },
         "scratch_profile": frozen.scratch_profile,
     })
 }
@@ -349,6 +378,25 @@ mod tests {
     }
 
     #[test]
+    fn the_record_uses_the_tightest_limit_in_the_process_cgroup() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let leaf = root.join("session/task");
+        std::fs::create_dir_all(&leaf).unwrap();
+        assert_eq!(memory_allowance(root, &leaf), None);
+        std::fs::write(leaf.join("memory.max"), "max\n").unwrap();
+        assert_eq!(memory_allowance(root, &leaf).as_deref(), Some("max"));
+        std::fs::write(root.join("session/memory.max"), "1024\n").unwrap();
+        assert_eq!(memory_allowance(root, &leaf).as_deref(), Some("1024"));
+        std::fs::write(leaf.join("memory.max"), "512\n").unwrap();
+        assert_eq!(memory_allowance(root, &leaf).as_deref(), Some("512"));
+        std::fs::write(root.join("memory.max"), "256\n").unwrap();
+        assert_eq!(memory_allowance(root, &leaf).as_deref(), Some("256"));
+        std::fs::write(leaf.join("memory.max"), "unknown").unwrap();
+        assert_eq!(memory_allowance(root, &leaf), None);
+    }
+
+    #[test]
     fn a_mark_reads_this_process_and_a_status_field_is_read_in_kib() {
         let status = "Name:\tx\nVmHWM:\t  2048 kB\nVmRSS:\t  1024 kB\n";
         assert_eq!(status_kib(status, "VmRSS:"), Some(1024));
@@ -376,6 +424,8 @@ mod tests {
             temperature: "cold",
         };
         let here = installation(&frozen);
+        assert_eq!(here["background"], "none");
+        assert!(!differences(&here, &here).contains(&"background".to_owned()));
         assert!(here["logical_cpus"].as_u64().is_some_and(|n| n > 0), "{here}");
         assert!(here["kernel"].is_string(), "{here}");
         // What the run froze travels in the record, so a baseline recorded the same way compares
@@ -519,6 +569,7 @@ mod tests {
             said.iter().any(|r| r.contains("a cold run starts with its application caches empty")),
             "{said:?}"
         );
+        assert!(said.contains(&"build or test jobs ran beside the measurement: cargo".to_owned()));
         // A warm run asks the opposite of its caches.
         let mut warmed = here.clone();
         warmed["temperature"] = json!("warm");
@@ -530,7 +581,7 @@ mod tests {
         warmed["cache_state"] = json!("populated");
         let said = reasons(&verdict(&warmed, None, &p, &[]));
         assert!(!said.iter().any(|r| r.contains("application caches")), "{said:?}");
-        assert!(said.contains(&"build or test jobs ran beside the measurement: cargo".to_owned()));
+        assert!(!said.iter().any(|r| r.contains("build or test jobs")), "{said:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

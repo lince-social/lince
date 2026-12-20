@@ -27,6 +27,11 @@ pub const TRIALS: usize = 5;
 /// Further attempts after a noisy or incomplete comparison.
 pub const REPEATS: usize = 1;
 
+/// A busy host can spoil several consecutive series. Spend this extra
+/// budget only on complete, passing series with unstable samples. Each
+/// attempt still takes all five pairs and must meet the same spread limit.
+const NOISE_RETRIES: usize = 3;
+
 /// The spread, relative to the median, past which a version's CPU or throughput samples are noisy:
 /// `(max − min) / median`.
 pub const NOISE: f64 = 0.10;
@@ -245,6 +250,7 @@ fn noisy(samples: &[f64]) -> bool {
 /// The candidate against the baseline by medians, `compared` or `repeat` with every reason.
 pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     let mut repeat: Vec<String> = Vec::new();
+    let mut unstable = Vec::new();
     let audited = [candidate, baseline].iter().any(|s| {
         s["runs"].as_array().into_iter().flatten().any(|r| r["measurement"]["heap_audit"] == true)
             || s["rust_peak_bytes"]["samples"].as_array().is_some_and(|v| !v.is_empty())
@@ -294,7 +300,7 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
                 repeat.push(format!("{word}: {key} missing in {} run(s)", runs - samples.len()));
             }
             if noisy(&samples) {
-                repeat.push(format!(
+                unstable.push(format!(
                     "{word}: {key} noisy (spread past {:.0}% of its median)",
                     NOISE * 100.
                 ));
@@ -321,7 +327,10 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     if throughput.is_some_and(|r| r < 0.90) {
         review.push("throughput fell by more than 10%".to_owned());
     }
+    let noise_only = repeat.is_empty() && !unstable.is_empty() && review.is_empty();
+    repeat.extend(unstable);
     json!({
+        "noise_only": noise_only,
         "state": if !repeat.is_empty() { "repeat" }
             else if !review.is_empty() { "review" }
             else { "compared" },
@@ -336,15 +345,17 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     })
 }
 
-/// `trials` paired trials, repeated up to [`REPEATS`] more times while the comparison asks for it.
-/// `run(version, trial, attempt)` runs one version once and returns its case result. Every
-/// attempt stays in the report; the last one is the comparison.
+/// Run complete pairs again on noise, with one separate confirmation for
+/// missing results, hard failures and suspected regressions. Every attempt
+/// stays in the report. The caller checks every run for hard failures.
 pub fn paired(
     trials: usize,
     mut run: impl FnMut(Version, usize, usize) -> Value,
 ) -> Value {
     let mut attempts: Vec<Value> = Vec::new();
-    for attempt in 0..=REPEATS {
+    let mut remaining_noise = NOISE_RETRIES;
+    let mut remaining_confirmations = REPEATS;
+    for attempt in 0..=REPEATS + NOISE_RETRIES {
         let (mut candidate, mut baseline) = (Vec::new(), Vec::new());
         for trial in 0..trials {
             for (position, version) in order(trial).into_iter().enumerate() {
@@ -360,6 +371,7 @@ pub fn paired(
         let comparison = compare(&candidate, &baseline, trials);
         let again = comparison["state"] != json!("compared")
             || comparison["authoring"]["above_ten_percent"].as_array().is_some_and(|flags| !flags.is_empty());
+        let noise_only = comparison["noise_only"] == true;
         attempts.push(json!({
             "attempt": attempt,
             "order": (0..trials)
@@ -372,16 +384,31 @@ pub fn paired(
         if !again {
             break;
         }
+        if noise_only && remaining_noise > 0 {
+            remaining_noise -= 1;
+        } else if remaining_confirmations > 0 {
+            remaining_confirmations -= 1;
+            // A real failure or regression always gets the usual one
+            // confirmation. Never spend extra noise retries on it.
+            remaining_noise = 0;
+        } else {
+            break;
+        }
     }
     let mut last = attempts.last().cloned().unwrap_or(Value::Null);
     // Keep repeated changes distinct from isolated outliers in one attempt.
     if attempts.len() > 1
-        && let Some(flags) = last["comparison"]["authoring"]["above_ten_percent"].as_array()
+        && last["comparison"]["authoring"].is_object()
     {
-        let repeated: Vec<_> = flags.iter().filter(|key| attempts.iter().all(|attempt| {
-            attempt["comparison"]["authoring"]["above_ten_percent"].as_array()
-                .is_some_and(|list| list.contains(key))
-        })).cloned().collect();
+        let mut counts = std::collections::BTreeMap::new();
+        for attempt in &attempts {
+            if let Some(flags) = attempt["comparison"]["authoring"]["above_ten_percent"].as_array() {
+                for key in flags.iter().filter_map(Value::as_str) {
+                    *counts.entry(key).or_insert(0) += 1;
+                }
+            }
+        }
+        let repeated: Vec<_> = counts.into_iter().filter_map(|(key, n)| (n > 1).then_some(key)).collect();
         last["comparison"]["authoring"]["repeated_increases"] = json!(repeated);
     }
     json!({
@@ -441,6 +468,26 @@ mod tests {
         assert_eq!(r["elapsed_ms"], 2900.);
         run["steps"][1]["detail"]["meter"] = Value::Null;
         assert!(figures(Version::Candidate, 0, 0, &run)["latency_p95_ms"].is_null());
+    }
+
+    #[test]
+    fn repeat_whole_noisy_series_without_discarding_the_outliers() {
+        let series = |until| paired(TRIALS, |version, trial, attempt| {
+            let slow = version == Version::Baseline && trial == 2 && attempt < until;
+            result(true, &[if slow { 20. } else { 10. }], 5.)
+        });
+        let report = series(2);
+        let attempts = report["attempts"].as_array().unwrap();
+        assert_eq!(attempts.len(), 3);
+        for previous in &attempts[..2] {
+            assert_eq!(previous["comparison"]["noise_only"], true);
+            assert_eq!(previous["baseline"]["elapsed_ms"]["samples"][2], 20.);
+            assert_eq!(previous["baseline"]["runs"].as_array().unwrap().len(), TRIALS);
+        }
+        assert_eq!(report["comparison"]["state"], "compared");
+        let busy = series(usize::MAX);
+        assert_eq!(busy["attempts"].as_array().unwrap().len(), 1 + NOISE_RETRIES + REPEATS);
+        assert_eq!(busy["comparison"]["state"], "repeat");
     }
 
     #[test]

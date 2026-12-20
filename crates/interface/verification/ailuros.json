@@ -22907,6 +22907,24 @@
      "tolerance": "exact classification of every incomplete interval",
      "evidence": "Interval records, comparison reasons and Rust test result at the named revision",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Repeat complete series when timing samples on the same host remain noisy",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/trials.rs",
+       "name": "repeat_whole_noisy_series_without_discarding_the_outliers"
+      }
+     },
+     "positive": "Alternate five pairs, with one unusually slow baseline trial in the first two sets and a stable third set",
+     "failure": "Leave a host with a slow trial in every set unqualified after all retries",
+     "expected": "Keep all ten observations per attempt and compare only a complete series inside the original spread limit",
+     "independent": "An injected 20 ms trial in a 10 ms series has a range equal to its median",
+     "units": "ms and paired samples",
+     "tolerance": "10% maximum spread relative to the median, exact attempt counts",
+     "evidence": "Per-attempt samples, comparison reasons and final state",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

@@ -37,6 +37,8 @@ expect group "Edit panel" width 360 within 0.1
 expect group "Edit panel" above button "Done editing" gap 8 within 0.1
 expect group "Edit panel" inside
 expect button "Done editing" painted
+expect button "Reload workspace settings" inside
+expect button "Reload workspace settings" painted
 snapshot "edit-panel"
 click button "Done editing"
 wait for button "Edit mode"

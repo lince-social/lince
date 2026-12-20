@@ -731,7 +731,7 @@ fn always_controls(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
 /// the old `workspace_config::controls`).
 fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     look::label(w, page, BODY, INK, "Physics");
-    let row = look::row(w, page, 8.0);
+    let row = look::wrap_row(w, page);
     setting_toggle(
         w,
         row,
@@ -739,23 +739,22 @@ fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
         |s| format!("Physics: {}", on_off(s.physics)),
         |s| Setting::Physics(!s.physics),
     );
-    let m1 = m.clone();
-    look::bound_button(
-        w,
-        row,
-        "Reload workspace settings",
-        move |w| {
-            format!(
-                "Reload workspace settings from {}",
-                w.with(m1.settings, |s| s.settings_path.clone())
-            )
-            .into()
-        },
-        {
-            let m = m.clone();
-            move |_w| m.push(Op::ReloadWorkspaceSettings)
-        },
-    );
+    // A path can be wider than the entire Edit panel. Keep the action
+    // visible and expose the current file on hover, focus and through access.
+    let reload = look::button(w, row, "Reload workspace settings", {
+        let m = m.clone();
+        move |_w| m.push(Op::ReloadWorkspaceSettings)
+    });
+    let settings = m.settings;
+    w.effect(move |w| {
+        let path = w.with(settings, |s| s.settings_path.clone());
+        let mut semantics = w.rows.semantics[&reload].clone();
+        if semantics.value.as_ref() != Some(&path) {
+            look::tip(w, reload, &format!("Reload workspace settings from {path}"), false);
+            semantics.value = Some(path);
+            w.semantics(reload, semantics);
+        }
+    });
     let m1 = m.clone();
     let err = w.bound_label(
         page,

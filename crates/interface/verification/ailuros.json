@@ -15629,6 +15629,24 @@
      "tolerance": "Within the launcher cancellation budget of 250 ms, no outstanding reservation",
      "evidence": "Confined simulator test log with acknowledgement, dispatch stop, exit, lease release and worker peak",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Preserve the whole reload action within the left Edit panel",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/workspace/tests/edit_panel.rs",
+       "name": "em_reload_stays_inside_the_panel_and_reports_the_current_settings_file"
+      }
+     },
+     "positive": "Reach Reload workspace settings at 360 × 640 and 1600 × 900",
+     "failure": "Replace the settings path with one wider than either panel and switch to another file",
+     "expected": "The button stays within the panel, the tooltip and accessible value follow the file, and activation emits one reload",
+     "independent": "Compare stage button rectangles with panel edges and read the operation queue directly",
+     "units": "logical pixels and operations",
+     "tolerance": "no clipped edge and exactly one reload",
+     "evidence": "Stage double with the reserved top bar, matching release capture and panel measurements",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

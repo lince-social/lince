@@ -512,6 +512,37 @@ fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
 }
 
 #[test]
+fn em_reload_stays_inside_the_panel_and_reports_the_current_settings_file() {
+    let name = "Reload workspace settings";
+    for size in [[360., 640.], [1600., 900.]] {
+        let (mut rig, ws, _) = start(size, 1.);
+        let m = ws.model();
+        rig.click(Role::Button, toolbar::EDIT_OFF);
+        let panel = rect(&rig, Role::Group, "Edit panel");
+        let reload = rig.find(Role::Button, name);
+        for path in [format!("/scratch/{}/settings.toml", "folder/".repeat(25)), "next.toml".into()] {
+            let mut settings = m.settings_now(&rig.d.c.w);
+            settings.settings_path = path.clone().into();
+            rig.w().set(m.settings, settings);
+            rig.pump();
+            let [x, y, w, h] = rect(&rig, Role::Button, name);
+            assert!(rig.d.visible(reload));
+            assert!(x >= panel[0] && x + w <= panel[0] + panel[2]);
+            assert!(y >= panel[1] && y + h <= panel[1] + panel[3]);
+            assert_eq!(rig.text_of(reload), name);
+            let rows = &rig.d.c.w.rows;
+            assert_eq!(rows.semantics[&reload].value.as_deref(), Some(path.as_str()));
+            assert_eq!(
+                rows.handlers[&reload].tooltip.as_deref(),
+                Some(format!("{name} from {path}").as_str())
+            );
+        }
+        rig.click_node(reload);
+        assert_eq!(program(&mut rig, &ws), [Op::ReloadWorkspaceSettings]);
+    }
+}
+
+#[test]
 fn em_every_control_is_reachable_on_a_narrow_viewport() {
     let (mut rig, _ws, _) = start([360.0, 640.0], 1.0);
     rig.click(Role::Button, toolbar::EDIT_OFF);

@@ -157,7 +157,7 @@ impl Launcher {
             data_limit,
             request.limits.wall.as_secs() + 1,
             // A model reaches no network: nothing on a request could ask for one.
-            false,
+            super::namespaces::Plan::Offline,
         );
         let (child, channel) = match spawned {
             Ok(pair) => pair,

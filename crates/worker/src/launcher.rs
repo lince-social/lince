@@ -72,6 +72,7 @@ use crate::protocol::{
 use crate::sealed::SealedBlob;
 use crate::staging::{self, Adopt, Adopted};
 
+mod namespaces;
 mod session;
 pub use session::{CallError, Closed, Session};
 
@@ -648,7 +649,7 @@ impl Launcher {
             request.limits.wall.as_secs() + 1,
             // A worker runs a registered method and never reaches a network: there is no field on
             // a `Request` that could ask for one.
-            false,
+            namespaces::Plan::Offline,
         );
         let (child, channel) = match spawned {
             Ok(pair) => pair,
@@ -756,7 +757,7 @@ impl Launcher {
     /// worth of stdout. The capture stays local and stderr always has its usual bound.
     pub(crate) fn run_tool_captured(
         &self,
-        request: ToolRequest,
+        mut request: ToolRequest,
         lease: Lease,
         cancel: &Cancel,
         store: &mut dyn Adopt,
@@ -862,9 +863,13 @@ impl Launcher {
                 );
             }
         }
-        let shim = match self.shim.clone().map_or_else(std::env::current_exe, Ok) {
+        let mut shim = match self.shim.clone().map_or_else(std::env::current_exe, Ok) {
             Ok(shim) => shim,
             Err(e) => return refuse(format!("this program's own path: {e}"), counters),
+        };
+        let namespaces = match namespaces::Plan::tool(&mut request, &mut job, &mut shim) {
+            Ok(plan) => plan,
+            Err(why) => return refuse(why, counters),
         };
         if let Err(e) = self.make_staging(&staging) {
             return refuse(format!("its staging folder: {e}"), counters);
@@ -889,7 +894,7 @@ impl Launcher {
             &request.inputs,
             data_limit,
             request.limits.wall.as_secs() + 1,
-            request.needs_network,
+            namespaces,
         );
         let (child, channel) = match spawned {
             Ok(pair) => pair,
@@ -1028,10 +1033,8 @@ impl Launcher {
     /// Starts a child of this launcher (see the module, step 3): `program args…`, its channel at
     /// [`CHANNEL_FD`] and `inputs` after it.
     ///
-    /// `network` is `true` only for a tool whose capability declared that it must reach the
-    /// network ([`ToolRequest::needs_network`]); the child then keeps this program's network
-    /// namespace. Every other child, every worker included, is given one of its own with no
-    /// interfaces.
+    /// Only the reviewed dependency fetch keeps this program's network.
+    /// The batch solver additionally gets a private mount for libc temporary files.
     fn spawn(
         &self,
         program: &Path,
@@ -1039,7 +1042,7 @@ impl Launcher {
         inputs: &[Input],
         data_limit: u64,
         cpu_seconds: u64,
-        network: bool,
+        namespaces: namespaces::Plan,
     ) -> io::Result<(Child, UnixStream)> {
         let (ours, theirs) = UnixStream::pair()?;
         let mut sources: Vec<OwnedFd> = Vec::with_capacity(1 + inputs.len());
@@ -1064,7 +1067,7 @@ impl Launcher {
         // SAFETY: the closure runs in the child between fork and exec. It only reads `raw` (moved
         // in, never grown) and makes async-signal-safe system calls; it allocates nothing.
         unsafe {
-            command.pre_exec(move || prepare(&raw, data_limit, cpu_seconds, nice, network));
+            command.pre_exec(move || prepare(&raw, data_limit, cpu_seconds, nice, &namespaces));
         }
         let child = command.spawn()?;
         drop(sources);
@@ -1075,18 +1078,13 @@ impl Launcher {
 /// Between fork and exec, in the worker: descriptors placed, the rest closed at exec, its own
 /// network namespace, resource limits, priority, death with the starting thread.
 ///
-/// `network` is the one declared exception, and it changes exactly one call: a child whose
-/// capability declared [`ToolRequest::needs_network`] unshares the **user** namespace alone and
-/// keeps this program's network namespace, because a dependency fetch has nothing to fetch from
-/// without one. Everything else here is the same for it — the descriptors, the data and CPU
-/// limits, the core limit, the priority and the death signal — and so is everything outside here:
-/// the cgroup leaf, the Landlock domain, the system-call filter and the staging folder.
+/// Namespace setup is described in [`namespaces`].
 fn prepare(
     fds: &[RawFd],
     data_limit: u64,
     cpu_seconds: u64,
     nice: i32,
-    network: bool,
+    namespaces: &namespaces::Plan,
 ) -> io::Result<()> {
     for (i, &fd) in fds.iter().enumerate() {
         let target = CHANNEL_FD + i as RawFd;
@@ -1100,25 +1098,7 @@ fn prepare(
     // SAFETY: marks every later descriptor close-on-exec; a kernel without close_range refuses,
     // and the descriptors keep their own flags (this program opens them close-on-exec).
     let _ = unsafe { libc::syscall(libc::SYS_close_range, first_free, last, CLOSE_RANGE_CLOEXEC) };
-    // The one declared exception, in one call: a child whose capability declared that it must
-    // reach the network unshares the **user** namespace alone and keeps this program's network
-    // namespace, so it reaches the network through the interfaces this program has and no others.
-    // `own_network` then reports no namespace of its own, which is the truth, and the job's
-    // `Interfaces` says which capability declared it.
-    // SAFETY: unshare in the one-threaded child; a refusal leaves the namespaces as they were,
-    // which the launcher reads and reports.
-    let unshared = unsafe {
-        if network {
-            libc::unshare(libc::CLONE_NEWUSER)
-        } else {
-            libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET)
-        }
-    };
-    if unshared != 0 && !network {
-        // On refusal, a network namespace alone (which needs privilege), else none.
-        // SAFETY: as above.
-        let _ = unsafe { libc::unshare(libc::CLONE_NEWNET) };
-    }
+    namespaces.enter()?;
     let data = libc::rlimit {
         rlim_cur: data_limit,
         rlim_max: data_limit,
@@ -1689,7 +1669,8 @@ impl Worker {
             return refused(launcher_holds);
         }
         let confinement = ToWorker::Confine(Confinement {
-            staging: self.staging.clone(),
+            // The same staging directory as seen by the shim after its private mounts.
+            staging: job.work.clone(),
             readable: request.readable.clone(),
             inputs: input_slots(&request.inputs),
         });

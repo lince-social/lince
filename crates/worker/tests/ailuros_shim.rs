@@ -337,6 +337,50 @@ fn a_missing_hold_under_confinement_leaves_the_tool_unrun_and_adopts_nothing() {
     assert!(store_names(&root).is_empty(), "nothing reached the store");
 }
 
+/// libc's tmpfile uses /tmp directly. A declared deck there stays readable
+/// by its own path while the host directory and all siblings stay private.
+#[test]
+#[ignore = "requires delegated cgroups, user and mount namespaces, and Landlock"]
+fn batch_solver_tmp_is_private_and_the_deck_is_read_only() {
+    let dir = tempfile::tempdir_in("/tmp").expect("test profile");
+    let input = dir.path().join("inputs");
+    fs::create_dir(&input).unwrap();
+    let deck = input.join("deck.cir");
+    fs::write(&deck, b"fixture\n").unwrap();
+    let private = dir.path().join("private");
+    fs::write(&private, b"other\n").unwrap();
+    let marker = dir.path().file_name().unwrap().to_str().unwrap();
+    let mut request = tool_request("ngspice.batch", vec![], vec![]);
+    request.requirement = Requirement::Confined;
+    request.readable = system_paths();
+    request.readable.push(input);
+    request.staging_env.push(("HOME".into(), "home".into()));
+    request.job = Job::Tool(ToolJob {
+        argv: vec![
+            "-c".into(),
+            r#"set -eu
+               read -r line < "$1"
+               test "$line" = fixture
+               test ! -e "/tmp/$2/private"
+               test -d "$HOME"
+               echo temp > "/tmp/$2"
+               test -f "./$2"
+               if (echo bad >> "$1") 2>/dev/null; then exit 8; fi
+               if (read -r line < "${1%/inputs/*}/private") 2>/dev/null; then exit 9; fi
+               echo confined"#.into(),
+            "batch".into(),
+            deck.display().to_string(),
+            marker.into(),
+        ],
+        ..job()
+    });
+    let report = run(&launcher(&dir.path().join("scratch")), request);
+    assert_eq!(report.status, Some(0), "{}", report.lines().join("\n"));
+    assert_eq!(report.stdout, b"confined\n");
+    assert_eq!(fs::read(&deck).unwrap(), b"fixture\n");
+    assert_eq!(fs::read(&private).unwrap(), b"other\n");
+}
+
 // ------------------------------------------------------------------ the exit a tool reaches
 
 #[test]

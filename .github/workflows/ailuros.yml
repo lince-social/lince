@@ -438,7 +438,13 @@ jobs:
               failed = sum(int(n) for n in re.findall(r"; (\d+) failed", log))
               ignored = sum(int(n) for n in re.findall(r"; (\d+) ignored", log))
               compile_errors = re.findall(r"^error(?:\[E\d+\])?: (?!could not compile|test failed|\d+ target)(.*)$", log, re.M)
-              failing = sorted(set(re.findall(r"^---- (\S+) stdout ----$", log, re.M)))
+              # --show-output prints the same stdout heading for successes and
+              # failures. Use libtest's verdicts and final list, including runs
+              # whose output split the verdict from its test name.
+              failed_names = set(re.findall(r"^test (\S+) \.\.\. FAILED$", log, re.M))
+              for block in re.findall(r"^failures:\n((?:[ \t]+\S+[ \t]*\n)+)", log, re.M):
+                  failed_names.update(block.split())
+              failing = sorted(failed_names)
               cases = re.findall(r"^lince-interface: case \d+ of \d+: (.*)$", log, re.M)
               failing += re.findall(r"^lince-interface: (\S+ (?:failed|also at): .*)$", log, re.M)
               state = "ok" if code == "0" else ("does not compile" if compile_errors and not passed and not cases else "fails")

@@ -66,6 +66,10 @@ on:
         description: Comma-separated groups to run; empty runs every group
         type: string
         default: ''
+      authoring_baseline:
+        description: Prior main run with passing scale jobs for paired Divider and assembly costs
+        type: string
+        default: ''
       build_root:
         description: Absolute path to build at; empty builds in the workspace
         type: string
@@ -171,6 +175,9 @@ jobs:
 
   test:
     needs: plan
+    permissions:
+      actions: read
+      contents: read
     # An empty matrix is an error, so a run of only separate jobs skips this one.
     if: ${{ needs.plan.outputs.tests == 'true' }}
     name: ${{ matrix.group }}
@@ -357,6 +364,51 @@ jobs:
               2>&1 | tee "$out/heap-audit.log"
             echo "heap-audit ${PIPESTATUS[0]}" >> "$out/status.txt"
           fi
+
+      - name: Fetch the prior optimized authoring driver
+        id: baseline
+        if: inputs.authoring_baseline != '' && (matrix.group == 'scale-release' || matrix.group == 'scale-audit')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_RUN: ${{ inputs.authoring_baseline }}
+          GROUP: ${{ matrix.group }}
+          FEATURES: ${{ matrix.features }}
+        run: bash .github/ailuros-baseline.sh
+
+      - name: Compare the same authoring and assembly work in five pairs
+        if: steps.baseline.outcome == 'success'
+        working-directory: ${{ env.BUILD_ROOT }}
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          out=$RUNNER_TEMP/out
+          program=$(realpath "$(cat "$out/driver")")
+          sha256sum --check <(tail -1 "$out/program.log")
+          scratch=$(mktemp -d)
+          export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          export RUST_MIN_STACK=33554432
+          unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
+          instrumentation=on
+          if [[ $GROUP == scale-release ]]; then instrumentation=off; fi
+          for temp in cold warm; do
+            label=drive-pairs-$temp
+            status=0
+            "$program" drive --host null --suite ailuros-authoring-cost --limit 300 \
+              --baseline "$RUNNER_TEMP/authoring-baseline/program" --trials 5 \
+              --temperature "$temp" --instrumentation "$instrumentation" \
+              --revision "$GITHUB_SHA" --report "$out/$label-report.json" \
+              > "$out/$label.log" 2>&1 || status=$?
+            if [[ -s $out/$label-report.json ]]; then
+              jq '.cases[].paired.comparison' "$out/$label-report.json" | tee -a "$out/$label.log"
+            else
+              status=1
+              tail -c 3000 "$out/$label.log"
+            fi
+            echo "$label $status" >> "$out/status.txt"
+          done
 
       - name: Summarize
         if: ${{ !cancelled() }}

@@ -32,8 +32,8 @@ type "2"
 click field "Symbol pin name" in "Ailuros Project"
 key Ctrl+A
 type "SENSE"
-click button "Add pin" in "Ailuros Project"
 click button "Draw body" in "Ailuros Project"
+click button "Add pin" in "Ailuros Project"
 click field "Symbol pin number" in "Ailuros Project"
 key Ctrl+A
 type "3"
@@ -143,7 +143,7 @@ key Ctrl+A
 type "1=A,2=B"
 click button "Behavior" in "Ailuros Project"
 click button "Publish revision" in "Ailuros Project"
-wait committed "Project revision"
+wait for label "Library model" in "Ailuros Project" value "R_1k · *published as *"
 click button "Preview in new sheet" in "Ailuros Project"
 click button "Accept library edit" in "Ailuros Project"
 wait for label "Project library" in "Ailuros Project" value "*symbol R_1k (2 pins)*"

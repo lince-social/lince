@@ -37,8 +37,8 @@ type "2"
 click field "Symbol pin name" in "Ailuros Project"
 key Ctrl+A
 type "SENSE"
-click button "Add pin" in "Ailuros Project"
 click button "Draw body" in "Ailuros Project"
+click button "Add pin" in "Ailuros Project"
 click field "Symbol pin number" in "Ailuros Project"
 key Ctrl+A
 type "3"
@@ -143,6 +143,8 @@ click button "Add" in "Ailuros Project"
 wait for button "Add protoboard" in "Ailuros Project"
 click button "Add protoboard" in "Ailuros Project"
 wait for group "Bench" in "Ailuros Project"
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "*420 holes*"
 
 # Seat the divider: J1 at A1–A3 (three quarter turns), R1 at B1/B6 and R2 at D2/D7. Each
 # insertion stages its symbol on the sheet and its leads on the board together.

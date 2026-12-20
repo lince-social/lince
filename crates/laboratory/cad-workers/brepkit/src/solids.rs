@@ -247,7 +247,7 @@ impl Brepkit {
             } => {
                 let solid = live(bodies, body)?;
                 let open = face_at(m, solid, *face_point, *face_normal)?;
-                let out = ops::shell_op::shell(m, solid, *thickness_mm, &[open])?;
+                let out = crate::hollow::shell(m, solid, open, *thickness_mm)?;
                 validated(m, out)?;
                 bodies.insert(body.clone(), out);
             }

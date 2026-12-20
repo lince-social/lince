@@ -27,6 +27,7 @@ use lince_worker::child::{Method, main_with};
 use std::{error::Error, process::ExitCode};
 
 mod exchange;
+mod hollow;
 mod solids;
 
 fn main() -> ExitCode {
@@ -144,8 +145,13 @@ fn sketch(width: f64, depth: f64, conflict: Option<f64>) -> Attempt<Option<Vec<P
 }
 
 fn validated(m: &Topology, body: SolidId) -> Attempt<()> {
-    if !ops::validate::validate_solid(m, body)?.is_valid() {
-        return Err("Solid failed native topology validation".into());
+    let report = ops::validate::validate_solid(m, body)?;
+    if !report.is_valid() {
+        let issue = report.issues.iter()
+            .find(|i| i.severity == ops::validate::Severity::Error)
+            .map(|i| i.description.as_str())
+            .unwrap_or("unspecified issue");
+        return Err(format!("Solid failed native topology validation: {issue}").into());
     }
     Ok(())
 }
@@ -343,7 +349,10 @@ impl Brepkit {
                     }
                     Operation::Shell => {
                         let opening = rim(m, body, s.height)?;
-                        ops::shell_op::shell(m, body, t.shell_mm, &[opening])?
+                        let shell = hollow::shell(m, body, opening, t.shell_mm)?;
+                        let volume = measure::solid_volume(m, shell, 0.001)?;
+                        answer.detail = format!("{} mm wall · {volume:.6} mm³ ·", t.shell_mm);
+                        shell
                     }
                     Operation::Section => {
                         let slice =

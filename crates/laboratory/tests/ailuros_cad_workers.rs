@@ -359,6 +359,40 @@ fn the_released_kernel_builds_the_solid_features_to_their_closed_forms() {
     }
 }
 
+/// A shell through a pierced cap must leave a collar. Check the volume and
+/// first moment independently of the kernel, then make the two rims touch.
+#[test]
+#[ignore = "needs the released CI CAD worker in LINCE_CAD_WORKERS"]
+fn a_bored_plate_keeps_both_rims_when_either_cap_is_opened() {
+    use lince_laboratory::bracket::solids;
+    use lince_world::cad::{history::rebuild, solid::Step};
+    use std::f64::consts::PI;
+
+    let workers = released_workers();
+    let cancel = Cancel::new().expect("a cancel handle");
+    let shell = |z: f64, wall: f64| {
+        let mut program = rebuild(&centred_carrier(18.)).unwrap().program;
+        program.steps.push(Step::Shell {
+            body: program.steps[0].body().to_owned(),
+            face_point: [20., 0., z],
+            face_normal: [0., 0., if z == 8. { 1. } else { -1. }],
+            thickness_mm: wall,
+        });
+        solids::evaluate_in(&workers, &program, &cancel)
+    };
+    let original = 8. * (80. * 40. - 81. * PI);
+    let removed = 6.5 * (77. * 37. - 10.5 * 10.5 * PI);
+    let expected = original - removed;
+    for (z, centre) in [(8., 4.75), (0., 3.25)] {
+        let answer = shell(z, 1.5).unwrap();
+        let [plate] = answer.bodies.as_slice() else { panic!("expected one shelled body") };
+        let centroid = (4. * original - centre * removed) / expected;
+        assert!((plate.volume_mm3 - expected).abs() <= VOLUME_MM3, "{}", plate.volume_mm3);
+        assert!((plate.centroid_mm[2] - centroid).abs() < 0.01, "{:?}", plate.centroid_mm);
+    }
+    assert!(shell(8., 5.5).is_err_and(|why| why.contains("merge its two rims")));
+}
+
 /// Ailuros 04 "Package the selected evaluator with release builds", with the user's licence
 /// decision: `lince-cad-brepkit` links brepkit (AGPL-3.0-only), so a release that packages it
 /// ships the AGPL text and a source offer, and says so in its notes. This checks those files

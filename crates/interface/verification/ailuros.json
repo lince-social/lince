@@ -2166,6 +2166,24 @@
      "tolerance": "display rounded to four decimals",
      "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
      "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
+    },
+    {
+     "claim": "Hollow a plate through either end of an existing bore",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/laboratory/tests/ailuros_cad_workers.rs",
+       "name": "a_bored_plate_keeps_both_rims_when_either_cap_is_opened"
+      }
+     },
+     "positive": "Open either cap of an 80 × 40 × 8 mm plate with an 18 mm bore and a 1.5 mm wall",
+     "failure": "Increase the wall to 5.5 mm so the collar touches the outer rim",
+     "expected": "Both shell directions leave the same material and reflected centroids. Touching rims are refused",
+     "independent": "Subtract the enlarged-bore inner prism from the original stock and use its first moment for the centroid",
+     "units": "mm³ and mm",
+     "tolerance": "0.01 mm³ and 0.01 mm",
+     "evidence": "Packaged kernel and the independently calculated volume and centre of the remaining material",
+     "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
     }
    ]
   },

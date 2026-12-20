@@ -265,13 +265,19 @@ impl Brepkit {
     }
 }
 
-/// The live body `key`.
-fn section_area(
+mod axial;
+
+/// Trimmed axial sections need the inner walls as well as the outside
+/// loop. The general intersector may report success for just the latter.
+pub(crate) fn section_area(
     m: &mut Topology,
     solid: SolidId,
     origin: [f64; 3],
     normal: [f64; 3],
 ) -> Attempt<f64> {
+    if let Some(area) = axial::area(m, solid, origin, normal)? {
+        return Ok(area);
+    }
     match ops::section::section(m, solid, point(origin), vector(normal)) {
         Ok(cut) => {
             let mut area = 0.;
@@ -343,6 +349,7 @@ fn trimmed_section(
     Ok(total.abs() * 0.5)
 }
 
+/// The live body `key`.
 fn live(bodies: &BTreeMap<String, SolidId>, key: &str) -> Result<SolidId, String> {
     bodies
         .get(key)

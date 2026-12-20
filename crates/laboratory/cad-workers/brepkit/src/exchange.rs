@@ -24,7 +24,7 @@ use brepkit_io::{
     step::{read_step, write_step},
     threemf::read_threemf,
 };
-use brepkit_operations::{self as ops, heal, measure, tessellate::tessellate_solid};
+use brepkit_operations::{heal, measure, tessellate::tessellate_solid};
 use brepkit_topology::{
     Topology,
     edge::EdgeCurve,
@@ -43,7 +43,7 @@ use lince_world::cad::solid::{BodyMeasure, Frame, Loop, Region, Segment};
 
 use crate::solids::{
     Attempt, Brepkit, FINE, NAME, TOL, VERSION, array, cross, dot, edge_samples, interior,
-    measured, point, ring, validated, vector,
+    measured, ring, section_area, validated,
 };
 
 /// How far an arc's centre may stand off its face's plane, mm, for its outline to be exact.
@@ -555,10 +555,7 @@ fn build_export(
         let origin = x::unapply(&transform, [0., 0., z]);
         let mut exact = 0.;
         for &solid in bodies.values() {
-            let cut = ops::section::section(m, solid, point(origin), vector(up))?;
-            for face in cut.faces {
-                exact += measure::face_area(m, face, FINE)?;
-            }
+            exact += section_area(m, solid, origin, up)?;
         }
         layers.push(Layer {
             z_mm: z,

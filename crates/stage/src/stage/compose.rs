@@ -3327,6 +3327,13 @@ impl<H: Host> Stage<H> {
                 && blur.is_none()
                 && !shell.views[vf.id as usize].is_overlay()
                 && shell.views[vf.id as usize].target == vf.target;
+            let clip_live = !list.live_spans.is_empty()
+                && list.prims >= 4096
+                && region.is_full()
+                && !spatial_view
+                && skip_rows.is_empty()
+                && hole_count[k] == 0
+                && blur.is_none();
             let (cmd_off, count) = if list.cmds.is_empty() {
                 (0, 0)
             } else if partial && !spatial_view {
@@ -3393,12 +3400,16 @@ impl<H: Host> Stage<H> {
                 }
                 (enc.staging().push_pod(&cmd_scratch[at..], 16)?, kept as u32)
             } else if clip_pan
+                || clip_live
                 || (!skip_rows.is_empty()
                     && !spatial_view
                     && list.owner.iter().any(|ow| skip_rows.contains(ow)))
             {
                 let at = cmd_scratch.len();
                 cmd_scratch.extend_from_slice(&list.cmds);
+                if clip_live {
+                    list.clip_live_rows(&vf.gpu, items, tables, &mut cmd_scratch[at..]);
+                }
                 if clip_pan {
                     list.clip_pan_summaries(
                         &shell.views[vf.id as usize],
@@ -3408,7 +3419,7 @@ impl<H: Host> Stage<H> {
                         summary_tails.as_ref(),
                         &mut cmd_scratch[at..],
                     );
-                } else {
+                } else if !skip_rows.is_empty() {
                     for (c, ow) in cmd_scratch[at..].iter_mut().zip(&list.owner) {
                         if skip_rows.contains(ow) {
                             c.instance_count = 0;

@@ -15,6 +15,7 @@ use crate::style::{Overflow, Visual};
 use crate::world::{Owner, World};
 use lince_wire::gpu::{BLOCK_PRIMS, NONE};
 use lince_wire::hit::NO_PARENT;
+use lince_wire::txn::ChunkBand;
 use lince_wire::{
     ArenaRange, ArenaWriter, BlockGrant, ChunkPatch, CursorShape, GlyphUses, HitMap, HitRegion,
     HitShape, ItemId, ItemUpdate, Kind, NodeRef, PlainBlock, Prim, PropPatch, Rect, ShellRequest,
@@ -400,6 +401,7 @@ struct Emit {
     uses_unique: bool,
     bounds: Rect,
     has_text: bool,
+    largest_font: f32,
     /// No prim is a picture (a terminal row's): the chunk's flags need no look at its prims.
     no_images: bool,
     /// Device px per logical px of the item: boxes and baselines land on whole device px.
@@ -710,6 +712,7 @@ fn emit_node(
                     );
                 }
             }
+            out.largest_font = out.largest_font.max(st.size);
             let mut inst = FontInsts::new(st.size);
             let mut runs = ColourRuns::new(&tl.colours, st.colour);
             for (k, g) in tl.glyphs.iter().enumerate() {
@@ -845,6 +848,7 @@ fn emit_node(
                     );
                 }
             }
+            out.largest_font = out.largest_font.max(st.size);
             let mut inst = FontInsts::new(st.size);
             for g in &tl.glyphs {
                 let Some((gs, visible)) = text.glyph_slot(g.face, g.gid) else {
@@ -912,6 +916,7 @@ fn emit_node(
             let mut glyphs: smallvec::SmallVec<[(lince_wire::FaceId, u16, f32, f32); 96]> =
                 smallvec::SmallVec::new();
             a.glyphs(text, k, |face, gid, x, y| glyphs.push((face, gid, x, y)));
+            out.largest_font = out.largest_font.max(st.size);
             let mut inst = FontInsts::new(st.size);
             for &(face, gid, x, y) in &glyphs {
                 let Some((gs, visible)) = text.glyph_slot(face, gid) else {
@@ -1010,6 +1015,7 @@ fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
         uses_unique: false,
         bounds: Rect::EMPTY,
         has_text: false,
+        largest_font: 0.0,
         no_images: false,
         snap: snap_of(w, item),
     };
@@ -1805,6 +1811,44 @@ pub fn publish(w: &mut World, txn: &mut Txn) {
     w.hit_dirty.clear();
 }
 
+/// Compute this once from Content's immutable primitives. The Stage can then
+/// recheck the moving node and its viewport without reading the GPU arena.
+/// Text layout boxes are estimates. Include the outlines above and below
+/// every actual pen, even for fallback faces and combining marks.
+fn chunk_band(slot: u32, range: ArenaRange, prims: &[Prim], reach: f32) -> Option<ChunkBand> {
+    let first = prims.first()?;
+    if first.clip == 0 || prims.len() < 16 {
+        return None;
+    }
+    let (mut top, mut bottom) = (f32::INFINITY, f32::NEG_INFINITY);
+    for p in prims {
+        if p.clip != first.clip || p.node != first.node || p.flags() != 0 {
+            return None;
+        }
+        let y = p.a[1];
+        let (lo, hi) = if p.kind_bits() == Kind::Glyph as u32 && reach > 0.0 {
+            (y - reach, y + reach)
+        } else if p.kind_bits() == Kind::Rect as u32 && p.a[3] >= 0.0 {
+            (y, y + p.a[3])
+        } else {
+            return None;
+        };
+        if !lo.is_finite() || !hi.is_finite() {
+            return None;
+        }
+        top = top.min(lo);
+        bottom = bottom.max(hi);
+    }
+    Some(ChunkBand {
+        slot,
+        range,
+        node: first.node,
+        clip: first.clip,
+        top,
+        bottom,
+    })
+}
+
 fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     let Some(it) = w.items.get_mut(&item) else {
         return;
@@ -1972,6 +2016,17 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
             continue;
         };
         w.enc.waiting.remove(&o);
+        if !e.no_images
+            && flags & chunk_flags::OVER_EFFECT == 0
+            && let Some(band) = chunk_band(
+                at as u32,
+                range,
+                &w.enc.scratch,
+                e.largest_font * w.text.vertical_em,
+            )
+        {
+            up.bands.push(band);
+        }
         let bounds = if e.bounds.is_empty() {
             Rect::from_xywh(0.0, 0.0, 0.0, 0.0)
         } else {
@@ -2020,6 +2075,43 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunk_band_includes_outline_overhang_and_rejects_mixed_geometry() {
+        let glyph = Prim::glyph([0., 25.], 2, 4, 0, 5, 7);
+        let mut ps = [glyph; 16];
+        let r = ArenaRange {
+            block: 1,
+            first: 25,
+            count: 16,
+        };
+        ps[1].a[1] = -22.;
+        ps[2] = Prim::rect(Kind::Rect, [0., 50., 8., 10.], 0, 0, StyleId(0), 5, 7);
+        let b = chunk_band(3, r, &ps, 30.).unwrap();
+        assert_eq!((b.slot, b.range, b.node, b.clip), (3, r, 5, 7));
+        assert_eq!((b.top, b.bottom), (-52., 60.));
+        for p in [
+            Prim { node: 8, ..glyph },
+            Prim { clip: 9, ..glyph },
+            Prim {
+                style: Prim::pack_style(Kind::Shadow, 0, 0),
+                ..glyph
+            },
+            Prim {
+                style: Prim::pack_style(Kind::Glyph, lince_wire::gpu::prim_flags::ROOT_DIRECT, 0),
+                ..glyph
+            },
+            Prim {
+                a: [0., f32::NAN, 0., 0.],
+                ..glyph
+            },
+        ] {
+            ps[15] = p;
+            assert!(chunk_band(3, r, &ps, 30.).is_none());
+        }
+        assert!(chunk_band(3, r, &[Prim { clip: 0, ..glyph }; 16], 30.).is_none());
+        assert!(chunk_band(3, r, &[glyph; 16], 0.).is_none());
+    }
 
     #[test]
     fn ranges_never_overlap_under_churn() {

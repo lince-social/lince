@@ -130,11 +130,25 @@ pub enum FocusRequest {
     None,
 }
 
+/// The vertical ink extent of a live chunk in one inner node under one clip.
+/// The slot is in the final order, after this update's inserts and removals.
+#[derive(Clone, Copy, Debug)]
+pub struct ChunkBand {
+    pub slot: u32,
+    pub range: ArenaRange,
+    pub node: u32,
+    pub clip: u32,
+    pub top: f32,
+    pub bottom: f32,
+}
+
 /// Changes to one item.
 #[derive(Debug, Default)]
 pub struct ItemUpdate {
     pub item: ItemId,
     pub chunks: Vec<ChunkPatch>,
+    /// Optional bounds for skipping whole rows outside a scroll viewport.
+    pub bands: Vec<ChunkBand>,
     pub props: Vec<PropPatch>,
     /// `Some(x)` replaces the item's opaque rectangle (item-local) by `x`.
     pub opaque: Option<Option<Rect>>,

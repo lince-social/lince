@@ -45,6 +45,9 @@ pub struct DrawList {
     /// Root slot per command, to map `bounds` to device space; `OWNER_MANY` for streams.
     pub owner: Vec<u32>,
     pub segments: Vec<Segment>,
+    /// Large live items and the first command of each. Replacements leave
+    /// the span intact. Inserts, removals and reorders rebuild the list.
+    pub(crate) live_spans: Vec<(u32, usize)>,
     /// Prims the full list draws.
     pub prims: u64,
     /// How many times this list was rebuilt (for the counters).
@@ -89,6 +92,7 @@ impl DrawList {
         self.bounds.clear();
         self.owner.clear();
         self.segments.clear();
+        self.live_spans.clear();
         self.prims = 0;
     }
 
@@ -293,6 +297,11 @@ impl DrawList {
                     close(self, &mut run);
                     shadow(self, v.row);
                     let first = self.cmds.len() as u32;
+                    if item.chunks.len() >= 16
+                        && let ContentRef::Native(id) = pl.content[row]
+                    {
+                        self.live_spans.push((id, first as usize));
+                    }
                     for chunk in &item.chunks {
                         self.push(
                             DrawCmd::quads(chunk.range.block, chunk.range.first, chunk.range.count),
@@ -370,6 +379,97 @@ impl DrawList {
         self.cmds[i] = cmd;
         self.bounds[i] = bounds;
         true
+    }
+
+    /// Scroll changes only the node table. Resolve both sides of the clip
+    /// against this frame's composed transforms. Do not change the cached
+    /// commands, the order of the list or any of its pipeline boundaries.
+    pub(crate) fn clip_live_rows(
+        &self,
+        view: &super::types::ViewGpu,
+        items: &[ItemContent],
+        tables: &super::Tables,
+        staged: &mut [DrawCmd],
+    ) {
+        use super::types::{InnerGpu, root_flags, view_flags};
+        if view.flags
+            & (view_flags::AXIS_ALIGNED
+                | view_flags::SPATIAL
+                | view_flags::SCALING
+                | view_flags::CAPTURE)
+            != view_flags::AXIS_ALIGNED
+            || view.root_base != 0
+        {
+            return;
+        }
+        for &(id, first) in &self.live_spans {
+            let Some(item) = items.get(id as usize) else {
+                continue;
+            };
+            let row = item.row;
+            let root = tables.roots.get(row);
+            if root.flags & !(root_flags::CAPTURE_OK | root_flags::SPACE_VIEW_FRACTION) != 0
+                || root.m0[..2] != [1.0, 0.0]
+                || root.m1[..2] != [0.0, 1.0]
+            {
+                continue;
+            }
+            let scale = if root.flags & root_flags::SPACE_VIEW_FRACTION != 0 {
+                view.px_per_logical
+            } else {
+                if root.cell[1].abs_diff(view.cell[1]) > 2048
+                    || view.rel_to_clip[0][1] != 0.0
+                    || view.rel_to_clip[1][0] != 0.0
+                {
+                    continue;
+                }
+                view.rel_to_clip[1][1] * 0.5 * view.viewport[3]
+            };
+            if !(0.25..=8.0).contains(&scale) {
+                continue;
+            }
+            let Some(cmds) = staged.get_mut(first..first + item.chunks.len()) else {
+                continue;
+            };
+            for (offset, (chunk, cmd)) in item.chunks.iter().zip(cmds).enumerate() {
+                let Some(band) = chunk.band else { continue };
+                let r = band.range;
+                if self.owner[first + offset] != row
+                    || r != chunk.range
+                    || *cmd != DrawCmd::quads(r.block, r.first, r.count)
+                {
+                    continue;
+                }
+                let ink = tables.inners.get(band.node);
+                let clip = tables.clips.get(band.clip);
+                let frame = tables.inners.get(clip.node);
+                let plain = |n: &InnerGpu| {
+                    n.root == row
+                        && n.flags == 0
+                        && n.xf[..4] == InnerGpu::IDENTITY_XF[..4]
+                        && n.xf[5].abs() <= 131072.0
+                };
+                if !plain(&ink)
+                    || !plain(&frame)
+                    || !(clip.rect[1].abs() <= 131072.0
+                        && (0.0..=131072.0).contains(&clip.rect[3])
+                        && band.top.abs() <= 131072.0
+                        && band.bottom.abs() <= 131072.0)
+                {
+                    continue;
+                }
+                let top = frame.xf[5] + clip.rect[1];
+                let bottom = top + clip.rect[3];
+                // prim.wgsl expands glyph outlines by 2 px, boxes by 1 px
+                // and the clip by half a pixel. Keep 8 px for these and
+                // float rounding in the bounded coordinates above.
+                if (ink.xf[5] + band.bottom - top) * scale < -8.0
+                    || (ink.xf[5] + band.top - bottom) * scale > 8.0
+                {
+                    cmd.instance_count = 0;
+                }
+            }
+        }
     }
 
     /// The visibility cache extends beyond the view so that a pan can reuse it.
@@ -814,6 +914,105 @@ mod tests {
             dirty: false,
         };
         (shell, items, visible)
+    }
+
+    #[test]
+    fn chunk_band_follows_the_scroll_and_never_changes_cached_commands() {
+        use super::super::types::{ClipGpu, InnerGpu, RootGpu, ViewGpu, root_flags, view_flags};
+        use lince_wire::txn::ChunkBand;
+        let (shell, mut items, visible) = fixture(&[Lod::Live]);
+        let row = items[0].row;
+        let mut tables = super::super::Tables::new();
+        tables.roots.write(
+            row,
+            RootGpu {
+                m0: [1., 0., 0., 0.],
+                m1: [0., 1., 0., 1.],
+                flags: root_flags::SPACE_VIEW_FRACTION,
+                ..Default::default()
+            },
+        );
+        let mut frame = InnerGpu::identity(row);
+        frame.xf[5] = 40.;
+        tables.inners.write(9, frame);
+        tables.clips.write(
+            1,
+            ClipGpu {
+                rect: [0., 10., 320., 100.],
+                node: 9,
+                ..Default::default()
+            },
+        );
+        let view = ViewGpu {
+            px_per_logical: 1.,
+            flags: view_flags::AXIS_ALIGNED,
+            ..Default::default()
+        };
+        let mut ink = InnerGpu::identity(row);
+        tables.inners.write(7, ink);
+        items[0].chunks = (0..16)
+            .map(|slot| {
+                let range = ArenaRange {
+                    block: 1,
+                    first: 256 * slot,
+                    count: 256,
+                };
+                let top = 20. * slot as f32;
+                Chunk {
+                    range,
+                    band: Some(ChunkBand {
+                        slot,
+                        range,
+                        node: 7,
+                        clip: 1,
+                        top,
+                        bottom: top + 12.,
+                    }),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let mut list = DrawList::default();
+        list.build(
+            0,
+            &visible,
+            &shell.placements,
+            &shell.workspaces[0],
+            &mut items,
+            &|_| None,
+            &|_| None,
+            &mut |_| None,
+        );
+        let cache = list.cmds.clone();
+        let drawn = |v: &ViewGpu, ts: &super::super::Tables, its: &[ItemContent]| {
+            let mut staged = list.cmds.clone();
+            list.clip_live_rows(v, its, ts, &mut staged);
+            assert_eq!(staged[0], cache[0], "the shared edge stream stays in place");
+            staged[1..]
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.instance_count > 0)
+                .map(|(i, _)| i)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(drawn(&view, &tables, &items), (2..=7).collect::<Vec<_>>());
+        ink.xf[5] = -100.;
+        tables.inners.write(7, ink);
+        assert_eq!(drawn(&view, &tables, &items), (7..=12).collect::<Vec<_>>());
+        // Moving the clip with the row restores the first set. A replaced
+        // range or an unsupported frame has to fall back to the shader.
+        frame.xf[5] -= 100.;
+        tables.inners.write(9, frame);
+        items[0].chunks[0].range.first += 1;
+        items[0].chunks[1].band = None;
+        assert_eq!(drawn(&view, &tables, &items), (0..=7).collect::<Vec<_>>());
+        let mut spatial = view;
+        spatial.flags |= view_flags::SPATIAL;
+        assert_eq!(drawn(&spatial, &tables, &items).len(), 16);
+        ink.xf[1] = 0.25;
+        tables.inners.write(7, ink);
+        assert_eq!(drawn(&view, &tables, &items).len(), 16);
+        assert_eq!(list.cmds, cache);
     }
 
     #[test]

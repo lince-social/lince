@@ -23147,6 +23147,42 @@
      "tolerance": "Exactly one",
      "evidence": "Stage double hit test and the chunk patch for the press",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Include actual outline overhang when grouping project rows outside a scroll viewport",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/content/src/encode.rs",
+       "name": "chunk_band_includes_outline_overhang_and_rejects_mixed_geometry"
+      }
+     },
+     "positive": "Place glyph baselines above and below the origin with a rectangle below them",
+     "failure": "Reject mixed clips and nodes, direct draws, shadows, nonfinite vertices and unknown text extents",
+     "expected": "Cover every outline and retain the full draw for any geometry that cannot be bounded safely",
+     "independent": "Use known pen positions, a 30-unit reach and a rectangle ending at 60",
+     "units": "node units",
+     "tolerance": "Exact interval from −52 through 60, no partial metadata",
+     "evidence": "Computed interval and refusals on the Content side",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Cull a long scrolling project without losing the sections that move back into view",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/stage/src/scene/drawlist.rs",
+       "name": "chunk_band_follows_the_scroll_and_never_changes_cached_commands"
+      }
+     },
+     "positive": "Move sixteen rows through a 100-pixel clip and then move its parent with them",
+     "failure": "Leave a modified range, rotation, spatial view or missing bounds to the shader",
+     "expected": "Only rows 2 through 7 then 7 through 12 remain. Reuse every cached draw after a scroll",
+     "independent": "Intersections of 20-pixel rows with shifted intervals including the edge guard",
+     "units": "commands and pixels",
+     "tolerance": "Exact command indices and an unchanged stream and cache",
+     "evidence": "Stage command counts before and after moving each frame plus rendered workspace deadlines",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

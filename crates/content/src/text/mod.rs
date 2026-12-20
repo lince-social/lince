@@ -536,6 +536,8 @@ pub struct TextSys {
     glyphs: FxHashMap<(FaceId, u16), (u32, bool)>,
     glyph_writer: TableWriter<GlyphInfo>,
     glyph_next: u32,
+    /// Farthest vertical outline from the baseline, in em, over all published slots.
+    pub(crate) vertical_em: f32,
     per_face: Vec<u32>,
     scale: ScaleContext,
     coverage: FxHashMap<(FaceId, u16, u32, u8), Option<Arc<Mask>>>,
@@ -655,6 +657,7 @@ impl TextSys {
             glyphs: FxHashMap::default(),
             glyph_writer,
             glyph_next,
+            vertical_em: 0.0,
             per_face: vec![0; n],
             scale: ScaleContext::new(),
             coverage: FxHashMap::default(),
@@ -1495,6 +1498,9 @@ impl TextSys {
             .ok()?;
         self.per_face[face as usize] += 1;
         self.glyph_next += 1;
+        let upem = self.db.face(face).map_or(1000, |f| f.units_per_em);
+        let extent = f32::from(bbox[1]).abs().max(f32::from(bbox[3]).abs());
+        self.vertical_em = self.vertical_em.max(extent / f32::from(upem));
         let visible = bbox[2] > bbox[0] && bbox[3] > bbox[1];
         self.glyphs.insert((face, gid), (slot, visible));
         self.new_glyphs.push(GlyphDef {

@@ -27,6 +27,8 @@ pub struct Chunk {
     pub flags: u32,
     pub glyph_uses: Option<GlyphUses>,
     pub generation: u32,
+    /// Bounds for a single-clip live chunk, discarded on any replacement.
+    pub band: Option<lince_wire::txn::ChunkBand>,
 }
 
 /// Where an item's commands sit in a view's draw list: lets a chunk replacement patch its

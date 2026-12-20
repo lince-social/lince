@@ -3275,6 +3275,15 @@ impl<H: Host> Stage<H> {
                     None => rebuilt = true,
                 }
             }
+            for band in upd.bands {
+                if let Some(chunk) = self.items[upd.item as usize]
+                    .chunks
+                    .get_mut(band.slot as usize)
+                    && chunk.range == band.range
+                {
+                    chunk.band = Some(band);
+                }
+            }
             if !rebuilt && (summary || !slots.is_empty()) {
                 self.ensure_text(
                     upd.item,
@@ -3340,6 +3349,7 @@ impl<H: Host> Stage<H> {
                     flags,
                     glyph_uses,
                     generation: item.serial as u32 + 1,
+                    band: None,
                 };
                 new_bounds = bounds;
                 old = item.summary_chunk.replace(new);
@@ -3384,6 +3394,7 @@ impl<H: Host> Stage<H> {
                                 flags,
                                 glyph_uses,
                                 generation,
+                                band: None,
                             },
                         ));
                         old_bounds = old.as_ref().map(|c| c.bounds);
@@ -3412,6 +3423,7 @@ impl<H: Host> Stage<H> {
                             flags,
                             glyph_uses,
                             generation,
+                            band: None,
                         });
                         old_bounds = None;
                         rebuild = true;
@@ -3438,6 +3450,7 @@ impl<H: Host> Stage<H> {
                         flags,
                         glyph_uses,
                         generation: item.serial as u32 + 1,
+                        band: None,
                     },
                 );
                 rebuild = true;

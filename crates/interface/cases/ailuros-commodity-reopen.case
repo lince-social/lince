@@ -244,10 +244,17 @@ click button "Accept sheet" in "Ailuros Project"
 click button "Operating point" in "Ailuros Project"
 wait for label "Circuit study" in "Ailuros Project" value "operating point at * · gaps: DS1: * unsupported · the native evaluator has no equations for it; blocks *"
 
-# No live access transferred. The binding is there and inactive: the unit is still named, the
-# source is still the recording, and enabling the device is still an unpressed, explicit step —
-# reopening a project never reactivates a device, and no capture started on its own.
-wait for label "Bound unit" in "Ailuros Project" other ""
+# The exercise travels with the saved placement. No device or access travels with it.
+click field "Placement number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected placement 1 of the design."
+wait for label "Bound unit" in "Ailuros Project" value "A · synthetic recording only · no device bound"
+expect label "Observation session" in "Ailuros Project" value "1 · synthetic replay session"
+click button "Replay observations" in "Ailuros Project"
+wait for label "Replay rehearsal" in "Ailuros Project" value "Synthetic recording · 1 of 5 accepted · 0 live consumer(s) reached · 0 device action(s) · 0 Karma grant(s) used*sequence 40 · age 90 ms · accept*duplicate*stale*wrong_unit*unbound_session*"
+expect label "Observation age" in "Ailuros Project" number 90
 expect label "Observation source" in "Ailuros Project" value "replay"
 expect label "Observation source" in "Ailuros Project" other "live"
 expect button "Watch live" in "Ailuros Project" enabled

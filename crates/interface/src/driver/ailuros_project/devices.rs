@@ -117,6 +117,7 @@ mod heads;
 pub(in crate::driver) mod leases;
 mod observed;
 mod offline;
+mod synthetic;
 
 /// The freshness the bench consumer of these observations requires, in milliseconds (03: "a
 /// consumer requiring samples at most 100 ms old").
@@ -612,6 +613,48 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
+        // A sensor placement needs no live device, firmware or lamp timer.
+        let v = view.clone();
+        look::button(w, row, "Place sensor", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let placed = super::placements::place_in(
+                &mut shared.session.borrow_mut(), &shared.project, None, "Sensor head", 1,
+            );
+            match placed {
+                Ok((_, mut placements)) => {
+                    *shared.work.contents.borrow_mut() =
+                        super::project::staged_contents(&shared.session.borrow());
+                    shared.select(w, placements.pop());
+                    v.say(w, "Sensor placement selected. No unit or device is bound.");
+                }
+                Err(why) => v.say(w, why),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Attach synthetic recording", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(object) = shared.selected() else {
+                return v.say(w, "Select an empty placement for the recording.");
+            };
+            let result = synthetic::attach(&mut shared.session.borrow_mut(), &object);
+            match result {
+                Ok(rehearsal) => {
+                    *shared.work.contents.borrow_mut() =
+                        super::project::staged_contents(&shared.session.borrow());
+                    shared.changed(w);
+                    v.say(w, synthetic::summary(&rehearsal));
+                }
+                Err(why) => v.say(w, why),
+            }
+        });
+    }
+    {
         let v = view.clone();
         look::button(w, row, "Replay observations", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -621,6 +664,9 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 Ok(found) => found,
                 Err(why) => return v.say(w, why),
             };
+            if let Some(rehearsal) = synthetic::selected(&shared) {
+                return v.say(w, synthetic::summary(&rehearsal));
+            }
             match bindings(&shared) {
                 Ok(all) if all.of(&id).is_some() => {}
                 Ok(_) => {
@@ -1437,6 +1483,9 @@ fn answers(
                 return Arc::from("none");
             };
             let _ = w.get(shared.turn);
+            if let Some(r) = synthetic::selected(&shared) {
+                return Arc::from(format!("{} · synthetic recording only · no device bound", r.bound.unit));
+            }
             let reason = follow(w, &p).map(|(_, status)| status);
             let (id, _, binding) = match current(&shared) {
                 Ok(found) => found,
@@ -1497,6 +1546,9 @@ fn answers(
                 return Arc::from("none");
             };
             let _ = w.get(shared.turn);
+            if let Some(r) = synthetic::selected(&shared) {
+                return Arc::from(format!("{} · synthetic replay session", r.bound.session));
+            }
             match current(&shared) {
                 Ok((_, object, binding)) => Arc::from(format!(
                     "{} · of {} · an observation of any other session is refused as \
@@ -1516,6 +1568,9 @@ fn answers(
                 return Arc::from("simulated · no project opened");
             };
             let _ = w.get(shared.turn);
+            if synthetic::selected(&shared).is_some() {
+                return Arc::from("replay");
+            }
             let _ = follow(w, &p);
             let (id, object, binding) = match current(&shared) {
                 Ok(found) => found,
@@ -1559,6 +1614,12 @@ fn answers(
                 ));
             };
             let _ = w.get(shared.turn);
+            if let Some(r) = synthetic::selected(&shared) {
+                return Arc::from(match r.latest().and_then(|row| row.age_ms()) {
+                    Some(age) => format!("{age} ms · recording clock · limit {FRESH_MS} ms"),
+                    None => "No accepted observation".into(),
+                });
+            }
             let seen = follow(w, &p).and_then(|(seen, _)| seen);
             let (id, _, binding) = match current(&shared) {
                 Ok(found) => found,
@@ -1726,6 +1787,9 @@ fn answers(
                 return Arc::from("retain nothing · no project opened");
             };
             let _ = w.get(shared.turn);
+            if synthetic::selected(&shared).is_some() {
+                return Arc::from("Synthetic reference only · no physical samples or access");
+            }
             match current(&shared) {
                 Ok((_, _, binding)) => Arc::from(format!(
                     "{} · session {}",
@@ -1742,6 +1806,10 @@ fn answers(
             return Arc::from("no recording replayed");
         };
         let _ = w.get(shared.turn);
+        if let Some(r) = synthetic::selected(&shared) {
+            return Arc::from(format!("{}\n{}", synthetic::summary(&r),
+                r.decisions.iter().map(|d| d.line()).collect::<Vec<_>>().join("\n")));
+        }
         let Ok((id, _, binding)) = current(&shared) else {
             return Arc::from("no recording replayed");
         };
@@ -2103,6 +2171,9 @@ fn rehearse_in(
 /// rehearsal and never a measurement, and a bound unit that is not being watched has observed
 /// nothing.
 pub(crate) fn measurement(w: &mut World, view: &Castle, shared: &Shared) -> String {
+    if let Some(r) = synthetic::selected(shared) {
+        return format!("measurement: untested · synthetic recording {} · replay only", r.recording);
+    }
     let (id, _, binding) = match current(shared) {
         Ok(found) => found,
         Err(_) => {

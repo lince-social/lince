@@ -387,12 +387,16 @@ wait for label "Implementations" in "Ailuros Project" value "protoboard · bench
 
 # A synthetic recording, bound to the placement and labelled as replay. Only the first of 03's five
 # rows qualifies: unit A, session 1, sequence 40, captured at 1000 ms and received at 1090 ms.
-click button "Bind device" in "Ailuros Project"
-wait for label "Bound unit" in "Ailuros Project" other ""
+click button "Place sensor" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Sensor placement selected. No unit or device is bound."
+click button "Attach synthetic recording" in "Ailuros Project"
+wait for label "Bound unit" in "Ailuros Project" value "A · synthetic recording only · no device bound"
+expect label "Observation session" in "Ailuros Project" value "1 · synthetic replay session"
 click button "Replay observations" in "Ailuros Project"
+wait for label "Replay rehearsal" in "Ailuros Project" value "Synthetic recording · 1 of 5 accepted · 0 live consumer(s) reached · 0 device action(s) · 0 Karma grant(s) used*sequence 40 · age 90 ms · accept*duplicate*stale*wrong_unit*unbound_session*"
 wait for label "Observation source" in "Ailuros Project" value "replay"
 wait for label "Observation age" in "Ailuros Project" number 90
-wait for label "Retention" in "Ailuros Project" other ""
+wait for label "Retention" in "Ailuros Project" value "Synthetic reference only · no physical samples or access"
 # Never live, never blank — a rehearsal is not a measurement.
 expect label "Observation source" in "Ailuros Project" other "live"
 expect label "What supports it?" in "Ailuros Project" value "*recording*"

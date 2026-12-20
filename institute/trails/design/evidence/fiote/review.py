@@ -103,7 +103,9 @@ sample 2
 snapshot "work2"''')
     active = insert(active, 'expect label "One more thing." in "Fiote" shown', 'sleep 0.3\nsnapshot "waiting"')
     active = insert(active, 'wait for label "Needs you" in "Fiote"', 'wait rest\nsnapshot "failed"')
-    active += '''wait rest
+    # The last text delta can arrive before the provider finishes the turn.
+    active += '''wait gone button "Stop" in "Fiote"
+wait rest
 idle 2
 click field "Message" in "Fiote"
 type "Take it slow in the background"

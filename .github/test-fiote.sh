@@ -30,6 +30,14 @@ case "${1:-}" in
     cell)
         run cargo test --locked -p lince-cell --lib fiote::
         run cargo test --locked -p lince-cell --test geist_karma fiote_turn
+        # These ignored tests only need the in-tree agent. Never select the live
+        # provider or owner credential fixtures in this job.
+        run cargo build --locked -p lince-fiote --features test-agent --bin lince-acp-test-agent
+        export LINCE_TEST_AGENT_BIN="$PWD/target/debug/lince-acp-test-agent"
+        run cargo test --locked -p lince-cell --lib -- --ignored --test-threads=1 \
+            agent_login_check_and_conversation_workflow \
+            agent_question_answers_stay_on_the_question_and_cancel_when_the_turn_stops \
+            working_directory_external_sessions_reopen_when_the_inherited_directory_changes
         ;;
     coverage)
         run cargo test --locked -p lince-cell --test geist_coverage
@@ -38,7 +46,7 @@ case "${1:-}" in
         run cargo test --locked -p lince-fiote --lib
         # Every Fiote request has a control in the Castle that sends it, or a reason none does.
         run cargo test --locked -p lince-fiote --test castle_ledger
-        run cargo test --locked -p lince-fiote --test acp -- \
+        run cargo test --locked -p lince-fiote --features test-agent --test acp -- \
             private_urls questions_validate stopping_permission
         run cargo test --locked -p lince-boards --test threads
         run cargo test --locked -p lince-fiote-castle

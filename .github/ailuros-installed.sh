@@ -151,12 +151,20 @@ fi
 # `build.yml` packages it. Its measurement flags are checked on the resolved graph
 # (`.github/ailuros-graph.py`), which is what decides them.
 "$lince" --build-info > build-info.json
-python3 - build-info.json <<'PY'
-import json, sys
+python3 - build-info.json "$REVISION" "$MODE" <<'PY'
+import hashlib, json, sys
 info = json.load(open(sys.argv[1]))
 if info.get("optimized") is not True or info.get("features") != {"ui": True, "instinct": True, "park": True}:
     sys.exit(f"not the packaged release build: {info}")
+if info.get("revision") != sys.argv[2] or info.get("target") != "x86_64-unknown-linux-gnu":
+    sys.exit(f"installed release does not match revision {sys.argv[2]} and target: {info}")
+digests = {}
+for program in ("lince", "lince-cad-brepkit"):
+    with open("/opt/lince/bin/" + program, "rb") as binary:
+        digests[program] = hashlib.file_digest(binary, "sha256").hexdigest()
 print("build info:", json.dumps(info))
+with open(f"/reports/installed-{sys.argv[3]}-identity.json", "w") as out:
+    json.dump({"build": info, "sha256": digests}, out, indent=2)
 PY
 
 status=0

@@ -1101,4 +1101,5 @@ jobs:
           path: |
             ${{ runner.temp }}/out/installed-*.log
             ${{ runner.temp }}/out/installed-*-report.json
+            ${{ runner.temp }}/out/installed-*-identity.json
           retention-days: 14

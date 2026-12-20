@@ -508,44 +508,16 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let name = field(w, row, "New component name", "J1_Test", 150.);
     let prefix = field(w, row, "Reference prefix", "J", 60.);
-    {
-        let v = view.clone();
-        look::button(w, row, "New component", move |w| {
-            let Some(shared) = v.shared(w) else {
-                return v.say(w, "Open or start a project first.");
-            };
-            let typed = look::field_text(w, name);
-            let reference = look::field_text(w, prefix);
-            match ComponentDraft::new(&typed, &reference) {
-                Ok(draft) => {
-                    let taken = accepted(&shared, &draft.name);
-                    let said = format!(
-                        "New component {} opened in the project library: a {} × {} mm body, no \
-                         pins, no pads, no outline and no limits yet. Nothing is written until \
-                         Accept library edit.{}",
-                        draft.name,
-                        nm_to_mm(draft.body[0]),
-                        nm_to_mm(draft.body[1]),
-                        if taken {
-                            " The library already holds a part of this name, so accepting it \
-                             would be refused; choose another name to add a second part."
-                        } else {
-                            ""
-                        }
-                    );
-                    *shared.work.library.component.borrow_mut() = Some(draft);
-                    shared.work.library.previewed.borrow_mut().take();
-                    shared.work.library.model.borrow_mut().take();
-                    shared.work.library.composer.take();
-                    shared.work.library.refused.borrow_mut().take();
-                    shared.work.library.terminal.borrow_mut().take();
-                    shared.changed(w);
-                    v.say(w, said);
-                }
-                Err(why) => v.say(w, format!("No component was opened: {why}")),
-            }
-        });
-    }
+    let open_row = row;
+    // A new draft starts with the same form as the first one. In
+    // particular the previous package's last pin and drilled pad are
+    // never proposed as the new part's first terminal.
+    let mut defaults = Vec::new();
+    let mut field = |w: &mut World, row, name: &str, initial: &'static str, width| {
+        let node = field(w, row, name, initial, width);
+        defaults.push((node, initial));
+        node
+    };
 
     // Draw the symbol.
     let row = look::wrap_row(w, section);
@@ -1001,6 +973,48 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
+    {
+        let v = view.clone();
+        look::button(w, open_row, "New component", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = look::field_text(w, name);
+            let reference = look::field_text(w, prefix);
+            match ComponentDraft::new(&typed, &reference) {
+                Ok(draft) => {
+                    let taken = accepted(&shared, &draft.name);
+                    let said = format!(
+                        "New component {} opened in the project library: a {} × {} mm body, no \
+                         pins, no pads, no outline and no limits yet. Nothing is written until \
+                         Accept library edit.{}",
+                        draft.name,
+                        nm_to_mm(draft.body[0]),
+                        nm_to_mm(draft.body[1]),
+                        if taken {
+                            " The library already holds a part of this name, so accepting it \
+                             would be refused; choose another name to add a second part."
+                        } else {
+                            ""
+                        }
+                    );
+                    *shared.work.library.component.borrow_mut() = Some(draft);
+                    shared.work.library.previewed.borrow_mut().take();
+                    shared.work.library.model.borrow_mut().take();
+                    shared.work.library.composer.take();
+                    shared.work.library.refused.borrow_mut().take();
+                    shared.work.library.terminal.borrow_mut().take();
+                    for &(field, initial) in &defaults {
+                        w.set_field_text(field, initial);
+                    }
+                    shared.changed(w);
+                    v.say(w, said);
+                }
+                Err(why) => v.say(w, format!("No component was opened: {why}")),
+            }
+        });
+    }
+
     {
         let v = view.clone();
         look::status(w, section, "Land pattern", move |w| {

@@ -668,7 +668,7 @@ pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
                     what: format!("{feature}"),
                 })?
                 .kind;
-            let (canonical, unit) = kind.parameter(name).ok_or_else(|| Error::Parameter {
+            let (canonical, _) = kind.parameter(name).ok_or_else(|| Error::Parameter {
                 feature: *feature,
                 name: name.trim().to_owned(),
                 reason: format!(

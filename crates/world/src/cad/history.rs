@@ -2488,7 +2488,7 @@ fn lower_plate_hole(
 /// finish offset by the wall (a round of `r − t`, a chamfer whose legs shorten by `t (2 − √2)`),
 /// both following the taper, so the kernel's plate is the closed form's.
 fn reshape_plate(state: &Partial, built: &mut Built) {
-    let (Some(plate), Some(extent)) = (state.plate, state.extent) else {
+    let (Some(_), Some(extent)) = (state.plate, state.extent) else {
         return;
     };
     let half = [extent[0][1], extent[1][1]];

@@ -2473,7 +2473,8 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
             )),
         },
         (
-            change @ (Change::AddLibrarySymbol { .. }
+            change @ (Change::Hierarchy(_)
+            | Change::AddLibrarySymbol { .. }
             | Change::AddZone { .. }
             | Change::AddLibraryFootprint { .. }
             | Change::RegisterLibrary { .. }

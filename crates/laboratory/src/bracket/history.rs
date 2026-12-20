@@ -624,24 +624,22 @@ fn handle(reference: &str) -> Face {
 /// `full` cut to its first `count` features. The assembly datum is held only once the feature
 /// publishing it is among them.
 fn prefix(full: &part::History, count: usize) -> part::History {
-    let features = full.features[..count.min(full.features.len())].to_vec();
-    let placement = full
-        .placement
-        .clone()
-        .filter(|p| features.iter().any(|f| f.id == p.datum.feature));
-    let drawings = full
-        .drawings
-        .iter()
-        .filter(|(id, _)| features.iter().any(|f| f.id == **id))
-        .map(|(id, d)| (*id, d.clone()))
-        .collect();
+    let features = &full.features[..count.min(full.features.len())];
+    let ids: std::collections::BTreeSet<_> = features.iter().map(|f| f.id).collect();
     part::History {
         name: full.name.clone(),
-        features,
+        features: features.to_vec(),
         parameters: full.parameters.clone(),
-        placement,
-        removed: full.removed.clone(),
-        drawings,
+        placement: full.placement.clone().filter(|p| ids.contains(&p.datum.feature)),
+        removed: full.removed.iter().filter(|r| ids.contains(&r.feature)).cloned().collect(),
+        drawings: full.drawings.iter().filter(|(id, _)| ids.contains(*id))
+            .map(|(id, d)| (*id, d.clone())).collect(),
+        names: full.names.iter().filter(|(id, _)| ids.contains(*id))
+            .map(|(id, name)| (*id, name.clone())).collect(),
+        choices: full.choices.iter().filter(|(r, _)| ids.contains(&r.feature))
+            .map(|(r, point)| (r.clone(), *point)).collect(),
+        imports: full.imports.iter().filter(|(id, _)| ids.contains(*id))
+            .map(|(id, solid)| (*id, solid.clone())).collect(),
     }
 }
 

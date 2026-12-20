@@ -160,8 +160,8 @@ pub async fn wanted(dir: &Path, file: &str, tried: &BTreeSet<String>) -> Result<
             cat.close().await?;
         }
         Named::Symbols { file, nickname } => {
-            let text = text_of(&held(file)?, file)?;
-            for row in symbol_rows(&text, nickname)? {
+            let bytes = held(file)?;
+            for row in symbol_rows(text_of(&bytes, file)?, nickname)? {
                 references.insert((format!("{nickname}:{}", row.name), row.footprint));
             }
         }

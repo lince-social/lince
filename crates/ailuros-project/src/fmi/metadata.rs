@@ -1,7 +1,8 @@
 //! The bounded XML walk supplies inert data. Interpret only direct
 //! children of the selected model sections, never vendor annotations.
 use super::{
-    Capabilities, Causality, Error, Feedthrough, Node, ReadLimits, Variability, Variable, non_empty,
+    Capabilities, Causality, Error, Feedthrough, Node, ReadLimits, Sign, Variability, Variable,
+    non_empty,
 };
 use std::collections::{BTreeMap, BTreeSet};
 

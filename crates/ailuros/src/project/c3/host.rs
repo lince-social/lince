@@ -189,14 +189,14 @@ mod tests {
             .into_iter()
             .map(|(path, text)| (path.to_owned(), text.as_bytes().to_vec()))
             .collect();
-        let package = package(&project).expect("a package");
+        let packaged = package(&project).expect("a package");
         for path in PORTABLE {
-            assert_eq!(package[path], project[path], "{path} is the controller's own");
+            assert_eq!(packaged[path], project[path], "{path} is the controller's own");
         }
-        let manifest = String::from_utf8(package[cargo::MANIFEST].clone()).unwrap();
+        let manifest = String::from_utf8(packaged[cargo::MANIFEST].clone()).unwrap();
         assert!(!manifest.contains("[dependencies]"), "{manifest}");
-        assert!(!package.contains_key("src/main.rs") && !package.contains_key("src/board.rs"));
-        let lib = String::from_utf8(package["src/lib.rs"].clone()).unwrap();
+        assert!(!packaged.contains_key("src/main.rs") && !packaged.contains_key("src/board.rs"));
+        let lib = String::from_utf8(packaged["src/lib.rs"].clone()).unwrap();
         assert!(lib.contains("pub mod driver;") && !lib.contains("board"), "{lib}");
         let mut short = project;
         short.remove("src/sample.rs");

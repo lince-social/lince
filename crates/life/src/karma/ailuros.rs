@@ -707,8 +707,8 @@ fn adding(w: &mut World, parent: NodeIdx, k: &Rc<Castle>, unit: &Adding) {
         move |w| w.get(targets).to_vec(),
         move |w, parent, target: &Target| {
             let row = look::row(w, parent, 8.0);
-            let (k, target) = (k3.clone(), target.clone());
-            look::button(w, row, "Bind here", move |w| bind_here(w, &k, &target));
+            let (k, placement) = (k3.clone(), target.clone());
+            look::button(w, row, "Bind here", move |w| bind_here(w, &k, &placement));
             look::label(w, row, look::SMALL, INK, &target.line);
             row
         },

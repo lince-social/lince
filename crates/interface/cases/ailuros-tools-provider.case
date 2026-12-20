@@ -99,7 +99,7 @@ wait for label "Tool availability" in "Ailuros Project" value "vvp · * · self-
 
 click button "Select iverilog for job.icarus-simulate" in "Ailuros Project"
 click button "Run self-test" in "Ailuros Project"
-wait for label "Ailuros Project notice" in "Ailuros Project" value "iverilog 12.0 passed its self-test for icarus.compile, and iverilog and vvp ran the adder*"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "iverilog 12.0 passed its self-test for icarus.elaborate, icarus.compile, and iverilog and vvp ran the adder: 3 + 4 = 7, then 20 + 22 = 42.*"
 wait for label "Tool availability" in "Ailuros Project" value "iverilog · * · provider selected locally · verified true · self-test passed at * · available for dispatch"
 
 # A wrong reference is refused, and clearing makes the tool unavailable again.

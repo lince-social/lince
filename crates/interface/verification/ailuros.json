@@ -15926,6 +15926,24 @@
      "tolerance": "exact",
      "evidence": "the test output",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Verify both Icarus compiler operations before enabling the provider",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/tools/known.rs",
+       "name": "elaboration_needs_the_selected_top_and_its_named_adder_instance"
+      }
+     },
+     "positive": "Check the emitted VVP scopes for lince_top containing the named adder instance",
+     "failure": "Reject a missing top, absent instance or altered module name",
+     "expected": "Accept the known design and refuse every incomplete and mismatched listing",
+     "independent": "Known hierarchy of the two-module adder and the installed provider journey",
+     "units": "VVP scope and module names",
+     "tolerance": "Exact names and case",
+     "evidence": "Elaboration listing assertions and capability-specific failure",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

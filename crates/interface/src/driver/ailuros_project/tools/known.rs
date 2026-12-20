@@ -14,7 +14,7 @@
 //! esptool check reads the header of the image it wrote rather than asking esptool to read one.
 //!
 //! Each run goes through the same reviewed adapters a job uses (`ngspice.batch`,
-//! `icarus.compile`, `icarus.simulate`): fixed `argv`, sealed inputs, a scratch folder, the
+//! `icarus.elaborate`, `icarus.compile`, `icarus.simulate`): fixed `argv`, sealed inputs, a scratch folder, the
 //! confining shim, the adapter's limits. Nothing here widens them. A program that starts and
 //! answers something else **fails** the self-test, and so does one that cannot be started
 //! confined: a self-test that did not run proves nothing.
@@ -241,8 +241,40 @@ pub(crate) fn ngspice(program: &Program, shim: &Path) -> Result<String, String> 
     divider_answer(&String::from_utf8_lossy(print))
 }
 
-/// Compiles [`ADDER`] with [`BENCH`] by `iverilog`, runs the result by `vvp`, and checks `sum`.
+/// A VVP module scope names the instance and its module type, in that
+/// order. Require the two scopes of the self-test design before running
+/// the separate simulation job. Never execute the design-only listing.
+fn check_elaboration(top: &[u8]) -> Result<(), String> {
+    let listing = String::from_utf8_lossy(top);
+    for (instance, module) in [("lince_top", "lince_top"), ("dut", "adder")] {
+        if !listing.lines().any(|line| {
+            let Some((_, scope)) = line.split_once(".scope module,") else { return false };
+            let mut names = scope.split('"').skip(1).step_by(2);
+            names.next() == Some(instance) && names.next() == Some(module)
+        }) {
+            return Err(format!("The elaborated design lacks {instance} of module {module}"));
+        }
+    }
+    Ok(())
+}
+
+/// Exercise the design-only top separately. Compiling the testbench does
+/// not prove that the elaboration adapter can resolve the selected hierarchy.
 pub(crate) fn icarus(iverilog: &Program, vvp: &Program, shim: &Path) -> Result<String, String> {
+    let design = format!("{ADDER}
+module lince_top(input [7:0] a, input [7:0] b, output [7:0] sum);
+  adder dut(.a(a), .b(b), .sum(sum));
+endmodule
+");
+    let elaborated = confined(
+        icarus::ELABORATE.id,
+        vec![("design.sv", design.into_bytes())],
+        BTreeMap::new(),
+        iverilog,
+        shim,
+    )?;
+    let top = elaborated.get("design.vvp").ok_or("No elaborated adder was returned")?;
+    check_elaboration(top)?;
     let compiled = confined(
         icarus::COMPILE.id,
         vec![
@@ -649,6 +681,20 @@ fn values_of(vcd: &str, name: &str) -> Result<Vec<u64>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elaboration_needs_the_selected_top_and_its_named_adder_instance() {
+        let top = r#"S_1 .scope module, "lince_top" "lince_top" 3 5;"#;
+        let dut = r#"S_2 .scope module, "dut" "adder" 3 6, 3 1 0, S_1;"#;
+        let design = format!("{top}\n{dut}");
+        assert!(check_elaboration(design.as_bytes()).is_ok());
+        for incomplete in [top, dut] {
+            assert!(check_elaboration(incomplete.as_bytes()).is_err());
+        }
+        for name in ["dut", "adder", "lince_top"] {
+            assert!(check_elaboration(design.replace(name, "other").as_bytes()).is_err());
+        }
+    }
 
     /// The checks accept the known answers and refuse a program that ran but answered wrong.
     #[test]

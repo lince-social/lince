@@ -9,16 +9,16 @@ Start with the project in 01. Use 04–07 for the mount and 09–13 for the boar
 
 ## Plan the work
 
-- [ ] Choose a configuration and a process for each part. Separate purchased, fabricated, recovered and programmed items. Derive the bill of materials from occurrences, including fasteners, cables, terminals, consumables and spares. Keep unpopulated positions visible. Compare cost, stock, yield, lead time and approved alternatives.
-- [ ] Separate the quote for parts, tooling, setup and labor from any fee for permission to manufacture. Test whether another workshop can produce and inspect the same revision without the first shop's account, restricted export software or consent. Record the [decision](Openness.lingua) before choosing the process.
-- [ ] Extend the Workspace quantity and work planning tools. Connect missing stock and labor to Needs and proposed Contributions. Show what a substitution would invalidate before reserving a lot. Record waste and recovered stock once, following the [material accounting plan](../../../crates/cell/GEIST-ACCEPTANCE.md#verified-specifications).
-- [ ] Produce dimensioned views, sections, tolerances, material and finish callouts, inspection points, cut lists and process-specific geometry from the accepted parts. Include harness lengths, contact assignments, fastening order, tool access, assembly views and the reverse service sequence from 05.
+- [/] Choose a configuration and a process for each part. Separate purchased, fabricated, recovered and programmed items. Derive the bill of materials from occurrences, including fasteners, cables, terminals, consumables and spares. Keep unpopulated positions visible. Compare cost, stock, yield, lead time and approved alternatives.
+- [/] Separate the quote for parts, tooling, setup and labor from any fee for permission to manufacture. Test whether another workshop can produce and inspect the same revision without the first shop's account, restricted export software or consent. Record the [decision](Openness.lingua) before choosing the process.
+- [/] Extend the Workspace quantity and work planning tools. Connect missing stock and labor to Needs and proposed Contributions. Show what a substitution would invalidate before reserving a lot. Record waste and recovered stock once, following the [material accounting plan](../../../crates/cell/GEIST-ACCEPTANCE.md#verified-specifications).
+- [/] Produce dimensioned views, sections, tolerances, material and finish callouts, inspection points, cut lists and process-specific geometry from the accepted parts. Include harness lengths, contact assignments, fastening order, tool access, assembly views and the reverse service sequence from 05.
 
 ## Release the board actually selected
 
 Start from the accepted [project package](Package.lingua). Prepare the recipient's delivery under `release/` and record its source paths and producer. Review the [dependency inventory](Openness.lingua) before including supplier files or library collections. A factory may need only the selected outputs. Preserve editable inputs for the builder.
 
-- [ ] Extend `ecad::fabrication` and its review path beyond the B43 export. Apply the chosen manufacturer's limits. Derive the layer order, copper, masks, paste, markings, outline, cutouts, drill and slot data, placement sides, rotations, assembly list and electrical test points from one checked revision. Identify unsupported shapes and processes at the source.
+- [/] Extend `ecad::fabrication` and its review path beyond the B43 export. Apply the chosen manufacturer's limits. Derive the layer order, copper, masks, paste, markings, outline, cutouts, drill and slot data, placement sides, rotations, assembly list and electrical test points from one checked revision. Identify unsupported shapes and processes at the source.
 - [/] Preview the entire delivery before publishing. Bind every output to the input revisions, units, origins, process assumptions and tool versions. Include approved exceptions and inspection instructions. Exclude private credentials and provisioning state. Publish a complete set together. A design substitution produces a new release. Exchanging two approved units of the same revision updates the installation history.
 
 ## One selected manufacturing delivery

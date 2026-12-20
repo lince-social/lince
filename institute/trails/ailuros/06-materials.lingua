@@ -16,8 +16,8 @@ Start with 01. Develop the material library alongside 04. Compare a folded sheet
 
 ## Design with the evidence
 
-- [ ] Assign materials by solid, region, ply or coating. Compare build orientations, infill, bend allowances, minimum features, stock availability, cost and recovery after disassembly. Let a designer change a layup and inspect the resulting thickness and direction axes.
-- [ ] Propagate an accepted revision through affected uses in 05, 07, 08, 12 and 13. Show changed mass, uncertainty, resistance and thermal or structural limits before adoption. Follow [Geist's material accounting](../../../crates/cell/GEIST.md#change-a-moving-scene-or-an-entire-site) when recording actual stock and offcuts for 19. Keep forecast consumption separate.
+- [/] Assign materials by solid, region, ply or coating. Compare build orientations, infill, bend allowances, minimum features, stock availability, cost and recovery after disassembly. Let a designer change a layup and inspect the resulting thickness and direction axes.
+- [/] Propagate an accepted revision through affected uses in 05, 07, 08, 12 and 13. Show changed mass, uncertainty, resistance and thermal or structural limits before adoption. Follow [Geist's material accounting](../../../crates/cell/GEIST.md#change-a-moving-scene-or-an-entire-site) when recording actual stock and offcuts for 19. Keep forecast consumption separate.
 
 ## Use the result without running the material study
 

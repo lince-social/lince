@@ -39,7 +39,7 @@ Resolve the sheet instance and symbol, then the placed footprint and pad. Derive
 ## Replace one part
 
 - [/] Preview detaching a head, releasing its occupied resources, fitting a candidate and restoring compatible bindings. Show changes to the assembly, wiring, software, calibration and service steps together. Keep the previous configuration available. Require explicit mapping when a contact was split or reassigned.
-- [ ] Separate a proposed design change from an observed installation. Start with powered-down physical replacement. Require fresh identification and an explicit return to service. Undoing a drawing cannot move a real component.
+- [/] Separate a proposed design change from an observed installation. Start with powered-down physical replacement. Require fresh identification and an explicit return to service. Undoing a drawing cannot move a real component.
 
 ## Evidence
 

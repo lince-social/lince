@@ -21,7 +21,7 @@ Carry a verified copy of the Commodity snapshot into each [Custom check](Verific
 
 Use imposed loads for the first 07 study and the stationary release in 19. Use prescribed motion in 08 and replay in 16 for the first coupled run. Feed the resulting losses and reactions back to 07. Add the controller in 18 and repeat the coupled run before the mobile release in 19. Keep the identified physical trials and repair decision in 20 separate from simulation. Start the service history in 21 from that evidence. A stationary handoff remains useful while the mobile work is open.
 
-- [ ] Add the proposed native case `ailuros_custom`. Open the project saved by the Commodity workflow from a clean installation. Create the board and mount using [the same controls](Authoring.lingua), repair the J1 clash, run a thermal study, generate a workshop delivery and reopen the result offline. Check that all generated files belong to the inspected revision. Verify that a deliberately missing manufacturing check blocks release while leaving editing available.
+- [/] Add the proposed native case `ailuros_custom`. Open the project saved by the Commodity workflow from a clean installation. Create the board and mount using [the same controls](Authoring.lingua), repair the J1 clash, run a thermal study, generate a workshop delivery and reopen the result offline. Check that all generated files belong to the inspected revision. Verify that a deliberately missing manufacturing check blocks release while leaving editing available.
 
 ## First board and enclosure
 

@@ -24,8 +24,8 @@ Use [the lamp](Blink.lingua) with its original 1 s period. A timer that supplies
 
 ## Inspect communication across modules
 
-- [ ] Show driver and receiver thresholds, pull-ups, bus loading, rise time, propagation delay and timing margins. Locate reference-plane gaps and return detours. For fast links, compare impedance, termination, pair skew and coupling with the selected link requirements. Escalate unresolved cases to waveform analysis or measurement.
-- [ ] For a wireless module, link antenna placement and clearance to the enclosure. Map measured signal level, packet loss, delay and energy per delivered sample along a repeatable route. Compare the exposed module with the closed housing and the drives at rest with the drives running. Flag a changed enclosure for another measurement.
+- [/] Show driver and receiver thresholds, pull-ups, bus loading, rise time, propagation delay and timing margins. Locate reference-plane gaps and return detours. For fast links, compare impedance, termination, pair skew and coupling with the selected link requirements. Escalate unresolved cases to waveform analysis or measurement.
+- [/] For a wireless module, link antenna placement and clearance to the enclosure. Map measured signal level, packet loss, delay and energy per delivered sample along a repeatable route. Compare the exposed module with the closed housing and the drives at rest with the drives running. Flag a changed enclosure for another measurement.
 
 ## Synthetic checks before any hardware trial
 

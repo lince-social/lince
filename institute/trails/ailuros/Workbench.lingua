@@ -31,8 +31,8 @@ Keep the browser, bench, Inspector and instruments reachable in a narrow layout.
 
 ## Take one working device out of the bench
 
-- [ ] Select the circuit and its supply. Expose its power condition and light output through [02](02-interfaces.lingua). Use **Simulation detail** to [compare behaviors](Fidelity.lingua), then **Place in Workspace**. Choose an existing shape or a simple sphere. Click its light output to return to the [LED and timing circuit](Blink.lingua).
-- [ ] Keep appearance, wiring choice and execution independent. An As wired experiment must compare the substitute against the actual contact graph. A reference from As drawn cannot clear a misplaced jumper. Keep **Enter** available with the solver stopped. Attaching a probe to an uncomputed internal node requests a model that can answer it.
+- [/] Select the circuit and its supply. Expose its power condition and light output through [02](02-interfaces.lingua). Use **Simulation detail** to [compare behaviors](Fidelity.lingua), then **Place in Workspace**. Choose an existing shape or a simple sphere. Click its light output to return to the [LED and timing circuit](Blink.lingua).
+- [/] Keep appearance, wiring choice and execution independent. An As wired experiment must compare the substitute against the actual contact graph. A reference from As drawn cannot clear a misplaced jumper. Keep **Enter** available with the solver stopped. Attaching a probe to an uncomputed internal node requests a model that can answer it.
 - [/] Mark each interval on the scope with the active model and any unavailable channels. A detailed current trace ends when only light timing is retained. Continue showing live light edges. On return resume the current trace at the first newly solved sample and leave the gap visible.
 
 ## Keep the solver and the view in agreement

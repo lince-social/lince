@@ -16295,6 +16295,42 @@
      "tolerance": "exact",
      "evidence": "the test output",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "The installed GPU selection exercises every painted check and retains the native bench recipient",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/suite.rs",
+       "name": "the_gpu_selection_uses_the_bundled_pictures_and_completes_the_bench_journey"
+      }
+     },
+     "positive": "Select painted work on the bundled interface with Protein first and finish the native bench journey",
+     "failure": "Skip the on-screen assertion or omit the recipient",
+     "expected": "Only observed controls plus the completed reopen earn the bench credit",
+     "independent": "The case manifest and the declared requirement journey",
+     "units": "credited journeys",
+     "tolerance": "Exact",
+     "evidence": "Suite regression and installed requirements report",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "A variant with the name of an official recipient never supplies its evidence",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/suite.rs",
+       "name": "a_shortened_recipient_case_cannot_stand_in_for_the_bundled_one"
+      }
+     },
+     "positive": "Bind a matching copy to the full recipient recipe before executing its assertions",
+     "failure": "A shortened local recipient still has the original name and a successful outcome",
+     "expected": "The variant keeps its own result and the tied requirement stays open",
+     "independent": "The case file digest embedded in this commit compared to the digest verified by the child",
+     "units": "credited journeys",
+     "tolerance": "Exact",
+     "evidence": "Suite regression and installed requirements report",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

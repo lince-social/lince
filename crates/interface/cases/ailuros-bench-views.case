@@ -49,6 +49,9 @@ wait for label "Bench view status" in "Ailuros Project" value "Overhead view*sel
 click button "See through" in "Ailuros Project"
 wait for label "Bench view status" in "Ailuros Project" value "Overhead view*selection B3 seen through R1 · see through on*"
 
+expect image "Bench view" in "Ailuros Project" painted
+snapshot "overhead-selection"
+
 # Orbit belongs to the 3D view: the overhead view stays flat and says so.
 click button "Orbit left" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "The overhead view is flat; orbit turns the 3D view. Press 3D view first."
@@ -63,11 +66,15 @@ wait for label "Bench view status" in "Ailuros Project" value "3D view · orbit 
 wait for label "Selected object" in "Ailuros Project" value "*B3*"
 
 # Back to the overhead camera, which kept its own frame; frame the selection, pan and zoom.
+expect image "Bench view" in "Ailuros Project" painted
+snapshot "orbit-selection"
 click button "Overhead view" in "Ailuros Project"
 wait for label "Bench view status" in "Ailuros Project" value "Overhead view · looking straight down · 2.60 px per mm*"
 click button "Frame selection" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Framed B3"
 wait for label "Bench view status" in "Ailuros Project" value "Overhead view · looking straight down · 24.00 px per mm at physical scale, scale bar 2 mm · centred on board (5.08, 10.16, 0.00) mm*"
+expect image "Bench view" in "Ailuros Project" painted
+snapshot "framed-contact"
 click button "Pan right" in "Ailuros Project"
 wait for label "Bench view status" in "Ailuros Project" value "*centred on board (6.75, 10.16, 0.00) mm*"
 click button "Zoom out" in "Ailuros Project"

@@ -653,6 +653,9 @@ const TRIAL: &str = "a trial in Trials.lingua: a person closes it, no agent can,
 /// its visual assertion open. The host's success is still useful, but
 /// credit for the claim needs a run with the missing observation.
 pub(super) fn missing_observation(case: &serde_json::Value) -> Option<&str> {
+    if let Some(why) = case["uncredited"].as_str() {
+        return Some(why);
+    }
     case["steps"].as_array()?.iter().find_map(|step| {
         step["skipped"].as_str().or_else(|| step["detail"]["skipped"].as_str())
     })

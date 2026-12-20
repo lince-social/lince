@@ -27,6 +27,10 @@
 //! cargo run -p lince-interface --features test-clock -- drive --suite ailuros-scale --limit 900
 //! ```
 //!
+//! Use `--suite ailuros-painted --host headless --keep` on the release with a GPU.
+//! This runs the interface's picture checks, including both Edit panel widths,
+//! and completes every selected requirement's journey with the bundled cases.
+//!
 //! **`--suite ailuros-provider`** configures external tools the machine has installed outside
 //! Lince (ngspice and Icarus Verilog) through the Tools view: its case's `provider` lines copy them
 //! into the run's HOME and it stops by name where one is missing, so it is never part of `ailuros`
@@ -942,6 +946,7 @@ const INTERFACE: [&str; 6] = ["all", "protein", "edit", "input", "transfers", "m
 /// first, then the Ailuros fast cases, then the longer phase journeys — Commodity in two
 /// processes, then Custom ([`select`]).
 pub const AILUROS: &str = "ailuros";
+const AILUROS_PAINTED: &str = "ailuros-painted";
 /// The tag of the Ailuros fast cases, which are also part of the common interface run.
 const AILUROS_FAST: &str = "ailuros";
 /// The tag of the longer phase journeys, which are not.
@@ -978,6 +983,7 @@ fn unique_names(all: &[Case]) -> Result<(), String> {
 ///   the mandatory Protein case runs first, the Ailuros fast cases next and the two longer phase
 ///   journeys last, once each. A free-form tag would skip the tie, which is why this is a
 ///   selection and not a tag.
+/// - [`AILUROS_PAINTED`]: the picture checks and their recipients, with the same ties.
 /// - Any other word: the bundled cases with that tag.
 pub fn select(
     all: &[Case],
@@ -990,7 +996,7 @@ pub fn select(
     String,
 > {
     let tagged = |c: &Case, tag: &str| c.tags.iter().any(|t| t == tag);
-    if !INTERFACE.contains(&selection) && selection != AILUROS {
+    if !INTERFACE.contains(&selection) && !matches!(selection, AILUROS | AILUROS_PAINTED) {
         let chosen: Vec<Case> = all
             .iter()
             .filter(|c| tagged(c, selection))
@@ -1013,7 +1019,7 @@ pub fn select(
             .cloned(),
     );
     let rules = requirements::tie(&requirements::declared()?, &interface)?;
-    if selection == AILUROS {
+    if matches!(selection, AILUROS | AILUROS_PAINTED) {
         // Every checklist item of the Ailuros pages in scope is mapped to its claims and tests
         // (`Verification.lingua`); an unmapped item or a stale mapping stops the selection.
         let names: std::collections::BTreeSet<String> =
@@ -1024,6 +1030,34 @@ pub fn select(
                 problems.join("\n")
             )
         })?;
+        if selection == AILUROS_PAINTED {
+            // A null-host pass leaves the painted steps open. Pick them from the
+            // actual bundled recipes so that adding a picture needs no second list.
+            // Performance runs have their own clock and measurement boundaries.
+            let mut names = std::collections::BTreeSet::from([requirements::MANDATORY]);
+            for c in all.iter().filter(|c| tagged(c, "interface") || tagged(c, "lifecycle")) {
+                if c.steps.iter().any(|s| matches!(
+                    s.step,
+                    case::Step::Snapshot(_) | case::Step::Expect(_, case::State::Painted)
+                )) {
+                    names.insert(c.name.as_str());
+                }
+            }
+            for (name, ties) in &rules {
+                if names.contains(name.as_str()) {
+                    for rule in ties {
+                        if let Some(journey) = rule["journey"].as_array() {
+                            names.extend(journey.iter().filter_map(serde_json::Value::as_str));
+                        }
+                    }
+                }
+            }
+            let mut chosen = vec![mandatory.clone()];
+            chosen.extend(all.iter()
+                .filter(|c| c.name != requirements::MANDATORY && names.contains(c.name.as_str()))
+                .cloned());
+            return Ok((chosen, rules));
+        }
         // The tie above covered the whole fast suite; what runs is the mandatory case, then the
         // Ailuros fast cases, then the journeys — each exactly once, in the bundled order.
         let mut chosen: Vec<Case> = vec![mandatory.clone()];
@@ -1041,6 +1075,24 @@ pub fn select(
         .filter(|c| c.name == requirements::MANDATORY || selection == "all" || tagged(c, selection))
         .collect();
     Ok((chosen, rules))
+}
+
+/// A user may run a local variant next to a bundled selection. Keep its own
+/// outcome, but only the matching recipe can discharge the bundled obligation.
+/// The child also verifies the bytes it reads against the preflight digest.
+fn check_recipes(
+    cases: &[(PathBuf, Case)],
+    results: &mut [serde_json::Value],
+    bundled: &[Case],
+) {
+    for ((_, case), row) in cases.iter().zip(results) {
+        if let Some(known) = bundled.iter().find(|c| c.name == case.name)
+            && case.source_sha256 != known.source_sha256
+        {
+            row["uncredited"] = json!("the supplied case differs from the bundled recipe");
+            row["rules"] = json!(null);
+        }
+    }
 }
 
 /// Each case result's reproduction record ([`super::verification::reproduce`]): the case by its
@@ -1074,7 +1126,7 @@ fn verification_report(
     if !o
         .suite
         .as_deref()
-        .is_some_and(|s| s.split(',').any(|s| s.trim() == AILUROS))
+        .is_some_and(|s| s.split(',').any(|s| matches!(s.trim(), AILUROS | AILUROS_PAINTED)))
     {
         return Ok(None);
     }
@@ -2273,6 +2325,9 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         .filter(|r| r.get("passed").and_then(serde_json::Value::as_bool) != Some(true))
         .count();
     let keep = o.keep || failed > 0;
+    if !rules.is_empty() && !o.cases.is_empty() {
+        check_recipes(&cases, &mut results, &bundled()?);
+    }
     // Credited only where a tie's whole journey ran, in order, and passed.
     let tied = requirements::report(&rules, &results);
     let reproduce = reproduced(&cases, &results);
@@ -2488,6 +2543,64 @@ mod tests {
         assert!(
             case_limit(300) < Duration::from_secs(300) && case_limit(5) >= Duration::from_secs(10)
         );
+    }
+
+    #[test]
+    fn the_gpu_selection_uses_the_bundled_pictures_and_completes_the_bench_journey() {
+        let all = bundled().unwrap();
+        let (chosen, rules) = select(&all, AILUROS_PAINTED).unwrap();
+        unique_names(&chosen).unwrap();
+        let names: Vec<_> = chosen.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names[0], requirements::MANDATORY);
+        for name in [
+            "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
+            "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
+            "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+        ] {
+            assert!(names.contains(&name), "{name} missing from {names:?}");
+        }
+        assert!(!chosen.iter().any(measured), "timing needs its own selection");
+        let mut results: Vec<_> = names.iter()
+            .map(|case| json!({"case": case, "passed": true}))
+            .collect();
+        let credited = |ran: &[serde_json::Value]| {
+            requirements::report(&rules, ran).as_array().unwrap().iter()
+                .any(|rule| rule["id"] == "ailuros-native-bench" && rule["credited"] == true)
+        };
+        assert!(credited(&results));
+        let i = names.iter().position(|n| *n == "ailuros_native_bench").unwrap();
+        results[i]["steps"] = json!([{"detail":{"skipped":"requires a picture"}}]);
+        assert!(!credited(&results));
+        results[i]["steps"] = json!([]);
+        results.retain(|r| r["case"] != "ailuros_native_bench_reopen");
+        assert!(!credited(&results));
+    }
+
+    #[test]
+    fn a_shortened_recipient_case_cannot_stand_in_for_the_bundled_one() {
+        let all = bundled().unwrap();
+        let (chosen, rules) = select(&all, AILUROS_PAINTED).unwrap();
+        let mut cases: Vec<_> = chosen.into_iter()
+            .filter(|c| c.name.starts_with("ailuros_native_bench"))
+            .map(|c| (PathBuf::from(&c.path), c))
+            .collect();
+        assert_eq!(cases.len(), 2);
+        let mut rows: Vec<_> = cases.iter()
+            .map(|(_, c)| json!({"case": c.name, "passed": true}))
+            .collect();
+        check_recipes(&cases, &mut rows, &all);
+        assert!(rows.iter().all(|r| r.get("uncredited").is_none()));
+        cases[1].1 = case::parse(
+            "short.case",
+            "case ailuros_native_bench_reopen\nplace \"Ailuros Project\"\n",
+        ).unwrap();
+        check_recipes(&cases, &mut rows, &all);
+        assert_eq!(rows[1]["passed"], true);
+        assert!(rows[1]["uncredited"].is_string());
+        let report = requirements::report(&rules, &rows);
+        assert!(report.as_array().unwrap().iter().any(|rule|
+            rule["id"] == "ailuros-native-bench" && rule["credited"] == false
+        ));
     }
 
     #[test]

@@ -115,8 +115,8 @@ impl Property {
             Self::Resistivity { value, unit } => {
                 value
                     * match unit.as_str() {
-                        "ohm m" => 1.,
-                        "uohm cm" => 1e-8,
+                        "ohm m" | "Ω·m" => 1.,
+                        "uohm cm" | "µΩ·cm" | "μΩ·cm" => 1e-8,
                         _ => return Err("incompatible resistivity unit".into()),
                     }
             }

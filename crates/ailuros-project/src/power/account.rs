@@ -987,6 +987,14 @@ pub fn account_with(
         converter_idle.insert(c.part.clone(), idle);
     }
 
+    // A rail supplies exactly the demands fed from it. Sum those currents at the
+    // cut instead of recovering a small current by subtracting two large
+    // conductance terms. For a stacked rail, another output returns through
+    // this positive net and only the full network gives the branch current.
+    let stacked: Vec<bool> = rails.iter().map(|r| {
+        rails.iter().any(|other| comp(&r.plus) == comp(&other.minus))
+    }).collect();
+
     // The network at one set of load demands, with each converter's input settled.
     let solve = |demand: &BTreeMap<String, f64>| -> Result<Operating, Error> {
         let mut input: BTreeMap<String, f64> = live.iter().map(|c| (c.part.clone(), 0.0)).collect();
@@ -1020,6 +1028,11 @@ pub fn account_with(
                     },
                 });
             }
+            let mut rail_demand = vec![0.0; rails.len()];
+            for l in &fed_loads {
+                let part = &l.supply.part;
+                rail_demand[feeder[part]] += demand.get(part).copied().unwrap_or(0.0);
+            }
             let mut converter_ids: Vec<(&Converter, ElementId)> = Vec::new();
             for c in &live {
                 let id = elements.len() as ElementId + 1;
@@ -1031,6 +1044,7 @@ pub fn account_with(
                         amps: input[&c.part],
                     },
                 });
+                rail_demand[feeder[&c.part]] += input[&c.part];
                 elements.push(Element {
                     id: id + 1,
                     a: node(&device(&c.output)),
@@ -1057,11 +1071,19 @@ pub fn account_with(
             let unread = || refuse("the solved network does not answer a reading".to_owned());
             let mut next: BTreeMap<String, f64> = BTreeMap::new();
             let mut readings: BTreeMap<String, (f64, f64, f64)> = BTreeMap::new();
-            for (c, output_id) in &converter_ids {
+            let rail_amps = |rail: usize, id| {
+                if stacked[rail] {
+                    amps(id).map(|value| -value).ok_or_else(unread)
+                } else {
+                    Ok(rail_demand[rail])
+                }
+            };
+            // The source is rail 0, followed in order by the live converters.
+            for (index, (c, output_id)) in converter_ids.iter().enumerate() {
                 let in_volts = across(node(&device(&c.input)), node(&device(&c.input_return)))
                     .ok_or_else(unread)?;
                 // A solver branch current is defined into the source's positive terminal.
-                let out_amps = -amps(*output_id).ok_or_else(unread)?;
+                let out_amps = rail_amps(index + 1, *output_id)?;
                 if !(in_volts > 0.0) {
                     return Err(refuse(format!(
                         "{}'s input sees {in_volts:.4} V: the supply cannot carry it through \
@@ -1102,7 +1124,7 @@ pub fn account_with(
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
                 return Ok(Operating {
-                    source_amps: -amps(1).ok_or_else(unread)?,
+                    source_amps: rail_amps(0, 1)?,
                     wires,
                     loads,
                     converters: readings,

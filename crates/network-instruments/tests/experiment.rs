@@ -552,10 +552,15 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
         );
     };
     assert!(at < (STEP_NS + PERIOD) as f64 + 1., "crossed at {at} ns");
-    // Missed convergence: a 1 mΩ short makes τ = 1 ns, and the step's error stays above its
-    // bound even at the solver's 1 ns resolution. The run stops there with the solver's reason
-    // and judges nothing, rather than failing the design.
-    let diverged = trial(&circuit, Some(1e-3)).run(&circuit).unwrap();
+    // With internal refinement τ = 1 ns resolves within the first sample.
+    let fast = trial(&circuit, Some(1e-3)).run(&circuit).unwrap();
+    assert_eq!(fast.runs[0].stop, None);
+    assert!(matches!(fast.runs[0].verdicts[0], Verdict::Fail(at)
+        if at >= STEP_NS as f64 && at <= (STEP_NS + PERIOD) as f64));
+    // At 125 µΩ, τ = 0.125 ns. Even 512 internal stages leave the
+    // current's relative error above the bound for the first tick.
+    // The trial must stop and leave every observation incomplete.
+    let diverged = trial(&circuit, Some(125e-6)).run(&circuit).unwrap();
     assert_eq!(
         diverged.runs[0].stop,
         Some(Stop::Refused(Fault::Solver(Error::TimeResolution)))

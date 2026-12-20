@@ -482,18 +482,29 @@ pub(crate) fn terminals_of(board: &BoardFile) -> Result<String, String> {
 }
 
 pub(crate) fn terminals_text(session: &Session) -> String {
-    let found = opening_of(session).and_then(|o| plug_of(session, &o));
-    let board = match found {
-        Ok(p) => p.board,
-        Err(why) => return why,
-    };
-    let Some(bytes) = session.bytes_of(&board) else {
-        return format!("the project does not hold {board}");
-    };
-    BoardFile::parse(&board[ELECTRONICS.len()..], bytes)
-        .and_then(|file| terminals_of(&file))
-        .map(|said| format!("{board}: {said}"))
-        .unwrap_or_else(|why| format!("{board} does not read: {why}"))
+    // Copper exists before a builder adds an enclosure or binds a plug.
+    // Retain the assembly's focus where available. Otherwise name each
+    // board independently so identical pad names never merge across boards.
+    let focus = opening_of(session).and_then(|o| plug_of(session, &o)).ok();
+    let mut lines = Vec::new();
+    for (path, staged) in session.sources() {
+        let Some(name) = path.strip_prefix(ELECTRONICS) else { continue };
+        if !name.ends_with(".kicad_pcb") || focus.as_ref().is_some_and(|p| &p.board != path) {
+            continue;
+        }
+        let line = BoardFile::parse(name, &staged.bytes)
+            .and_then(|file| terminals_of(&file))
+            .map(|said| format!("{path}: {said}"))
+            .unwrap_or_else(|why| format!("{path} does not read: {why}"));
+        lines.push(line);
+    }
+    if lines.is_empty() {
+        return focus.map_or_else(
+            || "This project has no board yet.".to_owned(),
+            |p| format!("the project does not hold {}", p.board),
+        );
+    }
+    lines.join("\n")
 }
 
 /// Where each occurrence of a board stands in the assembly, millimetres and degrees about z.

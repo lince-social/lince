@@ -63,6 +63,23 @@ fn decimal(text: &str) -> lince_scene::doc::Decimal {
 }
 
 #[test]
+fn copper_groups_are_available_before_the_first_opening_or_binding() {
+    use lince_ailuros_project::session::Seed;
+
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).unwrap();
+    assert_eq!(terminals_text(&session), "This project has no board yet.");
+    let bytes = open(EXAMPLE.to_vec()).bytes_of(PCB).unwrap().to_vec();
+    for path in [PCB, "electronics/second.kicad_pcb"] {
+        apply(&mut session, Edit::Source { path: path.into(), bytes: bytes.clone() });
+        assert!(opening_of(&session).is_err());
+        assert!(bindings_of(&session).is_err());
+        let copper = terminals_text(&session);
+        assert_eq!(copper.lines().next().unwrap(), format!("{PCB}: {GROUPS}"));
+        assert_eq!(copper.lines().last().unwrap(), format!("{path}: {GROUPS}"));
+    }
+}
+
+#[test]
 fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
     let mut session = open(EXAMPLE.to_vec());
 

@@ -6030,6 +6030,24 @@
      "tolerance": "exact unchanged position (10000000,7540000)",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "List the board's actual copper partition before adding any mechanical source",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/assembly/clearance/tests.rs",
+       "name": "copper_groups_are_available_before_the_first_opening_or_binding"
+      }
+     },
+     "positive": "Add the routed divider to an empty sheet and inspect its pads",
+     "failure": "Start with no board and then add a second independent board sharing every reference",
+     "expected": "Show no board initially, then report each partition separately without an assembly binding or enclosure",
+     "independent": "Follow the seven pads, three tracks and SENSE via in the published divider by hand",
+     "units": "pads, connected groups and paths",
+     "tolerance": "Exact membership per source and no isolated pads",
+     "evidence": "Actions test output and the native bench route assertion",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
     }
    ]
   },

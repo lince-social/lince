@@ -2305,16 +2305,19 @@ fn revision_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     };
     let _ = w.get(shared.turn);
     let session = shared.session.borrow();
-    match session.base() {
-        Some(revision) => Arc::from(format!("{} · revision {revision}", shared.project)),
-        None => Arc::from(format!("{} · unsaved draft", shared.project)),
+    match (session.base(), session.exported()) {
+        (Some(revision), _) => Arc::from(format!("{} · revision {revision}", shared.project)),
+        (None, Some(revision)) => Arc::from(format!(
+            "{} · exported revision {revision} · adoption blocked", shared.project
+        )),
+        (None, None) => Arc::from(format!("{} · unsaved draft", shared.project)),
     }
 }
 
-/// How many accepted edits this draft carries beyond the revision it is based on.
+/// The sources whose bytes differ from the last exported snapshot.
 fn changes_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
-        return Arc::from("0 draft edits");
+        return Arc::from("No project opened · 0 unsaved source(s)");
     };
     let _ = w.get(shared.turn);
     let session = shared.session.borrow();

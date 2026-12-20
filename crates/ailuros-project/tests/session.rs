@@ -2123,6 +2123,22 @@ fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
     {
         SaveOutcome::Blocked { receipt: Some(receipt), blocked } => {
             assert!(!blocked.is_empty(), "this headless session lacks the study's providers");
+            use lince_ailuros_project::session::{Published, SaveState};
+            assert!(matches!(session.save_state(Published::default()),
+                SaveState::Blocked { accepted_digest: None, .. }));
+            let state = session.save_state(Published {
+                accepted: Some(&receipt),
+                ..Published::default()
+            });
+            assert!(matches!(&state, SaveState::Blocked {
+                accepted_digest: Some(hash), changed, ..
+            } if hash == &receipt.sha256 && changed.is_empty()));
+            assert!(state.to_string().contains("written and flushed through its grant"));
+            let mut other = receipt.clone();
+            other.project.push_str("-other");
+            assert!(matches!(session.save_state(Published {
+                accepted: Some(&other), ..Published::default()
+            }), SaveState::Blocked { accepted_digest: None, .. }));
             lince_ailuros_project::RevisionId(receipt.revision)
         }
         other => panic!("expected a saved revision with unavailable tools, got {other:?}"),

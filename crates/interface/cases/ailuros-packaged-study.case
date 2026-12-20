@@ -31,5 +31,10 @@ click field "Name" in "File picker"
 type "Probe.ailuros"
 key Enter
 wait gone group "File picker"
-wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Probe · revision * · digest *"
+# The destination can accept the snapshot while review of both archived
+# tool obligations is still pending. Confirm both parts of the outcome.
+wait for label "Save replies" in "Ailuros Project" number 1
+wait for label "Save state" in "Ailuros Project" value "Adoption blocked · revision * written and flushed through its grant · digest * · no revision adopted yet · no later edits"
+wait for label "Project revision" in "Ailuros Project" value "Probe · exported revision * · adoption blocked"
+wait for label "Save receipt" in "Ailuros Project" value "Saved with adoption blocked · digest * · 2 blocked item(s): repeat board checks: no decision*kicad-cli*repeat operating point: no decision*ngspice*Editing and saving stay available; the draft is intact."
 

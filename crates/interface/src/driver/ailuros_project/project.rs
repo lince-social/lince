@@ -1348,7 +1348,7 @@ fn receipt_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
         return Arc::from("no project saved from this view yet");
     };
     let _ = w.get(shared.turn);
-    let staged = if shared.staging.borrow().is_some() {
+    let staged = if shared.pending.borrow().is_some() && shared.staging.borrow().is_some() {
         " · a validated snapshot is staged in this view's own scratch directory until it is \
          published through the write grant"
     } else {

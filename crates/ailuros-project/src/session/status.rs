@@ -115,13 +115,17 @@ pub enum SaveState {
         /// The sources that differ from the draft's own revision.
         changed: Vec<String>,
     },
-    /// A revision was written with its adoption blocked and no destination accepted it; the
-    /// project stays at the revision before.
+    /// The project keeps its prior base when adoption is blocked. A grant
+    /// can still have durably accepted the new snapshot.
     Blocked {
         /// The revision written with adoption blocked.
         staged: RevisionId,
         /// The revision the project stays at, when it has one.
         held: Option<RevisionId>,
+        /// Receipt of the destination for this exact project and revision.
+        accepted_digest: Option<String>,
+        /// Edits made since that snapshot, even while review is pending.
+        changed: Vec<String>,
     },
 }
 
@@ -184,15 +188,20 @@ impl fmt::Display for SaveState {
                     changed.len()
                 )
             }
-            SaveState::Blocked { staged, held } => {
-                write!(
-                    f,
-                    "Adoption blocked · revision {staged} was written but not adopted, and no \
-                     destination accepted it"
-                )?;
+            SaveState::Blocked { staged, held, accepted_digest, changed } => {
+                write!(f, "Adoption blocked · revision {staged}")?;
+                match accepted_digest {
+                    Some(hash) => write!(f, " written and flushed through its grant · digest {}", short(hash))?,
+                    None => write!(f, " staged · no confirmed destination receipt")?,
+                }
                 match held {
-                    Some(held) => write!(f, " · the project stays at revision {held}"),
-                    None => write!(f, " · the project has no saved revision yet"),
+                    Some(held) => write!(f, " · the project stays at revision {held}")?,
+                    None => write!(f, " · no revision adopted yet")?,
+                }
+                if changed.is_empty() {
+                    write!(f, " · no later edits")
+                } else {
+                    write!(f, " · {} later change(s): {}", changed.len(), changed.join(", "))
                 }
             }
         }
@@ -262,6 +271,10 @@ impl Session {
             return SaveState::Blocked {
                 staged: staged.clone(),
                 held: self.base.clone(),
+                accepted_digest: published.accepted
+                    .filter(|a| a.project == self.project.0 && a.revision == staged.0)
+                    .map(|a| a.sha256.clone()),
+                changed: self.unsaved(),
             };
         }
         let changed = self.unsaved();

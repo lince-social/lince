@@ -1390,8 +1390,8 @@ mod tests {
             step_readback: Verdict::Passed,
             redistribution: Verdict::Passed,
         };
-        let complete = || {
-            let mut e = probe_evidence("probe");
+        let complete = |driver| {
+            let mut e = probe_evidence(driver);
             for m in e.results.values_mut() {
                 m.outcome = ResultKind::Supported;
             }
@@ -1402,21 +1402,21 @@ mod tests {
         let mut qualifications = BTreeMap::new();
         for shape in ["plate", "wide"] {
             // brepkit: every operation supported, release-ready.
-            records.insert(format!("{shape}/brepkit"), complete());
+            records.insert(format!("{shape}/brepkit"), complete("brepkit"));
             // truck: no rounding.
-            let mut truck = complete();
+            let mut truck = complete("truck");
             truck.results.get_mut(&Operation::Fillet).unwrap().outcome =
                 ResultKind::Unavailable("No edge-rounding adapter".into());
             records.insert(format!("{shape}/truck"), truck);
             // monstertruck: rounds and shells, but loses the loft.
-            let mut monster = complete();
+            let mut monster = complete("monstertruck");
             monster.results.get_mut(&Operation::Loft).unwrap().outcome =
                 ResultKind::Refused("no loft".into());
             records.insert(format!("{shape}/monstertruck"), monster);
             // arris: everything supported, but over the volume limit on the wide plate.
-            records.insert(format!("{shape}/arris"), complete());
+            records.insert(format!("{shape}/arris"), complete("arris"));
             // The reference is complete too, and never selected.
-            records.insert(format!("{shape}/occt"), complete());
+            records.insert(format!("{shape}/occt"), complete("OCCT"));
             for slug in ["brepkit", "truck", "monstertruck", "arris", "occt"] {
                 qualifications.insert(format!("{shape}/{slug}"), ready());
             }

@@ -659,7 +659,10 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
         "the bore's axis {direction:?}"
     );
     assert_eq!(step.surfaces.get("CYLINDRICAL_SURFACE"), Some(&1));
-    answer.step_faithful().expect("brepkit reads its export back as the plate");
+    answer
+        .step_faithful()
+        .expect("the evaluator returned a STEP export")
+        .expect("brepkit reads its export back as the plate");
     let back: f64 = step.readback.iter().map(|b| b.volume_mm3).sum();
     assert!((back - exact).abs() <= VOLUME_MM3, "read back {back} mm³");
 

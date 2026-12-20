@@ -2,7 +2,8 @@
 //! asks the Program to add or delete a Castle, saves the selection under a name it checked, and
 //! shows the Program's answer, posted from another thread.
 
-use lince_components::castles::{CastleEntry, CastleOp, Castles};
+use lince_components::castles::{CastleEntry, CastleOp, Castles, selection};
+use std::rc::Rc;
 use lince_components::{Components, Kind};
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::reactive::RtExt;
@@ -34,6 +35,22 @@ fn setup() -> (StageDouble, Components) {
 #[test]
 fn the_library_lists_adds_deletes_and_saves_the_selection() {
     let (mut d, components) = setup();
+    // Emulate the Program's review. A commit must name the same selection
+    // and carry the preview digest before the Program receives the save.
+    let library = components.castles.clone();
+    d.w().set_ext(Rc::new(selection::Host(Rc::new(move |w, request| {
+        const DIGEST: [u8; 32] = [7; 32];
+        assert_eq!(request.items, [5, 6, 7]);
+        if let Some((name, digest)) = request.commit {
+            assert_eq!(digest, DIGEST);
+            library.save(w, &name, request.items).unwrap();
+        } else {
+            w.set(request.reply, selection::State::Ready(selection::Preview {
+                digest: DIGEST,
+                summary: "Three selected items".into(),
+            }));
+        }
+    }))));
     assert_eq!(
         components.castles.take_ops(),
         vec![CastleOp::Refresh],

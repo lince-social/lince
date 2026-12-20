@@ -19,7 +19,7 @@
 //! **The ports are the ones Ailuros 10 names.** The simulated supply drives `VIN` against `RET`,
 //! which is node 0; the meter observes the selected terminal, or `SENSE` when nothing is selected,
 //! against `RET`. Each is a net of that name on the sheet (its connector's pin when it has one), or
-//! else the one symbol pin of that name. They are resolved on the sheet as drawn and bound to the
+//! else its one connector pin or sole named pin. Resolve on the drawn sheet and bind to the
 //! selected topology by terminal identity, so As wired drives the very lead As drawn names.
 //!
 //! **A selected model replaces, it is never mixed.** A part with a model selection is solved by
@@ -139,8 +139,8 @@ impl Live {
         session: &Session, which: Which, values: &BTreeMap<String,f64>, active: &str,
     ) -> Result<Live,String> {
         let drawn = Sheet::of(session)?;
-        let vin = port(&drawn, VIN)?;
-        let ret = port(&drawn, RET)?;
+        let vin = drawn.resolve(VIN)?;
+        let ret = drawn.resolve(RET)?;
         let volts = values
             .get(SUPPLY_V)
             .copied()
@@ -342,7 +342,7 @@ impl Live {
                 })
             }
             Some((_, ObjectKey::Contact { hole })) => hole_terminal(session, &self.drawn, hole),
-            _ => port(&self.drawn, SENSE),
+            _ => self.drawn.resolve(SENSE),
         }
     }
 
@@ -873,53 +873,6 @@ fn unsolved(compiled: &Compiled) -> String {
         "nothing is solved: no modelled part reaches the reference".to_owned()
     } else {
         format!("nothing is solved: {}", compiled.unsolved.join("; "))
-    }
-}
-
-/// The terminal a port name stands for on `sheet`: the net of that name (its connector's pin when
-/// it has one), or else the one symbol pin of that name.
-fn port(sheet: &Sheet, name: &str) -> Result<Terminal, String> {
-    let graph = &sheet.hierarchy.graph;
-    let net = graph.names.values().any(|n| n.as_str() == name)
-        || graph.net_names.values().any(|names| names.contains(name));
-    if net {
-        return sheet.resolve(name);
-    }
-    let mut named = Vec::new();
-    for ((path, symbol), occurrence) in sheet.hierarchy.occurrences() {
-        let Some(definition) = sheet.hierarchy.library(path, symbol) else {
-            continue;
-        };
-        for pin in definition
-            .pins
-            .iter()
-            .filter(|p| p.name == name && occurrence.pins.contains(&p.number))
-        {
-            named.push(Terminal {
-                path: path.clone(),
-                symbol: symbol.clone(),
-                pin: pin.number.clone(),
-            });
-        }
-    }
-    named.sort();
-    named.dedup();
-    match named.len() {
-        1 => Ok(named.remove(0)),
-        0 => Err(format!(
-            "no net and no pin is named {name} on {}: the bench's supply drives {VIN} against \
-             {RET} and its meter observes {SENSE} unless a terminal is selected, the ports \
-             Ailuros 10 names",
-            sheet.path
-        )),
-        n => Err(format!(
-            "{n} pins are named {name} ({}); name one net {name} on the sheet instead",
-            named
-                .iter()
-                .map(|t| sheet.short(t))
-                .collect::<Vec<_>>()
-                .join(", ")
-        )),
     }
 }
 

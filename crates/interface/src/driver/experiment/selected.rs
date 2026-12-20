@@ -303,7 +303,7 @@ impl Sheet {
 
     /// A terminal a builder typed: `J1.2` by designator and pin, or a net name such as `RET`.
     ///
-    /// A net resolves to one of its terminals, a connector's when it has one, so it is saved by
+    /// Named nets take precedence over pin names. Prefer a connector so the port is saved by
     /// identity and survives renaming the label.
     pub fn resolve(&self, text: &str) -> Result<Terminal, String> {
         let text = text.trim();
@@ -353,10 +353,7 @@ impl Sheet {
             [group] => self.representative(*group).ok_or_else(|| {
                 format!("the net {text} on {} joins no placed terminal", self.path)
             }),
-            [] => Err(format!(
-                "{text} is neither a terminal such as J1.2 nor a net named on {}",
-                self.path
-            )),
+            [] => self.named_pin(text),
             _ => Err(format!(
                 "{} separate groups are named {text}; choose one of their terminals instead",
                 named.len()
@@ -364,18 +361,61 @@ impl Sheet {
         }
     }
 
+    /// A bench-originated sheet may have only wire segments and no net labels. A
+    /// device's VIN is an input, the connector's VIN is the port. Resolve here on
+    /// the drawn sheet so that moving a jumper cannot silently move the supply.
+    fn named_pin(&self, name: &str) -> Result<Terminal, String> {
+        let mut named = Vec::new();
+        for ((path, symbol), occurrence) in self.hierarchy.occurrences() {
+            let Some(definition) = self.hierarchy.library(path, symbol) else {
+                continue;
+            };
+            for pin in definition
+                .pins
+                .iter()
+                .filter(|p| name != "~" && p.name == name && occurrence.pins.contains(&p.number))
+            {
+                named.push(Terminal {
+                    path: path.clone(),
+                    symbol: symbol.clone(),
+                    pin: pin.number.clone(),
+                });
+            }
+        }
+        self.choose_pin(name, named)
+    }
+
+    fn choose_pin(&self, name: &str, mut named: Vec<Terminal>) -> Result<Terminal, String> {
+        named.sort();
+        named.dedup();
+        let mut ports = named.iter().filter(|t| self.connector(&t.path, &t.symbol));
+        match (ports.next(), ports.next(), named.as_slice()) {
+            (Some(port), None, _) | (_, _, [port]) => Ok(port.clone()),
+            (_, _, []) => Err(format!(
+                "{name} is neither a terminal such as J1.2 nor a net or pin named on {}",
+                self.path
+            )),
+            _ => Err(format!(
+                "{} pins are named {name} ({}); name one net {name} on the sheet instead",
+                named.len(),
+                named.iter().map(|t| self.short(t)).collect::<Vec<_>>().join(", ")
+            )),
+        }
+    }
+
+    fn connector(&self, path: &str, symbol: &str) -> bool {
+        self.hierarchy.symbol(path, symbol).is_some_and(|s| {
+            declared(&s.lib_id, Some(s.value.as_str())) == Declared::Terminals
+        })
+    }
+
     /// One terminal of a connected group: a connector's pin when the group has one, otherwise the
     /// smallest identity. A sub-sheet's port is no placed terminal and is never chosen.
     fn representative(&self, group: usize) -> Option<Terminal> {
         let members = self.hierarchy.graph.groups.get(group)?;
         let placed = |pin: &&PinId| self.hierarchy.occurrence(&pin.path, &pin.symbol).is_some();
-        let connector = members.iter().filter(placed).find(|pin| {
-            self.hierarchy
-                .symbol(&pin.path, &pin.symbol)
-                .is_some_and(|s| {
-                    declared(&s.lib_id, Some(s.value.as_str())) == Declared::Terminals
-                })
-        });
+        let connector = members.iter().filter(placed)
+            .find(|pin| self.connector(&pin.path, &pin.symbol));
         connector
             .or_else(|| members.iter().find(placed))
             .map(Terminal::of)
@@ -3266,6 +3306,17 @@ pub(super) mod tests {
             (found - expected).abs() <= tolerance,
             "{what}: {found} is not within {tolerance} of {expected}"
         );
+    }
+
+    #[test]
+    fn a_connector_port_survives_a_load_with_the_same_pin_name() {
+        let session = opened(std::path::Path::new(ARCHIVE));
+        let sheet = Sheet::of(&session).expect("divider");
+        let pin = |text| sheet.resolve(text).unwrap();
+        let vin = pin("J1.1");
+        assert_eq!(sheet.choose_pin("VIN", vec![pin("R1.1"), vin.clone()]), Ok(vin.clone()));
+        assert!(sheet.choose_pin("VIN", vec![pin("R1.1"), pin("R2.1")]).is_err());
+        assert!(sheet.choose_pin("VIN", vec![vin, pin("J1.2")]).is_err());
     }
 
     /// The builder's route on the published divider: select J1.2, New experiment, RET as the

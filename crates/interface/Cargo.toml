@@ -206,7 +206,7 @@ placement-test = ["cell/placement-test"]
 # the `advance` step refuses by name in a build without it rather than reporting
 # edges that never happened.
 test-clock = ["lince-wire/test-clock"]
-measure = ["dep:libsqlite3-sys", "cell/measure", "engine/measure", "lince-av/measure", "lince-boards/measure", "lince-components/measure", "lince-compositor/measure", "lince-content/measure", "lince-dynamics/measure", "lince-editor/measure", "lince-host-drm/measure", "lince-journal/measure", "lince-life/measure", "lince-records/measure", "lince-stage/measure", "lince-wire/measure", "lince-workspace/measure", "lince-world/measure", "nucleus/measure", "protein/measure", "store/measure", "transport/measure"]
+measure = ["dep:libsqlite3-sys", "cell/measure", "engine/measure", "lince-av/measure", "lince-boards/measure", "lince-components/measure", "lince-compositor/measure", "lince-content/measure", "lince-dynamics/measure", "lince-editor/measure", "lince-host-drm/measure", "lince-journal/measure", "lince-life/measure", "lince-records/measure", "lince-specimen/measure", "lince-stage/measure", "lince-wire/measure", "lince-workspace/measure", "lince-world/measure", "nucleus/measure", "protein/measure", "store/measure", "transport/measure"]
 # The memory audit's counting allocator (P-57): the live heap by the thread that allocated it, in
 # the run record's audits. An audit build only (a header per allocation).
 heap-audit = ["measure"]

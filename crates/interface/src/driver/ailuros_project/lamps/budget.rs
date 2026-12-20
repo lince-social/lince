@@ -9,6 +9,8 @@ use lince_network_solver::policy::budget::Policy;
 use serde_json::{Value, json};
 use std::time::Instant;
 
+mod material;
+
 const ROOM: usize = 256;
 const OWNER: &str = "ailuros-lamps";
 const DURATION_NS: u64 = 10_000_000_000 + TICK_NS;
@@ -360,6 +362,7 @@ pub(crate) fn compare(circuit: Circuit) -> Result<Value, String> {
     Ok(json!({
         "copies": n, "memory_limit_bytes": allowance(), "refused": refusals,
         "tick_ns": TICK_NS, "runs": runs, "switches": switches(circuit)?,
+        "material_to_light": material::compare(circuit)?,
         "median_cpu_ns": { "timed": medians[0], "one_detailed": medians[1], "detailed": medians[2] },
     }))
 }

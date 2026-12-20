@@ -576,6 +576,18 @@ impl Answer {
     }
 }
 
+#[cfg(feature = "measure")]
+thread_local! {
+    static QUERIES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Material evaluations on this thread. A synchronous study can read the
+/// interval at its boundaries without charging unrelated work on other threads.
+#[cfg(feature = "measure")]
+pub fn query_count() -> u64 {
+    QUERIES.get()
+}
+
 /// The value of `property` for `direction` at `at_k` and the standard atmosphere, or exactly why
 /// there is none ([`query_at`]).
 pub fn query(
@@ -600,6 +612,8 @@ pub fn query_at(
     direction: Option<[f64; 3]>,
     at: OperatingPoint,
 ) -> Answer {
+    #[cfg(feature = "measure")]
+    QUERIES.set(QUERIES.get().wrapping_add(1));
     let at_k = at.kelvin;
     if !at.pascal.is_finite() || at.pascal < 0. {
         return Answer::Unavailable {

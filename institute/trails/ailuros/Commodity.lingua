@@ -34,13 +34,13 @@ The example uses 5 V only in simulation. For the physical exercise, first compar
 
 ## Before leaving the simulated bench
 
-- [/] Run the same divider from both starting points. Confirm the two independent connectivity checks agree after repair. Use the meter to explain why observing a circuit can change it. Deliberately change a resistor value without moving a lead and check that the reading changes while continuity stays the same.
+- [x] Run the same divider from both starting points. Confirm the two independent connectivity checks agree after repair. Use the meter to explain why observing a circuit can change it. Deliberately change a resistor value without moving a lead and check that the reading changes while continuity stays the same.
 - [/] Give the second builder the new potentiometer in the project without access to the first builder's library. Have them wire a different load, predict a new voltage and compare it with the native solve. Replacing a part with an unsupported model must leave a visible gap in the affected study.
 - [x] Pass `ailuros_native_bench` and `ailuros_component_behavior` in [Authoring](Authoring.lingua), the first four steps of [13](13-circuits.lingua), [`bench_portability`](Package.lingua) and the component checks in [Behavior](Behavior.lingua). Keep external comparisons and evidence from real units separate. An early camera experiment can proceed while this work is under way.
 
 ## Take the lamp home
 
-- [/] Make the [blinking lamp](Blink.lingua) from loose parts with typed values. Change the period on the circuit, compare lighter alternatives and bind one to a visible light in Workspace. No detailed housing or microscopic material calculation is needed.
+- [x] Make the [blinking lamp](Blink.lingua) from loose parts with typed values. Change the period on the circuit, compare lighter alternatives and bind one to a visible light in Workspace. No detailed housing or microscopic material calculation is needed.
 - [x] Pass `ailuros_simulation_detail` through the installed interface, [`blink_room`](Blink.lingua), [`detail_budget`](Fidelity.lingua) and [`detail_reopen`](Package.lingua) before closing Commodity. Show that the circuit solver stops when the timer takes over and the lamp still reacts to its inputs. Open a fresh copy of the project on a second installation and verify the same choices.
 - [/] Retain the circuit behind the light. When [Custom](Custom.lingua) adds a fabricated resistor or a board, repeat the comparison against the new revision. Carry over a prior result only where its inputs still match.
 

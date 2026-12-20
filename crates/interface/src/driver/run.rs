@@ -2209,15 +2209,18 @@ impl Run<'_> {
                 self.clock.as_ref().map(|clock| clock.now()),
             ))),
             Step::CompareEdits => {
-                crate::driver::ailuros_project::workload::edits::projects().map(Some)
+                let samples = crate::driver::ailuros_project::workload::edits::projects()?;
+                Ok(Some(json!({"sample_for":"ailuros.open-and-edit","observation":samples})))
             }
             Step::CompareBoards => {
-                crate::driver::ailuros_project::workload::edits::boards::compare().map(Some)
+                let samples = crate::driver::ailuros_project::workload::edits::boards::compare()?;
+                Ok(Some(json!({"sample_for":"ailuros.board-and-assembly","observation":samples})))
             }
             Step::CompareRoom => {
                 use crate::driver::ailuros_project::lamps::budget;
                 let circuit = find::ask(self.poster()?, budget::source)??;
-                budget::compare(circuit).map(Some)
+                let samples = budget::compare(circuit)?;
+                Ok(Some(json!({"sample_for":"ailuros.room","observation":samples})))
             }
             Step::BackgroundRoom => {
                 let placed = self.background_room()?;

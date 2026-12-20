@@ -97,6 +97,12 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
         measured.iter().map(|p| p[key].as_f64()).sum()
     };
     let intervals = super::ailuros_project::workload::gathered(std::slice::from_ref(result));
+    // Keep sub-operation measurements for both executables and every
+    // attempt. Only the first candidate's full UI steps are retained above.
+    let observations: Vec<_> = result["steps"].as_array().into_iter().flatten()
+        .map(|s| &s["detail"])
+        .filter(|d| d["sample_for"].is_string())
+        .collect();
     let mut latencies = Vec::new();
     let mut source = "phase";
     let (mut cpu, mut elapsed, sim) = (total("cpu_ms"), total("elapsed_ms"), total("sim_ms"));
@@ -172,6 +178,7 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
         "temperature": result["temperature"],
         "cache_state": result["cache_state"],
         "workloads": intervals,
+        "observations": observations,
         "latency_source": source,
         "latency_ms": latencies,
         "latency_p95_ms": rank95(&latencies),

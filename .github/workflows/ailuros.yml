@@ -242,7 +242,7 @@ jobs:
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
           export RUST_MIN_STACK=33554432
-          if [[ $GROUP == perf-* ]]; then
+          if [[ $GROUP == perf-* || $GROUP == scale-* ]]; then
             { echo "revision $REVISION"; rustc -Vv; uname -a; lscpu; cat /proc/meminfo; } > "$out/machine.log"
           fi
           # The design and scene owners call bounded-worker. A libtest
@@ -274,6 +274,7 @@ jobs:
               echo "verification-tests ${PIPESTATUS[0]}" >> "$out/status.txt"
               drive+=(--tests "$log")
             fi
+            if [[ $GROUP == scale-release ]]; then drive+=(--instrumentation off); fi
             drive+=(--revision "$REVISION" --report "$out/$name-report.json")
             profile=debug
             [[ $ARGS == --release ]] && profile=release
@@ -324,7 +325,7 @@ jobs:
               # The null host can confirm comparable work and report timings.
               # Only the paired, painted comparison can qualify the 1.25 limit.
               python3 .github/ailuros-foreground.py "$out/drive-workspace-warm-report.json" \
-                "$out/drive-workspace-mixed-report.json" | tee "$out/foreground.json"
+                "$out/drive-workspace-mixed-report.json" | tee "$out/foreground.log"
               echo "foreground ${PIPESTATUS[0]}" >> "$out/status.txt"
             fi
             exit 0

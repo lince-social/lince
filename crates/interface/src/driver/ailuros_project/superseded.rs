@@ -18,6 +18,7 @@ use std::sync::Arc;
 use lince_ailuros_project::ProjectId;
 use lince_ailuros_project::objects::ObjectRef;
 use lince_ailuros_project::session::Inspection;
+use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
@@ -159,6 +160,7 @@ mod tests {
                 kind: JobKind::NativeDc,
                 read: [(sheet.to_owned(), "abc".to_owned())].into_iter().collect(),
                 fields: BTreeMap::new(),
+                derived: BTreeMap::new(),
                 consumes: Default::default(),
                 settings: serde_json::json!({}),
                 revision: Some(RevisionId("r7".into())),

@@ -281,7 +281,7 @@ fn direction(text: &str) -> Result<Option<[f64; 3]>, String> {
     let [x, y, z] = parts.as_slice() else {
         return Err(format!("{text:?} is no direction: write x,y,z, such as 1,0,0"));
     };
-    let mut out = [0.; 3];
+    let mut out = [0_f64; 3];
     for (slot, part) in out.iter_mut().zip([x, y, z]) {
         *slot = part
             .parse()

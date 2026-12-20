@@ -9,7 +9,6 @@ use lince_ailuros_project::{
     dependencies::cargo::{self as graph, Graph},
     session::{Session, sha256_hex},
 };
-use lince_content::reactive::RtExt;
 use lince_worker::{
     Budget, Cancel, Closure, ContentDir,
     closure::Limitsx,

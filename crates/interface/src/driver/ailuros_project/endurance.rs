@@ -3,7 +3,7 @@
 use super::{
     Castle, Shared, caption,
     studies::{
-        self, Field, Inputs, Key,
+        Field, Inputs, Key,
         forms::{self, Study},
         jobs::Job,
         records::*,

@@ -563,7 +563,7 @@ pub(crate) fn collect(session: &Session) -> Libraries {
 }
 
 /// What a builder searches by. An empty field does not narrow the search.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Query {
     pub(crate) family: String,
     /// A typed value with its unit, read before searching.

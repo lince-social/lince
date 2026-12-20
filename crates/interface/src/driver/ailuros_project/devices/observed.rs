@@ -573,8 +573,8 @@ pub(crate) fn from_kept(
 /// What is shown when nothing live or recorded stands for the placement.
 pub(crate) fn nothing(object: &str, limit_ms: u64) -> String {
     format!(
-        "no observation · nothing live or recorded at {object} · a generated value (a model's or a \
-         simulation's) is never shown as one · the consumer requires at most {limit_ms} ms"
+        "no observation · nothing live or recorded at {object} · {} · the consumer requires at most {limit_ms} ms",
+        Origin::Generated.words()
     )
 }
 

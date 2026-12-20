@@ -22,7 +22,7 @@ impl Sensor {
         v.unit()?;
         Ok(v)
     }
-    fn unit(&self) -> Result<[f64; 3], String> {
+    pub(super) fn unit(&self) -> Result<[f64; 3], String> {
         let n = model::dot(self.direction, self.direction).sqrt();
         if !(1e-9..=1e9).contains(&n) {
             return Err("Give a finite nonzero sensor direction".into());

@@ -147,7 +147,7 @@ fn occurrences_make_one_assembly_numbered_in_order() {
 #[test]
 fn a_part_is_boxed_by_its_extent_and_refined_at_its_bore() {
     let bytes = plate(80.0, 40.0, 8.0, 10.0).expect("the plate").to_json();
-    let design = model::part_design("mechanical/plate.json", &bytes).expect("a design");
+    let design = model::part_design_with("mechanical/plate.json", &bytes, None).expect("a design");
     let [one] = design.blocks.as_slice() else {
         panic!("one block: {:?}", design.blocks);
     };

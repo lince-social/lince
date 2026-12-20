@@ -62,7 +62,7 @@ fn image() -> Result<String, String> {
     if file.read(&mut buffer[..1]).map_err(|e| e.to_string())? != 0 {
         return Err("The executable changed while it was read.".into());
     }
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(super::super::verification::finish_sha256(hash))
 }
 
 const MODE: &str = "local IPC only";

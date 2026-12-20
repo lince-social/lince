@@ -15,7 +15,6 @@ type Fields = [String; 10];
 pub(super) struct Snapshot {
     pub part: lince_ecad::Part,
     pub symbol: Symbol,
-    pub definition: String,
     pub footprint: String,
     pub assets: Vec<Asset>,
     pub analysis: String,
@@ -140,7 +139,6 @@ pub(super) fn snapshot(s: &Session, id: &str) -> Result<Snapshot, String> {
     Ok(Snapshot {
         part,
         symbol,
-        definition,
         footprint,
         assets,
         analysis,
@@ -518,7 +516,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         "For one unit, give serial | reading time | quantity | conditions | absolute uncertainty or ?. The reading and instrument come from Physical units.",
         "Each asset takes symbol, footprint, solid or simulation | revision | attribution | license | local modify make share | evidence. State each permission as yes, no or ?. Missing evidence stays unknown.",
     ] {
-        caption(w, b, help)
+        caption(w, b, help);
     }
     let row = look::wrap_row(w, b);
     let fields_ui = [

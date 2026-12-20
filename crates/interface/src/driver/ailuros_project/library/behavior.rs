@@ -57,6 +57,7 @@ pub(crate) use origin::controls as origin_controls;
 pub(crate) use starting::controls as starting_controls;
 
 use lince_ailuros_project::session::sha256_hex;
+use lince_content::reactive::RtExt;
 use lince_ecad::kicad::component::{ComponentDraft, ModelLink};
 use lince_mixed_signal::behavior::{self, Definition, Limits};
 use lince_mixed_signal::trigger::{self, Input};
@@ -863,7 +864,7 @@ mod tests {
 }
 
 /// Seed a placed symbol once. Each occurrence subsequently owns its own Value.
-fn initial_value(draft: &mut ComponentDraft, model: &Authored) {
+pub(super) fn initial_value(draft: &mut ComponentDraft, model: &Authored) {
     draft.nominal = model.definition.parameters.values()
         .find(|p| p.field.as_deref() == Some("Value"))
         .and_then(|p| {

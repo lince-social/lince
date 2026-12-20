@@ -918,7 +918,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                 })
                 .map_err(|e| e.to_string())?;
                 let bytes = all.write().map_err(|e| e.to_string())?;
-                Ok((bytes, label, n, steps.len()))
+                Ok::<_, String>((bytes, label, n, steps.len()))
             })();
             let (bytes, label, n, count) = match made {
                 Ok(made) => made,
@@ -970,7 +970,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                     .ok_or_else(|| {
                         format!("the occurrence removal {label:?} moves is no longer in the assembly")
                     })?;
-                Ok((number, r.steps.clone(), r.release.clone()))
+                Ok::<_, String>((number, r.steps.clone(), r.release.clone()))
             })();
             match loaded {
                 Ok((number, steps, release)) => {

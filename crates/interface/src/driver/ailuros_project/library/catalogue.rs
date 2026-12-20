@@ -1000,13 +1000,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         .to_owned())
                 } else {
                     let mut fork = pending.fork.clone();
-                    let mut doc = held(&pending.fork);
-                    doc.as_mut()
-                        .map_err(|why| why.clone())
-                        .and_then(|doc| {
-                            fork.accept(pending.review.clone(), doc)
-                                .map_err(|why| format!("not accepted: {why}"))
-                        })
+                    let mut doc = pending.doc.clone();
+                    fork.accept(pending.review.clone(), &mut doc)
+                        .map_err(|why| format!("not accepted: {why}"))
                         .and_then(|_| {
                             // The offline copy follows the accepted fork: the kept symbol and
                             // footprint in the project's own library become the newer release.

@@ -332,12 +332,7 @@ fn bench_design(project: &str, turn: u64, session: &Session) -> Result<Design, S
     })
 }
 
-/// A part, by the extent of its closed form, in its assembly frame.
-pub(crate) fn part_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
-    part_design_with(key, bytes, None)
-}
-
-/// [`part_design`], or, for a part with no closed form, by the extent the solid kernel measured
+/// A part in its assembly frame, by its closed form or the extent the solid kernel measured
 /// in its record (`mechanical/<part>.solid.json`, 04's exchange) when that record is of the
 /// revision the project holds now. A record of an earlier revision is refused by name.
 pub(crate) fn part_design_with(

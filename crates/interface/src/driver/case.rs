@@ -861,6 +861,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.folders.push(folder);
                 None
             }
+            "provider" if r.word("scripted") => {
+                head(&case).map_err(at)?;
+                case.scripted_provider = true;
+                None
+            }
             "provider" => {
                 head(&case).map_err(at)?;
                 let program = r.text("the program's name, such as \"ngspice\"").map_err(at)?;
@@ -881,18 +886,6 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     ));
                 }
                 case.data = Some(folder);
-                None
-            }
-            "provider" => {
-                head(&case).map_err(at)?;
-                match r.bare("scripted").map_err(at)?.as_str() {
-                    "scripted" => case.scripted_provider = true,
-                    other => {
-                        return Err(at(format!(
-                            "provider {other}: the only provider is provider scripted"
-                        )));
-                    }
-                }
                 None
             }
             "limit" => {

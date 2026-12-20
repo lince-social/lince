@@ -126,6 +126,7 @@ pub struct Live {
 impl Live {
     /// Compile the session's `which` topology with its part models and the simulated supply
     /// (`values[supply_v]` volts from `VIN` to `RET`), and give each connected group its bench.
+    #[cfg(test)]
     pub fn build(
         session: &Session,
         which: Which,

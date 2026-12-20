@@ -922,7 +922,17 @@ pub fn redact(value: &mut serde_json::Value) -> Vec<String> {
 
 /// Lowercase hexadecimal SHA-256.
 pub fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    lince_ailuros_project::session::sha256_hex(bytes)
+}
+
+/// A streaming digest in the same lowercase representation as the manifest.
+pub(super) fn finish_sha256(hash: Sha256) -> String {
+    use std::fmt::Write;
+    let mut encoded = String::with_capacity(64);
+    for byte in hash.finalize() {
+        write!(encoded, "{byte:02x}").expect("writing to a String");
+    }
+    encoded
 }
 
 /// Stream staged executables and generated databases before launching the case.
@@ -934,7 +944,7 @@ pub(super) fn file_sha256(path: &Path) -> Result<String, String> {
     loop {
         let n = file.read(&mut buffer).map_err(|e| e.to_string())?;
         if n == 0 {
-            return Ok(format!("{:x}", hash.finalize()));
+            return Ok(finish_sha256(hash));
         }
         hash.update(&buffer[..n]);
     }

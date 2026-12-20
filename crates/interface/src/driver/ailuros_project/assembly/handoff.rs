@@ -289,7 +289,7 @@ pub(super) fn inspect(
                         .join("/")
                 )
             });
-            let points = c.witness.map(|p| p.point_mm);
+            let points = c.witness.each_ref().map(|p| p.point_mm);
             lines.push(format!("{} ↔ {} · {decision} · {basis} · gap {:.4} mm · limits ±{} + ±{} mm · accumulated play ±{:.6} + ±{:.6} mm{relation} · geometry ±{:.6} mm · interval [{lo:.6}, {hi:.6}] mm · witnesses {:.4?} and {:.4?} mm",
                 names[0],names[1],c.gap_mm,limits[0],limits[1],play[i],play[j],x.error_mm+y.error_mm,points[0],points[1]));
             if preview || !c.clear() {

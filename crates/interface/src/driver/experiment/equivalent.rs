@@ -344,6 +344,7 @@ pub fn compare(
 /// equivalent substituted into the circuit the sheet compiles to now. Refused, naming both
 /// revisions, once a part has changed.
 pub fn still_current(session: &Session, id: &str, comparison: &Comparison) -> Result<(), String> {
+    comparison.covers("dc")?;
     Selected::of(session, id)?
         .substituted(&comparison.thevenin)
         .map(|_| ())

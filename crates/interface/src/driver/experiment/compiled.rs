@@ -352,6 +352,7 @@ pub struct Reading {
 
 impl Ran {
     /// The reading of `part`'s only (or first) element.
+    #[cfg(test)]
     pub fn part(&self, part: &str) -> Option<&Reading> {
         self.parts
             .iter()

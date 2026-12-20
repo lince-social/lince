@@ -10,15 +10,12 @@ use std::{
 use super::super::archive;
 use super::case::{Case, GrantMode};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+use super::super::verification::sha256;
 
 const MAX: u64 = 256 * 1024 * 1024;
 
 fn key(producer: &str, grant: &str) -> String {
-    format!(
-        "{:x}",
-        Sha256::digest(format!("{producer}\0{grant}").as_bytes())
-    )
+    sha256(format!("{producer}\0{grant}").as_bytes())
 }
 
 fn place(root: &Path, grant: &str) -> Result<PathBuf, String> {
@@ -69,7 +66,7 @@ fn store(path: &Path, data: &[u8]) -> Result<(), String> {
 
 fn check(path: &str, data: &[u8]) -> Result<Value, String> {
     let mut meta =
-        json!({"path":path,"bytes":data.len(),"sha256":format!("{:x}",Sha256::digest(data))});
+        json!({"path":path,"bytes":data.len(),"sha256":sha256(data)});
     if path.ends_with(".ailuros") {
         let opened = archive::read(data).map_err(|e| format!("Cannot deliver {path} · {e}"))?;
         meta["project"] = json!(opened.project);
@@ -108,7 +105,7 @@ impl Transfer {
         }
         let (project, revision) = archive::inventory(&files)?;
         // After verification the manifest pins every member, including its name.
-        let digest = format!("{:x}", Sha256::digest(&files[MANIFEST_NAME]));
+        let digest = sha256(&files[MANIFEST_NAME]);
         let meta = json!({"path":name,"bytes":total,"sha256":digest,
             "digest_of":"manifest.json","members":files.len(), "project":project,"revision":revision});
         Ok((Self::Folder(files), meta))
@@ -240,7 +237,7 @@ mod tests {
         let sheet = "electronics/main.kicad_sch";
         let bytes = b"(kicad_sch)";
         store(&folder.join(sheet), bytes).unwrap();
-        let digest = format!("{:x}", Sha256::digest(bytes));
+        let digest = sha256(bytes);
         let manifest = json!({
             "format":"ailuros", "project":"P", "revision":"first",
             "files":[{"path":sheet,"sha256":digest}]

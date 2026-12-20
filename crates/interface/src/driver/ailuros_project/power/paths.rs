@@ -21,6 +21,7 @@ use lince_ailuros_project::power::board::{self, BoardInput};
 use lince_ailuros_project::power::copper::{self, Calculated};
 use lince_ailuros_project::power::record::{self, BoardCopper, Pin, PowerRecord, Stated};
 use lince_ailuros_project::session::Session;
+use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;

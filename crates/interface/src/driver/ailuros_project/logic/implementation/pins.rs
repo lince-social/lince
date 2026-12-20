@@ -27,7 +27,7 @@ pub(super) struct Bridge {
     pub mapping: BTreeMap<String, String>,
     pub gaps: Vec<String>,
 }
-pub(super) fn template(c: &Spec) -> String {
+pub(in crate::driver::ailuros_project::logic) fn template(c: &Spec) -> String {
     let mut s = String::from(
         "# MHz 25\n# set_io wrapper_bit package_pin # module_bit_port controller_folder.signal\n# Replace ? with a CT256 pad and a firmware pin. Add set_io clk for registered IO.\n",
     );

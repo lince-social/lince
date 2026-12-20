@@ -691,8 +691,8 @@ mod tests {
         assert!(said.contains("32.99 µA"), "{said}");
 
         // The edge itself, low then high, with the instruction that made it and the pad's answer.
-        let edges: Vec<&str> = run
-            .timeline(usize::MAX)
+        let timeline = run.timeline(usize::MAX);
+        let edges: Vec<&str> = timeline
             .lines()
             .filter(|line| line.contains("output edge") || line.contains("circuit response"))
             .map(|line| line.split(" ns · ").nth(1).unwrap_or(""))

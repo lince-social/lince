@@ -203,6 +203,7 @@ impl Sheet {
     }
 
     /// One sheet from its bytes, with no sub-sheet and no project variables.
+    #[cfg(test)]
     pub fn parse(path: &str, bytes: &[u8]) -> Result<Sheet, String> {
         let hierarchy = Hierarchy::read(path, |member| (member == path).then_some(bytes), None)?;
         Ok(Sheet::whole(hierarchy))

@@ -417,7 +417,7 @@ pub(crate) fn verify_program(program: &std::path::Path, expected: &str) -> Resul
     if size != meta.len() || selected.finalize().to_hex().as_str() != expected {
         return Err("The selected program changed. Verify the installation in Tools again.".into());
     }
-    Ok(format!("{:x}", evidence.finalize()))
+    Ok(super::super::verification::finish_sha256(evidence))
 }
 
 /// One run through `lince-worker`, start to finish, on the waiting thread.

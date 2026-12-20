@@ -99,7 +99,7 @@ impl Station {
     pub(crate) fn stop(self: &Arc<Self>) {
         let old = self
             .phase
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |old| match old {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |old| match old {
                 WAITING => Some(ENDED),
                 CHECKING | REGISTERED => Some(STOPPING),
                 _ => None,

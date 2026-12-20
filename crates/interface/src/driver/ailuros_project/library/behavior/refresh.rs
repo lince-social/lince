@@ -209,7 +209,7 @@ mod tests {
         ailuros_project::{bench::samples, sheet},
         experiment::{
             Which,
-            selected::{Sheet, Terminal},
+            selected::Sheet,
         },
     };
     use lince_ailuros_project::bindings::Binding;
@@ -229,20 +229,8 @@ mod tests {
             &BTreeMap::from([(live::SUPPLY_V.into(), 5.)]),
         )
         .unwrap();
-        let (path, symbol) = Sheet::of(s)
-            .unwrap()
-            .hierarchy
-            .by_reference(reference)
-            .remove(0);
-        live.observe(
-            Terminal {
-                path,
-                symbol,
-                pin: "2".into(),
-            },
-            None,
-        )
-        .unwrap();
+        let wiper = Sheet::of(s).unwrap().resolve(&format!("{reference}.2")).unwrap();
+        live.observe(wiper, None).unwrap();
         live.meter().unwrap().unwrap()
     }
 
@@ -301,11 +289,11 @@ mod tests {
                 apply(&mut s, Edit::Sheet(label));
             }
             samples::seat_at(&mut s, &mut ids, reference, hole).unwrap();
-            let (_, uuid) = Sheet::of(&s)
+            let uuid = Sheet::of(&s)
                 .unwrap()
-                .hierarchy
-                .by_reference(reference)
-                .remove(0);
+                .resolve(&format!("{reference}.2"))
+                .unwrap()
+                .symbol;
             let (path, id) = s
                 .sources()
                 .iter()

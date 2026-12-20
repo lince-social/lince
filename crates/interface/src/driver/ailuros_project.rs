@@ -2803,7 +2803,9 @@ fn panels(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
 /// The visible title carries no accessible name of its own, so the Label names of this Castle stay
 /// exactly its status lines and the cases can target them without ambiguity.
 pub(crate) fn group(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
-    let section = w.node(
+    // Keep a press local to this group. A single scroll owner would rebuild every
+    // visible editor, including the bench, just to paint one button's down state.
+    let section = w.owner_node(
         parent,
         NodeKind::Box,
         look::column_layout().gap(look::CASTLE_GAP),
@@ -3047,6 +3049,62 @@ mod tests {
     use super::*;
     use lince_ailuros_package::write::Expectation;
     use lince_ailuros_project::session::SaveOutcome;
+
+    #[test]
+    fn a_press_repaints_only_the_affected_ailuros_group() {
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_wire::{ChunkPatch, Lod, Mods, PointerKind, PointerSource, UiEvent, button};
+
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [600., 480.]);
+        stage.w().add_item(
+            1,
+            "Ailuros",
+            Rc::new(|w: &mut World, _, root| {
+                let body = w.node(
+                    root,
+                    NodeKind::Scroll,
+                    LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y(),
+                    Visual::NONE,
+                );
+                let first = group(w, body, "Project");
+                look::button(w, first, "Open", |_| {});
+                let second = group(w, body, "Bench");
+                look::button(w, second, "Inspect", |_| {});
+            }),
+        );
+        stage.place(1, [0., 0.], [580., 460.], Lod::Live);
+        stage.pump();
+        stage.attach();
+        let open = stage.find(Role::Button, "Open").unwrap();
+        let inspect = stage.find(Role::Button, "Inspect").unwrap();
+        let owner = stage.find(Role::Group, "Project").unwrap();
+        let w = &stage.c.w;
+        assert_eq!(w.rows.boundary[open as usize], owner);
+        assert_ne!(w.rows.boundary[inspect as usize], owner);
+        let slot = w.items[&1].chunks.iter().position(|&o| o == owner).unwrap() as u32;
+        let [x, y, width, height] = stage.node_rect(open).unwrap();
+        let (item, node, bind_gen, local, _) =
+            stage.hit([x + width / 2., y + height / 2.]).unwrap();
+        assert_eq!(node.0, open);
+        stage.c.handle(UiEvent::Pointer {
+            seq: 40,
+            item,
+            node,
+            bind_gen,
+            kind: PointerKind::Press { button: button::LEFT, clicks: 1 },
+            local,
+            source: PointerSource::Mouse,
+            mods: Mods(0),
+            pen: None,
+            time: 0,
+        });
+        let down = stage.c.turn().unwrap();
+        assert_eq!(down.covers_input, 40);
+        let changed: Vec<_> = down.items.iter().flat_map(|u| &u.chunks).collect();
+        assert!(matches!(&changed[..], [ChunkPatch::Replace { slot: s, .. }] if *s == slot));
+    }
 
     /// The bytes a builder's own save writes: a new project with one sheet, through the package
     /// writer.

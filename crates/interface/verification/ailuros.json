@@ -22952,6 +22952,24 @@
      "tolerance": "Exact target, latch no earlier than the GPU, client and input deadlines",
      "evidence": "Stage clock test and all measured presentation callbacks from the workspace interval",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "A press in a project section leaves the other sections attached without repainting them",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project.rs",
+       "name": "a_press_repaints_only_the_affected_ailuros_group"
+      }
+     },
+     "positive": "Send a mouse press through the published hit region of the Project button in a scrolling body",
+     "failure": "A shared paint owner would also repaint the Bench section",
+     "expected": "The transaction covering the press replaces only the Project chunk",
+     "independent": "Paint order and boundary IDs of the two published sections compared with the wire transaction",
+     "units": "replaced chunks",
+     "tolerance": "Exactly one",
+     "evidence": "Stage double hit test and the chunk patch for the press",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

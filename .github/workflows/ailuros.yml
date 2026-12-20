@@ -502,6 +502,9 @@ jobs:
               'select(.profile.test == true and .target.name == "ailuros_cad_workers") | .executable')
             install -m755 "$program" target/qualification/ailuros_cad_workers
           else
+            # These programs run on a different machine. Override the
+            # checkout's target-cpu=native before compiling their dependencies.
+            export RUSTFLAGS="-C target-cpu=x86-64"
             manifest="crates/laboratory/cad-workers/$ADAPTER/Cargo.toml"
             cargo build --locked --release --manifest-path "$manifest" --target-dir "$PWD/target/cad"
             install -m755 "target/cad/release/lince-cad-$ADAPTER" target/qualification/

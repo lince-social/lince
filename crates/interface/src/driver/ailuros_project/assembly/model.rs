@@ -447,7 +447,7 @@ fn board_with_heights(
         0.0,
     )];
     let mut assumed = vec![format!(
-        "board: {thickness} mm thick ({basis}), accepted outline"
+        "board: {thickness} mm thick ({basis}), boxed over its accepted outline"
     )];
     if !frame.cutouts.is_empty() {
         assumed.push(format!(

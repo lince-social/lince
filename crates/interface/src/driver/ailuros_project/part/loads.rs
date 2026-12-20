@@ -673,7 +673,8 @@ fn resolved(s: &Session, part: &str, history: &History) -> Result<(Fields, Built
     let binding = settings.binds_to(&study::geometry_hash(&built), &study::material_hash(&mat));
     let scene_hash = frame(s, &recipe)?.map(|(hash, _)| hash);
     let (expected, _) = mount_inputs(s, &recipe, &built, &region)?;
-    let staged = s.require_current(&output)?;
+    let staged = s.require_current(&output)
+        .map_err(|why| format!("Stale mount fields. {why}"))?;
     if fields.schema != OUTPUT
         || fields.axis != axis
         || fields.inputs != expected

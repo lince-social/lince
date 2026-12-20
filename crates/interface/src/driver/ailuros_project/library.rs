@@ -1256,7 +1256,10 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("no project opened");
             };
             let _ = w.get(shared.turn);
-            let listed = library_contents(&kicad_files(&shared));
+            let mut listed = library_contents(&kicad_files(&shared));
+            // Stable display order per file, independent of the creation order
+            // of symbols inside a KiCad library.
+            listed.sort();
             Arc::from(if listed.is_empty() {
                 "empty: no symbol or footprint yet".to_owned()
             } else {

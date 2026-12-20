@@ -219,6 +219,9 @@ pub(crate) fn unpack_granted(w: &mut World, view: &Rc<Castle>, source: &str, nam
     let said = folder_of(w, source, true)
         .and_then(|root| unpack_into(&shared, &revision, &root, name))
         .unwrap_or_else(|why| why);
+    // Conflicts and their per-file choices depend on the shared turn.
+    // A rejected unpack changes that inventory even without a source edit.
+    shared.changed(w);
     view.say(w, said);
 }
 

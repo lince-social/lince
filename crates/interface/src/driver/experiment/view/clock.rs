@@ -1213,14 +1213,15 @@ impl Run {
             .knobs
             .get(name)
             .ok_or_else(|| format!("{name} is no control of this run"))?;
-        let builder = source != KEPT;
+        // Applying the input can solve the entire circuit synchronously. Start
+        // here so that cost reaches the meter, but never count a refused input.
+        let accepted_at = (source != KEPT).then(|| (self.wall)());
         let source = self.authority.source(source);
         let accepted = self
             .authority
             .apply(source, domain, 0, value, occurrence)
             .map_err(|e| format!("{name}: {e}"))?;
-        if builder {
-            let at = (self.wall)();
+        if let Some(at) = accepted_at {
             self.latency.accepted(at);
         }
         Ok(accepted)
@@ -1616,6 +1617,9 @@ fn preview(before: &Mounted, live: &Live) -> Vec<String> {
     );
     lines
 }
+
+#[cfg(test)]
+mod burst;
 
 #[cfg(test)]
 mod tests {

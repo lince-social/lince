@@ -345,7 +345,8 @@ jobs:
           fi
           if [[ $GROUP == interface ]]; then
             cargo test --locked -p lince-interface --lib --features test-clock,heap-audit \
-              -- --test-threads=1 heap_audit:: driver::ailuros_project::workload:: \
+              -- --test-threads=1 --show-output heap_audit:: driver::ailuros_project::workload:: \
+              driver::experiment::view::clock::burst:: \
               2>&1 | tee "$out/heap-audit.log"
             echo "heap-audit ${PIPESTATUS[0]}" >> "$out/status.txt"
           fi

@@ -49,6 +49,16 @@
 mod behavior;
 #[cfg(test)]
 pub(crate) use behavior::blink::lamp as blink_sheet;
+#[cfg(test)]
+pub(crate) fn test_linear_track() -> (String, Vec<u8>) {
+    let track = behavior::author(
+        behavior::Family::Potentiometer,
+        "10 kΩ",
+        lince_mixed_signal::behavior::EVALUATORS[0],
+    )
+    .expect("the same linear potentiometer as the timing case");
+    (track.file, track.bytes)
+}
 pub(crate) use behavior::composer::granted as model_granted;
 mod ratings;
 mod orders;

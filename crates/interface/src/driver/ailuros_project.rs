@@ -85,6 +85,8 @@ pub(crate) mod kicad;
 pub(crate) mod workload;
 pub(crate) mod lamps;
 mod library;
+#[cfg(test)]
+pub(crate) use library::test_linear_track;
 mod members;
 mod operating;
 pub(crate) mod kept;

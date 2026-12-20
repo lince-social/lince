@@ -23696,6 +23696,24 @@
      "tolerance": "All 100 matched and p95 strictly below 100 ms",
      "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
+    },
+    {
+     "claim": "Keep every accepted input and the timed electrical release under display overload",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/experiment/view/clock/burst.rs",
+       "name": "loaded_meter_burst_keeps_every_turn_and_the_timed_release"
+      }
+     },
+     "positive": "Apply 100 fast changes to the loaded linear track across a 4 V to 5 V supply release",
+     "failure": "A delayed release, lost sample or stale reading disagrees with the independent divider or journal",
+     "expected": "One gesture holds all 100 samples. The 102 delivered inputs include exactly one press and one release. The backlog drains completely.",
+     "independent": "Calculate the lower track in parallel with 10 kΩ at each sample, checking the scheduled supply independently of the delivered input",
+     "units": "V, inputs, ns",
+     "tolerance": "Within 1 nV, exact event order and stamps",
+     "evidence": "Per-turn position, voltage, application time, backlog, oldest pending age and displayed sample age in the interface log",
+     "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
     }
    ],
    "release": "commodity"

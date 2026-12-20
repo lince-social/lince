@@ -86,6 +86,7 @@ fn fmi_thermal_comparison() {
     s.stage_source(INPUT, bytes, Role::Source).unwrap();
     let result = serde_json::to_vec(&serde_json::json!({
         "schema":"ailuros.field/1","data":trace,
+        "producer":"test host/1", "inputs":{(INPUT):s.sources()[INPUT].digest},
         "replay":std::fs::read_to_string(scratch.path().join("body.jsonl")).unwrap()
     }))
     .unwrap();

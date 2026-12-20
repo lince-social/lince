@@ -1,6 +1,8 @@
 //! Small source envelopes for registry discovery. Domain-specific assertions
 //! live with the writers. The campaign runs use their actual session codecs.
 use std::collections::BTreeMap;
+#[path = "body.rs"]
+mod body;
 
 use lince_ailuros_project::{
     acceptance::campaign::{Run, Sample, freeze, plan, record},
@@ -35,6 +37,10 @@ pub(super) fn examples(files: &mut BTreeMap<String, Vec<u8>>) {
     }
 
     let hash = "a".repeat(64);
+    let xml = body::description(false, false);
+    let archive = body::pack(&[("modelDescription.xml", xml.as_bytes())]);
+    let sha = lince_ailuros_project::session::sha256_hex(&archive);
+    files.insert(lince_ailuros_project::fmi::package::path(&sha), archive);
     files.insert(
         "logic/adder.sv".into(),
         b"module adder(input a,b,output sum); assign sum=a^b; endmodule\n".to_vec(),
@@ -88,6 +94,54 @@ pub(super) fn examples(files: &mut BTreeMap<String, Vec<u8>>) {
         "review":{"part":[],"assets":[],"blocked":[]},"impact":[],"previous":{},"reviewed":["symbol"]});
     let key = json!({"kind":"thermal","id":"plate"});
     for (path, body) in [
+        (
+            "evidence/repeat-divider.comparison.json",
+            json!({"schema":"ailuros.divider-comparison/1","experiment":"divider-op",
+                "version":"fixture","launcher_sha256":hash,"platform":"fixture",
+                "inputs":{"experiments/divider-op.json":hash},"original_producer":"fixture",
+                "original_launcher":null,"saved":{"sense_v":2.5,"source_a":-0.0025},
+                "observed":{"sense_v":2.5,"source_a":-0.0025},
+                "expected":{"sense_v":2.5,"source_a":-0.0025},
+                "limits":{"sense_v":0.001,"source_a":0.000001},
+                "difference":{"sense_v":0.0,"source_a":0.0},"agrees":true}),
+        ),
+        (
+            "experiments/physical-trials/plate.json",
+            json!({"schema":"ailuros.physical-trial/1","body":{
+                "id":"plate","kind":"heat","study":"plate","specimen":"plate-1",
+                "quantity":"temperature","unit":"K","at_ns":500,"tolerance":1.0,
+                "revision":"lab","producer":"fixture","input_basis":hash,
+                "inputs":{"experiments/heat.plate.study.json":hash}
+            }}),
+        ),
+        (
+            "evidence/physical-trials/reading.json",
+            json!({"schema":"ailuros.physical-reading/1","body":{
+                "id":"reading","trial":"plate","trial_sha256":hash,"value":294.15,
+                "acquisition":{"instrument":"probe","configuration":"K type",
+                    "uncertainty":0.1,"at_unix_ms":1700000000000_u64,"unit":"K"}
+            }}),
+        ),
+        (
+            "experiments/attempts/heat.plate/00000000000000000001-0.json",
+            json!({"schema":"ailuros.study-attempt/1","key":{"kind":"heat","id":"plate"},
+                "sequence":1,"recipe":hash,"state":"started"}),
+        ),
+        (
+            "experiments/producing-tools.json",
+            json!({"schema":"ailuros.producing-tools/1","selected":{"experiments/heat.plate.field.json":"fixture"}}),
+        ),
+        (
+            "experiments/heat.plate.retention.json",
+            json!({"schema":"ailuros.study-retention/1","key":{"kind":"heat","id":"plate"},
+                "omit":false,"output_sha256":hash,"basis":hash,"bytes":40,
+                "inputs":{"experiments/heat.plate.study.json":hash},"producer":"fixture",
+                "calculation":{"schema":"ailuros.calculation/1","platform":"fixture",
+                    "method":"heat","finished":true,"settings":{"ambient_k":293.15},
+                    "mesh":{"cells":1},"boundaries":[],"loads":[],"contact":[],
+                    "time":{"duration_ns":500},"errors":[]}
+            }),
+        ),
         (
             "materials/stock.json",
             json!({"schema":"ailuros.stock/1","cuts":[]}),

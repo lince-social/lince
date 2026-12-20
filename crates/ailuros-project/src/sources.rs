@@ -1347,6 +1347,26 @@ impl Json {
     }
 }
 
+fn plate_dimensions(value: &serde_json::Value) -> bool {
+    let Some(object) = value.as_object().filter(|o| o.len() == 7) else {
+        return false;
+    };
+    let [Some(width), Some(depth), Some(height), Some(bore), Some(fillet), Some(shell), Some(scale)] =
+        ["width", "depth", "height", "bore", "fillet", "shell", "top_scale"].map(|key| {
+            object.get(key)?.as_f64().filter(|v| (0.0..=1e5).contains(v))
+        })
+    else {
+        return false;
+    };
+    // Match the CAD bracket's ten-tolerance minimum in millimetres.
+    let min = 1e-4;
+    let side = width.min(depth);
+    height >= min && bore >= min && bore + 2.0 * min < side
+        && (fillet == 0.0 || fillet >= min && 2.0 * fillet <= side)
+        && (shell == 0.0 || shell >= min && shell + min < height && 2.0 * shell + bore + min < side)
+        && (0.1..=10.0).contains(&scale)
+}
+
 impl SourceHandler for Json {
     fn family(&self) -> &'static Family {
         self.0
@@ -1372,6 +1392,12 @@ impl SourceHandler for Json {
             });
         }
         if value.get("schema").is_none() {
+            // 04-solids specifies the standalone plate as seven dimensions,
+            // without a feature-history envelope. It can travel to a recipient
+            // unchanged. Editing it requires the explicit history conversion.
+            if self.0.id == MECHANICAL_FEATURES.id && plate_dimensions(&value) {
+                return Ok(());
+            }
             return Err(Error::Unsupported {
                 what: path.to_owned(),
                 reason: "the document declares no schema, so no reader owns it".to_owned(),
@@ -1411,6 +1437,9 @@ impl SourceHandler for Json {
 
     fn support(&self, bytes: &[u8]) -> Support {
         match Json::schema(bytes) {
+            None if self.0.id == MECHANICAL_FEATURES.id
+                && serde_json::from_slice(bytes).is_ok_and(|value| plate_dimensions(&value)) =>
+                Support::read_only("Convert the dimensioned plate to a feature history before editing."),
             None => Support::read_only(
                 "the document declares no schema, so an edit could change its meaning".to_owned(),
             ),
@@ -1625,8 +1654,13 @@ pub fn read_model_selections(bytes: &[u8]) -> Result<Vec<ModelSelection>, Error>
             ),
         });
     }
+    validate_model_selections(&document.selections)?;
+    Ok(document.selections)
+}
+
+fn validate_model_selections(selections: &[ModelSelection]) -> Result<(), Error> {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
-    for selection in &document.selections {
+    for selection in selections {
         for (field, value) in [
             ("occurrence", &selection.occurrence),
             ("variant", &selection.variant),
@@ -1661,11 +1695,12 @@ pub fn read_model_selections(bytes: &[u8]) -> Result<Vec<ModelSelection>, Error>
             )));
         }
     }
-    Ok(document.selections)
+    Ok(())
 }
 
 /// Write `assembly/model-selections.json` with its schema, occurrences in sorted order.
 pub fn write_model_selections(selections: &[ModelSelection]) -> Result<Vec<u8>, Error> {
+    validate_model_selections(selections)?;
     let mut selections = selections.to_vec();
     selections.sort_by(|a, b| a.occurrence.cmp(&b.occurrence));
     let document = ModelSelectionsDocument {

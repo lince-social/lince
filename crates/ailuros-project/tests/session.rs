@@ -1859,6 +1859,12 @@ fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
     member.bytes = format!("{}20171130{}", &text[..at], &text[end..]).into_bytes();
     let original = member.bytes.clone();
     let sheet = sheet_path.as_str().to_owned();
+    // A legitimate older project still identifies the exact bytes it contains.
+    let mut members = session.sources().clone();
+    members.insert(sheet.clone(), Staged::new(original.clone(), member.role));
+    older.revision = lince_ailuros_project::session::revision_of(
+        session.project(), session.entry(), &members,
+    ).0;
     let older_path = scratch.path().join("Head-older.ailuros");
     write_snapshot(&older, &older_path, &Expectation::absent(), Limits::DEFAULT)
         .expect("the older archive is written");
@@ -2115,8 +2121,11 @@ fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
         .save_revision(&packed, Expectation::absent())
         .expect("the save runs")
     {
-        SaveOutcome::Saved { revision, .. } => revision,
-        other => panic!("expected a saved revision, got {other:?}"),
+        SaveOutcome::Blocked { receipt: Some(receipt), blocked } => {
+            assert!(!blocked.is_empty(), "this headless session lacks the study's providers");
+            lince_ailuros_project::RevisionId(receipt.revision)
+        }
+        other => panic!("expected a saved revision with unavailable tools, got {other:?}"),
     };
 
     // Written back: the workspace names the new revision, holds the edit, keeps the local file.
@@ -2152,8 +2161,11 @@ fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
         .save_revision(&scratch.path().join("Study-3.ailuros"), Expectation::absent())
         .expect("the save runs")
     {
-        SaveOutcome::Saved { revision, .. } => revision,
-        other => panic!("expected a saved revision, got {other:?}"),
+        SaveOutcome::Blocked { receipt: Some(receipt), blocked } => {
+            assert!(!blocked.is_empty());
+            lince_ailuros_project::RevisionId(receipt.revision)
+        }
+        other => panic!("expected a saved revision with unavailable tools, got {other:?}"),
     };
     match again.unpack_revision(&third, &workspace, Expectation::at(&project, &revision.0)) {
         Err(Error::Package(why)) => {
@@ -2470,6 +2482,7 @@ fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen
     theirs_sheet.extend_from_slice(b"\n");
     std::fs::write(&sheet, &theirs_sheet).expect("an external edit");
     let theirs_copper = json("ailuros.materials/1", "density");
+    std::fs::create_dir_all(workspace.join("materials")).expect("external directory");
     std::fs::write(workspace.join("materials/copper.json"), &theirs_copper)
         .expect("an external file");
 

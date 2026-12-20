@@ -550,6 +550,14 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     let build = plate_3mf();
     let broken: &[(&str, &[u8])] = &[
         ("logic/adder.sv", b"\0"),
+        ("experiments/fmu/bad.fmu", b"truncated"),
+        ("evidence/repeat-divider.comparison.json", b"[]"),
+        ("experiments/physical-trials/plate.json", b"{}"),
+        ("evidence/physical-trials/reading.json", b"[]"),
+        ("experiments/attempts/heat.plate/bad.json", b"{}"),
+        ("experiments/producing-tools.json", b"[]"),
+        ("experiments/heat.plate.retention.json", b"{}"),
+        ("mechanical/plate.json", br#"{"width":1,"height":1,"depth":1,"bore":2,"fillet":0,"shell":0,"top_scale":1}"#),
         ("requirements/fpga/selected.json", b"[]"),
         ("evidence/fpga/serial1.json", b"{}"),
         ("requirements/acceptance/registration.json", b"[]"),

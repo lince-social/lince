@@ -270,10 +270,11 @@ impl SourceHandler for Archive {
         &FAMILY
     }
     fn validate(&self, member: &str, bytes: &[u8]) -> Result<(), Error> {
-        let model = read_fmu(bytes, ReadLimits::DEFAULT)?;
-        if member != path(digest(&model).map_err(Error::Refused)?) {
+        let model = read_fmu(bytes, ReadLimits::DEFAULT)
+            .map_err(|why| Error::Refused(format!("{member}: {why}")))?;
+        if member != path(digest(&model).map_err(|why| Error::Refused(format!("{member}: {why}")))?) {
             return Err(Error::Refused(
-                "The FMU member does not match its original digest".into(),
+                format!("{member}: the FMU member does not match its original digest"),
             ));
         }
         Ok(())

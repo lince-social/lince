@@ -286,6 +286,8 @@ fn silicon_review() {
         path: c.constraints.clone(),
         bytes: Clock {
             period_ns: 1.,
+            input_ns: 0.1,
+            output_ns: 0.1,
             ..Clock::default()
         }
         .sdc()

@@ -5,6 +5,10 @@
 
 #[path = "../../ecad/tests/support/parts.rs"]
 mod fixture;
+#[path = "support/campaign.rs"]
+mod sample;
+#[path = "support/sources.rs"]
+mod additional;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -289,6 +293,9 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
             .unwrap_or_else(|why| panic!("{path} stages: {why}"));
     }
 
+    let mut examples = BTreeMap::new();
+    additional::examples(&mut examples);
+
     // Every family now answers with its writer, or is refused by name.
     let mut written: BTreeMap<&'static str, String> = BTreeMap::new();
     for family in registry.families() {
@@ -300,6 +307,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 "mechanical-step-export"
                 | "mechanical-3mf-build"
                 | "mechanical-solid-record"
+                | "release-solid"
+                | "divider-comparison"
                 | "release-ipc2581"
                 | "release-record"
                 | "release-drawing"
@@ -310,6 +319,17 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                         if reason.contains("derived") && reason.contains("stage_derived")),
                     "{refused:?}"
                 ),
+                // Frozen inputs, attempts and observations are written by their
+                // own operations. A generic source edit must be refused.
+                "acceptance-interval" | "acceptance-plan" | "experiment-attempt"
+                | "experiment-physical-trial" | "physical-reading" | "fpga-programming" => {
+                    assert!(matches!(&refused, Error::Unsupported { what, reason }
+                        if what == family.id && reason.contains("original is read-only")));
+                    let (path, bytes) = examples.iter()
+                        .find(|(p, _)| registry.family_of(p) == Some(family.id)).unwrap();
+                    let raw = Edit::Source { path: path.clone(), bytes: bytes.clone() };
+                    assert!(session.preview(&raw).is_err(), "{path} is reserved");
+                }
                 other => panic!("{other} has no writer: {refused:?}"),
             }
             continue;
@@ -452,14 +472,31 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     .expect("the contacts read"),
                 }))
             }
-            (kind @ ("experiment-study" | "experiment-mount" | "material-paths"
-            | "component-record" | "component-substitution"), FamilyWriter::Native("source")) => {
+            ("experiment-fmu", FamilyWriter::Native("source")) => {
+                use lince_ailuros_project::fmi::{package, read_fmu, ReadLimits};
+                let bytes = examples.iter().find(|(p, _)| p.ends_with(".fmu")).unwrap().1;
+                let model = read_fmu(bytes, ReadLimits::DEFAULT).unwrap();
+                let register = package::register(&session, &model, "bench").unwrap().unwrap();
+                apply(&mut session, &register);
+                let id = package::id(model.provenance.sha256.as_deref().unwrap());
+                let approve = Edit::Dependency(dependencies::Change::Record(Box::new(
+                    dependencies::Decision::accept(&id, "Reviewer"),
+                )));
+                apply(&mut session, &approve);
+                package::keep(&session, &model, bytes).unwrap()
+            }
+            ("component-record" | "component-substitution" | "logic-source" | "fpga-choice"
+                | "experiment-producers" | "experiment-retention", FamilyWriter::Native("source")) => {
+                let (path, bytes) = examples.iter()
+                    .find(|(p, _)| registry.family_of(p) == Some(family.id))
+                    .unwrap_or_else(|| panic!("missing sample for {}", family.id));
+                Edit::Source { path: path.clone(), bytes: bytes.clone() }
+            }
+            (kind @ ("experiment-study" | "experiment-mount" | "material-paths"), FamilyWriter::Native("source")) => {
                 let (path, schema) = match kind {
                     "experiment-study" => ("experiments/head.study.json", "ailuros.study/1"),
                     "experiment-mount" => ("experiments/head.mount.json", "ailuros.mount/1"),
-                    "material-paths" => ("materials/paths.json", "ailuros.material-paths/1"),
-                    "component-record" => ("electronics/head.component.json", "ailuros.component/1"),
-                    _ => ("electronics/head.substitution.json", "ailuros.substitution/1"),
+                    _ => ("materials/paths.json", "ailuros.material-paths/1"),
                 };
                 Edit::Source { path: path.into(), bytes: json(schema, "entries") }
             }
@@ -476,6 +513,26 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 bytes: lince_ailuros_project::board_measurements::Measurements::read(None)
                     .unwrap().write().unwrap(),
             },
+            ("material-stock", FamilyWriter::Native("stock")) => {
+                use lince_specimen::properties::{
+                    library::{self, Assigned, Change, Library},
+                    material::{MaterialRevision, Source},
+                };
+                let part = "mechanical/plate.json";
+                let mut lib = Library::read_or_empty(session.bytes_of(library::PATH)).unwrap();
+                let mut metal = MaterialRevision::new("foil", "1").unwrap();
+                let material = Assigned::parse("foil@1").unwrap();
+                metal.accept(library::entered("density", 2500., "kg/m3", Some(25.),
+                    (270., 330.), Source::Supplier { reference: "S".into() }, "1").unwrap()).unwrap();
+                lib.apply(&Change::Start(metal)).unwrap();
+                lib.apply(&Change::Assign { region: part.into(), assigned: material.clone() }).unwrap();
+                apply(&mut session, &Edit::Source { path: library::PATH.into(), bytes: lib.write() });
+                Edit::Stock(lince_ailuros_project::stock::Cut {
+                    at_s: 1, region: part.into(), material, part_digest: session.sources()[part].digest.clone(),
+                    input: "sheet".into(), product: "plate".into(), offcut: Some("tail".into()),
+                    issued_g: 100, product_g: 70, offcut_g: 25, waste_g: 5, uncertainty_g: 2,
+                })
+            }
             ("assembly-service", FamilyWriter::Native("service")) => {
                 use lince_scene::doc::{DocOp, Placement, Pose};
                 let slot = lince_scene::ids::SlotId::generate();
@@ -1186,6 +1243,22 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
         preview.stale
     );
     session.apply(preview).expect("the new import applies");
+
+    // Generated data for an earlier import cannot travel as current. Keep
+    // it for inspection here and publish a new generation against this input.
+    assert!(session.stale_derivations().contains_key(EXPORT));
+    assert!(session.stale_derivations().contains_key(RECORD));
+    assert_eq!(session.bytes_of(EXPORT), Some(PLATE_AP242.as_bytes()));
+    session.stage_derived(
+        EXPORT, PLATE_AP242.as_bytes().to_vec(), vec![IMPORT.to_owned()],
+        "lince-mechanics 0.1".to_owned(),
+    ).expect("regenerate the export from the changed import");
+    session.stage_derived(
+        RECORD, record("bracket", "ailuros.solid-record/1"), vec![IMPORT.to_owned()],
+        "lince-mechanics 0.1".to_owned(),
+    ).expect("regenerate the record from the changed import");
+    assert!(!session.stale_derivations().contains_key(EXPORT));
+    assert!(!session.stale_derivations().contains_key(RECORD));
 
     // Saved and reopened: both travel byte for byte, the export still derived from the import.
     let scratch = tempdir().expect("a scratch directory");

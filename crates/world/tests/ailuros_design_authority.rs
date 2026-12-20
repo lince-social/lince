@@ -90,11 +90,14 @@ fn reordering_suppressing_and_inserting_preview_the_references_they_break() {
     );
     assert_eq!(datum, FeatureId(5));
     assert_eq!(order(&next), [1, 2, 3, 5, 4]);
-    add(&mut next, edit::parse_order(&next, "move 5 to end").expect("a move"));
+    let change = edit::parse_order(&next, "move 5 to end").expect("a move");
+    add(&mut next, change);
     assert_eq!(order(&next), [1, 2, 3, 4, 5]);
-    add(&mut next, edit::parse_order(&next, "suppress 4").expect("a suppression"));
+    let change = edit::parse_order(&next, "suppress 4").expect("a suppression");
+    add(&mut next, change);
     assert!(next.feature(FeatureId(4)).expect("kept").suppressed);
-    add(&mut next, edit::parse_order(&next, "restore 4").expect("a restore"));
+    let change = edit::parse_order(&next, "restore 4").expect("a restore");
+    add(&mut next, change);
     assert!(!next.feature(FeatureId(4)).expect("kept").suppressed);
 
     // A change that changes nothing, or names nothing, is refused before any evaluation.

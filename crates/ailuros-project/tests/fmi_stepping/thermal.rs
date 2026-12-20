@@ -111,11 +111,10 @@ fn fmi_thermal_comparison() {
 
     let output = tempfile::tempdir().unwrap();
     let path = output.path().join("Housing.ailuros");
-    // Incorporation into a draft cannot resolve the missing license.
-    assert!(!s.verified_review().approved(&item, lince_ailuros_project::dependencies::Purpose::Project));
+    // Only the result and the replay are embedded in this project.
     assert!(matches!(
         s.save_revision(&path, Expectation::absent()),
-        Ok(SaveOutcome::Blocked { receipt: Some(_), .. })
+        Ok(SaveOutcome::Saved { .. })
     ));
     let mut zip = Archive::from_bytes(std::fs::read(path).unwrap()).unwrap();
     let recipient = tempfile::tempdir().unwrap();
@@ -392,9 +391,11 @@ fn local_fmu_is_pinned_externally_then_kept_whole_and_withheld_from_a_recipient(
     assert_eq!(package::kept(&s, hash).unwrap(), bytes.as_slice());
     let output = tempfile::tempdir().unwrap();
     let path = output.path().join("Housing.ailuros");
+    // Incorporation into a draft cannot resolve the missing license.
+    assert!(!s.verified_review().approved(&item, lince_ailuros_project::dependencies::Purpose::Project));
     assert!(matches!(
         s.save_revision(&path, Expectation::absent()),
-        Ok(SaveOutcome::Saved { .. })
+        Ok(SaveOutcome::Blocked { receipt: Some(_), .. })
     ));
     let mut zip = Archive::from_bytes(std::fs::read(path).unwrap()).unwrap();
     let elsewhere = tempfile::tempdir().unwrap();

@@ -1135,10 +1135,10 @@ mod tests {
         // One event, processed once, at the agreed boundary.
         let stopper_domain = master.domain(stopper).unwrap();
         assert_eq!(stopper_domain.output(2), Some(Value::Int(1)));
-        assert_eq!(master.take_early(), [(stopper, 350)]);
         // By hand: the level is 1 from the exchange at 200 ns, so the stopper integrates 1 over
         // 200..1000 ns — 800 — split at 350 and never counted twice across the boundary.
         assert_eq!(stopper_domain.output(1), Some(Value::Real(800.0)));
+        assert_eq!(master.take_early(), [(stopper, 350)]);
     }
 
     #[test]

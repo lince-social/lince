@@ -27,7 +27,12 @@ fn files() -> BTreeMap<String, Vec<u8>> {
     let mut out = BTreeMap::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).unwrap_or_else(|why| panic!("{why}"));
-        let Some(name) = entry.name().strip_prefix("electronics/").map(str::to_owned) else {
+        let Some(name) = entry
+            .name()
+            .expect("member name")
+            .strip_prefix("electronics/")
+            .map(str::to_owned)
+        else {
             continue;
         };
         let mut bytes = Vec::new();

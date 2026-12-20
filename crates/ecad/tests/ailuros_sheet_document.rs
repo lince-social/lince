@@ -20,7 +20,10 @@ fn package() -> (BTreeMap<String, Vec<u8>>, String) {
     let file =
         std::fs::File::open(&path).unwrap_or_else(|why| panic!("open {}: {why}", path.display()));
     let mut archive = zip::ZipArchive::new(file).unwrap_or_else(|why| panic!("{why}"));
-    let names: Vec<String> = archive.file_names().map(str::to_owned).collect();
+    let names: Vec<String> = archive
+        .file_names()
+        .map(|name| name.expect("member name").into_owned())
+        .collect();
     let mut files = BTreeMap::new();
     let mut contacts = String::new();
     for name in names {

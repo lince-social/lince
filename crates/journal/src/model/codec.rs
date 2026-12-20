@@ -2819,8 +2819,8 @@ mod tests {
             );
         }
 
-        // A bit this version does not know is refused (bits 8, 9 and 10 are stages 01 and 05's).
-        for bit in [11u32, 63] {
+        // Reject both the first unknown bit and the high bit, even as fields are added.
+        for bit in [(!KNOWN_FIELDS).trailing_zeros(), 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
             put_placement_v2(&mut w, &plain);

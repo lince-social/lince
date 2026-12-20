@@ -8,7 +8,7 @@
 //! drops to 3 V. Divider arithmetic by hand, not the solver's own numbers.
 
 use lince_kernel::master::{Authority, ClockError};
-use lince_kernel::{Stamp, StepError, Stepping, Value};
+use lince_kernel::{Stamp, StepError, Value};
 use lince_network_instruments::solver::{Element, Group, Model, groups};
 use lince_network_instruments::{Bench, Fault, Probe, Setting};
 

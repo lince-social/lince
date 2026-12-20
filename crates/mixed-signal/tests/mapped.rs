@@ -6,7 +6,7 @@ use lince_mixed_signal::{
     i2c::{self, Event},
     mapped::{Contention, Mapped, Pin, Reading, Refusal, Sampled, Terminal, i2c_samples},
 };
-use lince_kernel::{PortId, StepError, Stepping, Value};
+use lince_kernel::PortId;
 use lince_network_solver::{Element, Model, Node};
 
 const RET: Node = 900;
@@ -583,8 +583,7 @@ fn a_sensor_transaction_decodes_from_the_actual_line_levels() {
 }
 
 fn port(part: &Mapped, name: &str) -> PortId {
-    let at = part
-        .ports()
+    let at = lince_kernel::Stepping::ports(part)
         .iter()
         .position(|p| p.name == name)
         .unwrap_or_else(|| panic!("no port {name}"));
@@ -596,6 +595,7 @@ fn port(part: &Mapped, name: &str) -> PortId {
 /// they do not take.
 #[test]
 fn the_part_is_a_coupled_domain_with_its_edges_at_their_instants() {
+    use lince_kernel::{StepError, Stepping, Value};
     const FALL_AT: u64 = 5_000_000;
     const END: u64 = 20_000_000;
     let mut part = rc_part(Vec::new());

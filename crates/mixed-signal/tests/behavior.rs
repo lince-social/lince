@@ -1419,8 +1419,13 @@ fn contact_graph_edited_then_reopened_with_two_independent_wipers() {
     assert_eq!(d.private(), ["tap"]);
     assert_eq!(d.limits["wiper"], "100 ohm series contact");
     assert_eq!(original.definition().unwrap().limits["wiper"], "ideal");
-    assert_eq!(d.elements[2].fields["ohms"]["unit"], "ohm");
-    assert_eq!(d.elements[2].fields["ohms"]["value"].as_f64(), Some(100.));
+    assert_eq!(
+        d.elements[2].fields["ohms"],
+        lince_mixed_signal::behavior::Value::Quantity {
+            value: 100.,
+            unit: "ohm".into(),
+        }
+    );
     assert!(d.provenance.validation.contains("awaiting comparison"));
     let r1 = occurrence("RV1", 10, 100);
     let r2 = OccurrenceKey { ports: vec![1, 3, 0], ..occurrence("RV2", 20, 200) };

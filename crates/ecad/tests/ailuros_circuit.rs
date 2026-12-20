@@ -18,7 +18,10 @@ fn electronics() -> BTreeMap<String, Vec<u8>> {
     let file =
         std::fs::File::open(&path).unwrap_or_else(|why| panic!("open {}: {why}", path.display()));
     let mut archive = zip::ZipArchive::new(file).unwrap_or_else(|why| panic!("{why}"));
-    let names: Vec<String> = archive.file_names().map(str::to_owned).collect();
+    let names: Vec<String> = archive
+        .file_names()
+        .map(|name| name.expect("member name").into_owned())
+        .collect();
     let mut out = BTreeMap::new();
     for name in names {
         let Some(inside) = name.strip_prefix("electronics/") else {

@@ -576,6 +576,21 @@
      "tolerance": "exact",
      "evidence": "Case trace, accessible values and first differing step",
      "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "Unpack the selected revision with its member paths intact",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_unpack"
+     },
+     "positive": "Use the granted empty working folder for the saved project",
+     "failure": "A folder already holding another project must not count as an empty destination",
+     "expected": "The unpacking notice identifies the saved revision and confirms that the folder held no project",
+     "independent": "Open the resulting folder in the separate unpack recipient and verify its membership",
+     "units": "control values and project state",
+     "tolerance": "exact asserted identities, counts and statuses",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
     }
    ]
   },
@@ -2136,6 +2151,21 @@
      "tolerance": "0.001 mm² for sections, 0.01 mm³ for prisms and cylinders, 1e-6 relative for turned volumes",
      "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
+    },
+    {
+     "claim": "Derive the flat drawing again after an edit to the folded strip",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_solids"
+     },
+     "positive": "Fold stock 40 mm wide through a right angle with 3 mm inside radius and 0.5 K factor",
+     "failure": "Replace 2 mm stock with 3 mm stock without retaining the old bend line",
+     "expected": "The two blank lengths read 96.2832 and 97.0686 mm",
+     "independent": "Add 90 mm to the quarter-circumference of the neutral bend at each thickness",
+     "units": "millimetres",
+     "tolerance": "display rounded to four decimals",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
+     "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
     }
    ]
   },
@@ -2604,6 +2634,21 @@
      "tolerance": "exact membership",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_HV37J82N4ZN5E29DRYTAV742BQ"
+    },
+    {
+     "claim": "Recover connector clearance by changing the opening alone",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_connector_clearance"
+     },
+     "positive": "Move J1 to x 11 mm and inspect the two walls",
+     "failure": "Reject the opening with a negative right gap",
+     "expected": "The right gap goes from 0.50 to −0.50 and back to 0.50 mm with J1 still at 11 mm",
+     "independent": "Subtract the visible edge at 13.5 mm from the new wall at 14 mm",
+     "units": "millimetres",
+     "tolerance": "0.001 mm",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
+     "limits": "r_HV37J82N4ZN5E29DRYTAV742BQ"
     }
    ]
   },
@@ -2732,6 +2777,36 @@
      "units": "IDs and mm",
      "tolerance": "exact identities and 0.001 mm",
      "evidence": "Release order, tools, first blocking pair and other pod pose",
+     "limits": "r_HV37J82N4ZN5E29DRYTAV742BQ"
+    },
+    {
+     "claim": "Exercise the ordered release through the installed controls",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_release"
+     },
+     "positive": "Describe the fastener, tool, fingers, plug and departing pod",
+     "failure": "Bring an obstacle onto the tool path",
+     "expected": "The tool collision is identified at the first step after 19 mm of travel",
+     "independent": "Compare the first contact against the fixture dimensions and the ordered steps",
+     "units": "control values and project state",
+     "tolerance": "exact asserted identities, counts and statuses",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
+     "limits": "r_HV37J82N4ZN5E29DRYTAV742BQ"
+    },
+    {
+     "claim": "Restore the authored release from the saved assembly",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_release_reopen"
+     },
+     "positive": "Open the saved project in a fresh recipient and load the pod removal",
+     "failure": "Detect a missing or misordered release instruction after transfer",
+     "expected": "The project names occurrence 2 and shows the ordered tool, fingers, plug and part steps",
+     "independent": "Read the removal using a separate process without access to the original session",
+     "units": "control values and project state",
+     "tolerance": "exact asserted identities, counts and statuses",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
      "limits": "r_HV37J82N4ZN5E29DRYTAV742BQ"
     }
    ]
@@ -6098,6 +6173,21 @@
      "units": "pads, connected groups and paths",
      "tolerance": "Exact membership per source and no isolated pads",
      "evidence": "Actions test output and the native bench route assertion",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "Check open and bridged copper from the installed Board view",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_board_edit"
+     },
+     "positive": "Remove the via then restore it and join SENSE to RET",
+     "failure": "A matching name cannot hide an open trace or a bridge",
+     "expected": "The board identifies the isolated contact and then the five shorted terminals",
+     "independent": "Compare routed pad membership with the independent schematic",
+     "units": "control values and project state",
+     "tolerance": "exact asserted identities, counts and statuses",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
      "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
     }
    ]
@@ -15215,6 +15305,21 @@
      "tolerance": "exact",
      "evidence": "the drive report",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Reach a selected member in the IDE without another file grant",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_edit_in_ide"
+     },
+     "positive": "Open the selected sheet as a project member in the IDE and save",
+     "failure": "A no-op save must not create a second project edit",
+     "expected": "The Castle reports that the selected schematic is unchanged",
+     "independent": "Observe the member path and save reply in the project view after using the IDE",
+     "units": "control values and project state",
+     "tolerance": "exact asserted identities, counts and statuses",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"
@@ -15691,6 +15796,21 @@
      "units": "ms and counts",
      "tolerance": "250 ms to release for running jobs and zero leaked resources",
      "evidence": "Phase, trial, acknowledgement, worker exit, release time and output inspection",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Run the selected KiCad provider from the Tools view",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_kicad_check"
+     },
+     "positive": "Verify the local installation then request a netlist comparison",
+     "failure": "No export starts on open and unchanged inputs do not require a second export",
+     "expected": "The exported terminal identities agree and the second check reuses the current result",
+     "independent": "Read the KiCad CLI netlist and compare its terminal partition to the session",
+     "units": "control values and project state",
+     "tolerance": "exact asserted identities, counts and statuses",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
@@ -17913,6 +18033,21 @@
      "tolerance": "exactly zero change to simulated time",
      "evidence": "Build, camera demand, both clock readings and live state",
      "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "Follow the complete room before and after a pan while preserving the exact edge count",
+     "kind": "authoring",
+     "test": {
+      "case": "blink_room"
+     },
+     "positive": "Reset the 256 timers and observe both half-minutes including the offscreen interval",
+     "failure": "Pause the room after panning back and advance another second",
+     "expected": "Every timer produces 120 edges in the reset minute and none during pause",
+     "independent": "Count the half-second integer deadlines with time zero excluded",
+     "units": "edges and electrical steps",
+     "tolerance": "30,720 edges and zero integration steps",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
     }
    ]
   },
@@ -18140,6 +18275,36 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "Requalify the one placement with the slower timing material",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_commodity_lamp"
+     },
+     "positive": "Fork the timing strip for copy 1, accept the revision and recheck its energy estimate",
+     "failure": "Retain copy 2 at the original rate and mark both comparisons stale when the board changes",
+     "expected": "One circuit repeats and one stays current before the board change",
+     "independent": "Compare the two periods with R1 times C1 and the two voltage thresholds",
+     "units": "milliseconds",
+     "tolerance": "1 ms",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "Restore the independently accepted timing revisions on reopening",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_commodity_lamp_reopen"
+     },
+     "positive": "Open the transferred lamp experiment and inspect both alternatives",
+     "failure": "Do not let copy 1 change the circuit revision of copy 2 or wake a paused room",
+     "expected": "Copy 1 has a 1000 ms half-period and copy 2 retains 500 ms, with two paused timers and no wake",
+     "independent": "Compare the fresh recipient with the accepted per-copy schedules",
+     "units": "control values and project state",
+     "tolerance": "exact asserted identities, counts and statuses",
+     "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
      "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
     }
    ]
@@ -22723,6 +22888,24 @@
      "units": "none",
      "tolerance": "exact",
      "evidence": "the test output",
+     "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
+    },
+    {
+     "claim": "Resolve every Ailuros case back to the operation it checks and every item to automated evidence",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/verification.rs",
+       "name": "every_ailuros_case_and_item_has_an_automated_claim"
+      }
+     },
+     "positive": "Walk all published Ailuros actions and all bundled cases including recipients, provider checks and timing suites",
+     "failure": "Detect orphaned scripts, planned-only claims and items backed only by a manual trial",
+     "expected": "No unmapped case or checklist item remains and every item names at least one automated check",
+     "independent": "Enumerate the bundled names and tags independently of the verification file",
+     "units": "missing claims and cases",
+     "tolerance": "zero",
+     "evidence": "Built-in item and case inventories with the missing names on failure",
      "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
     }
    ],

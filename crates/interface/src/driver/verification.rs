@@ -1186,6 +1186,41 @@ mod tests {
         println!("{:#}", serde_json::Value::Array(skeletons));
     }
 
+    /// Resolution in the other direction matters too. A passing recipient
+    /// or provider test outside the record cannot support a checklist item,
+    /// and a failure there cannot reopen its check.
+    #[test]
+    fn every_ailuros_case_and_item_has_an_automated_claim() {
+        let cases = crate::driver::suite::bundled().expect("every bundled case reads");
+        let names = cases.iter().map(|case| case.name.clone()).collect();
+        let (record, _, unmapped) =
+            embedded(&names).unwrap_or_else(|errors| panic!("{}", errors.join("\n")));
+        assert!(unmapped.is_empty(), "unmapped checkboxes: {unmapped:?}");
+        let mut covered = BTreeSet::new();
+        for entry in &record.items {
+            let mut automated = false;
+            for claim in &entry.claims {
+                match &claim.test {
+                    Test::Case(name) => {
+                        covered.insert(name.as_str());
+                        automated = true;
+                    }
+                    Test::Rust { .. } => automated = true,
+                    Test::Trial(_) => {}
+                    Test::Planned(name) => panic!("{} still awaits {name}", entry.item),
+                }
+            }
+            assert!(automated, "{} needs an automated check", entry.item);
+        }
+        let missing: Vec<_> = cases.iter()
+            .filter(|case| case.name.starts_with("ailuros_")
+                || case.tags.iter().any(|tag| tag == "ailuros" || tag.starts_with("ailuros-")))
+            .filter(|case| !covered.contains(case.name.as_str()))
+            .map(|case| &case.name)
+            .collect();
+        assert!(missing.is_empty(), "unmapped drive cases: {missing:?}");
+    }
+
     /// The record built into the driver agrees with the bundled cases, and its summary names
     /// every claim with how it is checked.
     #[test]

@@ -22,6 +22,7 @@ wait for combo "Condition" in "Protein Castle"
 wait for label "Text contains" in "Protein Castle"
 # 3. Paint check, closed.
 expect label "Text contains" in "Protein Castle" painted
+snapshot "filter-closed"
 # 4. A click opens the menu; its choice "Kind" exists.
 click combo "Condition" in "Protein Castle"
 wait for button "Kind"
@@ -31,6 +32,7 @@ expect combo "Condition" in "Protein Castle" focused
 expect button "Text contains" shown
 # 7. Paint check, expanded.
 expect button "Kind" painted
+snapshot "filter-choices"
 # 8. Focus moves inside the menu.
 key Tab
 expect button "Text contains" focused
@@ -52,6 +54,7 @@ wait gone button "Text contains"
 wait for label "Kind" in "Protein Castle"
 # 12. Paint check, selected.
 expect label "Kind" in "Protein Castle" painted
+snapshot "filter-selected"
 # 13. The value field takes the keyboard.
 click field "Record kind" in "Protein Castle"
 expect field "Record kind" in "Protein Castle" focused
@@ -71,3 +74,4 @@ expect label "Row 2" in "Protein Castle" absent
 expect label "Title" in "Protein Castle" showing 1
 # 18. The returned title is on the frame.
 expect label "Title" in "Protein Castle" painted
+snapshot "filter-result"

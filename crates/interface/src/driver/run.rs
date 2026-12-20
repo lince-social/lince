@@ -83,6 +83,8 @@ struct Seen {
     found: Found,
     /// Its box on the first output, logical px; `None`: no view shows it there.
     at: Option<[f32; 4]>,
+    /// The part left for a pointer after clipping to every scroll viewport.
+    visible: Option<[f32; 4]>,
     /// Where the Stage places it, logical px, on the output or off it; `None`: hidden, or no view
     /// places it.
     placed: Option<[f32; 4]>,
@@ -627,7 +629,16 @@ fn meets(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
 /// Of every control the target names, the one on the output: the last of several unless `#N`
 /// chose.
 fn pick(t: &Target, all: &[Seen]) -> Result<Seen, String> {
-    if let Some(s) = all.iter().rev().find(|s| s.at.is_some()) {
+    // A newly opened view can have a label below its fold while a copy
+    // restored on relaunch still shows that label. Scroll the new view
+    // instead of reading the copy underneath it. Explicit #N is already
+    // resolved by find::look. Counts and absence still inspect every row.
+    let owner = t.within.as_ref().and_then(|_| {
+        all.iter().rev().find(|s| !s.hidden).map(|s| s.found.item)
+    });
+    if let Some(s) = all.iter().rev().find(|s| {
+        s.at.is_some() && owner.is_none_or(|item| item == s.found.item)
+    }) {
         return Ok(s.clone());
     }
     Err(match all.last() {
@@ -850,10 +861,8 @@ impl Run<'_> {
                 let placed = located.map(|(b, _)| b).filter(|_| !hidden);
                 // A scrolled child may intersect the output while lying entirely beyond
                 // the panel's fold. Preserve its full geometry for reveal and layout checks.
-                let at = placed.filter(|b| {
-                    let Some(visible) = meets(*b, out) else {
-                        return false;
-                    };
+                let visible = placed.and_then(|b| {
+                    let visible = meets(b, out)?;
                     found
                         .viewports
                         .iter()
@@ -861,11 +870,11 @@ impl Run<'_> {
                             let (clip, _) = self.r.adder.locate(0, found.item, slot, bounds)?;
                             meets(region, clip)
                         })
-                        .is_some()
                 });
                 Seen {
                     found,
-                    at,
+                    at: placed.filter(|_| visible.is_some()),
+                    visible,
                     placed,
                     hidden,
                 }
@@ -890,7 +899,7 @@ impl Run<'_> {
         match pick(t, &all) {
             Err(e) => {
                 // Present but off the output: it may be scrolled away in its panel.
-                if let Some(s) = all.last().filter(|s| !s.hidden) {
+                if let Some(s) = all.iter().rev().find(|s| !s.hidden) {
                     let (node, placed) = (s.found.node, s.placed);
                     self.reveal(node)?;
                     if let Some(at) = placed
@@ -929,9 +938,7 @@ impl Run<'_> {
 
     /// The middle of what shows of a control, device px.
     fn middle(&self, s: &Seen) -> [f64; 2] {
-        let b =
-            s.at.and_then(|b| meets(b, self.output()))
-                .unwrap_or([0.0; 4]);
+        let b = s.visible.unwrap_or([0.0; 4]);
         let scale = f64::from(self.r.output.1);
         [
             f64::from(b[0] + b[2] / 2.0) * scale,
@@ -981,8 +988,8 @@ impl Run<'_> {
             thread::sleep(Duration::from_millis(40));
             let again = self.one(t)?;
             let moved = seen
-                .at
-                .zip(again.at)
+                .visible
+                .zip(again.visible)
                 .is_none_or(|(a, b)| a.iter().zip(&b).any(|(x, y)| (x - y).abs() > 0.5));
             if !moved {
                 return Ok((again, p));
@@ -1288,10 +1295,7 @@ impl Run<'_> {
         }
         let image = self.picture()?;
         let scale = self.r.output.1;
-        let b = seen
-            .at
-            .and_then(|b| meets(b, self.output()))
-            .ok_or_else(|| format!("{t} is not on the output"))?;
+        let b = seen.visible.ok_or_else(|| format!("{t} is not on the output"))?;
         let (x0, y0) = (
             (b[0] * scale).floor().max(0.0) as u32,
             (b[1] * scale).floor().max(0.0) as u32,
@@ -2129,6 +2133,21 @@ impl Run<'_> {
                 Ok(detail)
             }
             Step::Place(name) => self.place(name),
+            Step::Front(t) => {
+                let target = t.clone();
+                let item = find::ask(self.poster()?, move |w: &mut World| {
+                    let matches = find::look(w, &target);
+                    let [found] = matches.as_slice() else {
+                        return Err(format!("front needs one placement for {target}, found {}", matches.len()));
+                    };
+                    let item = found.item;
+                    w.select(vec![item]);
+                    w.stage_command(lince_wire::screen::command::BRING_TO_FRONT);
+                    Ok(item)
+                })??;
+                self.stage_caught_up()?;
+                Ok(Some(json!({"item": item})))
+            }
             Step::Emit(event, payload) => self.emit(event, payload),
             Step::Retitle(from, to) => self.retitle(from, to),
             Step::Create(title, body, quantity) => self.create(title, body, *quantity),

@@ -248,6 +248,10 @@ wait for label "Session views" #1 in "Ailuros Project" number 2
 expect label "Project imports" #2 in "Ailuros Project" number 1
 
 # Reject a stale preview: a component previewed, then changed, is not accepted from that preview.
+front group "Ailuros Project" #1
+click field "New component name" #1 in "Ailuros Project"
+key Ctrl+A
+type "SharedPreview"
 click button "New component" #1 in "Ailuros Project"
 wait for label "Component draft" #1 in "Ailuros Project" value "* · 0 pin(s) · 0 pad(s) · *"
 click button "Add pin" #1 in "Ailuros Project"
@@ -257,8 +261,10 @@ wait for label "Component draft" #1 in "Ailuros Project" value "* · 1 pin(s) ·
 click button "Preview in new sheet" #1 in "Ailuros Project"
 wait for label "Component draft" #1 in "Ailuros Project" value "* · previewed in a new sheet, not yet accepted"
 # The other view changes the shared draft after that preview.
+front group "Ailuros Project" #2
 click button "Add pin" #2 in "Ailuros Project"
 wait for label "Component draft" #1 in "Ailuros Project" value "* · 2 pin(s) · *"
+front group "Ailuros Project" #1
 click button "Accept library edit" #1 in "Ailuros Project"
 wait for label "Ailuros Project notice" #1 in "Ailuros Project" value "Not accepted: press Preview in new sheet first. * has changed since its last preview*"
 
@@ -267,8 +273,10 @@ wait for label "Ailuros Project notice" #1 in "Ailuros Project" value "Not accep
 # verdict changes: there was no valid result before it, and there is none after it.
 expect label "Last valid result" #1 in "Ailuros Project" value "no result yet"
 emit "ailuros-hold-run"
+front group "Ailuros Project" #2
 click button "Start run" #2 in "Ailuros Project"
 wait for label "Run status" #1 in "Ailuros Project" value "running"
+front group "Ailuros Project" #1
 click field "Component value" #1 in "Ailuros Project"
 key Ctrl+A
 type "2 kΩ"
@@ -279,6 +287,7 @@ emit "ailuros-release-run"
 wait for label "Run status" #1 in "Ailuros Project" value "completed against revision * · the circuit is now revision *: kept against its own inputs, and no newer verdict changed"
 expect label "Last valid result" #1 in "Ailuros Project" value "no result yet"
 expect label "Last valid result" #2 in "Ailuros Project" value "no result yet"
+front group "Ailuros Project" #2
 click button "Remove this Castle from the workspace" #2 in "Ailuros Project"
 wait for label "Session views" in "Ailuros Project" number 1
 

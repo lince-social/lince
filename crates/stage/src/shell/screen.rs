@@ -254,16 +254,22 @@ impl<H: Host> Stage<H> {
     /// covers. Zero when nothing of the work rectangle is left in the view (a panel as wide as
     /// the viewport): the item then centres in the view.
     pub(crate) fn follow_offset(&self, v: u32) -> [f64; 2] {
-        self.view_work_area(v).map_or([0.0; 2], |(offset, _)| offset)
+        self.view_work_area(v, 0.0).map_or([0.0; 2], |(offset, _)| offset)
     }
 
     /// Camera centre minus the centre of the visible work area in world units,
     /// and its width and height along the view's axes. New editors can fit the
-    /// same rectangle camera-follow uses, including reserved bars and panels.
-    pub fn view_work_area(&self, v: u32) -> Option<([f64; 2], [f64; 2])> {
+    /// same rectangle camera-follow uses. Editors with controls near the
+    /// lower edge can leave room for the hover toolbar in logical pixels.
+    pub fn view_work_area(
+        &self,
+        v: u32,
+        reserve_bottom: f32,
+    ) -> Option<([f64; 2], [f64; 2])> {
         let view = self.shell.views.get(v as usize)?;
         let o = view.output as usize;
-        let r = self.work_rect(o)?;
+        let mut r = self.work_rect(o)?;
+        r[3] -= reserve_bottom.max(0.0).min((r[3] - 1.0).max(0.0));
         let out = self.outputs.get(o)?;
         let s = f64::from(out.desc.scale.max(1e-3));
         let t = view.target;

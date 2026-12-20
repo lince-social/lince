@@ -56,22 +56,26 @@ wait for label "Selected source" #2 in "Ailuros Project" value "electronics/Head
 wait for label "Save state" #2 in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
 
 # A selection made in the first view is the selection of both.
+front group "Ailuros Project" #1
 click button "Select source" #3 in "Ailuros Project"
 wait for label "Selected source" #1 in "Ailuros Project" value "electronics/Head.kicad_sch · holds the selected source(electronics/Head.kicad_sch) · project Head"
 wait for label "Selected source" #2 in "Ailuros Project" value "electronics/Head.kicad_sch · holds the selected source(electronics/Head.kicad_sch) · project Head"
 
 # And one made in the second view.
+front group "Ailuros Project" #2
 click button "Select source" #7 in "Ailuros Project"
 wait for label "Selected source" #1 in "Ailuros Project" value "electronics/Head.kicad_pro · holds the selected source(electronics/Head.kicad_pro) · project Head"
 wait for label "Selected source" #2 in "Ailuros Project" value "electronics/Head.kicad_pro · holds the selected source(electronics/Head.kicad_pro) · project Head"
 
 # An edit in the first view is an unsaved edit in both.
+front group "Ailuros Project" #1
 click button "Add part" #1 in "Ailuros Project"
 wait for label "Save state" #1 in "Ailuros Project" value "Unsaved edits · 1 source(s) changed since revision *: mechanical/Head.json"
 wait for label "Save state" #2 in "Ailuros Project" value "Unsaved edits · 1 source(s) changed since revision *: mechanical/Head.json"
 
 # Saving from the second view writes through the destination grant the first chose; both show
 # the new revision saved.
+front group "Ailuros Project" #2
 click button "Save revision" #2 in "Ailuros Project"
 wait for label "Save state" #1 in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
 wait for label "Save state" #2 in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"

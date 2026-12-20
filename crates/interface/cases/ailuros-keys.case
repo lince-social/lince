@@ -41,6 +41,7 @@ key Down
 key Escape
 expect button "Go to selection" in "Ailuros Project" focused
 expect button "Go to selection" in "Ailuros Project" ringed
+snapshot "keyboard-focus"
 
 # A measured value is selectable text: it takes the focus like a control.
 click label "Meter reading" in "Ailuros Project"

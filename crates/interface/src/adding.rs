@@ -2168,7 +2168,10 @@ impl Ext {
             && let lince_scene::Content::Native { kind } = &item.placement.content
             && kind.as_ref() == crate::driver::ailuros_project::ENTRY.kind
             && item.placement.pin.is_none()
-            && let Some((offset, size)) = stage.view_work_area(view)
+            // The toolbar appears under the pointer. Keep even the last
+            // visible row clear when a user scrolls to a wire or contact.
+            && let Some((offset, size)) =
+                stage.view_work_area(view, lince_workspace::edit::RESERVE)
         {
             for axis in 0..2 {
                 let length = &mut item.placement.natural[axis];

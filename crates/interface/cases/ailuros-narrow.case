@@ -37,6 +37,7 @@ expect group "Edit panel" width 360 within 0.1
 expect group "Edit panel" above button "Done editing" gap 8 within 0.1
 expect group "Edit panel" inside
 expect button "Done editing" painted
+snapshot "edit-panel"
 click button "Done editing"
 wait for button "Edit mode"
 wait gone group "Edit panel"
@@ -47,6 +48,7 @@ click button "Inspector" in "Ailuros Project"
 wait for group "Inspector" in "Ailuros Project"
 expect label "Selected object" in "Ailuros Project" value "*A2*"
 expect label "Selected object" in "Ailuros Project" painted
+snapshot "selection"
 click button "Project" in "Ailuros Project"
 wait for group "Project" in "Ailuros Project"
 expect label "Selected object" in "Ailuros Project" value "*A2*"
@@ -58,11 +60,13 @@ expect label "Selected object" in "Ailuros Project" value "*A2*"
 key Shift+Tab
 expect button "Project" in "Ailuros Project" focused
 expect button "Project" in "Ailuros Project" ringed
+snapshot "project-focus"
 key Enter
 wait for group "Project" in "Ailuros Project"
 expect label "Selected object" in "Ailuros Project" value "*A2*"
 key Tab
 expect button "Inspector" in "Ailuros Project" ringed
+snapshot "inspector-focus"
 key Enter
 wait for group "Inspector" in "Ailuros Project"
 expect label "Selected object" in "Ailuros Project" value "*A2*"

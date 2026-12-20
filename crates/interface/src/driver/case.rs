@@ -242,6 +242,9 @@ pub enum Step {
     Idle(f64),
     /// `place "Name"`: a kind of the store, by its name or its kind, at the centre of the view.
     Place(String),
+    /// `front group "Title" #N`: select the matching placement and run
+    /// Bring to front before interacting with an overlapping view.
+    Front(Target),
     /// `emit "event" [item "Title" | text "…" | number N]`: a named event from the root scope.
     Emit(String, Payload),
     /// `retitle "Title" "New title"`: the Record with this title gets another, as an edit made in
@@ -1043,6 +1046,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 });
                 None
             }
+            "front" => Some(Step::Front(r.target().map_err(at)?)),
             "click" => Some(Step::Click(r.target().map_err(at)?, false)),
             "right-click" => Some(Step::Click(r.target().map_err(at)?, true)),
             "hover" => Some(Step::Hover(r.target().map_err(at)?)),

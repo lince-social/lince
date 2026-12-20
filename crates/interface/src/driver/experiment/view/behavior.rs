@@ -36,11 +36,41 @@ pub(super) fn nominal(
             ));
         }
     }
+    let written = value_field(text, q, unit, suffix)?;
+    Ok((q, written, if suffix.is_empty() { "1" } else { suffix }))
+}
+
+/// Use the same engineering notation as a native sheet edit when both
+/// readers recover the exact typed quantity. Other model units keep their
+/// explicit suffix, including study inputs that have no KiCad shorthand.
+fn value_field(text: &str, q: f64, unit: &str, suffix: &str) -> Result<String, String> {
+    if matches!(unit, "ohm" | "farad" | "henry")
+        && let Ok((value, written)) = super::super::selected::sheet_value(text, suffix)
+        && value == q && inputs::quantity(&written, unit) == Ok(q)
+    {
+        return Ok(written);
+    }
     let written = format!("{q} {suffix}").trim().to_owned();
     if inputs::quantity(&written, unit)? != q {
         return Err("The nominal value would change on the sheet.".into());
     }
-    Ok((q, written, if suffix.is_empty() { "1" } else { suffix }))
+    Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_linked_resistor_and_a_native_symbol_write_one_readable_value() {
+        let quantity = typed("2 kΩ", "ohm").unwrap();
+        let field = value_field("2 kΩ", quantity, "ohm", "Ω").unwrap();
+        assert_eq!(field, "2k");
+        assert_eq!(inputs::quantity(&field, "ohm").unwrap(), 2000.);
+        assert_eq!(super::super::super::circuit::value(&field), Some(2000.));
+        assert!(typed("2 kV", "ohm").is_err());
+        assert_eq!(value_field("5 V", 5., "volt", "V").unwrap(), "5 V");
+    }
 }
 
 fn edit(

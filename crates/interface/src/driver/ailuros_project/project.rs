@@ -1468,11 +1468,17 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
         let _ = w.get(shared.turn);
         refresh_contents(&shared);
         let contents = shared.work.contents.borrow();
-        Arc::from(format!(
-            "{} member(s) · {}",
-            contents.len(),
-            travelling(&shared)
-        ))
+        let mut folders = std::collections::BTreeMap::new();
+        for member in contents.iter() {
+            if let Some((folder, _)) = member.path.split_once('/') {
+                *folders.entry(folder).or_insert(0usize) += 1;
+            }
+        }
+        let mut summary = format!("{} member(s) · {}", contents.len(), travelling(&shared));
+        for (folder, n) in folders {
+            summary.push_str(&format!(" · {folder} ({n})"));
+        }
+        Arc::from(summary)
     });
     section
 }

@@ -27,6 +27,35 @@ click field "Device nominal" in "Ailuros Project"
 key Ctrl+A
 type "5 V"
 click button "New two-terminal device" in "Ailuros Project"
+# This synthetic package is also going to a board. Request plated pads
+# on the measured leads and give each body its own measured outline.
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad width" in "Ailuros Project"
+key Ctrl+A
+type "1.8"
+click field "Pad height" in "Ailuros Project"
+key Ctrl+A
+type "1.8"
+click field "Pad drill" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Pads at leads" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Sketched 2 through-hole pads at the measured leads.*"
+click field "Outline width" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Outline X" in "Ailuros Project"
+key Ctrl+A
+type "1.27"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Measured outline" in "Ailuros Project"
 click button "Preview in new sheet" in "Ailuros Project"
 click button "Accept library edit" in "Ailuros Project"
 wait for label "Project library" in "Ailuros Project" value "*symbol Cell (2 pins)*"
@@ -40,6 +69,21 @@ click field "Device nominal" in "Ailuros Project"
 key Ctrl+A
 type "72134.752 Ω"
 click button "New two-terminal device" in "Ailuros Project"
+click button "Pads at leads" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Sketched 2 through-hole pads at the measured leads.*"
+click field "Outline width" in "Ailuros Project"
+key Ctrl+A
+type "12.7"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Outline X" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Measured outline" in "Ailuros Project"
 click button "Preview in new sheet" in "Ailuros Project"
 click button "Accept library edit" in "Ailuros Project"
 wait for label "Project library" in "Ailuros Project" value "*symbol Timing (2 pins)*"
@@ -56,6 +100,21 @@ click field "Initial capacitor voltage" in "Ailuros Project"
 key Ctrl+A
 type "1.6666666666666667 V"
 click button "New two-terminal device" in "Ailuros Project"
+click button "Pads at leads" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Sketched 2 through-hole pads at the measured leads.*"
+click field "Outline width" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Outline X" in "Ailuros Project"
+key Ctrl+A
+type "1.27"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Measured outline" in "Ailuros Project"
 click button "Preview in new sheet" in "Ailuros Project"
 click button "Accept library edit" in "Ailuros Project"
 wait for label "Project library" in "Ailuros Project" value "*symbol Storage (2 pins)*"
@@ -65,6 +124,21 @@ type "LED"
 click button "Start from example" in "Ailuros Project"
 click button "Publish revision" in "Ailuros Project"
 wait for label "Library model" in "Ailuros Project" value "Starter_LED · *published as *"
+click button "Pads at leads" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Sketched 2 through-hole pads at the measured leads.*"
+click field "Outline width" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Outline X" in "Ailuros Project"
+key Ctrl+A
+type "1.27"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Measured outline" in "Ailuros Project"
 click button "Preview in new sheet" in "Ailuros Project"
 click button "Accept library edit" in "Ailuros Project"
 wait for label "Project library" in "Ailuros Project" value "*symbol Starter_LED (2 pins)*"
@@ -74,6 +148,21 @@ type "Schmitt trigger"
 click button "Start from example" in "Ailuros Project"
 click button "Publish revision" in "Ailuros Project"
 wait for label "Library model" in "Ailuros Project" value "Starter_Schmitt · *published as *"
+click button "Pads at leads" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Sketched 4 through-hole pads at the measured leads.*"
+click field "Outline width" in "Ailuros Project"
+key Ctrl+A
+type "10.16"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Outline X" in "Ailuros Project"
+key Ctrl+A
+type "3.81"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Measured outline" in "Ailuros Project"
 click button "Preview in new sheet" in "Ailuros Project"
 click button "Accept library edit" in "Ailuros Project"
 wait for label "Project library" in "Ailuros Project" value "*symbol Starter_Schmitt (4 pins)*"

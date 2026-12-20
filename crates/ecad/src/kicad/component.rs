@@ -1335,6 +1335,38 @@ impl ComponentDraft {
         Ok(())
     }
 
+    /// Sketch a board land pattern only on request. The measured leads
+    /// set the centres and contact numbers. The builder supplies the pad
+    /// dimensions and the drill, and still has to specify the body outline.
+    pub fn pads_at_leads(
+        &mut self,
+        shape: &str,
+        width: &str,
+        height: &str,
+        drill: &str,
+    ) -> Result<()> {
+        if self.leads.is_empty() {
+            return Err("measure the leads before sketching pads at their centres".into());
+        }
+        if !self.pads.is_empty() {
+            return Err("remove the existing pads before sketching a new pattern".into());
+        }
+        let hole = mm_to_nm(drill, "drill")?;
+        let mut plated = self.clone();
+        for lead in &self.leads {
+            if lead.diameter >= hole {
+                return Err(format!(
+                    "pad {} needs a drill larger than the {} mm lead",
+                    lead.number, nm_to_mm(lead.diameter)
+                ));
+            }
+            let [x, y] = lead.at.map(nm_to_mm);
+            plated.add_pad(&lead.number, "thru_hole", shape, &x, &y, width, height, drill)?;
+        }
+        self.pads = plated.pads;
+        Ok(())
+    }
+
     /// Remove a lead by number.
     pub fn remove_lead(&mut self, number: &str) -> Result<()> {
         let before = self.leads.len();

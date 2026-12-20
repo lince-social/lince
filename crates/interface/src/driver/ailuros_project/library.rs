@@ -622,6 +622,24 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
+    {
+        let v = view.clone();
+        look::button(w, row, "Pads at leads", move |w| {
+            let [kind, shape, width, height, drill] = [pad_kind, pad_shape, pad_w, pad_h, pad_drill]
+                .map(|f| look::field_text(w, f));
+            change(w, &v, |draft| {
+                if kind.trim() != "thru_hole" {
+                    return Err("Choose thru_hole to fit the measured leads.".into());
+                }
+                draft.pads_at_leads(&shape, &width, &height, &drill)?;
+                Ok(format!(
+                    "Sketched {} through-hole pads at the measured leads. Check the body outline before accepting.",
+                    draft.pads.len()
+                ))
+            });
+        });
+    }
+
     // Measure the leads of a leaded part, which needs no footprint, and show every binding.
     behavior::bindings_controls(w, section, view);
 
@@ -1565,6 +1583,26 @@ mod tests {
     use lince_ailuros_package::read::Archive;
     use lince_ailuros_project::session::Session;
     use lince_world::cad::edit as part_edit;
+
+    #[test]
+    fn the_board_pattern_uses_the_measured_leads_and_refuses_a_partial_fit() {
+        let mut draft = ComponentDraft::new("Storage", "C").unwrap();
+        draft.draw_body("5.08", "7.62").unwrap();
+        draft.add_pin("1", "+", "passive", "left").unwrap();
+        draft.add_pin("2", "-", "passive", "right").unwrap();
+        draft.add_lead("1", "0", "0", "0.5").unwrap();
+        draft.add_lead("2", "2.54", "0", "0.8").unwrap();
+        assert!(draft.pads_at_leads("circle", "1.8", "1.8", "0.8").is_err());
+        assert!(draft.pads.is_empty());
+        draft.pads_at_leads("circle", "1.8", "1.8", "1").unwrap();
+        assert_eq!(draft.pads.len(), 2);
+        assert_eq!(draft.pads[1].at, [2_540_000, 0]);
+        assert_eq!(draft.pads[1].drill, Some(1_000_000));
+        assert!(draft.pads_at_leads("circle", "2", "2", "1.2").is_err());
+        assert_eq!(draft.pads[1].drill, Some(1_000_000));
+        draft.measure_outline("5.08", "2.54", "1.27", "0").unwrap();
+        assert!(draft.findings().is_empty(), "{:?}", draft.findings());
+    }
 
     /// `local_part` in the editor: the Divider package reopened from its archive alone lists J1
     /// with its square first pad and two round pads, sizes and drills, and R_Test with its

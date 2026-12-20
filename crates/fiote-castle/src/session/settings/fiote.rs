@@ -718,7 +718,13 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 }
                 let more = w.signal(false);
                 let cue = w.node(value, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
-                note(w, cue, "More below: scroll inside Instructions");
+                // A detached label can keep its last bounds in the accessible
+                // tree. Give the text the same lifetime as the overflow.
+                w.effect(move |w| {
+                    if w.get(more) {
+                        note(w, cue, "More below: scroll inside Instructions");
+                    }
+                });
                 only_when(w, cue, move |w| w.get(more));
                 note(w, value, "Saves as you type");
                 overflows(w, parent, f, more);

@@ -126,6 +126,10 @@ jobs:
               "karma": ("engine", "--test karma_actions --test karma_editor", ""),
               "engine": ("engine", "--lib ailuros", ""),
               "cell": ("lince-cell", "--test geist_coverage", ""),
+              "owners": ("lince-cell lince-life lince-stage", "--lib -- module_transfer karma::firmware karma::ailuros keyboard_focus_loss_rejects_a_projected_release_and_clears_the_hand_cursor", ""),
+              # Keep the two optimized measurements on independent runners.
+              "perf-board": ("lince-ecad", "--release --test b43 -- --ignored --exact b43_frame_budget --test-threads=1 --nocapture", ""),
+              "perf-circuit": ("lince-network-solver", "--release --test circuit -- --ignored --exact b54_resources --test-threads=1 --nocapture", ""),
               "interface": ("lince-interface", "--lib", "ffmpeg"),
               # The checked-in bench ELF rebuilds byte for byte from its Rust source.
               "riscv": ("lince-ailuros", "--test ailuros_c3 -- --ignored bench_firmware_rebuilds_from_its_rust_source", ""),
@@ -230,6 +234,9 @@ jobs:
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
           export RUST_MIN_STACK=33554432
+          if [[ $GROUP == perf-* ]]; then
+            { echo "revision $REVISION"; rustc -Vv; uname -a; lscpu; cat /proc/meminfo; } > "$out/machine.log"
+          fi
           read -ra args <<< "$ARGS"
           # Arguments after `--` go to the test binaries; the build alone takes those before it.
           build_args=()
@@ -246,8 +253,9 @@ jobs:
               log=$out/verification-tests.log
               { echo "revision $REVISION"; cargo test --locked --no-fail-fast -p "$PACKAGES" "${tests[@]}" 2>&1; } | tee "$log"
               echo "verification-tests ${PIPESTATUS[0]}" >> "$out/status.txt"
-              drive+=(--tests "$log" --revision "$REVISION" --report "$out/$name-report.json")
+              drive+=(--tests "$log")
             fi
+            drive+=(--revision "$REVISION" --report "$out/$name-report.json")
             cargo build --locked -p "$PACKAGES" "${features[@]}" 2>&1 | tee "$out/$name.log"
             build=${PIPESTATUS[0]}
             if (( build == 0 )); then
@@ -417,7 +425,7 @@ jobs:
           set -euo pipefail
           # The log stays in the workspace: runner.temp names a host path inside a container job.
           export LINCE_CAD_WORKERS="$PWD/target/cad/release"
-          cargo test --locked -p lince-laboratory --test ailuros_cad_workers -- --ignored --nocapture \
+          cargo test --locked -p lince-laboratory --test ailuros_cad_workers -- --include-ignored --nocapture \
             2>&1 | tee target/cad-workers.log
       - name: Upload the log
         if: ${{ !cancelled() }}
@@ -485,7 +493,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
-          cargo test --locked -p lince-ailuros --test firmware_chain -- --ignored --nocapture \
+          bash .github/ailuros-workers.sh cargo test --locked -p lince-ailuros --test firmware_chain -- --ignored --nocapture \
             2>&1 | tee "$RUNNER_TEMP/out/firmware-target.log"
       - name: Upload the log
         if: ${{ !cancelled() }}
@@ -608,7 +616,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
           export RUST_MIN_STACK=33554432
-          cargo test --locked -p lince-interface --lib _with_ngspice -- --ignored \
+          bash .github/ailuros-workers.sh cargo test --locked -p lince-interface --lib _with_ngspice -- --ignored \
             --nocapture 2>&1 | tee "$RUNNER_TEMP/out/ngspice-reference.log"
       - name: Upload the log
         if: ${{ !cancelled() }}
@@ -661,7 +669,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
-          cargo test --locked -p lince-worker --test fmi_host -- --ignored --nocapture 2>&1 \
+          bash .github/ailuros-workers.sh cargo test --locked -p lince-worker --test fmi_host -- --ignored --nocapture 2>&1 \
             | tee "$RUNNER_TEMP/out/fmi-reference.log"
       - name: Upload the log
         if: ${{ !cancelled() }}
@@ -718,7 +726,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
-          cargo test --locked -p lince-ecad --test kicad_reference --test kicad -- --ignored \
+          cargo test --locked --no-fail-fast -p lince-ecad -p lince-ailuros-project \
+            --test kicad_reference --test kicad --test independent_reader -- --ignored \
             --nocapture 2>&1 | tee "$RUNNER_TEMP/out/kicad-reference.log"
       # Authoring, "Support independent checks with KiCad CLI": the Castle's own check, run by the
       # confined worker. The confined job unshares a user and a network namespace; Ubuntu 24.04's
@@ -742,7 +751,7 @@ jobs:
         run: |
           set -euo pipefail
           export RUST_MIN_STACK=33554432
-          cargo test --locked -p lince-interface --lib \
+          bash .github/ailuros-workers.sh cargo test --locked -p lince-interface --lib \
             the_divider_checked_with_kicad_cli_agrees_with_its_sheet -- --ignored --nocapture \
             2>&1 | tee "$RUNNER_TEMP/out/kicad-check.log"
       - name: Upload the log

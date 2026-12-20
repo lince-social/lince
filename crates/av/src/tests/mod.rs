@@ -22,10 +22,19 @@ pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
     pub fn new(name: &str) -> Scratch {
-        let dir = std::env::temp_dir().join(format!("lince-av-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("a scratch directory");
-        Scratch(dir)
+        use std::sync::atomic::{AtomicU64, Ordering};
+        // A harness runs several tests in one process. Even fixtures with
+        // identical file names must have distinct /proc decoder identities.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        loop {
+            let index = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!("lince-av-{name}-{}-{index}", std::process::id()));
+            match std::fs::create_dir(&dir) {
+                Ok(()) => return Scratch(dir),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("creating {}: {error}", dir.display()),
+            }
+        }
     }
 
     pub fn path(&self, file: &str) -> PathBuf {
@@ -43,6 +52,17 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn overlapping_video_fixtures_never_share_or_remove_each_others_files() {
+    let first = Scratch::new("video-size");
+    let path = first.write("size.mkv", b"one");
+    {
+        let second = Scratch::new("video-size");
+        assert_ne!(path, second.write("size.mkv", b"two"));
+    }
+    assert_eq!(std::fs::read(path).unwrap(), b"one");
 }
 
 /// A source being played, the screen that shows it, and the clock both read.

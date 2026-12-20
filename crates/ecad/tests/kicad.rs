@@ -1592,6 +1592,54 @@ fn the_reader_keeps_quoting_numbers_and_spans() {
 }
 
 #[test]
+fn indexed_nodes_follow_preorder_through_unequal_replacements_and_refusals() {
+    use lince_ecad::kicad::sexpr::Node;
+    fn visit(src: &Source, current: &Node, at: &mut usize) {
+        let i = *at;
+        assert!(std::ptr::eq(src.node(i).unwrap(), current));
+        let span = src.span(i).unwrap();
+        assert!(span.start < span.end && span.end <= src.bytes().len());
+        *at += 1;
+        let mut children = Vec::new();
+        for child in current.items() {
+            children.push(*at);
+            visit(src, child, at);
+        }
+        assert_eq!(src.children(i), children);
+        let matches: Vec<_> = children.into_iter().zip(current.items())
+            .filter_map(|(j, node)| (node.head() == Some("x")).then_some(j))
+            .collect();
+        assert_eq!(src.children_named(i, "x"), matches);
+        assert_eq!(src.child_named(i, "x"), matches.first().copied());
+    }
+    let check = |s: &Source| {
+        let mut n = 0;
+        visit(s, s.root(), &mut n);
+        assert_eq!(n, s.len());
+        assert!(s.node(n).is_none());
+        assert!(s.children(usize::MAX).is_empty());
+        assert!(s.find(&[]).is_empty());
+        assert_eq!(s.find(&["a", "x"]), s.children_named(0, "x"));
+    };
+    let mut s = Source::parse("a", r#"(a (x (x "ü")) () b (x 3) (z (x 4)))"#.as_bytes()).unwrap();
+    check(&s);
+    let x = s.find(&["a", "x"])[0];
+    let old = s.clone();
+    s.splice(x, &Node::list("x", vec![])).unwrap();
+    assert!(s.find(&["a", "x", "x"]).is_empty());
+    assert_eq!(old.find(&["a", "x", "x"]).len(), 1);
+    check(&old);
+    check(&s);
+    let before = s.bytes().to_vec();
+    assert!(s.splice(0, &Node::List(vec![])).is_err());
+    assert_eq!(s.bytes(), before);
+    check(&s);
+    s.splice(x, old.node(x).unwrap()).unwrap();
+    check(&s);
+    assert_eq!(s.root(), old.root());
+}
+
+#[test]
 fn splicing_rewrites_only_the_affected_span() {
     let original = member("electronics/divider.kicad_sch");
     let mut source =

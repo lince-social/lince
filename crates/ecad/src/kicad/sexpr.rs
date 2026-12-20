@@ -148,6 +148,20 @@ pub enum Rewrite {
     },
 }
 
+/// All byte offsets and indices fit in 32 bits under the reader's limits.
+/// Indexing by parent and ordinal keeps lookups bounded by the nesting
+/// depth and lets a search jump over any unrelated subtree.
+#[derive(Clone, Copy, Debug)]
+struct Location {
+    start: u32,
+    end: u32,
+    parent: u32,
+    ordinal: u32,
+    after: u32,
+}
+
+const _: () = assert!(MAX_BYTES <= u32::MAX as usize && MAX_NODES <= u32::MAX as usize);
+
 /// A parsed KiCad source: the original bytes, the tree, and one span per node in
 /// pre-order. Node indices are pre-order positions and stay valid until a
 /// [`Source::rewrite`] call, which re-parses and renumbers.
@@ -156,7 +170,7 @@ pub struct Source {
     file: String,
     bytes: Vec<u8>,
     root: Node,
-    spans: Vec<Span>,
+    spans: Vec<Location>,
 }
 
 impl Source {
@@ -169,18 +183,17 @@ impl Source {
                 bytes.len()
             ));
         }
-        let text = std::str::from_utf8(bytes)
-            .map_err(|e| format!("{file}: not UTF-8 ({e})"))?
-            .to_string();
+        std::str::from_utf8(bytes)
+            .map_err(|e| format!("{file}: not UTF-8 ({e})"))?;
         let mut reader = Reader {
             file,
-            bytes: text.as_bytes(),
+            bytes,
             pos: 0,
             nodes: 0,
             spans: Vec::new(),
         };
         reader.skip_space();
-        let root = reader.node(1)?;
+        let root = reader.node(1, 0, 0)?;
         reader.skip_space();
         if reader.pos != reader.bytes.len() {
             return Err(reader.fault(reader.pos, "trailing content after the root expression"));
@@ -225,28 +238,18 @@ impl Source {
     }
     /// The byte span of a node.
     pub fn span(&self, index: usize) -> Option<Span> {
-        self.spans.get(index).copied()
+        let loc = self.spans.get(index)?;
+        Some(Span { start: loc.start as usize, end: loc.end as usize })
     }
     /// The node at a pre-order index.
     pub fn node(&self, index: usize) -> Option<&Node> {
-        fn walk<'a>(node: &'a Node, at: &mut usize, target: usize) -> Option<&'a Node> {
-            let me = *at;
-            *at += 1;
-            if me == target {
-                return Some(node);
-            }
-            for item in node.items() {
-                if let Some(found) = walk(item, at, target) {
-                    return Some(found);
-                }
-            }
-            None
+        if index == 0 {
+            return Some(&self.root);
         }
-        if index >= self.spans.len() {
-            return None;
-        }
-        walk(&self.root, &mut 0, index)
+        let loc = self.spans.get(index)?;
+        self.node(loc.parent as usize)?.items().get(loc.ordinal as usize)
     }
+
     /// 1-based line number of a byte offset.
     pub fn line_of(&self, offset: usize) -> usize {
         1 + self.bytes[..offset.min(self.bytes.len())]
@@ -265,30 +268,32 @@ impl Source {
     /// Pre-order indices of nodes reached by following head symbols from the root.
     /// `find(&["kicad_sch", "symbol"])` lists every top-level symbol instance.
     pub fn find(&self, path: &[&str]) -> Vec<usize> {
-        fn walk(node: &Node, at: &mut usize, path: Option<&[&str]>, out: &mut Vec<usize>) {
-            let me = *at;
-            *at += 1;
-            let mut descend = None;
-            if let Some(path) = path
-                && !path.is_empty()
-                && node.head() == Some(path[0])
-            {
-                if path.len() == 1 {
-                    out.push(me);
-                } else {
-                    descend = Some(&path[1..]);
+        fn descend(source: &Source, i: usize, node: &Node, rest: &[&str], out: &mut Vec<usize>) {
+            let Some((&head, tail)) = rest.split_first() else {
+                out.push(i);
+                return;
+            };
+            for (index, item) in source.indexed_items(i, node) {
+                if item.head() == Some(head) {
+                    descend(source, index, item, tail, out);
                 }
-            }
-            for item in node.items() {
-                walk(item, at, descend, out);
             }
         }
         let mut out = Vec::new();
-        if path.is_empty() {
-            return out;
+        if let Some((&root, tail)) = path.split_first()
+            && self.root.head() == Some(root)
+        {
+            descend(self, 0, &self.root, tail, &mut out);
         }
-        walk(&self.root, &mut 0, Some(path), &mut out);
         out
+    }
+
+    fn indexed_items<'a>(&'a self, parent: usize, node: &'a Node) -> impl Iterator<Item = (usize, &'a Node)> {
+        node.items().iter().scan(parent + 1, |at, item| {
+            let index = *at;
+            *at = self.spans[index].after as usize;
+            Some((index, item))
+        })
     }
 
     /// Direct child indices of a list node.
@@ -296,24 +301,21 @@ impl Source {
         let Some(node) = self.node(parent) else {
             return Vec::new();
         };
-        let mut at = parent + 1;
-        let mut out = Vec::new();
-        for item in node.items() {
-            out.push(at);
-            at += item.size();
-        }
-        out
+        self.indexed_items(parent, node).map(|(i, _)| i).collect()
     }
     /// Direct child indices whose head symbol is `head`.
     pub fn children_named(&self, parent: usize, head: &str) -> Vec<usize> {
-        self.children(parent)
-            .into_iter()
-            .filter(|i| self.node(*i).and_then(Node::head) == Some(head))
+        let Some(node) = self.node(parent) else {
+            return Vec::new();
+        };
+        self.indexed_items(parent, node)
+            .filter_map(|(i, item)| (item.head() == Some(head)).then_some(i))
             .collect()
     }
     /// First direct child index whose head symbol is `head`.
     pub fn child_named(&self, parent: usize, head: &str) -> Option<usize> {
-        self.children_named(parent, head).into_iter().next()
+        self.indexed_items(parent, self.node(parent)?)
+            .find_map(|(i, item)| (item.head() == Some(head)).then_some(i))
     }
     /// The UUID carried by a node, if it has a `(uuid ...)` child.
     pub fn uuid(&self, node_index: usize) -> Option<&str> {
@@ -558,7 +560,7 @@ struct Reader<'a> {
     bytes: &'a [u8],
     pos: usize,
     nodes: usize,
-    spans: Vec<Span>,
+    spans: Vec<Location>,
 }
 impl Reader<'_> {
     fn fault(&self, offset: usize, why: &str) -> String {
@@ -573,18 +575,21 @@ impl Reader<'_> {
             self.pos += 1;
         }
     }
-    fn claim(&mut self) -> Result<usize> {
+    fn claim(&mut self, parent: usize, ordinal: usize) -> Result<usize> {
         self.nodes += 1;
         if self.nodes > MAX_NODES {
             return Err(self.fault(self.pos, "node count limit reached"));
         }
-        self.spans.push(Span {
-            start: self.pos,
-            end: self.pos,
+        self.spans.push(Location {
+            start: self.pos as u32,
+            end: self.pos as u32,
+            parent: parent as u32,
+            ordinal: ordinal as u32,
+            after: self.nodes as u32,
         });
         Ok(self.spans.len() - 1)
     }
-    fn node(&mut self, depth: usize) -> Result<Node> {
+    fn node(&mut self, depth: usize, parent: usize, ordinal: usize) -> Result<Node> {
         if depth > MAX_DEPTH {
             return Err(self.fault(self.pos, "nesting depth limit reached"));
         }
@@ -594,7 +599,7 @@ impl Reader<'_> {
         };
         match first {
             b'(' => {
-                let me = self.claim()?;
+                let me = self.claim(parent, ordinal)?;
                 self.pos += 1;
                 let mut items = Vec::new();
                 loop {
@@ -607,18 +612,16 @@ impl Reader<'_> {
                         None => {
                             return Err(self.fault(start, "unterminated list"));
                         }
-                        Some(_) => items.push(self.node(depth + 1)?),
+                        Some(_) => items.push(self.node(depth + 1, me, items.len())?),
                     }
                 }
-                self.spans[me] = Span {
-                    start,
-                    end: self.pos,
-                };
+                self.spans[me].end = self.pos as u32;
+                self.spans[me].after = self.nodes as u32;
                 Ok(Node::List(items))
             }
             b')' => Err(self.fault(self.pos, "unbalanced closing parenthesis")),
             b'"' => {
-                let me = self.claim()?;
+                let me = self.claim(parent, ordinal)?;
                 self.pos += 1;
                 let mut text = String::new();
                 loop {
@@ -674,14 +677,12 @@ impl Reader<'_> {
                         return Err(self.fault(start, "atom length limit reached"));
                     }
                 }
-                self.spans[me] = Span {
-                    start,
-                    end: self.pos,
-                };
+                self.spans[me].end = self.pos as u32;
+                self.spans[me].after = self.nodes as u32;
                 Ok(Node::Atom(Atom::String(text)))
             }
             _ => {
-                let me = self.claim()?;
+                let me = self.claim(parent, ordinal)?;
                 while self.pos < self.bytes.len() {
                     let c = self.bytes[self.pos];
                     if c.is_ascii_whitespace() || matches!(c, b'(' | b')' | b'"') {
@@ -696,10 +697,8 @@ impl Reader<'_> {
                 let text = std::str::from_utf8(raw)
                     .map_err(|_| self.fault(start, "malformed UTF-8 in symbol"))?
                     .to_string();
-                self.spans[me] = Span {
-                    start,
-                    end: self.pos,
-                };
+                self.spans[me].end = self.pos as u32;
+                self.spans[me].after = self.nodes as u32;
                 let numeric = looks_numeric(&text);
                 Ok(Node::Atom(if numeric {
                     Atom::Number(text)

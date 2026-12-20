@@ -603,7 +603,7 @@ fn emit_node(
     }
     if own_box
         && let Some((item, _)) = w.focus.filter(|f| f.1 == n)
-        && (w.focus_by_keyboard || w.rows.handlers.get(&n).is_some_and(|h| h.focus_ring))
+        && w.shows_ring_when_focused(n)
     {
         let offset = w
             .rows

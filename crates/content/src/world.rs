@@ -2164,6 +2164,8 @@ impl World {
         let by_keyboard = self.in_key;
         if new == self.focus {
             if self.focus_by_keyboard != by_keyboard && new.is_some() {
+                // On the same control the ring can disappear as well as appear.
+                self.repaint_focus_ring(new.map(|f| f.1));
                 self.focus_by_keyboard = by_keyboard;
                 self.repaint_focus_ring(new.map(|f| f.1));
             }
@@ -2173,8 +2175,10 @@ impl World {
         if let Some(node) = old && self.pressed.is_some_and(|p| p.1 == node) {
             self.cancel_press();
         }
-        self.focus_by_keyboard = by_keyboard;
+        // A pointer move between ordinary buttons has no ring to remove.
+        // A keyboard ring on the previous control must still be erased.
         self.repaint_focus_ring(old);
+        self.focus_by_keyboard = by_keyboard;
         self.repaint_focus_ring(new.map(|f| f.1));
         if let Some(s) = self.focus_sig {
             self.notify(s);
@@ -2257,9 +2261,14 @@ impl World {
         self.focus.map(|f| f.1)
     }
 
+    pub(crate) fn shows_ring_when_focused(&self, n: NodeIdx) -> bool {
+        self.focus_by_keyboard || self.rows.handlers.get(&n).is_some_and(|h| h.focus_ring)
+    }
+
     fn repaint_focus_ring(&mut self, n: Option<NodeIdx>) {
         if let Some(n) = n
             && self.rows.is_live(n)
+            && self.shows_ring_when_focused(n)
         {
             self.paint_dirty.insert(self.rows.boundary[n as usize]);
         }

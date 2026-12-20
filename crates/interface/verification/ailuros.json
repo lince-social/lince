@@ -15827,6 +15827,24 @@
      "tolerance": "no clipped edge and exactly one reload",
      "evidence": "Stage double with the reserved top bar, matching release capture and panel measurements",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Keyboard navigation and opt-in pointer rings repaint both changes of visible focus",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/content/tests/protocol.rs",
+       "name": "focus_changes_paint_and_erase_visible_rings"
+      }
+     },
+     "positive": "Enter the first button with Tab and retain focus on it by pointer. Repeat while leaving the button entirely and then with the pointer ring enabled",
+     "failure": "A hidden pointer ring must leave the section clean. A previous keyboard ring must disappear on both paths",
+     "expected": "The Stage receives one extra rectangle exactly when the focus ring is visible",
+     "independent": "Published Stage primitive counts before and after each change in input modality",
+     "units": "rectangles",
+     "tolerance": "One while visible and zero thereafter",
+     "evidence": "Content protocol test and narrow-window focus captures",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

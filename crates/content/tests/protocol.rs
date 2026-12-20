@@ -192,6 +192,52 @@ fn a_queued_release_cannot_hide_pressed_button_feedback() {
     }
 }
 
+/// A pointer on an ordinary button paints its pressed state only. Losing
+/// keyboard focus and opting into persistent rings still repaint the box.
+#[test]
+fn focus_changes_paint_and_erase_visible_rings() {
+    use lince_content::text::keys::keysym;
+    let mut d = double();
+    d.w().add_item(
+        1,
+        "Buttons",
+        Rc::new(|w: &mut World, _, root| {
+            let b = w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), "Select");
+            w.on_click(b, Action::Fn(Rc::new(|_, _| {})));
+            w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+            w.rows.handlers.entry(b).or_default().focusable = true;
+        }),
+    );
+    d.place(1, [0., 0.], [240., 120.], Lod::Live);
+    d.pump();
+    d.attach();
+    d.focus = Some(1);
+    let b = d.find(Role::Button, "Select").unwrap();
+    let count = |d: &StageDouble| d.items[&1].chunks.iter().map(|r| r.count).sum::<u32>();
+    let plain = count(&d);
+    d.press(keysym::TAB);
+    assert_eq!(d.w().focus, Some((1, b)));
+    assert_eq!(count(&d), plain + 1);
+    d.w().set_focus(Some(b));
+    d.pump();
+    assert_eq!(count(&d), plain, "pointer focus on the same button");
+    d.w().set_focus(None);
+    assert!(d.w().paint_dirty.is_empty());
+    d.pump();
+    d.press(keysym::TAB);
+    assert_eq!(count(&d), plain + 1);
+    d.w().set_focus(None);
+    d.pump();
+    assert_eq!(count(&d), plain, "old keyboard ring erased");
+    d.w().rows.handlers.get_mut(&b).unwrap().focus_ring = true;
+    d.w().set_focus(Some(b));
+    d.pump();
+    assert_eq!(count(&d), plain + 1, "explicit pointer ring");
+    d.w().set_focus(None);
+    d.pump();
+    assert_eq!(count(&d), plain);
+}
+
 /// A press acts on the control that was displayed, or on nothing; its release goes with it
 /// (C12.3, the `05s` E4 check).
 #[test]

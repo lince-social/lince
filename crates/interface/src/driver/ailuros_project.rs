@@ -3080,6 +3080,8 @@ mod tests {
         let open = stage.find(Role::Button, "Open").unwrap();
         let inspect = stage.find(Role::Button, "Inspect").unwrap();
         let owner = stage.find(Role::Group, "Project").unwrap();
+        stage.click(Role::Button, "Inspect").unwrap();
+        assert_eq!(stage.c.w.focus, Some((1, inspect)));
         let w = &stage.c.w;
         assert_eq!(w.rows.boundary[open as usize], owner);
         assert_ne!(w.rows.boundary[inspect as usize], owner);

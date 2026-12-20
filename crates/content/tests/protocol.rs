@@ -40,6 +40,48 @@ fn panel() -> Visual {
     }
 }
 
+/// A large scrolling project can run out of primitive space halfway
+/// through a turn. No input is needed to repaint it after the grant.
+#[test]
+fn a_block_grant_restores_every_section_in_its_original_slot() {
+    let mut d = double();
+    let reserved = d.w().enc.alloc.alloc(lince_wire::gpu::BLOCK_PRIMS).unwrap();
+    d.w().add_item(
+        1,
+        "Project",
+        Rc::new(|w: &mut World, _, root| {
+            let body = w.node(
+                root,
+                NodeKind::Scroll,
+                LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y(),
+                Visual::NONE,
+            );
+            for name in ["Project", "Bench", "History"] {
+                let section = w.owner_node(body, NodeKind::Box, LayoutStyle::column(), panel());
+                w.label(section, LayoutStyle::default(), ink(14.), name);
+            }
+        }),
+    );
+    d.place(1, [0., 0.], [480., 360.], Lod::Live);
+    d.pump();
+    let w = &d.c.w;
+    let live = &w.items[&1];
+    let shown = &d.items[&1];
+    assert_eq!(w.enc.stats.blocks_requested, 1);
+    assert_eq!(live.chunks.len(), shown.chunks.len());
+    assert!(shown.summary.is_some_and(|r| r.count > 0));
+    let mut painted = 0;
+    for (&owner, &range) in live.chunks.iter().zip(&shown.chunks) {
+        assert_eq!(w.owners[&owner].chunk, Some(range));
+        if range.count > 0 {
+            assert_eq!(range.block, 1);
+            painted += 1;
+        }
+    }
+    assert!(painted >= 3, "all three section labels must be present");
+    d.w().enc.alloc.free(reserved);
+}
+
 /// A row freed and its slot used again in the same turn, by a row without semantics, is another
 /// row: the freed row's name leaves the test protocol's index (found by Boards, 27 November; the
 /// sweep looked only for rows that were not live).

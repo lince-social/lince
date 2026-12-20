@@ -228,6 +228,10 @@ pub struct Encoder {
     scratch: Vec<Prim>,
     uses: Vec<(u32, u32)>,
     block_requested: bool,
+    // An item can have more live chunks than fit in its first grant.
+    // Only a grant reawakens these owners, and only if their slots still match.
+    waiting: FxHashMap<NodeIdx, u32>,
+    waiting_summaries: BTreeSet<ItemId>,
     pub stats: EncodeStats,
 }
 
@@ -250,6 +254,8 @@ impl Encoder {
             scratch: Vec::with_capacity(1024),
             uses: Vec::with_capacity(256),
             block_requested: false,
+            waiting: FxHashMap::default(),
+            waiting_summaries: BTreeSet::new(),
             stats: EncodeStats::default(),
         }
     }
@@ -316,6 +322,23 @@ impl Encoder {
         self.stats.prims += prims.len() as u64;
         self.stats.bytes += size_of_val(prims) as u64;
         Some(r)
+    }
+}
+
+/// Resume a blocked publication, including owners that have received no
+/// new events since the failed allocation. A recycled row is a different owner.
+pub(crate) fn grant_block(w: &mut World, index: u16, grant: BlockGrant) {
+    w.enc.add_block(index, grant);
+    for (node, slot) in w.enc.waiting.drain() {
+        if w.owners.get(&node).is_some_and(|o| o.slot == slot) {
+            w.paint_dirty.insert(node);
+        }
+    }
+    for item in std::mem::take(&mut w.enc.waiting_summaries) {
+        if let Some(it) = w.items.get_mut(&item) {
+            it.summary_dirty = true;
+            w.items_dirty.insert(item);
+        }
     }
 }
 
@@ -1463,6 +1486,7 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
             .get(&k)
             .map(|e| (e.slot.or(e.thumb.map(|t| t.0)), e.average, e.natural, fit))
     });
+    let props_before = up.props.len();
     let first = it.summary_slots.is_none();
     let (id_slot, label_slot, old_clip) = match it.summary_slots {
         Some(s) => s,
@@ -1601,8 +1625,22 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
     let World { enc, shell, .. } = &mut *w;
     let Some(range) = enc.write(shell, &prims) else {
+        // No summary changed, so its old clip must stay live. Return
+        // only slots that have never reached the Stage.
+        up.props.truncate(props_before);
+        if first {
+            enc.unused_inner(id_slot);
+            enc.unused_inner(label_slot);
+        }
+        if clip != old_clip {
+            enc.free_clip(clip);
+        }
+        if enc.block_requested && prims.len() <= BLOCK_PRIMS as usize {
+            enc.waiting_summaries.insert(item);
+        }
         return;
     };
+    enc.waiting_summaries.remove(&item);
     let gu = glyph_uses(&mut uses);
     up.chunks.push(ChunkPatch::Summary {
         range,
@@ -1903,9 +1941,37 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         w.enc.uses = uses;
         let Some(range) = range else {
             w.styles.gpu_defer();
-            w.paint_dirty.insert(o);
+            if w.enc.block_requested && w.enc.scratch.len() <= BLOCK_PRIMS as usize {
+                w.enc.waiting.insert(o, w.rows.inner[o as usize]);
+            }
+            // Slot numbers in every following patch refer to the final
+            // order. Reserve a missing insert now or later patches can
+            // replace another owner's chunk and leak its old primitives.
+            if is_new {
+                chunks.push(ChunkPatch::Insert {
+                    at: at as u32,
+                    range: ArenaRange::EMPTY,
+                    bounds: Rect::EMPTY,
+                    flags: 0,
+                    glyph_uses: None,
+                });
+                if let Some(rec) = w.owners.get_mut(&o) {
+                    rec.chunk = None;
+                }
+            } else if w.owners.get(&o).is_some_and(|rec| rec.chunk.is_none()) {
+                // A row index may be reused before publication. Its old
+                // contents no longer have a valid transform or clip.
+                replaces.push(ChunkPatch::Replace {
+                    slot: at as u32,
+                    range: ArenaRange::EMPTY,
+                    bounds: Rect::EMPTY,
+                    flags: 0,
+                    glyph_uses: None,
+                });
+            }
             continue;
         };
+        w.enc.waiting.remove(&o);
         let bounds = if e.bounds.is_empty() {
             Rect::from_xywh(0.0, 0.0, 0.0, 0.0)
         } else {

@@ -644,7 +644,7 @@ impl Content {
                 world,
                 area,
             } => self.w.area_of(item, key, world, area),
-            UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
+            UiEvent::Block { index, grant } => crate::encode::grant_block(&mut self.w, index, grant),
             UiEvent::ImageFailed { slot } => self.w.image_failed(slot),
             UiEvent::TextureFailed { id, why } => {
                 self.w

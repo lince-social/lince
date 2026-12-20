@@ -15533,6 +15533,24 @@
      "tolerance": "exact asserted identities, counts and statuses",
      "evidence": "Recipe digest, revision, installed controls, ordered actions, observed values and first divergence",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Keep every section and its position after a scrolling project needs another drawing block",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/content/tests/protocol.rs",
+       "name": "a_block_grant_restores_every_section_in_its_original_slot"
+      }
+     },
+     "positive": "Fill the initial primitive block and display a project, bench and history in a scroll viewport",
+     "failure": "An omitted insert shifts later labels and can paint another owner's text outside the viewport",
+     "expected": "Restore all sections from the next grant with a one-to-one match between Content and Stage slots",
+     "independent": "Stage double and owner table, compared after the grant with no further input",
+     "units": "slots and primitive counts",
+     "tolerance": "One grant and exact slot order",
+     "evidence": "Summary presence, published range identity and painted section count",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

@@ -28,7 +28,7 @@ click button "Check with KiCad" in "Ailuros Project"
 wait for label "KiCad check" in "Ailuros Project" value "Not checked: capability job.kicad-netlist unavailable: *. Nothing was started."
 
 # kicad-cli: picked, verified against its digest, self-tested on the published Divider.
-click button "Select capability" #5 in "Ailuros Project"
+click button "Select kicad-cli for job.kicad-netlist" in "Ailuros Project"
 wait for label "Local installation" in "Ailuros Project" value "kicad-cli · none selected"
 click field "Installation version" in "Ailuros Project"
 type "10.0"

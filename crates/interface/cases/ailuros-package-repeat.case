@@ -29,7 +29,7 @@ wait for label "Archived experiment" in "Ailuros Project" value "*electronics/di
 wait for label "Repeated observations" in "Ailuros Project" value "No repeat on this installation.*"
 click button "Repeat divider operating point" in "Ailuros Project"
 wait for label "Repeated observations" in "Ailuros Project" value "No current comparison · Simulator unavailable.*"
-click button "Select capability" #6 in "Ailuros Project"
+click button "Select ngspice for job.ngspice" in "Ailuros Project"
 wait for label "Local installation" in "Ailuros Project" value "ngspice · none selected"
 wait for label "Tool availability" in "Ailuros Project" value "ngspice · serves job.ngspice · versions 44, 44.2, 45, 45.2 · provider not detected · verified false · self-test never run · rights *, redistribution not bundled · no local ngspice installation has been selected here"
 click field "Installation version" in "Ailuros Project"

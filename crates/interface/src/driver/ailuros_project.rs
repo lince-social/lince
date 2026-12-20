@@ -2852,7 +2852,7 @@ pub(crate) fn quantity(q: Option<&objects::Quantity>) -> String {
 pub(crate) fn row_button(
     w: &mut World,
     parent: NodeIdx,
-    name: &'static str,
+    name: &str,
     text: &str,
     choose: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {

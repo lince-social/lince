@@ -28,7 +28,7 @@ click button "Tools" in "Ailuros Project"
 wait for group "Tools" in "Ailuros Project"
 
 # ngspice: picked, verified against its digest, self-tested on the divider.
-click button "Select capability" #6 in "Ailuros Project"
+click button "Select ngspice for job.ngspice" in "Ailuros Project"
 wait for label "Local installation" in "Ailuros Project" value "ngspice · none selected"
 wait for label "Tool availability" in "Ailuros Project" value "ngspice · serves job.ngspice · versions 44, 44.2, 45, 45.2 · provider not detected · verified false · self-test never run · rights *, redistribution not bundled · no local ngspice installation has been selected here"
 click field "Installation version" in "Ailuros Project"
@@ -53,7 +53,7 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "ngspice 45.2
 wait for label "Tool availability" in "Ailuros Project" value "ngspice · * · provider selected locally · verified true · self-test passed at * · available for dispatch"
 
 # Icarus: iverilog compiles and vvp runs, so its self-test needs both verified.
-click button "Select capability" #8 in "Ailuros Project"
+click button "Select iverilog for job.icarus-simulate" in "Ailuros Project"
 wait for label "Local installation" in "Ailuros Project" value "iverilog · none selected"
 click field "Installation version" in "Ailuros Project"
 key Ctrl+A
@@ -76,7 +76,7 @@ click button "Run self-test" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "The iverilog self-test failed: select and verify vvp as well*"
 wait for label "Tool availability" in "Ailuros Project" value "iverilog · * · self-test failed at *: select and verify vvp as well* · the selected iverilog installation has not passed its self-test since it changed"
 
-click button "Select capability" #18 in "Ailuros Project"
+click button "Select vvp for icarus.simulate" in "Ailuros Project"
 wait for label "Local installation" in "Ailuros Project" value "vvp · none selected"
 wait for label "Tool availability" in "Ailuros Project" value "vvp · serves icarus.simulate · runs what iverilog compiled · versions 12.0, 13.0 · *"
 click button "Select local installation" in "Ailuros Project"
@@ -97,7 +97,7 @@ click button "Run self-test" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "vvp 12.0 passed its self-test for icarus.simulate, and iverilog and vvp ran the adder: 3 + 4 = 7, then 20 + 22 = 42.*"
 wait for label "Tool availability" in "Ailuros Project" value "vvp · * · self-test passed at * · available for dispatch"
 
-click button "Select capability" #8 in "Ailuros Project"
+click button "Select iverilog for job.icarus-simulate" in "Ailuros Project"
 click button "Run self-test" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "iverilog 12.0 passed its self-test for icarus.compile, and iverilog and vvp ran the adder*"
 wait for label "Tool availability" in "Ailuros Project" value "iverilog · * · provider selected locally · verified true · self-test passed at * · available for dispatch"

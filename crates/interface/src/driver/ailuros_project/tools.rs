@@ -637,7 +637,11 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                 None => ("native".to_owned(), line.clone()),
             };
             let v = built.clone();
-            row_button(w, parent, "Select capability", &shown, move |w| {
+            // Each adapter and its runtime have their own selectable row.
+            // The same tool can also serve several different jobs.
+            let capability = shown.split(" · ").next().unwrap_or(&shown);
+            let name = format!("Select {tool} for {capability}");
+            row_button(w, parent, &name, &shown, move |w| {
                 w.set(chosen, Arc::from(tool.as_str()));
                 v.say(
                     w,

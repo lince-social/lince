@@ -912,10 +912,12 @@ mod tests {
             );
 
             // The next reading, stamped two seconds on and arriving 250 ms after its stamp.
-            clock.set_time(T0_MS + 2_250).expect("the clock moves");
+            // T0_MS already includes the 250 ms receiver offset.
+            clock.set_time(T0_MS + 2_000).expect("the clock moves");
             let next = receiver.receive("e_t", 1, 42, T0_S + 2);
-            assert_eq!(next.timing.monotonic_ns, T0 + 2_250 * MS);
-            let (line, _) = turn(&kept(42, &next), T0 + 2_350 * MS, 0);
+            assert_eq!(next.timing.offset_ns, 250_000_000);
+            assert_eq!(next.timing.monotonic_ns, T0 + 2_000 * MS);
+            let (line, _) = turn(&kept(42, &next), T0 + 2_100 * MS, 0);
             assert!(line.starts_with("100 ms old ± 500 ms"), "{line}");
             assert!(line.ends_with("fresh: the whole age interval lies within 2000 ms"), "{line}");
 

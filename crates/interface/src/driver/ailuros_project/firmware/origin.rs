@@ -317,7 +317,7 @@ pub(crate) mod tests {
             chip: "esp32c3".to_owned(),
             mac: "12:34:56:78:9a:bc".to_owned(),
             fingerprint: "f1".to_owned(),
-            images: vec![(0x10000, "d1".to_owned())],
+            images: vec![(0x10000, "d1".repeat(48))],
             started: Some("I (45) boot: Loaded app from partition at offset 0x10000".to_owned()),
         };
         let installed = origin::installation(

@@ -308,7 +308,7 @@ mod tests {
             (
                 camera_target.placement.clone(),
                 json!({"placement": camera_target.placement, "profile": "usb-camera",
-                    "camera": "USB Camera", "unit": "CAM-1", "kind": "camera", "session": 1,
+                    "camera": "USB Camera", "unit": "CAM-1", "installation": [1, 0], "kind": "camera", "session": 1,
                     "retention": "nothing"}),
                 json!({"placement": camera_target.placement, "kind": "camera",
                     "content_type": "image/jpeg", "max_age_ms": 100,
@@ -317,7 +317,7 @@ mod tests {
             (
                 head_target.placement.clone(),
                 json!({"placement": head_target.placement, "profile": "esp32c3",
-                    "device": "e_t", "signal": "r_scalar_t", "unit": "C3-7", "kind": "scalar",
+                    "device": "e_t", "signal": "r_scalar_t", "unit": "C3-7", "installation": [1, 0], "kind": "scalar",
                     "session": 1, "retention": "nothing"}),
                 json!({"placement": head_target.placement, "kind": "scalar",
                     "content_type": "text/decimal", "max_age_ms": 2000}),

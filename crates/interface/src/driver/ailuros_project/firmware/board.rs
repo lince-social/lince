@@ -792,7 +792,7 @@ mod tests {
         define(
             &mut session,
             design,
-            "1 VIN supply; 2 IO3 gpio voltage=1.8 V; 3 RET return",
+            "1 VIN supply; 2 IO3 gpio voltage=1.8 V range=0..1.8; 3 RET return",
         );
         let found = explain(&session, &project, slot, &controller).unwrap();
         assert_eq!(

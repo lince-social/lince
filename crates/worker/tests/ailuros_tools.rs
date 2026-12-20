@@ -1469,9 +1469,8 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
     // Only Cargo build and test run what they write. Every adapter but the Cargo
     // capabilities is given no environment at all. A vendor job has one of its own — a Cargo home
     // inside staging is what keeps a registry token out of reach — and it is not a build's: it
-    // carries no CARGO_NET_OFFLINE, because fetching is the whole of what it does. The image step
-    // is given one folder and nothing else: an empty home inside its own staging tree, because
-    // espflash will not start without a home folder and must not read a person's own.
+    // carries no CARGO_NET_OFFLINE, because fetching is the whole of what it does. The image
+    // step and ngspice receive only a new empty home inside their own staging tree.
     for adapter in adapters().iter().filter(|a| !a.runs_what_it_writes()) {
         if adapter.id == "cargo.metadata" {
             assert!(!adapter.needs_network());
@@ -1483,7 +1482,10 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
             continue;
         }
         assert!(tool::environment(adapter).is_empty(), "{}", adapter.id);
-        if adapter.id == "espflash.save-image" {
+        if matches!(adapter.id, "espflash.save-image" | "ngspice.batch")
+            || kicad::engine(adapter).is_some()
+        {
+            assert!(!adapter.needs_network());
             assert_eq!(tool::staging_environment(adapter), [("HOME", "home")]);
             continue;
         }

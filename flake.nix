@@ -1534,6 +1534,9 @@
                 espflash # save-image --merge: the same ELF plus the bundled boot loader and partition table, as one image
                 libxml2.bin # xmllint: the IPC-2581C delivery validated against the published schema
               ];
+              # The confined adapter verifies an ELF and loads only that
+              # program's dependencies. The desktop wrapper is a shell script.
+              LINCE_KICAD_CLI = "${pkgs.kicad.src}/bin/kicad-cli";
               # IPC's published IPC-2581C schema as KiCad keeps it for its tests, fetched pinned
               # instead of kept in this repository.
               LINCE_IPC2581_XSD = pkgs.fetchurl {

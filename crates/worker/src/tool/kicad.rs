@@ -71,6 +71,15 @@ const RIGHTS: Rights = Rights {
             local footprint collections, symbols and third-party 3D assets need individual review",
 };
 
+/// The one KiCad engine that this invocation opens beside the real CLI.
+pub fn engine(adapter: &Adapter) -> Option<&'static str> {
+    match adapter.id {
+        "kicad.sch.netlist" | "kicad.sch.erc" => Some("_eeschema.kiface"),
+        "kicad.pcb.drc" | "kicad.pcb.ipc2581" => Some("_pcbnew.kiface"),
+        _ => None,
+    }
+}
+
 /// The versions this adapter was reviewed against. KiCad 10.0 is the project source format the
 /// trail selected.
 const REVIEWED: &[&str] = &["10.0", "10.0.0", "10.0.1"];

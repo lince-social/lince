@@ -481,8 +481,8 @@ pub struct Case {
     pub offline: bool,
     /// `provider "program"` lines: an external tool installed outside Lince, as a builder installs
     /// it, which the case configures through the Tools view. Before the program starts the driver
-    /// copies the program it finds on its own `PATH` into the run's scratch HOME as
-    /// [`PROVIDERS`]`/program`, where the file picker reaches it; a missing program stops the case
+    /// copies the program it finds on its own `PATH` into the run's scratch HOME under
+    /// [`PROVIDERS`], in its installation layout, where the picker reaches it. Absence stops the case
     /// by name. Lince itself never looks on `PATH`.
     pub providers: Vec<String>,
 }

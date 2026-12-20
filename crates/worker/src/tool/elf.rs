@@ -215,6 +215,17 @@ pub fn read(path: &Path) -> Result<Dynamic, String> {
 /// A `DT_NEEDED` this cannot resolve is left out: the loader would not find it either, or would
 /// find it only through a cache or a variable the confined tool does not have.
 pub fn loaded_by(program: &Path) -> Result<Vec<PathBuf>, String> {
+    loaded_with(program, None)
+}
+
+/// KiCad loads its schematic or PCB engine on demand. Resolve just the
+/// reviewed engine beside the CLI and its ELF dependencies, never the bin
+/// directory. The graphical engine links a larger, still bounded library set.
+pub(super) fn loaded_with(
+    program: &Path,
+    engine: Option<&'static str>,
+) -> Result<Vec<PathBuf>, String> {
+    let max_objects = if engine.is_some() { 256 } else { MAX_OBJECTS };
     let exe = fs::canonicalize(program).map_err(|e| format!("{}: {e}", program.display()))?;
     let main = read(&exe)?;
     let Some(interpreter) = main.interpreter.clone() else {
@@ -243,7 +254,22 @@ pub fn loaded_by(program: &Path) -> Result<Vec<PathBuf>, String> {
     // (the object, the folder its `$ORIGIN` names, the `DT_RPATH` folders it inherits)
     let mut queue: VecDeque<(Dynamic, PathBuf, Vec<PathBuf>)> = VecDeque::new();
     let rpath = search(main.rpath.as_deref(), &origin);
-    queue.push_back((main, origin, rpath));
+    let machine = main.machine;
+    queue.push_back((main, origin.clone(), rpath));
+    if let Some(name) = engine {
+        let path = origin.join(name);
+        if path.try_exists().map_err(|e| format!("{}: {e}", path.display()))? {
+            let module = read(&path)?;
+            if module.kind != ET_DYN || module.machine != machine || module.interpreter.is_some()
+                || !fs::canonicalize(&path).is_ok_and(|p| p == path)
+            {
+                return Err(format!("{} is not the installed engine", path.display()));
+            }
+            files.push(path);
+            let rpath = search(module.rpath.as_deref(), &origin);
+            queue.push_back((module, origin, rpath));
+        }
+    }
     while let Some((object, origin, inherited)) = queue.pop_front() {
         let dirs: Vec<PathBuf> = match object.runpath.as_deref() {
             Some(runpath) => search(Some(runpath), &origin),
@@ -275,9 +301,9 @@ pub fn loaded_by(program: &Path) -> Result<Vec<PathBuf>, String> {
             if files.contains(&canonical) {
                 continue;
             }
-            if files.len() + 1 >= MAX_OBJECTS {
+            if files.len() + 1 >= max_objects {
                 return Err(format!(
-                    "{} loads more than {MAX_OBJECTS} objects",
+                    "{} loads more than {max_objects} objects",
                     exe.display()
                 ));
             }
@@ -465,6 +491,29 @@ mod tests {
 
     fn text(path: &Path) -> String {
         path.to_str().expect("a UTF-8 path").to_string()
+    }
+
+    #[test]
+    fn a_kicad_engine_grants_its_own_dependencies_but_not_another_engine_or_a_link() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(scratch.path()).unwrap();
+        let program = root.join("kicad-cli");
+        let loader = root.join("ld.so");
+        let engine = root.join("_eeschema.kiface");
+        let library_path = root.join("libsheet.so");
+        put(&loader, &loader_searching(&[&root]));
+        put(&program, &object(ET_EXEC, X86_64, Some(&text(&loader)), &[]));
+        put(&library_path, &library(&[]));
+        put(&engine, &library(&[(DT_NEEDED, "libsheet.so")]));
+        put(&root.join("_pcbnew.kiface"), &library(&[]));
+        assert_eq!(loaded_by(&program).unwrap(), [loader.clone()]);
+        assert_eq!(
+            loaded_with(&program, Some("_eeschema.kiface")).unwrap(),
+            [loader, engine.clone(), library_path.clone()]
+        );
+        fs::remove_file(&engine).unwrap();
+        std::os::unix::fs::symlink(library_path, &engine).unwrap();
+        assert!(loaded_with(&program, Some("_eeschema.kiface")).is_err());
     }
 
     /// A store laid out the way Nix lays one out: a loader whose default folders are its own

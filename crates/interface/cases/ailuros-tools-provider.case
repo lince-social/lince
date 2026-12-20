@@ -7,7 +7,7 @@
 # an 8-bit adder for Icarus). Only then is the tool available for dispatch. Lince never looks for
 # any of them on its own.
 #
-# `provider` copies each program from the machine's PATH into this run's HOME (`~/tools/…`) before
+# `provider` copies each program from the machine's PATH with Icarus's sibling ivl helpers into `~/tools/…` before
 # the program starts, as the builder's separate installation; it stops the case by name where the
 # program is not installed. The stated versions are the ones `.github/ailuros-installed.sh`
 # installs and checks: ngspice 45.2, Icarus Verilog 12.0.
@@ -61,7 +61,7 @@ type "12.0"
 click button "Select local installation" in "Ailuros Project"
 wait for field "Location" in "File picker"
 click field "Location" in "File picker"
-type "~/tools/iverilog"
+type "~/tools/bin/iverilog"
 key Enter
 wait for label "Chosen" in "File picker" value "iverilog"
 click button "Open" in "File picker"
@@ -69,7 +69,7 @@ wait gone group "File picker"
 wait for label "Local installation" in "Ailuros Project" value "iverilog · iverilog, granted through the file picker"
 click field "Reference digest" in "Ailuros Project"
 key Ctrl+A
-digest "tools/iverilog"
+digest "tools/bin/iverilog"
 click button "Verify provider" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "The selected iverilog bytes match the stated reference*"
 click button "Run self-test" in "Ailuros Project"
@@ -82,7 +82,7 @@ wait for label "Tool availability" in "Ailuros Project" value "vvp · serves ica
 click button "Select local installation" in "Ailuros Project"
 wait for field "Location" in "File picker"
 click field "Location" in "File picker"
-type "~/tools/vvp"
+type "~/tools/bin/vvp"
 key Enter
 wait for label "Chosen" in "File picker" value "vvp"
 click button "Open" in "File picker"
@@ -90,7 +90,7 @@ wait gone group "File picker"
 wait for label "Local installation" in "Ailuros Project" value "vvp · vvp, granted through the file picker"
 click field "Reference digest" in "Ailuros Project"
 key Ctrl+A
-digest "tools/vvp"
+digest "tools/bin/vvp"
 click button "Verify provider" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "The selected vvp bytes match the stated reference*"
 click button "Run self-test" in "Ailuros Project"

@@ -1247,7 +1247,50 @@ fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), 
                     case.path
                 )
             })?;
-        let to = folder.join(program);
+        if program == "kicad-cli" {
+            // KiCad opens the schematic engine beside the executable.
+            let engine = lince_worker::tool::kicad::engine(&lince_worker::tool::kicad::NETLIST)
+                .ok_or("the KiCad netlist adapter has no engine")?;
+            let real = found.canonicalize().map_err(|e| format!("{}: {e}", found.display()))?;
+            let source = real.with_file_name(engine);
+            if source.is_file() {
+                let file = folder.join(engine);
+                std::fs::copy(&source, &file).map_err(|e| format!("{}: {e}", source.display()))?;
+                read.push((format!("provider/{engine}"), super::verification::file_sha256(&file)?));
+            }
+        }
+        let to = if matches!(program.as_str(), "iverilog" | "vvp") {
+            let bin = folder.join("bin");
+            std::fs::create_dir_all(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
+            let helpers = lince_worker::tool::icarus::helpers(&found)?;
+            let layout = lince_worker::tool::icarus::HELPERS.iter()
+                .find(|layout| helpers.ends_with(layout))
+                .ok_or_else(|| format!("unknown Icarus layout at {}", helpers.display()))?;
+            let dest = folder.join(layout);
+            // The compiler and runtime usually share the installation. Preserve the
+            // sibling ivl, ivlpp, configuration and VPI files once, in filename order.
+            if !dest.exists() {
+                std::fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+                let mut entries = std::fs::read_dir(&helpers)
+                    .and_then(|entries| entries.collect::<Result<Vec<_>, _>>())
+                    .map_err(|e| format!("{}: {e}", helpers.display()))?;
+                entries.sort_by_key(|entry| entry.file_name());
+                for entry in entries {
+                    if entry.path().is_file() {
+                        let file = dest.join(entry.file_name());
+                        std::fs::copy(entry.path(), &file)
+                            .map_err(|e| format!("{}: {e}", entry.path().display()))?;
+                        read.push((
+                            format!("provider/{layout}/{}", entry.file_name().to_string_lossy()),
+                            super::verification::file_sha256(&file)?,
+                        ));
+                    }
+                }
+            }
+            bin.join(program)
+        } else {
+            folder.join(program)
+        };
         std::fs::copy(&found, &to)
             .map_err(|e| format!("{}: provider \"{program}\": {e}", case.path))?;
         read.push((format!("provider/{program}"), super::verification::file_sha256(&to)?));

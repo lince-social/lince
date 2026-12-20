@@ -513,7 +513,7 @@ pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)]
 /// This is how a build gets a Cargo home, a toolchain home, a target directory and a temporary
 /// directory without ever naming a path outside its disposable folder — how a fetch gets a Cargo
 /// home in which no registry token of a person's own can be read and none can be written — and
-/// how the image step gets the empty home folder espflash will not start without.
+/// how image conversion, batch simulation and KiCad get private, initially empty homes.
 pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)] {
     match adapter.id {
         id if id == cargo::BUILD.id || id == cargo::TEST.id || id == cargo::METADATA.id => {
@@ -521,6 +521,9 @@ pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'stat
         }
         id if id == cargo::VENDOR.id => cargo::VENDOR_STAGING_ENVIRONMENT,
         id if id == espflash::SAVE_IMAGE.id => espflash::STAGING_ENVIRONMENT,
+        // Resolving ~ without HOME can invoke a host account lookup through
+        // a socket. No account service, network or startup file is granted.
+        id if id == ngspice::BATCH.id || kicad::engine(adapter).is_some() => &[("HOME", "home")],
         _ => &[],
     }
 }
@@ -573,7 +576,10 @@ pub fn loaded_readable(adapter: &Adapter, program: &Path) -> Vec<PathBuf> {
         .into_iter()
         .filter_map(|path| fs::canonicalize(path).ok())
         .collect();
-    elf::loaded_by(program)
+    match kicad::engine(adapter) {
+        Some(engine) => elf::loaded_with(program, Some(engine)),
+        None => elf::loaded_by(program),
+    }
         .unwrap_or_default()
         .into_iter()
         .filter(|path| !covered.iter().any(|declared| path.starts_with(declared)))

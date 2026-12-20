@@ -10792,6 +10792,21 @@
      "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
     },
     {
+     "claim": "The builder can change speed and conductor in the Inspector and compare both drive models",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_energy_balance"
+     },
+     "positive": "Enter 100 and 50 rad/s, then type a 0.10 Ω drive loop and use both controls.",
+     "failure": "At 50 rad/s on 0.20 Ω the observer is unavailable and the steady substitute refuses startup.",
+     "expected": "Both controls show 4.70000, 4.60000 and 4.78947 V. The reduced drive reports no solver unknowns.",
+     "independent": "Compute I = (5 − 0.020 × speed) / (1.80 + loop) then subtract I × loop from 5.",
+     "units": "A, V, W",
+     "tolerance": "1 mA, 1 mV, 1 mW",
+     "evidence": "Driver observations at each speed and after editing the conductor",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
      "claim": "The replacement conductor restores availability at 50 rad/s",
      "kind": "calculation",
      "test": {

@@ -275,10 +275,25 @@ pub(crate) fn section_area(
     origin: [f64; 3],
     normal: [f64; 3],
 ) -> Attempt<f64> {
-    if let Some(area) = axial::area(m, solid, origin, normal)? {
+    // A plane through another body can still intersect a supporting cylinder
+    // or plane outside this body's trims. Test the whole placed solid first.
+    let length = dot(normal, normal).sqrt();
+    if !length.is_finite() || length == 0. || origin.iter().any(|x| !x.is_finite()) {
+        return Err("invalid section plane".into());
+    }
+    let n = normal.map(|x| x / length);
+    let bounds = measure::solid_bounding_box(m, solid)?;
+    let lo = array(bounds.min);
+    let hi = array(bounds.max);
+    let centre = std::array::from_fn(|i| (lo[i] + hi[i]) * 0.5 - origin[i]);
+    let half = std::array::from_fn(|i| (hi[i] - lo[i]) * 0.5);
+    if dot(centre, n).abs() > dot(half, n.map(f64::abs)) + TOL {
+        return Ok(0.);
+    }
+    if let Some(area) = axial::area(m, solid, origin, n)? {
         return Ok(area);
     }
-    match ops::section::section(m, solid, point(origin), vector(normal)) {
+    match ops::section::section(m, solid, point(origin), vector(n)) {
         Ok(cut) => {
             let mut area = 0.;
             for face in cut.faces {
@@ -294,7 +309,7 @@ pub(crate) fn section_area(
             // generators of the supporting surfaces, which may extend past
             // both caps. The solid tessellator respects each face's trims.
             let mesh = ops::tessellate::tessellate_solid(m, solid, 0.00001)?;
-            trimmed_section(&mesh, origin, normal)
+            trimmed_section(&mesh, origin, n)
         }
         Err(e) => Err(e.into()),
     }

@@ -243,7 +243,8 @@ fn noisy(samples: &[f64]) -> bool {
 pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     let mut repeat: Vec<String> = Vec::new();
     let audited = [candidate, baseline].iter().any(|s| {
-        s["rust_peak_bytes"]["samples"].as_array().is_some_and(|v| !v.is_empty())
+        s["runs"].as_array().into_iter().flatten().any(|r| r["measurement"]["heap_audit"] == true)
+            || s["rust_peak_bytes"]["samples"].as_array().is_some_and(|v| !v.is_empty())
     });
     let same_units = candidate["throughput"]["unit"] == baseline["throughput"]["unit"];
     if !same_units {
@@ -441,6 +442,18 @@ mod tests {
     /// Five paired trials alternate which version runs first, keep every run, and compare medians;
     /// a failed run, a timeout and a missing completion are failures that ask for a repeat, and
     /// the first attempt stays in the report.
+    #[test]
+    fn a_missing_heap_audit_on_both_sides_cannot_qualify_a_comparison() {
+        let comparison = paired(TRIALS, |_, _, _| {
+            let mut run = result(true, &[10.], 2.);
+            run["measurement"] = json!({ "optimized": true, "heap_audit": true });
+            run
+        });
+        let last = &comparison["comparison"];
+        assert_eq!(last["state"], "repeat");
+        assert!(last["repeat"].to_string().contains("rust_peak_bytes missing"));
+    }
+
     #[test]
     fn paired_trials_alternate_keep_every_sample_and_repeat_a_failed_comparison() {
         assert_eq!(order(0), [Version::Candidate, Version::Baseline]);

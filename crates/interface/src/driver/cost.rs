@@ -108,6 +108,23 @@ fn memory_allowance(root: &Path, own: &Path) -> Option<String> {
     observed.then(|| limit.map_or_else(|| "max".into(), |v| v.to_string()))
 }
 
+/// Freeze the per-job ceilings used by the dispatcher. Backend thread
+/// count alone does not describe the admission budget of a tool.
+pub(super) fn worker_limits() -> Value {
+    use lince_ailuros_project::jobs::{Budget, KINDS};
+
+    let limits = KINDS.into_iter().map(|kind| {
+        let budget = Budget::for_kind(kind);
+        (kind.id().to_owned(), json!({
+            "memory_bytes": budget.memory_bytes,
+            "cores": budget.cores,
+            "wall_ms": budget.wall_ms,
+            "max_inputs": budget.max_inputs,
+        }))
+    });
+    Value::Object(limits.collect())
+}
+
 /// What a measurement depends on, as far as this process can read it: the build and its feature
 /// set, the frozen inputs and assets, the random seed, the machine, OS, CPU and GPU, the memory
 /// installed and allowed, the power mode, the display size, scale and refresh, the worker limits,
@@ -190,6 +207,9 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         // Both driven hosts use this clock. Only headless paints the output.
         "refresh": { "offscreen": true, "period_ns": crate::window::DRIVE_PERIOD_NS },
         "backend_threads": frozen.backend_threads,
+        "worker_limits": worker_limits(),
+        "jemalloc": cfg!(feature = "jemalloc"),
+        "placement_test": cfg!(feature = "placement-test"),
         "cache_state": frozen.cache_state.clone(),
         "temperature": frozen.temperature,
         // Mixed repeats the warm foreground task beside the background Castle's room.
@@ -458,6 +478,12 @@ mod tests {
         assert_eq!(here["inputs"][0]["providers"], json!(["ngspice"]));
         assert_eq!(here["assets"]["Divider.ailuros"], json!("cd".repeat(32)));
         assert_eq!(here["backend_threads"], json!(2));
+        let limits = &here["worker_limits"];
+        assert_eq!(limits.as_object().unwrap().len(), lince_ailuros_project::jobs::KINDS.len());
+        assert_eq!(limits["job.native-bench"]["memory_bytes"], 512 << 20);
+        let mut altered = here.clone();
+        altered["worker_limits"]["job.ngspice"]["cores"] = json!(1);
+        assert!(differences(&here, &altered).contains(&"worker_limits".to_owned()));
         assert_eq!(here["scratch_profile"], json!(true));
         assert_eq!(here["random_seed"], json!("none used"));
     }

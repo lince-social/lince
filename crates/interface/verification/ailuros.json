@@ -21827,6 +21827,24 @@
      "tolerance": "Report observed means without substituting them for a latency percentile",
      "evidence": "Build identity, unknowns, retained heap, mean CPU per simulated ms and mean edit latency",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Refuse a worker before allocation when the next byte or core exceeds the pool",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/worker/src/admission.rs",
+       "name": "admission_checks_both_edges_before_a_worker_can_start"
+      }
+     },
+     "positive": "Reserve just below and exactly at the memory and core ceilings, then release both reservations",
+     "failure": "Request one extra byte or core, including while another reservation is live",
+     "expected": "A refusal identifies the limiting resource and leaves the free counts unchanged",
+     "independent": "Subtract the requested resources from a fixed 64 MiB, two-core pool and check the returned lease separately",
+     "units": "bytes and cores",
+     "tolerance": "exact",
+     "evidence": "The available memory and cores before, during and after each reservation",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"
@@ -21991,6 +22009,24 @@
      "units": "operating points, steps, time and bytes",
      "tolerance": "500 DC solves, five paired trials and the electrical limits of each study",
      "evidence": "Every raw study sample, trial order, integration grid, errors, medians and worst values",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "An audited comparison requires live heap observations from both programs",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/trials.rs",
+       "name": "a_missing_heap_audit_on_both_sides_cannot_qualify_a_comparison"
+      }
+     },
+     "positive": "Collect five pairs of complete wall, CPU and resident samples",
+     "failure": "Omit the live heap peak on both sides while declaring a heap audit",
+     "expected": "Repeat and keep the missing heap measurement open",
+     "independent": "The requested features determine required measurements even when no run supplies any observed heap value",
+     "units": "paired runs and bytes",
+     "tolerance": "zero missing peaks",
+     "evidence": "Both attempts and the missing metric named in the comparison",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],

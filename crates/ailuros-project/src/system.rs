@@ -195,7 +195,7 @@ impl Part {
             }
         };
         format!(
-            "{} · architecture {} · memory {} · boots from {} · storage {} · drivers {} · links              {} · {} · ({})",
+            "{} · architecture {} · memory {} · boots from {} · storage {} · drivers {} · links {} · {} · ({})",
             self.kind.id(),
             or(self.architecture.clone()),
             or(self.memory_bytes.map(bytes)),

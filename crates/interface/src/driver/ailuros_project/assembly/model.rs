@@ -571,7 +571,7 @@ fn board_with_heights(
         };
         blocks.push(body);
         assumed.push(format!(
-            "{label} · {height} mm high ({source}), {extent} · attachment {anchor:.6?} mm · x {:?} · outward {:?}",
+            "{label}: {height} mm high ({source}), {extent} · attachment {anchor:.6?} mm · x {:?} · outward {:?}",
             attachment.axes[0], attachment.axes[2]
         ));
     }

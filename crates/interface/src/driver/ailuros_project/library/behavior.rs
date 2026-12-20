@@ -625,7 +625,8 @@ mod tests {
     /// A draft drawing `pins` (number, name) on the left of a body tall enough for them.
     fn drawn(name: &str, prefix: &str, pins: &[(&str, &str)]) -> ComponentDraft {
         let mut draft = ComponentDraft::new(name, prefix).expect("a draft");
-        draft.draw_body("5.08", "10.16").expect("a body");
+        let height = 2.54 * (pins.len() + 1) as f64;
+        draft.draw_body("5.08", &format!("{height:.2}")).expect("a body");
         for (number, pin) in pins {
             draft
                 .add_pin(number, pin, "passive", "left")

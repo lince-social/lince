@@ -1145,6 +1145,10 @@ mod tests {
             )
             .expect("contact");
         }
+        for part in ["W1", "W2"] {
+            power::set_conductor_in(&mut session, part, None, 0.01, (Stated::Measured, "four-wire meter"))
+                .expect("measured jumper");
+        }
         let load = Pin {
             part: "U1".to_owned(),
             pin: "1".to_owned(),

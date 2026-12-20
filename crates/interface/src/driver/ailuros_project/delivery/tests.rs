@@ -479,7 +479,7 @@ fn workshop_delivery() {
     let staged = session.sources().get("release/divider.xml").expect("published");
     assert_eq!(staged.role, Role::Derived);
     assert_eq!(staged.digest, shipped.sha256, "the bytes that were read back");
-    assert_eq!(staged.inputs, vec![BOARD.to_owned(), "electronics/divider.kicad_sch".to_owned()]);
+    assert_eq!(staged.inputs, [BOARD, "electronics/divider.kicad_sch", "electronics/divider.kicad_pro"]);
     let first = accepted::read(&session).expect("reads").expect("a record");
     assert_eq!(first.revision, prepared.delivery.revision);
     assert_eq!(first.exceptions, vec![exception.text()], "the exception travels with the set");

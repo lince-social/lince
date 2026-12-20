@@ -942,7 +942,8 @@ fn sheet(
     };
     let cut = match &stock {
         Some(([a, b, c], from)) => format!(
-            "{part} ×{quantity}: {material_text} · stock {a} × {b} × {c} mm ({from})"
+            "{part} ×{quantity}: {material_text} · stock {} × {} × {} mm ({from})",
+            round(*a), round(*b), round(*c)
         ),
         None => {
             if !unresolved.iter().any(|u| u.starts_with("no stock size")) {

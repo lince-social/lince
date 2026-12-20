@@ -3634,13 +3634,17 @@ mod tests {
 
         // The bench map stays the earlier implementation, byte for byte.
         assert_eq!(session.bytes_of("bench/contacts.csv"), Some(contacts.as_slice()));
-        // J1.2's binding is found on the new board by its sheet terminal alone; the layout
-        // fields it stored name the card's placement, which this board replaced, and are named.
-        assert_eq!(
-            bindings_of(&session),
-            "head-test.sense → J1.2 on the front · its stored footprint \
-             9a510d2b-744a-40a6-aaeb-000000000100 is not this placement: rebind it"
-        );
+        // Adding the board remaps the binding by its stable sheet terminal.
+        // The stored placement must now be the new J1, even after routing.
+        let board = board_in(&session);
+        let sheet = super::super::circuit::sheet(&session).unwrap();
+        let pin = sheet.terminal("J1.2").unwrap();
+        let links = sheet.pins_on(&board).unwrap();
+        let pad = links.pad(pin).expect("J1.2 lands on a pad");
+        assert_ne!(pad.footprint, "9a510d2b-744a-40a6-aaeb-000000000100");
+        let stored = std::str::from_utf8(session.bytes_of("assembly/bindings.json").unwrap()).unwrap();
+        assert!(stored.contains(&pad.footprint), "{stored}");
+        assert_eq!(bindings_of(&session), "head-test.sense → J1.2 on the front · stored pad agrees");
     }
 
     /// 11, "Delete the SENSE via and inspect the isolated contact. Restore it, bridge SENSE to RET

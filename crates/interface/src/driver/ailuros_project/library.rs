@@ -368,7 +368,7 @@ fn body_extent(shared: &Shared, path: &str) -> Result<Option<[[i64; 2]; 3]>, Str
 fn measured(path: &str, bytes: &[u8]) -> Result<[[i64; 2]; 3], String> {
     let history =
         features::from_json(bytes).map_err(|e| format!("{path} is not a 04 part: {e}"))?;
-    let built = features::rebuild(&history).map_err(|failures| {
+    let built = features::evaluate(&history).map_err(|failures| {
         format!(
             "{path} does not rebuild: {}",
             features::describe(&failures)

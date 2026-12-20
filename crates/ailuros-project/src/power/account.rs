@@ -1107,9 +1107,12 @@ pub fn account_with(
                 next.insert(c.part.clone(), wanted);
                 readings.insert(c.part.clone(), (in_volts, input[&c.part], out_amps));
             }
+            // Runtime divides the pack energy by the solved demand. Keep
+            // the fixed point precise through that division, including a
+            // small switching converter beside a much larger load.
             let settled = next
                 .iter()
-                .all(|(part, now)| (now - input[part]).abs() <= 1e-12 + 1e-10 * now.abs());
+                .all(|(part, now)| (now - input[part]).abs() <= 1e-14 + 1e-13 * now.abs());
             if settled {
                 let mut loads = BTreeMap::new();
                 for l in &fed_loads {

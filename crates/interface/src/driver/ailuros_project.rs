@@ -3391,6 +3391,7 @@ mod tests {
         let bytes = saved("Head");
         let mut archive = Archive::from_bytes(bytes).expect("it reads");
         let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
+        let (session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("original project");
         let mut older = Snapshot::from_package(&package, &mut archive).expect("it reads whole");
         drop(archive);
         let sheet_path = older
@@ -3405,6 +3406,13 @@ mod tests {
         let end = at + text[at..].find(')').expect("a closed version");
         member.bytes = format!("{}20171130{}", &text[..at], &text[end..]).into_bytes();
         let sheet = sheet_path.as_str().to_owned();
+        let mut members = session.sources().clone();
+        members.insert(sheet.clone(), lince_ailuros_project::session::Staged::new(
+            member.bytes.clone(), member.role,
+        ));
+        older.revision = lince_ailuros_project::session::revision_of(
+            session.project(), session.entry(), &members,
+        ).0;
         let dir = tempfile::tempdir().expect("a scratch directory");
         let path = dir.path().join("Head-older.ailuros");
         write_snapshot(&older, &path, &Expectation::absent(), Limits::DEFAULT)

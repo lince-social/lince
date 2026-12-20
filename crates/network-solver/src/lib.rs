@@ -16,6 +16,8 @@ pub mod stepping;
 pub mod noise;
 pub mod policy;
 mod step;
+#[cfg(test)]
+mod studies;
 pub mod thermal_model;
 mod topology;
 pub mod transition;
@@ -652,6 +654,9 @@ impl Group {
             + s.nodes.capacity() * size_of::<Node>()
             + s.ports.capacity() * size_of::<Port>()
             + s.models.capacity() * size_of::<Model>()
+            + s.couplings.capacity() * size_of::<coupled::Coupling>()
+            + self.fired.capacity() * size_of::<Fired>()
+            + s.pending.as_ref().map_or(0, step::Pending::retained_bytes)
             + (s.x.capacity() + s.equilibrium.as_ref().map_or(0, Vec::capacity)) * size_of::<f64>()
     }
     /// Whether `model` would move a controlled source to another controller: the solve plan

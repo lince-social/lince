@@ -7813,6 +7813,7 @@ version = "0.1.0"
 dependencies = [
  "lince-wire",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -42,6 +42,8 @@ fn newton(
     gmin: f64,
 ) -> Result<Vec<f64>, Error> {
     for _ in 0..NEWTON_ITERATIONS {
+        #[cfg(test)]
+        crate::studies::iteration();
         let mut a = plan.system();
         for i in 0..s.nodes.len() {
             a.add(Some(i), Some(i), gmin);
@@ -545,6 +547,12 @@ pub(crate) struct Pending {
 }
 
 impl Pending {
+    pub(crate) fn retained_bytes(&self) -> usize {
+        (self.from_x.capacity() + self.to_x.capacity()) * size_of::<f64>()
+            + self.fired.capacity() * size_of::<Fired>()
+            + self.armed.capacity() * size_of::<Armed>()
+    }
+
     pub(crate) fn fingerprint(&self, put: &mut impl FnMut(u64)) {
         put(self.from_ns);
         put(self.to_ns);
@@ -601,6 +609,8 @@ fn resolve_tick(
         if scaled_distance(&coarse, &fine, STEP_ABSOLUTE, STEP_RELATIVE) / 3. <= 1. {
             return Ok(fine);
         }
+        #[cfg(test)]
+        crate::studies::rejected();
         coarse = fine;
     }
     Err(Error::TimeResolution)
@@ -628,6 +638,8 @@ fn take_step(
         })();
         let (mut next, error) = match candidate {
             Err(Error::NonConverged) if h > RESOLUTION_NS => {
+                #[cfg(test)]
+                crate::studies::rejected();
                 h = (h / 2).max(RESOLUTION_NS);
                 continue;
             }
@@ -636,6 +648,8 @@ fn take_step(
         let scale = (0.85 / error.max(1e-12).cbrt()).clamp(0.2, 3.);
         let next_step = ((h as f64 * scale) as u64).max(RESOLUTION_NS);
         if error > 1. {
+            #[cfg(test)]
+            crate::studies::rejected();
             if h == RESOLUTION_NS {
                 next = resolve_tick(plan, s, next, cancel)?;
             } else {
@@ -680,6 +694,8 @@ fn take_step(
             }
             fired.sort_by_key(|f| (f.at_ns, f.monitor));
         }
+        #[cfg(test)]
+        crate::studies::accepted(s.time + accepted);
         return Ok(Pending {
             from_ns: s.time,
             from_x: s.x.clone(),
@@ -735,6 +751,8 @@ fn run(
         s.next_step = step.next_step;
         s.asleep = settled(&s, &s.x);
         if !step.fired.is_empty() {
+            #[cfg(test)]
+            crate::studies::crossings(step.fired.len());
             fired = step.fired;
             break;
         }

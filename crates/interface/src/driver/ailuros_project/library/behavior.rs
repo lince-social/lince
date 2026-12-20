@@ -242,6 +242,12 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
         "origin": "authored in New component → Behavior",
         "validation": "analytic only",
     });
+    // The published default belongs to the part. A placed passive can
+    // take its own positive SI value without rewriting that shared model.
+    let nominal = |unit: &str| json!({
+        "unit": unit, "min": f64::MIN_POSITIVE.min(ohms), "max": f64::MAX,
+        "default": ohms, "field": "Value"
+    });
     let (id, document) = match family {
         Family::Resistor => {
             let id = format!("resistor-{}-ohm", slug(ohms));
@@ -252,9 +258,10 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
                 "interface": "resistor/1",
                 "evaluator": evaluator.trim(),
                 "ports": Family::Resistor.ports(),
+                "parameters": {"nominal": nominal("ohm")},
                 "elements": [
                     {"id": "body", "kind": "resistor", "pins": ["A", "B"],
-                     "ohms": {"value": ohms, "unit": "ohm"}}
+                     "ohms": "nominal"}
                 ],
                 "analyses": ["dc", "transient"],
                 "limits": {"value": format!("{ohms} ohm"), "temperature": "unmodeled"},
@@ -322,9 +329,10 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
                 "interface": "capacitor/1",
                 "evaluator": evaluator.trim(),
                 "ports": Family::Capacitor.ports(),
+                "parameters": {"nominal": nominal("farad")},
                 "elements": [
                     {"id": "body", "kind": "capacitor", "pins": ["A", "B"],
-                     "farads": {"value": farads, "unit": "farad"},
+                     "farads": "nominal",
                      "initial_volts": {"value": 0, "unit": "volt"}}
                 ],
                 "analyses": ["dc", "transient"],
@@ -345,9 +353,10 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
                 "interface": "inductor/1",
                 "evaluator": evaluator.trim(),
                 "ports": Family::Inductor.ports(),
+                "parameters": {"nominal": nominal("henry")},
                 "elements": [
                     {"id": "winding", "kind": "inductor", "pins": ["A", "B"],
-                     "henries": {"value": henries, "unit": "henry"},
+                     "henries": "nominal",
                      "initial_amps": {"value": 0, "unit": "ampere"}}
                 ],
                 "analyses": ["dc", "transient"],
@@ -691,6 +700,17 @@ mod tests {
             .expect("the model evaluates");
         assert_eq!(models.len(), 1);
         assert!(matches!(models["body"], Model::Resistor { ohms } if ohms == 1000.));
+
+        let mut second_input = Inputs::new(&first.definition, 2, Analysis::Dc);
+        second_input.bind_fields(&first.definition, |field, unit| {
+            assert_eq!((field, unit), ("Value", "ohm"));
+            Ok(2000.)
+        }).unwrap();
+        let changed = first.definition.evaluate(&second_input).unwrap();
+        assert!(matches!(changed["body"], Model::Resistor { ohms } if ohms == 2000.));
+        assert!(second_input.bind_fields(&first.definition, |_, _| Ok(0.)).is_err());
+        let unchanged = first.definition.evaluate(&Inputs::new(&first.definition, 1, Analysis::Dc)).unwrap();
+        assert!(matches!(unchanged["body"], Model::Resistor { ohms } if ohms == 1000.));
 
         let through_hole = drawn("R_1k_Axial", "R", &[("1", "~"), ("2", "~")]);
         let chip = drawn("R_1k_0805", "R", &[("2", "~"), ("1", "~")]);

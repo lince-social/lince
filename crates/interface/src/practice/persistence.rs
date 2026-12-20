@@ -257,6 +257,41 @@ pub async fn close_cell(runtime: cell::CellRuntime) {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn fiote_lesson_keeps_its_proposal_without_a_provider() {
+        use cell::{FioteRequest, FioteService};
+        let root = tempfile::tempdir().unwrap();
+        let directory = Directory::open(root.path(), &nucleus::new_uid("g"), true).unwrap();
+        let sample = open_cell(&directory, false, true).await.unwrap();
+        let records = crate::practice_fixture::prepare(&sample, &directory.path, "learn-fiote")
+            .await
+            .unwrap();
+        close_cell(sample).await;
+
+        let sample = open_cell(&directory, true, false).await.unwrap();
+        let host = sample.fiote.as_ref().unwrap();
+        let status = host
+            .handle(FioteRequest::InspectThread {
+                thread: records[0].clone(),
+            })
+            .await
+            .unwrap();
+        assert!(!status.has_key && status.running.is_empty() && !status.login_pending);
+        assert!(!status.providers.is_empty());
+        let message = ::store::records::get(&sample.store.pool, &records[1])
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(message.body.contains("Nothing has changed yet"));
+        let meta =
+            ::store::records::get_extension(&sample.store.pool, &records[1], "lince.message")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(meta["author"], status.record);
+        close_cell(sample).await;
+    }
+
     #[test]
     fn retained_identity_and_removal_stay_in_the_original_sample() {
         let root = tempfile::tempdir().unwrap();

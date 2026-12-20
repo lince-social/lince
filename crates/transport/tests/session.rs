@@ -110,6 +110,107 @@ async fn record_cursors_are_ephemeral_identified_and_removed_on_departure() {
 }
 
 #[tokio::test]
+async fn fiote_writing_reaches_only_readers_of_the_thread() {
+    let (engine, hub) = setup().await;
+    let pool = &engine.store.pool;
+    let source = engine
+        .act(
+            Action::CreateAgent {
+                head: "Design".into(),
+                operated_by: None,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let thread = engine
+        .act(
+            Action::CreateThread {
+                target: source,
+                head: "Review".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let mut peers = Vec::new();
+    for head in ["Reader", "Stranger"] {
+        let person = store::records::create(
+            pool,
+            store::records::NewRecord {
+                slug: None,
+                kind: RecordKind::Person,
+                head,
+                body: "",
+                quantity: store::exact::zero(),
+            },
+        )
+        .await
+        .unwrap()
+        .uid;
+        allow_person(&engine, &person, "record", "read").await;
+        peers.push(person);
+    }
+    let grant = store::visibility::grant(pool, "actor", Some(&peers[0]), &thread)
+        .await
+        .unwrap();
+    let join = ClientMessage::CollabJoin {
+        id: "join".into(),
+        record_uid: thread.clone(),
+    };
+    let mut reader = Session::new(
+        engine.clone(),
+        hub.clone(),
+        "reader",
+        Some(peers[0].clone()),
+    );
+    let mut stranger = Session::new(
+        engine.clone(),
+        hub.clone(),
+        "stranger",
+        Some(peers[1].clone()),
+    );
+    let mut writer = Session::local(engine.clone(), hub, "writer");
+    for session in [&mut writer, &mut reader] {
+        let reply = session.handle(join.clone()).await;
+        assert!(
+            matches!(reply.as_slice(), [ServerMessage::CollabState { .. }]),
+            "{reply:?}"
+        );
+    }
+    writer
+        .handle(ClientMessage::CollabPresence {
+            record_uid: thread.clone(),
+            property: engine::presence::WRITING.into(),
+            anchor: String::new(),
+            focus: String::new(),
+        })
+        .await;
+    assert!(matches!(stranger.handle(join).await.as_slice(),
+        [ServerMessage::Error { code: Some(code), .. }] if code == "collab_not_visible"));
+    assert!(stranger.tick_ephemeral().await.is_empty());
+    assert!(matches!(reader.tick_ephemeral().await.as_slice(),
+        [ServerMessage::CollabCursors { record_uid, cursors }] if record_uid == &thread
+            && cursors.len() == 1 && cursors[0].property == engine::presence::WRITING
+            && cursors[0].anchor.is_empty() && cursors[0].focus.is_empty()));
+
+    // Revoke during the same writing interval. The reader must clear the indicator.
+    store::sqlx::query("DELETE FROM visibility_rule WHERE uid = ?")
+        .bind(grant)
+        .execute(pool)
+        .await
+        .unwrap();
+    assert!(matches!(reader.tick_ephemeral().await.as_slice(),
+        [ServerMessage::CollabCursors { cursors, .. }] if cursors.is_empty()));
+    assert_eq!(engine.presence.cursors(&thread).len(), 1);
+    assert!(reader.tick_ephemeral().await.is_empty());
+}
+
+#[tokio::test]
 async fn cursor_updates_need_a_join_and_have_payload_limits() {
     let (engine, hub) = setup().await;
     let uid = engine

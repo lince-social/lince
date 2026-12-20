@@ -45,6 +45,22 @@ pub(super) struct Agents {
     restart: Mutex<std::collections::HashSet<(String, String)>>,
 }
 
+/// A settings page follows one Fiote. A conversation follows everyone in one thread.
+#[derive(Clone, Copy)]
+pub(super) enum Scope<'a> {
+    Record(&'a str),
+    Thread(&'a str),
+}
+
+impl Scope<'_> {
+    fn includes(self, record: &str, thread: Option<&str>) -> bool {
+        match self {
+            Self::Record(id) => record == id,
+            Self::Thread(id) => thread == Some(id),
+        }
+    }
+}
+
 impl Agents {
     /// Closes Fiote `fiote`'s agent session in `thread`. Other participants keep theirs.
     pub async fn close_thread(&self, thread: &str, fiote: &str) {
@@ -89,13 +105,18 @@ impl Agents {
     }
 
     pub async fn activity(&self, record: &str) -> Vec<AgentActivity> {
+        self.activity_in(Scope::Record(record)).await
+    }
+
+    pub(super) async fn activity_in(&self, scope: Scope<'_>) -> Vec<AgentActivity> {
         let mut activity: Vec<_> = self
             .activity
             .lock()
             .await
             .iter()
-            .filter(|(_, (owner, _))| owner == record)
-            .map(|((thread, _), (_, title))| AgentActivity {
+            .filter(|((thread, _), (owner, _))| scope.includes(owner, Some(thread)))
+            .map(|((thread, _), (owner, title))| AgentActivity {
+                record: owner.clone(),
                 thread: thread.clone(),
                 title: title.clone(),
                 permission: None,
@@ -106,14 +127,23 @@ impl Agents {
             .lock()
             .await
             .values()
-            .filter(|pending| pending.record == record)
+            .filter(|pending| scope.includes(&pending.record, Some(&pending.thread)))
         {
             activity.push(AgentActivity {
+                record: pending.record.clone(),
                 thread: pending.thread.clone(),
                 title: pending.request.title.clone(),
                 permission: Some(pending.request.clone()),
             });
         }
+        // HashMap iteration must not shuffle a choice under the pointer.
+        activity.sort_by(|a, b| {
+            a.permission
+                .as_ref()
+                .map(|p| &p.id)
+                .cmp(&b.permission.as_ref().map(|p| &p.id))
+                .then_with(|| (&a.thread, &a.record).cmp(&(&b.thread, &b.record)))
+        });
         activity
     }
 
@@ -869,5 +899,87 @@ impl Host {
             }
         });
         Ok(outcome)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn ask(
+        agents: &Agents,
+        record: &str,
+        thread: &str,
+        id: &str,
+    ) -> oneshot::Receiver<Option<String>> {
+        let (response, received) = oneshot::channel();
+        agents.permissions.lock().await.insert(
+            id.into(),
+            PendingPermission {
+                record: record.into(),
+                thread: thread.into(),
+                response,
+                request: acp::Permission {
+                    id: id.into(),
+                    title: "Inspect files".into(),
+                    details: "Read the notes folder".into(),
+                    options: vec![acp::Choice {
+                        id: "once".into(),
+                        label: "Allow once".into(),
+                    }],
+                },
+            },
+        );
+        received
+    }
+
+    #[tokio::test]
+    async fn thread_decisions_are_independent_and_cannot_be_reused() {
+        let agents = Agents::default();
+        let design = ask(&agents, "Design", "review", "a").await;
+        let research = ask(&agents, "Research", "review", "b").await;
+        let other = ask(&agents, "Design", "notes", "c").await;
+        let scope = Scope::Thread("review");
+        let pending = agents.activity_in(scope).await;
+        assert_eq!(
+            pending
+                .iter()
+                .map(|p| p.record.as_str())
+                .collect::<Vec<_>>(),
+            ["Design", "Research"]
+        );
+        for (record, thread, option) in [
+            ("Design", "review", "once"),
+            ("Research", "notes", "once"),
+            ("Research", "review", "always"),
+        ] {
+            assert!(
+                agents
+                    .answer(record, thread, "b", Some(option.into()))
+                    .await
+                    .is_err()
+            );
+        }
+        agents
+            .answer("Research", "review", "b", Some("once".into()))
+            .await
+            .unwrap();
+        assert_eq!(research.await.unwrap().as_deref(), Some("once"));
+        assert!(
+            agents
+                .answer("Research", "review", "b", None)
+                .await
+                .is_err()
+        );
+        assert_eq!(agents.activity_in(scope).await.len(), 1);
+        agents.close_record("Design").await;
+        assert!(design.await.is_err() && other.await.is_err());
+        assert!(agents.activity_in(scope).await.is_empty());
+        assert!(
+            agents
+                .answer("Design", "review", "a", Some("once".into()))
+                .await
+                .is_err()
+        );
     }
 }

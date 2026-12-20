@@ -188,9 +188,10 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             visible: json!({
                 "record":"reference",
                 "tool_connections":[{"thread":"thread","url":"https://fixture.invalid"}],
-                "questions":[{"thread":"thread","request":{"id":"q","url":"https://fixture.invalid/",
+                "fiotes":[{"record":"reference","title":"Design"},{"record":"other","title":"Research"}],
+                "questions":[{"record":"reference","thread":"thread","request":{"id":"q","url":"https://fixture.invalid/",
                     "prompt":"Synthetic private choice"}}],
-                "agent_activity":[{"thread":"thread","permission":{"id":"g",
+                "agent_activity":[{"record":"other","thread":"thread","permission":{"id":"g",
                     "options":[{"id":"yes","label":"Allow synthetic choice"}]}}],
                 "agent_info":{"loginUrl":"https://fixture.invalid/login"}
             }),
@@ -217,8 +218,12 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             ] {
                 protected(&mut d, label);
             }
+            assert!(d.find(Role::Label, "Research asks permission").is_some());
+            assert!(d.find(Role::Button, "Decline").is_none());
             // One request at a time: the question is the next one.
             click(&mut d, "Next request");
+            assert!(d.find(Role::Label, "Design asks you privately").is_some());
+            assert!(d.find(Role::Button, "Allow synthetic choice").is_none());
             for label in [
                 "Copy requested URL",
                 "Continue after browser interaction",

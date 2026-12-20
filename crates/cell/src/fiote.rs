@@ -238,7 +238,7 @@ impl Host {
         let live = (
             self.agents.info(record).await,
             self.agents.activity(record).await,
-            self.agents.questions(record).await,
+            self.agents.questions(agents::Scope::Record(record)).await,
             self.tool_connections(record).await,
             self.task_entries(record).await,
         );
@@ -275,6 +275,14 @@ impl Host {
             .collect();
         waiting.sort();
         waiting.hash(&mut hasher);
+        let scope = agents::Scope::Thread(thread);
+        let pending = (
+            self.agents.activity_in(scope).await,
+            self.agents.questions(scope).await,
+        );
+        serde_json::to_string(&pending)
+            .unwrap_or_default()
+            .hash(&mut hasher);
         self.talks
             .lock()
             .await
@@ -484,7 +492,7 @@ impl Host {
                 .into_iter()
                 .map(|activation| serde_json::to_value(activation).map_err(|e| e.to_string()))
                 .collect::<Result<_, _>>()?,
-            questions: self.agents.questions(record).await,
+            questions: self.agents.questions(agents::Scope::Record(record)).await,
             usage: Vec::new(),
             agent_session: None,
             session: None,
@@ -1043,6 +1051,12 @@ impl Host {
         .await
     }
 
+    async fn thread_requests(&self, thread: &str, status: &mut Status) {
+        let scope = agents::Scope::Thread(thread);
+        status.agent_activity = self.agents.activity_in(scope).await;
+        status.questions = self.agents.questions(scope).await;
+    }
+
     async fn handle_record(&self, request: Request) -> Result<Status, String> {
         let mut assistant_directory = None;
         // A save's outcome, read back from storage.
@@ -1143,7 +1157,11 @@ impl Host {
 
             Request::InspectThread { thread } => match self.thread_fiote_of(&thread).await? {
                 Some(fiote) => fiote,
-                None => return self.people_status(&thread).await,
+                None => {
+                    let mut status = self.people_status(&thread).await?;
+                    self.thread_requests(&thread, &mut status).await;
+                    return Ok(status);
+                }
             },
             Request::Activate {
                 record,
@@ -1517,6 +1535,7 @@ impl Host {
             status.accounts = self.accounts().await?;
         }
         if let Some(thread) = inspected {
+            self.thread_requests(&thread, &mut status).await;
             status.agent_session = self.agent_session_status(&thread, &record).await?;
             status.usage = usage::read(&usage::path(&self.directory, &thread, &record))?;
             if let Some(snapshot) = self.instruction_snapshot(&thread, &record)? {

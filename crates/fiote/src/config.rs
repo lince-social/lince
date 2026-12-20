@@ -361,6 +361,7 @@ pub struct AgentSession {
 /// Activity and any outstanding permission request for a thread.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentActivity {
+    pub record: String,
     pub thread: String,
     pub title: String,
     pub permission: Option<acp::Permission>,
@@ -447,6 +448,7 @@ pub struct PromptSession {
 /// An ACP question addressed to the owner, optionally scoped to a thread.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PrivateQuestion {
+    pub record: String,
     pub thread: Option<String>,
     pub request: acp::QuestionRequest,
 }

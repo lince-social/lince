@@ -41,6 +41,7 @@ case "${1:-}" in
         run cargo test --locked -p lince-fiote-castle
         run cargo test --locked -p engine --lib presence
         run cargo test --locked -p transport --lib
+        run cargo test --locked -p transport --test session fiote_writing
         run cargo test --locked -p protein --lib
         # Keyboard focus the Castle relies on (Tab, Shift+Tab as ISO_Left_Tab).
         run cargo test --locked -p lince-content --lib

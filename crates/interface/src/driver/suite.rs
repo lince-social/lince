@@ -542,6 +542,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/fiote-quiet.case"),
     ),
     (
+        "fiote-protein.case",
+        include_str!("../../cases/fiote-protein.case"),
+    ),
+    (
         "fiote-history.case",
         include_str!("../../cases/fiote-history.case"),
     ),

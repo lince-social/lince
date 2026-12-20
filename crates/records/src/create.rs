@@ -1129,7 +1129,11 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
             // focus on pointer down and returning it to the field would cancel
             // the press before the matching release. Arrows and Enter stay
             // with the field, and the button keeps its accessible action.
-            w.rows.handlers.entry(button).or_default().focusable = false;
+            let handler = w.rows.handlers.entry(button).or_default();
+            handler.focusable = false;
+            // The popup has a separate Stage item. Losing keyboard ownership
+            // on press would dismiss it before the release reaches this row.
+            handler.keep_focus = true;
             let (highlight, f3) = (s.highlight, f.clone());
             w.effect(move |w| {
                 let i = w.get(index);

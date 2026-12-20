@@ -132,7 +132,7 @@ jobs:
               "karma": ("engine", "--test karma_actions --test karma_editor", ""),
               "engine": ("engine", "--lib ailuros", ""),
               "cell": ("lince-cell", "--test geist_coverage", ""),
-              "owners": ("lince-cell lince-life lince-stage", "--lib -- module_transfer karma::firmware karma::ailuros watchdog::tests:: present::clock::tests:: stage::tests:: shell::frames::tests:: keyboard_focus_loss_rejects_a_projected_release_and_clears_the_hand_cursor", ""),
+              "owners": ("lince-cell lince-life lince-stage", "--lib -- module_transfer karma::firmware karma::ailuros watchdog::tests:: present::clock::tests:: stage::tests:: shell::frames::tests:: pressing_a_completion_keeps_its_query_even_under_click_to_focus keyboard_focus_loss_rejects_a_projected_release_and_clears_the_hand_cursor", ""),
               # Keep the two optimized measurements on independent runners.
               "perf-board": ("lince-ecad", "--release --test b43 -- --ignored --exact b43_frame_budget --test-threads=1 --nocapture", ""),
               "perf-circuit": ("lince-network-solver", "--release --test circuit -- --ignored --exact b54_resources --test-threads=1 --nocapture", ""),

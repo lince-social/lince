@@ -674,6 +674,7 @@ pub(crate) enum TouchAt {
         item: ItemId,
         node: NodeRef,
         bind_gen: u32,
+        focus_on_down: bool,
     },
     /// A canvas view, its background or an element's body: the fingers move its camera (DS-53).
     Canvas {
@@ -3071,6 +3072,7 @@ impl<H: Host> Stage<H> {
                                 item,
                                 node,
                                 bind_gen,
+                                focus_on_down: native_press_focus(true, flags),
                             }
                         } else {
                             TouchAt::Nothing
@@ -3123,6 +3125,7 @@ impl<H: Host> Stage<H> {
                             item,
                             node,
                             bind_gen,
+                            ..
                         } => self.send_pointer_from(
                             PointerSource::Touch(tid),
                             item,
@@ -3181,6 +3184,7 @@ impl<H: Host> Stage<H> {
                 item,
                 node,
                 bind_gen,
+                focus_on_down,
             } => {
                 let local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
                 let source = PointerSource::Touch(id);
@@ -3195,7 +3199,7 @@ impl<H: Host> Stage<H> {
                         t_dev,
                     ),
                     TouchPhase::Down | TouchPhase::Up => {
-                        if phase == TouchPhase::Down {
+                        if phase == TouchPhase::Down && focus_on_down {
                             self.set_focus(Target::Native(item), false);
                         }
                         self.input_seq += 1;
@@ -3750,8 +3754,8 @@ impl<H: Host> Stage<H> {
                     ..
                 },
             ) => {
-                let takes = matches!(region, Some((_, _, flags, ..)) if flags & (hit_flags::TEXT | hit_flags::FOCUSABLE) != 0);
-                if self.press_focuses(takes) {
+                let flags = region.map_or(0, |(_, _, flags, ..)| flags);
+                if native_press_focus(self.focus_policy().click, flags) {
                     self.set_focus(Target::Native(item), false);
                 }
                 let (node, bind_gen, q) = match region {
@@ -3784,7 +3788,7 @@ impl<H: Host> Stage<H> {
                 self.seat.deliveries = out;
             }
             (Gesture::Content, Hit::Window { window, local, .. }) => {
-                if self.press_focuses(false) {
+                if self.focus_policy().click {
                     self.set_focus(Target::Program(window), false);
                 }
                 self.note_pointer_target(o, Some(&hit), t_dev);
@@ -6049,6 +6053,7 @@ impl<H: Host> Stage<H> {
                     item,
                     node,
                     bind_gen,
+                    ..
                 }) => self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now),
                 Some(TouchAt::Window(window)) => self.seat.program.push(ProgramInput {
                     seq: self.input_seq,
@@ -6156,6 +6161,7 @@ impl<H: Host> Stage<H> {
                     item,
                     node,
                     bind_gen,
+                    ..
                 } if gone_item(self, item) => {
                     self.send_pointer_from(
                         PointerSource::Touch(id),
@@ -6196,6 +6202,7 @@ impl<H: Host> Stage<H> {
                     item,
                     node,
                     bind_gen,
+                    ..
                 }) if gone_item(self, item) => {
                     self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
                     true
@@ -6344,6 +6351,7 @@ impl<H: Host> Stage<H> {
                         item,
                         node,
                         bind_gen,
+                        focus_on_down: native_press_focus(true, flags),
                     },
                     flags & hit_flags::WANTS_SAMPLES != 0,
                     slot,
@@ -6375,6 +6383,7 @@ impl<H: Host> Stage<H> {
                     item,
                     node,
                     bind_gen,
+                    ..
                 } => {
                     let local = self.node_local_at(o, pos, item, state.slot);
                     let sample = PenSample { pos: local, ..pen };
@@ -6436,6 +6445,7 @@ impl<H: Host> Stage<H> {
                 item,
                 node,
                 bind_gen,
+                ..
             } => {
                 let local = self.node_local_at(o, pos, item, slot);
                 let window_local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
@@ -6450,7 +6460,7 @@ impl<H: Host> Stage<H> {
             }
             TouchAt::Canvas { .. } | TouchAt::Pointer | TouchAt::Nothing => return,
         };
-        if down {
+        if down && !matches!(at, TouchAt::Native { focus_on_down: false, .. }) {
             self.set_focus(target, false);
         }
         self.input_seq += 1;
@@ -6998,6 +7008,13 @@ const TOUCH_CONTROL: u32 = hit_flags::CLICK
     | hit_flags::WANTS_SAMPLES
     | hit_flags::PICK;
 
+/// Popup actions may belong to the current text field. Keep the displayed
+/// binding's focus choice through the press, with real editors taking priority.
+fn native_press_focus(click: bool, flags: u32) -> bool {
+    flags & (hit_flags::TEXT | hit_flags::FOCUSABLE) != 0
+        || (click && flags & hit_flags::KEEP_FOCUS == 0)
+}
+
 /// How often, at most, Content hears the sizes of the companions a resize scales (DS-51): a frame
 /// period at 60 Hz.
 const CONFIGURE_EVERY_NS: Ns = 16_666_667;
@@ -7017,6 +7034,20 @@ pub fn native_scroll(frame: &AxisFrame, shift: bool) -> [f32; 2] {
 #[cfg(test)]
 mod tests {
     use super::figure_scaling;
+
+    #[test]
+    fn pressing_a_completion_keeps_its_query_even_under_click_to_focus() {
+        use super::native_press_focus;
+        use lince_wire::hit_flags::{CLICK, FOCUSABLE, KEEP_FOCUS, TEXT};
+
+        for click in [false, true] {
+            assert!(!native_press_focus(click, CLICK | KEEP_FOCUS));
+            assert_eq!(native_press_focus(click, CLICK), click);
+            assert_eq!(native_press_focus(click, 0), click);
+            assert!(native_press_focus(click, CLICK | FOCUSABLE));
+            assert!(native_press_focus(click, TEXT));
+        }
+    }
 
     /// Ailuros 16, "Cancel a drag on … loss of focus": a move a hand holds goes back to where it
     /// started when the session loses the focus, instead of ending (and being saved) where it is.

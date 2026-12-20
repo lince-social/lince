@@ -71,6 +71,8 @@ pub mod hit_flags {
     pub const CLIPPED_SCROLL: u32 = 1 << 17;
     /// A control that operates on the current selection (e.g. the Castle name and Save).
     pub const KEEP_SELECTION: u32 = 1 << 18;
+    /// A press operates on the current field, even across a popup item boundary.
+    pub const KEEP_FOCUS: u32 = 1 << 19;
 }
 
 /// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit

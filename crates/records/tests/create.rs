@@ -291,8 +291,10 @@ fn a_match_keeps_the_field_focused_through_a_separate_press_and_release() {
     for (seq, cancel) in [(1, true), (3, false)] {
         let milk = d.find(Role::Button, "Buy milk  @milk").unwrap();
         let [x, y, w, h] = d.node_rect(milk).unwrap();
-        let (item, node, bind_gen, local, _) = d.hit([x + w / 2., y + h / 2.]).unwrap();
+        let (item, node, bind_gen, local, flags) = d.hit([x + w / 2., y + h / 2.]).unwrap();
         assert_eq!(node.0, milk);
+        assert_ne!(flags & lince_wire::hit_flags::KEEP_FOCUS, 0);
+        assert_eq!(flags & lince_wire::hit_flags::FOCUSABLE, 0);
         let event = |seq, kind| UiEvent::Pointer {
             seq,
             source: PointerSource::Mouse,

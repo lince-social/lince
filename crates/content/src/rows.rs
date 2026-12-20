@@ -220,6 +220,9 @@ pub struct Handlers {
     pub navigates: bool,
     /// Clicks here act on the selected objects, even on a canvas placement.
     pub keep_selection: bool,
+    /// Keep the keyboard on the owning field when pressing a non-focusable
+    /// control in a separate item, such as its completion list.
+    pub keep_focus: bool,
     /// The pointer entering and leaving the region (`World::on_hover`): it carries
     /// `hit_flags::HOVER`, and the Stage says when the hovered region changes, never per motion.
     pub hover: Option<HoverHandler>,

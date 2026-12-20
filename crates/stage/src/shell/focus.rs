@@ -63,12 +63,6 @@ impl<H: Host> Stage<H> {
         self.shell.focus.policy
     }
 
-    /// Whether a press gives the keyboard to what it lands on; `control`: it lands on a region
-    /// that takes text or focus.
-    pub(crate) fn press_focuses(&self, control: bool) -> bool {
-        self.shell.focus.policy.click || control
-    }
-
     /// `FOCUS_TOGGLE`.
     pub(crate) fn focus_toggle(&mut self) {
         let Some(view) = self.canvas_view(self.seat.output) else {

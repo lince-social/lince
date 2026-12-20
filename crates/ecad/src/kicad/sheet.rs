@@ -916,32 +916,33 @@ pub fn label_node(kind: LabelKind, text: &str, at: Point, rotation_mdeg: i32, uu
         180_000 => "right",
         _ => "left",
     };
-    Node::list(
-        kind.head(),
-        vec![
-            Node::Atom(Atom::string(text)),
-            Node::list("shape", vec![Node::Atom(Atom::symbol("passive"))]),
-            Node::list(
-                "at",
-                vec![
-                    num(at[0]),
-                    num(at[1]),
-                    Node::Atom(Atom::number(mdeg_to_deg(rotation_mdeg))),
-                ],
-            ),
-            Node::list(
-                "effects",
-                vec![
-                    Node::list(
-                        "font",
-                        vec![Node::list("size", vec![num(1_270_000), num(1_270_000)])],
-                    ),
-                    Node::list("justify", vec![Node::Atom(Atom::symbol(justify))]),
-                ],
-            ),
-            Node::list("uuid", vec![Node::Atom(Atom::string(uuid))]),
-        ],
-    )
+    let mut fields = vec![Node::Atom(Atom::string(text))];
+    // KiCad rejects shape on a local label. Only ports and global labels have one.
+    if kind != LabelKind::Local {
+        fields.push(Node::list("shape", vec![Node::Atom(Atom::symbol("passive"))]));
+    }
+    fields.extend([
+        Node::list(
+            "at",
+            vec![
+                num(at[0]),
+                num(at[1]),
+                Node::Atom(Atom::number(mdeg_to_deg(rotation_mdeg))),
+            ],
+        ),
+        Node::list(
+            "effects",
+            vec![
+                Node::list(
+                    "font",
+                    vec![Node::list("size", vec![num(1_270_000), num(1_270_000)])],
+                ),
+                Node::list("justify", vec![Node::Atom(Atom::symbol(justify))]),
+            ],
+        ),
+        Node::list("uuid", vec![Node::Atom(Atom::string(uuid))]),
+    ]);
+    Node::list(kind.head(), fields)
 }
 
 /// Refuse a sheet placement angle that is not a quarter turn, naming the angle

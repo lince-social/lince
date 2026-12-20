@@ -132,7 +132,7 @@ jobs:
               "karma": ("engine", "--test karma_actions --test karma_editor", ""),
               "engine": ("engine", "--lib ailuros", ""),
               "cell": ("lince-cell", "--test geist_coverage", ""),
-              "owners": ("lince-cell lince-life lince-stage", "--lib -- module_transfer karma::firmware karma::ailuros keyboard_focus_loss_rejects_a_projected_release_and_clears_the_hand_cursor", ""),
+              "owners": ("lince-cell lince-life lince-stage", "--lib -- module_transfer karma::firmware karma::ailuros watchdog::tests:: shell::frames::tests:: keyboard_focus_loss_rejects_a_projected_release_and_clears_the_hand_cursor", ""),
               # Keep the two optimized measurements on independent runners.
               "perf-board": ("lince-ecad", "--release --test b43 -- --ignored --exact b43_frame_budget --test-threads=1 --nocapture", ""),
               "perf-circuit": ("lince-network-solver", "--release --test circuit -- --ignored --exact b54_resources --test-threads=1 --nocapture", ""),
@@ -339,9 +339,13 @@ jobs:
           fi
           for package in $PACKAGES; do
             echo "::group::$package"
-            cargo test --locked --no-fail-fast -p "$package" "${args[@]}" 2>&1 | tee "$out/$package.log"
+            features=()
+            if [[ $GROUP == owners && $package == lince-stage ]]; then
+              features=(--features measure)
+            fi
+            cargo test --locked --no-fail-fast -p "$package" "${features[@]}" "${args[@]}" 2>&1 | tee "$out/$package.log"
             echo "$package ${PIPESTATUS[0]}" >> "$out/status.txt"
-            cargo test --locked -p "$package" "${build_args[@]}" --no-run --message-format=json \
+            cargo test --locked -p "$package" "${features[@]}" "${build_args[@]}" --no-run --message-format=json \
               > "$out/$package.json" 2>/dev/null || true
             echo "::endgroup::"
           done

@@ -22229,6 +22229,24 @@
      "tolerance": "No missing or unknown callbacks, 99 percent on time, median Stage CPU at most 1 ms and p95 at most 33 ms",
      "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Do not spin on a previous deadline while observing a long Content turn",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/stage/src/watchdog.rs",
+       "name": "rearming_keeps_the_overrun_interval_but_catches_a_new_unit_before_sleep"
+      }
+     },
+     "positive": "Keep observing an overdue unit at the configured sampling interval and catch a second unit on the same thread",
+     "failure": "Reinsert the expired first deadline or miss the new unit in the wake race",
+     "expected": "Resample the recorded overrun after 10 ms, inspect the new unit at its limit plus 1 ns and sleep indefinitely when idle",
+     "independent": "Use prescribed heartbeat start times and a fixed limit and compare exact computed deadlines",
+     "units": "ns",
+     "tolerance": "exact",
+     "evidence": "The next poll instant for the unobserved, overdue, replaced and idle units",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"
@@ -23944,6 +23962,24 @@
      "units": "V, inputs, ns",
      "tolerance": "Within 1 nV, exact event order and stamps",
      "evidence": "Per-turn position, voltage, application time, backlog, oldest pending age and displayed sample age in the interface log",
+     "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
+    },
+    {
+     "claim": "Charge each meter answer to its first covering presentation",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/stage/src/shell/frames.rs",
+       "name": "only_a_presented_turn_can_acknowledge_its_latest_update"
+      }
+     },
+     "positive": "Publish two answers in one turn, and another in a later turn",
+     "failure": "Attempt to acknowledge a reading on a pacing tick, an older frame, a repeated frame or after removal",
+     "expected": "Each delivery acknowledges only the latest covered update once",
+     "independent": "Compare explicit turn numbers 7, 9 and 10 with the answers written at turns 8 and 10",
+     "units": "turns and stamp identifiers",
+     "tolerance": "exact",
+     "evidence": "Returned stamps in order, then the empty presentation queue",
      "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
     }
    ],

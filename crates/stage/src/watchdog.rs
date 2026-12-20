@@ -383,14 +383,9 @@ fn run(
     };
     let timers: Vec<Arc<OwnedFd>> = watched.iter().filter_map(|w| w.timer.clone()).collect();
     while !stop.load(Ordering::Acquire) {
-        let mut next = look(&mut watched, &records, now_ns());
+        let next = look(&mut watched, &records, now_ns());
         wake.arm();
-        for w in watched.iter().filter(|w| w.timer.is_none()) {
-            if let Some((since, _, _)) = w.hb.current() {
-                let due = since.saturating_add(w.limit_ns);
-                next = Some(next.map_or(due, |n| n.min(due)));
-            }
-        }
+        let next = after_arm(&watched, next);
         if stop.load(Ordering::Acquire) {
             break;
         }
@@ -428,6 +423,22 @@ fn run(
             }
         }
     }
+}
+
+/// A new unit may have started before we armed the wake. Include its first
+/// deadline, but keep the sampling interval chosen by `look` for an overrun
+/// already seen. Reusing that unit's expired deadline would poll /proc
+/// continuously for the rest of a long Content turn.
+fn after_arm(watched: &[Watched], mut next: Option<Ns>) -> Option<Ns> {
+    for w in watched.iter().filter(|w| w.timer.is_none()) {
+        if let Some((since, _, unit)) = w.hb.current()
+            && !w.last.is_some_and(|(seen, _)| seen == unit)
+        {
+            let due = since.saturating_add(w.limit_ns).saturating_add(1);
+            next = Some(next.map_or(due, |n| n.min(due)));
+        }
+    }
+    next
 }
 
 /// One look at every heartbeat. Returns when the next look is due: a running unit's beginning
@@ -580,6 +591,31 @@ mod tests {
             "every look counted"
         );
         assert!(o.seen.iter().any(|(k, _)| k == "other"));
+    }
+
+    #[test]
+    fn rearming_keeps_the_overrun_interval_but_catches_a_new_unit_before_sleep() {
+        let hb = Heartbeat::new("content");
+        let work = hb.label("publish");
+        let mut watched = [Watched {
+            hb: hb.clone(),
+            limit_ns: 100,
+            last: None,
+            first: None,
+            timer: None,
+            fired: false,
+        }];
+        let records = Mutex::new(Vec::new());
+        let asleep = look(&mut watched, &records, 1000);
+        hb.begin(work, 1200);
+        assert_eq!(after_arm(&watched, asleep), Some(1301));
+        let again = look(&mut watched, &records, 1500);
+        assert_eq!(after_arm(&watched, again), Some(1500 + LOOK_EVERY.as_nanos() as u64));
+        hb.end();
+        hb.begin(work, 1600);
+        assert_eq!(after_arm(&watched, again), Some(1701));
+        hb.end();
+        assert_eq!(after_arm(&watched, None), None);
     }
 
     #[test]

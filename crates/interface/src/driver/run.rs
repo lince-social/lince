@@ -1425,16 +1425,19 @@ impl Run<'_> {
             };
             match state {
                 State::Shown => is(true, String::new()),
-                State::Value(v) => is(
-                    s.found
-                        .value
-                        .as_deref()
-                        .is_some_and(|shown| find::names(v, shown)),
-                    format!(
-                        "{t} shows “{}”, not “{v}”",
-                        s.found.value.as_deref().unwrap_or("")
-                    ),
-                ),
+                State::Value(v) => {
+                    let shown = s.found.value.as_deref();
+                    if !shown.is_some_and(|value| find::names(v, value)) {
+                        return Err(format!("{t} shows “{}”, not “{v}”", shown.unwrap_or("")));
+                    }
+                    // A wildcard can cover a grant or private input. Keep
+                    // only literal checks on labels in the public evidence.
+                    if s.found.role == Role::Label && !v.contains('*') {
+                        Ok(Some(json!({ "box": at, "comparison": { "expected": v, "observed": shown } })))
+                    } else {
+                        is(true, String::new())
+                    }
+                }
                 State::Remember(key) | State::Same(key) => {
                     let value = s.found.value.as_deref()
                         .filter(|text| !text.trim().is_empty())
@@ -1528,17 +1531,18 @@ impl Run<'_> {
                 State::Number(value, within) => {
                     let shown = s.found.value.as_deref().unwrap_or("");
                     match reading(shown) {
-                        Some(found) => is(
-                            (found - value).abs() <= *within,
-                            format!(
-                                "{t} reads “{shown}” — {found}, not {value}{}",
-                                if *within > 0.0 {
-                                    format!(" within {within}")
-                                } else {
-                                    String::new()
-                                }
-                            ),
-                        ),
+                        Some(found) if (found - value).abs() <= *within => Ok(Some(json!({
+                            "box": at,
+                            "comparison": { "expected": value, "observed": found, "within": within },
+                        }))),
+                        Some(found) => Err(format!(
+                            "{t} reads “{shown}” — {found}, not {value}{}",
+                            if *within > 0.0 {
+                                format!(" within {within}")
+                            } else {
+                                String::new()
+                            }
+                        )),
                         None => Err(format!("{t} shows “{shown}”, which states no number")),
                     }
                 }

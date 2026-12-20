@@ -86,6 +86,7 @@ env:
   CARGO_PROFILE_TEST_DEBUG: line-tables-only
   LINCE_CI_LINKER: mold
   LINCE_BUILD_ENVIRONMENT: "1"
+  LINCE_REVISION: ${{ github.sha }}
 
 jobs:
   plan:

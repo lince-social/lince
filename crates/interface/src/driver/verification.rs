@@ -966,15 +966,25 @@ pub fn reproduce(
 ) -> serde_json::Value {
     let failure = &result["failure"];
     let decided = failure["line"].is_number();
-    let artifacts: BTreeMap<String, String> = result["steps"]
-        .as_array()
-        .into_iter()
+    let steps = result["steps"].as_array().into_iter().flatten();
+    let checks: Vec<_> = steps.clone()
+        .filter_map(|step| {
+            let comparison = step["detail"].get("comparison")?.as_object()?;
+            Some(serde_json::json!({
+                "line": step["line"], "comparison": comparison,
+            }))
+        })
+        .collect();
+    // Successful snapshots are step details. Failure screenshots live with
+    // the list of divergences, including those after the first failure.
+    let artifacts: BTreeMap<String, String> = steps
+        .flat_map(|step| [step["picture"].as_str(), step["detail"]["picture"].as_str()])
+        .chain(result["failures"].as_array().into_iter().flatten().map(|f| f["picture"].as_str()))
         .flatten()
-        .filter_map(|step| step["picture"].as_str())
         .filter_map(|path| {
-            let bytes = std::fs::read(path).ok()?;
-            let name = Path::new(path).file_name()?.to_string_lossy().into_owned();
-            Some((name, sha256(&bytes)))
+            let path = Path::new(path);
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            Some((name, file_sha256(path).ok()?))
         })
         .collect();
     let mut record = serde_json::json!({
@@ -993,6 +1003,7 @@ pub fn reproduce(
         } else {
             serde_json::Value::Null
         },
+        "checks": checks,
         "artifacts": artifacts,
     });
     if result["installation"].is_object() {
@@ -1088,9 +1099,18 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("a folder");
         let picture = dir.join("before.png");
         std::fs::write(&picture, b"png").expect("a picture");
+        let snapshot = dir.join("focus.png");
+        let failure = dir.join("failed-line-4.png");
+        std::fs::write(&snapshot, b"focus").unwrap();
+        std::fs::write(&failure, b"failure").unwrap();
         let result = serde_json::json!({
             "case": "c", "passed": false,
-            "steps": [{ "line": 3, "picture": picture.to_string_lossy() }],
+            "steps": [
+                { "line": 1, "detail": { "comparison": { "expected": 2.5, "observed": 2.49, "within": 0.02 } } },
+                { "line": 2, "detail": { "picture": snapshot } },
+                { "line": 3, "picture": picture.to_string_lossy() },
+            ],
+            "failures": [{ "line": 4, "picture": failure }],
             "failure": { "line": 4, "step": "wait for label \"V\" value \"2.5\"", "reason": "it read 2.4" },
         });
         let read = [("Divider.ailuros".to_owned(), sha256(b"card"))];
@@ -1106,6 +1126,11 @@ mod tests {
         assert_eq!(record["observed"], "it read 2.4");
         assert_eq!(record["first_divergence"]["line"], 4);
         assert_eq!(record["artifacts"]["before.png"], serde_json::json!(sha256(b"png")));
+        assert_eq!(record["artifacts"]["focus.png"], sha256(b"focus"));
+        assert_eq!(record["artifacts"]["failed-line-4.png"], sha256(b"failure"));
+        assert_eq!(record["checks"][0]["line"], 1);
+        assert_eq!(record["checks"][0]["comparison"]["observed"], 2.49);
+        assert_eq!(record["checks"][0]["comparison"]["within"], 0.02);
         assert!(!record.to_string().contains(&dir.to_string_lossy().to_string()));
         // A run that never reached a deciding step has no divergence to name.
         let undecided = serde_json::json!({ "case": "c", "passed": false, "failure": { "reason": "no record" } });

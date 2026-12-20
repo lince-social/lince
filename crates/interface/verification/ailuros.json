@@ -2100,6 +2100,24 @@
      "tolerance": "0.001 mm",
      "evidence": "Flat drawing, folded section, stock identity and bend line",
      "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
+    },
+    {
+     "claim": "Section each body of the actual packaged multi-body evaluator",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/laboratory/tests/ailuros_cad_workers.rs",
+       "name": "the_released_kernel_builds_the_solid_features_to_their_closed_forms"
+      }
+     },
+     "positive": "Revolve the boss, drill the carrier twice and shell the pin",
+     "failure": "Count the outside outline alone or ignore a blind pocket",
+     "expected": "The carrier, pin and offset strip cut to 624, 28 and 0 square millimetres",
+     "independent": "Integrate the plate, two through-holes, boss and the pin wall by hand",
+     "units": "mm² and mm³",
+     "tolerance": "0.001 mm² for sections, 0.01 mm³ for prisms and cylinders, 1e-6 relative for turned volumes",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
+     "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
     }
    ]
   },
@@ -2244,6 +2262,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
+    },
+    {
+     "claim": "Follow a face split through the release worker",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/laboratory/tests/ailuros_cad_workers.rs",
+       "name": "the_released_kernel_reports_a_split_face_and_the_chosen_descendant"
+      }
+     },
+     "positive": "Journal a point on the chosen descendant",
+     "failure": "Report one candidate for a face cut in two",
+     "expected": "The two candidates survive and the recorded point identifies the chosen region",
+     "independent": "Compare the split geometry and the location of the chosen point independently",
+     "units": "mm² and identity",
+     "tolerance": "0.02 mm² and exact identity",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
+     "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
     }
    ]
   },
@@ -2324,6 +2360,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
+    },
+    {
+     "claim": "Construct geometry on an independently supplied STEP solid",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/laboratory/tests/ailuros_cad_workers.rs",
+       "name": "the_released_kernel_imports_a_foreign_solid_and_builds_on_it"
+      }
+     },
+     "positive": "Import the bored plate, then drill a second hole",
+     "failure": "Offer an unsupported offset surface and a tessellation without a solid",
+     "expected": "The two bores reduce the volume, with unsupported geometry reported explicitly",
+     "independent": "Subtract two cylindrical holes from the original solid by hand",
+     "units": "mm³",
+     "tolerance": "0.01 mm³",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
     }
    ]
@@ -4985,6 +5039,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Keep logical pin and physical pad grouping distinct in an independent reader",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/kicad.rs",
+       "name": "a_split_symbol_with_stacked_pads_partitions_as_kicad_derives"
+      }
+     },
+     "positive": "Export a split component with repeated contacts",
+     "failure": "Treat two pads on an unwired logical terminal as a connection",
+     "expected": "The partition agrees with KiCad, including the isolated pin",
+     "independent": "Read the exported netlist through the pinned KiCad CLI",
+     "units": "terminal sets",
+     "tolerance": "exact",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
     }
    ]
@@ -7730,6 +7802,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
+    },
+    {
+     "claim": "Check the edited circuit against a second solver",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/mixed-signal/tests/ngspice_reference.rs",
+       "name": "loaded_probe_agrees_with_ngspice_for_the_ideal_and_the_metered_divider"
+      }
+     },
+     "positive": "Run the unloaded and loaded divider on both solvers",
+     "failure": "Attempt to import a control section with the passive circuit",
+     "expected": "Reject the control section and reproduce both voltages and supply currents",
+     "independent": "Compare the native and ngspice outputs against the resistance table",
+     "units": "V and A",
+     "tolerance": "1 mV and 1 µA",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
     }
    ]
@@ -15443,6 +15533,42 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Run the project netlist check with the confined tool",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/tools/check.rs",
+       "name": "the_divider_checked_with_kicad_cli_agrees_with_its_sheet"
+      }
+     },
+     "positive": "Stage the Divider schematic and project for KiCad",
+     "failure": "Deny a required runtime dependency or return the wrong netlist",
+     "expected": "The staged netlist is adopted only after a successful invocation and agrees with the circuit",
+     "independent": "Compare external netlist terminals with the frozen project",
+     "units": "state",
+     "tolerance": "exact",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Bound cancellation and revocation over the complete worker lifetime",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/worker/tests/ailuros_shim.rs",
+       "name": "worker_failure_cancels_before_dispatch_during_execution_and_during_output"
+      }
+     },
+     "positive": "Cancel five jobs in each phase and return every reservation",
+     "failure": "Revoke a job with an uncommitted result and check for any surviving output or process",
+     "expected": "No queued start, adopted partial output, surviving child or lost lease",
+     "independent": "Check worker termination, the output folder and pool before and after each cancellation",
+     "units": "ms and counts",
+     "tolerance": "250 ms to release for running jobs and zero leaked resources",
+     "evidence": "Phase, trial, acknowledgement, worker exit, release time and output inspection",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"
@@ -15886,6 +16012,24 @@
      "units": "none",
      "tolerance": "exact",
      "evidence": "the test output",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Keep the room schedule independent after a failed placement",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/lamps.rs",
+       "name": "cancelled_placement_reuses_the_timer_slot_without_inheriting_its_generation"
+      }
+     },
+     "positive": "Place another copy in the rolled back timer slot",
+     "failure": "Leave a cancelled generation at the same index",
+     "expected": "Exactly two live timers deliver once each, then both stop",
+     "independent": "Offset the new supply by 100 ms and check the old and new deadlines separately",
+     "units": "ns and events",
+     "tolerance": "exact",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
@@ -17735,6 +17879,24 @@
      "units": "ns, bytes, events",
      "tolerance": "lower timed median, 1 ms per edge and 2 ms cumulative",
      "evidence": "Machine identity, source, raw per-run resources, idle samples and separate rendering trace",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "Charge the entire transition before admitting an additional circuit",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/lamps/budget.rs",
+       "name": "room_admission_uses_the_largest_equal_size_that_fits_both_models"
+      }
+     },
+     "positive": "Try each candidate at and above its peak allowance",
+     "failure": "Offer one byte less than a complete candidate requires",
+     "expected": "Select the largest safe equal-size comparison or refuse a single copy",
+     "independent": "Inspect both sides of the computed size boundary for 1, 16, 64 and 256 copies",
+     "units": "bytes and copies",
+     "tolerance": "exact",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
     }
    ]
@@ -21557,6 +21719,42 @@
      "tolerance": "exact",
      "evidence": "the test output",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Retain the isolated optimized board budget",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/b43.rs",
+       "name": "b43_frame_budget"
+      }
+     },
+     "positive": "Run the prepared one-board and ten-board checks",
+     "failure": "Reject an invalid board result or a missed single-board budget",
+     "expected": "Both checks pass, with the single-board result within one frame",
+     "independent": "Use the prepared input and the checker’s pass verdict before inspecting elapsed time",
+     "units": "µs",
+     "tolerance": "strictly below 16,667 µs for one board",
+     "evidence": "Machine, release identity, copy counts and both elapsed times",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Keep the isolated RC resource measurement reproducible",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/network-solver/tests/circuit.rs",
+       "name": "b54_resources"
+      }
+     },
+     "positive": "Restore the initial solver state before each advance",
+     "failure": "An invalid state restoration or failed advance prevents a measurement",
+     "expected": "The prepared group reports its retained heap and both mean costs",
+     "independent": "Use thread scheduler time for CPU and the monotonic clock for individual edits",
+     "units": "bytes and ns",
+     "tolerance": "Report observed means without substituting them for a latency percentile",
+     "evidence": "Build identity, unknowns, retained heap, mean CPU per simulated ms and mean edit latency",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"
@@ -21604,6 +21802,39 @@
      "units": "ms",
      "tolerance": "exact",
      "evidence": "the test output",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Repeat the same 25 workspace visits with and without an observed background",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_workspace_interaction"
+     },
+     "positive": "Select a contact, visit its source, edit and undo on the saved Divider",
+     "failure": "Leave a changed value after undo or count an idle room as mixed",
+     "expected": "Each visit recovers the original reading and a mixed interval observes active timers",
+     "independent": "Compare the source and voltage with the saved Divider and count room edges at the boundaries",
+     "units": "visits, voltage and events",
+     "tolerance": "25 visits, the stated reading tolerance and strictly advancing mixed-room edges",
+     "evidence": "Both temperature reports, owner counts and the separate presentation trace",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Reject a mixed sample whose jobs or observation changed",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/workload.rs",
+       "name": "mixed_requires_an_advancing_observed_timer_room"
+      }
+     },
+     "positive": "Read an advancing observed 256-timer room at both boundaries",
+     "failure": "Remove the observer, introduce a solver or stop all edges",
+     "expected": "Only continuous timed observation qualifies",
+     "independent": "Vary one counter or activity state at a time",
+     "units": "state",
+     "tolerance": "exact",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
@@ -21653,6 +21884,42 @@
      "tolerance": "exact",
      "evidence": "the test output",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Keep a sustained median regression visible",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/trials.rs",
+       "name": "a_regression_is_confirmed_and_the_heap_is_not_inferred_from_residency"
+      }
+     },
+     "positive": "Recheck a live-heap increase against a flat resident peak",
+     "failure": "Hide the allocation regression behind a process high-water mark",
+     "expected": "The comparison asks for review on repeated excess cost",
+     "independent": "Compare controlled paired samples on both sides of the review threshold",
+     "units": "ratio",
+     "tolerance": "review a median increase above 10 percent",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Preserve solver observations and work across five pairs",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/network-solver/src/studies.rs",
+       "name": "performance_studies"
+      }
+     },
+     "positive": "Run independent DC, capacitor, lamp and coupled-drive studies",
+     "failure": "A changed integration sequence or missed operating point invalidates a comparison",
+     "expected": "The studies retain the requested results while instrumentation changes",
+     "independent": "Compare each run with its physical reference and the paired integration grid",
+     "units": "operating points, steps, time and bytes",
+     "tolerance": "500 DC solves, five paired trials and the electrical limits of each study",
+     "evidence": "Every raw study sample, trial order, integration grid, errors, medians and worst values",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"
@@ -21697,6 +21964,39 @@
      "units": "ms",
      "tolerance": "exact",
      "evidence": "the drive report",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Time real authoring and mechanical operations at occurrence scale",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_authoring_cost"
+     },
+     "positive": "Reopen both revisions, edit W1 and undo, then move J1 and repair its cutout",
+     "failure": "Accept an unrelated recomputation, a stale delivery or a corrupt saved receipt",
+     "expected": "One occurrence changes and the rebuilt graph, saved bytes, clearances, mesh and fabrication readback agree",
+     "independent": "Check the hand-derived terminal sets, full reconstruction, measured gap and independent receipt digest",
+     "units": "occurrences, ns, bytes and mm",
+     "tolerance": "One affected occurrence, exact contact groups and 0.001 mm nominal fit",
+     "evidence": "Every per-stage timing, cache count, input and receipt digest, job count and peak allocation",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Keep missing frame evidence visible",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/workload/frames.rs",
+       "name": "each_press_needs_the_frame_that_answered_it_and_every_callback_must_be_known"
+      }
+     },
+     "positive": "Match a scripted press to the frame carrying its answer",
+     "failure": "Lose a matching frame or count an unknown callback as on time",
+     "expected": "An incomplete trace cannot pass the workspace budget",
+     "independent": "Compare callback evidence with frame serials and presentation times",
+     "units": "frames and ms",
+     "tolerance": "No missing or unknown callbacks, 99 percent on time, median Stage CPU at most 1 ms and p95 at most 33 ms",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
@@ -23377,6 +23677,24 @@
      "units": "ms",
      "tolerance": "exact",
      "evidence": "the trial record",
+     "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
+    },
+    {
+     "claim": "Refuse a fast summary that lost a reading",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/workload/meter.rs",
+       "name": "a_missing_or_superseded_answer_cannot_pass_a_fast_meter"
+      }
+     },
+     "positive": "Match 100 accepted inputs to displayed samples",
+     "failure": "Drop a presentation or report it after the next input",
+     "expected": "An incomplete or superseded set fails even with a low percentile",
+     "independent": "Use ordered timestamps with the 95th at a known rank",
+     "units": "inputs and ms",
+     "tolerance": "All 100 matched and p95 strictly below 100 ms",
+     "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
     }
    ],

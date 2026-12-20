@@ -345,7 +345,8 @@ jobs:
           fi
           if [[ $GROUP == interface ]]; then
             cargo test --locked -p lince-interface --lib --features test-clock,heap-audit \
-              heap_audit:: -- --test-threads=1 2>&1 | tee "$out/heap-audit.log"
+              -- --test-threads=1 heap_audit:: driver::ailuros_project::workload:: \
+              2>&1 | tee "$out/heap-audit.log"
             echo "heap-audit ${PIPESTATUS[0]}" >> "$out/status.txt"
           fi
 
@@ -742,7 +743,7 @@ jobs:
           bash .github/ailuros-workers.sh cargo test --locked -p lince-worker --test ailuros_shim -- \
             --ignored --exact batch_solver_tmp_is_private_and_the_deck_is_read_only \
             worker_failure_cancels_before_dispatch_during_execution_and_during_output \
-            --test-threads=1 --nocapture \
+            --test-threads=1 --show-output \
             2>&1 | tee "$RUNNER_TEMP/out/private-temp.log"
       - name: Run loaded_probe_with_ngspice and circuit_study_with_ngspice
         if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}

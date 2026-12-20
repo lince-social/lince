@@ -74,6 +74,13 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     inventory_controls(w, section, view);
     let row = look::wrap_row(w, section);
     let id = input(w, row, "Dependency id", 140.);
+    if let Some(shared) = view.shared(w)
+        && let Some((project, dependency)) = view.reviewing.borrow().as_ref()
+        && project == &shared.project
+        && shared.session.borrow().review().items().contains(&dependency.as_str())
+    {
+        w.set_field_text(id, dependency);
+    }
     let category = input(w, row, "Dependency kind", 150.);
     let terms = input(w, row, "Dependency terms", 140.);
     let redistribution = input(w, row, "Redistribution", 120.);
@@ -160,8 +167,8 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            let decision = named(&shared, &typed)
-                .and_then(|item| accepting(&item, &kind, &covers, &duty, &by));
+            let item = named(&shared, &typed);
+            let decision = item.clone().and_then(|item| accepting(&item, &kind, &covers, &duty, &by));
             run(
                 w,
                 &v,
@@ -173,6 +180,11 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     Ok(DependencyChange::Authorize(Box::new(d), rights))
                 }),
             );
+            if let Ok(item) = item
+                && shared.session.borrow().review().decision(&item).is_some()
+            {
+                v.reviewing.replace(Some((shared.project.clone(), item)));
+            }
         });
     }
     {
@@ -294,7 +306,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     super::kept::controls(w, section, view, id);
-    rows(w, section, view);
+    rows(w, section, view, id);
     let v = view.clone();
     look::status(w, section, "Dependency review", move |w| {
         let Some(shared) = v.shared(w) else {
@@ -397,7 +409,7 @@ fn recipient_summary(copy: lince_ailuros_project::session::RecipientCopy) -> Str
 }
 
 /// One row per reviewed item, each selecting its dependency.
-fn rows(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+fn rows(w: &mut World, section: NodeIdx, view: &Rc<Castle>, field: NodeIdx) {
     let host = look::column(w, section, 2.);
     let keys = view.clone();
     let built = view.clone();
@@ -425,6 +437,8 @@ fn rows(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 match dependency(&shared, &id) {
                     Ok(object) => {
                         let said = format!("Selected {}", describe(&object));
+                        w.set_field_text(field, &id);
+                        v.reviewing.replace(Some((shared.project.clone(), id.clone())));
                         shared.select(w, Some(object));
                         v.say(w, said);
                     }

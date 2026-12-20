@@ -774,6 +774,9 @@ pub(crate) struct Castle {
     /// second press of `Inspector` folds them away and `Show controls` brings them back; the
     /// selection lives in the session, so neither loses it.
     pub(crate) expanded: Signal<bool>,
+    /// The inventory item under review in this view. Selecting a result
+    /// to cite as evidence should not erase the dependency it is for.
+    reviewing: RefCell<Option<(ProjectId, String)>>,
     /// What this view last said about a command of its own.
     pub(crate) notice: Signal<Arc<str>>,
     /// What this view saves.
@@ -1833,6 +1836,7 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         attached,
         tab,
         expanded,
+        reviewing: RefCell::default(),
         notice,
         kept: RefCell::new(kept.clone()),
         subscription: RefCell::default(),

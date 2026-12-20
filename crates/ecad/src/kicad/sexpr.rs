@@ -355,7 +355,20 @@ impl Source {
         }
         patches.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(b.3.cmp(&a.3)));
         let mut guard = usize::MAX;
-        for (start, end, _, _) in &patches {
+        let mut deleting = false;
+        for (start, end, _, ordinal) in &mut patches {
+            let delete = matches!(ops[*ordinal], Rewrite::Delete { .. });
+            // A last child beside its parent's ')' takes its leading
+            // newline. The previous whole-line child normally takes that
+            // same newline at its end. Undo a run of appended children by
+            // giving each its own leading newline, just as for one child.
+            if delete && deleting && *end > guard && *end - guard == 1
+                && self.bytes[guard] == b'\n' && *start > 0 && self.bytes[*start - 1] == b'\n'
+            {
+                *start -= 1;
+                *end -= 1;
+            }
+            deleting = delete;
             if *end > guard {
                 return Err(format!(
                     "{}: overlapping rewrites at bytes {start}..{end}",

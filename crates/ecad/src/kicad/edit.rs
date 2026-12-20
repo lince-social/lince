@@ -3501,6 +3501,11 @@ fn library_placement(board: &Source, change: &Change) -> Result<Node> {
                 let mut copy = turned(renewed(item, &mut minted), by, &whence)?;
                 if let Node::List(parts) = &mut copy {
                     parts.retain(|p| p.head() != Some("net"));
+                    // Library pads can omit an identity. A placed land always
+                    // needs its own, including each land of a stacked pin.
+                    if !parts.iter().any(|p| p.head() == Some("uuid")) {
+                        parts.push(Node::list("uuid", vec![Node::Atom(Atom::string(minted.next()))]));
+                    }
                     if let Some(net) = nets.get(&number) {
                         let before = parts
                             .iter()

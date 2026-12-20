@@ -59,6 +59,14 @@ fn card() -> Session {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     session.install_writer(Discipline::Bench, bench::writer);
+    // The Custom card's SMD resistors cannot be plugged into sockets.
+    // Supply leaded parts of the same pitch for the Commodity experiment.
+    let path = "electronics/Ailuros.pretty/R_Test.kicad_mod";
+    let body = std::str::from_utf8(session.bytes_of(path).unwrap()).unwrap()
+        .replace("(attr smd)", "(attr through_hole)")
+        .replace("smd rect", "thru_hole circle")
+        .replace(r#"(layers "F.Cu" "F.Paste" "F.Mask")"#, r#"(drill 0.6) (layers "*.Cu" "*.Mask")"#);
+    session.stage_source(path, body.into_bytes(), Role::Source).expect("leaded resistor");
     session
         .stage_source(
             bench::LAYOUT_PATH,

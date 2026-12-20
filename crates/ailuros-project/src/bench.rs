@@ -2782,9 +2782,31 @@ pub fn follow_renames(
         lince_ecad::kicad::circuit::ProjectSheet::read(files).and_then(|sheet| sheet.parts())
     };
     // A sheet that does not read on either side names nothing to follow; its own readers say why.
-    let (Ok(before), Ok(after)) = (parts(&files(None)), parts(&files(Some(out)))) else {
+    let (Ok(before), Ok(after_sheet)) = (
+        parts(&files(None)),
+        lince_ecad::kicad::circuit::ProjectSheet::read(&files(Some(out))),
+    ) else {
         return Ok(None);
     };
+    // Check before grouping symbols into parts, which would collapse two
+    // instances of the same unit under the new reference. Distinct units
+    // of a split symbol and distinct sheet placements remain independent.
+    let mut units = BTreeMap::new();
+    let seated: BTreeSet<_> = contacts.rows().iter().map(|row| row.part.as_str()).collect();
+    let graph = after_sheet.graph();
+    for pin in graph.groups.iter().flatten().chain(&graph.dangling).chain(&graph.open) {
+        let Some(reference) = after_sheet.reference(pin) else { continue };
+        if !seated.contains(reference.as_str()) { continue }
+        let Some(symbol) = after_sheet.at(&pin.path).and_then(|s| s.symbol_by_uuid(&pin.symbol))
+        else { continue };
+        let key = (&pin.path, reference.clone(), symbol.unit);
+        if units.insert(key, &pin.symbol).is_some_and(|id| id != &pin.symbol) {
+            return Err(Error::Refused(format!(
+                "the renamed references would meet at {reference} in {CONTACTS_PATH}, so nothing was renamed"
+            )));
+        }
+    }
+    let Ok(after) = after_sheet.parts() else { return Ok(None) };
     let project = crate::ProjectId("bench-contacts".to_owned());
     contacts.resolve(&|part, pin| {
         let mut drawn = before.iter().filter(|p| p.reference == part);

@@ -194,7 +194,7 @@ fn the_selected_assembly_compiles_into_nodes_and_refuses_an_open_return_and_a_si
     let open = rig(
         host(),
         head(),
-        "1 V5 supply; 3 SENSE signal-in",
+        "1 V5 supply; 2 NC unused; 3 SENSE signal-in",
         "1 V5 supply; 2 GND return; 3 SENSE signal-out",
     )
     .assembly_experiment()

@@ -1666,10 +1666,11 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
             row("adapter J1: contact 1", Verdict::Met),
             row("adapter J1: contact 2", Verdict::Met),
             row("adapter J1: contact 3", Verdict::Met),
+            row("adapter J1: current on contact 1", Verdict::Unverified),
             row("adapter failure modes", Verdict::Unverified),
         ]
     );
-    assert_eq!(risen.counts(), (14, 1, 1));
+    assert_eq!(risen.counts(), (14, 1, 2));
     let detail = |what: &str| {
         risen
             .conditions

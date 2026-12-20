@@ -470,6 +470,11 @@ fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
 
     let mut session = sheet_only();
     session.install_writer(Discipline::Bench, lince_ailuros_project::bench::writer);
+    // The card supplies the contact table. The experiment supplies the
+    // conductive strips, plus one unused row for the disconnected lead.
+    let strips = LayoutDoc::strips("divider-board", 8, "ABCDE", 2_540_000).unwrap();
+    session.stage_source("bench/layout.json", strips.write().unwrap(), lince_ailuros_package::Role::Source)
+        .expect("the conductive strips stage");
     let commodity = session.implementations().expect("the sheet compares");
     assert_eq!(
         commodity.iter().map(|i| i.kind).collect::<Vec<_>>(),

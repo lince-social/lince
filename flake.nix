@@ -1542,6 +1542,16 @@
               };
             };
 
+          # Keep the optional FPGA tools independent from the KiCad and
+          # circuit comparisons. The adapter checks the exact tool versions.
+          devShells.ailuros-fpga = pkgs.mkShell {
+            packages = with pkgs; [
+              yosys
+              nextpnr
+              icestorm
+            ];
+          };
+
           devShells.ailuros-rust = pkgs.mkShell {
             packages = [
               esp-dev.packages.${system}.esp-idf-xtensa

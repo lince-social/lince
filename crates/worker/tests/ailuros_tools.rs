@@ -2866,7 +2866,7 @@ fn an_invocation_removes_its_scratch_folder() {
     let staged: PathBuf = {
         let inv = prepared(scratch.path(), netlist);
         let dir = inv.input_dir().to_path_buf();
-        assert!(dir.join("sheet").is_file());
+        assert!(dir.join(tool::staged_input(netlist, "sheet")).is_file());
         dir
     };
     assert!(!staged.exists(), "the staged copy went with the invocation");

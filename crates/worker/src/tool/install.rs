@@ -297,7 +297,7 @@ static INSTALLS: [Install; 19] = [
         },
         nixos: Recipe {
             packages: &["yosys"],
-            command: "nix shell nixpkgs#yosys",
+            command: "nix develop .#ailuros-fpga",
             note: "Select the binary from the reviewed Yosys derivation with its technology library.",
         },
     },
@@ -313,7 +313,7 @@ static INSTALLS: [Install; 19] = [
         },
         nixos: Recipe {
             packages: &["nextpnr"],
-            command: "nix shell nixpkgs#nextpnr",
+            command: "nix develop .#ailuros-fpga",
             note: "Select a revision supplying the reviewed nextpnr-ice40 version and embedded database.",
         },
     },
@@ -329,7 +329,7 @@ static INSTALLS: [Install; 19] = [
         },
         nixos: Recipe {
             packages: &["icestorm"],
-            command: "nix shell nixpkgs#icestorm",
+            command: "nix develop .#ailuros-fpga",
             note: "Use the reviewed source revision of IceStorm and select icepack.",
         },
     },

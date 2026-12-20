@@ -1923,11 +1923,17 @@ pub fn interpret(
             // complete report and is never read as one.
             if let Some(name) = adapter.from_stdout {
                 if report.stdout_truncated {
+                    let limit = if adapter.id == cargo::METADATA.id {
+                        cargo::MAX_METADATA
+                    } else {
+                        MAX_CAPTURE
+                    };
                     return Outcome2::Refused(Refused::MalformedOutput {
                         name: name.into(),
                         reason: format!(
-                            "its captured standard output was cut at {} bytes, so it \
-                             is not a complete report and is not read as one", report.stdout.len()
+                            "its captured standard output was cut ({} bytes retained, limit \
+                             {limit} bytes), so it is not a complete report and is not read as one",
+                            report.stdout.len()
                         ),
                     });
                 }

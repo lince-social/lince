@@ -135,7 +135,7 @@ pub const PACK: Adapter = Adapter {
     reviewed: &["f31c39cc2eadd0ab7f29f34becba1348ae9f8721"],
     arguments: &[Arg::Input("routed.asc"), Arg::Output("design.bin")],
     inputs: &["routed.asc"],
-    needs: &[],
+    needs: &["IceStorm icepack converter and its system runtime libraries"],
     runtime: &[],
     outputs: &["design.bin"],
     max_output_bytes: 1 << 20,

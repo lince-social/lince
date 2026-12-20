@@ -3621,6 +3621,21 @@
      "tolerance": "0.001 s per edge",
      "evidence": "Branch and component identities, input origin and ordered edge times",
      "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Check both strip revisions over twenty detailed edges before handing off to the timer",
+     "kind": "authoring",
+     "test": {
+      "case": "blink_room"
+     },
+     "positive": "Measure each strip at 20 °C, exercise the selected copy in detail, then use the timed behavior",
+     "failure": "Accumulate more than 1 ms of phase error or continue material or circuit work after substitution",
+     "expected": "The second revision doubles the half-cycle, every other schedule stays unchanged and the next ten edges follow the timer",
+     "independent": "Use the specified strip dimensions, resistivity and the analytic RC half-period",
+     "units": "ns, edges, queries and solver steps",
+     "tolerance": "1 ms maximum absolute detailed edge error and exact timer intervals",
+     "evidence": "The room report for both materials with orbit, substitution and unchanged deadline checks",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
     }
    ]
   },
@@ -4655,6 +4670,24 @@
      "units": "mm",
      "tolerance": "within output resolution",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Match each indexed node to the preserved syntax through rewrites",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/kicad.rs",
+       "name": "indexed_nodes_follow_preorder_through_unequal_replacements_and_refusals"
+      }
+     },
+     "positive": "Replace a nested list with a shorter one and restore it with the original multibyte string",
+     "failure": "Reject an invalid root and query out-of-range children",
+     "expected": "The old tree remains intact, direct children retain their order, and a rejected splice changes no bytes or indices",
+     "independent": "Walk the tree by reference without the index and compare every node, list and named child",
+     "units": "preorder positions, byte offsets and byte strings",
+     "tolerance": "exact",
+     "evidence": "Path, identity, ordinal and byte comparisons before and after each operation",
      "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
     }
    ]
@@ -17592,6 +17625,24 @@
      "tolerance": "1 per half, 2 cumulative",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
+    },
+    {
+     "claim": "Preserve the RC integration bound across checkpoint restore and different output schedules",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/network-solver/tests/circuit.rs",
+       "name": "an_rc_step_bound_survives_a_checkpoint_and_is_independent_of_paint_times"
+      }
+     },
+     "positive": "Run a 1 ms time constant to one time constant with 10 µs maximum step and repeat from its checkpoint with four irregular observations",
+     "failure": "Try a zero step or change the limit midway",
+     "expected": "At least 100 integration steps, identical final fingerprints and the correct voltage in both runs",
+     "independent": "The capacitor rises to 5 times one minus exp of negative one volts",
+     "units": "V, ns and steps",
+     "tolerance": "50 µV and exact state identity",
+     "evidence": "Step count, restored and uninterrupted fingerprints, endpoint voltage and refusal results",
+     "limits": "r_8G2TEC626BPQKSPA1NZKPNXSXD"
     }
    ]
   },
@@ -20777,6 +20828,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "Match each indexed node to the preserved syntax through rewrites",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/kicad.rs",
+       "name": "indexed_nodes_follow_preorder_through_unequal_replacements_and_refusals"
+      }
+     },
+     "positive": "Replace a nested list with a shorter one and restore it with the original multibyte string",
+     "failure": "Reject an invalid root and query out-of-range children",
+     "expected": "The old tree remains intact, direct children retain their order, and a rejected splice changes no bytes or indices",
+     "independent": "Walk the tree by reference without the index and compare every node, list and named child",
+     "units": "preorder positions, byte offsets and byte strings",
+     "tolerance": "exact",
+     "evidence": "Path, identity, ordinal and byte comparisons before and after each operation",
      "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
     }
    ]

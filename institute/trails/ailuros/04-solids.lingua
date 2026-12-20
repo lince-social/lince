@@ -12,7 +12,7 @@ Start with the project in 01 and the mounting references in 02. Draw a carrier f
 - [x] Generalize the saved sketch in `crates/interface/src/driver/bracket_editor.rs` and the bounded feature sequence in `crates/laboratory/src/bracket/history.rs`. Migrate existing brackets to editable parts. Keep the analytic bracket as an independent reference.
 - [x] Let people select a plane, draw and trim lines, arcs and circles, constrain distances, angles, tangencies and symmetry, and name dimensions with units. Show remaining freedoms directly on the sketch. Identify a conflicting constraint set and offer reversible repairs.
 - [x] Build solids by extrusion, revolution, Boolean operations, drilling, rounding, shelling and patterns. Support several bodies, named datums and sections. Extend the sheet metal tools to relate a folded carrier and its flat drawing to the same bends and stock.
-- [/] Use the kernel trials in `crates/laboratory/src/bracket/kernels.rs` to compare supported operations, precision, dependencies and losses against [Workspace's parametric CAD goals](../Lince.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ). Package the selected evaluator with release builds.
+- [x] Use the kernel trials in `crates/laboratory/src/bracket/kernels.rs` to compare supported operations, precision, dependencies and losses against [Workspace's parametric CAD goals](../Lince.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ). Package the selected evaluator with release builds.
 
 ## Keep the design editable
 

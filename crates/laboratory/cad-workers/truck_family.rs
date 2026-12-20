@@ -49,6 +49,64 @@ fn bore(stock: &Solid, diameter: f64, height: f64) -> Cut {
     subtract(stock, cutter, TOL_MM)
 }
 
+/// Remove the two-loop lid, retaining the exact edges shared with its walls.
+fn open_top(solid: &Solid, height: f64) -> Result<(Shell, Face), String> {
+    let mut shell = Shell::new();
+    let mut lid = None;
+    for face in solid.face_iter() {
+        if face.boundaries().len() == 2
+            && face.vertex_iter().all(|v| (v.point().z - height).abs() <= TOL_MM)
+        {
+            if lid.replace(face.clone()).is_some() {
+                return Err("more than one bored lid".into());
+            }
+        } else {
+            shell.push(face.clone());
+        }
+    }
+    Ok((shell, lid.ok_or("no bored lid at the top of the plate")?))
+}
+
+/// For the constant-wall shell trial, sew the offset pocket to the existing
+/// bore and outside walls at the opening. Subtracting a second already-bored
+/// solid instead makes the Boolean classifier pair two dense cylindrical
+/// meshes across their entire depth, even though those walls never meet.
+fn open_shell(stock: &Solid, s: Sketch, wall: f64) -> Result<Solid, String> {
+    let width = s.width - 2. * wall;
+    let depth = s.depth - 2. * wall;
+    let diameter = s.bore + 2. * wall;
+    if !(wall > 0. && wall < s.height && diameter < width.min(depth)) {
+        return Err("the offset pocket does not fit inside the plate".into());
+    }
+    let inner = prism(&rectangle(0., wall, width, depth), s.height - wall);
+    let (pocket, _) = bore(&inner, diameter, s.height)?;
+    let (mut skin, top) = open_top(stock, s.height)?;
+    let (inside, floor) = open_top(&pocket, s.height)?;
+    for face in inside.iter() {
+        skin.push(face.inverse());
+    }
+    // The outer loop reaches a corner. The other loop bounds the bore.
+    // Keep the oriented wires, so all rim edges have an opposing half-edge.
+    let rims = |lid: &Face, w: f64| {
+        let mut loops = lid.boundaries();
+        if !loops[0].vertex_iter().any(|v| (v.point().x.abs() - w / 2.).abs() <= TOL_MM) {
+            loops.swap(0, 1);
+        }
+        loops
+    };
+    let outside = rims(&top, s.width);
+    let opening = rims(&floor, width);
+    for wires in [
+        vec![outside[0].clone(), opening[0].inverse()],
+        vec![opening[1].inverse(), outside[1].clone()],
+    ] {
+        let rim = Face::try_new(wires, top.oriented_surface())
+            .map_err(|e| format!("shell rim: {e:?}"))?;
+        skin.push(rim);
+    }
+    Solid::try_new(vec![skin]).map_err(|e| format!("shell closure: {e:?}"))
+}
+
 fn loft(s: Sketch, scale: f64) -> Cut {
     let base = rectangle(0., 0., s.width, s.depth);
     let top = rectangle(0., s.height, scale * s.width, scale * s.depth);
@@ -202,17 +260,11 @@ impl KernelAdapter for Adapter {
                 Ok(answer)
             }
             Operation::Shell => {
-                let wall = t.shell_mm;
-                let inner = prism(
-                    &rectangle(0., wall, s.width - 2. * wall, s.depth - 2. * wall),
-                    s.height - wall + 1.,
-                );
-                let (pocket, _) = bore(&inner, s.bore + 2. * wall, s.height + 1.)?;
-                let (hollow, history) = subtract(bracket()?, pocket, TOL_MM)?;
-                let mut answer = product(&hollow, history)?;
+                let hollow = open_shell(bracket()?, s, t.shell_mm)?;
+                let mut answer = product(&hollow, None)?;
                 answer
                     .detail
-                    .push_str(" · open top by two differences, constant base and bore wall");
+                    .push_str(" · offset pocket sewn at the open top, constant base and bore wall");
                 Ok(answer)
             }
             Operation::Loft => {

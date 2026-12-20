@@ -679,7 +679,9 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
     .expect("the comparison runs");
     let occt = comparison
         .records
-        .get("exported/occt")
+        // A single shape has one record per driver. Only a multi-shape
+        // comparison prefixes the key with the shape name.
+        .get("occt")
         .and_then(|r| r.readback_mm3)
         .expect("OCCT reads the AP242 file");
     assert!((occt - exact).abs() <= VOLUME_MM3, "OCCT read {occt} mm³");

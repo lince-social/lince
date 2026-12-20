@@ -11,7 +11,8 @@
 //!   faces along its normal. Neither is chosen by a brepkit index.
 //! - **Measures.** Volume, area and centroid are taken at a 0.001 mm deflection. The error bound
 //!   is the volume's change from 0.001 to 0.01 mm plus area × the model precision, as the
-//!   comparison trials report it. A section's area is the sum of its cut faces.
+//!   comparison trials report it. Sections use cut faces, or the oriented intersections of
+//!   trimmed triangles when the kernel cannot join the analytic intersection curves.
 //!
 //! - **Imports.** An imported solid is read from the STEP text its program carries, healed and
 //!   checked as one closed solid ([`crate::exchange::read_one`]).
@@ -79,13 +80,8 @@ impl SolidKernel for Brepkit {
         let mut sections = Vec::new();
         for plane in &program.sections {
             for (key, &solid) in &bodies {
-                let cut = ops::section::section(m, solid, point(plane.origin), vector(plane.normal))
+                let area = section_area(m, solid, plane.origin, plane.normal)
                     .map_err(|e| format!("section {} of body {key}: {e}", plane.section))?;
-                let mut area = 0.;
-                for face in cut.faces {
-                    area += measure::face_area(m, face, FINE)
-                        .map_err(|e| format!("section {} of body {key}: {e}", plane.section))?;
-                }
                 sections.push(SectionMeasure {
                     section: plane.section.clone(),
                     body: key.clone(),
@@ -270,6 +266,83 @@ impl Brepkit {
 }
 
 /// The live body `key`.
+fn section_area(
+    m: &mut Topology,
+    solid: SolidId,
+    origin: [f64; 3],
+    normal: [f64; 3],
+) -> Attempt<f64> {
+    match ops::section::section(m, solid, point(origin), vector(normal)) {
+        Ok(cut) => {
+            let mut area = 0.;
+            for face in cut.faces {
+                area += measure::face_area(m, face, FINE)?;
+            }
+            Ok(area)
+        }
+        Err(ops::OperationsError::InvalidInput { reason })
+            if reason == "no closed cross-section could be assembled" =>
+        {
+            // An axial cut of a bored or shelled cylinder meets two trimmed
+            // generators per wall. The analytic intersector returns the
+            // generators of the supporting surfaces, which may extend past
+            // both caps. The solid tessellator respects each face's trims.
+            let mesh = ops::tessellate::tessellate_solid(m, solid, 0.00001)?;
+            trimmed_section(&mesh, origin, normal)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Sum oriented triangle/plane intersections using the planar area integral.
+/// The end-to-start vectors must close. Inner contours run backwards and
+/// subtract; several disjoint contours add. Translate before multiplying to
+/// retain precision on parts placed far from the origin.
+fn trimmed_section(
+    mesh: &ops::tessellate::TriangleMesh,
+    origin: [f64; 3],
+    normal: [f64; 3],
+) -> Attempt<f64> {
+    let length = dot(normal, normal).sqrt();
+    if !(length > 0. && length.is_finite()) {
+        return Err("invalid section normal".into());
+    }
+    let n = normal.map(|x| x / length);
+    let mut total = 0.;
+    let mut balance = [0.; 3];
+    let mut segments = 0;
+    for triangle in mesh.indices.chunks_exact(3) {
+        let p: [[f64; 3]; 3] = std::array::from_fn(|i| {
+            let v = array(mesh.positions[triangle[i] as usize]);
+            std::array::from_fn(|k| v[k] - origin[k])
+        });
+        // A plane through a seam or vertex belongs to just one side.
+        let d = p.map(|v| dot(v, n)).map(|x| if x.abs() <= TOL { 0. } else { x });
+        let mut hits = [None, None];
+        for i in 0..3 {
+            let j = (i + 1) % 3;
+            if (d[i] > 0.) == (d[j] > 0.) {
+                continue;
+            }
+            let t = d[i] / (d[i] - d[j]);
+            hits[usize::from(d[i] > 0.)] = Some(std::array::from_fn(|k| {
+                p[i][k] + t * (p[j][k] - p[i][k])
+            }));
+        }
+        if let [Some(a), Some(b)] = hits {
+            total += dot(cross(a, b), n);
+            for k in 0..3 {
+                balance[k] += b[k] - a[k];
+            }
+            segments += 1;
+        }
+    }
+    if segments == 0 || !total.is_finite() || dot(balance, balance).sqrt() > 10. * TOL {
+        return Err("the trimmed section did not close".into());
+    }
+    Ok(total.abs() * 0.5)
+}
+
 fn live(bodies: &BTreeMap<String, SolidId>, key: &str) -> Result<SolidId, String> {
     bodies
         .get(key)

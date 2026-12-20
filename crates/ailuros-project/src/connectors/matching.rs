@@ -1045,10 +1045,14 @@ pub(super) fn lost(
             .find(|l| l.occurrence == occurrence && l.connector == connector && l.port == port)
         {
             Some(found) => {
-                if verdict == Verdict::Violated {
-                    found.verdict = Verdict::Violated;
+                // An unknown limit cannot explain a proven loss. Keep every
+                // unverified row in the comparison, but cite only conditions
+                // with the same verdict as the function they explain.
+                if found.verdict != verdict && verdict == Verdict::Violated {
+                    found.verdict = verdict;
+                    found.because.clear();
                 }
-                if !found.because.iter().any(|b| b == because) {
+                if found.verdict == verdict && !found.because.iter().any(|b| b == because) {
                     found.because.push(because.to_owned());
                 }
             }

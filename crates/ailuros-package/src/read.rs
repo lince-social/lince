@@ -279,6 +279,16 @@ pub struct Package {
 impl Package {
     /// Read the inventory and resolve it against the payload.
     pub fn load(source: &mut dyn Source, limits: Limits) -> Result<Package> {
+        Self::inventory(source, limits, true)
+    }
+
+    /// The manifest is the base for a three-way comparison. Only the
+    /// workspace survey may inspect a directory with additions or deletions.
+    pub(crate) fn workspace_base(source: &mut Directory, limits: Limits) -> Result<Package> {
+        Self::inventory(source, limits, false)
+    }
+
+    fn inventory(source: &mut dyn Source, limits: Limits, exact: bool) -> Result<Package> {
         let members = source.members()?;
         if !members.iter().any(|name| name == MANIFEST_NAME) {
             return Err(Error::MissingMember(MANIFEST_NAME.to_owned()));
@@ -327,11 +337,13 @@ impl Package {
                 return Err(Error::DuplicatePath(path.to_string()));
             }
         }
-        if let Some(missing) = declared.difference(&payload).next() {
-            return Err(Error::MissingMember(missing.to_string()));
-        }
-        if let Some(extra) = payload.difference(&declared).next() {
-            return Err(Error::UndeclaredMember(extra.to_string()));
+        if exact {
+            if let Some(missing) = declared.difference(&payload).next() {
+                return Err(Error::MissingMember(missing.to_string()));
+            }
+            if let Some(extra) = payload.difference(&declared).next() {
+                return Err(Error::UndeclaredMember(extra.to_string()));
+            }
         }
 
         match manifest.file(&manifest.entry) {

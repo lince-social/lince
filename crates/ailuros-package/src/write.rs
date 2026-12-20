@@ -727,7 +727,7 @@ fn survey_unpacked(
     let expected = expect.describe();
     let base = if occupied {
         let mut directory = crate::read::Directory::new(root)?;
-        let package = Package::load(&mut directory, limits)?;
+        let package = Package::workspace_base(&mut directory, limits)?;
         let held = package.manifest();
         let agrees = expect.project.as_deref() == Some(held.project.as_str())
             && expect
@@ -760,8 +760,18 @@ fn survey_unpacked(
         .map(|file| (&file.path, file.sha256.clone()))
         .collect();
     let on_disk = |path: &PackagePath| -> Result<Option<String>> {
-        match std::fs::read(root.join(path.as_str())) {
-            Ok(bytes) => Ok(Some(hex(&Sha256::digest(&bytes)))),
+        match File::open(root.join(path.as_str())) {
+            Ok(file) => {
+                let mut bytes = Vec::new();
+                file.take(limits.max_member_bytes.saturating_add(1)).read_to_end(&mut bytes)?;
+                if bytes.len() as u64 > limits.max_member_bytes {
+                    return Err(Error::LimitExceeded {
+                        limit: "max_member_bytes",
+                        at: path.to_string(),
+                    });
+                }
+                Ok(Some(hex(&Sha256::digest(&bytes))))
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.into()),
         }

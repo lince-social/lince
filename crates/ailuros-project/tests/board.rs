@@ -472,10 +472,20 @@ fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
     session.install_writer(Discipline::Bench, lince_ailuros_project::bench::writer);
     // The card supplies the contact table. The experiment supplies the
     // conductive strips, plus one unused row for the disconnected lead.
-    let strips = LayoutDoc::strips("divider-board", 8, "ABCDE", 2_540_000).unwrap();
+    let mut strips = LayoutDoc::strips("divider-board", 8, "ABCDE", 2_540_000).unwrap();
+    // The card connects rows 2 to 6 and 3 to 7 with these two wires.
+    // Contact rows alone are endpoints and do not short strips.
+    for (id, part) in [(1, "W1"), (2, "W2")] {
+        strips.define_jumper(id, lince_ailuros_project::bench::JumperDoc {
+            part: part.to_owned(),
+            bends: Vec::new(),
+            rgb: [200, 0, 0],
+        }).expect("the card's jumper");
+    }
     session.stage_source("bench/layout.json", strips.write().unwrap(), lince_ailuros_package::Role::Source)
         .expect("the conductive strips stage");
     let commodity = session.implementations().expect("the sheet compares");
+    assert!(commodity[0].differences.is_empty(), "{:?}", commodity[0].differences);
     assert_eq!(
         commodity.iter().map(|i| i.kind).collect::<Vec<_>>(),
         vec!["protoboard"],

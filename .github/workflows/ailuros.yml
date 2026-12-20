@@ -556,7 +556,7 @@ jobs:
           LINCE_S3_CARGO=$(nix develop .#ailuros-rust --command \
             rustup which --toolchain esp-1.93.0.0 cargo)
           export LINCE_S3_CARGO
-          "$IROH_SDK" --ignored --exact --nocapture \
+          nix develop .#ailuros-rust --command "$IROH_SDK" --ignored --exact --nocapture \
             a_c3_request_refuses_the_s3_workers_own_toolchain \
             2>&1 | tee -a "$RUNNER_TEMP/out/s3-regression.log"
       - name: Upload the log

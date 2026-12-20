@@ -94,14 +94,24 @@ fn a_c3_request_refuses_the_s3_workers_own_toolchain() {
     let cargo = PathBuf::from(var_os("LINCE_S3_CARGO").expect("LINCE_S3_CARGO names its cargo"));
     assert!(cargo.is_file(), "{} is not the S3's cargo", cargo.display());
     let toolchain = cargo.parent().unwrap().parent().unwrap();
-    assert!(
-        fs::read_dir(toolchain.join("lib/rustlib"))
-            .unwrap()
-            .flatten()
-            .any(|entry| entry.file_name().to_string_lossy().starts_with("xtensa-")),
-        "{} carries no Xtensa target: it is not the S3's ESP Rust",
-        toolchain.display()
-    );
+    // The SDK uses a custom target and builds std from source. Prove the
+    // installed compiler is the one that handles that exact target, even
+    // on a worker without precompiled Xtensa libraries.
+    let compiler = toolchain.join("bin/rustc");
+    assert_eq!(toolchain.file_name().unwrap(), project::iroh::RUST_TOOLCHAIN);
+    let version = std::process::Command::new(&compiler).arg("--version").output().unwrap();
+    assert!(version.status.success(), "{version:?}");
+    let version = String::from_utf8(version.stdout).unwrap();
+    assert!(version.trim().ends_with(&format!("({})", project::iroh::RUST_VERSION)), "{version}");
+    let target = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("firmware/iroh/targets").join(format!("{}.json", project::iroh::RUST_TARGET));
+    let cfg = std::process::Command::new(&compiler)
+        .args(["--print", "cfg", "--target"]).arg(target).output().unwrap();
+    assert!(cfg.status.success(), "{}", String::from_utf8_lossy(&cfg.stderr));
+    let cfg = String::from_utf8(cfg.stdout).unwrap();
+    for marker in [r#"target_arch="xtensa""#, r#"target_os="espidf""#] {
+        assert!(cfg.lines().any(|line| line == marker), "missing {marker} in {cfg}");
+    }
     for id in [c3::VENDOR_CAPABILITY, c3::BUILD_CAPABILITY, "cargo.test"] {
         let refused = c3::own_toolchain(id, &cargo).unwrap_err();
         assert!(refused.contains("S3's ESP Rust toolchain"), "{refused}");

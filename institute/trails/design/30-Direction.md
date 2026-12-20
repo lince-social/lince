@@ -1,6 +1,6 @@
 # One design session with Fiote
 
-[Next · Implement Fiote](Fiote.md) · [Work order](Design.md#plan) · [Stage B · Live session](Design.md#in-lince) · [Phase 0 capabilities](Design.md#setup) · [Organ pilot](Design.md#pilot) · [Critique vocabulary](Design.md#alpha) · [Component index](31-Index.md) · [Native evidence](Design.md#proof)
+[Next · Stage 0 · Verify Fiote](Fiote.md) · [Work order](Design.md#plan) · [Stage B · Live session](Design.md#in-lince) · [Phase 0 capabilities](Design.md#setup) · [Organ pilot](Design.md#pilot) · [Critique vocabulary](Design.md#alpha) · [Component index](31-Index.md) · [Native evidence](Design.md#proof)
 
 **In the current workspace.** Open the Fiote Castle: threads on the left, the open thread on the right. **+** at the top starts a thread (type and press Enter); **Settings** at the bottom holds Providers, Fiotes, Threads, Voice, Permissions and Advanced, and **←** returns to the same thread and draft. The Assistant request in the earlier capture is a separate field. Ask for a custom component or for help with an existing one. Fiote creates and revises real Sands on the same desktop. The [current capture](evidence/workspace/desk.png) and [replay](evidence/workspace/desk.case) show what a person assembled with the native controls. The request stayed unsent. A signed-in conversation completing the work is still an open test.
 

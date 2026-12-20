@@ -1,8 +1,8 @@
 # What is hard to see, find and trust in Lince
 
-A critical glossary and a plan for designing inside Lince · Updated 17 December 2026
+A critical glossary and a plan for designing inside Lince · Updated 20 December 2026
 
-[Work order](#plan) · [Next · Fiote](Fiote.md) · [Stage A record](#small-fixes) · [In Lince](#in-lince) · [Deferred Geist](#deferred-geist) · [Fiote field guide](30-Direction.md) · [Symptoms](#start) · [Priorities](#priorities) · [Measurements](#measure) · [Glossary A–Z](#alpha) · [184 components](31-Index.md) · [Evidence](#evidence)
+[Work order](#plan) · [Next · Stage 0](Fiote.md) · [Stage A record](#small-fixes) · [In Lince](#in-lince) · [Deferred Geist](#deferred-geist) · [Fiote field guide](30-Direction.md) · [Symptoms](#start) · [Priorities](#priorities) · [Measurements](#measure) · [Glossary A–Z](#alpha) · [184 components](31-Index.md) · [Evidence](#evidence)
 
 Imagine receiving a pairing code. You type **contact** and find Trust and Configuration. Configuration has a Contacts page, which tells you that you have no contacts. The page you needed lives in Organ Castle. You can find it with **pair**. One of the other matches for that search is a tool for repairing a model.
 
@@ -16,11 +16,11 @@ Now imagine that every edge is beautifully drawn and every click responds instan
 
 ## Work order
 
-1. **[Next · Implement Fiote directly](Fiote.md).** Start with [F1 · Provider setup and saving](Fiote.md#f1), then deliver the thread-first Castle and compact Sand, collaboration and verification through F4. Fiote is the exception to the live sketch workflow. A person must be able to set it up before using it to redesign anything else.
+1. **[Next · Stage 0 · Finish testing Fiote](Fiote.md).** F1–F3 merged into main on 18 December. Follow the [second-PC instructions](Fiote.md#run), check the [open issues](Fiote.md#queue), fix confirmed failures and [record evidence](Fiote.md#results) for F4. This stage prepares the build for the owner.
 2. **[Then · Work inside Lince](#in-lince).** Verify a signed-in Fiote conversation, run the Organ pilot and make the remaining design decisions beside the actual components.
 3. **[Last · Geist, deferred](#deferred-geist).** Leave the integration record and physical Park measurements to the separately assigned agent. Neither blocks Fiote or the live design work.
 
-[Stage A](#small-fixes) already has code and regression fixtures. Its open boxes track evidence. Resume implementation at [Fiote](Fiote.md), carrying forward any unverified results without treating them as passes.
+[Stage A](#small-fixes) already has code and regression fixtures. Its open boxes track evidence. The earlier Phase 0 below documents existing workspace capabilities. The active test queue is [Stage 0](Fiote.md#queue).
 
 <a id="small-fixes"></a>
 
@@ -48,7 +48,7 @@ Use this list to check the existing implementation when collecting regression ev
 
 ## B · Work inside Lince
 
-1. After [Fiote F1–F4](Fiote.md), run the [signed-in acceptance test](#acceptance) with the [Fiote field guide](30-Direction.md#doit). Start in an ordinary conversation. Record any manual repair or missing capability and retest that step before relying on it.
+1. After [Stage 0](Fiote.md#results), run the [signed-in acceptance test](#acceptance) with the [Fiote field guide](30-Direction.md#doit). Start in an ordinary conversation. Record any manual repair or missing capability and retest that step before relying on it.
 2. Use [Organ Castle](#pilot) for the first design decision. Keep the reference, two editable notes and a grouped candidate together in the [same workspace](#desk). Compare them at the width and camera position where the problem occurred.
 3. Bring forward the unresolved cases from A. Follow the [component order](#sequence), [design rules](#rules) and [handoff to code](#handoff). Verify the accepted change on the built-in component with the sketch removed.
 

@@ -1,25 +1,124 @@
-# Fiote · From account setup to a working conversation
+# Stage 0 · Finish testing Fiote
 
-[Design work order](Design.md#plan) · [What is wrong](#wrong) · [Settled choices](#settled) · [Pages](#pages) · [Parts](#parts) · [Faces and activity](#faces) · [Where everything goes](#ledger) · [F1 Setup](#f1) · [F2 Conversation](#f2) · [F3 Collaboration](#f3) · [F4 Verification](#f4) · [Code map](#code)
+<a id="stage-0"></a>
 
-**Next implementation task · 17 December 2026 · Open.** Implement F1–F4 directly in the native Lince codebase. Start with the lost model edit. Deliver a usable single-Fiote path first, then finish the Castle, compact Sand and multi-participant behavior. No HTML alternatives or preliminary in-Lince sketch session. Fiote is the tool the owner needs to do those sessions. Stage A already has code. Leave the separate Geist and Park work deferred.
+**Next task · 20 December 2026 · Open.** Start here on the other PC. This file combines the handoff, current test queue and full design specification. F1–F3 landed in `main` with merge `7c1e8680c` on 18 December. Finish **F4** against the current checkout. Fix confirmed Fiote defects, retain reproducible evidence and give the owner a tested build for the signed-in trial. The earlier Phase 0 in Design.md describes the workspace features already built.
+
+[Start testing](#run) · [Open issues](#queue) · [Record results](#results) · [Previous evidence](#evidence) · [Code map](#code)
+
+[Design work order](Design.md#plan) · [Original symptoms](#wrong) · [Settled choices](#settled) · [Pages](#pages) · [Parts](#parts) · [Faces and activity](#faces) · [Where everything goes](#ledger) · [F1 Setup](#f1) · [F2 Conversation](#f2) · [F3 Collaboration](#f3) · [F4 Verification](#f4) · [Code map](#code)
+
+**Read this first.** The open queue below is authoritative for progress. F1–F3 and the control ledger are acceptance criteria. Their original imperative wording describes the intended behavior. An empty box there does not by itself mean missing code. Use the relevant page and control descriptions as you test. No need to replay earlier implementation cycles, open a worktree, recover a scratchpad or start an HTML design exercise.
 
 **What success feels like.** I open Fiote beside Organ, choose my existing account once, start a thread in the Design Record with Design as my usual collaborator and type “Where does adding a contact get confusing?” Design can ask for scoped workspace access and start working here. I can add Research as a regular participant, bring in @Fiote-3 for one message, stop a single reply, pin the conversation and return to the same work tomorrow. After setup and thread creation I think about people, tasks and Records. Model names appear in setup and in New thread. In an existing thread they wait in Thread details. A glance down the sidebar tells me who is in each thread, which ones are moving and which wait for me, before I open any.
 
 **The rule for every pixel.** At rest, something earns its place by helping me read this conversation, write the next message or notice that I am needed. Everything else has exactly one home, with a name I would guess, and the [ledger](#ledger) says where.
 
-## First hour
+<a id="run"></a>
+
+## Start on a second PC
 
 1. Read the repository instructions, the Lince rules and Lingua skills, and the [owner's Records](../Lince.lingua) for `@fiote`, `@learn-fiote`, `@step-fiote-inspect`, `@conversations` and `@protein`. Recheck relevant `|>` rules, including header comments. Keep the prepared learning routes usable without credentials. Record changes to this plan in Markdown.
-2. Use the existing checkout. No worktrees. Use disposable Cells, scratch HOME and XDG folders for tests and captures. Never write to the owner's Lince data, settings or Park state. Keep Cargo outputs under the repository's `target/`, with source changes outside it. Follow the owner's current rule on local builds before compiling. Use fake accounts, providers and peers. Keep credentials out of logs, screenshots and fixtures.
-3. Reproduce the [problems below](#wrong) on the current revision. Capture the visible result, the saved profile and the next request's selected model independently. Start with a failing regression for the first discrepancy. The code map describes `86d697998`. Check what has changed before editing.
-4. Work down the boxes in order. Record the revision, tests, native captures and remaining gaps per delivery. Mark anything that has not run as unrun. A completed F1 is a usable checkpoint. The full assignment includes F2–F4.
+2. Use the existing checkout. No worktrees. Use disposable Cells, scratch HOME and XDG folders for tests and captures. Never write to the owner's Lince data, settings or Park state. Keep Cargo outputs under the repository's `target/`, with source changes outside it. Run every local Cargo command through nix shell. No compatibility shims. Use fake accounts, providers and peers. Keep credentials out of logs, screenshots and fixtures.
+3. From the repo root inspect `git status -sb` and `git rev-parse HEAD`. Start from current main with the merge above. Preserve unrelated edits. Record the exact revision under test. No need for the old `fiote-cell` branch. If using a new `fiote-*` branch for fixes, the [Fiote workflow](../../../.github/workflows/fiote.yml) runs on push. It also supports manual dispatch on main. A newer run on the same ref cancels the previous one.
+4. Get a fresh Actions run for the revision being tested. [The script](../../../.github/test-fiote.sh) covers check, cell, coverage, castle, interface and cases. Inspect **all six** jobs and the JSON report. The cases job runs the bundled Fiote suite on the null host. Use the debug binary from that same run for screenshots. The artifact expires after seven days. An old green run is historical evidence only.
+
+### Get and exercise the binary
+
+On a Linux machine with GitHub CLI access, use the Actions UI or these Bash commands from the repository root. Dispatch once if there is no usable run. Substitute the current branch for main when testing fixes. Check the run SHA against the intended commit before continuing.
+
+```bash
+repo=lince-social/lince
+ref=main
+gh workflow run fiote.yml --ref "$ref" -R "$repo"
+gh run list -R "$repo" --workflow fiote.yml --branch "$ref" --limit 5
+```
+
+After the matching run finishes, keep the same shell for the download and capture steps. Use a fresh output directory for each attempt.
+
+```bash
+read -rp 'Fiote Actions run ID: ' run
+sha=$(gh run view "$run" -R "$repo" --json headSha --jq .headSha)
+printf 'Run %s, checkout %s\n' "$sha" "$(git rev-parse HEAD)"
+mkdir -p target
+out=$(mktemp -d "$PWD/target/fiote-review.XXXXXXXX")
+gh run download "$run" -R "$repo" -n "fiote-interface-$sha" -D "$out"
+bin="$out/lince-interface"
+chmod +x "$bin"
+ls -l "$bin" "$out/fiote-cases.json"
+```
+
+On NixOS, if the downloaded ELF needs a local loader, use `patchelf` from a Nix shell on the downloaded copy only. Copy the interpreter and RPATH from a working native Lince binary built for this machine. Make Vulkan available to the headless host through the local Vulkan loader and driver libraries. Record any local patch, GPU and driver. Keep GitHub authentication outside the disposable Lince session.
+
+```bash
+(
+  set -eu
+  export HOME="$out/home" XDG_CONFIG_HOME="$out/config" XDG_STATE_HOME="$out/state"
+  export XDG_DATA_HOME="$out/data" XDG_CACHE_HOME="$out/cache" XDG_RUNTIME_DIR="$out/runtime"
+  mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$out/pictures"
+  mkdir -m 700 "$XDG_RUNTIME_DIR"
+  unset DISPLAY WAYLAND_DISPLAY
+  "$bin" drive --host headless --pictures "$out/pictures" \
+    institute/trails/design/evidence/fiote/look-*.case > "$out/walks.json"
+)
+```
+
+The [four walks](evidence/fiote/) currently request 13 pictures per preset. Compare the 52 original views across Dark, Light, Comfy Pink and Moss. Inspect the rendered text, geometry and interaction states. A successful walk establishes reachability only. Extend the walks or add focused fixtures for missing states. Keep extra views identifiable separately. Add new bundled cases to [the suite](../../../crates/interface/src/driver/suite.rs). Collect all failures, fix related issues together, rerun the suite and repeat affected captures.
+
+<a id="queue"></a>
+
+## Open queue in execution order
+
+### 1. Verify the nine fixes from cycle 6
+
+The last visual review covered cycle 5. Confirm each change on the new build. Capture long instructions, an unconfigured account, a Fiote that cannot reply and an overflowing provider list explicitly if the default walk skips them.
+
+| ID | Pass condition | Where to look |
+|---|---|---|
+| D12 | Instructions stops growing at six lines. The scroll hint appears only when content overflows. | Settings → Fiotes → a Fiote, `overflows` |
+| M5 | Fields, pickers, combos, To, In and Message have one consistent height per preset. Measure them. Pink previously ranged from 34 to 41 px, Moss from 34 to 38. | `value_height` and the Boards composer's `field_height` |
+| D6 | The gap after the final button row matches other section gaps. | Advanced and Thread details → Folders / Who answers, `last_buttons` |
+| D7 | Placeholder contrast is consistent and distinct from typed text. | Settings, New thread and composer, `PLACEHOLDER` mix 10 |
+| E1 | Repair buttons align with the text column. | Who answers |
+| E2 | One consistent “Off · Needs a provider” label. | `Lacks` and all affected rows |
+| E3 | Missing account shows one sentence and one action. | Empty conversation |
+| E4 | The open overflow menu clears the underlying text. | Conversation header and narrow layout |
+| E5 | “N more not installed ›” aligns with the provider column. | Add provider, `list_end` |
+
+### 2. Resolve known defects and missing evidence
+
+- [ ] **Combo spacing.** In [quiet_combo](../../../crates/fiote-castle/src/session.rs), reading `layout_of` and setting the scaled layout again can scale the gap twice. Compare a preset with a non-unit padding ratio against [Settings parts](../../../crates/fiote-castle/src/session/settings/parts.rs). Construct the layout from unscaled values. Check measured gaps in all presets.
+- [ ] **Dropdown marker.** Share the duplicated `MARKER` and `MARKER_GLYPH` constants between those two files. Keep the 12 px marker aligned and verify it once per preset.
+- [ ] **D5.** Add a `tree` step while Voice is open. Measure actual text button hit areas against the 30 px target. A screenshot cannot establish pointer reach.
+- [ ] **Item 25.** Follow [the scripted tour](../../../crates/interface/cases/fiote-tour.case) to give a thread its own model. Capture **Use Fiote's settings again** in Thread details. Activate it and verify the effective choice reverts for that thread only after reopening.
+- [ ] **Original save complaint.** Follow [F1](#f1) with a scripted account. Compare the edited field, durable value after restart and next request independently. Check rejection and recovery. Check that the [Protein filter](#f2) opens with readable choices, selects and clears, including repeated history refreshes.
+
+### 3. Finish F4 with disposable participants
+
+- [ ] Check the [F4 matrix](#f4) against this SHA, including keyboard navigation, idle frames, control inventory, failure and retry, separate participant cancellation, persistence and the prepared learning route. Use the [code map](#code) to find existing coverage before adding fixtures.
+- [ ] On a drawing session measure the face redraw area, rate and idle behavior. Exercise reduced motion and the four presets. Check peer writing visibility with one authorized and one unauthorized prepared peer.
+- [ ] Exercise the asking strip with questions and permissions together. Verify actor, scope, answering one independently, expiry, Stop and revocation. Keep person-only choices under human control.
+- [ ] Rehearse the [workspace scenario](Design.md#acceptance) with a scripted tool-capable provider and disposable Cell. Reuse the [native field guide](30-Direction.md#contract). Verify two editable notes, neighboring sketch, interruption, preservation of human edits, save, independent copy and targeted undo. If the existing scripted tour cannot invoke tools, add a focused fixture or record the precise missing capability. A normal text reply does not prove this path.
+
+**Scope.** M10 is accepted. At 1600 × 900 a 420-wide Sand plus 24 gap cannot fit beside the centered 880-wide Castle without a small pan. Keep the Sand beside the Castle. Track the common window edge (N25), bottom toolbar, accent frame and lower-left triangle separately. The dark backdrop behind transparent animated GIFs belongs to [media](../../../crates/interface/src/adapter/media/video.rs), where the handoff suggested checking `MediaSource::transparent`. Leave unrelated rendering work outside this stage.
+
+<a id="results"></a>
+
+## Record results and pass the build to the owner
+
+Append dated entries here. Include the tested SHA, Actions link, six job results, case report, machine and presets, each issue ID, expected and observed measurements, evidence location, fixes and rerun results. Keep durable redacted evidence or a checked-in summary for the next PC. A temporary path or an expiring artifact alone cannot carry the handoff. Never commit binaries or private data. List blocked or unrun checks, their exact prerequisites and who can finish them.
+
+**Exit.** Verify the agent-testable items above on the candidate build. Fix reproducible Fiote failures and repeat affected tests. Report any remaining blockers explicitly. Give the owner the exact build and [signed-in steps](30-Direction.md#doit) for **stage B**. The personal account, real-provider workspace acceptance and [Organ pilot](Design.md#pilot) belong to the owner. Leave [Geist and physical Park verification](Design.md#deferred-geist) deferred. Neither is required to start this work.
+
+**20 December · Planning checkpoint.** Source reviewed on `1fbef68fe`. The merge is present, the duplicated markers and layout readback remain, and the four walks are available. No fresh build or captures were run in this documentation update. Continue at [Start on a second PC](#run).
+
+## Design specification and regression reference
 
 **Two boundaries.** This redesign is for Fiote. Other Sands and Castles keep their look and behavior, so leave the shared [look](../../../crates/controls/src/look.rs) and [Boards kit](../../../crates/boards/src/kit.rs) defaults alone and put Fiote's parts in its own crate. The conversation and composer are shared with the Record Castle. Improvements there reach both, and the Record Castle keeps its own thread tabs. The second boundary is authority. Controls marked `geist-authority` can only be pressed by a person, never by an agent driving the interface. Carry that mark to every new control for accounts, keys, settings, recipients, permissions, private answers, tokens and microphones.
 
 <a id="wrong"></a>
 
-## What is wrong today
+## Original symptoms before the redesign
 
 The owner typed `gpt-6.3-astra` in Manage Fiote, could not find Save, returned to the roster and saw the old model. Treat that string as reported input. Availability depends on the account. Do not hard-code it or assume that a provider rejected it. The exact failure in the owner's binary remains unverified.
 
@@ -30,14 +129,14 @@ The owner typed `gpt-6.3-astra` in Manage Fiote, could not find Save, returned t
 | Change settings during a run or while disabled | A running Fiote can reject configuration. The disabled branch can preserve the old configuration while changing only the enabled flag. Check the actual error or stored value before drawing conclusions from a success indicator. |
 | Return from management | The roster can lose the visible subject. The connected label follows profile selection. The user cannot tell which account was checked, which change was stored or whether inference works. |
 
-**Found by reading `86d697998`.** These have not been run. Reproduce each one, then fix it in the box named on the right.
+**Historical baseline at `86d697998`.** Use these observations to check regression coverage in the redesigned controls. The old routes and causes below refer to that revision.
 
 | Cause | Effect | Box |
 |---|---|---|
 | `configure_inner` in [Cell Fiote](../../../crates/cell/src/fiote.rs) returns success for a disabled Fiote after storing only the off switch. | A new model, account or key is dropped and the interface reports no error. | F1 |
 | `remember_connection_configuration` in [profiles](../../../crates/cell/src/fiote/profiles.rs) clears the selected connection when the Fiote is disabled. | Turning a Fiote off and on forgets its connection. | F1 |
 | Saving the selected connection answers “Disconnect this connection before editing the active profile.” | The connection you use is the one you cannot edit. | F1 |
-| Provider, Enabled and Fast buttons in [the profile editor](../../../crates/fiote-castle/src/session/management.rs) send the stored settings. | A typed model stays in the field, looks applied and was never sent. | F1 |
+| Provider, Enabled and Fast buttons in the former profile editor (`session/management.rs`) send the stored settings. | A typed model stays in the field, looks applied and was never sent. | F1 |
 | Every new status rebuilds the open settings page, and choosing another Fiote clears all drafts, both in [session](../../../crates/fiote-castle/src/session.rs). | Work elsewhere can take the caret out of a field. Switching discards edits without asking. | F1 |
 | Connections are stored per Fiote while [credentials](../../../crates/fiote/src/credentials.rs) are shared by provider, method, endpoint and account. | A second Fiote has to be connected again to an account that is already signed in. | F1 |
 | The command list offers `/lock`, two error messages recommend it, and only `/login` is handled by the [composer](../../../crates/boards/src/threads/composer.rs). | No handler for `/lock` was found. It appears to be sent to the conversation as an ordinary message. | F2 |
@@ -453,7 +552,7 @@ Every control in the baseline, so that nothing disappears by accident. Mark each
 
 ## F1 · Make setup reliable and discoverable
 
-Pages: [Providers](#p-providers), [Fiotes](#p-fiotes). Parts: Row, Setting line, Save bar, Picker. Deliver these in the new frame, with the old conversation still on the right until F2.
+Pages: [Providers](#p-providers), [Fiotes](#p-fiotes). Parts: Row, Setting line, Save bar, Picker. Verify them in the same frame as F2.
 
 - [ ] **One entry point.** Put Providers in Settings. A new user sees **Connect a provider** at the point of need. A returning user with a valid connection lands in the conversation. Keep the same Fiote, thread, draft and return focus through setup, cancellation and reauthentication. Route the saved `fiote.open` setting, `/login` and every sign-in error to this destination. The [lesson](../Lince.lingua) still says “AI connections”. Keep that phrase findable and ask the owner before changing the Record.
 - [ ] **Recognize what is available.** Inventory existing browser sign-in, credential slots, discovery, local services and external agent routes. Offer **Use it** for supported reusable sessions, with a safe account hint and explicit choice. Distinguish detecting a launcher from authenticating an account. No credential scraping, secret copying or automatic account switching. Provide browser sign-in, appropriate API key entry and a custom endpoint path where supported. Explain unsupported reuse and the shortest fallback.
@@ -545,16 +644,20 @@ A run reports every failure it finds and does not stop at the first. Run what Li
 
 Record evidence and unrun checks here. Update [the field guide](30-Direction.md) with the actual shipped navigation. Keep the real signed-in trial separate from simulated evidence. The owner can then run [stage B acceptance](Design.md#acceptance) in their chosen workspace, followed by the [Organ pilot](Design.md#pilot). A live account or physical Park session is unnecessary for the automated work. Leave the separately assigned [Geist verification](Design.md#deferred-geist) in its existing place.
 
-### Evidence, 12-18
+<a id="evidence"></a>
 
-Linux Actions ([fiote.yml](../../../.github/workflows/fiote.yml), [test-fiote.sh](../../../.github/test-fiote.sh)) built and ran every part on branch `fiote-cell`, in four fix cycles; the last run passed all of them.
+### Historical evidence · 18 December 2026
 
+The [Fiote workflow](../../../.github/workflows/fiote.yml) runs [six jobs](../../../.github/test-fiote.sh). These are recorded results from the former `fiote-cell` branch.
+
+- **Cycle 5 · [50330707917](https://github.com/lince-social/lince/actions/runs/50330707917) · `ab956c72c`.** Five jobs green. Ten of eleven cases passed. Clear filter intermittently left “0 threads” in `fiote_history`. The scripted tour passed. Four GPU walks passed. Picture review reported zero blockers, one visible issue and nine minor issues. M10 was accepted.
+- **Cycle 6 · [50337414436](https://github.com/lince-social/lince/actions/runs/50337414436) · `09f53812b`.** All six jobs passed including the history fix in `sidebar.rs`. The nine visual corrections still need the [picture checks](#queue). The merge into main was `7c1e8680c`.
 - **Provider and persistence.** [Cell tests](../../../crates/cell/src/fiote/tests.rs) for an account checked without a model, an endpoint with no model list, a second Fiote using a signed-in account, a disabled Fiote keeping every typed setting, display names kept from a model list, refusals without the engine prefix. Restart: [fiote-steps-reopen](../../../crates/interface/cases/fiote-steps-reopen.case).
 - **Castle and Sand cases.** Eleven [native cases](../../../crates/interface/cases/) named `fiote-*`, all passing: frame, settings, steps and reopen, back, keys, history, sand, request, quiet, and the [tour](../../../crates/interface/cases/fiote-tour.case) — 446 steps over every part of this plan with a scripted local provider (two models, a failing reply, a slow one, a reply that mentions another Fiote).
 - **Threads and Cell.** [Thread tests](../../../crates/cell/src/fiote/tests/threads.rs): stored recipients, a mention without recipients, Fiote-to-Fiote replies limited per message, side threads, waiting and per-Fiote Stop, a failed participant asked again alone, the ninth run waiting, list order, Protein and workspace filters, the change counter for threads the Cell makes.
 - **Nothing left behind.** [castle_ledger](../../../crates/fiote/tests/castle_ledger.rs) maps every request to its control.
 - **Quiet at rest.** [fiote-quiet](../../../crates/interface/cases/fiote-quiet.case) at 880 × 660; idle runs request no frames (`idle` steps in the tour and quiet cases).
-- **Visual review.** [Four presets](evidence/fiote/) walked with 13 snapshots each on this machine's GPU from the Actions binary, reviewed in four rounds; contrast pairs for faces, rows and hover in every preset are a [unit test](../../../crates/fiote-castle/src/session/faces.rs).
+- **Visual review.** [Four presets](evidence/fiote/) walked with 13 snapshots each on this machine's GPU from the Actions binary, reviewed through cycle 5; contrast pairs for faces, rows and hover in every preset are a [unit test](../../../crates/fiote-castle/src/session/faces.rs).
 
 Not run here: the signed-in trial with a real account; faces moving within their redraw budget and reduced motion, which need a session that draws; a peer's writing signal; the asking strip; the workspace rehearsal; and a Park session. Stage B acceptance and the Organ pilot are the owner's.
 
@@ -564,13 +667,16 @@ Not run here: the signed-in trial with a real account; faces moving within their
 
 | Start here | Trace |
 |---|---|
-| [Panel and roster](../../../crates/fiote-castle/src/session.rs), [profile editor](../../../crates/fiote-castle/src/session/management.rs), [connections](../../../crates/fiote-castle/src/session/connections.rs) | Page routing, wrapping controls, drafts, Configure, selected profile, model buttons and embedding Conversations. |
-| [Agent](../../../crates/fiote-castle/src/session/agent.rs), [assistant](../../../crates/fiote-castle/src/session/assistant.rs), [questions](../../../crates/fiote-castle/src/session/questions.rs), [voice](../../../crates/fiote-castle/src/session/voice.rs), [usage](../../../crates/fiote-castle/src/session/usage.rs), [directories](../../../crates/fiote-castle/src/session/directories.rs) | Everything the [ledger](#ledger) moves. Keep the operations, receipts and scopes. Replace the layout. |
+| [Panel](../../../crates/fiote-castle/src/session.rs), [sidebar](../../../crates/fiote-castle/src/session/sidebar.rs), [new thread](../../../crates/fiote-castle/src/session/new_thread.rs), [conversation](../../../crates/fiote-castle/src/session/conversation.rs), [details](../../../crates/fiote-castle/src/session/details.rs) | Combo layout, account state, filters, recipient choices, Stop and thread overrides. |
+| [Settings](../../../crates/fiote-castle/src/session/settings/), [provider UI](../../../crates/fiote-castle/src/session/settings/providers.rs), [Fiote editor](../../../crates/fiote-castle/src/session/settings/fiote.rs), [parts](../../../crates/fiote-castle/src/session/settings/parts.rs) | Save, Instructions overflow, section gaps, field sizes and placeholders. |
+| [Faces](../../../crates/fiote-castle/src/session/faces.rs), [strip](../../../crates/fiote-castle/src/session/strip.rs), [portrait](../../../crates/interface/src/fiote/character.rs), [adapter](../../../crates/interface/src/adapter/fiote.rs) | Tint and contrast, questions, permissions, transparent portraits and wakeups on changes. |
+| [Thread rows](../../../crates/cell/src/fiote/threads_view.rs), [talk](../../../crates/cell/src/fiote/talk.rs), [wire types](../../../crates/fiote/src/config.rs), [scripted provider](../../../crates/interface/src/driver/provider.rs) | Waiting, failure, recipients, four-reply limit for Fiote-to-Fiote talk and provider fixtures. |
+| [Agent](../../../crates/fiote-castle/src/session/agent.rs), [assistant](../../../crates/fiote-castle/src/session/assistant.rs), [questions](../../../crates/fiote-castle/src/session/questions.rs), [voice](../../../crates/fiote-castle/src/session/voice.rs), [usage](../../../crates/fiote-castle/src/session/usage.rs), [directories](../../../crates/fiote-castle/src/session/directories.rs) | Check the [ledger](#ledger) against actual operations, receipts and scopes. |
 | [Provider checks](../../../crates/fiote/src/communication/check.rs), [discovery](../../../crates/fiote/src/communication/discovery.rs), [ChatGPT](../../../crates/fiote/src/communication/chatgpt.rs), [adapters](../../../crates/fiote/src/communication/adapters.rs), [profiles](../../../crates/cell/src/fiote/profiles.rs) | Catalog capabilities, auth reuse, profile selection and reconciliation after Configure. |
 | [Placement and thread entry](../../../crates/interface/src/fiote.rs), [thread adapter](../../../crates/interface/src/adapter/boards/threads.rs), [Boards](../../../crates/boards/src/threads/mod.rs), [composer](../../../crates/boards/src/threads/composer.rs), [message tools](../../../crates/boards/src/threads/tools.rs), [messages](../../../crates/boards/src/threads/message.rs) | Reuse the native conversation path. Preserve Record-scoped opening, drafts, workspace tools and permission controls. |
 | [Workspace access](../../../crates/interface/src/canvas_host/desk/access.rs), [calls](../../../crates/boards/src/communication.rs), [dictation](../../../crates/media-components/src/speech.rs), [appearance](../../../crates/fiote-castle/src/character.rs) | Parts drawn by other owners inside the conversation. Give them a place in the strip, menu or page and keep their checks. |
 | [Look](../../../crates/controls/src/look.rs), [popups](../../../crates/controls/src/popup.rs), [dropdown](../../../crates/controls/src/dropdown.rs), [icons](../../../crates/controls/src/icon.rs), [theme](../../../crates/controls/src/theme.rs) | What the [parts](#parts) are built from. `mixed` derives a color from two theme roles. `keyed` updates rows without rebuilding a page. |
 | [Profile fields](../../../crates/nucleus/src/social.rs), [profile media](../../../crates/engine/src/social/profile_media.rs), [Record presence](../../../crates/engine/src/presence.rs), [presence in a session](../../../crates/transport/src/session/collaboration.rs), [reduced motion](../../../crates/interface/src/appearance.rs) | Pictures for faces, the writing signal and its access check, and the motion setting. |
 | [Protein Record threads](../../../crates/protein/src/record_threads/mod.rs), [engine threads](../../../crates/engine/src/threads.rs), [messaging](../../../crates/engine/src/actions/dispatch/messaging/threads.rs) | Source relationships, queries, audience, message persistence and delivery. The Fiote session selection already joins tasks and sorts by activity, but reads messages per thread. |
-| [Cell Fiote](../../../crates/cell/src/fiote.rs), [mentions](../../../crates/cell/src/fiote/mentions.rs), [history](../../../crates/cell/src/fiote/history.rs), [behavior](../../../crates/cell/src/fiote/behavior.rs), [entry](../../../crates/cell/src/fiote/entry.rs), [intake](../../../crates/cell/src/fiote/intake.rs) | Trace `configure_inner`, `mentioned_fiote`, `thread_fiote`, `prepare_mentioned_session`, `running`, `stop_all` and Stop. The baseline resolves a single Fiote and keys running work by thread. Audit callers before expanding this contract. |
+| [Cell Fiote](../../../crates/cell/src/fiote.rs), [mentions](../../../crates/cell/src/fiote/mentions.rs), [history](../../../crates/cell/src/fiote/history.rs), [behavior](../../../crates/cell/src/fiote/behavior.rs), [entry](../../../crates/cell/src/fiote/entry.rs), [intake](../../../crates/cell/src/fiote/intake.rs) | Trace configuration, change counters, mention resolution, participant isolation, waiting, Stop and recovery. |
 | [Assistant case](../../../crates/interface/cases/fiote-request.case), [Boards tests](../../../crates/boards/tests/threads.rs), [Protein tests](../../../crates/protein/tests/record_threads.rs), [Cell tests](../../../crates/cell/src/fiote/tests.rs), [workspace trial](../../../crates/cell/tests/geist/fiote_turn.rs) | Extend existing suites. In particular, preserve coverage for remote mention refusal and changing agent instructions. The Assistant case alone cannot prove a normal authenticated conversation. |

@@ -36,3 +36,5 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected J1.
 click button "Attach operating point" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Attached J1.2 (SENSE) reads 2.000000 V (As drawn)."
 wait for label "Attached result" in "Ailuros Project" value "J1.2 (SENSE) reads 2.000000 V* (As drawn) · current: nothing it read has changed · * run 3"
+expect label "Attached result" in "Ailuros Project" painted
+snapshot "current-after-replacement"

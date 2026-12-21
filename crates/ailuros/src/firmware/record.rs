@@ -103,11 +103,12 @@ impl Record {
     }
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn sha384(bytes: &[u8]) -> String {
-    Sha384::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&Sha384::digest(bytes))
 }
 
 /// The credential `bytes` of the member `path` carry, in words, or `None`: a PEM or OpenSSH
@@ -239,7 +240,7 @@ pub fn staged(
     }
     let root = controller.path("");
     for (path, bytes) in sources {
-        let digest = format!("{:x}", sha2::Sha256::digest(bytes));
+        let digest = hex(&sha2::Sha256::digest(bytes));
         if !path.starts_with(&root) || record.sources.get(path) != Some(&digest) {
             return Err(format!("{path} does not match the source the build recorded."));
         }

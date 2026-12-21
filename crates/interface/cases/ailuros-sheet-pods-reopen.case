@@ -1,0 +1,65 @@
+# Trace both local nets, the renamed return and the common input from a recipient copy.
+case ailuros_sheet_pods_reopen
+after "ailuros_sheet_pods"
+tags ailuros-journey
+timeout 240
+recipient
+data "ailuros-sheet-pods-reopen"
+grant read "ailuros-sheet-pods/Pods.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-sheet-pods"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-sheet-pods"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Pods.ailuros"
+click row "Pods.ailuros"
+wait for button "Open as project" in "Pods.ailuros"
+click button "Open as project" in "Pods.ailuros"
+wait for label "Project revision" in "Pods.ailuros" value "Pods · revision *"
+wait for label "Ailuros Project notice" in "Pods.ailuros" value "Opened Pods *"
+
+wait for label "Sheet occurrences" in "Pods.ailuros" value "Root/left · pod.kicad_sch · /*R1 4k7*ports IN, OUT*"
+wait for label "Sheet occurrences" in "Pods.ailuros" value "*Root/spare · own.kicad_sch · /*BR1 8k2*ports IN, RETURN*"
+click button "As drawn" in "Pods.ailuros"
+wait for label "Terminal groups" in "Pods.ailuros" value "As drawn · 4 group(s) · */FB {J1.2, R1.2, R2.1}*"
+wait for label "Terminal groups" in "Pods.ailuros" value "As drawn · 4 group(s) · */FB {BJ1.2, BR1.2, BR2.1}*"
+wait for label "Terminal groups" in "Pods.ailuros" value "As drawn · 4 group(s) · *VIN {*J1.1, R1.1*}*"
+wait for label "Terminal groups" in "Pods.ailuros" value "As drawn · 4 group(s) · *VIN {*BJ1.1, BR1.1*}*"
+wait for label "Terminal groups" in "Pods.ailuros" value "As drawn · 4 group(s) · *RET {*J1.3, R2.2*}*"
+wait for label "Terminal groups" in "Pods.ailuros" value "As drawn · 4 group(s) · *RET {*BJ1.3, BR2.2*}*"
+click field "Flattened terminal" in "Pods.ailuros"
+key Ctrl+A
+type "R1.2"
+click button "Trace flattened terminal" in "Pods.ailuros"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "R1.2 · */FB*Root/left · pod.kicad_sch · /* · J1.2*"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "R1.2 · */FB*Root/left · pod.kicad_sch · /* · R2.1*"
+click field "Flattened terminal" in "Pods.ailuros"
+key Ctrl+A
+type "BR1.2"
+click button "Trace flattened terminal" in "Pods.ailuros"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "BR1.2 · */FB*Root/spare · own.kicad_sch · /* · BJ1.2*"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "BR1.2 · */FB*Root/spare · own.kicad_sch · /* · BR2.1*"
+click field "Flattened terminal" in "Pods.ailuros"
+key Ctrl+A
+type "BR2.2"
+click button "Trace flattened terminal" in "Pods.ailuros"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "BR2.2 *Root → spare · port RETURN · own.kicad_sch · /*"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "BR2.2 *Root/spare · own.kicad_sch · /* · BJ1.3*"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "BR2.2 *Root/left · pod.kicad_sch · /* · R2.2*"
+click field "Flattened terminal" in "Pods.ailuros"
+key Ctrl+A
+type "R1.1"
+click button "Trace flattened terminal" in "Pods.ailuros"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "R1.1 *Root → left · port IN · pod.kicad_sch · /*"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "R1.1 *Root → spare · port IN · own.kicad_sch · /*"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "R1.1 *Root/spare · own.kicad_sch · /* · BR1.1*"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "R1.1 *Root/spare · own.kicad_sch · /* · BJ1.1*"
+wait for label "Sheet change or trace" in "Pods.ailuros" value "R1.1 *Root/left · pod.kicad_sch · /* · J1.1*"
+expect label "Sheet change or trace" in "Pods.ailuros" painted
+snapshot "through-both-inputs"

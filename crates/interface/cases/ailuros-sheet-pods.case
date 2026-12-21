@@ -1,0 +1,157 @@
+# Extract the divider, connect the input ports and fork the right pod.
+# Seven pins per pod form two private feedback groups, a shared return and a shared supply.
+case ailuros_sheet_pods
+tags ailuros-journey
+timeout 240
+recipient
+data "ailuros-sheet-pods"
+grant create "ailuros-sheet-pods/Pods.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Pods"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Pods*"
+
+wait for label "Sheet occurrences" in "Ailuros Project" value "No reusable sheets placed."
+click field "Sheet selection" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click field "Sheet instance" in "Ailuros Project"
+key Ctrl+A
+type "left"
+click field "Sheet X mm" in "Ailuros Project"
+key Ctrl+A
+type "160"
+click field "Named ports" in "Ailuros Project"
+key Ctrl+A
+type "IN=R1.1"
+click button "Preview extraction" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "R1.2 leaves the selection. Give it a named port."
+click button "Apply sheet change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Preview this sheet change again before applying it."
+wait for label "Sheet occurrences" in "Ailuros Project" value "No reusable sheets placed."
+click field "Sheet selection" in "Ailuros Project"
+key Ctrl+A
+type "J1,R1,R2"
+click field "Named ports" in "Ailuros Project"
+key Ctrl+A
+type "IN=R1.1,OUT=R2.2"
+click field "Local nets" in "Ailuros Project"
+key Ctrl+A
+type "FB=R1.2"
+click button "Preview extraction" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "Move J1, R1, R2 into pod.kicad_sch · left /* · ports IN, OUT · local names FB"
+click button "Apply sheet change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Apply sheet change · *applied as one guarded edit at generation *"
+wait for label "Sheet occurrences" in "Ailuros Project" value "Root/left · pod.kicad_sch · /* · ports IN, OUT"
+# Only SENSE is made local. VIN and RET stay global in the published divider.
+click field "Sheet instance" in "Ailuros Project"
+key Ctrl+A
+type "right"
+click field "Sheet X mm" in "Ailuros Project"
+key Ctrl+A
+type "210"
+click field "Named ports" in "Ailuros Project"
+key Ctrl+A
+type "IN=left.IN"
+click button "Preview instance" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "Place pod.kicad_sch as right /*BR1*local nets use the new path"
+click button "Apply sheet change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Apply sheet change · *applied as one guarded edit at generation *"
+wait for label "Sheet occurrences" in "Ailuros Project" value "*Root/right · pod.kicad_sch · /*BR1*ports IN, OUT"
+click button "As drawn" in "Ailuros Project"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · */FB {J1.2, R1.2, R2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · */FB {BJ1.2, BR1.2, BR2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · *VIN {*J1.1, R1.1*}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · *VIN {*BJ1.1, BR1.1*}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · *RET {*J1.3, R2.2*}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · *RET {*BJ1.3, BR2.2*}*"
+# Both occurrences must appear in the impact list. A changed value invalidates that preview.
+click field "Edit occurrence" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click field "Shared value" in "Ailuros Project"
+key Ctrl+A
+type "6k8"
+click button "Preview shared edit" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "pod.kicad_sch · 2 affected occurrences*Root/left /* · R1 · * → 6k8*Root/right /* · BR1 · * → 6k8"
+click field "Shared value" in "Ailuros Project"
+key Ctrl+A
+type "4k7"
+click button "Apply sheet change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Preview this sheet change again before applying it."
+click button "Preview shared edit" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "pod.kicad_sch · 2 affected occurrences*Root/left /* · R1 · * → 4k7*Root/right /* · BR1 · * → 4k7"
+click button "Apply sheet change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Apply sheet change · *applied as one guarded edit at generation *"
+wait for label "Sheet occurrences" in "Ailuros Project" value "Root/left · pod.kicad_sch · /*R1 4k7*ports IN, OUT*"
+wait for label "Sheet occurrences" in "Ailuros Project" value "*Root/right · pod.kicad_sch · /*BR1 4k7*ports IN, OUT"
+# Change a port and a value only in the fork. Undo and redo the value before renaming the instance.
+click field "Current sheet port" in "Ailuros Project"
+key Ctrl+A
+type "OUT"
+click field "New port or instance name" in "Ailuros Project"
+key Ctrl+A
+type "RETURN"
+click button "Preview port change" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "Fork right first. pod.kicad_sch is shared."
+click field "Child sheet file" in "Ailuros Project"
+key Ctrl+A
+type "own.kicad_sch"
+click button "Preview fork" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "Fork only right /* · pod.kicad_sch → own.kicad_sch · keep pin identities and board paths"
+click button "Apply sheet change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Apply sheet change · *applied as one guarded edit at generation *"
+click button "Preview port change" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "right /* · OUT → RETURN on the parent and own.kicad_sch · keep pin *, connected labels and component identities"
+click button "Apply sheet change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Apply sheet change · *applied as one guarded edit at generation *"
+wait for label "Sheet occurrences" in "Ailuros Project" value "*Root/right · own.kicad_sch · /*BR1 4k7*ports IN, RETURN"
+click field "Edit occurrence" in "Ailuros Project"
+key Ctrl+A
+type "BR1"
+click field "Shared value" in "Ailuros Project"
+key Ctrl+A
+type "8k2"
+click button "Preview shared edit" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "own.kicad_sch · 1 affected occurrence*Root/right /* · BR1 · 4k7 → 8k2"
+click button "Apply sheet change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Apply sheet change · *applied as one guarded edit at generation *"
+wait for label "Sheet occurrences" in "Ailuros Project" value "Root/left · pod.kicad_sch · /*R1 4k7*ports IN, OUT*"
+wait for label "Sheet occurrences" in "Ailuros Project" value "*Root/right · own.kicad_sch · /*BR1 8k2*ports IN, RETURN"
+click button "Undo" in "Ailuros Project"
+wait for label "Sheet occurrences" in "Ailuros Project" value "*Root/right · own.kicad_sch · /*BR1 4k7*ports IN, RETURN"
+click button "Redo" in "Ailuros Project"
+wait for label "Sheet occurrences" in "Ailuros Project" value "*Root/right · own.kicad_sch · /*BR1 8k2*ports IN, RETURN"
+click field "New port or instance name" in "Ailuros Project"
+key Ctrl+A
+type "spare"
+click button "Preview instance rename" in "Ailuros Project"
+wait for label "Sheet change or trace" in "Ailuros Project" value "Rename right → spare · /* · keep annotations and wiring to own.kicad_sch"
+click button "Apply sheet change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Apply sheet change · *applied as one guarded edit at generation *"
+wait for label "Sheet occurrences" in "Ailuros Project" value "Root/left · pod.kicad_sch · /*R1 4k7*ports IN, OUT*"
+wait for label "Sheet occurrences" in "Ailuros Project" value "*Root/spare · own.kicad_sch · /*BR1 8k2*ports IN, RETURN*"
+click button "As drawn" in "Ailuros Project"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · */FB {J1.2, R1.2, R2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · */FB {BJ1.2, BR1.2, BR2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · *VIN {*J1.1, R1.1*}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · *VIN {*BJ1.1, BR1.1*}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · *RET {*J1.3, R2.2*}*"
+wait for label "Terminal groups" in "Ailuros Project" value "As drawn · 4 group(s) · *RET {*BJ1.3, BR2.2*}*"
+expect label "Sheet occurrences" in "Ailuros Project" painted
+snapshot "private-right-pod"
+
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-sheet-pods"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-sheet-pods"
+click field "Name" in "File picker"
+type "Pods.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"

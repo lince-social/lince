@@ -1024,6 +1024,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-lamp-scope.case"),
     ),
     (
+        "ailuros-sheet-pods.case",
+        include_str!("../../cases/ailuros-sheet-pods.case"),
+    ),
+    (
+        "ailuros-sheet-pods-reopen.case",
+        include_str!("../../cases/ailuros-sheet-pods-reopen.case"),
+    ),
+    (
         "ailuros-blink-room.case",
         include_str!("../../cases/ailuros-blink-room.case"),
     ),
@@ -2657,6 +2665,8 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_sheet_pods",
+            "ailuros_sheet_pods_reopen",
             "ailuros_lamp_scope",
             "ailuros_thermal_support",
             "ailuros_thermal_support_reopen",
@@ -2907,7 +2917,9 @@ mod tests {
                 "ailuros_coupled_reopen",
                 "ailuros_thermal_support",
                 "ailuros_thermal_support_reopen",
-                "ailuros_lamp_scope"
+                "ailuros_lamp_scope",
+                "ailuros_sheet_pods",
+                "ailuros_sheet_pods_reopen"
             ],
             "the phase journeys and installed studies come last"
         );
@@ -2954,6 +2966,8 @@ mod tests {
             "ailuros_thermal_support",
             "ailuros_thermal_support_reopen",
             "ailuros_lamp_scope",
+            "ailuros_sheet_pods",
+            "ailuros_sheet_pods_reopen",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
@@ -3116,6 +3130,7 @@ mod tests {
             ("ailuros_operating_point_reopen", "ailuros_operating_point"),
             ("ailuros_coupled_reopen", "ailuros_coupled"),
             ("ailuros_thermal_support_reopen", "ailuros_thermal_support"),
+            ("ailuros_sheet_pods_reopen", "ailuros_sheet_pods"),
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),
             ("ailuros_unpack_reopen", "ailuros_unpack"),

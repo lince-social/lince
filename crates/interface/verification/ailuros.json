@@ -5805,6 +5805,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Build distinct feedback nets and shared supply rails from the authored hierarchy",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_sheet_pods"
+     },
+     "positive": "Extract the published divider with SENSE explicitly scoped to FB. Place two instances and connect the input ports.",
+     "failure": "A partial extraction that leaves an unnamed boundary must not write a child.",
+     "expected": "Two private three-terminal feedback groups and the original global VIN and RET nets produce four terminal groups.",
+     "independent": "The original divider has seven pins. Only the three SENSE pins per copy lose their global label.",
+     "units": "groups and terminal names",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
     }
    ]
   },
@@ -6051,6 +6066,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Check the impact of a shared change and undo a local value change through the sheet controls",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_sheet_pods"
+     },
+     "positive": "Preview both R1 occurrences, change both to 4k7 and change only BR1 to 8k2 after a fork.",
+     "failure": "Change the typed value after preview. Applying it must request a new preview.",
+     "expected": "The shared preview shows both paths. The private edit affects one path and Undo and Redo retain 4k7 on the left.",
+     "independent": "Read back the two occurrence inventories and both feedback sets separately after each edit.",
+     "units": "reference names, paths, values and undo states",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
     }
    ]
   },
@@ -6146,6 +6176,36 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Extract a reusable pod, review both instances and edit one independently",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_sheet_pods"
+     },
+     "positive": "Move three root references into a child with two named ports and a private feedback net.",
+     "failure": "Refuse a single port rename while the file is shared. Permit it after the selected fork.",
+     "expected": "Two affected occurrences before the fork. One after it. The renamed occurrence retains its own file, ports and resistance.",
+     "independent": "Compare the impact lists against the two placements and the independently entered connections.",
+     "units": "occurrence count, names, paths and terminal groups",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Trace the flattened terminals on the renamed and original sheet after an offline transfer",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_sheet_pods_reopen"
+     },
+     "positive": "Reopen the two children and trace each local FB net, the renamed return and both inputs.",
+     "failure": "A missing child, discarded annotation, shared local feedback or missing parent port fails the trace.",
+     "expected": "Each FB path reaches its own connector and second resistor. Both inputs still reach the common supply.",
+     "independent": "Follow the expected J1 and R2 terminal numbers from the divider through each authored sheet and the right-hand prefix.",
+     "units": "endpoint sets, port names and sheet paths",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
     }
    ]
@@ -25445,6 +25505,21 @@
      "units": "contacts, revisions",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
+    },
+    {
+     "claim": "Check common and local identities through an independent recipient",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_sheet_pods_reopen"
+     },
+     "positive": "Open the published two-pod project without the original session after forking and renaming the right copy.",
+     "failure": "Merging the FB groups, duplicating a rail or losing the renamed parent port fails the recipient.",
+     "expected": "Four groups cover fourteen physical terminals, with IN on both parents and RETURN on the fork.",
+     "independent": "The original VIN and RET labels are global. Each three-pin FB label is local to one of the two native paths.",
+     "units": "group count, terminal and port identities",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
     }
    ]

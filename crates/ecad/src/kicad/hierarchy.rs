@@ -789,6 +789,9 @@ fn value(p: &ProjectSheet, r: &str, new: &str, after: &mut Files) -> Result<Stri
     let s = p.at(&pin.path).ok_or("No sheet")?;
     let mut updates = vec![];
     let mut report = vec![];
+    // Units of one symbol share an occurrence. Update every unit, but
+    // count the annotated part once per path, just as projection does.
+    let mut affected = BTreeSet::new();
     let instances = occurrences(p)?;
     for sym in s
         .symbols()
@@ -797,20 +800,20 @@ fn value(p: &ProjectSheet, r: &str, new: &str, after: &mut Files) -> Result<Stri
     {
         for (path, name, other) in &instances {
             if other.source().file() == s.source().file() {
-                report.push(format!(
-                    "{name} {path} · {} · {} → {new}",
-                    reference(p, path, sym),
-                    sym.value
-                ));
+                let part = reference(p, path, sym);
+                if affected.insert((path, part.clone())) {
+                    report.push(format!("{name} {path} · {part} · {} → {new}", sym.value));
+                }
             }
         }
         updates.push(set_property(s, sym.node, "Value", new)?);
     }
     stage(s, updates, s.source().file(), after)?;
     Ok(format!(
-        "{} · {} affected occurrences\n{}",
+        "{} · {} affected {}\n{}",
         s.source().file(),
         report.len(),
+        if report.len() == 1 { "occurrence" } else { "occurrences" },
         report.join("\n")
     ))
 }

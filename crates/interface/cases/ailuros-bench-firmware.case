@@ -144,5 +144,9 @@ wait for label "Last sample" #2 in "Ailuros Project" value "sequence 5 · 1.6493
 click button "Restore checkpoint" #2 in "Ailuros Project"
 wait for label "Last sample" #2 in "Ailuros Project" value "sequence 4 · 1.6493 V · 2047 counts · bytes 04 00 ff 07 · output low*"
 wait for label "Last sample" #1 in "Ailuros Project" value "sequence 4 · 1.6493 V · 2047 counts · bytes 04 00 ff 07 · output low*"
+# The second placement covers the first. Replay from the original view
+# after restoring from the other, then check the reading in both views.
+front group "Ailuros Project" #1
 click button "Request sample" #1 in "Ailuros Project"
+wait for label "Last sample" #1 in "Ailuros Project" value "sequence 5 · 1.6493 V · 2047 counts · bytes 05 00 ff 07 · output low*"
 wait for label "Last sample" #2 in "Ailuros Project" value "sequence 5 · 1.6493 V · 2047 counts · bytes 05 00 ff 07 · output low*"

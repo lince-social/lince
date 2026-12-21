@@ -6216,6 +6216,36 @@
      "tolerance": "0.001 mm",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "Follow the drawn cross-section to a sheet pin and open the same board beside the assembly",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_board_routing"
+     },
+     "positive": "Pick J1.2 through the back and jump to its sheet pin before opening the assembly twice",
+     "failure": "A missing through span, a different pin, or a second occurrence fails the check",
+     "expected": "One SENSE track on F.Cu and two on B.Cu with the 0.4 mm via at (16, 7.54). J1.2 is the SENSE pin and occurrence 1 is reused",
+     "independent": "Published divider pad table, net list and via coordinates",
+     "units": "millimetres, face, pin identity and occurrences",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "Adopt a board from the sheet and connect both faces without changing the protoboard",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_native_bench"
+     },
+     "positive": "Use the custom proposal, move J1 and both resistors and route J1.2 to R1.2 with a via at (17, 11.54)",
+     "failure": "Moving the second lead of R2 to E9 breaks only the protoboard",
+     "expected": "Three groups across seven pads with none alone. The board stays connected when the lead is misplaced",
+     "independent": "Use the seven terminals of the sheet and the distinct breadboard strips",
+     "units": "millimetres, pad groups and per-implementation status",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
     }
    ]
   },
@@ -6465,6 +6495,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "Check the staged profile and drills at each board revision",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_board_edit"
+     },
+     "positive": "Read the rule and fabrication labels after inserting the hole, adding and removing the cutout and drawing the clipped corner",
+     "failure": "Refuse the stale sheet proposal. Fail if any panel silently substitutes the rectangle or omits the mounting hole",
+     "expected": "Four vertices, one cutout then zero and finally five vertices. The shop reads five drills and three groups",
+     "independent": "Use the typed outline corners and three connector pins, one via and one mounting drill",
+     "units": "vertex, cutout, drill and group counts",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
     }
    ]
   },
@@ -6633,6 +6678,36 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "Route the opened SENSE pad, work on tracks and vias, then replace a removed route by its name",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_board_routing"
+     },
+     "positive": "Pick the pad, open the via, route, undo, lock and push aside, bend and drag RET, drag the through via and replace VIN",
+     "failure": "Refuse to remove or push a locked track, to route a deleted identity without a net, and to route the joined net twice",
+     "expected": "The 11 mm opening and three known terminal groups alternate with the edits. Undo after a duplicate refusal leaves VIN open",
+     "independent": "Subtract the J1 and R1 x coordinates. Compare the track counts and all groups with the seven sheet terminals",
+     "units": "millimetres, layer, track count, terminal sets and undo steps",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "Separate the unplated mounting hole from the divider's plated through copper",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_board_edit"
+     },
+     "positive": "Insert H1 and examine the fabrication report on each edited profile",
+     "failure": "Losing the hole or turning it into a plated terminal changes the readback",
+     "expected": "An unplated 3.2 mm hole at (36, 21) leaves three copper groups",
+     "independent": "Count J1.1 to J1.3 and the SENSE via separately from H1",
+     "units": "millimetres, plating and group counts",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
     }
    ]
   },
@@ -6717,6 +6792,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "Recompute project-specific width, clearance, ring, edge, drill and mask limits in the board controls",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_board_routing"
+     },
+     "positive": "Select 6-layer HDI on the published divider and undo only the project edit",
+     "failure": "Refuse an unknown process without displacing the two-layer default",
+     "expected": "The 0.2 mm width and gap each become 0.1 mm. The 0.25 mm drill minimum becomes 0.15 mm. Undo restores the standard limits on unchanged copper",
+     "independent": "Check both full limit lists against the published process values and the cross-section against the same five tracks",
+     "units": "millimetres, layers and via classes",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
     }
    ]
   },
@@ -6782,6 +6872,51 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "See the plug interfere after the connector is moved on the same board",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_connector_clearance"
+     },
+     "positive": "Move J1 right one millimetre and correct the opening alone",
+     "failure": "The interfering position must show a negative right gap while preserving copper",
+     "expected": "The right gap changes from +0.500 to −0.500 mm and returns to +0.500 mm",
+     "independent": "Subtract half the plug width and its centre from the wall position",
+     "units": "millimetres and terminal sets",
+     "tolerance": "0.001 mm, exact groups",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "Read the same connector pose and terminal groups on a fresh open",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_connector_clearance_reopen"
+     },
+     "positive": "Open the saved correction and remeasure both gaps",
+     "failure": "A second board shift or changed terminal group fails",
+     "expected": "J1 stays at x 11 mm with two +0.500 mm gaps and all seven pads in three groups",
+     "independent": "The opening runs from 8 to 14 mm and the plug from 8.5 to 13.5 mm",
+     "units": "millimetres, pads and groups",
+     "tolerance": "0.001 mm, exact groups",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
+    },
+    {
+     "claim": "Use the board layout and holes in the reviewed manufacturing handoff",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_workshop_delivery"
+     },
+     "positive": "Inspect three component poses and the four plated drills before release",
+     "failure": "Two continuous groups or missing observations block publication",
+     "expected": "The accepted handoff has one top and two bottom poses, three 1 mm drills, a 0.4 mm via and three continuous groups",
+     "independent": "Read the published divider mounting faces, through pin count and SENSE via separately from the recipient",
+     "units": "faces, drill diameters in millimetres, and counts",
+     "tolerance": "exact groups and faces, 0.08 mm drill inspection allowance",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_4G2X9B5T949KW6SX9T9ZTWQY03"
     }
    ]

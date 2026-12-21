@@ -42,9 +42,9 @@
 //! a board while any such thing is left ([`release_blocks`]). `Board fabrication` writes and reads
 //! back its delivery, both read exactly from the same staged board bytes the
 //! routing edits and stamped with the one revision they were read from ([`revision_of`]): the
-//! saved revision the draft is based on, the draft's generation and the board's digest. What the
-//! exact reader does not read yet (a cutout, an outline other than a rectangle, an unplated hole)
-//! is named as the reason nothing was checked or delivered, never left out. The Laboratory's
+//! saved revision the draft is based on, the draft's generation and the board's digest. The shop
+//! reads the exact profile and unplated drills alongside the copper model. A writer restricted to
+//! a rectangular design cannot supply separate files for those shapes. The Laboratory's
 //! `Board rules` and `Board fabrication` benches stay on their B43 fixture as its tests.
 //!
 //! `Remove via` removes the via whose land covers `Via X`, `Via Y`, and `Add track` lays one track
@@ -760,10 +760,9 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
     // The rule check and the delivery read the same staged board bytes the routing above edits,
     // each stamped with the one revision they were read from.
-    for (label, of) in [
-        ("Board rules", session_rules as fn(&Session, &BoardFile) -> String),
-        ("Board fabrication", session_fabrication),
-    ] {
+    let reports = Rc::new(RefCell::new(PanelReports::default()));
+    for (index, label) in ["Board rules", "Board fabrication"].into_iter().enumerate() {
+        let reports = reports.clone();
         let v = view.clone();
         look::status(w, section, label, move |w| {
             let Some(shared) = v.shared(w) else {
@@ -775,7 +774,9 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 Some(Err(why)) => format!("the board cannot be read: {why}"),
                 Some(Ok((path, _, board))) => {
                     let session = shared.session.borrow();
-                    format!("{} · {}", revision_of(&session, &path), of(&session, &board))
+                    let mut reports = reports.borrow_mut();
+                    let lines = reports.read(&session, &path, &board);
+                    format!("{} · {}", revision_of(&session, &path), lines[index])
                 }
             })
         });
@@ -1692,18 +1693,21 @@ pub(super) fn route_selection(
     width: i64,
     ids: &mut Identities,
 ) -> Result<(Vec<kicad_edit::Edit>, String), String> {
+    // Removing a track or undoing its creation leaves the shared selection
+    // pointing at its old identity. Only a *present* track or via can take
+    // precedence over the Net field. A present item with no net must refuse.
     let net_of = |uuid: &str| {
         board
             .segments()
             .iter()
             .find(|s| s.uuid == uuid)
-            .and_then(|s| s.net.clone())
+            .map(|s| s.net.clone())
             .or_else(|| {
                 board
                     .vias()
                     .iter()
                     .find(|v| v.uuid == uuid)
-                    .and_then(|v| v.net.clone())
+                    .map(|v| v.net.clone())
             })
     };
     let net = match selected {
@@ -1719,8 +1723,14 @@ pub(super) fn route_selection(
             return tracks::route_pad(board, name, &pad, width, ROUTER, ids)
                 .map(|(edits, said)| (edits, format!("Route {said}")));
         }
-        Some(ObjectKey::Copper { board: on, uuid }) if on == path => net_of(uuid)
-            .ok_or_else(|| "the selected copper carries no net to route".to_owned())?,
+        Some(ObjectKey::Copper { board: on, uuid }) if on == path => match net_of(uuid) {
+            Some(Some(name)) if !name.trim().is_empty() => name,
+            Some(_) => return Err("the selected copper carries no net to route".to_owned()),
+            None if net.trim().is_empty() => {
+                return Err("the picked track or via is gone; pick another or name the Net to route".to_owned());
+            }
+            None => net.trim().to_owned(),
+        },
         _ if net.trim().is_empty() => {
             return Err("select a pad or a track, or name the Net to route".to_owned());
         }
@@ -2495,10 +2505,7 @@ pub(crate) fn release_blocks(session: &Session, board: &BoardFile, path: &str) -
         Ok(chosen) => chosen,
         Err(why) => return vec![format!("fabrication: the selected process does not read: {why}")],
     };
-    let omitted = board.placements().iter()
-        .filter(|p| !super::delivery::fitted(board,p))
-        .map(|p|p.uuid.clone())
-        .collect();
+    let omitted = omitted_parts(board);
     let checked = lince_ecad::kicad::finished::Finished::read(board, [0, 0])
         .and_then(|physical| fabrication::shop::prepare(
             &physical, &chosen.process, &constraints(session,board), &omitted,
@@ -2511,6 +2518,7 @@ pub(crate) fn release_blocks(session: &Session, board: &BoardFile, path: &str) -
 
 /// `Board rules`: the rule check of `board` against the process the project selects, with the
 /// constraints its `.kicad_dru` states ([`rules_report`]).
+#[cfg(test)]
 fn session_rules(session: &Session, board: &BoardFile) -> String {
     match chosen(session) {
         Ok(chosen) => rules_report(board, &chosen, &constraints(session, board)),
@@ -2518,9 +2526,40 @@ fn session_rules(session: &Session, board: &BoardFile) -> String {
     }
 }
 
-/// `Board fabrication`: [`fabrication_text`], which reads the board alone.
-fn session_fabrication(_: &Session, board: &BoardFile) -> String {
-    fabrication_text(board)
+/// The editor also refreshes on selection and view changes. Recheck only
+/// when an input changes, and always render the current revision stamp.
+/// Publication and receipt independently check their own board bytes.
+#[derive(Default)]
+struct PanelReports {
+    inputs: Vec<(String, String)>,
+    lines: [String; 2],
+}
+
+impl PanelReports {
+    fn read(&mut self, session: &Session, path: &str, board: &BoardFile) -> &[String; 2] {
+        let inputs: Vec<_> = session.sources().iter()
+            .filter(|(p, _)| p.as_str() == path || (p.starts_with(ELECTRONICS)
+                && (p.ends_with(".kicad_pro") || p.ends_with(".kicad_dru"))))
+            .map(|(p, source)| (p.clone(), source.digest.clone()))
+            .collect();
+        if self.inputs != inputs {
+            self.lines = match chosen(session) {
+                Ok(chosen) => {
+                    let rules = constraints(session, board);
+                    [
+                        rules_report(board, &chosen, &rules),
+                        fabrication_report(board, &chosen.process, &rules),
+                    ]
+                }
+                Err(why) => [
+                    format!("not checked: the selected process does not read: {why}"),
+                    format!("not delivered: the selected process does not read: {why}"),
+                ],
+            };
+            self.inputs = inputs;
+        }
+        &self.lines
+    }
 }
 
 /// The rule check of `board` against [`DEFAULT_PROCESS`] with no stated constraints
@@ -2540,38 +2579,38 @@ pub(super) fn rules_text(board: &BoardFile) -> String {
     }
 }
 
-/// The rule check of `board`, read exactly ([`layout::design`]) on its own stack
-/// ([`layout::stack`]) against the chosen process and the project's constraints
-/// ([`process::check`]): the process, every finding with its rule, where it is and what it names,
-/// what the process cannot make and what constraint was not read; or why the board was not
-/// checked (an outline other than a rectangle, a cutout or an unplated hole, which the check does
-/// not read yet, is named rather than left out).
+/// Include the actual contour, holes and process limits used by the shop.
+/// A non-plated hole is a mechanical feature, never a copper terminal.
+fn omitted_parts(board: &BoardFile) -> std::collections::BTreeSet<String> {
+    board.placements().iter()
+        .filter(|p| !super::delivery::fitted(board, p))
+        .map(|p| p.uuid.clone())
+        .collect()
+}
+
+fn shape_text(frame: &frame::Frame) -> String {
+    let holes = frame.holes.iter().filter(|h| !h.plated).count();
+    format!(
+        "{} outline vertices, {} cutout(s), {holes} unplated drill(s)",
+        frame.outline.points.len(), frame.cutouts.len(),
+    )
+}
+
 pub(super) fn rules_report(board: &BoardFile, chosen: &Chosen, constraints: &Constraints) -> String {
-    let checked = (|| -> Result<(Document, process::Checked), String> {
-        lince_ecad::kicad::finished::current(board)?;
-        let layout = layout::design(board)?;
-        let stack = layout::stack(board)?;
-        let expansion = layout::mask_expansion(board)?;
-        let doc = Document::new(1, layout.design)?;
-        let checked = process::check(
-            &doc,
-            &process::Board {
-                layers: &layout.layers,
-                stack: &stack,
-                mask_expansion: expansion,
-                constraints,
-            },
-            &chosen.process,
-            &[],
+    let checked = (|| -> Result<_, String> {
+        let physical = lince_ecad::kicad::finished::Finished::read(board, [0, 0])?;
+        let checked = fabrication::shop::inspect(
+            &physical, &chosen.process, constraints, &omitted_parts(board),
         )?;
-        Ok((doc, checked))
+        Ok((checked, shape_text(&physical.frame)))
     })();
-    let (doc, checked) = match checked {
+    let (inspection, shape) = match checked {
         Ok(both) => both,
         Err(why) => return format!("not checked: {why}"),
     };
+    let checked = inspection.rules;
     let report = &checked.report;
-    let design = doc.design();
+    let design = inspection.doc.design();
     let name = |object: &Object| match object {
         Object::Pin(pin) => design
             .instances
@@ -2587,7 +2626,10 @@ pub(super) fn rules_report(board: &BoardFile, chosen: &Chosen, constraints: &Con
         },
     };
     let limits = chosen.process.text();
-    let mut tail = String::new();
+    let mut tail = format!(" · {shape}");
+    if !inspection.native.is_empty() {
+        tail.push_str(&format!(" · physical findings: {}", inspection.native.join(" · ")));
+    }
     if !checked.unsupported.is_empty() {
         let what: Vec<&str> = checked.unsupported.iter().map(|u| u.what.as_str()).collect();
         tail.push_str(&format!(" · cannot make: {}", what.join(" · ")));
@@ -2596,7 +2638,11 @@ pub(super) fn rules_report(board: &BoardFile, chosen: &Chosen, constraints: &Con
         tail.push_str(&format!(" · not read: {}", constraints.unread.join(" · ")));
     }
     if report.findings.is_empty() {
-        return format!("passes {limits}{tail}");
+        return if inspection.native.is_empty() && checked.unsupported.is_empty() && constraints.unread.is_empty() {
+            format!("passes {limits}{tail}")
+        } else {
+            format!("blocked for {limits}{tail}")
+        };
     }
     let findings: Vec<String> = report
         .findings
@@ -2628,13 +2674,42 @@ pub(super) fn rules_report(board: &BoardFile, chosen: &Chosen, constraints: &Con
     )
 }
 
-/// The delivery of `board`, read exactly ([`layout::design`]): every file
-/// [`fabrication::export_stack`] writes for its copper stack, read back by
-/// [`fabrication_review::compare`], or why nothing was delivered.
-pub(super) fn fabrication_text(board: &BoardFile) -> String {
+/// Validate the shop output with the independent reader, including the
+/// delivered drill centres, plating, slot angles and Edge.Cuts. Keep the
+/// separate fabrication files and their review where they represent the
+/// board exactly. Never export a bounding rectangle in place of a profile.
+fn fabrication_report(board: &BoardFile, process: &Process, constraints: &Constraints) -> String {
     let delivered = (|| -> Result<String, String> {
-        let physical = lince_ecad::kicad::finished::Finished::read(board, [0,0])?;
-        let layout = physical.fabrication()?;
+        let physical = lince_ecad::kicad::finished::Finished::read(board, [0, 0])?;
+        let omitted = omitted_parts(board);
+        let job = fabrication::shop::prepare(&physical, process, constraints, &omitted)?;
+        let read = fabrication_review::readback_ipc2581(
+            &job.xml, fabrication_review::ReadLimits::default(),
+        )?;
+        let holes = read.drills.iter().filter(|(_, _, plated, _, _)| !*plated)
+            .map(|([x, y], hole, _, _, _)| {
+                let kind = if hole.routed() { "slot" } else { "hole" };
+                format!("{kind} width {} mm at ({}, {}) mm", nm_to_mm(hole.drill()), nm_to_mm(*x), nm_to_mm(-*y))
+            })
+            .collect::<Vec<_>>();
+        let mut native = format!(
+            "IPC-2581C read back · {} · {} drill(s) · {} copper group(s)",
+            shape_text(&physical.frame), read.drills.len(), read.groups.len(),
+        );
+        for hole in holes {
+            native.push_str(&format!(" · unplated {hole}"));
+        }
+        if job.blocks.is_empty() {
+            fabrication_review::shop::received_with_constraints(
+                &job.xml, &physical, process, constraints, &omitted,
+            )?;
+        } else {
+            native.push_str(&format!(" · release blocked: {}", job.blocks.join(" · ")));
+        }
+        let layout = match physical.fabrication() {
+            Ok(layout) => layout,
+            Err(why) => return Ok(format!("{native} · separate files unavailable: {why}")),
+        };
         let doc = Document::new(1, layout.design)?;
         let files = fabrication::export_stack(&doc, doc.revision(), &layout.layers)?;
         let names: Vec<&str> = files.keys().map(String::as_str).collect();
@@ -2642,7 +2717,7 @@ pub(super) fn fabrication_text(board: &BoardFile) -> String {
             .map_err(|why| format!("{} file(s) written, read back refused: {why}", files.len()))?;
         Ok(format!(
             "{} file(s): {} · read back: {} package(s), {} hole(s), {} terminal(s), {} net(s), {} \
-             mask opening(s)",
+             mask opening(s) · {native}",
             files.len(),
             names.join(", "),
             review.packages,
@@ -2653,6 +2728,11 @@ pub(super) fn fabrication_text(board: &BoardFile) -> String {
         ))
     })();
     delivered.unwrap_or_else(|why| format!("not delivered: {why}"))
+}
+
+#[cfg(test)]
+fn fabrication_text(board: &BoardFile) -> String {
+    fabrication_report(board, &process::preset(DEFAULT_PROCESS).unwrap(), &Constraints::default())
 }
 
 /// A closed shape typed in millimetres: two `x, y` corners separated by `;` for a rectangle, three
@@ -3801,8 +3881,8 @@ mod tests {
     /// and the delivery read the routed board exactly and carry the stamp of the one revision they
     /// were read from. A 3.2 mm mounting hole at (36, 21) mm, a cutout at (24, 15)–(28, 19) mm
     /// and a five-sided outline are drawn on it, each one guarded edit, and the copper stays the
-    /// card's three groups throughout; the exact readers then refuse the board by naming what they
-    /// cannot read yet instead of leaving it out. A cutout over a pad and an outline that leaves a
+    /// card's three groups throughout. The native shop reader must recover the exact drills
+    /// and profile and reject a change to the plating. A cutout over a pad and an outline that leaves a
     /// part off the board are refused by name.
     #[test]
     fn the_cards_board_is_holed_cut_and_reshaped_and_checked_on_one_revision() {
@@ -3812,7 +3892,9 @@ mod tests {
         assert!(stamp.contains(&format!("{CARD_BOARD} {digest}")), "{stamp}");
         assert!(stamp.contains(", draft "), "{stamp}");
         let routed = board_in(&session);
+        let mut reports = PanelReports::default();
         let rules = rules_text(&routed);
+        assert_eq!(reports.read(&session, CARD_BOARD, &routed)[0], rules);
         assert!(!rules.starts_with("not checked"), "{rules}");
         assert!(rules.contains("clearance 0.2 mm, width 0.2 mm, drill 0.25 mm"), "{rules}");
         let delivered = fabrication_text(&routed);
@@ -3835,12 +3917,39 @@ mod tests {
         let holed = board_in(&session);
         let drawn = frame::frame(&holed).unwrap_or_else(|e| panic!("{e}"));
         assert!(drawn.holes.iter().any(|h| !h.plated && h.at == [36_000_000, 21_000_000]));
-        let rules = rules_text(&holed);
-        assert!(
-            rules.starts_with("not checked: placement H1 pad \"\": an unplated hole"),
-            "{rules}"
-        );
-        assert!(fabrication_text(&holed).starts_with("not delivered: "));
+        let check = |board: &BoardFile, corners: usize, cutouts: usize| {
+            let shape = format!("{corners} outline vertices, {cutouts} cutout(s), 1 unplated drill(s)");
+            let rules = rules_text(board);
+            assert!(rules.contains("clearance 0.2 mm") && rules.contains(&shape), "{rules}");
+            assert!(!rules.contains("physical findings"), "{rules}");
+            let delivered = fabrication_text(board);
+            assert!(delivered.starts_with(&format!("IPC-2581C read back · {shape}")), "{delivered}");
+            // Three connector drills, one via, one unplated mounting hole. Its
+            // centre is in board coordinates, after the A-to-B frame change.
+            assert!(delivered.contains("5 drill(s) · 3 copper group(s) · unplated hole width 3.2 mm at (36, 21) mm"), "{delivered}");
+            assert!(delivered.contains("separate files unavailable"), "{delivered}");
+            assert!(!delivered.contains("release blocked"), "{delivered}");
+        };
+        check(&holed, 4, 0);
+        let current = reports.read(&session, CARD_BOARD, &holed);
+        assert_eq!(current[0], rules_text(&holed));
+        assert_eq!(current[1], fabrication_text(&holed));
+        let process = process::preset(DEFAULT_PROCESS).unwrap();
+        let physical = lince_ecad::kicad::finished::Finished::read(&holed, [0, 0]).unwrap();
+        let omitted = omitted_parts(&holed);
+        let job = fabrication::shop::prepare(&physical, &process, &Constraints::default(), &omitted).unwrap();
+        let altered = job.xml.replacen("platingStatus=\"NONPLATED\"", "platingStatus=\"PLATED\"", 1);
+        assert_ne!(altered, job.xml);
+        assert!(fabrication_review::shop::received(&altered, &physical, &process, &omitted).is_err());
+
+        let mut narrow = Chosen { process, from: None };
+        narrow.process.max_drill = 3_000_000;
+        let limits = Constraints::default();
+        let rules = rules_report(&holed, &narrow, &limits);
+        assert!(rules.contains("cannot cut this hole of 3200000 nm"), "{rules}");
+        assert!(!rules.starts_with("passes"), "{rules}");
+        let refused = fabrication_report(&holed, &narrow.process, &limits);
+        assert!(refused.contains("release blocked") && refused.contains("cannot cut this hole"), "{refused}");
         let near = add_mounting_hole(
             &holed,
             CARD_NAME,
@@ -3871,6 +3980,7 @@ mod tests {
         assert_eq!(copper_of(&session), ROUTED, "a cutout clear of the copper changes none");
         let cut = board_in(&session);
         assert_eq!(frame::outline(&cut).expect("a frame").1.len(), 1);
+        check(&cut, 4, 1);
         let moved = pose_part(&cut, CARD_NAME, "R2", [26_000_000, 17_000_000], 0).map(|_| ());
         assert!(
             moved.is_err_and(|e| e.starts_with("(26, 17) mm is in the cutout drawn by gr_rect ")),
@@ -3906,10 +4016,7 @@ mod tests {
         let (outline, _) = frame::outline(&reshaped).expect("a frame");
         assert_eq!(outline.points.len(), 5);
         assert_eq!(copper_of(&session), ROUTED);
-        assert!(
-            rules_text(&reshaped).starts_with("not checked: "),
-            "the exact reader names what it does not read yet"
-        );
+        check(&reshaped, 5, 0);
         assert_ne!(draw(&reshaped, &[]), draw(&routed, &[]), "the drawing shows the new shape");
     }
 
@@ -4132,8 +4239,13 @@ mod tests {
         apply_all(&mut session, edits);
         assert_eq!(remaining_of(&session), "1 left · VIN J1.1 – R1.1 11 mm");
         let board = board_in(&session);
+        // The editor still holds the identity just picked for Remove.
+        let removed = ObjectKey::Copper { board: CARD_BOARD.to_owned(), uuid: vin };
+        let refused = route_selection(&board, CARD_NAME, CARD_BOARD, Some(&removed), " ", 250_000, &mut ids)
+            .expect_err("a removed track is no longer a route choice");
+        assert!(refused.contains("pick another or name the Net"), "{refused}");
         let (edits, said) =
-            route_selection(&board, CARD_NAME, CARD_BOARD, None, "VIN", 250_000, &mut ids)
+            route_selection(&board, CARD_NAME, CARD_BOARD, Some(&removed), "VIN", 250_000, &mut ids)
                 .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(said, "Route VIN from J1.1 to R1.1: 1 track(s) on B.Cu");
         apply_all(&mut session, edits);
@@ -4429,6 +4541,10 @@ mod tests {
         assert_eq!((default.process.name.as_str(), default.from.as_deref()), (DEFAULT_PROCESS, None));
         let routed = board_in(&session);
         let before = session_rules(&session, &routed);
+        let mut reports = PanelReports::default();
+        let first = reports.read(&session, CARD_BOARD, &routed).clone();
+        assert_eq!(first[0], before);
+        assert!(!first[1].contains("release blocked"), "{}", first[1]);
         assert!(before.contains("2-layer standard: clearance 0.2 mm, width 0.2 mm"), "{before}");
         assert_eq!(release_blocks(&session, &routed, CARD_BOARD), Vec::<String>::new());
 
@@ -4447,9 +4563,20 @@ mod tests {
         assert!(project.contains("\"min_clearance\""), "{project}");
         assert!(project.contains("\"allow_blind_buried_vias\""), "{project}");
         let after = session_rules(&session, &board_in(&session));
+        assert_eq!(reports.read(&session, CARD_BOARD, &routed)[0], after);
         assert!(after.contains("6-layer HDI: clearance 0.1 mm, width 0.1 mm, drill 0.15 mm"), "{after}");
         session.undo().unwrap();
         assert_eq!(chosen(&session).unwrap_or_else(|e| panic!("{e}")).from, None);
+
+        assert_eq!(reports.read(&session, CARD_BOARD, &routed), &first);
+        // A rule-only change must invalidate both panels despite identical board bytes.
+        let path = "electronics/divider.kicad_dru";
+        session.stage_source(path, b"(version 1)\n(rule".to_vec(), lince_ailuros_package::Role::Source).unwrap();
+        let blocked = reports.read(&session, CARD_BOARD, &routed);
+        assert!(blocked[0].contains("not read: electronics/divider.kicad_dru"), "{}", blocked[0]);
+        assert!(blocked[1].contains("release blocked: electronics/divider.kicad_dru"), "{}", blocked[1]);
+        session.unstage_source(path).unwrap();
+        assert_eq!(reports.read(&session, CARD_BOARD, &routed), &first);
 
         // Four layers from the sheet: the standard four-layer cross-section, no tracks yet.
         let mut session = drawn_divider();

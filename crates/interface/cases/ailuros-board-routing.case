@@ -1,0 +1,257 @@
+# Use the surveyed divider dimensions and pad positions in Divider.lingua.
+# The board, its net list and the assembly share every accepted edit.
+case ailuros_board_routing
+tags ailuros-journey
+timeout 220
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Trace edits"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Trace edits*"
+
+# Five traces on the two faces. The 0.4 mm SENSE via is their only layer change.
+wait for group "Board" in "Ailuros Project"
+wait for label "Remaining connections" in "Ailuros Project" value "none: every net is joined in copper"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+wait for label "Cross-section" in "Ailuros Project" value "F.Cu 0.035 mm: SENSE 1 track(s)*B.Cu 0.035 mm: RET 1 track(s), SENSE 2 track(s), VIN 1 track(s) · SENSE via at (16, 7.54) mm through F.Cu–B.Cu, 0.4 mm drill"
+wait for image "Board drawing" in "Ailuros Project"
+expect image "Board drawing" in "Ailuros Project" painted
+snapshot "routed-both-faces"
+
+# Changing just the project rules must refresh the checks on the same copper.
+wait for label "Fabrication process" in "Ailuros Project" value "none selected; checked against the editor's default, 2-layer standard: clearance 0.2 mm, width 0.2 mm, drill 0.25 mm, ring 0.1 mm, edge 0.3 mm, drill at most 6.3 mm, mask web 0.1 mm, up to 2 copper layers, through vias only"
+wait for label "Board rules" in "Ailuros Project" value "*2-layer standard: clearance 0.2 mm, width 0.2 mm, drill 0.25 mm, ring 0.1 mm, edge 0.3 mm, drill at most 6.3 mm, mask web 0.1 mm, up to 2 copper layers, through vias only*"
+click field "Process" in "Ailuros Project"
+key Ctrl+A
+type "not a process"
+click button "Select process" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "No process selected: no process is called *choose one of 2-layer standard, 4-layer standard, 6-layer HDI"
+wait for label "Fabrication process" in "Ailuros Project" value "none selected; checked against the editor's default, 2-layer standard: clearance 0.2 mm, width 0.2 mm, drill 0.25 mm, ring 0.1 mm, edge 0.3 mm, drill at most 6.3 mm, mask web 0.1 mm, up to 2 copper layers, through vias only"
+click field "Process" in "Ailuros Project"
+key Ctrl+A
+type "6-layer HDI"
+click button "Select process" in "Ailuros Project"
+wait for label "Fabrication process" in "Ailuros Project" value "selected in electronics/divider.kicad_pro: 6-layer HDI: clearance 0.1 mm, width 0.1 mm, drill 0.15 mm, ring 0.075 mm, edge 0.25 mm, drill at most 6.3 mm, mask web 0.075 mm, up to 6 copper layers, blind and buried vias"
+wait for label "Board rules" in "Ailuros Project" value "*6-layer HDI: clearance 0.1 mm, width 0.1 mm, drill 0.15 mm, ring 0.075 mm, edge 0.25 mm, drill at most 6.3 mm, mask web 0.075 mm, up to 6 copper layers, blind and buried vias*"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+click button "Undo" in "Ailuros Project"
+wait for label "Fabrication process" in "Ailuros Project" value "none selected; checked against the editor's default, 2-layer standard: clearance 0.2 mm, width 0.2 mm, drill 0.25 mm, ring 0.1 mm, edge 0.3 mm, drill at most 6.3 mm, mask web 0.1 mm, up to 2 copper layers, through vias only"
+wait for label "Board rules" in "Ailuros Project" value "*2-layer standard: clearance 0.2 mm, width 0.2 mm, drill 0.25 mm, ring 0.1 mm, edge 0.3 mm, drill at most 6.3 mm, mask web 0.1 mm, up to 2 copper layers, through vias only*"
+wait for label "Cross-section" in "Ailuros Project" value "F.Cu 0.035 mm: SENSE 1 track(s)*B.Cu 0.035 mm: RET 1 track(s), SENSE 2 track(s), VIN 1 track(s) · SENSE via at (16, 7.54) mm through F.Cu–B.Cu, 0.4 mm drill"
+
+click field "Pick X" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "Pick Y" in "Ailuros Project"
+key Ctrl+A
+type "7.54"
+click field "Face" in "Ailuros Project"
+key Ctrl+A
+type "back"
+click button "Pick pad" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Picked J1.2 on the back, net SENSE. Jump to sheet pin follows it to the sheet."
+click button "Jump to sheet pin" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected sheet pin J1.2, the pin the picked pad answers to."
+wait for label "Board terminal" in "Ailuros Project" value "J1 *on the front*"
+
+# Open SENSE and route it by the picked pad. R1.2 at x = 21 is 11 mm from
+# J1.2 at x = 10. Their common copper face is the back. Undo both edits.
+click field "Via X" in "Ailuros Project"
+key Ctrl+A
+type "16"
+click field "Via Y" in "Ailuros Project"
+key Ctrl+A
+type "7.54"
+click button "Remove via" in "Ailuros Project"
+wait for label "Remaining connections" in "Ailuros Project" value "1 left · SENSE J1.2 – R1.2 11 mm"
+wait for label "Copper check" in "Ailuros Project" value "1 difference(s) from the sheet · open: sheet net SENSE lands on 2 pieces of copper: J1.2 | R1.2, R2.1"
+click field "Net" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Pick pad" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Picked J1.2 on the back, net SENSE.*"
+click button "Route selection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route SENSE from J1.2 to R1.2: 1 track(s) on B.Cu · *applied as one guarded edit*"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+wait for label "Remaining connections" in "Ailuros Project" value "none: every net is joined in copper"
+click button "Undo" in "Ailuros Project"
+wait for label "Remaining connections" in "Ailuros Project" value "1 left · SENSE J1.2 – R1.2 11 mm"
+click button "Undo" in "Ailuros Project"
+wait for label "Cross-section" in "Ailuros Project" value "F.Cu 0.035 mm: SENSE 1 track(s)*B.Cu 0.035 mm: RET 1 track(s), SENSE 2 track(s), VIN 1 track(s) · SENSE via at (16, 7.54) mm through F.Cu–B.Cu, 0.4 mm drill"
+wait for label "Remaining connections" in "Ailuros Project" value "none: every net is joined in copper"
+
+# Put 0.25 mm VIN copper 0.30 mm above SENSE. The required 0.2 mm
+# clearance puts the centres just over 0.45 mm apart. Respect the lock.
+click field "Net" in "Ailuros Project"
+key Ctrl+A
+type "VIN"
+click field "First layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click field "Track from X" in "Ailuros Project"
+key Ctrl+A
+type "12"
+click field "Track from Y" in "Ailuros Project"
+key Ctrl+A
+type "7.24"
+click field "Track to X" in "Ailuros Project"
+key Ctrl+A
+type "14.5"
+click field "Track to Y" in "Ailuros Project"
+key Ctrl+A
+type "7.24"
+click button "Add track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Add a VIN track on F.Cu from (12, 7.24) to (14.5, 7.24) mm · *"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+click field "Track X" in "Ailuros Project"
+key Ctrl+A
+type "13"
+click field "Track Y" in "Ailuros Project"
+key Ctrl+A
+type "7.54"
+click field "Track layer" in "Ailuros Project"
+key Ctrl+A
+type "F.Cu"
+click button "Pick track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Picked the SENSE track from (10, 7.54) mm to (16, 7.54) mm on F.Cu."
+click button "Lock track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lock 1 item(s): the SENSE track from (10, 7.54) mm to (16, 7.54) mm on F.Cu · *applied as one guarded edit*"
+click button "Remove track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Remove track refused: the SENSE track from (10, 7.54) mm to (16, 7.54) mm on F.Cu is locked; unlock it first"
+click field "Track Y" in "Ailuros Project"
+key Ctrl+A
+type "7.24"
+click button "Pick track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Picked the VIN track from (12, 7.24) mm to (14.5, 7.24) mm on F.Cu."
+click button "Push aside" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Push aside refused: *which is locked stands in the way*"
+click field "Track Y" in "Ailuros Project"
+key Ctrl+A
+type "7.54"
+click button "Pick track" in "Ailuros Project"
+click button "Unlock track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Unlock 1 item(s): the SENSE track from (10, 7.54) mm to (16, 7.54) mm on F.Cu · *applied as one guarded edit*"
+click field "Track Y" in "Ailuros Project"
+key Ctrl+A
+type "7.24"
+click button "Pick track" in "Ailuros Project"
+click button "Push aside" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Push aside from the VIN track *pushed the SENSE track from (10, 7.54) mm to (16, 7.54) mm on F.Cu aside by 0.15*applied as one guarded edit*"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+wait for label "Remaining connections" in "Ailuros Project" value "none: every net is joined in copper"
+click button "Undo" in "Ailuros Project"
+click button "Pick track" in "Ailuros Project"
+click button "Remove track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Remove 1 item(s): the VIN track *applied as one guarded edit*"
+wait for label "Cross-section" in "Ailuros Project" value "F.Cu 0.035 mm: SENSE 1 track(s)*B.Cu 0.035 mm: RET 1 track(s), SENSE 2 track(s), VIN 1 track(s) · SENSE via at (16, 7.54) mm through F.Cu–B.Cu, 0.4 mm drill"
+
+# Bend a back trace, drag its route, then restore it. Move the via by
+# exactly half a millimetre. Both adjoining SENSE segments follow.
+click field "Track X" in "Ailuros Project"
+key Ctrl+A
+type "20"
+click field "Track Y" in "Ailuros Project"
+key Ctrl+A
+type "10.08"
+click field "Track layer" in "Ailuros Project"
+key Ctrl+A
+type "B.Cu"
+click button "Pick track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Picked the RET track from (10, 10.08) mm to (30, 10.08) mm on B.Cu."
+click field "To X" in "Ailuros Project"
+key Ctrl+A
+type "20"
+click field "To Y" in "Ailuros Project"
+key Ctrl+A
+type "12"
+click button "Bend track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Bend the RET track * at (20, 12) mm, caught by the 0.02 mm grid · *applied as one guarded edit*"
+wait for label "Cross-section" in "Ailuros Project" value "*RET 2 track(s)*"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+click field "Track Y" in "Ailuros Project"
+key Ctrl+A
+type "12"
+click field "Scope" in "Ailuros Project"
+key Ctrl+A
+type "route"
+click field "To Y" in "Ailuros Project"
+key Ctrl+A
+type "13"
+click button "Drag track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Drag the RET track * to (20, 13) mm, caught by the 0.02 mm grid*applied as one guarded edit*"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+click button "Undo" in "Ailuros Project"
+click button "Undo" in "Ailuros Project"
+wait for label "Cross-section" in "Ailuros Project" value "F.Cu 0.035 mm: SENSE 1 track(s)*B.Cu 0.035 mm: RET 1 track(s), SENSE 2 track(s), VIN 1 track(s) · SENSE via at (16, 7.54) mm through F.Cu–B.Cu, 0.4 mm drill"
+click field "Track X" in "Ailuros Project"
+key Ctrl+A
+type "16"
+click field "Track Y" in "Ailuros Project"
+key Ctrl+A
+type "7.54"
+click field "Track layer" in "Ailuros Project"
+key Ctrl+A
+type " "
+click field "Scope" in "Ailuros Project"
+key Ctrl+A
+type "track"
+click button "Pick track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Picked the SENSE via at (16, 7.54) mm."
+click field "To X" in "Ailuros Project"
+key Ctrl+A
+type "16"
+click field "To Y" in "Ailuros Project"
+key Ctrl+A
+type "8.04"
+click button "Drag track" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Drag the SENSE via at (16, 7.54) mm to (16, 8.04) mm*applied as one guarded edit*"
+wait for label "Cross-section" in "Ailuros Project" value "*SENSE via at (16, 8.04) mm through F.Cu–B.Cu, 0.4 mm drill"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+click button "Undo" in "Ailuros Project"
+wait for label "Cross-section" in "Ailuros Project" value "F.Cu 0.035 mm: SENSE 1 track(s)*B.Cu 0.035 mm: RET 1 track(s), SENSE 2 track(s), VIN 1 track(s) · SENSE via at (16, 7.54) mm through F.Cu–B.Cu, 0.4 mm drill"
+
+# Use the named net for a missing whole route. An already joined
+# net must decline a duplicate, so one Undo takes us directly back.
+click field "Track X" in "Ailuros Project"
+key Ctrl+A
+type "15"
+click field "Track Y" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click field "Track layer" in "Ailuros Project"
+key Ctrl+A
+type "B.Cu"
+click field "Scope" in "Ailuros Project"
+key Ctrl+A
+type "route"
+click button "Pick track" in "Ailuros Project"
+click button "Remove track" in "Ailuros Project"
+wait for label "Remaining connections" in "Ailuros Project" value "1 left · VIN J1.1 – R1.1 11 mm"
+click field "Net" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Route selection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not routed: the picked track or via is gone; pick another or name the Net to route"
+wait for label "Remaining connections" in "Ailuros Project" value "1 left · VIN J1.1 – R1.1 11 mm"
+click field "Net" in "Ailuros Project"
+key Ctrl+A
+type "VIN"
+click button "Route selection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Route VIN from J1.1 to R1.1: 1 track(s) on B.Cu · *applied as one guarded edit*"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+click button "Route selection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not routed: VIN is already joined in copper"
+click button "Undo" in "Ailuros Project"
+wait for label "Remaining connections" in "Ailuros Project" value "1 left · VIN J1.1 – R1.1 11 mm"
+click button "Undo" in "Ailuros Project"
+wait for label "Cross-section" in "Ailuros Project" value "F.Cu 0.035 mm: SENSE 1 track(s)*B.Cu 0.035 mm: RET 1 track(s), SENSE 2 track(s), VIN 1 track(s) · SENSE via at (16, 7.54) mm through F.Cu–B.Cu, 0.4 mm drill"
+wait for label "Remaining connections" in "Ailuros Project" value "none: every net is joined in copper"
+wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
+
+# The assembly uses the same board. Opening it twice keeps one occurrence.
+click button "Open 05 beside the board" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened electronics/divider.kicad_pcb beside the board as occurrence 1 of the assembly."
+click button "Open 05 beside the board" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "electronics/divider.kicad_pcb is occurrence 1 of the assembly*"

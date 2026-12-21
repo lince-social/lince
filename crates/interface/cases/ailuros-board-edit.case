@@ -77,7 +77,8 @@ wait for label "Copper check" in "Ailuros Project" value "1 difference(s) from t
 click button "Undo" in "Ailuros Project"
 wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): *"
 
-# A mounting hole: unplated, no copper. The exact readers name it instead of leaving it out.
+# A mounting hole adds one unplated drill to three connector holes and the via.
+# The IPC-2581C reader must recover it and the three original copper groups.
 click field "Hole X" in "Ailuros Project"
 key Ctrl+A
 type "36"
@@ -90,14 +91,15 @@ type "3.2"
 click button "Add mounting hole" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Add mounting hole H1 of 3.2 mm at (36, 21) mm · 1 source(s) restaged: *"
 wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R2.1 · J1.3, R2.2"
-wait for label "Board rules" in "Ailuros Project" value "* · not checked: placement H1 pad *: an unplated hole is not read into a design"
-wait for label "Board fabrication" in "Ailuros Project" value "* · not delivered: placement H1 pad *: an unplated hole is not read into a design"
+wait for label "Board rules" in "Ailuros Project" value "*clearance 0.2 mm* · 4 outline vertices, 0 cutout(s), 1 unplated drill(s)"
+wait for label "Board fabrication" in "Ailuros Project" value "* · IPC-2581C read back · 4 outline vertices, 0 cutout(s), 1 unplated drill(s) · 5 drill(s) · 3 copper group(s) · unplated hole width 3.2 mm at (36, 21) mm · separate files unavailable: *"
 
 # A cutout clear of the copper, then removed at a point inside it.
 click field "Shape" in "Ailuros Project"
 key Ctrl+A
 type "24,15; 28,19"
 click button "Add cutout" in "Ailuros Project"
+wait for label "Board fabrication" in "Ailuros Project" value "* · IPC-2581C read back · 4 outline vertices, 1 cutout(s), 1 unplated drill(s) · 5 drill(s) · 3 copper group(s) · unplated hole width 3.2 mm at (36, 21) mm · separate files unavailable: *"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Cut out 24,15; 28,19 · 1 source(s) restaged: *"
 wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · *"
 click field "Hole X" in "Ailuros Project"
@@ -107,6 +109,7 @@ click field "Hole Y" in "Ailuros Project"
 key Ctrl+A
 type "17"
 click button "Remove cutout" in "Ailuros Project"
+wait for label "Board fabrication" in "Ailuros Project" value "* · IPC-2581C read back · 4 outline vertices, 0 cutout(s), 1 unplated drill(s) · 5 drill(s) · 3 copper group(s) · unplated hole width 3.2 mm at (36, 21) mm · separate files unavailable: *"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Remove the cutout at (26, 17) mm · 1 source(s) restaged: *"
 
 # The outline redrawn with a cut corner: one edit removes the rectangle and draws the polygon.
@@ -114,6 +117,7 @@ click field "Shape" in "Ailuros Project"
 key Ctrl+A
 type "0,0; 40,0; 40,20; 35,25; 0,25"
 click button "Draw outline" in "Ailuros Project"
+wait for label "Board fabrication" in "Ailuros Project" value "* · IPC-2581C read back · 5 outline vertices, 0 cutout(s), 1 unplated drill(s) · 5 drill(s) · 3 copper group(s) · unplated hole width 3.2 mm at (36, 21) mm · separate files unavailable: *"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Draw the outline 0,0; 40,0; 40,20; 35,25; 0,25 · 1 source(s) restaged: *"
 wait for label "Copper check" in "Ailuros Project" value "agrees with the sheet · *"
 

@@ -515,14 +515,25 @@ pub(crate) fn read_art(
     Ok(art)
 }
 
-/// Apply the selected manufacturer's limits both before export and when
-/// an existing file is received. This step does not construct any XML.
-pub(crate) fn checked(
+/// The electrical check and the native geometry check for the same board.
+/// The electrical design alone has neither its contour nor unplated drills.
+pub struct Inspection {
+    pub doc: Document,
+    pub rules: process::Checked,
+    /// Process findings on the actual edges, drills, apertures and markings.
+    pub native: Vec<String>,
+    layers: Layers,
+    art: Artwork,
+}
+
+/// Evaluate the selected process without constructing a delivery. The board
+/// panel, publication and independent recipient all use these same checks.
+pub fn inspect(
     physical: &Finished<'_>,
     p: &Process,
     constraints: &Constraints,
     omit: &BTreeSet<String>,
-) -> Result<(Document, Layers, Artwork, Vec<String>)> {
+) -> Result<Inspection> {
     let layout = physical.electrical()?;
     let doc = Document::new(1, layout.design)?;
     let mut blocks = vec![];
@@ -538,6 +549,19 @@ pub(crate) fn checked(
         p,
         &[],
     )?;
+    Ok(Inspection { doc, rules: checked, native: blocks, layers: layout.layers, art })
+}
+
+/// Apply the selected manufacturer's limits both before export and when
+/// an existing file is received. This step does not construct any XML.
+pub(crate) fn checked(
+    physical: &Finished<'_>,
+    p: &Process,
+    constraints: &Constraints,
+    omit: &BTreeSet<String>,
+) -> Result<(Document, Layers, Artwork, Vec<String>)> {
+    let Inspection { doc, rules: checked, native: mut blocks, layers, art } =
+        inspect(physical, p, constraints, omit)?;
     blocks.extend(checked.unsupported.into_iter().map(|u| u.what));
     blocks.extend(constraints.unread.iter().cloned());
     for f in checked.report.findings {
@@ -561,7 +585,7 @@ pub(crate) fn checked(
             ))
         }
     }
-    Ok((doc, layout.layers, art, blocks))
+    Ok((doc, layers, art, blocks))
 }
 
 /// Prepare and independently read one job while all native sources are borrowed.

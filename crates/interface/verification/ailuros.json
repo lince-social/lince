@@ -14273,6 +14273,24 @@
      "tolerance": "exact",
      "evidence": "the drive report and the case journal",
      "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
+    },
+    {
+     "claim": "Identify the incomplete inspection series while retaining valid observations for the other steps.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "inspection_histories_isolate_steps_and_refuse_a_gap_at_the_end_of_the_index"
+      }
+     },
+     "positive": "Read continuity, faces and drills together despite another member with a similar name.",
+     "failure": "A third drill entry without the second cannot clear the step.",
+     "expected": "Name the missing 000002 entry. Only drills lose their supporting evidence.",
+     "independent": "The ordered paths for each step must cover every sequence number from one through the record count.",
+     "units": "inspection steps and sequence numbers",
+     "tolerance": "Exact retained evidence flags and missing path",
+     "evidence": "The separate histories and the current delivery's inspection list.",
+     "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
     }
    ],
    "release": "custom"
@@ -15143,6 +15161,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Case trace, accessible values and first differing step",
+     "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
+    },
+    {
+     "claim": "Retain the first inspection and use its successor's uncertainty when judging release.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "a_reinspection_keeps_the_first_observation_and_uncertainty_can_block_release"
+      }
+     },
+     "positive": "Register a second 0.46 mm drill measurement and preserve the original bytes and its digest link.",
+     "failure": "With 0.03 mm uncertainty the second record can no longer clear the inspection and cannot be deleted.",
+     "expected": "Two consecutive records, one intact original, a retained uncertainty and an inconclusive release.",
+     "independent": "A 0.4 mm via permits up to 0.48 mm. The reading of 0.46 mm fits but the upper bound of 0.49 mm exceeds the limit.",
+     "units": "mm and records",
+     "tolerance": "Exact stored readings and verdict",
+     "evidence": "Read both evidence files and the delivery blocking reasons.",
      "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
     }
    ]

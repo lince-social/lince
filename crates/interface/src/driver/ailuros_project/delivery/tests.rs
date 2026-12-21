@@ -1151,6 +1151,43 @@ fn a_reinspection_keeps_the_first_observation_and_uncertainty_can_block_release(
 }
 
 
+/// An incomplete series must block its own step even when other inspections
+/// have more recent readings or names that share the start of the step ID.
+#[test]
+fn inspection_histories_isolate_steps_and_refuse_a_gap_at_the_end_of_the_index() {
+    let mut s = example();
+    let p = prepare(&s, "board", None, "m").unwrap();
+    inspect(&mut s, &p);
+    let before = inspection::describe(&s, "drills").unwrap();
+    assert!(before.contains("1 record(s)"));
+    s.stage_source(
+        "evidence/inspection/drills-extra.json",
+        b"{}".to_vec(),
+        Role::Evidence,
+    )
+    .unwrap();
+    assert_eq!(inspection::describe(&s, "drills").unwrap(), before);
+
+    let third = "evidence/inspection/drills.000003.json";
+    s.stage_source(third, b"{}".to_vec(), Role::Evidence)
+        .unwrap();
+    let gap = inspection::describe(&s, "drills").unwrap_err();
+    assert!(gap.contains("drills.000002.json"), "{gap}");
+    let delivery = current(&s, &p);
+    let held = |id: &str| {
+        delivery
+            .inspection
+            .iter()
+            .find(|step| step.id == id)
+            .unwrap()
+            .evidence
+            .is_some()
+    };
+    assert!(!held("drills"));
+    assert!(held("faces"));
+    assert!(held("continuity"));
+}
+
 #[test]
 fn unpopulated_positions_keep_their_copper_but_require_an_empty_site() {
     use super::inspection::{Expected, Judged, judge};
@@ -1217,6 +1254,12 @@ fn handoff_tracks_the_current_connector_after_move_and_undo() {
             .find(|c| c.path.as_str() == BOARD)
             .unwrap();
         assert_eq!(board.inspected, s.sources()[BOARD].digest);
+        // Check every inspected member independently of the staging index.
+        for check in &prepared.delivery.sources {
+            let bytes = s.bytes_of(check.path.as_str()).unwrap();
+            assert_eq!(check.inspected, release::digest(bytes));
+            assert_eq!(check.found, check.inspected);
+        }
         assert!(current(s, &prepared).changed_sources().is_empty());
         prepared
     };

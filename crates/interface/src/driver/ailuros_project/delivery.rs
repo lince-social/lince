@@ -1001,8 +1001,10 @@ pub(crate) fn prepare(
     delivery.sources = inspected
         .iter()
         .filter_map(|path| {
-            let bytes = session.bytes_of(path)?;
-            let digest = release::digest(bytes);
+            // The immutable staged member already carries the digest checked
+            // on import or calculated on edit. current() independently reads
+            // the live bytes before this delivery can be released.
+            let digest = session.sources().get(path)?.digest.clone();
             Some(SourceCheck {
                 path: lince_ailuros_package::path::PackagePath::new(path).ok()?,
                 inspected: digest.clone(),

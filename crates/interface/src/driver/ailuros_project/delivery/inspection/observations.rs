@@ -67,8 +67,9 @@ pub(super) fn history(s: &Session, id: &str) -> Result<History, String> {
     };
     let count = s
         .sources()
-        .keys()
-        .filter(|p| p.starts_with(&prefix) && p.ends_with(".json"))
+        .range(prefix.clone()..)
+        .take_while(|(path, _)| path.starts_with(&prefix))
+        .filter(|(path, _)| path.ends_with(".json"))
         .count();
     for i in 1..=count {
         let at = location(id, i);

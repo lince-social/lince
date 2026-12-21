@@ -27,7 +27,6 @@ pub(crate) struct Orders {
 impl Orders {
     pub fn read(s: &Session) -> Result<Self, String> {
         let mut out = Self::default();
-        let mut files = BTreeMap::new();
         let mut any = false;
         for (path, member) in s.sources() {
             let Some(name) = path.strip_prefix(ELECTRONICS) else {
@@ -44,11 +43,20 @@ impl Orders {
             {
                 any = true;
             }
-            files.insert(name.to_owned(), member.bytes.clone());
         }
         if !any {
             return Ok(out);
         }
+        // A sheet without part orders still participates in invalidation.
+        // Materialize the hierarchy only if an order needs resolving.
+        let files = out
+            .inputs
+            .iter()
+            .map(|path| {
+                let name = path[ELECTRONICS.len()..].to_owned();
+                (name, s.sources()[path].bytes.clone())
+            })
+            .collect();
         let project = ProjectSheet::read(&files)?;
         let mut seen = BTreeSet::new();
         let mut records = BTreeMap::new();

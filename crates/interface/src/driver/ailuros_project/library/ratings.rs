@@ -676,7 +676,12 @@ pub(super) mod tests {
         ).unwrap();
         let ObjectKey::Placement(slot) = placements[0].key else { panic!("expected a placement") };
         let install = units::fit(s.scene(), slot, "R-01", 100).unwrap();
-        let p = s.preview(&Edit::Scene(install)).unwrap();
+        assert!(s.preview(&Edit::Scene(install)).is_err());
+        let p = s.preview(&Edit::Service {
+            slot,
+            at: 100,
+            action: lince_ailuros_project::service::Action::Fit("R-01".into()),
+        }).unwrap();
         s.apply(p).unwrap();
         let claim = "R-01|110|resistance|25 C|2";
         assert!(parse(&s, form.clone(), claim).is_err());

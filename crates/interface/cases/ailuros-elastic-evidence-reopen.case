@@ -35,6 +35,8 @@ key Ctrl+A
 type "youngs_modulus.coupon"
 click button "Query property" in "Grains.ailuros"
 wait for label "Property answer" in "Grains.ailuros" value "mechanical/plate.json · polygrain@1 · 102000000000 ± 1100000000 Pa"
+expect label "Property answer" in "Grains.ailuros" painted
+snapshot "coupon-modulus-reopened"
 click field "Queried property" in "Grains.ailuros"
 key Ctrl+A
 type "shear_modulus"

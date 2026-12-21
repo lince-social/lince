@@ -102,6 +102,8 @@ key Ctrl+A
 type "youngs_modulus"
 click button "Query property" in "Ailuros Project"
 wait for label "Property answer" in "Ailuros Project" value "mechanical/plate.json · polygrain@1 · 100000000000 ± * Pa"
+expect label "Property answer" in "Ailuros Project" painted
+snapshot "elastic-grain-modulus"
 click field "Operating temperature" in "Ailuros Project"
 key Ctrl+A
 type "310 K"

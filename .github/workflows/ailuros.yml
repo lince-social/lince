@@ -432,6 +432,14 @@ jobs:
               > "$out/$label.log" 2>&1 || status=$?
             if [[ -s $out/$label-report.json ]]; then
               jq '.cases[].paired.comparison' "$out/$label-report.json" | tee -a "$out/$label.log"
+              # Independently check raw samples, geometry, counters and
+              # thresholds on both versions before accepting the summary.
+              python3 .github/ailuros-authoring-report.py "$out/$label-report.json" \
+                "$temp" "$instrumentation" > "$out/$label-independent.log" 2>&1 || {
+                  cat "$out/$label-independent.log"
+                  status=1
+                }
+              cat "$out/$label-independent.log" >> "$out/$label.log"
               # Totals can be stable while one edit is slower. Name all
               # recurring flags here, including those on noisy attempts.
               jq -r '.cases[].paired.comparison.authoring.repeated_increases[]?' \

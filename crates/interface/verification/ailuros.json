@@ -25238,6 +25238,24 @@
      "tolerance": "exact",
      "evidence": "Stage damage test and Ailuros foreground callback trace",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Each accepted direct authoring change must reach the workload counters exactly once.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/workload/edits.rs",
+       "name": "a_direct_session_counts_only_published_edits_and_rejects_counter_gaps"
+      }
+     },
+     "positive": "Publish a contacts change then undo it, checking the applied and actual generation and every original source.",
+     "failure": "Preview a no-op, try another undo, and supply missing, extra, partial and mixed-mode publication counts.",
+     "expected": "Two successful advances, no change on refusal, exact counter deltas even at wrap and absent counters only with instrumentation off.",
+     "independent": "Read session generations and source digests beside the independent owner counter. Reconcile 8 edits and 8 undos, then 2 moves and 2 repairs in the paired reports.",
+     "units": "Session generations and publication counts",
+     "tolerance": "Exactly one publication per accepted operation, zero per refused operation.",
+     "evidence": "Session generations, counter deltas and raw workspace interval counts for both authoring workloads.",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

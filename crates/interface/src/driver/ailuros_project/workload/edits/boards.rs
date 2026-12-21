@@ -174,7 +174,7 @@ fn sample(copies: usize, root: &std::path::Path, warm: bool) -> Measured<Value> 
         let edit = Edit::Batch(changes.into_iter().map(Edit::Sheet).collect());
         Ok(session.preview(&edit)?)
     })?;
-    let (change, move_time) = timed(|| Ok(session.apply(preview)?))?;
+    let (change, move_time) = timed(|| super::publish(&mut session, |s| s.apply(preview)))?;
     let (obstruction, exact_fit) = timed(|| fit(&session, [1.5, -0.5]))?;
     let (after, copper) = timed(|| {
         let board = BoardFile::parse(PCB, session.bytes_of(BOARD).ok_or("Missing PCB")?)?;
@@ -203,8 +203,9 @@ fn sample(copies: usize, root: &std::path::Path, warm: bool) -> Measured<Value> 
     let (repair, publish_repair) = timed(|| {
         let edit = proposal.publish(&session, fields)?;
         let preview = session.preview(&edit)?;
-        Ok(session.apply(preview)?)
+        super::publish(&mut session, |s| s.apply(preview))
     })?;
+    let events = super::publications(counters, super::super::counts())?;
     let (repaired, repaired_fit) = timed(|| fit(&session, [0.5, 0.5]))?;
     let affected = session.refresh();
     let stats = session.take_stats();
@@ -263,7 +264,7 @@ fn sample(copies: usize, root: &std::path::Path, warm: bool) -> Measured<Value> 
     Ok(
         json!({"input_sha256":input_sha,"occurrences":copies,"affected":affected.len(),"rebuilt":rebuilt,
         "primed":warm,"initial_mesh_builds":before_mesh,"refreshed_from_cache":warm,
-        "query_evaluations":stats.ran,"query_hits":stats.hits,"jobs":jobs,
+        "query_evaluations":stats.ran,"query_hits":stats.hits,"jobs":jobs,"events":events,
         "obstruction_mm":obstruction,"repaired_mm":repaired,"time_to_preview":time_to_preview,
         "move":move_time,"exact_fit":exact_fit,"copper":copper,"repair_preview":repair_preview,
         "publish_repair":publish_repair,"repaired_fit":repaired_fit,"refresh_mesh":refresh_mesh,

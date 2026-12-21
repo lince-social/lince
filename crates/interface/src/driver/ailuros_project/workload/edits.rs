@@ -14,7 +14,7 @@ use lince_ailuros_project::{
     bench::{self, CONTACTS_PATH, Command, Contacts, JumperDoc, LAYOUT_PATH, LayoutDoc},
     objects::{Discipline, ObjectKey, ObjectRef},
     scene,
-    session::{Edit, Expectation, Session},
+    session::{Applied, Edit, Expectation, Session},
 };
 use lince_scene::{
     Pid,
@@ -35,6 +35,46 @@ type Measured<T> = Result<T, Box<dyn std::error::Error>>;
 const OWNER: &str = "ailuros-edit";
 const SHEET: &str = "electronics/divider.kicad_sch";
 const BOARD: &str = "electronics/divider.kicad_pcb";
+
+/// These measurements own a Session directly, outside the Castle's
+/// Shared::changed hook. Count each successful publication here, including
+/// Undo. A preview or rejection must not publish anything.
+fn publish(
+    session: &mut Session,
+    change: impl FnOnce(&mut Session) -> Result<Applied, lince_ailuros_project::Error>,
+) -> Measured<Applied> {
+    let before = session.generation().0;
+    let applied = change(session)?;
+    if Some(applied.generation.0) != before.checked_add(1)
+        || applied.generation != session.generation()
+    {
+        return Err(format!(
+            "Expected one edit after generation {before}, found {} at generation {}",
+            applied.generation.0,
+            session.generation().0,
+        ).into());
+    }
+    super::event();
+    Ok(applied)
+}
+
+/// The direct measurements each make two separate changes, W1 then
+/// undo, or J1 then the housing repair. Check the counter independently
+/// of the generation checks, without synthesizing events from either.
+fn publications(before: Option<(u64, u64)>, after: Option<(u64, u64)>) -> Measured<Option<u64>> {
+    match (before, after) {
+        (None, None) => Ok(None),
+        (Some((start, _)), Some((end, _))) => {
+            let delta = end.wrapping_sub(start);
+            if delta == 2 {
+                Ok(Some(delta))
+            } else {
+                Err(format!("Expected two session publications, observed {delta}").into())
+            }
+        }
+        _ => Err("Instrumentation changed during a pair of edits".into()),
+    }
+}
 
 fn board_layout() -> Measured<Vec<u8>> {
     let mut layout = LayoutDoc::strips("divider", 7, "ABCDE", 2_540_000)?;
@@ -324,7 +364,7 @@ fn measure(from: &Path, to: &Path, copies: usize) -> Measured<Value> {
     let started = Clock::start();
     let (change, stale, finding) = heap_audit::scope(OWNER, || -> Measured<_> {
         let preview = session.preview(&move_wire())?;
-        let applied = session.apply(preview)?;
+        let applied = publish(&mut session, |s| s.apply(preview))?;
         let stale = session.refresh();
         Ok((applied, stale, circuit::bind(&session)?))
     })?;
@@ -346,8 +386,9 @@ fn measure(from: &Path, to: &Path, copies: usize) -> Measured<Value> {
     verify(&session, copies, &baseline, target, true)?;
     let _ = heap_audit::scope_interval(OWNER);
     let started = Clock::start();
-    let undo = heap_audit::scope(OWNER, || session.undo())?;
+    let undo = heap_audit::scope(OWNER, || publish(&mut session, Session::undo))?;
     let undo_time = started.end();
+    let events = publications(counts, super::counts())?;
     if undo.generation.0 != generation + 2
         || undo.changed != change.changed
         || session.read_set() != original
@@ -383,7 +424,7 @@ fn measure(from: &Path, to: &Path, copies: usize) -> Measured<Value> {
         "bytes_read":bytes_read, "bytes_written":bytes_written, "receipt_sha256":receipt.sha256,
         "grant_to_selection":grant_to_selection, "change_to_finding":change_to_finding,
         "undo":undo_time, "save_to_receipt":save_to_receipt, "jobs":jobs,
-        "published_edits":change.generation.0-generation, "recomputed":stats.ran,
+        "events":events, "published_edits":change.generation.0-generation, "recomputed":stats.ran,
         "hits":stats.hits, "reused":stats.reused, "recalled":stats.recalled,
         "checked_against_rebuild":baseline.len(), "findings":finding.divergences.len(),
     }))
@@ -420,4 +461,42 @@ fn compare() -> Measured<Value> {
         }
     }
     Ok(json!({"selection":"J1.2", "change":"W1.2 C6 to E3", "samples":samples}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_ailuros_project::session::Seed;
+
+    #[test]
+    fn a_direct_session_counts_only_published_edits_and_rejects_counter_gaps() {
+        let home = tempfile::tempdir().unwrap();
+        let (mut s, _) = Session::new_project_in(home.path(), "Contacts", Seed::Protoboard).unwrap();
+        let original = s.read_set();
+        let before = s.generation().0;
+        let edit = Edit::Source {
+            path: CONTACTS_PATH.to_owned(),
+            bytes: b"part,pin,socket\nR1,1,A1\n".to_vec(),
+        };
+        let preview = s.preview(&edit).unwrap();
+        assert_eq!(s.generation().0, before);
+        let change = publish(&mut s, |s| s.apply(preview)).unwrap();
+        assert_eq!(change.generation.0, before + 1);
+        assert!(s.preview(&edit).is_err());
+        assert_eq!(s.generation().0, before + 1);
+        let undo = publish(&mut s, Session::undo).unwrap();
+        assert_eq!(undo.generation.0, before + 2);
+        assert_eq!(s.read_set(), original);
+        assert!(publish(&mut s, Session::undo).is_err());
+        assert_eq!(s.generation().0, before + 2);
+
+        let sample = |n| Some((n, 0));
+        assert_eq!(publications(sample(17), sample(19)).unwrap(), Some(2));
+        assert_eq!(publications(sample(u64::MAX), sample(1)).unwrap(), Some(2));
+        assert_eq!(publications(None, None).unwrap(), None);
+        for end in [None, sample(17), sample(18), sample(20)] {
+            assert!(publications(sample(17), end).is_err());
+        }
+        assert!(publications(None, sample(2)).is_err());
+    }
 }

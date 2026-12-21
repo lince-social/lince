@@ -1,0 +1,206 @@
+"""Reconcile every authoring trial with its saved samples, including retries.
+
+An Actions runner supplies a paired comparison. This does not award the
+separate reference-machine trial, even when every operation passes.
+"""
+import argparse
+import collections
+import json
+import math
+import re
+import statistics
+from pathlib import Path
+
+EDIT = "ailuros.open-and-edit"
+ASSEMBLY = "ailuros.board-and-assembly"
+ACTIONS = {
+    EDIT: ("grant_to_selection", "change_to_finding", "undo", "save_to_receipt"),
+    ASSEMBLY: ("time_to_preview", "move", "exact_fit", "copper", "repair_preview",
+               "publish_repair", "repaired_fit", "refresh_mesh", "verify_delivery"),
+}
+VERSIONS = ("candidate", "baseline")
+
+
+def require(ok, why):
+    if not ok:
+        raise ValueError(why)
+
+
+def program(path):
+    lines = path.read_text().splitlines()
+    revision, = (s.split()[1] for s in lines if s.startswith("revision "))
+    digest, = (s.split()[0] for s in lines if s.endswith("  target/release/lince-interface"))
+    require(re.fullmatch("[a-f0-9]{64}", digest), f"missing binary digest in {path}")
+    return revision, digest
+
+
+def operations(row, warm, measured, label):
+    """Read the placements, edits and geometry before considering their cost."""
+    observations = row["observations"]
+    require([s["sample_for"] for s in observations] == [EDIT, ASSEMBLY],
+            f"{label}: both project editing and assembly must be observed")
+    costs, inputs = {}, []
+    for series in observations:
+        work = series["sample_for"]
+        rows = series["observation"]["samples"]
+        if work == EDIT:
+            expected = [(rev if not n else f"{rev}-isolated-{n}", n)
+                        for rev in ("bench-1", "card-2") for n in (0, 1, 10, 100)]
+        else:
+            expected = [("assembly-1", 1), ("assembly-100", 100)]
+        require(len(rows) == len(expected), f"{label}: missing {work} size")
+        for sample, (name, copies) in zip(rows, expected):
+            context = f"{label}/{name}"
+            require(re.fullmatch("[a-f0-9]{64}", sample["input_sha256"]), context)
+            inputs.append([work, name, sample["input_sha256"]])
+            require(sample["jobs"] == (0 if measured else None), f"{context}: worker jobs")
+            if work == EDIT:
+                require((sample["revision"], sample["isolated_occurrences"]) == (name, copies)
+                        and sample["bytes_read"] > 0 and sample["bytes_written"] > 0
+                        and re.fullmatch("[a-f0-9]{64}", sample["receipt_sha256"]),
+                        f"{context}: missing archive, changed placement or missing receipt")
+                require(sample["published_edits"] == sample["recomputed"] == 1
+                        and sample["hits"] == max(1, copies)
+                        and sample["checked_against_rebuild"] == max(1, copies) + 1
+                        and sample["findings"] > 0, f"{context}: W1 invalidation or rebuild")
+            else:
+                require(sample["occurrences"] == copies and sample["affected"] == 1
+                        and sample["query_evaluations"] == 1 and sample["query_hits"] == copies - 1
+                        and sample["primed"] is warm and sample["refreshed_from_cache"] is warm
+                        and sample["rebuilt"] == sample["initial_mesh_builds"] == int(not warm),
+                        f"{context}: J1 invalidation or mesh reuse")
+                require(sample["obstruction_mm"] == [1.5, -0.5]
+                        and sample["repaired_mm"] == [0.5, 0.5],
+                        f"{context}: incorrect obstruction or repaired clearance")
+            for action in ACTIONS[work]:
+                mark = sample[action]
+                keys = ["cpu_ns", "elapsed_ns"]
+                if measured:
+                    require(0 <= mark["live_bytes"] <= mark["peak_bytes"],
+                            f"{context}/{action}: invalid heap interval")
+                    keys.append("peak_bytes")
+                else:
+                    require(mark["live_bytes"] is None and mark["peak_bytes"] is None,
+                            f"{context}/{action}: expected counters off")
+                for key in keys:
+                    require(type(mark[key]) is int and mark[key] >= 0,
+                            f"{context}/{action}/{key}: missing sample")
+                    costs[f"{name}/{action}/{key}"] = mark[key]
+    return inputs, costs
+
+
+def validate_trial(row, index, version, temperature, measured, attempt):
+    label = f"{temperature}/{attempt}/{version}/{index}"
+    warm = temperature == "warm"
+    require(row["passed"] and row["failure"] is None and row["trial"] == index
+            and row["position"] == (index + VERSIONS.index(version)) % 2
+            and row["version"] == version, f"{label}: failed or out of order")
+    features = row["measurement"]
+    require(features["optimized"] and features["test_clock"]
+            and features["instrumented"] is measured and features["heap_audit"] is measured
+            and row["temperature"] == temperature
+            and row["cache_state"] == ("populated" if warm else "empty"),
+            f"{label}: wrong build or caches")
+    require([w["workload"] for w in row["workloads"]] == [EDIT, ASSEMBLY],
+            f"{label}: incomplete workloads")
+    phases = [p for p in row["phases"] if not p["baseline"]]
+    wall = [p["elapsed_ms"] for p in phases]
+    require(len(wall) == 2 and min(wall) > 0 and row["latency_rank"] == 2
+            and row["latency_ms"] == wall and row["latency_p95_ms"] == max(wall)
+            and math.isclose(row["elapsed_ms"], sum(wall))
+            and math.isclose(row["cpu_ms"], sum(p["cpu_ms"] for p in phases))
+            and math.isclose(row["throughput"]["value"], 2000 / sum(wall)),
+            f"{label}: phase totals, latency or throughput")
+    # The old cost baseline was published before direct-session owner
+    # counters existed. Its raw generations, edits, jobs and inputs are
+    # checked below. Only the new driver can supply this additional trace.
+    if version == "candidate":
+        for work, series in zip(row["workloads"], row["observations"]):
+            samples = series["observation"]["samples"]
+            expected = 2 if measured else None
+            require(all(s["events"] == expected for s in samples)
+                    and work["events"] == (2 * len(samples) if measured else None)
+                    and work["jobs"] == (0 if measured else None),
+                    f"{label}/{work['workload']}: individual publications disagree with totals")
+    return operations(row, warm, measured, label)
+
+
+def verify(report, root, temperature, instrumented):
+    revision, candidate = program(root / "program.log")
+    previous, baseline = program(root / "baseline.log")
+    require(previous != revision and candidate != baseline, "identical builds")
+    case, = report["cases"]
+    reproduction, = report["reproduce"]
+    require(reproduction["build"]["revision"] == revision
+            and report["cost"]["binaries"] == dict(candidate_sha256=candidate,
+                                                     baseline_sha256=baseline),
+            "wrong binary or report revision")
+    require(case["case"] == "ailuros_authoring_cost" and case["passed"]
+            and report["passed"] == 1 and report["failed"] == 0 and not report["stopped"]
+            and report["instrumentation"] == ("on" if instrumented else "off"),
+            f"{temperature}: incomplete authoring report")
+    paired = case["paired"]
+    require(paired["trials"] == 5 and paired["attempts"], "expected five pairs")
+    repeated = collections.Counter()
+    fixture, features = None, None
+    for number, attempt in enumerate(paired["attempts"]):
+        require(attempt["attempt"] == number
+                and attempt["order"] == [list(VERSIONS if i % 2 == 0 else reversed(VERSIONS))
+                                         for i in range(5)],
+                f"{temperature}/{number}: incorrect pairing")
+        medians = {}
+        for version in VERSIONS:
+            rows = attempt[version]["runs"]
+            require(len(rows) == 5 and not attempt[version]["failures"],
+                    f"{temperature}/{number}/{version}: incomplete trials")
+            collected = collections.defaultdict(list)
+            for i, row in enumerate(rows):
+                inputs, costs = validate_trial(row, i, version, temperature, instrumented, number)
+                if fixture is None:
+                    fixture, features = inputs, row["measurement"]
+                require(fixture == inputs and features == row["measurement"],
+                        f"{temperature}/{number}/{version}/{i}: different build settings or inputs")
+                for key, value in costs.items():
+                    collected[key].append(value)
+            detail = attempt[version]["authoring"]
+            require(not detail["missing"] and detail["inputs"] == fixture
+                    and set(detail["costs"]) == set(collected),
+                    f"{temperature}/{number}/{version}: missing costs or changed inputs")
+            medians[version] = {}
+            for key, samples in collected.items():
+                median = statistics.median(samples)
+                require(detail["costs"][key] == dict(samples=samples, median=median, worst=max(samples)),
+                        f"{temperature}/{number}/{version}/{key}: raw measurements disagree")
+                medians[version][key] = median
+        current, prior = medians["candidate"], medians["baseline"]
+        comparison = attempt["comparison"]["authoring"]
+        flags = sorted(k for k in current if current[k] * 10 > prior[k] * 11)
+        require(flags == comparison["above_ten_percent"],
+                f"{temperature}/{number}: inconsistent ten percent review")
+        for key, value in current.items():
+            ratio = comparison["median_ratios"][key]
+            require(math.isclose(ratio, value / prior[key]) if prior[key] else ratio is None,
+                    f"{temperature}/{number}/{key}: inconsistent ratio")
+        repeated.update(flags)
+    issues = sorted(k for k, count in repeated.items() if count > 1)
+    last = paired["comparison"]
+    require(issues == last["authoring"].get("repeated_increases", []),
+            f"{temperature}: incorrect recurring flags")
+    final = dict(last, authoring={k: v for k, v in last["authoring"].items()
+                                  if k != "repeated_increases"})
+    require(final == paired["attempts"][-1]["comparison"], f"{temperature}: stale comparison")
+    return dict(revision=revision, baseline=previous, temperature=temperature,
+                instrumented=instrumented, runs=10 * len(paired["attempts"]),
+                costs_per_run=len(current), comparison=last["state"], review=issues,
+                reference=report["cost"]["state"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("report", type=Path)
+    parser.add_argument("temperature", choices=["warm", "cold"])
+    parser.add_argument("instrumentation", choices=["on", "off"])
+    args = parser.parse_args()
+    result = verify(json.loads(args.report.read_bytes()), args.report.parent,
+                    args.temperature, args.instrumentation == "on")
+    print(json.dumps(result, indent=2))

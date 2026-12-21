@@ -7,9 +7,9 @@
 //! - **The same interval and deadline accounting.** A case's `workload begin "id"` and `workload
 //!   end "id"` bound a half-open interval with [`Accounting`], exactly as a recorded workflow is.
 //! - **Counted at the owner.** The Castle counts its own published changes ([`event`], from
-//!   `Shared::changed`) and its own jobs ([`job`]: every dispatch of the composed runner and every
-//!   local run). Each is one relaxed atomic add where it happens; nothing scans the document, and
-//!   nothing runs on a frame.
+//!   `Shared::changed` or the direct session in `edits`) and its own jobs ([`job`], every
+//!   dispatch of the composed runner and every local run). Each is one relaxed atomic add at
+//!   the owner. Nothing scans the document or runs on a frame.
 //! - **Aggregated at the boundaries, reported outside the timed path.** The counters are read once
 //!   when an interval begins and once after it has ended, and the record is composed after its end
 //!   was taken.

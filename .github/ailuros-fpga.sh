@@ -20,11 +20,7 @@ version=$(dpkg-query -W -f='${Version}' iverilog)
 version=${version%%-*}
 [[ $version == 12.0 ]]
 
-harness=$(cargo test --locked -p lince-interface --lib --no-run \
-  --message-format=json-render-diagnostics | jq -ers '
-    [ .[] | select(.reason == "compiler-artifact" and .target.name == "lince_interface")
-      | .executable | select(. != null) ] |
-    if length == 1 then first else error("missing or ambiguous interface harness") end')
+harness=${LINCE_REFERENCE_HARNESS:?missing shared reference harness}
 test -x "$harness"
 scratch=$(mktemp -d)
 export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"

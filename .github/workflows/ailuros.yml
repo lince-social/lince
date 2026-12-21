@@ -880,17 +880,41 @@ jobs:
             worker_failure_cancels_before_dispatch_during_execution_and_during_output \
             --test-threads=1 --show-output 2>&1 | tee -a "$RUNNER_TEMP/out/private-temp.log"
           grep -F 'combined cgroup peak' "$RUNNER_TEMP/out/private-temp.log"
-      - name: Run loaded_probe_with_ngspice and circuit_study_with_ngspice
+      # Compile once outside the workers' private homes. Changing the build
+      # environment between commands would compile the interface a second time.
+      - name: Build the shared interface harness for the reference tools
         if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}
         shell: bash
         run: |
           set -euo pipefail
+          harness=$(cargo test --locked -p lince-interface --lib --no-run \
+            --message-format=json-render-diagnostics | jq -ers '
+              [ .[] | select(.reason == "compiler-artifact" and .target.name == "lince_interface")
+                | .executable | select(. != null) ] |
+              if length == 1 then first else error("missing or ambiguous interface harness") end')
+          test -x "$harness"
+          sha256sum "$harness"
+          echo "LINCE_REFERENCE_HARNESS=$harness" >> "$GITHUB_ENV"
+      - name: Run loaded_probe_with_ngspice and circuit_study_with_ngspice
+        if: ${{ !cancelled() && env.LINCE_REFERENCE_HARNESS != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
+          log="$RUNNER_TEMP/out/ngspice-reference.log"
+          scratch=$(mktemp -d)
+          export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state" XDG_RUNTIME_DIR="$scratch/run"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
           export RUST_MIN_STACK=33554432
           # Both comparisons reserve the process's full external-tool budget.
-          bash .github/ailuros-workers.sh cargo test --locked -p lince-interface --lib -- --ignored \
+          bash .github/ailuros-workers.sh "$LINCE_REFERENCE_HARNESS" --ignored \
             _with_ngspice driver::experiment::worker::revocation:: \
-            --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/out/ngspice-reference.log"
+            --test-threads=1 --show-output 2>&1 | tee "$log"
+          for name in loaded_probe_with_ngspice circuit_study_with_ngspice \
+              revoking_a_grant_cancels_queued_evaluating_and_staging_workers; do
+            grep -F "$name ... ok" "$log"
+          done
       - name: Compare the divider, RC, thermal noise, transistor, thermistor and regulator with ngspice
         if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}
         shell: bash
@@ -911,12 +935,7 @@ jobs:
           echo "iverilog package $version" | tee "$log"
           version=${version%%-*}
           [[ $version == 12.0 ]]
-          harness=$(cargo test --locked -p lince-interface --lib --no-run \
-            --message-format=json-render-diagnostics | jq -ers '
-              [ .[] | select(.reason == "compiler-artifact" and .target.name == "lince_interface")
-                | .executable | select(. != null) ] |
-              if length == 1 then first else error("missing or ambiguous interface harness") end')
-          test -x "$harness"
+          harness=${LINCE_REFERENCE_HARNESS:?missing shared reference harness}
           scratch=$(mktemp -d)
           export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
           export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state" XDG_RUNTIME_DIR="$scratch/run"

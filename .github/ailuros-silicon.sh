@@ -6,11 +6,7 @@ log="$RUNNER_TEMP/out/silicon-reference.log"
 scratch=$(mktemp -d)
 nix run .#ailuros-silicon -- "$scratch/bin" | tee "$log"
 
-harness=$(cargo test --locked -p lince-interface --lib --no-run \
-  --message-format=json-render-diagnostics | jq -ers '
-    [ .[] | select(.reason == "compiler-artifact" and .target.name == "lince_interface")
-      | .executable | select(. != null) ] |
-    if length == 1 then first else error("missing or ambiguous interface harness") end')
+harness=${LINCE_REFERENCE_HARNESS:?missing shared reference harness}
 test -x "$harness"
 export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
 export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state" XDG_RUNTIME_DIR="$scratch/run"

@@ -62,6 +62,16 @@ fn alias(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+// Fiote can already have chosen a name like "copy_3" or "copy_group_1".
+// Keep every original address stable when adding an independent copy.
+fn name_copy(names: &mut BTreeMap<String, Pid>, prefix: &str, pid: Pid) {
+    let mut number = names.len();
+    while names.contains_key(&format!("{prefix}_{number}")) {
+        number += 1;
+    }
+    names.insert(format!("{prefix}_{number}"), pid);
+}
+
 fn apply_tone(own: &mut TokenOverrides, tone: &str) -> Result<(), String> {
     let (bg, ink, border) = match tone {
         "ink" => ([26, 31, 39, 255], [244, 247, 250, 255], [63, 72, 87, 255]),
@@ -251,12 +261,25 @@ impl Session {
                 .iter()
                 .find(|(_, g)| Some(**g) == p.group)
                 .map(|(k, _)| k);
-            let mut piece = json!({"id":id,"placement":placement_id(scene,pid),"kind":kind(p),"group":group,
-                "x":x-self.origin[0],"y":y-self.origin[1],"width":p.natural[0],"height":p.natural[1],
-                "editable":id!="subject"||self.grant.editable});
-            if matches!(kind(p), Some(sands::EDITABLE | sands::TEXT | sands::SQUARE)) {
-                let d = sands::sand_def(kind(p).unwrap(), &saved(scene, pid).unwrap().settings);
-                piece["text"] = json!(d.areas.first().map(|a| &*a.text));
+            let native = kind(p);
+            let piece_kind = match native {
+                Some(sands::EDITABLE) => Some("note"),
+                Some(sands::TEXT) => Some("text"),
+                Some(sands::SQUARE) => Some("square"),
+                other => other,
+            };
+            let mut piece = json!({
+                "id":id, "placement":placement_id(scene,pid), "kind":piece_kind, "group":group,
+                "x":x-self.origin[0], "y":y-self.origin[1], "width":p.natural[0], "height":p.natural[1],
+                "fiote_can_edit":id!="subject"||self.grant.editable
+            });
+            if let Some(k @ (sands::EDITABLE | sands::TEXT | sands::SQUARE)) = native {
+                let d = sands::sand_def(k, &saved(scene, pid).unwrap().settings);
+                // An agent can change a static label without the person
+                // being able to type into that label on the canvas.
+                let area = d.areas.first();
+                piece["text"] = json!(area.map(|a| &*a.text));
+                piece["user_can_type"] = json!(area.is_some_and(|a| a.editable));
                 piece["target"] = json!(d.local_target.and_then(|t| {
                     self.pieces
                         .ids
@@ -424,7 +447,11 @@ impl Session {
                 d.local_target = if target.is_empty() {
                     None
                 } else {
-                    let to = pieces.ids.get(target).ok_or("Missing local target")?;
+                    let to = pieces.ids.get(target).ok_or(
+                        "The Square's target is missing. Nothing changed. Retry the whole edit \
+                         with a separate piece whose id matches the target, or link to an \
+                         existing piece from the sketch. Use kind \"text\" for a new label.",
+                    )?;
                     if !scene.placements.contains_key(to) && self.pieces.ids.contains_key(target) {
                         return Err("The target was removed".into());
                     }
@@ -575,9 +602,7 @@ impl Session {
         }
         let mut ops = Vec::new();
         for g in groups {
-            pieces
-                .groups
-                .insert(format!("copy_group_{}", pieces.groups.len()), g.pid);
+            name_copy(&mut pieces.groups, "copy_group", g.pid);
             ops.push(SceneOp::AddGroup {
                 group: Box::new(g),
                 settings: vec![],
@@ -596,10 +621,7 @@ impl Session {
             p.workspace = self.grant.ws;
             let [x, y, z] = p.pos.to_units();
             p.pos = WorldPos::from_units([x + at[0], y + at[1], z]);
-            let key = format!("copy_{}", pieces.ids.len());
-            if pieces.ids.insert(key, p.pid).is_some() {
-                return Err("Reserved copy id in use".into());
-            }
+            name_copy(&mut pieces.ids, "copy", p.pid);
             ops.push(add(i));
         }
         Ok(ops)

@@ -341,9 +341,13 @@ enum Answer {
 fn project_card(body: &Value, copy: bool) -> Answer {
     let say = |text: &str| Answer::Reply(vec![text.to_owned()], Duration::ZERO);
     let offered = body["tools"].as_array().is_some_and(|tools| {
-        tools
-            .iter()
-            .any(|t| t["function"]["name"] == "lince_workspace")
+        tools.iter().any(|t| {
+            let function = &t["function"];
+            let fields = &function["parameters"]["properties"];
+            function["name"] == "lince_workspace"
+                && fields["op"]["type"] == "string"
+                && fields["pieces"]["type"] == "array"
+        })
     });
     if !offered {
         return say("The workspace tool is unavailable.");
@@ -393,7 +397,11 @@ fn project_card(body: &Value, copy: bool) -> Answer {
             if result["verified"] == true
                 && pieces.len() == 4
                 && pieces[0]["group"].is_string()
-                && pieces.iter().all(|p| p["group"] == pieces[0]["group"]) =>
+                && pieces.iter().all(|p| {
+                    p["group"] == pieces[0]["group"]
+                        && p["fiote_can_edit"] == true
+                        && p["user_can_type"] == (p["id"] == "memo")
+                }) =>
         {
             say("Your project card is ready.")
         }
@@ -433,15 +441,9 @@ fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
     }
     let message = if last_user_text(&body).starts_with("Build a project card") {
         match project_card(&body, false) {
-            Answer::Workspace(id, request) => {
-                // One local model repeated the request envelope on edits.
-                let request = if id == "make_card" {
-                    json!({"request":request}).to_string()
-                } else {
-                    request.to_string()
-                };
+            Answer::Workspace(_, request) => {
                 json!({"role":"assistant","content":"","tool_calls":[{"function":{
-                    "name":"lince_workspace","arguments":{"request":request}
+                    "name":"lince_workspace","arguments":request
                 }}]})
             }
             Answer::Reply(chunks, _) => json!({"role":"assistant","content":chunks.concat()}),
@@ -565,7 +567,7 @@ fn chat(
         }
         Answer::Reply(chunks, pause) => (chunks, pause, None),
         Answer::Workspace(id, request) => {
-            let arguments = json!({"request":request.to_string()}).to_string();
+            let arguments = request.to_string();
             let mut call = json!({"id":id,"type":"function",
                 "function":{"name":"lince_workspace","arguments":arguments}});
             if body["stream"] == true {

@@ -150,6 +150,79 @@ fn a_new_sketch_stays_beside_the_centre_castle_and_copies_use_free_space() {
 }
 
 #[test]
+fn a_missing_toggle_target_can_be_fixed_in_one_retry_without_partial_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    let mut request = json!({
+        "op": "edit", "request_id": "make", "revision": before["revision"],
+        "pieces": [
+            {"kind":"note","id":"message","text":"Call Nora"},
+            {"kind":"square","id":"button","text":"Details","target":"detail"}
+        ]
+    });
+    let error = change(&mut d, &mut s, &library, request.clone()).unwrap_err();
+    assert!(error.contains("Retry the whole edit") && error.contains("id matches the target"));
+    assert_eq!(s.inspect(&d.scene).unwrap(), before);
+    assert!(s.receipts.is_empty() && d.scene.groups.is_empty());
+    assert_eq!(d.scene.placements.len(), 1);
+
+    request["pieces"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind":"text","id":"detail","text":"Friday"}));
+    let made = change(&mut d, &mut s, &library, request).unwrap();
+    assert_eq!(made["verified"], true);
+    assert_eq!(s.sketch().len(), 3);
+    assert_eq!(s.receipts.len(), 1);
+    assert!(
+        made["pieces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|piece| { piece["id"] == "button" && piece["target"] == "detail" })
+    );
+}
+
+#[test]
+fn adding_a_copy_preserves_the_original_piece_and_group_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"edit","request_id":"make","pieces":[
+            {"kind":"note","id":"copy_3","group":"copy_group_1","text":"Buy apples"},
+            {"kind":"square","id":"toggle","group":"copy_group_1","target":"copy_3"}
+        ]}),
+    )
+    .unwrap();
+    let note = s.pieces.ids["copy_3"];
+    let group = s.pieces.groups["copy_group_1"];
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"save","request_id":"save","name":"Shopping","group":"copy_group_1"}),
+    )
+    .unwrap();
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"add","request_id":"add","name":"Shopping"}),
+    )
+    .unwrap();
+    assert_eq!(s.sketch().len(), 4);
+    assert_eq!(s.pieces.ids["copy_3"], note);
+    assert_eq!(s.pieces.groups.len(), 2);
+    assert_eq!(s.pieces.groups["copy_group_1"], group);
+}
+
+#[test]
 fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());
@@ -165,6 +238,13 @@ fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
     assert_eq!(made["verified"], true);
     let pieces = made["pieces"].as_array().unwrap();
     let find = |id: &str| pieces.iter().find(|p| p["id"] == id).unwrap();
+    assert_eq!(find("subject")["fiote_can_edit"], false);
+    for (id, kind) in [("call", "note"), ("when", "text"), ("toggle", "square")] {
+        let piece = find(id);
+        assert_eq!(piece["kind"], kind);
+        assert_eq!(piece["fiote_can_edit"], true);
+        assert_eq!(piece["user_can_type"], kind == "note");
+    }
     assert_eq!(find("toggle")["target"], "when");
     let style =
         super::super::setting(&d.scene, s.pieces.ids["toggle"], crate::theme::ITEM_KEY).unwrap();
@@ -588,7 +668,7 @@ impl fiote::provider::Provider for Sketch {
             calls: vec![ToolCall {
                 id: request["request_id"].as_str().unwrap_or("inspect").into(),
                 name: "lince_workspace".into(),
-                arguments: json!({"request": request.to_string()}),
+                arguments: request,
                 signatures: None,
             }],
             ..Default::default()

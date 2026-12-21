@@ -296,10 +296,20 @@ pub(crate) fn check(
     }
     let rows = gathered(std::slice::from_ref(result));
     let mut gaps = Vec::new();
+    let mut first = None;
     if rows.len() != expected.len() {
         gaps.push(format!("{} completed intervals, expected {}", rows.len(), expected.len()));
     }
     for (row, &(id, line)) in rows.iter().zip(&expected) {
+        // Only a measurement belonging to this boundary can decide a failure.
+        // Gaps still fail the run, but stay inconclusive in the verification tally.
+        let mut decided = |requirement: &str| {
+            if first.is_none() && row["workload"] == id && row["line"] == line {
+                first = Some(json!({
+                    "line": line, "step": format!("workload end \"{id}\""), "expected": requirement,
+                }));
+            }
+        };
         if row["workload"] != id || row["line"] != line
             || row["ms"].as_f64().is_none_or(|ms| ms <= 0.)
             || row["cpu_ms"].as_f64().is_none()
@@ -308,17 +318,46 @@ pub(crate) fn check(
             gaps.push(format!("{id} at line {line} lacks its interval or clock readings"));
         }
         if result["temperature"] == "mixed" && row["background"]["passed"] != true {
-            gaps.push(format!("{id} needs an observed, advancing room of 256 timed lamps"));
+            let background = &row["background"];
+            if background["start"].is_object()
+                && background["end"].is_object()
+                && background["passed"] == false
+            {
+                decided("256 timed lamps advance during the foreground workload");
+            }
+            gaps.push(format!(
+                "{id} needs an observed, advancing room of 256 timed lamps, edges {}, timers {}, simulated ns {}",
+                background["edges"], background["timer_events"], background["sim_ns"]
+            ));
         }
         if id == "ailuros.meter-response" && row["meter"]["passed"] != true {
+            let meter = &row["meter"];
+            let hundred = |xs: &Value| xs.as_array().is_some_and(|xs| xs.len() == 100);
+            if meter["first_divergence"].is_number()
+                || (hundred(&meter["samples"])
+                    && (meter["p95_ms"].as_f64().is_some_and(|ms| ms >= 100.)
+                        || (hundred(&meter["display_ns"]) && meter["display_agrees"] == false)))
+            {
+                decided("100 ordered loaded readings matching the display with p95 below 100 ms");
+            }
             gaps.push(format!(
-                "meter needs 100 distinct ordered loaded readings and p95 below 100 ms, first divergence {}, display refusal {}",
-                row["meter"]["first_divergence"], row["meter"]["display_refusal"]
+                "meter needs 100 distinct ordered loaded readings and p95 below 100 ms, p95 {} ms, first divergence {}, display agrees {}, display refusal {}",
+                meter["p95_ms"], meter["first_divergence"], meter["display_agrees"], meter["display_refusal"]
             ));
         }
         if id == "ailuros.room" {
             if row["sim_ns"] != 60_000_000_000u64 || (instrumented && row["jobs"] != 0) {
-                gaps.push("the timed room needs 60 simulated seconds and zero dispatched jobs".into());
+                if row["sim_ns"]
+                    .as_u64()
+                    .is_some_and(|ns| ns != 60_000_000_000)
+                    || (instrumented && row["jobs"].as_u64().is_some_and(|jobs| jobs != 0))
+                {
+                    decided("60 simulated seconds and zero dispatched jobs");
+                }
+                gaps.push(format!(
+                    "the timed room needs 60 simulated seconds and zero dispatched jobs, simulated ns {}, jobs {}",
+                    row["sim_ns"], row["jobs"]
+                ));
             }
             if instrumented && painted
                 && (row["render"]["complete"] != true || row["render"]["gpu_complete"] != true)
@@ -336,6 +375,9 @@ pub(crate) fn check(
                     total > 0 && u128::from(on) * 100 >= total * 99
                 });
                 if row["unknown"] != 0 || !enough {
+                    if row["unknown"] == 0 && timing.is_some_and(|(on, late)| on > 0 || late > 0) {
+                        decided("at least 99% on-time Workspace callbacks with tracing off");
+                    }
                     gaps.push(format!(
                         "workspace needs at least 99% on-time callbacks even with tracing off, on time {}, late {}, unknown {}",
                         row["on_time"], row["late"], row["unknown"]
@@ -343,6 +385,7 @@ pub(crate) fn check(
                 }
             }
             if !row["events"].is_null() || !row["jobs"].is_null() || !row["presses"].is_null() {
+                decided("event, job and press counters off during the cross-check");
                 gaps.push(format!("{id} at line {line} kept counters on during the cross-check"));
             }
             continue;
@@ -351,6 +394,11 @@ pub(crate) fn check(
             gaps.push(format!("{id} at line {line} lacks its owner counts"));
         }
         if id == "ailuros.workspace-interaction" && painted && row["frames"]["passed"] != true {
+            if row["frames"]["complete"] == true && row["frames"]["passed"] == false {
+                decided(
+                    "60 Hz, at least 99% on time, median Stage CPU at most 1 ms, press p95 at most 33 ms and no continuous redraw at rest",
+                );
+            }
             gaps.push(format!(
                 "workspace needs a complete 60 Hz trace, on time {} (min 0.99), median Stage CPU {} ms (max 1), press p95 {} ms (max 33), continuous at rest {}, gaps {}",
                 row["frames"]["on_time_fraction"], row["frames"]["stage_cpu_p50_ms"],
@@ -360,7 +408,10 @@ pub(crate) fn check(
     }
     if !gaps.is_empty() {
         result["passed"] = json!(false);
-        result["failure"] = json!({ "file": case.path, "reason": gaps.join(" · ") });
+        let mut failure = first.unwrap_or_else(|| json!({}));
+        failure["file"] = json!(case.path);
+        failure["reason"] = json!(gaps.join(" · "));
+        result["failure"] = failure;
     }
 }
 

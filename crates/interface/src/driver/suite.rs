@@ -2386,27 +2386,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             // A repeated measurement can resolve noise. It cannot erase a
             // timeout or a correctness failure in either set of runs.
             let mut result = first.unwrap_or_else(|| json!({ "case": case.name, "file": file }));
-            let complete = report["attempts"].as_array().is_some_and(|attempts| {
-                !attempts.is_empty() && attempts.iter().all(|attempt| {
-                    attempt["comparison"]["measurement_complete"] == true
-                        && ["candidate", "baseline"].iter().all(|v| {
-                            attempt[*v]["failures"].as_array().is_some_and(Vec::is_empty)
-                        })
-                })
-            });
-            let clean = complete && report["comparison"]["state"] == "compared";
-            if !clean && result.pointer("/failure/reason").is_none() {
-                let reason = if !complete {
-                    "A paired run failed. See paired.attempts."
-                } else if report["comparison"]["state"] == "review" {
-                    "The repeated comparison exceeds the review threshold. See paired.comparison.review."
-                } else {
-                    "The comparison is still noisy or incomplete. See paired.comparison.repeat."
-                };
-                result["failure"] = json!({ "file": file, "reason": reason });
-            }
-            result["passed"] = json!(clean);
-            result["paired"] = report;
+            super::trials::finish(&mut result, report, file);
             result["rules"] = json!(rules.get(&case.name));
             results.push(result);
             continue;

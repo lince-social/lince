@@ -355,6 +355,7 @@ pub fn paired(
     mut run: impl FnMut(Version, usize, usize) -> Value,
 ) -> Value {
     let mut attempts: Vec<Value> = Vec::new();
+    let mut first_divergence = None;
     let mut remaining_noise = NOISE_RETRIES;
     let mut remaining_confirmations = REPEATS;
     for attempt in 0..=REPEATS + NOISE_RETRIES {
@@ -362,6 +363,18 @@ pub fn paired(
         for trial in 0..trials {
             for (position, version) in order(trial).into_iter().enumerate() {
                 let result = run(version, trial, attempt);
+                // Keep the first decision in execution order, including the
+                // baseline-first pairs and failures before a clean repeat.
+                if first_divergence.is_none()
+                    && result["passed"] == false
+                    && result["failure"]["line"].is_number()
+                {
+                    let mut failure = result["failure"].clone();
+                    failure["paired"] = json!({
+                        "attempt": attempt, "trial": trial, "version": version.word(),
+                    });
+                    first_divergence = Some(failure);
+                }
                 let f = figures(version, trial, position, &result);
                 match version {
                     Version::Candidate => candidate.push(f),
@@ -421,7 +434,38 @@ pub fn paired(
         "trials": trials,
         "comparison": last["comparison"],
         "attempts": attempts,
+        "first_divergence": first_divergence,
     })
+}
+
+/// Retain a failed run in the verdict even if the last attempt was clean.
+pub(super) fn finish(result: &mut Value, report: Value, file: &std::path::Path) {
+    let complete = report["attempts"].as_array().is_some_and(|attempts| {
+        !attempts.is_empty()
+            && attempts.iter().all(|attempt| {
+                attempt["comparison"]["measurement_complete"] == true
+                    && ["candidate", "baseline"].iter().all(|v| {
+                        attempt[*v]["failures"]
+                            .as_array()
+                            .is_some_and(Vec::is_empty)
+                    })
+            })
+    });
+    let clean = complete && report["comparison"]["state"] == "compared";
+    if !clean && report["first_divergence"].is_object() {
+        result["failure"] = report["first_divergence"].clone();
+    } else if !clean && result.pointer("/failure/reason").is_none() {
+        let reason = if !complete {
+            "A paired run failed. See paired.attempts."
+        } else if report["comparison"]["state"] == "review" {
+            "The repeated comparison exceeds the review threshold. See paired.comparison.review."
+        } else {
+            "The comparison is still noisy or incomplete. See paired.comparison.repeat."
+        };
+        result["failure"] = json!({ "file": file, "reason": reason });
+    }
+    result["passed"] = json!(clean);
+    result["paired"] = report;
 }
 
 #[cfg(test)]
@@ -562,6 +606,38 @@ mod tests {
         let last = &comparison["comparison"];
         assert_eq!(last["state"], "repeat");
         assert!(last["repeat"].to_string().contains("rust_peak_bytes missing"));
+    }
+
+    #[test]
+    fn the_first_failed_pair_keeps_its_trial_version_and_divergence_after_a_clean_repeat() {
+        use crate::driver::verification::reproduce;
+
+        for side in [Version::Candidate, Version::Baseline] {
+            let report = paired(TRIALS, |version, trial, attempt| {
+                let mut run = result(true, &[25., 20.], 10.);
+                if attempt == 0 && trial == 1 && version == side {
+                    run["passed"] = json!(false);
+                    run["failure"] = json!({
+                        "line": 49, "step": "workload end", "reason": "899/910 callbacks on time",
+                        "expected": "at least 99% on time",
+                    });
+                }
+                run
+            });
+            assert_eq!(report["attempts"].as_array().unwrap().len(), 2);
+            assert_eq!(report["comparison"]["state"], "compared");
+            let mut run = result(true, &[25., 20.], 10.);
+            finish(&mut run, report, std::path::Path::new("w.case"));
+            assert_eq!(run["passed"], false);
+            let record = reproduce(0, "w", "digest", &[], &[], &run);
+            assert_eq!(record["expected"], "at least 99% on time");
+            assert_eq!(record["observed"], "899/910 callbacks on time");
+            assert_eq!(record["first_divergence"]["line"], 49);
+            assert_eq!(
+                record["first_divergence"]["paired"],
+                json!({"attempt": 0, "trial": 1, "version": side.word()})
+            );
+        }
     }
 
     #[test]

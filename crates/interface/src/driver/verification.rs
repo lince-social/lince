@@ -1010,7 +1010,11 @@ pub fn reproduce(
         "providers": providers,
         "seed": serde_json::Value::Null,
         "passed": result["passed"],
-        "expected": if decided { failure["step"].clone() } else { serde_json::Value::Null },
+        "expected": if decided {
+            failure.get("expected").unwrap_or(&failure["step"]).clone()
+        } else {
+            serde_json::Value::Null
+        },
         "observed": if decided { failure["reason"].clone() } else { serde_json::Value::Null },
         "first_divergence": if decided {
             serde_json::json!({ "line": failure["line"], "step": failure["step"], "reason": failure["reason"] })
@@ -1020,6 +1024,9 @@ pub fn reproduce(
         "checks": checks,
         "artifacts": artifacts,
     });
+    if decided && failure["paired"].is_object() {
+        record["first_divergence"]["paired"] = failure["paired"].clone();
+    }
     if result["installation"].is_object() {
         record["build"]["installation"] = result["installation"].clone();
     }
@@ -1331,6 +1338,60 @@ mod tests {
         let unknown = BTreeSet::from(["silcon".into()]);
         let totals = tally(&record, &[], &Evidence { cases: &[], tests: None, revision: None, needs: &unknown });
         assert_eq!(totals["unknown_needs"], serde_json::json!(["silcon"]));
+    }
+
+    #[test]
+    fn a_measured_deadline_failure_is_decisive_but_a_missing_frame_trace_is_inconclusive() {
+        use crate::driver::{ailuros_project::workload, case};
+        use serde_json::json;
+
+        let case = case::parse(
+            "w.case",
+            "workload begin \"ailuros.workspace-interaction\"\nworkload end \"ailuros.workspace-interaction\"",
+        ).unwrap();
+        let record: Record = serde_json::from_value(json!({"items":[{
+            "item":"Performance.lingua#a","record":"r","action":"a","module":"m","ui":"u",
+            "capability":"solve","fixture":"f","release":"commodity","claims":[{
+                "claim":"deadline","kind":"process","test":{"case":"w"},"positive":"p","failure":"f",
+                "expected":"e","independent":"i","units":"callbacks","tolerance":"1%","evidence":"r"
+            }]
+        }]})).unwrap();
+        let entry = &record.items[0];
+        let needs = BTreeSet::new();
+        for (tracing, complete) in [(true, true), (false, true), (false, false), (true, false)] {
+            let mut run = json!({"case":"w","passed":true,"steps":[{"line":2,"detail":{
+                "workload":"ailuros.workspace-interaction","t1_ns":10,"ms":8.,"cpu_ms":4.,
+                "instrumentation":"off","on_time":899,"late":11,"unknown":u8::from(!complete)
+            }}]});
+            if tracing {
+                let row = &mut run["steps"][0]["detail"];
+                row["instrumentation"] = json!("on");
+                row["events"] = json!(1);
+                row["jobs"] = json!(0);
+                row["frames"] = json!({
+                    "on_time_fraction":899. / 910., "complete":complete, "passed":false
+                });
+            }
+            workload::check(&case, &mut run, tracing, true);
+            assert_eq!(run["passed"], false);
+            let evidence = Evidence {
+                cases: std::slice::from_ref(&run),
+                tests: None,
+                revision: None,
+                needs: &needs,
+            };
+            let verdict = status(entry, &entry.claims[0], &evidence);
+            let replay = reproduce(0, "w", "digest", &[], &[], &run);
+            if complete {
+                assert_eq!(verdict, Status::Failed);
+                assert_eq!(replay["first_divergence"]["line"], 2);
+                assert!(replay["expected"].as_str().unwrap().contains("99%"));
+                assert!(replay["observed"].as_str().unwrap().contains("workspace"));
+            } else {
+                assert!(matches!(verdict, Status::Inconclusive(_)));
+                assert!(replay["first_divergence"].is_null());
+            }
+        }
     }
 
     /// Each status from its own evidence, counted per operation and kind; optional work apart; a

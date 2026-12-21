@@ -27410,6 +27410,24 @@
      "tolerance": "exact identity and status",
      "evidence": "Revision-prefixed test logs, final libtest summary and verification tally",
      "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
+    },
+    {
+     "claim": "Separate a measured Workspace timing violation from incomplete presentation data in the verification tally.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/verification.rs",
+       "name": "a_measured_deadline_failure_is_decisive_but_a_missing_frame_trace_is_inconclusive"
+      }
+     },
+     "positive": "Evaluate a completed workload both with a frame trace and with normal callback counts.",
+     "failure": "Supply the same late run with gaps or unknown callbacks.",
+     "expected": "899 of 910 is below 99% and fails at the workload boundary. Incomplete evidence stays inconclusive and cannot pass.",
+     "independent": "Compare the fixed counts with 99 percent of 910, then inspect the status and replay boundary.",
+     "units": "callbacks and source line",
+     "tolerance": "Exact status, 99% or more required",
+     "evidence": "The same workload is checked four ways and retains a line only when decided.",
+     "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
     }
    ],
    "release": "commodity"
@@ -27523,6 +27541,24 @@
      "units": "pieces",
      "tolerance": "exact",
      "evidence": "Case trace, accessible values and first differing step",
+     "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
+    },
+    {
+     "claim": "A later failed pair remains identifiable when a repeat succeeds.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/trials.rs",
+       "name": "the_first_failed_pair_keeps_its_trial_version_and_divergence_after_a_clean_repeat"
+      }
+     },
+     "positive": "Alternate five pairs and a complete repeat with the first candidate passing.",
+     "failure": "Fail the second trial of the first comparison on each side in turn.",
+     "expected": "Preserve attempt 0, trial 1, the side, line 49 and expected and observed timing. The overall result stays failed.",
+     "independent": "Inject a known line into the selected side and compare the resulting replay against the original decision.",
+     "units": "attempt, trial and source line",
+     "tolerance": "Exact side and location",
+     "evidence": "The last comparison passes but the paired result and reproduction record keep the earlier failure.",
      "limits": "r_4M6AMDHHXCP5G3M4H4V8TECQ72"
     }
    ],

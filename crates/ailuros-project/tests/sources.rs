@@ -814,3 +814,149 @@ fn kept_led() -> lince_ecad::catalogue::Package {
         fetched.package()
     })
 }
+
+#[test]
+fn equivalent_contact_tables_still_have_independent_findings_and_digests() {
+    use lince_ailuros_package::Role;
+
+    let home = tempfile::tempdir().unwrap();
+    let (mut session, _) = Session::new_project_in(home.path(), "Lab", Seed::Sheet).unwrap();
+    let table = b"part,pin,socket\nR1,1,A1\nR2,1,B1\n";
+    let collision = b"part,pin,socket\nR1,1,A1\nR2,1,A1\n";
+    let registry = Registry::standard();
+    let paths: Vec<_> = (0..100)
+        .map(|i| format!("bench/{i:02}/contacts.csv"))
+        .collect();
+    for path in &paths {
+        session
+            .stage_source(path, table.to_vec(), Role::Source)
+            .unwrap();
+    }
+    let clean = session.check(None).unwrap();
+    for i in [53, 77] {
+        session
+            .stage_source(&paths[i], collision.to_vec(), Role::Source)
+            .unwrap();
+    }
+    let changed = session.check(None).unwrap();
+    for (i, path) in paths.iter().enumerate() {
+        let object = ObjectRef::source(session.project(), path).unwrap();
+        let broken = matches!(i, 53 | 77);
+        let bytes = session.bytes_of(path).unwrap();
+        assert_eq!(registry.validate(path, bytes).is_err(), broken);
+        assert_eq!(
+            matches!(registry.support(path, bytes), Support::Writable),
+            !broken
+        );
+        assert_eq!(clean.read[path] != changed.read[path], broken);
+        assert_eq!(changed.read[path], session.sources()[path].digest);
+        let findings: Vec<_> = changed
+            .findings
+            .iter()
+            .filter(|f| f.objects.as_slice() == std::slice::from_ref(&object))
+            .collect();
+        assert!(findings.iter().all(|f| f.text.contains(path)));
+        let ids: Vec<_> = findings.iter().map(|f| f.id).collect();
+        if broken {
+            assert_eq!(
+                ids,
+                [
+                    "sources.valid.failed",
+                    "sources.familiar.passed",
+                    "sources.writable.blocked"
+                ]
+            );
+            assert!(findings[0].text.contains("socket A1 already holds R1.1"));
+        } else {
+            assert_eq!(
+                ids,
+                [
+                    "sources.valid.passed",
+                    "sources.familiar.passed",
+                    "sources.writable.passed"
+                ]
+            );
+        }
+    }
+    for i in [53, 77] {
+        session
+            .stage_source(&paths[i], table.to_vec(), Role::Source)
+            .unwrap();
+    }
+    let restored = session.check(None).unwrap();
+    assert_eq!(restored.read, clean.read);
+    assert_eq!(restored.findings, clean.findings);
+}
+
+#[test]
+fn unfamiliar_contact_names_survive_a_real_edit_and_a_clean_reopen() {
+    use lince_ailuros_package::Role;
+    use lince_ailuros_project::session::{Edit, Expectation};
+
+    let registry = Registry::standard();
+    let path = "bench/custom-contacts.csv";
+    let contacts = "bench/fixture/contacts.csv";
+    let table = b"part,pin,socket\nR1,1,A1\n";
+    let opaque = b"\xffopaque\0data";
+    assert!(registry.handler(path).is_none());
+    assert!(matches!(
+        registry.support(path, opaque),
+        Support::ReadOnly { .. }
+    ));
+    assert_eq!(
+        registry.handler(contacts).unwrap().family().id,
+        "bench-contacts"
+    );
+    for invalid in [
+        b"part, pin,socket\n".as_slice(),
+        b"part,pin,socket\nR1,1,A1,\n",
+    ] {
+        assert!(lince_ailuros_project::bench::Contacts::read(invalid).is_err());
+        assert!(registry.validate(contacts, invalid).is_err());
+        assert!(matches!(
+            registry.support(contacts, invalid),
+            Support::ReadOnly { .. }
+        ));
+    }
+    let output = tempfile::tempdir().unwrap();
+    let file = output.path().join("Lab.ailuros");
+    let digest = {
+        let home = tempfile::tempdir().unwrap();
+        let (mut session, _) = Session::new_project_in(home.path(), "Lab", Seed::Sheet).unwrap();
+        let edit = |name: &str| Edit::Source {
+            path: name.into(),
+            bytes: table.to_vec(),
+        };
+        assert!(session.preview(&edit(path)).is_err());
+        session
+            .stage_source(path, opaque.to_vec(), Role::Source)
+            .unwrap();
+        let digest = session.sources()[path].digest.clone();
+        let preview = session.preview(&edit(contacts)).unwrap();
+        session.apply(preview).unwrap();
+        assert!(
+            session
+                .save_revision(&file, Expectation::absent())
+                .unwrap()
+                .receipt()
+                .is_some()
+        );
+        digest
+    };
+    let other = tempfile::tempdir().unwrap();
+    let mut archive = Archive::open_path(&file).unwrap();
+    let (session, _) = Session::open_in(other.path(), &mut archive, Limits::DEFAULT).unwrap();
+    assert_eq!(session.bytes_of(path), Some(opaque.as_slice()));
+    assert_eq!(session.sources()[path].digest, digest);
+    assert_eq!(session.bytes_of(contacts), Some(table.as_slice()));
+    let object = ObjectRef::source(session.project(), path).unwrap();
+    assert!(
+        session
+            .check(None)
+            .unwrap()
+            .findings
+            .iter()
+            .any(|finding| finding.id == "sources.familiar.inconclusive"
+                && finding.objects == [object.clone()])
+    );
+}

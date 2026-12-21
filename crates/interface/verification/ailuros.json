@@ -23316,6 +23316,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "Checking equal contact tables must preserve each occurrence's digest, object and independent verdict.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/sources.rs",
+       "name": "equivalent_contact_tables_still_have_independent_findings_and_digests"
+      }
+     },
+     "positive": "Stage one hundred identical two-lead tables and retain the complete report. Restore both changed copies afterwards.",
+     "failure": "Place two leads in one socket in copies 53 and 77, with identical invalid bytes in both.",
+     "expected": "Exactly those two paths change digest and fail validation with a read-only finding naming the original occupant. Restoring both recovers the original report.",
+     "independent": "A direct uncached family read and support query at each path, plus the two specified indices and the original report.",
+     "units": "100 source paths, finding IDs, socket owner and SHA-256 digests",
+     "tolerance": "Exact equality for each path and all restored findings.",
+     "evidence": "Session report compared with individual registry reads before and after repair.",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
     }
    ]
   },
@@ -23381,6 +23399,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "A name ending in a familiar filename must remain unfamiliar unless the name itself matches.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/sources.rs",
+       "name": "unfamiliar_contact_names_survive_a_real_edit_and_a_clean_reopen"
+      }
+     },
+     "positive": "Keep opaque bytes alongside a newly edited nested contacts.csv, save and reopen in a different home after dropping the original.",
+     "failure": "Attempt to create custom-contacts.csv with a whole-source edit and submit a malformed empty header or a fourth field to the registered reader.",
+     "expected": "Reject the invented name and both malformed tables. Preserve the unfamiliar member exactly and report its object as unfamiliar after reopen.",
+     "independent": "The bench reader, supplied binary bytes, pre-edit digest, and the independently reopened archive.",
+     "units": "Package member paths, byte arrays, SHA-256 digests and finding identity",
+     "tolerance": "Exact name and byte equality. No new source for an unclaimed name.",
+     "evidence": "Creation and registry verdicts, edited bytes and matching unfamiliar source after a clean reopen.",
      "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
     }
    ]

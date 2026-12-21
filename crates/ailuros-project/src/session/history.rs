@@ -125,6 +125,7 @@ impl ReadOnly {
         let prefix = scope.map(|object| crate::objects::directory(object.discipline));
         let mut read = BTreeMap::new();
         let mut findings = Vec::new();
+        let mut inspection = crate::sources::Inspection::default();
         for (path, staged) in &self.staged {
             if let Some(prefix) = prefix
                 && !path.starts_with(prefix)
@@ -145,7 +146,8 @@ impl ReadOnly {
                 ));
                 continue;
             };
-            match handler.validate(path, &staged.bytes) {
+            let (valid, support) = inspection.check(handler, path, &staged.bytes);
+            match valid {
                 Ok(()) => findings.push(Finding::plain(
                     SOURCE_VALID_PASSED,
                     Severity::Note,
@@ -159,7 +161,7 @@ impl ReadOnly {
                     &format!("{path} is not a valid {}: {error}", handler.family().id),
                 )),
             }
-            if let Support::ReadOnly { reason } = handler.support(&staged.bytes) {
+            if let Support::ReadOnly { reason } = support {
                 findings.push(Finding::plain(
                     SOURCE_WRITABLE_BLOCKED,
                     Severity::Warning,

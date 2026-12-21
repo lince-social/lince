@@ -487,20 +487,24 @@ impl Contacts {
             None => return Err(Error::Package("bench/contacts.csv is empty".to_string())),
         }
         let mut rows: Vec<Contact> = Vec::new();
-        let mut seen_pins: BTreeSet<(String, String)> = BTreeSet::new();
-        let mut seen_sockets: BTreeMap<String, String> = BTreeMap::new();
+        // Borrow the cells for uniqueness checks. Only the returned
+        // contact rows need to outlive the input buffer.
+        let mut seen_pins = BTreeSet::new();
+        let mut seen_sockets = BTreeMap::new();
         for (number, line) in lines.enumerate() {
             if rows.len() >= MAX_CONTACTS {
                 return Err(Error::Refused(format!(
                     "bench/contacts.csv holds at most {MAX_CONTACTS} rows"
                 )));
             }
-            let fields: Vec<&str> = line.trim().split(',').map(str::trim).collect();
-            let [part, pin, socket] = fields.as_slice() else {
+            let mut fields = line.trim().split(',').map(str::trim);
+            let (Some(part), Some(pin), Some(socket), None) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+            else {
                 return Err(Error::Package(format!(
                     "bench/contacts.csv line {}: expected three fields, found {}",
                     number + 2,
-                    fields.len()
+                    line.split(',').count()
                 )));
             };
             if part.is_empty() || pin.is_empty() || socket.is_empty() {
@@ -509,25 +513,23 @@ impl Contacts {
                     number + 2
                 )));
             }
-            let key = ((*part).to_string(), (*pin).to_string());
-            if !seen_pins.insert(key) {
+            if !seen_pins.insert((part, pin)) {
                 return Err(Error::Refused(format!(
                     "bench/contacts.csv line {}: {part}.{pin} is already placed; a lead occupies \
                      one socket",
                     number + 2
                 )));
             }
-            if let Some(held) = seen_sockets.insert((*socket).to_string(), format!("{part}.{pin}"))
-            {
+            if let Some((owner, terminal)) = seen_sockets.insert(socket, (part, pin)) {
                 return Err(Error::Refused(format!(
-                    "bench/contacts.csv line {}: socket {socket} already holds {held}",
+                    "bench/contacts.csv line {}: socket {socket} already holds {owner}.{terminal}",
                     number + 2
                 )));
             }
             rows.push(Contact {
-                part: (*part).to_string(),
-                pin: (*pin).to_string(),
-                socket: (*socket).to_string(),
+                part: part.to_owned(),
+                pin: pin.to_owned(),
+                socket: socket.to_owned(),
                 object: None,
             });
         }

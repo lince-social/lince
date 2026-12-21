@@ -64,7 +64,10 @@ impl Family {
                     .strip_prefix(prefix)
                     .filter(|tail| tail.starts_with('/') && tail.len() > 1)
                     .map(|_| pattern.len()),
-                None if path.ends_with(pattern) => Some(pattern.len()),
+                None if pattern.starts_with(['.', '/']) && path.ends_with(pattern) => {
+                    Some(pattern.len())
+                }
+                None if rest.rsplit('/').next() == Some(*pattern) => Some(pattern.len()),
                 None => None,
             })
             .max()
@@ -108,6 +111,12 @@ pub trait SourceHandler {
     fn family(&self) -> &'static Family;
     /// Whether these bytes are a valid member of the family, naming what is wrong if not.
     fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error>;
+    /// May a successful validation and support verdict be reused for exactly
+    /// the same bytes at another path in this family during one check?
+    /// Path-sensitive formats must validate every occurrence.
+    fn same_content_is_equivalent(&self) -> bool {
+        false
+    }
     /// Resolve one selection inside these bytes at the viewed revision.
     ///
     /// `project` is passed in because a durable reference names its project and a handler cannot
@@ -120,6 +129,38 @@ pub trait SourceHandler {
     ) -> Result<Resolved, Error>;
     /// Supported edits for THIS file; an unknown construct makes it read-only.
     fn support(&self, bytes: &[u8]) -> Support;
+}
+
+/// One check can visit hundreds of isolated occurrences of a shared
+/// part. Retain at most one successful inspection by reference. Failures
+/// always name the path that was actually checked.
+#[derive(Default)]
+pub(crate) struct Inspection<'a> {
+    previous: Option<(&'static str, &'a [u8], Support)>,
+}
+
+impl<'a> Inspection<'a> {
+    pub(crate) fn check(
+        &mut self,
+        handler: &dyn SourceHandler,
+        path: &str,
+        bytes: &'a [u8],
+    ) -> (Result<(), Error>, Support) {
+        let shared = handler.same_content_is_equivalent();
+        if shared
+            && let Some((family, prior, support)) = &self.previous
+            && *family == handler.family().id
+            && *prior == bytes
+        {
+            return (Ok(()), support.clone());
+        }
+        let valid = handler.validate(path, bytes);
+        let support = handler.support(bytes);
+        if shared && valid.is_ok() {
+            self.previous = Some((handler.family().id, bytes, support.clone()));
+        }
+        (valid, support)
+    }
 }
 
 /// Who writes one source family.
@@ -1481,36 +1522,11 @@ pub const CONTACTS_HEADER: &[&str] = &["part", "pin", "socket"];
 impl Contacts {
     /// The table's rows, through the one reader the bench uses. A table with its header and no
     /// rows is a protoboard with nothing seated yet: valid, and empty.
-    fn rows(path: &str, bytes: &[u8]) -> Result<Vec<crate::bench::Contact>, Error> {
-        let text = std::str::from_utf8(bytes).map_err(|error| Error::Unsupported {
+    fn rows(path: &str, bytes: &[u8]) -> Result<crate::bench::Contacts, Error> {
+        crate::bench::Contacts::read(bytes).map_err(|error| Error::Unsupported {
             what: path.to_owned(),
-            reason: format!("the contact table is not UTF-8: {error}"),
-        })?;
-        let mut lines = text.lines().filter(|line| !line.trim().is_empty());
-        let header = lines.next().ok_or_else(|| Error::Unsupported {
-            what: path.to_owned(),
-            reason: "the contact table is empty: it must carry its header".to_owned(),
-        })?;
-        let columns: Vec<&str> = header.split(',').map(str::trim).collect();
-        if columns != CONTACTS_HEADER {
-            return Err(Error::Unsupported {
-                what: path.to_owned(),
-                reason: format!(
-                    "the contact table header is {} but must be {}",
-                    columns.join(","),
-                    CONTACTS_HEADER.join(",")
-                ),
-            });
-        }
-        if lines.next().is_none() {
-            return Ok(Vec::new());
-        }
-        crate::bench::Contacts::read(bytes)
-            .map(|contacts| contacts.rows().to_vec())
-            .map_err(|error| Error::Unsupported {
-                what: path.to_owned(),
-                reason: error.to_string(),
-            })
+            reason: error.to_string(),
+        })
     }
 }
 
@@ -1521,6 +1537,10 @@ impl SourceHandler for Contacts {
 
     fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
         Contacts::rows(path, bytes).map(|_| ())
+    }
+
+    fn same_content_is_equivalent(&self) -> bool {
+        true
     }
 
     fn resolve(
@@ -1536,10 +1556,10 @@ impl SourceHandler for Contacts {
                 reason: "the contact table resolves contacts only".to_owned(),
             });
         };
-        let rows = Contacts::rows("bench/contacts.csv", bytes)?;
+        let table = Contacts::rows("bench/contacts.csv", bytes)?;
         // An occupied hole resolves; the lead in it is named by display label, and binding that
         // label to a sheet identity is the bench's import step, not this reader's.
-        if !rows.iter().any(|row| &row.socket == hole) {
+        if !table.rows().iter().any(|row| &row.socket == hole) {
             return Err(Error::Unresolved(object));
         }
         Ok(Resolved {

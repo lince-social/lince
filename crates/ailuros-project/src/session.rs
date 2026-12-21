@@ -1335,6 +1335,7 @@ impl Session {
             None => self.read_set(),
         };
         let mut findings = Vec::new();
+        let mut inspection = crate::sources::Inspection::default();
         for (path, staged) in &self.staged {
             if !read.contains_key(path) {
                 continue;
@@ -1352,7 +1353,8 @@ impl Session {
                     ),
                 )),
                 Some(handler) => {
-                    match handler.validate(path, &staged.bytes) {
+                    let (valid, support) = inspection.check(handler, path, &staged.bytes);
+                    match valid {
                         Ok(()) => findings.push(Finding::plain(
                             SOURCE_VALID_PASSED,
                             Severity::Note,
@@ -1372,7 +1374,7 @@ impl Session {
                         objects.clone(),
                         &format!("{path} is read by the {} family", handler.family().id),
                     ));
-                    match handler.support(&staged.bytes) {
+                    match support {
                         Support::Writable => findings.push(Finding::plain(
                             SOURCE_WRITABLE_PASSED,
                             Severity::Note,

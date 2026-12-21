@@ -559,6 +559,13 @@ fn firmware_target() {
     let edited = c3::pins::remap(&main, &bindings, &reread).unwrap();
     assert!(std::str::from_utf8(&edited).unwrap().contains("pin_indicator = peripherals.GPIO9;"));
     fs::write(&main_path, &edited).unwrap();
+    // Another build may already own the local Cargo output. It must
+    // survive the confined rebuild and cannot supply its linked program.
+    let prior_target = root.join("target");
+    assert!(!prior_target.exists(), "the earlier worker leaked its target tree");
+    fs::create_dir(&prior_target).unwrap();
+    let sentinel = prior_target.join("previous-output");
+    fs::write(&sentinel, b"unrelated").unwrap();
     let (rebuilt, again) = c3::chain::build(
         &root,
         c3::chain::Jobs {
@@ -571,6 +578,8 @@ fn firmware_target() {
         },
     )
     .expect("link the changed board program offline");
+    assert_eq!(fs::read(&sentinel).unwrap(), b"unrelated");
+    assert_eq!(fs::read_dir(&prior_target).unwrap().count(), 1);
     assert_eq!(again.len(), 3);
     assert!(again[0].skipped.is_some(), "the original vendor tree was not reused");
     assert!(again[1..].iter().all(|step| step.skipped.is_none()));

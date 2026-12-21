@@ -128,6 +128,14 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
     let before = crate::project::source_sha384(root)?;
     let steps = plan(root, tools)?;
     let closure = closure_of(root)?;
+    // The worker moves its entire target directory to a new destination.
+    // Only the locked registry is reusable. Keep each link private until
+    // the exact ELF and image have been checked and adopted into build/.
+    let linked_tree = tempfile::Builder::new()
+        .prefix("c3-link-")
+        .tempdir_in(scratch)
+        .map_err(|e| format!("Prepare a fresh C3 output directory: {e}"))?;
+    let output_root = linked_tree.path().canonicalize().map_err(|e| e.to_string())?;
     let mut ran: Vec<Ran> = Vec::with_capacity(steps.len());
     let mut elf: Option<Vec<u8>> = None;
     let mut outputs: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -176,7 +184,7 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
                 &TREE_LIMITS,
             )
             .map_err(refused)?
-            .produces_into(root.join(cargo::TARGET_DIR)),
+            .produces_into(output_root.join(cargo::TARGET_DIR)),
             Step::Image { chip, .. } => {
                 let linked = elf
                     .as_ref()
@@ -203,7 +211,7 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
             } => {
                 match step {
                     Step::Build { elf: linked, .. } => {
-                        elf = Some(regular_bytes(&root.join(linked), MAX_IMAGE)?);
+                        elf = Some(regular_bytes(&output_root.join(linked), MAX_IMAGE)?);
                     }
                     Step::Image { output, .. } => {
                         let kept = adopted

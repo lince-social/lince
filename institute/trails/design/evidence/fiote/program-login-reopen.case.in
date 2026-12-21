@@ -45,9 +45,10 @@ expect button "Log out of agent" in "Fiote Castle" inside
 snapshot "connected"
 
 # A fresh session must apply the changed choice as well.
+# This agent exposes a short dropdown. Its choices are buttons.
 click combo "Model" in "Fiote Castle"
-wait for row "Models · Small" in "Model choices"
-click row "Models · Small" in "Model choices"
+wait for button "Models · Small" in "Model choices"
+click button "Models · Small" in "Model choices"
 wait for combo "Model" in "Fiote Castle" value "Models · Small"
 wait rest
 click button "Check" in "Fiote Castle"

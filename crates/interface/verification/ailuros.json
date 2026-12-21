@@ -10956,6 +10956,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "A hand grant ends exclusively and a camera worker cannot alter a later grant.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/devices/hand.rs",
+       "name": "an_expired_reader_releases_control_and_cannot_reach_the_next_grant"
+      }
+     },
+     "positive": "Start a drag at 10–30 ms and check a live reader at 99,999,999 ns.",
+     "failure": "Let the grant expire with no further camera frame. Replace the installation and attempt both use and cancellation with the old token. Remove the new route.",
+     "expected": "Cancel at 100 ms and return the lease once. Accept only the current reader until route withdrawal.",
+     "independent": "Check the weak lease, the process control-scope count, the token identities and the gate drag state independently.",
+     "units": "leases, gestures and nanoseconds",
+     "tolerance": "exact",
+     "evidence": "Actions revision, test identity and first differing transition",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ]
   },
@@ -11533,6 +11551,24 @@
      "units": "nanoseconds and accepted frames",
      "tolerance": "exact",
      "evidence": "earliest capture and last admitted instant after each refusal",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "A lost focus, a new installation or a future observation must not continue an active drag.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/hand-input/src/registration.rs",
+       "name": "a_future_hand_frame_or_a_new_registration_cannot_carry_a_drag"
+      }
+     },
+     "positive": "Start with an established drag and two recorded tokens. Renew the grant on a different installation.",
+     "failure": "Present an observation one nanosecond in the future and keep the fingers closed after a grant change. Separately lose focus mid-drag.",
+     "expected": "The future frame cancels. Both tokens return on replacement or focus loss and the held pinch cannot select again.",
+     "independent": "Compare the two original token identities, the cancel output and the gate state with the known three pinched samples.",
+     "units": "tokens, nanoseconds and gestures",
+     "tolerance": "exact",
+     "evidence": "Actions revision, test identity and first differing transition",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ],

@@ -617,7 +617,8 @@ struct HandReader {
     unavailable: Option<String>,
     /// Last frame admitted to this input stream. A repeat cannot complete a pinch.
     previous: Option<u64>,
-    last: Option<(ItemId, u64)>,
+    grant: Option<(ItemId, lince_hand_input::registration::LeaseToken)>,
+    last: Option<u64>,
     pointer: Option<[f32; 2]>,
 }
 
@@ -625,11 +626,13 @@ impl HandReader {
     /// One turn: offers the hands in the newest small frame to `input`'s gate.
     fn turn(&mut self, camera: &Camera, input: &super::hand::Input, first: u64) {
         if !input.registered() {
-            if self.last.take().is_some() { input.cancel("registration expired or revoked"); }
-            self.tap = None;
-            self.pointer = None;
-            self.previous = None;
+            *self = Self::default();
             return;
+        }
+        let grant = (input.item, input.token);
+        if self.grant != Some(grant) {
+            // A buffered tap, tracking history and pointer belong to one grant.
+            *self = Self { grant: Some(grant), ..Self::default() };
         }
         if self.tap.is_none() {
             match camera.frames([320, 240], None) {
@@ -650,25 +653,30 @@ impl HandReader {
             return;
         };
         let Some(mut frame) = tap.take() else {
-            if self.last.is_some_and(|(_,at)|lince_wire::time::now_ns().saturating_sub(at)>lince_hand_input::registration::STALE_NS) {
-                let _ = super::hand::gesture(&input.gate, &Capture::unbounded(0,0), &[]);
-                input.cancel("no fresh camera frame");
+            if self.last.is_some_and(|at| {
+                lince_wire::time::now_ns().checked_sub(at)
+                    .is_none_or(|age| age > lince_hand_input::registration::STALE_NS)
+            }) {
+                input.stalled();
                 self.last = None;
                 self.pointer = None;
             }
             return;
         };
-        if self.last.is_some_and(|(item,_)|item!=input.item) { self.previous=None; }
-        self.last = Some((input.item, frame.at));
         // The spacing of two decoded frames says nothing about the time they
         // spent in the driver queue. Only the acquisition can supply a bound.
         let captured = control_capture(&mut self.previous, &frame);
+        self.last = captured.unbounded_because().is_none().then(|| captured.earliest_ns());
         let pixels = std::mem::take(&mut frame.rgb);
         if let Some(rgb) = image::RgbImage::from_raw(frame.size[0], frame.size[1], pixels) {
             // A frame the model cannot read shows no usable hand: the gate cancels on it.
             let (hands, confidence) = tracker.scored_hands(&rgb).unwrap_or_default();
             frame.rgb = rgb.into_raw();
             self.pointer = input.offer(first.saturating_add(frame.index), &captured, &hands, confidence);
+        } else {
+            input.stalled();
+            self.pointer = None;
+            self.last = None;
         }
         tap.give_back(frame);
     }

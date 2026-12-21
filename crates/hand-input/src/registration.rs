@@ -160,6 +160,10 @@ impl InputGate {
         if !registration.admits(now_ns) {
             return false;
         }
+        if self.registration.is_some() {
+            // The new installation cannot inherit a drag, a partial pinch or a lease.
+            self.revoke();
+        }
         self.registration = Some(registration);
         self.stopped = false;
         true
@@ -211,10 +215,7 @@ impl InputGate {
         if self.stopped || !self.admitted(now_ns) {
             return self.cancel(now_ns, observed_ns, Cause::Registration);
         }
-        let age = match observed_ns {
-            Some(at) => now_ns.saturating_sub(at),
-            None => u64::MAX,
-        };
+        let age = observed_ns.and_then(|at| now_ns.checked_sub(at)).unwrap_or(u64::MAX);
         if age > STALE_NS {
             return self.cancel(
                 now_ns,
@@ -254,6 +255,7 @@ impl InputGate {
 
     /// The input focus going elsewhere.
     pub fn focus_lost(&mut self) -> Cancelled {
+        self.registration = None;
         self.end(Cause::FocusLost)
     }
 
@@ -436,6 +438,32 @@ mod tests {
             gate.trace().last().and_then(|s| s.cause),
             Some(Cause::Stale { .. })
         ));
+    }
+
+    #[test]
+    fn a_future_hand_frame_or_a_new_registration_cannot_carry_a_drag() {
+        let pinch = [hand(0.5, true)];
+        let mut gate = dragging();
+        assert_eq!(gate.update(25 * MS, Some(25 * MS + 1), &pinch), Some(PointerGesture::Cancel));
+        assert!(matches!(gate.trace().last().and_then(|s| s.cause), Some(Cause::Stale { .. })));
+        assert!(!gate.dragging());
+
+        let mut gate = dragging();
+        let new = Registration::granted_until("other table", "revision 1", 500 * MS);
+        assert!(gate.register(45 * MS, new));
+        assert_eq!(gate.drain_released(), vec![LeaseToken(1), LeaseToken(2)]);
+        for t in [50 * MS, 60 * MS, 70 * MS] {
+            assert!(!matches!(gate.update(t, Some(t), &pinch), Some(
+                PointerGesture::Begin(_) | PointerGesture::Update(_) | PointerGesture::End(_)
+            )));
+        }
+        assert!(!gate.dragging());
+
+        let mut gate = dragging();
+        assert_eq!(gate.focus_lost(), Cancelled { drag_cancelled: true, leases_released: 2 });
+        assert!(gate.registration().is_none());
+        assert_eq!(gate.update(25 * MS, Some(25 * MS), &pinch), None);
+        assert_eq!(gate.trace().last().and_then(|s| s.cause), Some(Cause::Registration));
     }
 
     #[test]

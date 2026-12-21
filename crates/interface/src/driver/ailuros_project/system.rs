@@ -319,6 +319,12 @@ fn done(w: &mut World, view: &Castle, shared: &Shared, said: Result<String, Stri
     }
 }
 
+/// Track the text itself. Typing a placement to preview an outage does
+/// not edit the project and therefore never advances the project revision.
+fn preview_text(w: &mut World, field: NodeIdx) -> Arc<str> {
+    w.field_value(field).map(|(value, _)| value).unwrap_or_default()
+}
+
 /// A status line read from the project as it stands.
 fn line(
     w: &mut World,
@@ -410,7 +416,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         inventory_in(session).map_or_else(|why| why, |(_, i)| modules_line(&i))
     });
     line(w, section, view, "Module at placement", move |w, session| {
-        let typed = look::field_text(w, placement);
+        let typed = preview_text(w, placement);
         if typed.trim().is_empty() {
             return "type a module placement to see its inventory entry".to_owned();
         }
@@ -438,14 +444,14 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         inventory_in(session).map_or_else(|why| why, |(r, i)| system::exchange_line(&r, &i))
     });
     line(w, section, view, "Unavailable while offline", move |w, session| {
-        let typed = look::field_text(w, outgoing);
+        let typed = preview_text(w, outgoing);
         let placement = if typed.trim().is_empty() {
             match system_of(session).ok().and_then(|r| r.exchange) {
                 Some(x) => x.outgoing,
                 None => return "type the placement to take offline, or plan an exchange".into(),
             }
         } else {
-            typed
+            typed.to_string()
         };
         match offline_in(session, &placement) {
             Ok(lost) => format!("{}: {}", placement.trim(), lost.join(" · ")),
@@ -684,6 +690,49 @@ mod tests {
 
     fn typed(fields: [&str; 10]) -> [String; 10] {
         fields.map(str::to_owned)
+    }
+
+    /// Boot, power and host dependencies can cross each other. The independent
+    /// controller keeps its own loop, but its upload requires the sensor head.
+    #[test]
+    fn a_missing_boot_card_reaches_the_regulator_and_the_host_alias() {
+        let mut s = computer();
+        for row in [
+            ["desk", "host", "riscv64", "1024", "sd", "", "", "", "", "manual"],
+            ["sd", "removable-storage", "", "", "", "64", "", "", "no", "label"],
+            ["reg", "drive-controller", "", "", "own firmware", "", "", "", "", "manual"],
+            ["head", "sensor-head", "", "", "own firmware", "", "", "", "yes", "manual"],
+            ["loop", "drive-controller", "", "", "own firmware", "", "", "", "yes", "manual"],
+        ] {
+            describe_in(&mut s, &typed(row)).unwrap();
+        }
+        link_power_in(&mut s, "reg", "U2").unwrap();
+        link_power_in(&mut s, "head", "U3").unwrap();
+        for (name, host, needs) in [
+            ("Cell", HOST, ""),
+            ("Workspace", "desk", ""),
+            ("Telemetry", "reg", ""),
+            ("Upload", "loop", "head"),
+            ("Independent", "loop", ""),
+        ] {
+            assign_in(&mut s, name, host, needs).unwrap();
+        }
+        let before = s.bytes_of(system::PATH).unwrap().to_owned();
+        let outage = offline_in(&s, "sd").unwrap();
+        for line in [
+            "desk: cannot boot without sd",
+            "reg: whether it keeps running without the host is unknown",
+            "head: loses power through U2 (reg)",
+            "service Cell: runs on host",
+            "service Workspace: runs on desk",
+            "service Telemetry: runs on reg",
+            "service Upload: needs head",
+        ] {
+            assert!(outage.iter().any(|m| m == line), "{line} absent from {outage:?}");
+        }
+        assert!(!outage.iter().any(|m| m.contains("Independent")));
+        assert_eq!(offline_in(&s, "desk").unwrap(), offline_in(&s, HOST).unwrap());
+        assert_eq!(s.bytes_of(system::PATH).unwrap(), &before[..]);
     }
 
     /// 15, "Describe a host, removable storage, display, sensor head, network adapter and drive

@@ -9225,6 +9225,39 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_CPMMB5NYFSKN25P5ZGKBGQNR5B"
+    },
+    {
+     "claim": "Preview a boot card exchange before committing it",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_system"
+     },
+     "positive": "Set the host, describe the card and processor, then propose a replacement and withdraw it",
+     "failure": "Taking out the card must disable both services before power off",
+     "expected": "Both host aliases lose service and withdrawing clears the proposal",
+     "independent": "The processor lists sd as its boot medium. The Cell and Workspace run on that processor.",
+     "units": "placement, unit and service names",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_CPMMB5NYFSKN25P5ZGKBGQNR5B"
+    },
+    {
+     "claim": "Carry a boot outage through host, controller and power dependencies",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/system.rs",
+       "name": "a_missing_boot_card_reaches_the_regulator_and_the_host_alias"
+      }
+     },
+     "positive": "Remove the host card on the six-strip bench",
+     "failure": "Unknown regulator independence cannot promise an upload. The separate controller must keep its loop.",
+     "expected": "Cell, Workspace, Telemetry and Upload are unavailable, Independent survives and the project is unchanged",
+     "independent": "The host depends on sd and the sensor supply is downstream of U2. The independent controller needs neither.",
+     "units": "named services and unchanged system bytes",
+     "tolerance": "exact",
+     "evidence": "Offline report, host alias comparison and byte equality",
+     "limits": "r_CPMMB5NYFSKN25P5ZGKBGQNR5B"
     }
    ]
   },
@@ -9402,6 +9435,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_CPMMB5NYFSKN25P5ZGKBGQNR5B"
+    },
+    {
+     "claim": "Inspect the same part from System without writing another edit",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_system"
+     },
+     "positive": "Describe 64 GiB storage and a 4 MiB processor, then type its placement",
+     "failure": "The module preview must update before the next saved edit",
+     "expected": "Processor cpu shows riscv64, 4 MiB and its dependency on sd",
+     "independent": "Compare the module line with the three literal inputs and the stated host",
+     "units": "MiB, GiB and placement names",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_CPMMB5NYFSKN25P5ZGKBGQNR5B"
     }
    ]
   },
@@ -9533,6 +9581,21 @@
      "units": "MiB and kbit/s",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_CPMMB5NYFSKN25P5ZGKBGQNR5B"
+    },
+    {
+     "claim": "Share one host budget and recompute startup when a placement disappears",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_system"
+     },
+     "positive": "Assign the Cell and Workspace and require the Cell before Workspace",
+     "failure": "Block the oversized allocation and the offline network user. Removing sd by typing alone blocks both services.",
+     "expected": "Four MiB allows two equal reservations. Five MiB blocks the second. Missing boot media stops both.",
+     "independent": "Two plus three exceeds the physical four even when eight were requested. Power, cooling, bandwidth and storage meet each limit exactly.",
+     "units": "MiB, kbit/s, mW and startup order",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_CPMMB5NYFSKN25P5ZGKBGQNR5B"
     }
    ]

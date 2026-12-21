@@ -27,6 +27,7 @@
 //! the 12 account's converters and source; and every service that runs on, or needs, any of them.
 //! A consequence the project cannot work out (no power account) is said as unknown.
 
+mod outage;
 pub mod placement;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -824,77 +825,14 @@ pub fn offline(
     }
     let mut lost: Vec<String> = Vec::new();
     let mut down: BTreeSet<String> = BTreeSet::from([placement.to_owned()]);
-    let host_down = placement == HOST
-        || system
-            .parts
-            .iter()
-            .any(|p| p.placement == placement && p.kind == PartKind::Host);
-    if host_down {
-        down.insert(HOST.to_owned());
-        // A part that keeps running when the host stops stays up; one that stops, or of which
-        // nobody knows, is taken down with it and said so.
-        for part in system
-            .parts
-            .iter()
-            .filter(|p| p.placement != placement && p.kind != PartKind::Host)
-        {
-            match part.keeps_running {
-                Some(true) => (),
-                Some(false) => {
-                    if down.insert(part.placement.clone()) {
-                        lost.push(format!("{}: stops when the host stops", part.placement));
-                    }
-                }
-                None => lost.push(format!(
-                    "{}: whether it keeps running without the host is unknown",
-                    part.placement
-                )),
-            }
+    let supplies = match account {
+        Ok(a) => Some((power, a)),
+        Err(why) => {
+            lost.push(format!("which modules lose power with it is unknown: {why}"));
+            None
         }
-    }
-    let part_of = |p: &str| {
-        system
-            .power
-            .iter()
-            .find(|l| l.placement == p)
-            .map(|l| l.part.clone())
     };
-    let placement_of = |part: &str| {
-        system
-            .power
-            .iter()
-            .find(|l| l.part == part)
-            .map(|l| l.placement.clone())
-    };
-    match account {
-        Ok(account) => {
-            // Each module down takes with it every load fed through its part.
-            let mut queue: Vec<String> = down.iter().cloned().collect();
-            while let Some(p) = queue.pop() {
-                let Some(part) = part_of(&p) else { continue };
-                let source = power.supply.as_ref().is_some_and(|s| s.plus.part == part);
-                for load in &account.loads {
-                    if !(source || load.via.contains(&part)) || load.part == part {
-                        continue;
-                    }
-                    let Some(fed) = placement_of(&load.part) else {
-                        lost.push(format!(
-                            "load {} loses power through {part}; no placement is linked to it",
-                            load.part
-                        ));
-                        continue;
-                    };
-                    if down.insert(fed.clone()) {
-                        lost.push(format!("{fed}: loses power through {part} ({p})"));
-                        queue.push(fed);
-                    }
-                }
-            }
-        }
-        Err(why) => lost.push(format!(
-            "which modules lose power with it is unknown: {why}"
-        )),
-    }
+    outage::propagate(system, &mut down, supplies, |why| lost.push(why));
     for p in &down {
         match inventory.module(p) {
             Some(m) => match (&m.interface, &m.binding) {

@@ -149,7 +149,7 @@ pub(super) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>, sight:
     let row = look::wrap_row(w, section);
     let stopped = field(w, row, "Without placements (comma list)", "", 184.);
     line(w, section, view, "Demand and limits", move |w, s| {
-        preview(s, w.get(sight), &look::field_text(w, stopped), false)
+        preview(s, w.get(sight), &preview_text(w, stopped), false)
             .map_or_else(|why| why, |p| p.summary())
     });
     for (label, offline) in [
@@ -163,7 +163,7 @@ pub(super) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>, sight:
             } else {
                 "Plan only"
             };
-            preview(s, observation, &look::field_text(w, stopped), offline)
+            preview(s, observation, &preview_text(w, stopped), offline)
                 .map_or_else(|why| why, |p| format!("{mode} · {}", p.startup()))
         });
     }

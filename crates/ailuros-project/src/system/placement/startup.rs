@@ -10,20 +10,7 @@ pub(super) struct Startup<'a> {
 }
 impl<'a> Startup<'a> {
     pub fn new(system: &'a SystemRecord, conditions: &Conditions) -> Self {
-        let hosts: BTreeSet<_> = system
-            .parts
-            .iter()
-            .filter(|p| p.kind == PartKind::Host)
-            .map(|p| p.placement.as_str())
-            .chain(
-                system
-                    .sockets
-                    .iter()
-                    .filter(|s| s.capabilities.contains("host"))
-                    .map(|s| s.placement.as_str()),
-            )
-            .filter(|name| *name != HOST)
-            .collect();
+        let hosts = outage::hosts(system);
         let mut state = Self {
             host: hosts.first().copied().filter(|_| hosts.len() == 1),
             down: conditions.down.clone(),
@@ -101,26 +88,7 @@ impl<'a> Startup<'a> {
             }
         }
         state.mirror_host();
-        // A controller with its own supply can stay up after host loss
-        // only when its boot media and other dependencies stay up too.
-        if state.down.contains(HOST) {
-            loop {
-                let before = state.down.len();
-                for part in &system.parts {
-                    if (part.kind != PartKind::Host && part.keeps_running != Some(true))
-                        || part
-                            .boot
-                            .iter()
-                            .any(|p| p != OWN_FIRMWARE && state.down.contains(p))
-                    {
-                        state.down.insert(part.placement.clone());
-                    }
-                }
-                if before == state.down.len() {
-                    break;
-                }
-            }
-        }
+        outage::propagate(system, &mut state.down, None, |_| {});
         state
     }
 

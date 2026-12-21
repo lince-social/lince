@@ -1,0 +1,162 @@
+# The processor boots from an exchangeable card. Two services use the same
+# 4 MiB under different names for that host. Preview only, no live access.
+case ailuros_system
+tags ailuros-journey
+timeout 180
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Hopper"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Hopper · unsaved draft"
+
+wait for label "Discovery" in "Ailuros Project" value "No current inventory"
+wait for label "Observed execution" in "Ailuros Project" value "Discover the current devices to inspect execution"
+click field "Host name" in "Ailuros Project"
+key Ctrl+A
+type "Hopper"
+click field "Host architecture" in "Ailuros Project"
+key Ctrl+A
+type "riscv64"
+click field "Host system" in "Ailuros Project"
+key Ctrl+A
+type "linux"
+click button "State host" in "Ailuros Project"
+wait for label "Current host" in "Ailuros Project" value "Hopper (riscv64 linux) *"
+click field "Part placement" in "Ailuros Project"
+key Ctrl+A
+type "sd"
+click field "Kind" in "Ailuros Project"
+key Ctrl+A
+type "removable-storage"
+click field "Storage (GiB)" in "Ailuros Project"
+key Ctrl+A
+type "64"
+click field "Keeps running (yes/no)" in "Ailuros Project"
+key Ctrl+A
+type "no"
+click field "Description source" in "Ailuros Project"
+key Ctrl+A
+type "card label"
+click button "Describe part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "sd: removable-storage *64 GiB*"
+click field "Part placement" in "Ailuros Project"
+key Ctrl+A
+type "cpu"
+click field "Kind" in "Ailuros Project"
+key Ctrl+A
+type "host"
+click field "Architecture" in "Ailuros Project"
+key Ctrl+A
+type "riscv64"
+click field "Memory (MiB)" in "Ailuros Project"
+key Ctrl+A
+type "4"
+click field "Boots from" in "Ailuros Project"
+key Ctrl+A
+type "sd"
+click field "Description source" in "Ailuros Project"
+key Ctrl+A
+type "board manual"
+click button "Describe part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "cpu: host *4 MiB*boots from sd*"
+click field "Module placement" in "Ailuros Project"
+key Ctrl+A
+type "cpu"
+wait for label "Module at placement" in "Ailuros Project" value "*cpu*architecture riscv64*4 MiB*boots from sd*"
+click field "Service" in "Ailuros Project"
+key Ctrl+A
+type "Cell"
+click button "Assign service" in "Ailuros Project"
+wait for label "Startup order" in "Ailuros Project" value "Plan only · Blocked Cell · service demand unknown"
+click field "memory MiB" in "Ailuros Project"
+key Ctrl+A
+type "8"
+click field "bandwidth kbit/s" in "Ailuros Project"
+key Ctrl+A
+type "60"
+click field "storage MiB" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "power mW" in "Ailuros Project"
+key Ctrl+A
+type "600"
+click field "cooling mW" in "Ailuros Project"
+key Ctrl+A
+type "400"
+click button "Set capacity" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Reserved limits on host"
+click field "Assigned service" in "Ailuros Project"
+key Ctrl+A
+type "Cell"
+click field "memory MiB" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "bandwidth kbit/s" in "Ailuros Project"
+key Ctrl+A
+type "30"
+click field "storage MiB" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click field "power mW" in "Ailuros Project"
+key Ctrl+A
+type "300"
+click field "cooling mW" in "Ailuros Project"
+key Ctrl+A
+type "200"
+click button "Set service demand" in "Ailuros Project"
+wait for label "Startup order" in "Ailuros Project" value "Plan only · 1. Cell on host"
+click field "Service" in "Ailuros Project"
+key Ctrl+A
+type "Workspace"
+click field "Runs on (host or placement)" in "Ailuros Project"
+key Ctrl+A
+type "cpu"
+click button "Assign service" in "Ailuros Project"
+wait for label "Service assignments" in "Ailuros Project" value "Cell runs on host · Workspace runs on cpu"
+click field "Assigned service" in "Ailuros Project"
+key Ctrl+A
+type "Workspace"
+click field "Start after services (comma list)" in "Ailuros Project"
+key Ctrl+A
+type "Cell"
+click field "Needs network (yes/no)" in "Ailuros Project"
+key Ctrl+A
+type "yes"
+click field "memory MiB" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click button "Set service demand" in "Ailuros Project"
+wait for label "Demand and limits" in "Ailuros Project" value "host · memory MiB 5 / 4 OVER · bandwidth kbit/s 60 / 60 · storage MiB 10 / 10 · power mW 600 / 600 · cooling mW 400 / 400"
+wait for label "Startup order" in "Ailuros Project" value "Plan only · 1. Cell on host | Blocked Workspace · host · memory MiB 5 > 4"
+wait for label "Independent offline startup" in "Ailuros Project" value "Plan only · 1. Cell on host | Blocked Workspace · requires a network link"
+click field "memory MiB" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Set service demand" in "Ailuros Project"
+wait for label "Startup order" in "Ailuros Project" value "Plan only · 1. Cell on host | 2. Workspace on cpu"
+click field "Without placements (comma list)" in "Ailuros Project"
+key Ctrl+A
+type "sd"
+wait for label "Startup order" in "Ailuros Project" value "Plan only · Blocked Cell · cpu waits for sd at boot | Blocked Workspace · cpu waits for sd at boot"
+click field "Outgoing placement" in "Ailuros Project"
+key Ctrl+A
+type "sd"
+wait for label "Unavailable while offline" in "Ailuros Project" value "sd: *cpu: cannot boot without sd*service Cell: runs on host*service Workspace: runs on cpu*"
+click field "Incoming unit" in "Ailuros Project"
+key Ctrl+A
+type "SD-2"
+click field "Incoming profile" in "Ailuros Project"
+key Ctrl+A
+type "esp32c3"
+click field "Reason" in "Ailuros Project"
+key Ctrl+A
+type "media wear"
+click button "Plan exchange" in "Ailuros Project"
+wait for label "Proposed replacement" in "Ailuros Project" value "sd: no bound unit out, unit SD-2 (esp32c3) in, with the power off · because media wear · the placement states no expected interface"
+expect button "Plan exchange" in "Ailuros Project" painted
+snapshot "offline-services"
+wait for label "Unavailable while offline" in "Ailuros Project" value "sd: *cpu: cannot boot without sd*service Cell: runs on host*service Workspace: runs on cpu*"
+click button "Withdraw exchange" in "Ailuros Project"
+wait for label "Proposed replacement" in "Ailuros Project" value "no exchange planned"

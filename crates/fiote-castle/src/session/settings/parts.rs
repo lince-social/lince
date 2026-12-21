@@ -1210,11 +1210,42 @@ pub(in crate::session) fn row(
     r: &Row,
     open: Option<Rc<dyn Fn(&mut World)>>,
 ) -> (NodeIdx, NodeIdx) {
+    let n = row_target(w, parent, &r.title, r.selected, open);
+    (n, row_contents(w, n, r))
+}
+
+/// The interactive part of a row can outlive its changing model and state.
+pub(super) fn row_target(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    selected: bool,
+    open: Option<Rc<dyn Fn(&mut World)>>,
+) -> NodeIdx {
+    let n = w.node(parent, NodeKind::Box, LayoutStyle::row(), REST);
+    if let Some(open) = open {
+        look::hover_visual(w, n, REST, HOVERED);
+        look::make_button(w, n, Some(title.into()), move |w| open(w));
+        if selected {
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(title.into()),
+                    selected: Some(true),
+                    ..Default::default()
+                },
+            );
+        }
+    }
+    n
+}
+
+pub(super) fn row_contents(w: &mut World, n: NodeIdx, r: &Row) -> NodeIdx {
+    // 32 high with one line, 44 with two (Fiote.md, Row): a button in it fits inside.
     let height = if r.detail.is_empty() { 32. } else { 44. };
-    let n = w.node(
-        parent,
-        NodeKind::Box,
-        // 32 high with one line, 44 with two (Fiote.md, Row): a button in it fits inside.
+    w.set_layout(
+        n,
         LayoutStyle {
             padding: [0., 1., INSET, 1.],
             ..LayoutStyle::row()
@@ -1222,7 +1253,6 @@ pub(in crate::session) fn row(
                 .min_h(height)
                 .align(Align::Start, Align::Centre)
         },
-        REST,
     );
     // Every row keeps the bar's place, so the chosen one's words do not move.
     w.node(
@@ -1296,22 +1326,7 @@ pub(in crate::session) fn row(
         );
         readable(w, n, &r.state);
     }
-    if let Some(open) = open {
-        look::hover_visual(w, n, REST, HOVERED);
-        look::make_button(w, n, Some(r.title.as_str().into()), move |w| open(w));
-        if r.selected {
-            w.semantics(
-                n,
-                Semantics {
-                    role: Role::Button,
-                    name: Some(r.title.as_str().into()),
-                    selected: Some(true),
-                    ..Default::default()
-                },
-            );
-        }
-    }
-    (n, slot)
+    slot
 }
 
 /// The rows of one list as one keyboard stop, like the sidebar's threads: Tab reaches the row

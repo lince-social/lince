@@ -1,6 +1,6 @@
 // non-lean-yet
 
-use std::{collections::HashSet, time::Duration};
+use std::collections::HashSet;
 
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -212,10 +212,11 @@ async fn turn(
             text: &text,
             output,
         };
+        let limit = provider.stream_timeout();
         let reply = tokio::select! {
             _ = stop.changed() => return Err("Stopped by you.".into()),
-            result = tokio::time::timeout(Duration::from_secs(120), provider.stream(system, &projected, &definitions, &progress)) => {
-                result.map_err(|_| "The provider did not reply within two minutes.".to_string())?
+            result = tokio::time::timeout(limit, provider.stream(system, &projected, &definitions, &progress)) => {
+                result.map_err(|_| format!("The provider did not finish its reply within {} seconds.", limit.as_secs()))?
             }
         };
         drop(projected);

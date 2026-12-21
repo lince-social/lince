@@ -1145,6 +1145,17 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         let mut v: Vec<Row> = s
             .messages(w)
             .into_iter()
+            // Fiote opens a reply before it knows whether the first thing
+            // shown will be speech or a tool. Don't draw an empty author
+            // above the tool, especially when two Fiotes answer together.
+            .filter(|&(_, r)| {
+                let f = s.f;
+                !s.single
+                    || &*s.text(w, r, f.state) != "writing"
+                    || [f.body, f.parts, f.plan, f.tool, f.delivery]
+                        .into_iter()
+                        .any(|field| !s.text(w, r, field).is_empty())
+            })
             .map(|(_, r)| Row::Message(r))
             .collect();
         let shown = w.get(s.shown);

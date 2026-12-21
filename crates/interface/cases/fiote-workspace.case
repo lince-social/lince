@@ -64,6 +64,13 @@ click button "To" in "Fiote Castle"
 wait for button "Automatic" in "To" checked
 wait for button "Design" in "To"
 click button "Design" in "To"
+wait for button "Design" in "To" checked
+expect button "Automatic" in "To" unchecked
+click button "Automatic" in "To"
+wait for button "Automatic" in "To" checked
+expect button "Design" in "To" unchecked
+click button "Design" in "To"
+wait for button "Design" in "To" checked
 key Escape
 wait gone button "Automatic" in "To"
 wait for combo "In" in "Fiote Castle" value "Design's own threads"
@@ -86,12 +93,15 @@ wait for button "Allow here" in "Fiote Castle"
 tree
 settle 0.35
 expect label "Who is writing" in "Fiote Castle" value ""
+wait for label "Waiting for access" in "Fiote Castle" count 1
+expect label "Working…" in "Fiote Castle" absent
 snapshot "permission"
 click button "Allow here" in "Fiote Castle"
 wait gone button "Allow here" in "Fiote Castle"
 wait for label "Your project card is ready*" in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait gone label "Working…" in "Fiote Castle"
+expect label "Waiting for access" in "Fiote Castle" absent
 wait for label "Done" in "Fiote Castle" count 2
 wait for button "Workspace access" in "Fiote Castle"
 wait gone label "Needs you" in "Fiote Castle"
@@ -187,6 +197,9 @@ wait for button "Allow here" in "Fiote Castle"
 wait for label "1 of 2" in "Fiote Castle"
 settle 0.35
 expect label "Who is writing" in "Fiote Castle" value ""
+wait for label "Waiting for access" in "Fiote Castle" count 2
+expect button "Tool transcript*" in "Fiote Castle" absent
+expect label "Working…" in "Fiote Castle" absent
 snapshot "two-decisions"
 wait for button "Stop" in "Fiote Castle"
 click button "Stop" in "Fiote Castle"

@@ -22,12 +22,25 @@ wait for field "Search providers" in "Fiote Castle"
 wait for button "More ways" in "Fiote Castle"
 expect button "Continue with ChatGPT" in "Fiote Castle"
 expect button "Back to providers" in "Fiote Castle" focused
-# The services that take a key wait behind their search, by the names people use for them.
+# Services and local models share one search. A new search clears the previous form.
 expect button "Amazon Bedrock" in "Fiote Castle" absent
 click field "Search providers" in "Fiote Castle"
 type "bedrock"
 wait for button "Amazon Bedrock" in "Fiote Castle"
 expect button "BedrockApi" in "Fiote Castle" absent
+click field "Search providers" in "Fiote Castle"
+key Ctrl+A
+type "ollama"
+wait for button "Ollama" in "Fiote Castle"
+click button "Ollama" in "Fiote Castle"
+wait for field "Ollama server" in "Fiote Castle" value "http://localhost:11434/"
+expect field "Ollama key" in "Fiote Castle" absent
+click field "Search providers" in "Fiote Castle"
+key Ctrl+A
+type "bedrock"
+wait for button "Amazon Bedrock" in "Fiote Castle"
+expect field "Ollama server" in "Fiote Castle" absent
+expect button "Connect" in "Fiote Castle" absent
 click button "Back to providers" in "Fiote Castle"
 wait for button "Add" in "Fiote Castle"
 click button "Add" in "Fiote Castle"
@@ -36,6 +49,11 @@ key Escape
 wait for button "Add" in "Fiote Castle" focused
 click button "Add" in "Fiote Castle"
 wait for button "Back to providers" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+wait for field "Endpoint" in "Fiote Castle"
+click button "Connect endpoint" in "Fiote Castle"
+wait for label "Connect status" in "Fiote Castle" value "Enter the endpoint URL first."
+expect field "Endpoint" in "Fiote Castle" focused
 click button "Back to providers" in "Fiote Castle"
 wait for button "Add" in "Fiote Castle"
 

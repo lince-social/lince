@@ -45,6 +45,24 @@ for anchor, shot in [
     setup = insert(setup, anchor, f'wait rest\nsnapshot "{shot}"')
 write("setup", setup + 'wait rest\nsnapshot "saved-model"\n')
 
+# Use the real clock only in this review. A regular tour stays quick.
+opening, sent, _ = workspace.partition('type "Can we work here?"')
+assert sent
+opening = (opening.replace("case fiote_workspace", "case fiote_stream")
+           .replace('data "fiote-workspace"', 'data "fiote-stream"')
+           .replace("timeout 30", "timeout 180").replace("patience 10", "patience 0"))
+write("stream", opening + '''type "Check a long stream"
+key Enter
+wait for button "Stop" in "Fiote Castle"
+wait for label "Started.*" in "Fiote Castle"
+wait for label "Started. Continuing. Finished." in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+expect label "Started. Continuing. Finished." in "Fiote Castle" shown
+wait rest
+snapshot "completed"
+''')
+
 for name, width, height in [("compact", 520, 510), ("wide", 1200, 722)]:
     write(name, f'''case {name}
 tags fiote-look

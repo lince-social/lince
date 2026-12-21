@@ -150,6 +150,120 @@ fn a_new_sketch_stays_beside_the_centre_castle_and_copies_use_free_space() {
 }
 
 #[test]
+fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let revision = s.inspect(&d.scene).unwrap()["revision"].clone();
+    let request = json!({"op":"edit","request_id":"make","revision":revision,"pieces":[
+        {"kind":"note","id":"call","text":"Call Nora"},
+        {"kind":"text","id":"when","text":"Next review on Friday"},
+        {"kind":"square","id":"toggle","text":"Details","target":"when"}
+    ]});
+    let made = change(&mut d, &mut s, &library, request.clone()).unwrap();
+    assert_eq!(made["verified"], true);
+    let pieces = made["pieces"].as_array().unwrap();
+    let find = |id: &str| pieces.iter().find(|p| p["id"] == id).unwrap();
+    assert_eq!(find("toggle")["target"], "when");
+    let style = super::super::setting(&d.scene, s.pieces.ids["toggle"], crate::theme::ITEM_KEY).unwrap();
+    assert!(crate::theme::tokens_of(style).unwrap().0.contains_key(&lince_controls::theme::Token::SandBackground));
+    assert!(find("subject")["group"].is_null());
+    for (id, y) in [("call", -72.), ("when", 28.), ("toggle", 100.)] {
+        assert_eq!(find(id)["x"], 0.);
+        assert_eq!(find(id)["y"], y);
+        assert_eq!(find(id)["group"], "sketch");
+    }
+    let again = change(&mut d, &mut s, &library, request).unwrap();
+    assert_eq!(again["replayed"], true);
+    assert_eq!(again["pieces"], made["pieces"]);
+    let saved = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"save","request_id":"save","group":"sketch","name":"Weekly review"}),
+    )
+    .unwrap();
+    assert_eq!(saved["count"], 3);
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"add","request_id":"copy","name":"Weekly review"}),
+    )
+    .unwrap();
+    let reopened =
+        lince_journal::snapshot::decode(&lince_journal::snapshot::encode(&d.scene, 0, 0))
+            .unwrap()
+            .scene;
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for p in reopened.placements.values() {
+        if let Some(group) = p.group {
+            groups.entry(group).or_default().push(p.pos.to_units()[1]);
+        }
+    }
+    assert_eq!(groups.len(), 2);
+    for ys in groups.values_mut() {
+        ys.sort_by(f64::total_cmp);
+        assert_eq!(ys.len(), 3);
+        assert_eq!(ys[1] - ys[0], 100.);
+        assert_eq!(ys[2] - ys[1], 72.);
+    }
+}
+
+#[test]
+fn automatic_rows_wrap_and_leave_earlier_components_and_explicit_coordinates_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    for id in ["first", "second"] {
+        change(
+            &mut d,
+            &mut s,
+            &library,
+            json!({"op":"edit","request_id":id,"pieces":[
+                {"kind":"note","id":format!("{id}_a"),"width":160,"height":256},
+                {"kind":"text","id":format!("{id}_b"),"width":120,"height":256}
+            ]}),
+        )
+        .unwrap();
+    }
+    assert_ne!(s.pieces.groups["sketch"], s.pieces.groups["sketch-2"]);
+    let mut positions: Vec<[f64; 3]> = Vec::new();
+    for id in ["first_a", "first_b", "second_a", "second_b"] {
+        let p = &d.scene.placements[&s.pieces.ids[id]];
+        let [x, y, _] = p.pos.to_units();
+        let width = f64::from(p.natural[0]);
+        for &[left, top, other] in &positions {
+            assert!((x - left).abs() >= (width + other) / 2. + 16. || (y - top).abs() >= 272.);
+        }
+        positions.push([x, y, width]);
+    }
+    let pin = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"edit","request_id":"pin","pieces":[
+            {"kind":"text","id":"placed","x":13,"y":340},
+            {"id":"first_a","text":"Edited"}
+        ]}),
+    )
+    .unwrap();
+    let placed = pin["pieces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "placed")
+        .unwrap();
+    assert!(placed["group"].is_null());
+    assert_eq!(placed["x"], 13.);
+    assert_eq!(placed["y"], 340.);
+    assert_eq!(
+        d.scene.placements[&s.pieces.ids["first_a"]].pos.to_units()[1],
+        positions[0][1]
+    );
+}
+
+#[test]
 fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
     use lince_controls::theme::{Token, TokenValue};
 

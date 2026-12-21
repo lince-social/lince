@@ -548,7 +548,7 @@ impl Host {
                         ON handoff.record_uid = th.uid AND handoff.namespace = 'lince.fiote-handoff'
                 WHERE NOT EXISTS (SELECT 1 FROM record_extension tool
                                    WHERE tool.record_uid = th.source AND tool.namespace = 'lince.tool-call'
-                                     AND json_extract(tool.fds, '$.thread') = th.uid)
+                                     AND COALESCE(json_extract(tool.fds, '$.thread'), th.uid) = th.uid)
                   AND (?4 = '' OR th.head LIKE ?4 ESCAPE '\'
                        OR COALESCE(s.head, '') LIKE ?4 ESCAPE '\')
                   AND (?5 IS NULL OR EXISTS (SELECT 1 FROM record_assertion c

@@ -8,6 +8,7 @@ use genai::chat::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::time::Duration;
 
 use crate::config::{Secret, Settings};
 
@@ -196,6 +197,12 @@ pub trait Provider: Send + Sync {
         tools: &[ToolDefinition],
     ) -> Result<Reply, String>;
 
+    /// Total time for a single model request. Providers with their own
+    /// inactivity limit can allow more time for a progressing stream.
+    fn stream_timeout(&self) -> Duration {
+        REQUEST_TIMEOUT
+    }
+
     async fn stream(
         &self,
         system: &str,
@@ -211,6 +218,10 @@ pub trait Provider: Send + Sync {
         Ok(reply)
     }
 }
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+const STREAM_LIMIT: Duration = Duration::from_secs(600);
+const REPLY_LIMIT: &str = "The model reached its reply limit. Try a smaller step or another model.";
 
 pub struct GenaiProvider {
     client: genai::Client,
@@ -351,7 +362,10 @@ impl GenaiProvider {
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(15))
-            .timeout(std::time::Duration::from_secs(120))
+            // A local model can stream a tool call for longer than two
+            // minutes. Bound silence separately from the whole response.
+            .read_timeout(REQUEST_TIMEOUT)
+            .timeout(STREAM_LIMIT)
             .build()
             .map_err(|_| "Cannot initialize the provider connection.")?;
         Ok(Self {
@@ -504,6 +518,10 @@ fn message(value: &Message) -> Result<ChatMessage, String> {
 
 #[async_trait]
 impl Provider for GenaiProvider {
+    fn stream_timeout(&self) -> Duration {
+        STREAM_LIMIT
+    }
+
     fn scene_capabilities(&self) -> SceneCapabilities {
         use genai::adapter::AdapterKind::*;
         // genai 0.6.5 serializes seed in the OpenAI-compatible request,
@@ -598,9 +616,12 @@ impl Provider for GenaiProvider {
         }
         let response = self.client.exec_chat(self.target.clone(), request, Some(&options)).await
             .map_err(|error| refused(&error).unwrap_or_else(|| "Provider request failed. Check the endpoint, model, API key and provider availability.".to_string()))?;
+        if matches!(response.stop_reason, Some(StopReason::MaxTokens(_))) {
+            return Err(REPLY_LIMIT.into());
+        }
         if matches!(
             response.stop_reason,
-            Some(StopReason::MaxTokens(_) | StopReason::ContentFilter(_) | StopReason::Other(_))
+            Some(StopReason::ContentFilter(_) | StopReason::Other(_))
         ) {
             return Err("The provider stopped before completing its reply. Try a shorter request or another model.".into());
         }
@@ -722,6 +743,9 @@ impl Provider for GenaiProvider {
                         output.usage(usage.clone()).await?;
                     }
                     output.update(&text).await?;
+                    if matches!(end.captured_stop_reason, Some(StopReason::MaxTokens(_))) {
+                        return Err(REPLY_LIMIT.into());
+                    }
                     if !matches!(
                         end.captured_stop_reason,
                         Some(

@@ -452,15 +452,19 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
         // The choice that had the keyboard keeps it when the choices are drawn again.
         let again: Rc<RefCell<Option<String>>> = Rc::default();
         let drawn: Rc<RefCell<Vec<(NodeIdx, String)>>> = Rc::default();
-        w.effect(move |w| {
-            w.get(changed);
+        // Keep the buttons between press and release, even if the Cell
+        // refreshes its status in between. Only a changed roster needs new rows.
+        let choices = w.memo(move |w| {
             w.get(p.redraw);
-            let dashboards = w.get(p.dashboards);
-            let data = p.data.borrow().clone();
-            let roster = data
-                .as_ref()
-                .map(|s| fiotes(&s.visible))
-                .unwrap_or_default();
+            let mut roster = vec![(AUTOMATIC.to_owned(), "Automatic".to_owned())];
+            if let Some(data) = p.data.borrow().as_ref() {
+                roster.extend(fiotes(&data.visible));
+            }
+            roster
+        });
+        let p = panel.clone();
+        w.effect(move |w| {
+            let lines = w.read(choices);
             let (again, drawn) = (again.clone(), drawn.clone());
             w.untrack(|w| {
                 let wanted = again.borrow_mut().take();
@@ -473,40 +477,8 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
                     }
                     list.clear();
                 });
-                let (automatic, chosen) = addressed(&p, &roster);
-                let mut lines: Vec<(String, String, bool, &str)> = vec![(
-                    AUTOMATIC.to_owned(),
-                    "Automatic".to_owned(),
-                    automatic,
-                    "Lince picks who answers",
-                )];
-                for (id, name) in &roster {
-                    let on = chosen.iter().any(|(c, _)| c == id);
-                    let state = match dashboards.as_ref().and_then(|s| ready(&s.visible, id)) {
-                        Some(false) => "Can't answer yet",
-                        _ => "",
-                    };
-                    lines.push((id.clone(), name.clone(), on, state));
-                }
-                for (id, name, on, state) in lines {
-                    let q = p.clone();
-                    let key = id.clone();
-                    let n = choice(w, body, &id, &name, on, state, move |w| {
-                        let mut fresh = q.fresh.borrow_mut();
-                        if key == AUTOMATIC {
-                            fresh.automatic = !fresh.automatic;
-                            fresh.to.clear();
-                        } else {
-                            fresh.automatic = false;
-                            if let Some(i) = fresh.to.iter().position(|x| *x == key) {
-                                fresh.to.remove(i);
-                            } else {
-                                fresh.to.push(key.clone());
-                            }
-                        }
-                        drop(fresh);
-                        w.notify(changed.id);
-                    });
+                for (id, name) in lines {
+                    let n = choice(&p, w, body, &id, &name, changed);
                     if wanted.as_deref() == Some(id.as_str()) {
                         w.set_focus(Some(n));
                     }
@@ -537,13 +509,12 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
 /// One choice of the picker: a check while it is on, the face, the name and what it says; the
 /// whole line is the target.
 fn choice(
+    p: &Rc<Panel>,
     w: &mut World,
     parent: NodeIdx,
     id: &str,
     name: &str,
-    on: bool,
-    state: &str,
-    f: impl Fn(&mut World) + 'static,
+    changed: Signal<()>,
 ) -> NodeIdx {
     let line = w.node(
         parent,
@@ -564,9 +535,6 @@ fn choice(
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
-    if on {
-        lince_controls::icon::glyph(w, mark, Icon::Check, 16., look::INK);
-    }
     if id == AUTOMATIC {
         w.node(
             line,
@@ -583,23 +551,72 @@ fn choice(
         look::text(look::BODY, look::INK),
         name,
     );
-    w.label(
+    let key = id.to_owned();
+    let dashboards = p.dashboards;
+    let state = w.memo(move |w| {
+        if key == AUTOMATIC {
+            "Lince picks who answers"
+        } else if w
+            .get(dashboards)
+            .as_ref()
+            .and_then(|s| ready(&s.visible, &key))
+            == Some(false)
+        {
+            "Can't answer yet"
+        } else {
+            ""
+        }
+    });
+    w.bound_label(
         line,
         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
         look::text(look::SMALL, SECONDARY),
-        state,
+        move |w| w.read(state).into(),
     );
-    pressable(w, line, name, f);
-    w.semantics(
-        line,
-        Semantics {
-            role: Role::Button,
-            name: Some(name.into()),
-            value: (!state.is_empty()).then(|| state.into()),
-            checked: Some(on),
-            ..Default::default()
-        },
-    );
+    let panel = p.clone();
+    let key = id.to_owned();
+    pressable(w, line, name, move |w| {
+        let mut fresh = panel.fresh.borrow_mut();
+        if key == AUTOMATIC {
+            fresh.automatic = !fresh.automatic;
+            fresh.to.clear();
+        } else {
+            fresh.automatic = false;
+            if let Some(i) = fresh.to.iter().position(|x| *x == key) {
+                fresh.to.remove(i);
+            } else {
+                fresh.to.push(key.clone());
+            }
+        }
+        drop(fresh);
+        w.notify(changed.id);
+    });
+    let panel = p.clone();
+    let key = id.to_owned();
+    let name = name.to_owned();
+    w.effect(move |w| {
+        w.get(changed);
+        let state = w.read(state);
+        let fresh = panel.fresh.borrow();
+        let on = if key == AUTOMATIC {
+            fresh.automatic
+        } else {
+            !fresh.automatic && fresh.to.contains(&key)
+        };
+        if on {
+            lince_controls::icon::glyph(w, mark, Icon::Check, 16., look::INK);
+        }
+        w.semantics(
+            line,
+            Semantics {
+                role: Role::Button,
+                name: Some(name.as_str().into()),
+                value: (!state.is_empty()).then(|| state.into()),
+                checked: Some(on),
+                ..Default::default()
+            },
+        );
+    });
     line
 }
 

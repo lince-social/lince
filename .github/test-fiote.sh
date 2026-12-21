@@ -95,7 +95,7 @@ case "${1:-}" in
                 lince-interface drive --host headless --patient --pictures /pictures \
                     /review/setup.case /cases/fiote-accounts.case \
                     /cases/fiote-workspace{,-reopen}.case /review/project-*.case \
-                    /review/{compact,wide}.case /cases/protein-filter.case > /pictures/fiote-pictures.json
+                    /review/{compact,wide}.case /cases/protein-filter.case /review/stream.case > /pictures/fiote-pictures.json
             '
         ;;
     *)

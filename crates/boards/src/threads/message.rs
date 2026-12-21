@@ -1118,7 +1118,19 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
             return;
         };
         let v: J = serde_json::from_str(&text).unwrap_or(J::Null);
+        let asking = if s.single
+            && let Some(conversation) = v["conversation"].as_str()
+            && let Some(speaker) = v["speaker"].as_str()
+            && let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>()
+        {
+            (grants.pending)(w, s.item)
+                .iter()
+                .any(|(thread, who)| thread == conversation && who == speaker)
+        } else {
+            false
+        };
         let status = match v["status"].as_str().unwrap_or("working") {
+            "in_progress" if asking => "Waiting for access",
             "in_progress" | "working" => "Working…",
             "completed" => "Done",
             "failed" => "Failed",

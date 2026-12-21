@@ -113,3 +113,12 @@ expect button "Connect a provider" in "Fiote Castle" absent
 expect label "First line second line" in "Fiote Castle" count 1
 expect list "Threads" in "Fiote Castle" value "2 threads"
 tree
+
+# A model reaching its output limit needs a different next step from a missing account.
+click field "Message" in "Fiote Castle"
+type "Reach the reply limit"
+key Enter
+wait for button "Ask Lince Fiote again" in "Fiote Castle"
+wait for label "Lince Fiote couldn't answer. The model reached its reply limit.*" in "Fiote Castle"
+expect button "Connect a provider" in "Fiote Castle" absent
+expect label "Reach the reply limit" in "Fiote Castle" count 1

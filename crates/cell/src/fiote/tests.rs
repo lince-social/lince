@@ -3455,6 +3455,33 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
         threads::row(&sidebar, &thread).preview,
         "Finished verification."
     );
+    // A sidebar refresh can land just after the transcript is created,
+    // before its UID reaches the originating summary.
+    host.engine
+        .act(
+            Action::SetExtension {
+                target: summary.uid.clone(),
+                namespace: "lince.tool-call".into(),
+                fds: serde_json::json!({"id":"read","status":"in_progress"}),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let pending = threads::list(&host, Default::default()).await;
+    assert!(!pending.iter().any(|r| r.thread == transcript));
+    assert!(pending.iter().any(|r| r.thread == same_title));
+    host.engine
+        .act(
+            Action::SetExtension {
+                target: summary.uid.clone(),
+                namespace: "lince.tool-call".into(),
+                fds: metadata.clone(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
     host.engine
         .act(
             Action::DeleteRecord {

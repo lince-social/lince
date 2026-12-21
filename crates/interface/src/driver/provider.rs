@@ -14,6 +14,9 @@
 //! **Replies.** What it answers depends on the last user message of the request, ignoring case:
 //! - "Which endpoint" reports the path and model the server actually received, so a case can
 //!   switch accounts that offer the same model and check where the next turn went;
+//! - "Check a long stream" sends a chunk every 45 seconds for 135 seconds, so the last
+//!   event arrives after the two-minute inactivity limit;
+//! - "Reach the reply limit" ends an incomplete answer with finish_reason "length";
 //! - "Build a project card" and "Save the project card" exercise the desktop tool through
 //!   the real provider protocol. Neither reply succeeds without the expected tool receipts;
 //! - containing "fail once": an HTTP 500 the first time that text is asked, an ordinary reply
@@ -344,16 +347,23 @@ fn project_card(body: &Value, copy: bool) -> Answer {
         .map(Vec::as_slice)
         .unwrap_or_default();
     match last["tool_call_id"].as_str() {
+        // A real model supplied linked pieces without any coordinates or
+        // group. Exercise the desktop's layout and use the returned group.
         Some("inspect_canvas") if !copy && pieces.is_empty() => Answer::Workspace(
             "make_card",
-            json!({"op":"edit","request_id":"make_card","revision":revision,"pieces":[
-                {"id":"heading","kind":"text","text":"Project plan","tone":"paper","group":"project","width":280,"y":-132},
-                {"id":"memo","kind":"note","text":"Review this week's priorities","group":"project","y":-40},
-                {"id":"toggle","kind":"square","text":"Toggle details","group":"project","target":"detail","tone":"accent","width":160,"y":60},
-                {"id":"detail","kind":"text","text":"Next review on Friday","group":"project","tone":"paper","width":280,"y":130}
+            json!({"op":"edit","revision":revision,"pieces":[
+                {"id":"heading","kind":"text","text":"Project plan","tone":"paper","width":280},
+                {"id":"memo","kind":"note","text":"Review this week's priorities"},
+                {"id":"toggle","kind":"square","text":"Toggle details","target":"detail","width":160},
+                {"id":"detail","kind":"text","text":"Next review on Friday","tone":"paper","width":280}
             ]}),
         ),
-        Some("make_card") if result["verified"] == true && pieces.len() == 4 => {
+        Some("make_card")
+            if result["verified"] == true
+                && pieces.len() == 4
+                && pieces[0]["group"].is_string()
+                && pieces.iter().all(|p| p["group"] == pieces[0]["group"]) =>
+        {
             say("Your project card is ready.")
         }
         Some("inspect_card")
@@ -365,7 +375,7 @@ fn project_card(body: &Value, copy: bool) -> Answer {
             Answer::Workspace(
                 "save_card",
                 json!({
-                    "op":"save","group":"project","name":"Project plan","request_id":"save_card","revision":revision
+                    "op":"save","group":pieces[0]["group"],"name":"Project plan","request_id":"save_card","revision":revision
                 }),
             )
         }
@@ -446,7 +456,19 @@ fn chat(
     }
     let said = last_user_text(body);
     let lower = said.to_ascii_lowercase();
-    let response = if lower.contains("which endpoint") {
+    let truncated = lower == "reach the reply limit";
+    let response = if truncated {
+        Answer::Reply(vec!["Partial answer".into()], Duration::ZERO)
+    } else if lower == "check a long stream" {
+        Answer::Reply(
+            vec![
+                "Started.".into(),
+                " Continuing.".into(),
+                " Finished.".into(),
+            ],
+            Duration::from_secs(45),
+        )
+    } else if lower.contains("which endpoint") {
         let base = path.trim_end_matches("chat/completions");
         Answer::Reply(
             vec![format!("Received at {base} with {model}.")],
@@ -478,7 +500,13 @@ fn chat(
             (vec![arguments], Duration::ZERO, Some(call))
         }
     };
-    let finish = if call.is_some() { "tool_calls" } else { "stop" };
+    let finish = if truncated {
+        "length"
+    } else if call.is_some() {
+        "tool_calls"
+    } else {
+        "stop"
+    };
     let message = |text: &str| match &call {
         Some(call) => json!({"role":"assistant","tool_calls":[call]}),
         None => json!({"role":"assistant","content":text}),

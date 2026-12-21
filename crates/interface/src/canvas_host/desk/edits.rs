@@ -96,6 +96,11 @@ pub(crate) fn free(scene: &Scene, ws: Pid, anchor: Option<Pid>, size: [f64; 2]) 
             let [x, y, _] = p.pos.to_units();
             [x + (p.natural[0] as f64 + size[0]) * 0.5 + 32., y]
         });
+    free_near(scene, ws, [x, y], size)
+}
+
+fn free_near(scene: &Scene, ws: Pid, [x, y]: [f64; 2], size: [f64; 2]) -> [f64; 2] {
+    let space = &scene.workspaces[&ws];
     // A Castle often covers the camera centre. Find the first free space
     // along each axis, so a new sketch can sit beside it without jumping a
     // whole grid cell or starting in a distant corner.
@@ -154,6 +159,48 @@ pub(crate) fn free(scene: &Scene, ws: Pid, anchor: Option<Pid>, size: [f64; 2]) 
     } else {
         [x, vertical]
     }
+}
+
+/// Give a new, unpositioned sketch real positions in the journal. Otherwise
+/// the display separates overlapping pieces but inspection, saving and later
+/// edits still see every centre at the origin.
+fn arrange(scene: &Scene, ws: Pid, origin: [f64; 2], ops: &mut [SceneOp]) -> Result<(), String> {
+    const GAP: f64 = 16.;
+    let mut stack = Vec::new();
+    let mut columns: Vec<[f64; 2]> = Vec::new();
+    for op in ops {
+        let SceneOp::AddPlacement(item) = op else {
+            continue;
+        };
+        let [width, height] = item.placement.natural.map(f64::from);
+        if columns.last().is_none_or(|c| c[1] + GAP + height > 480.) {
+            columns.push([0., 0.]);
+        }
+        let index = columns.len() - 1;
+        let column = &mut columns[index];
+        let top = if column[1] == 0. { 0. } else { column[1] + GAP };
+        column[0] = column[0].max(width);
+        column[1] = top + height;
+        stack.push((&mut item.placement, index, top + height / 2.));
+    }
+    let width = columns.iter().map(|c| c[0] + GAP).sum::<f64>() - GAP;
+    let height = columns.iter().map(|c| c[1]).fold(0., f64::max);
+    let [x, y] = free_near(scene, ws, origin, [width, height]);
+    let mut left = x - width / 2.;
+    let mut starts = Vec::new();
+    for [width, height] in columns {
+        starts.push([left + width / 2., y - height / 2.]);
+        left += width + GAP;
+    }
+    for (piece, index, offset) in stack {
+        let [x, top] = starts[index];
+        let y = top + offset;
+        if (x - origin[0]).abs() > 32768. || (y - origin[1]).abs() > 32768. {
+            return Err("Create a smaller sketch near the workspace".into());
+        }
+        piece.pos = WorldPos::from_units([x, y, 0.]);
+    }
+    Ok(())
 }
 
 fn add(n: NewItem) -> SceneOp {
@@ -232,9 +279,25 @@ impl Session {
         pieces: &mut Pieces,
         input: Value,
     ) -> Result<Vec<SceneOp>, String> {
-        let list: Vec<Piece> = serde_json::from_value(input).map_err(|e| e.to_string())?;
+        let mut list: Vec<Piece> = serde_json::from_value(input).map_err(|e| e.to_string())?;
         if list.is_empty() || list.len() > 48 {
             return Err("Edit 1 to 48 pieces at once".into());
+        }
+        // One new component per unpositioned batch. Never infer a group
+        // around an existing piece, a selection or an explicitly placed item.
+        let automatic = list
+            .iter()
+            .all(|p| p.kind.is_some() && p.x.is_none() && p.y.is_none());
+        if automatic && list.len() > 1 && list.iter().all(|p| p.group.is_none()) {
+            let mut name = "sketch".to_owned();
+            let mut next = 2;
+            while pieces.groups.contains_key(&name) {
+                name = format!("sketch-{next}");
+                next += 1;
+            }
+            for p in &mut list {
+                p.group = Some(name.clone());
+            }
         }
         let mut ops = Vec::new();
         let mut seen = BTreeSet::new();
@@ -385,7 +448,12 @@ impl Session {
             // only 4 px inside a 56 px label. Reserve a line and its border on
             // short new pieces. Keep the theme's own padding on larger notes.
             let compact = new && !d.areas.is_empty() && p.natural[1] < 80.;
-            if compact || c.tone.is_some() {
+            // A linked Square should look clickable beside ordinary text.
+            // Preserve explicit styling and leave existing items alone.
+            let tone = c.tone.as_deref().or_else(|| {
+                (new && k == sands::SQUARE && d.local_target.is_some()).then_some("accent")
+            });
+            if compact || tone.is_some() {
                 let key = crate::theme::ITEM_KEY;
                 let mut own = match super::super::setting(scene, pid, key) {
                     Some(s) => crate::theme::tokens_of(s).ok_or("Invalid existing style")?,
@@ -395,7 +463,7 @@ impl Session {
                     let padding = ((p.natural[1] - 28.) / 4.).clamp(0., 8.);
                     own.set(Token::Padding, TokenValue::Number(padding));
                 }
-                if let Some(tone) = &c.tone {
+                if let Some(tone) = tone {
                     apply_tone(&mut own, tone)?;
                 }
                 let json = serde_json::to_string(&own).map_err(|e| e.to_string())?;
@@ -425,6 +493,9 @@ impl Session {
                     }
                 }
             }
+        }
+        if automatic {
+            arrange(scene, self.grant.ws, self.origin, &mut ops)?;
         }
         Ok(ops)
     }

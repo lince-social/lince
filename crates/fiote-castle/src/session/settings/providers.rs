@@ -793,13 +793,13 @@ fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
         },
     );
     let row = buttons(w, body);
-    if text(a, "auth_method") == "browser" || text(a, "provider") == "chatgpt" {
+    // Only an account with native sign-in accepts a logout request. An
+    // endpoint connected without a key has no session to sign out of.
+    if text(a, "provider") == "chatgpt" {
         let (panel, account) = (p.clone(), a.clone());
         action(w, row, "Sign in again", move |w| {
             sign_in(&panel, w, &account)
         });
-    }
-    if text(a, "route") == "model" {
         let (panel, account) = (p.clone(), a.clone());
         action(w, row, "Log out", move |w| {
             operation(&panel, w, &account, "logout")
@@ -896,7 +896,7 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         });
     });
     chatgpt(p, w, body);
-    keys(p, w, body);
+    services(p, w, body);
     let panel = p.clone();
     closed(w, body, "More ways", move |w, body| more(&panel, w, body));
 }
@@ -948,7 +948,7 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 }
 
 /// A service that takes a key (or needs none): every provider but ChatGPT's browser sign-in.
-fn takes_key(d: &Value) -> bool {
+fn searchable(d: &Value) -> bool {
     text(d, "id") != "chatgpt"
         && array(&d["auth_methods"])
             .iter()
@@ -958,26 +958,32 @@ fn takes_key(d: &Value) -> bool {
 /// The most services a search shows at once.
 const SHOWN: usize = 8;
 
-/// The services that take a key, in one search field: nothing is listed until something is
+/// Services with a key and local models in one search field. Nothing is listed until something is
 /// typed; choosing one asks only what it needs.
-fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
-    let s = section(w, body, "With a key");
+fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+    let s = section(w, body, "Services and local models");
     let accounts = p.settings.accounts;
     let count = w.memo(move |w| {
         array(&w.get(accounts)["providers"])
             .iter()
-            .filter(|d| takes_key(d))
+            .filter(|d| searchable(d))
             .count()
     });
     let search = hinted_with(w, s, "Search providers", 256, move |w| {
         match w.read(count) {
-            0 => "Search services that take a key".into(),
-            n => format!("Search {n} services that take a key").into(),
+            0 => "Search providers".into(),
+            n => format!("Search {n} providers, including Ollama").into(),
         }
     });
     let list = super::parts::list(w, s);
     let chosen = w.signal(None::<Value>);
     let query = typed(w, search);
+    // A different search starts a new choice. Discard the previous
+    // connection form, including any key typed for that provider.
+    w.effect(move |w| {
+        w.read(query);
+        w.set(chosen, None);
+    });
     // Nothing typed, nothing listed: the list takes no room.
     only_when(w, list, move |w| !w.read(query).is_empty());
     // The services, kept while the answer stays the same: a new Accounts reply does not
@@ -994,7 +1000,7 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             let matches: Vec<&Value> = array(&all["providers"])
                 .iter()
                 .filter(|d| {
-                    takes_key(d)
+                    searchable(d)
                         && (service(text(d, "label")).to_lowercase().contains(&query)
                             || text(d, "id").to_lowercase().contains(&query))
                 })
@@ -1053,22 +1059,27 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 let value = line(w, form, "Key");
                 secret(w, value, &format!("{name} key"))
             });
+            let address = (text(&d, "id") == "ollama").then(|| {
+                let value = line(w, form, "Server");
+                let server = field(w, value, "Ollama server", text(&d, "endpoint"), 4096);
+                note(
+                    w,
+                    form,
+                    "Use the server address without /v1. No key needed.",
+                );
+                server
+            });
             let p = panel.clone();
-            let endpoint = d["endpoint"].clone();
             let row = buttons(w, form);
             action(w, row, "Connect", move |w| {
                 let typed = key.map(|k| look::field_text(w, k)).unwrap_or_default();
                 if let Some(k) = key {
                     w.set_field_text(k, "");
                 }
-                connect_with(
-                    &p,
-                    w,
-                    text(&d, "id"),
-                    text(&method, "id"),
-                    endpoint.clone(),
-                    typed,
-                );
+                let endpoint = address
+                    .map(|server| Value::from(look::field_text(w, server)))
+                    .unwrap_or_else(|| d["endpoint"].clone());
+                connect_with(&p, w, text(&d, "id"), text(&method, "id"), endpoint, typed);
             });
         });
     });
@@ -1125,25 +1136,37 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let endpoint = field(w, value, "Endpoint", "", 4096);
     let value = line(w, s, "Key");
     let key = secret(w, value, "Endpoint key");
-    note(w, s, "Leave the key empty when the endpoint needs none.");
+    note(
+        w,
+        s,
+        "Use the OpenAI-compatible base URL, including /v1 if required. Leave the key empty when the endpoint needs none.",
+    );
     let panel = p.clone();
     let row = buttons(w, s);
     action(w, row, "Connect endpoint", move |w| {
+        let url = look::field_text(w, endpoint);
+        if url.trim().is_empty() {
+            w.set(panel.settings.note, "Enter the endpoint URL first.".into());
+            w.set_focus(Some(endpoint));
+            return;
+        }
         let all = w.untrack(|w| w.get(panel.settings.accounts));
         let typed = look::field_text(w, key);
         w.set_field_text(key, "");
-        let url = look::field_text(w, endpoint);
-        // The first provider that takes a custom endpoint, with or without a key.
+        // The protocol must not depend on the order of the provider catalog.
         let Some((provider, method)) = array(&all["providers"]).iter().find_map(|d| {
+            if text(d, "id") != "openai" {
+                return None;
+            }
             let wanted = if typed.is_empty() { "none" } else { "api_key" };
             array(&d["auth_methods"])
                 .iter()
-                .find(|m| text(m, "kind") == wanted && text(d, "id") != "chatgpt")
+                .find(|m| text(m, "kind") == wanted)
                 .map(|m| (text(d, "id").to_owned(), text(m, "id").to_owned()))
         }) else {
             w.set(
                 panel.settings.note,
-                "No provider here takes a custom endpoint.".into(),
+                "The OpenAI-compatible connection is unavailable.".into(),
             );
             return;
         };

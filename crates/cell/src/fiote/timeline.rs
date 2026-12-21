@@ -263,6 +263,19 @@ impl Timeline<'_> {
                 .map_err(|error| error.to_string())?
                 .created
                 .ok_or("Could not save tool summary.")?;
+            // The sidebar can refresh after any action. Mark the source
+            // before the new thread exists, then fill in its ID below.
+            self.engine
+                .act(
+                    Action::SetExtension {
+                        target: message.clone(),
+                        namespace: "lince.tool-call".into(),
+                        fds: json!({"id":id,"status":"in_progress"}),
+                    },
+                    None,
+                )
+                .await
+                .map_err(|error| error.to_string())?;
             let thread = self
                 .engine
                 .act(

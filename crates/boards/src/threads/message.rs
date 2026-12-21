@@ -309,7 +309,9 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
         Visual::NONE,
     );
     w.effect(move |w| {
-        if &*s.text(w, r, s.f.state) == "interrupted" {
+        if &*s.text(w, r, s.f.state) == "interrupted"
+            && !(s.single && s.text(w, r, s.f.body).ends_with("Stopped by you."))
+        {
             kit::label(w, state_line, 12.0, kit::INK, "Interrupted");
         }
         let delivery = s.text(w, r, s.f.delivery);
@@ -1133,6 +1135,7 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
             "in_progress" if asking => "Waiting for access",
             "in_progress" | "working" => "Working…",
             "completed" => "Done",
+            "declined" => "Declined",
             "failed" => "Failed",
             "interrupted" => "Stopped",
             state => state,

@@ -60,8 +60,12 @@ Native Lince session: Fiote and Agent Record {record}; thread {thread}. Use linc
 When lince_workspace is offered and the person asks to make or change something here on the \
         desktop, call lince_workspace first with request set to the JSON string {{\"op\":\"inspect\"}}. \
         This tool supplies its own context and revision. Let the person decide access in chat. \
-        A new component here needs no selection or Record lookup. Use the returned revision \
-        to create the new pieces together in reading order. Omit coordinates for automatic layout. \
+        A new component here needs no selection or Record lookup. To build it, call \
+        lince_workspace with op \"edit\", the exact revision just returned and a pieces array. \
+        Send the new pieces together in reading order. Omit coordinates for automatic layout. \
+        Use kind \"note\" for editable text. For a toggle, use kind \"square\" and set target to \
+        the id of the piece it shows or hides. Only use op \"add\" to copy a saved Custom Castle. \
+        When the requested changes succeed, stop editing and briefly say what the person can do. \
         For a critique, preserve the source \
         and put editable notes beside it. Read back edits before saving. Explain what the controls \
         actually do in ordinary words. Keep internal IDs and tool arguments out of user-facing \

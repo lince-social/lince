@@ -216,6 +216,12 @@ wait gone button "Allow here" in "Fiote Castle"
 wait for label "Workspace access or the change was refused*" in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait gone label "Needs you" in "Fiote Castle"
+wait for label "Declined" in "Fiote Castle" count 1
+wait for label "Stopped" in "Fiote Castle" count 1
+wait for label "Stopped by you." in "Fiote Castle" count 1
+expect label "Failed" in "Fiote Castle" absent
+wait rest
+snapshot "declined"
 expect button "Workspace access" in "Fiote Castle" absent
 expect field "Editable text in Sand" count 2
 click button "Build a project card here*" in "Fiote Castle"

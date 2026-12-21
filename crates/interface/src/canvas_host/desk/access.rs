@@ -65,7 +65,7 @@ pub(crate) fn stop(w: &mut World, target: Option<(&str, &str)>) {
         for (_, b) in std::mem::take(&mut *s.rows.borrow_mut()) {
             b.grant.revoke();
             if let Some(p) = b.pending {
-                p.work.fail("The operator stopped all Fiotes");
+                p.work.fail(WorkspaceCall::STOPPED);
             }
         }
         bump(w, &s);
@@ -82,7 +82,7 @@ pub(crate) fn turn(w: &mut World, key: Key, stop: bool) {
             .get(&key)
             .is_some_and(|b| b.pending.is_some())
         {
-            remove(w, &key, "The operator stopped this turn");
+            remove(w, &key, WorkspaceCall::STOPPED);
         } else if let Some(b) = s.rows.borrow_mut().get_mut(&key) {
             b.grant.interrupt();
             b.text = "Stopped · completed edits kept".into();
@@ -436,7 +436,12 @@ fn banner(
                     lince_controls::popup::close(w, popup);
                 }
             });
-            look::tip(w, n, "Bring the sketch into view at the current zoom.", false);
+            look::tip(
+                w,
+                n,
+                "Bring the sketch into view at the current zoom.",
+                false,
+            );
             if let Some(h) = w.rows.handlers.get_mut(&n) {
                 h.keep_selection = true;
             }
@@ -483,7 +488,7 @@ fn banner(
                 .get(&k)
                 .is_some_and(|b| b.order == order)
             {
-                remove(w, &k, "The operator declined workspace access")
+                remove(w, &k, WorkspaceCall::DECLINED)
             }
         },
     );

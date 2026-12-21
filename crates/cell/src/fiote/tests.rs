@@ -3494,6 +3494,41 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
     timeline.activity(&serde_json::json!({"sessionUpdate":"tool_call_update","toolCallId":"read","rawOutput":"late output"})).await.unwrap();
     assert_eq!(rows(&host, transcript).await.len(), 2);
     assert_eq!(rows(&host, &thread).await.len(), 3);
+    // Only a workspace request that the person refused gets that status.
+    // A genuine error remains visible without quotes around its message.
+    let declined = engine::canvas::WorkspaceCall::DECLINED;
+    let stopped = engine::canvas::WorkspaceCall::STOPPED;
+    let changed = "The workspace changed.";
+    for (id, workspace, error, status, preview) in [
+        ("visit", true, declined, "declined", ""),
+        ("stop", true, stopped, "interrupted", ""),
+        ("other", false, declined, "failed", declined),
+        ("change", true, changed, "failed", changed),
+    ] {
+        timeline
+            .native_activity(
+                id,
+                &serde_json::json!({
+                    "title": id, "status": "in_progress", "workspace": workspace,
+                }),
+            )
+            .await;
+        timeline
+            .native_activity(
+                id,
+                &serde_json::json!({"status":"failed","rawOutput":error}),
+            )
+            .await;
+        let messages = rows(&host, &thread).await;
+        let row = messages.iter().find(|row| row.body == id).unwrap();
+        let task =
+            store::records::get_extension(&host.engine.store.pool, &row.uid, "lince.tool-call")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(task["status"], status);
+        assert_eq!(task["preview"], preview);
+    }
     native.close().await;
 }
 

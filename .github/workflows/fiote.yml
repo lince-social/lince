@@ -6,13 +6,18 @@ on:
     branches:
       - 'fiote-*'
   workflow_dispatch:
+    inputs:
+      desktop:
+        description: Test the optimized Linux desktop with Fiote and keep a runnable copy
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 # A newer push supersedes the checks of an older one on the same branch.
 concurrency:
-  group: fiote-${{ github.ref }}
+  group: fiote-${{ github.ref }}-${{ inputs.desktop && 'desktop' || 'checks' }}
   cancel-in-progress: true
 
 env:
@@ -25,6 +30,7 @@ env:
 
 jobs:
   fiote:
+    if: ${{ !inputs.desktop }}
     name: Fiote (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -98,3 +104,54 @@ jobs:
         with:
           path: ${{ steps.cache.outputs.paths }}
           key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
+
+  # An opt-in trial of the product binary. Only build.yml can publish a release.
+  desktop:
+    if: inputs.desktop
+    name: Fiote desktop trial
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      LINCE_REVISION: ${{ github.sha }}
+      BUILD_TARGET: x86_64-unknown-linux-gnu
+      CARGO_PROFILE_RELEASE_LTO: thin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+          targets: ${{ env.BUILD_TARGET }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        with:
+          scope: fiote-desktop
+          target: ${{ env.BUILD_TARGET }}
+          fallback-scope: linux-release
+      - name: Exercise chat, settings and workspace edits with the desktop app
+        run: bash .github/test-fiote.sh desktop
+      - name: Draw the card and check the controls using the same executable
+        run: bash .github/test-fiote.sh pictures lince
+      - name: Keep the reports and pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fiote-desktop-evidence-${{ github.sha }}
+          path: |
+            fiote-out/fiote-cases.json
+            fiote-pictures/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Preserve the executable bit in the test bundle
+        run: |
+          cd fiote-out
+          sha256sum lince project-plan.castle build-info.json fiote-cases.json > SHA256SUMS
+          tar -czf ../fiote-desktop.tar.gz lince project-plan.castle build-info.json fiote-cases.json SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fiote-desktop-test-${{ github.sha }}
+          path: fiote-desktop.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

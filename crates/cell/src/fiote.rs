@@ -2156,11 +2156,22 @@ impl Host {
                 Ok(body) => (body, MessageState::Finished),
                 Err(error) => {
                     let partial = output.text.lock().await.clone();
+                    // Native conversations already show each tool's outcome
+                    // next to its speaker. A deliberate stop needs no second
+                    // list of internal call IDs or failure heading.
+                    let ending = if output.timeline.is_some()
+                        && *this_run.borrow()
+                        && error.starts_with("Stopped by you.")
+                    {
+                        "Stopped by you.".to_owned()
+                    } else {
+                        format!("Fiote stopped: {error}")
+                    };
                     (
                         if partial.is_empty() {
-                            format!("Fiote stopped: {error}")
+                            ending
                         } else {
-                            format!("{partial}\n\nFiote stopped: {error}")
+                            format!("{partial}\n\n{ending}")
                         },
                         MessageState::Interrupted,
                     )

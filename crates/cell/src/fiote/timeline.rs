@@ -25,6 +25,7 @@ pub(super) struct State {
 pub(super) struct Call {
     message: String,
     thread: String,
+    workspace: bool,
     bytes: usize,
     previous: String,
     status: String,
@@ -294,6 +295,7 @@ impl Timeline<'_> {
                 Call {
                     message,
                     thread,
+                    workspace: value["workspace"] == true,
                     bytes: 0,
                     previous: String::new(),
                     status: String::new(),
@@ -332,11 +334,30 @@ impl Timeline<'_> {
         if let Some(diff) = value["diff"].as_str() {
             parts.push(diff.into());
         }
-        if let Some(output) = value.get("rawOutput").filter(|v| !v.is_null()) {
-            parts.push(format!(
-                "Output\n{}",
-                serde_json::to_string_pretty(output).map_err(|error| error.to_string())?
-            ));
+        // A person can stop a turn before or after the desktop releases
+        // its pending request. Both orders should show the same status.
+        let decision = if call.workspace && value["status"] == "failed" {
+            match value["rawOutput"].as_str() {
+                Some(engine::canvas::WorkspaceCall::DECLINED) => Some("declined"),
+                Some(engine::canvas::WorkspaceCall::STOPPED) => Some("interrupted"),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if decision.is_none()
+            && let Some(output) = value.get("rawOutput").filter(|v| !v.is_null())
+        {
+            if value["status"] == "failed"
+                && let Some(reason) = output.as_str()
+            {
+                parts.push(reason.to_owned());
+            } else {
+                parts.push(format!(
+                    "Output\n{}",
+                    serde_json::to_string_pretty(output).map_err(|error| error.to_string())?
+                ));
+            }
         }
         let detail = parts.join("\n\n");
         let retained = self.engine.store.pool.clone();
@@ -393,10 +414,14 @@ impl Timeline<'_> {
             || value["content"]
                 .as_array()
                 .is_some_and(|blocks| blocks.iter().any(|block| block["type"] == "diff"));
-        let status = value
-            .get("status")
-            .cloned()
-            .unwrap_or_else(|| old["status"].clone());
+        let status = if let Some(outcome) = decision {
+            json!(outcome)
+        } else {
+            value
+                .get("status")
+                .cloned()
+                .unwrap_or_else(|| old["status"].clone())
+        };
         call.status = status.as_str().unwrap_or_default().into();
         if detail.is_empty() {
             preview = old["preview"].as_str().unwrap_or("").into();

@@ -424,6 +424,9 @@ pub struct WorkspaceCall {
 }
 
 impl WorkspaceCall {
+    /// A person's decision in Fiote, distinct from a broken desktop tool.
+    pub const DECLINED: &str = "The operator declined workspace access";
+    pub const STOPPED: &str = "The operator stopped this turn";
     /// Upper bound on the time an operator can answer a desktop prompt.
     pub const TIMEOUT: Duration = Duration::from_secs(120);
 }

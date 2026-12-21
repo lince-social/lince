@@ -63,12 +63,20 @@ case "${1:-}" in
         run cargo test --locked -p lince-interface --lib -- \
             geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote driver::case::tests:: driver::provider::tests::
         ;;
-    cases)
-        cargo build --locked -p lince-interface --bin lince-interface
+    cases|desktop)
         mkdir -p fiote-out
-        cp target/debug/lince-interface fiote-out/
+        if [[ $1 == desktop ]]; then
+            cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park
+            binary=fiote-out/lince
+            cp "target/$BUILD_TARGET/release/lince" "$binary"
+            "$binary" --build-info > fiote-out/build-info.json
+        else
+            cargo build --locked -p lince-interface --bin lince-interface
+            binary=fiote-out/lince-interface
+            cp target/debug/lince-interface "$binary"
+        fi
         # The null host draws nothing: every wait and expectation but `painted`.
-        run bash -c 'TMPDIR="$HOME" target/debug/lince-interface drive --keep --host null --suite fiote > fiote-out/fiote-cases.json'
+        run bash -c 'TMPDIR="$HOME" "$1" drive --keep --host null --suite fiote > fiote-out/fiote-cases.json' bash "$binary"
         # Publish only the example that the offline restart loaded from Custom Castles.
         # The EXIT trap removes the rest of the disposable workspace.
         if (( ${#failed[@]} == 0 )); then
@@ -76,13 +84,15 @@ case "${1:-}" in
         fi
         ;;
     pictures)
-        # Draw the exact executable from the cases job. The provider is on loopback.
+        # Draw the executable that passed the cases. The provider is on loopback.
+        binary=${2:-lince-interface}
+        [[ $binary == lince || $binary == lince-interface ]]
         bash .github/test-desktop.sh --image-only
         python3 -B institute/trails/design/evidence/fiote/review.py "$scratch/review"
         mkdir -p fiote-pictures
         docker run --rm --network none --user "$(id -u):$(id -g)" \
-            --env RUST_MIN_STACK \
-            --mount "type=bind,source=$PWD/fiote-out/lince-interface,target=/usr/local/bin/lince-interface,readonly" \
+            --env RUST_MIN_STACK --env "FIOTE_BINARY=$binary" \
+            --mount "type=bind,source=$PWD/fiote-out/$binary,target=/usr/local/bin/$binary,readonly" \
             --mount "type=bind,source=$PWD/crates/interface/cases,target=/cases,readonly" \
             --mount "type=bind,source=$scratch/review,target=/review,readonly" \
             --mount "type=bind,source=$PWD/fiote-pictures,target=/pictures" \
@@ -92,7 +102,7 @@ case "${1:-}" in
                 export XDG_STATE_HOME="$HOME/state" XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data"
                 mkdir -m 700 "$XDG_RUNTIME_DIR"
                 dpkg-query -W mesa-vulkan-drivers
-                lince-interface drive --host headless --patient --pictures /pictures \
+                "$FIOTE_BINARY" drive --host headless --patient --pictures /pictures \
                     /review/setup.case /cases/fiote-accounts.case /cases/fiote-ollama{,-reopen}.case \
                     /cases/fiote-workspace{,-reopen}.case /review/project-*.case \
                     /review/{compact,wide}.case /cases/protein-filter.case /review/stream.case > /pictures/fiote-pictures.json

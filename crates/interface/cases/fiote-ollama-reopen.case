@@ -3,7 +3,7 @@
 case fiote_ollama_reopen
 after "fiote_ollama"
 tags fiote
-output 1600x900
+output 1280x720
 timeout 30
 patience 10
 data "fiote-ollama"
@@ -25,4 +25,7 @@ wait for button "Toggle details" inside
 click button "Toggle details"
 wait for label "Text in Sand" showing 2
 wait rest
+expect button "Toggle details" inside
+expect field "Editable text in Sand" inside
+expect field "Message" in "Fiote Castle" inside
 snapshot "restored"

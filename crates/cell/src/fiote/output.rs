@@ -79,6 +79,7 @@ impl TextOutput for Output<'_> {
                     &serde_json::json!({
                         "title": title,
                         "status": "in_progress",
+                        "workspace": call.name == "lince_workspace",
                         "rawInput": input,
                     }),
                 )

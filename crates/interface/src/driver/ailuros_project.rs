@@ -706,6 +706,9 @@ pub(crate) struct Shared {
     /// The receipt of the last revision the destination accepted through its grant: what a
     /// reconciliation after an interrupted save compares the destination against.
     pub(crate) accepted: RefCell<Option<Receipt>>,
+    /// One grant write can be in flight. Interrupted or refused snapshots can
+    /// remain pending after that write has finished.
+    pub(crate) publishing: Cell<bool>,
     /// The receipt of a save staged and not yet accepted by the destination.
     pub(crate) pending: RefCell<Option<Receipt>>,
     /// Whether [`Shared::pending`] is a copy's: a copy's receipt is never adopted, because a copy
@@ -1213,6 +1216,9 @@ fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
             let Some(shared) = view.shared(w) else {
                 return view.say(w, "Open or start a project before reconciling a save.");
             };
+            if shared.publishing.get() {
+                return view.say(w, project::WRITING);
+            }
             *shared.destination.borrow_mut() = Some(Arc::from(source));
             shared.stamp.set(None);
             project::check_destination(w, &view);
@@ -1242,6 +1248,9 @@ fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
             let Some(shared) = view.shared(w) else {
                 return view.say(w, "Open or start a project before saving it.");
             };
+            if shared.publishing.get() {
+                return view.say(w, project::WRITING);
+            }
             *shared.destination.borrow_mut() = Some(Arc::from(source));
             shared.stamp.set(None);
             project::publish(w, &view, &shared, ask == Ask::SaveCopy);
@@ -1684,6 +1693,7 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         staging: RefCell::default(),
         accepted: RefCell::default(),
         pending: RefCell::default(),
+        publishing: Cell::new(false),
         pending_copy: Cell::new(false),
         work: bench::Work::new(w, root, owner),
         firmware_runs: RefCell::default(),

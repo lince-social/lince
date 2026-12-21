@@ -863,8 +863,14 @@ fn review(shared: &Rc<Shared>) -> String {
     )
 }
 
+pub(super) const WRITING: &str =
+    "A revision is being written. Wait for the save receipt before changing its destination or saving again.";
+
 /// Stages the snapshot, validates it where it is staged, and publishes it through the write grant.
 pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, copy: bool) {
+    if shared.publishing.get() {
+        return view.say(w, WRITING);
+    }
     let Some(destination) = shared.destination.borrow().clone() else {
         return view.say(
             w,
@@ -922,6 +928,7 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
             session.prepare_revision(&staged, Expectation::absent())
         }
     };
+    let mut request = None;
     let said = match outcome {
         Ok(Prepared::Written {
             receipt,
@@ -939,10 +946,9 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
             };
             let id = w.save_file(&destination, Arc::from(bytes), shared.stamp.get());
             *shared.pending.borrow_mut() = Some(receipt.clone());
+            shared.publishing.set(true);
             shared.pending_copy.set(copy);
-            let v = view.clone();
-            let s = shared.clone();
-            w.on_saved(id, move |w, written| written_text(w, &v, &s, written));
+            request = Some(id);
             // Experiment evidence run on a frozen draft whose inputs changed since is named.
             let stale = if stale.is_empty() {
                 String::new()
@@ -970,6 +976,12 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
         ),
         Err(e) => refusal("Save revision", &e),
     };
+    if let Some(id) = request {
+        let v = view.clone();
+        let s = shared.clone();
+        let notice = said.clone();
+        w.on_saved(id, move |w, written| written_text(w, &v, &s, written, &notice));
+    }
     *shared.staging.borrow_mut() = Some(staging);
     *shared.work.receipt.borrow_mut() = Some(said.clone());
     shared.changed(w);
@@ -1090,6 +1102,9 @@ pub(crate) fn check_destination(w: &mut World, view: &Rc<Castle>) {
 
 /// Why no save may start yet: a recovered draft's save in progress, not yet reconciled.
 fn reconcile_first(shared: &Shared) -> Option<String> {
+    if shared.publishing.get() {
+        return Some(WRITING.to_owned());
+    }
     shared.unreconciled.borrow().as_ref().map(|revision| {
         format!(
             "Not saved: a save of revision {revision} was in progress when this draft was last \
@@ -1279,10 +1294,19 @@ pub(super) fn share(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, desti
 }
 
 /// What became of the publish through the grant.
-fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: Written) {
-    if view.gone.get() {
-        return;
-    }
+fn written_text(
+    w: &mut World,
+    view: &Rc<Castle>,
+    shared: &Rc<Shared>,
+    written: Written,
+    staging_notice: &str,
+) {
+    shared.publishing.set(false);
+    // The receipt belongs to the session, even if the initiating view closed.
+    // An action since staging (for example Prepare handoff) owns its notice.
+    let replace = !view.gone.get()
+        && view.shared(w).is_some_and(|current| Rc::ptr_eq(shared, &current))
+        && showing_staged(&w.get(view.notice), shared.work.receipt.borrow().as_deref(), staging_notice);
     let said = match written {
         Written::Accepted { hash } => {
             shared.stamp.set(Some(hash));
@@ -1320,8 +1344,16 @@ fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: 
     let replies = &shared.work.save_replies;
     replies.set(replies.get().saturating_add(1));
     *shared.work.receipt.borrow_mut() = Some(said.clone());
-    shared.changed(w);
-    view.say(w, said);
+    if shared.owner.get().is_some() {
+        shared.changed(w);
+    }
+    if replace {
+        view.say(w, said);
+    }
+}
+
+fn showing_staged(notice: &str, receipt: Option<&str>, staged: &str) -> bool {
+    receipt == Some(staged) && staged == notice
 }
 
 /// The way on from every save the destination did not accept.
@@ -1725,6 +1757,15 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_save_reply_leaves_a_newer_handoff_notice_in_place() {
+        let staged = "Staged project Handoff review revision one";
+        assert!(showing_staged(staged, Some(staged), staged));
+        assert!(!showing_staged("Handoff for project Handoff review", Some(staged), staged));
+        assert!(!showing_staged(staged, Some("Staged project another revision"), staged));
+        assert!(!showing_staged(staged, None, staged));
+    }
 
     #[test]
     fn every_save_not_accepted_keeps_the_draft_and_names_the_way_on() {

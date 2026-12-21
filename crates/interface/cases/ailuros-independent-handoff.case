@@ -62,7 +62,7 @@ click field "Name" in "File picker"
 type "Release.ailuros"
 key Enter
 wait gone group "File picker"
-wait for label "Save receipt" in "Ailuros Project" value "*project Handoff review*"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Handoff review · revision * · digest *"
 
 # The recipient has no optional service, no local library and no token; every required operation,
 # the one the dependency affects among them, is checked, and nothing is blocked.

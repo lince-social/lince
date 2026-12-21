@@ -66,4 +66,4 @@ click field "Name" in "File picker"
 type "Kept.ailuros"
 key Enter
 wait gone group "File picker"
-wait for label "Save receipt" in "Ailuros Project" value "*project Kept review*"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Kept review · revision * · digest *"

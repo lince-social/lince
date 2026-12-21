@@ -715,9 +715,7 @@ impl Session {
             return Err("Renew access for another editing session".into());
         }
         if r["revision"] != self.revision(scene) {
-            return Err(
-                "The workspace changed. Inspect again and keep the person's corrections.".into(),
-            );
+            return Err(WorkspaceCall::CHANGED.into());
         }
         self.inspect(scene)?;
         let mut pieces = self.pieces.clone();

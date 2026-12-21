@@ -109,7 +109,7 @@ pub(super) fn row(
     let s = st.clone();
     w.effect(move |w| match w.read(at) {
         (Some(Row::Message(r)), above) => message(w, row, r, above, &s, false),
-        (Some(Row::Steps(ids)), above) => steps(w, row, ids, above, &s),
+        (Some(Row::Steps { ids, retries }), above) => steps(w, row, ids, retries, above, &s),
         (Some(Row::Sending(id)), _) => sending(w, row, id, &s),
         _ => {}
     });
@@ -146,7 +146,7 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
     let name = st.text(w, r, f.author);
     let above_name = match above {
         Some(Row::Message(p)) => Some(st.text(w, p, f.author)),
-        Some(Row::Steps(ids)) => ids.last().map(|p| st.text(w, *p, f.author)),
+        Some(Row::Steps { ids, .. }) => ids.last().map(|p| st.text(w, *p, f.author)),
         _ => None,
     };
     if above_name.as_deref() != Some(&*name) {
@@ -200,7 +200,14 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
 
 /// Only the short result is visible at rest. Opening the group uses the
 /// original messages so keyboard and pointer actions remain available.
-fn steps(w: &mut World, row: NodeIdx, ids: Rc<[RecordId]>, above: Option<Row>, st: &Rc<St>) {
+fn steps(
+    w: &mut World,
+    row: NodeIdx,
+    ids: Rc<[RecordId]>,
+    retries: usize,
+    above: Option<Row>,
+    st: &Rc<St>,
+) {
     let Some(&last) = ids.last() else { return };
     author(w, row, ids[0], above, st);
     let step = st.text(w, last, st.f.tool);
@@ -218,7 +225,17 @@ fn steps(w: &mut World, row: NodeIdx, ids: Rc<[RecordId]>, above: Option<Row>, s
         },
         Visual::NONE,
     );
-    kit::label(w, line, 13.0, kit::MUTED, outcome);
+    if retries == 0 || outcome != "Saved a Custom Castle" {
+        kit::label(w, line, 13.0, kit::MUTED, outcome);
+    }
+    if retries != 0 {
+        let note = match retries {
+            1 => "Saved after one retry".to_owned(),
+            2 => "Saved after two retries".to_owned(),
+            n => format!("Saved after {n} retries"),
+        };
+        kit::label(w, line, 13.0, kit::MUTED, &note);
+    }
     let open = w.signal(false);
     let button = w.node(
         line,

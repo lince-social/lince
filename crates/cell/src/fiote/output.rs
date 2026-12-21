@@ -86,6 +86,8 @@ impl TextOutput for Output<'_> {
         }
         if let Some(timeline) = &self.timeline {
             let title = step_title(&call.name, &call.arguments);
+            let save = (call.name == "lince_workspace" && call.arguments["op"] == "save")
+                .then_some(&call.arguments);
             let input = match call.name.as_str() {
                 "create_file" | "write_file" | "edit_file" | "read_file" | "list_directory" => {
                     serde_json::json!({"path": call.arguments["path"]})
@@ -100,6 +102,8 @@ impl TextOutput for Output<'_> {
                         "title": title,
                         "status": "in_progress",
                         "workspace": call.name == "lince_workspace",
+                        "save_name": save.and_then(|s| s["name"].as_str()),
+                        "save_group": save.and_then(|s| s["group"].as_str()),
                         "rawInput": input,
                     }),
                 )

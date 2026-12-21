@@ -450,18 +450,35 @@ fn project_card(body: &Value, copy: bool) -> Answer {
         return Answer::Fail;
     };
     if last["role"] == "user" {
-        return Answer::Workspace(
-            if copy {
-                "inspect_card"
-            } else {
-                "inspect_canvas"
-            },
-            json!({"op":"inspect"}),
-        );
+        if copy {
+            // Replay a local model's first two attempts to save after a
+            // person typed into the card. Neither may replace the edit.
+            return Answer::Workspace(
+                "missing_group",
+                json!({"op":"save","name":"Project plan","revision":"before-typing"}),
+            );
+        }
+        return Answer::Workspace("inspect_canvas", json!({"op":"inspect"}));
     }
     let response: Value =
         serde_json::from_str(last["content"].as_str().unwrap_or("")).unwrap_or(Value::Null);
     let result = &response["result"];
+    let call = last["tool_call_id"].as_str();
+    if copy && last["role"] == "tool" && response["ok"] == false {
+        let why = response["error"].as_str().unwrap_or_default();
+        match call {
+            Some("missing_group") if why.starts_with("Nothing was saved.") => {
+                return Answer::Workspace(
+                    "old_revision",
+                    json!({"op":"save","name":"Project plan","group":"sketch","revision":"before-typing"}),
+                );
+            }
+            Some("old_revision") if why == engine::canvas::WorkspaceCall::CHANGED => {
+                return Answer::Workspace("inspect_card", json!({"op":"inspect"}));
+            }
+            _ => {}
+        }
+    }
     if last["role"] != "tool" || response["ok"] != true || !result["revision"].is_string() {
         return say("Workspace access or the change was refused.");
     }
@@ -470,7 +487,6 @@ fn project_card(body: &Value, copy: bool) -> Answer {
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let call = last["tool_call_id"].as_str();
     if call.is_none() && body["model"] != "workshop:local" {
         return Answer::Fail;
     }

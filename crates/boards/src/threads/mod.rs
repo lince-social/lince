@@ -1129,11 +1129,11 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     composer::composer(w, col, st);
 }
 
-/// Completed steps of one native workspace reply share a disclosure.
+/// Steps of one native workspace reply share a disclosure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
     Message(RecordId),
-    Steps(Rc<[RecordId]>),
+    Steps { ids: Rc<[RecordId]>, retries: usize },
     Sending(u64),
 }
 
@@ -1141,20 +1141,51 @@ impl Row {
     fn messages(&self) -> usize {
         match self {
             Self::Message(_) => 1,
-            Self::Steps(ids) => ids.len(),
+            Self::Steps { ids, .. } => ids.len(),
             Self::Sending(_) => 0,
         }
     }
 }
 
-/// A waiting request, an error, a diff or another speaker breaks the group.
-/// Each message still has its own Record, order, actions and transcript.
-fn group_steps(messages: &[(RecordId, Option<String>)]) -> Vec<Row> {
+/// Read back from a confirmed save. A rejected attempt stays visible on its
+/// own until the matching successful save is in the same run of steps.
+#[derive(Default)]
+struct StepRun {
+    reply: String,
+    retries: rustc_hash::FxHashSet<String>,
+}
+
+impl StepRun {
+    fn preceding(&mut self, step: &str) -> Option<(String, bool)> {
+        let v: serde_json::Value = serde_json::from_str(step).ok()?;
+        if let Some(id) = v["workspace_recheck"].as_str() {
+            return self.retries.remove(id).then(|| (self.reply.clone(), true));
+        }
+        let reply = v["workspace_reply"].as_str()?;
+        if self.reply != reply {
+            self.retries.clear();
+            self.reply = reply.to_owned();
+        }
+        if let Some(ids) = v["workspace_retries"].as_array() {
+            for id in ids.iter().filter_map(serde_json::Value::as_str) {
+                self.retries.insert(id.to_owned());
+            }
+        }
+        Some((reply.to_owned(), false))
+    }
+}
+
+/// Waiting, an unresolved failure, a diff or another speaker breaks the
+/// group. Every step keeps its own Record, status, actions and transcript.
+fn group_steps(messages: &[(RecordId, Option<String>, bool)]) -> Vec<Row> {
     messages
         .chunk_by(|a, b| a.1.is_some() && a.1 == b.1)
         .map(|group| match group {
-            [(id, _)] => Row::Message(*id),
-            group => Row::Steps(group.iter().map(|(id, _)| *id).collect()),
+            [(id, ..)] => Row::Message(*id),
+            group => Row::Steps {
+                ids: group.iter().map(|(id, ..)| *id).collect(),
+                retries: group.iter().filter(|(_, _, retried)| *retried).count(),
+            },
         })
         .collect()
 }
@@ -1182,19 +1213,23 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             .map(|(_, r)| r);
         let mut v = if s.single {
             let visible: Vec<_> = visible.collect();
-            let keyed: Vec<_> = visible
+            let mut run = StepRun::default();
+            let mut keyed: Vec<_> = visible
                 .into_iter()
+                .rev()
                 .map(|r| {
                     let step = s.text(w, r, s.f.tool);
-                    let reply = (!step.is_empty())
-                        .then(|| {
-                            let v: serde_json::Value = serde_json::from_str(&step).ok()?;
-                            v["workspace_reply"].as_str().map(str::to_owned)
-                        })
-                        .flatten();
-                    (r, reply)
+                    if !step.is_empty()
+                        && let Some((reply, retried)) = run.preceding(&step)
+                    {
+                        (r, Some(reply), retried)
+                    } else {
+                        run.retries.clear();
+                        (r, None, false)
+                    }
                 })
                 .collect();
+            keyed.reverse();
             group_steps(&keyed)
         } else {
             visible.map(Row::Message).collect()

@@ -207,6 +207,14 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
                     {
                         step["workspace_reply"] = reply.into();
                         step["on_canvas"] = t["on_canvas"].clone();
+                        if t["workspace_retries"].is_array() {
+                            step["workspace_retries"] = t["workspace_retries"].clone();
+                        }
+                    }
+                    if private.is_none() && t["status"] == "failed"
+                        && t["has_diff"] != true && t["workspace_recheck"] == uid
+                    {
+                        step["workspace_recheck"] = uid.into();
                     }
                     // Match the local approval by both IDs, never by a display
                     // name or by the tool transcript's separate thread.

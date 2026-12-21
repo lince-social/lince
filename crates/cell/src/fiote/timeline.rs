@@ -20,12 +20,31 @@ pub(super) struct State {
     pub closed: bool,
     pub message_id: Option<String>,
     pub calls: HashMap<String, Call>,
+    pub rejected_saves: Vec<Save>,
+}
+
+/// Match only retries of this specific save. Keep names and group IDs out
+/// of the conversation, including the tool transcript.
+pub(super) struct Save {
+    reply: String,
+    message: String,
+    name: String,
+    group: Option<String>,
+}
+
+impl Save {
+    fn retries(&self, earlier: &Self) -> bool {
+        self.reply == earlier.reply
+            && self.name == earlier.name
+            && (earlier.group.is_none() || self.group == earlier.group)
+    }
 }
 
 pub(super) struct Call {
     message: String,
     thread: String,
     workspace_reply: Option<String>,
+    save: Option<Save>,
     bytes: usize,
     previous: String,
     status: String,
@@ -296,13 +315,30 @@ impl Timeline<'_> {
                 .map_err(|error| error.to_string())?
                 .created
                 .ok_or("Could not save tool transcript.")?;
+            let workspace = native && value["workspace"] == true;
+            let save = value["save_name"]
+                .as_str()
+                .filter(|name| {
+                    workspace
+                        && !name.trim().is_empty()
+                        && name.len() <= 512
+                        && value["save_group"]
+                            .as_str()
+                            .is_none_or(|id| id.len() <= 512)
+                })
+                .map(|name| Save {
+                    reply: state.message.clone(),
+                    message: message.clone(),
+                    name: name.into(),
+                    group: value["save_group"].as_str().map(str::to_owned),
+                });
             state.calls.insert(
                 id.into(),
                 Call {
                     message,
                     thread,
-                    workspace_reply: (native && value["workspace"] == true)
-                        .then(|| state.message.clone()),
+                    workspace_reply: workspace.then(|| state.message.clone()),
+                    save,
                     bytes: 0,
                     previous: String::new(),
                     status: String::new(),
@@ -450,7 +486,33 @@ impl Timeline<'_> {
             fields["workspace_reply"] = json!(reply);
             if let Some(controls) = value["on_canvas"].as_str() {
                 fields["on_canvas"] = controls.into();
+                if let Some(saved) = &call.save {
+                    let mut retries = Vec::new();
+                    state.rejected_saves.retain(|earlier| {
+                        if saved.retries(earlier) {
+                            retries.push(earlier.message.clone());
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                    if !retries.is_empty() {
+                        fields["workspace_retries"] = json!(retries);
+                    }
+                }
             }
+        } else if status == "failed"
+            && !has_diff
+            && matches!(
+                detail.as_str(),
+                workspace_tool::SAVE | engine::canvas::WorkspaceCall::CHANGED
+            )
+            && let Some(save) = call.save.take()
+        {
+            // Neither rejection touched the canvas. Leave it visible as a
+            // failure unless a later save in this reply names it explicitly.
+            fields["workspace_recheck"] = json!(save.message);
+            state.rejected_saves.push(save);
         }
         self.engine
             .act(

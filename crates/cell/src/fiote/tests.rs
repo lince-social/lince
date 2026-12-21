@@ -3397,6 +3397,7 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
             closed: false,
             message_id: None,
             calls: HashMap::new(),
+            rejected_saves: Vec::new(),
         }),
     };
     timeline.update("Inspecting files.").await.unwrap();
@@ -3499,6 +3500,7 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
     let declined = engine::canvas::WorkspaceCall::DECLINED;
     let stopped = engine::canvas::WorkspaceCall::STOPPED;
     let changed = "The workspace changed.";
+    let mut rejected = Vec::new();
     for (id, workspace, error, status, preview) in [
         ("visit", true, declined, "declined", ""),
         ("stop", true, stopped, "interrupted", ""),
@@ -3518,12 +3520,20 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
             "failed",
             workspace_tool::SAVE,
         ),
+        (
+            "stale-save",
+            true,
+            engine::canvas::WorkspaceCall::CHANGED,
+            "failed",
+            "The canvas changed. Fiote needs to check your edits again.",
+        ),
     ] {
         timeline
             .native_activity(
                 id,
                 &serde_json::json!({
                     "title": id, "status": "in_progress", "workspace": workspace,
+                    "save_name": "Private name", "save_group": (id != "save").then_some("private-group"),
                 }),
             )
             .await;
@@ -3542,6 +3552,13 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
                 .unwrap();
         assert_eq!(task["status"], status);
         assert_eq!(task["preview"], preview);
+        assert!(task["workspace_reply"].is_null());
+        if matches!(id, "save" | "stale-save") {
+            assert_eq!(task["workspace_recheck"], row.uid);
+            rejected.push(row.uid.clone());
+        } else {
+            assert!(task["workspace_recheck"].is_null());
+        }
         if id == "save" {
             let transcript = rows(&host, task["thread"].as_str().unwrap()).await;
             assert!(
@@ -3550,6 +3567,42 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
                     .any(|row| row.body.contains(workspace_tool::SAVE))
             );
         }
+    }
+    // Only the successful save of that Castle in this reply names the
+    // earlier attempts. Nothing about the private group is published.
+    for (id, name) in [("another", "Other name"), ("saved", "Private name")] {
+        timeline
+            .native_activity(
+                id,
+                &serde_json::json!({
+                    "title":id, "status":"in_progress", "workspace":true,
+                    "save_name":name, "save_group":"private-group"
+                }),
+            )
+            .await;
+        timeline
+            .native_activity(
+                id,
+                &serde_json::json!({
+                    "status":"completed", "on_canvas":"Saved a Custom Castle"
+                }),
+            )
+            .await;
+        let messages = rows(&host, &thread).await;
+        let row = messages.iter().find(|row| row.body == id).unwrap();
+        let task =
+            store::records::get_extension(&host.engine.store.pool, &row.uid, "lince.tool-call")
+                .await
+                .unwrap()
+                .unwrap();
+        assert!(task["workspace_reply"].is_string());
+        if id == "saved" {
+            assert_eq!(task["workspace_retries"], serde_json::json!(rejected));
+        } else {
+            assert!(task["workspace_retries"].is_null());
+        }
+        assert!(!task.to_string().contains(name));
+        assert!(!task.to_string().contains("private-group"));
     }
     native.close().await;
 }

@@ -19,7 +19,7 @@ fn schema() -> Value {
         "properties":{
             "op":{"type":"string","enum":["inspect","edit","save","add","undo","navigate","view"]},
             "subject":{"type":"string","description":"Only for an existing, named subject."},
-            "revision":{"type":"string","description":"Copy exactly from the latest inspection or edit."},
+            "revision":{"type":"string","description":"Use the revision from this turn. After a new message from the person, inspect again before saving."},
             "pieces":{"type":"array","description":"Only for edit. Save takes the current group as it stands.","items":{
                 "type":"object","additionalProperties":false,"required":["id"],
                 "properties":{
@@ -52,6 +52,8 @@ pub(super) fn failure_preview(reason: &str) -> Option<&str> {
         Some(
             "Fiote needs to check the group again before saving. Your changes are still on the canvas.",
         )
+    } else if reason == engine::canvas::WorkspaceCall::CHANGED {
+        Some("The canvas changed. Fiote needs to check your edits again.")
     } else if reason.ends_with(BUILD) {
         Some("Fiote sent an invalid workspace request. Nothing changed on the canvas.")
     } else if let Some((summary, _)) = reason.split_once(" Retry the whole edit ")
@@ -229,11 +231,9 @@ To keep an existing component, inspect again. Save the current group with {"op":
             };
             if let Some(controls) = outcome {
                 answer["on_canvas"] = controls.into();
-                // Small models sometimes read a successful edit back as
-                // a receipt. Keep the revision available for the next tool.
-                if op == Some("edit") {
-                    answer["reply_guidance"] = "When the requested work is done, tell the person how to use the controls in one short sentence. Keep revisions, IDs, coordinates and receipts out of the reply.".into();
-                }
+                // Keep the revision available to the next tool, including
+                // an explicitly requested copy after a successful save.
+                answer["reply_guidance"] = "When the requested work is done, tell the person what they can use in one short sentence. Keep revisions, IDs, coordinates and receipts out of the reply.".into();
             }
         }
         Ok(answer)

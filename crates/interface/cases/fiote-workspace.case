@@ -150,8 +150,11 @@ key Enter
 wait for label "Saved Project plan and added a copy*" in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait gone label "Working…" in "Fiote Castle"
-wait for button "Show 3 steps" in "Fiote Castle"
+wait for button "Show 5 steps" in "Fiote Castle"
 expect label "Added a copy" in "Fiote Castle" shown
+expect label "Saved after two retries" in "Fiote Castle" shown
+expect label "Failed" in "Fiote Castle" absent
+expect button "Show / hide tool transcript" in "Fiote Castle" absent
 expect button "Show 2 steps" in "Fiote Castle" shown
 expect label "Done" in "Fiote Castle" absent
 wait for field "Editable text in Sand" count 2
@@ -182,14 +185,18 @@ expect button "Show on canvas" in "Fiote Castle" absent
 click button "Build a project card*" in "Fiote Castle"
 wait for button "Workspace access" in "Fiote Castle"
 wait for button "Show on canvas" in "Fiote Castle" inside
-wait for button "Show 3 steps" in "Fiote Castle"
-click button "Show 3 steps" in "Fiote Castle"
+wait for button "Show 5 steps" in "Fiote Castle"
+click button "Show 5 steps" in "Fiote Castle"
 wait for label "Done" in "Fiote Castle" count 3
-expect label "Save the sketch as a Custom Castle" in "Fiote Castle" shown
+expect label "Failed" in "Fiote Castle" count 2
+expect label "Save the sketch as a Custom Castle" in "Fiote Castle" count 3
+expect label "The canvas changed. Fiote needs to check your edits again." in "Fiote Castle" shown
+expect button "Show / hide tool transcript" in "Fiote Castle" count 2
 expect label "Add a copy to the workspace" in "Fiote Castle" shown
 expect button "Show 2 steps" in "Fiote Castle" shown
-click button "Hide 3 steps" in "Fiote Castle"
+click button "Hide 5 steps" in "Fiote Castle"
 wait gone label "Done" in "Fiote Castle"
+expect label "Failed" in "Fiote Castle" absent
 expect label "Working…" in "Fiote Castle" absent
 click button "Workspace access" in "Fiote Castle"
 wait for button "Revoke access"

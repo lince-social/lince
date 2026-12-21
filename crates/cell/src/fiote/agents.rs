@@ -742,6 +742,7 @@ impl Host {
                         closed: false,
                         message_id: None,
                         calls: HashMap::new(),
+                        rejected_saves: Vec::new(),
                     }),
                 },
                 record: record.uid.clone(),

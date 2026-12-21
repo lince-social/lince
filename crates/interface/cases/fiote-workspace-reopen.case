@@ -14,16 +14,21 @@ wait for label "Saved Project plan and added a copy*" in "Fiote Castle"
 wait for list "Threads" in "Fiote Castle" value "4 threads"
 expect button "Tool transcript*" in "Fiote Castle" absent
 wait for button "Show 2 steps" in "Fiote Castle"
-wait for button "Show 3 steps" in "Fiote Castle"
+wait for button "Show 5 steps" in "Fiote Castle"
+expect label "Saved after two retries" in "Fiote Castle" shown
+expect label "Failed" in "Fiote Castle" absent
 expect label "Added a copy" in "Fiote Castle" shown
 expect label "Done" in "Fiote Castle" absent
 click button "Show 2 steps" in "Fiote Castle"
 wait for label "Done" in "Fiote Castle" count 2
-click button "Show 3 steps" in "Fiote Castle"
+click button "Show 5 steps" in "Fiote Castle"
 wait for label "Done" in "Fiote Castle" count 5
-click button "Hide 3 steps" in "Fiote Castle"
+expect label "Failed" in "Fiote Castle" count 2
+expect button "Show / hide tool transcript" in "Fiote Castle" count 2
+click button "Hide 5 steps" in "Fiote Castle"
 click button "Hide 2 steps" in "Fiote Castle"
 wait gone label "Done" in "Fiote Castle"
+expect label "Failed" in "Fiote Castle" absent
 expect label "1 editable note · 1 toggle button · 2 fixed labels" in "Fiote Castle" shown
 expect button "Workspace access" in "Fiote Castle" absent
 expect button "Allow here" in "Fiote Castle" absent

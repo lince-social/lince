@@ -27,9 +27,9 @@ pub const TRIALS: usize = 5;
 /// Further attempts after a noisy or incomplete comparison.
 pub const REPEATS: usize = 1;
 
-/// A busy host can spoil several consecutive series. Spend this extra
-/// budget only on complete, passing series with unstable samples. Each
-/// attempt still takes all five pairs and must meet the same spread limit.
+/// A busy host can spoil several consecutive series. A complete retry can
+/// also expose a different operation that needs confirmation. Every attempt
+/// still takes all five pairs and must meet the same spread limit.
 const NOISE_RETRIES: usize = 3;
 
 /// The spread, relative to the median, past which a version's CPU or throughput samples are noisy:
@@ -356,6 +356,7 @@ pub fn paired(
 ) -> Value {
     let mut attempts: Vec<Value> = Vec::new();
     let mut first_divergence = None;
+    let mut increases = std::collections::BTreeMap::<String, usize>::new();
     let mut remaining_noise = NOISE_RETRIES;
     let mut remaining_confirmations = REPEATS;
     for attempt in 0..=REPEATS + NOISE_RETRIES {
@@ -384,8 +385,16 @@ pub fn paired(
         }
         let (candidate, baseline) = (summary(&candidate), summary(&baseline));
         let comparison = compare(&candidate, &baseline, trials);
-        let again = comparison["state"] != json!("compared")
-            || comparison["authoring"]["above_ten_percent"].as_array().is_some_and(|flags| !flags.is_empty());
+        let flags = comparison["authoring"]["above_ten_percent"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        for key in flags.iter().filter_map(Value::as_str) {
+            *increases.entry(key.to_owned()).or_default() += 1;
+        }
+        let stable = comparison["state"] == "compared";
+        let again = !stable || !flags.is_empty();
+        let new_increase = stable && !flags.is_empty() && increases.values().all(|&n| n == 1);
         let noise_only = comparison["noise_only"] == true;
         let incomplete = comparison["measurement_complete"] != true;
         attempts.push(json!({
@@ -410,6 +419,10 @@ pub fn paired(
             if incomplete {
                 remaining_noise = 0;
             }
+        } else if new_increase && remaining_noise > 0 {
+            // A different operation crossed the threshold on the confirmation.
+            // Use a remaining full series to check it, within the same cap.
+            remaining_noise -= 1;
         } else {
             break;
         }
@@ -419,15 +432,10 @@ pub fn paired(
     if attempts.len() > 1
         && last["comparison"]["authoring"].is_object()
     {
-        let mut counts = std::collections::BTreeMap::new();
-        for attempt in &attempts {
-            if let Some(flags) = attempt["comparison"]["authoring"]["above_ten_percent"].as_array() {
-                for key in flags.iter().filter_map(Value::as_str) {
-                    *counts.entry(key).or_insert(0) += 1;
-                }
-            }
-        }
-        let repeated: Vec<_> = counts.into_iter().filter_map(|(key, n)| (n > 1).then_some(key)).collect();
+        let repeated: Vec<_> = increases
+            .into_iter()
+            .filter_map(|(key, n)| (n > 1).then_some(key))
+            .collect();
         last["comparison"]["authoring"]["repeated_increases"] = json!(repeated);
     }
     json!({
@@ -456,7 +464,13 @@ pub(super) fn finish(result: &mut Value, report: Value, file: &std::path::Path) 
     let repeated = report["comparison"]["authoring"]["repeated_increases"]
         .as_array()
         .filter(|alerts| !alerts.is_empty());
-    let clean = complete && repeated.is_none() && report["comparison"]["state"] == "compared";
+    let outstanding = report["comparison"]["authoring"]["above_ten_percent"]
+        .as_array()
+        .is_some_and(|flags| !flags.is_empty());
+    let clean = complete
+        && repeated.is_none()
+        && !outstanding
+        && report["comparison"]["state"] == "compared";
     if !clean && report["first_divergence"].is_object() {
         result["failure"] = report["first_divergence"].clone();
     } else if !clean && result.pointer("/failure/reason").is_none() {
@@ -464,6 +478,8 @@ pub(super) fn finish(result: &mut Value, report: Value, file: &std::path::Path) 
             "A paired run failed. See paired.attempts."
         } else if repeated.is_some() {
             "An authoring operation repeatedly rose by more than 10%. See paired.comparison.authoring.repeated_increases."
+        } else if outstanding {
+            "An authoring increase still needs confirmation. See paired.comparison.authoring.above_ten_percent."
         } else if report["comparison"]["state"] == "review" {
             "The repeated comparison exceeds the review threshold. See paired.comparison.review."
         } else {

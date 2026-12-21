@@ -201,6 +201,51 @@ mod tests {
         })
     }
 
+    fn cost_result(sample: Value) -> Value {
+        let mark = |key, ms| json!({
+            "cost":key, "elapsed_ms":ms, "cpu_ms":ms, "sim_ms":null,
+            "rss_kib":1024, "peak_kib":1024, "peak_reset":true
+        });
+        json!({
+            "case":"edit", "passed":true,
+            "steps":[
+                {"line":1, "detail":mark("start", 0.)},
+                {"line":2, "detail":{"workload":EDIT, "t1_ns":1000}},
+                {"line":3, "detail":sample["observations"][0]},
+                {"line":4, "detail":{"workload":BOARD, "t1_ns":2000}},
+                {"line":5, "detail":sample["observations"][1]},
+                {"line":6, "detail":mark("done", 1.)}
+            ]
+        })
+    }
+
+    #[test]
+    fn a_different_increase_on_confirmation_needs_its_own_follow_up() {
+        use crate::driver::trials::{NOISE_RETRIES, REPEATS, TRIALS, Version, finish, paired};
+        use std::path::Path;
+
+        let cap = 1 + REPEATS + NOISE_RETRIES;
+        for (changes, expected, clean) in [(2, 3, true), (cap, cap, false)] {
+            let report = paired(TRIALS, |side, _, attempt| {
+                let mut sample = fixture(100);
+                if side == Version::Candidate && attempt < changes {
+                    sample["observations"][0]["observation"]["samples"][attempt]["undo"]["elapsed_ns"] =
+                        json!(111);
+                }
+                cost_result(sample)
+            });
+            let attempts = report["attempts"].as_array().unwrap();
+            assert_eq!(attempts.len(), expected);
+            assert_eq!(report["comparison"]["authoring"]["repeated_increases"], json!([]));
+            let mut result = json!({"case":"edit", "passed":true});
+            finish(&mut result, report, Path::new("edit.case"));
+            assert_eq!(result["passed"], clean);
+            if !clean {
+                assert!(result["failure"]["reason"].as_str().unwrap().contains("confirmation"));
+            }
+        }
+    }
+
     #[test]
     fn a_confirmed_undo_regression_blocks_the_verdict_even_with_flat_totals() {
         use crate::driver::trials::{TRIALS, Version, finish, paired};
@@ -213,21 +258,7 @@ mod tests {
                     sample["observations"][0]["observation"]["samples"][0]["undo"]["elapsed_ns"] =
                         json!(cost);
                 }
-                let mark = |key, ms| json!({
-                    "cost":key, "elapsed_ms":ms, "cpu_ms":ms, "sim_ms":null,
-                    "rss_kib":1024, "peak_kib":1024, "peak_reset":true
-                });
-                json!({
-                    "case":"edit", "passed":true,
-                    "steps":[
-                        {"line":1, "detail":mark("start", 0.)},
-                        {"line":2, "detail":{"workload":EDIT, "t1_ns":1000}},
-                        {"line":3, "detail":sample["observations"][0]},
-                        {"line":4, "detail":{"workload":BOARD, "t1_ns":2000}},
-                        {"line":5, "detail":sample["observations"][1]},
-                        {"line":6, "detail":mark("done", 1.)}
-                    ]
-                })
+                cost_result(sample)
             });
             assert_eq!(pairs["comparison"]["state"], "compared");
             let attempts = pairs["attempts"].as_array().unwrap();

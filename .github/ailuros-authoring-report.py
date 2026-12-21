@@ -260,6 +260,7 @@ def verify(report, root, temperature, instrumented):
                 instrumented=instrumented, runs=10 * len(paired["attempts"]),
                 costs_per_run=len(current), comparison=last["state"], review=issues,
                 repeated_alerts=sorted(k for k, count in alerts.items() if count > 1),
+                outstanding=last["authoring"]["above_ten_percent"],
                 reference=report["cost"]["state"])
 
 
@@ -269,6 +270,8 @@ def qualify(report, result):
             and result["comparison"] == "compared", f"{temperature}: failed comparison")
     require(not result["review"] and not result["repeated_alerts"],
             f"{temperature}: repeated ten percent changes require investigation")
+    require(not result["outstanding"],
+            f"{temperature}: a final operation increase still needs confirmation")
 
 
 if __name__ == "__main__":

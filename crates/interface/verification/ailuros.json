@@ -26711,6 +26711,24 @@
      "tolerance": "Strictly above 10%, confirmed in a second series",
      "evidence": "The total ratio stays 1.0. The complete verdict identifies the confirmed sub-operation regression.",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Do not approve a different operation increase that first appears during confirmation.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/trials/authoring.rs",
+       "name": "a_different_increase_on_confirmation_needs_its_own_follow_up"
+      }
+     },
+     "positive": "Keep the aggregate unchanged and increase a different undo interval by 11 percent in the candidate on each of two series.",
+     "failure": "Keep introducing distinct cost increases until the comparison reaches its limit.",
+     "expected": "Two distinct increases require a third complete series. The last unconfirmed increase at the cap keeps the verdict open even with no repeat of any individual key.",
+     "independent": "Five observations of 111 ns against 100 ns exceed the threshold at one new occurrence count per affected series.",
+     "units": "ns and paired series",
+     "tolerance": "Strictly above 10 percent",
+     "evidence": "Individual per-operation medians, retained comparison attempts, overall verdict and reason.",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

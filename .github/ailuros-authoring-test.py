@@ -76,10 +76,10 @@ class Checks(unittest.TestCase):
 
     def test_reconciliation_does_not_approve_recurring_flags_or_a_failed_attempt(self):
         report = dict(cases=[dict(passed=True)], passed=1, failed=0)
-        result = dict(temperature="warm", comparison="compared", review=[], repeated_alerts=[])
+        result = dict(temperature="warm", comparison="compared", review=[], repeated_alerts=[], outstanding=[])
         qualify(report, result)
         for change in (dict(comparison="repeat"), dict(review=["operation"]),
-                       dict(repeated_alerts=["cpu_ms"])):
+                       dict(repeated_alerts=["cpu_ms"]), dict(outstanding=["new operation"])):
             with self.assertRaises(ValueError):
                 qualify(report, dict(result, **change))
         with self.assertRaises(ValueError):

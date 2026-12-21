@@ -8,6 +8,7 @@
 //! is what `{provider}` stands for in the case's `type` steps.
 //! `{ollama}` is the same server's base address for Ollama's native
 //! `/api/tags` model list and newline-delimited `/api/chat` replies.
+//! At `{ollama}install/` the first list is empty. Connecting again finds the model.
 //!
 //! **Models.** It lists two, with an identifier and a human name each ([`MODELS`]).
 //!
@@ -251,12 +252,20 @@ fn serve(mut stream: TcpStream, failed_once: &Mutex<HashSet<String>>) -> std::io
     };
     let path = request.path.split('?').next().unwrap_or_default();
     match (request.method.as_str(), path) {
-        ("GET", "/api/tags") => respond(
+        ("GET", "/install/api/tags")
+            if failed_once
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(path.to_owned()) =>
+        {
+            respond(&mut stream, "200 OK", &json!({"models":[]}))
+        }
+        ("GET", "/api/tags" | "/install/api/tags") => respond(
             &mut stream,
             "200 OK",
             &json!({"models":[{"name":"workshop:local"}]}),
         ),
-        ("POST", "/api/chat") => ollama(&mut stream, &request.body),
+        ("POST", "/api/chat" | "/install/api/chat") => ollama(&mut stream, &request.body),
         ("POST", "/v1/keyed/chat/completions") if !request.replaced_key => respond(
             &mut stream,
             "401 Unauthorized",

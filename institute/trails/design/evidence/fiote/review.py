@@ -33,6 +33,18 @@ for state, name in [("shown", "override"), ("absent", "reverted")]:
                       f'wait rest\nsnapshot "thread-{name}"')
 write("override", override)
 
+setup, end, _ = tour.partition("# 7. A second Fiote")
+assert end
+setup = setup.replace("case fiote_tour", "case fiote_setup")
+for anchor, shot in [
+    ('expect any "Answered a test*" in "Fiote" absent', "account"),
+    ('expect label "Completed model response:*" in "Fiote" absent', "tested"),
+    ('expect label "Account status" in "Fiote" absent', "reopened"),
+    ('expect any "Unsaved: Model" in "Fiote" shown', "chosen"),
+]:
+    setup = insert(setup, anchor, f'wait rest\nsnapshot "{shot}"')
+write("setup", setup + 'wait rest\nsnapshot "saved-model"\n')
+
 for name, width, height in [("compact", 520, 510), ("wide", 1200, 722)]:
     write(name, f'''case {name}
 tags fiote-look

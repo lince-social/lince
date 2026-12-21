@@ -12,6 +12,8 @@
 //! The reserved identifier "rejected-id" returns a model error on inference.
 //!
 //! **Replies.** What it answers depends on the last user message of the request, ignoring case:
+//! - "Which endpoint" reports the path and model the server actually received, so a case can
+//!   switch accounts that offer the same model and check where the next turn went;
 //! - "Build a project card" and "Save the project card" exercise the desktop tool through
 //!   the real provider protocol. Neither reply succeeds without the expected tool receipts;
 //! - containing "fail once": an HTTP 500 the first time that text is asked, an ordinary reply
@@ -240,7 +242,7 @@ fn serve(mut stream: TcpStream, failed_once: &Mutex<HashSet<String>>) -> std::io
                     &error("the request is not JSON"),
                 );
             };
-            chat(&mut stream, &body, failed_once)
+            chat(&mut stream, path, &body, failed_once)
         }
         _ => respond(
             &mut stream,
@@ -430,6 +432,7 @@ fn words(text: &str, pieces: usize) -> Vec<String> {
 
 fn chat(
     stream: &mut TcpStream,
+    path: &str,
     body: &Value,
     failed_once: &Mutex<HashSet<String>>,
 ) -> std::io::Result<()> {
@@ -443,7 +446,13 @@ fn chat(
     }
     let said = last_user_text(body);
     let lower = said.to_ascii_lowercase();
-    let response = if lower.contains("build a project card") {
+    let response = if lower.contains("which endpoint") {
+        let base = path.trim_end_matches("chat/completions");
+        Answer::Reply(
+            vec![format!("Received at {base} with {model}.")],
+            Duration::ZERO,
+        )
+    } else if lower.contains("build a project card") {
         project_card(body, false)
     } else if lower.contains("save the project card") {
         project_card(body, true)

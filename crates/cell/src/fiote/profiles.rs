@@ -1,7 +1,15 @@
 // non-lean-yet
 
 use super::*;
-use fiote::connection::{self, Connection, Profiles};
+use fiote::connection::{self, Connection, Profile, Profiles};
+
+/// A Fiote can list several accounts, including ones that offer the same
+/// model IDs. A profile ID can also be reused for a different connection.
+#[derive(Serialize, Deserialize)]
+struct SavedCheck {
+    account: String,
+    check: connection::Check,
+}
 
 impl Host {
     pub(super) async fn save_native_profile(
@@ -10,7 +18,7 @@ impl Host {
         settings: &Settings,
     ) -> Result<(), String> {
         let _lock = self.profile_lock.lock().await;
-        let mut profiles = self.profile_status(record)?.profiles;
+        let mut profiles = self.profiles(record)?;
         let id = if settings.account.is_empty() {
             "native".to_string()
         } else {
@@ -54,8 +62,8 @@ impl Host {
         Ok(self.path(record)?.with_extension("connections.json"))
     }
 
-    pub(super) fn profile_status(&self, record: &str) -> Result<connection::Status, String> {
-        let profiles = match std::fs::read(self.profile_path(record)?) {
+    pub(super) fn profiles(&self, record: &str) -> Result<Profiles, String> {
+        match std::fs::read(self.profile_path(record)?) {
             Ok(bytes) => {
                 if bytes.len() > 524_288 {
                     return Err("Saved connections exceed their size limit.".into());
@@ -63,17 +71,65 @@ impl Host {
                 let mut profiles: Profiles =
                     serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
                 profiles.validate()?;
-                profiles
+                Ok(profiles)
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Profiles::default(),
-            Err(error) => return Err(error.to_string()),
-        };
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Profiles::default()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    // Only use IDs from validated profiles, never a request's raw ID.
+    fn check_path(&self, record: &str, profile: &Profile) -> Result<PathBuf, String> {
+        Ok(self
+            .path(record)?
+            .with_extension(format!("check-{}.json", profile.id)))
+    }
+
+    pub(super) fn profile_check(
+        &self,
+        record: &str,
+        profile: &Profile,
+    ) -> Option<(std::time::SystemTime, connection::Check)> {
+        let file = std::fs::File::open(self.check_path(record, profile).ok()?).ok()?;
+        let meta = file.metadata().ok()?;
+        if meta.len() > 1024 * 1024 {
+            return None;
+        }
+        let saved: SavedCheck = serde_json::from_reader(std::io::BufReader::new(file)).ok()?;
+        if saved.check.profile != profile.id
+            || saved.account != accounts::account_id(&profile.connection)
+        {
+            return None;
+        }
+        Some((meta.modified().ok()?, saved.check))
+    }
+
+    pub(super) fn save_profile_check(
+        &self,
+        record: &str,
+        profile: &Profile,
+        check: &connection::Check,
+    ) -> Result<(), String> {
+        save(
+            &self.check_path(record, profile)?,
+            &SavedCheck {
+                account: accounts::account_id(&profile.connection),
+                check: check.clone(),
+            },
+        )
+    }
+
+    pub(super) fn profile_status(&self, record: &str) -> Result<connection::Status, String> {
+        let profiles = self.profiles(record)?;
+        let check = profiles
+            .entries
+            .iter()
+            .find(|entry| profiles.selected.as_ref() == Some(&entry.id))
+            .and_then(|entry| self.profile_check(record, entry))
+            .map(|(_, check)| check);
         Ok(connection::Status {
             profiles,
-            check: std::fs::read(self.path(record)?.with_extension("check.json"))
-                .ok()
-                .filter(|bytes| bytes.len() <= 1024 * 1024)
-                .and_then(|bytes| serde_json::from_slice(&bytes).ok()),
+            check,
             discovery: std::fs::read(self.directory.join("discovery.json"))
                 .ok()
                 .filter(|bytes| bytes.len() <= 2_097_152)
@@ -86,7 +142,7 @@ impl Host {
         record: &str,
     ) -> Result<(), String> {
         let _profile_lock = self.profile_lock.lock().await;
-        let mut profiles = self.profile_status(record)?.profiles;
+        let mut profiles = self.profiles(record)?;
         let Some(selected) = profiles.selected.clone() else {
             return Ok(());
         };
@@ -175,11 +231,14 @@ impl Host {
     ) -> Result<Status, String> {
         let _profile_lock = self.profile_lock.lock().await;
         self.record(record).await?;
-        let mut status = self.profile_status(record)?;
+        let mut profiles = self.profiles(record)?;
+        // Only a new check, test or sign-out writes a receipt. Selecting or
+        // editing a connection must not refresh the previous check's date.
+        let mut new_check = None;
         // A saved connection's outcome, read back from storage.
         let mut saved = None;
         match request {
-            connection::Request::Inspect => {}
+            connection::Request::Inspect => return self.status(record).await,
             connection::Request::Discover { refresh_registry } => {
                 let path = self.directory.join("agent-registry.json");
                 let cached = std::fs::read(&path).ok().and_then(|bytes| {
@@ -204,7 +263,6 @@ impl Host {
                     discovered.detail = error;
                 }
                 save(&self.directory.join("discovery.json"), &discovered)?;
-                status.discovery = Some(discovered);
             }
             connection::Request::Deselect => {
                 // A reply being written finishes as it started; the next one has no connection.
@@ -235,8 +293,8 @@ impl Host {
                         author: record.into(),
                     },
                 )?;
-                status.profiles.selected = None;
-                save(&self.profile_path(record)?, &status.profiles)?;
+                profiles.selected = None;
+                save(&self.profile_path(record)?, &profiles)?;
                 saved = Some("Saved".into());
             }
             connection::Request::Save { mut profile } => {
@@ -247,7 +305,7 @@ impl Host {
                 // The connection in use takes the edit at once, On or Off as the Fiote was. A
                 // reply being written finishes with what it started with.
                 let mut applied = None;
-                if status.profiles.selected.as_deref() == Some(&profile.id) {
+                if profiles.selected.as_deref() == Some(&profile.id) {
                     let enabled = self
                         .load(record)?
                         .is_none_or(|config| config.settings.enabled);
@@ -263,35 +321,41 @@ impl Host {
                         };
                     }
                 }
-                if let Some(previous) = status
-                    .profiles
+                if let Some(previous) = profiles
                     .entries
                     .iter_mut()
                     .find(|entry| entry.id == profile.id)
                 {
                     *previous = profile;
                 } else {
-                    status.profiles.entries.push(profile);
+                    profiles.entries.push(profile);
                 }
-                status.profiles.validate()?;
-                save(&self.profile_path(record)?, &status.profiles)?;
+                profiles.validate()?;
+                save(&self.profile_path(record)?, &profiles)?;
                 saved = applied.map(|stored| self.read_back(record, &stored));
             }
             connection::Request::Remove { id } => {
-                if status.profiles.selected.as_deref() == Some(&id) {
+                if profiles.selected.as_deref() == Some(&id) {
                     return Err(
                         "Disconnect this connection before removing the active profile.".into(),
                     );
                 }
-                if !status.profiles.entries.iter().any(|entry| entry.id == id) {
-                    return Err("This connection no longer exists.".into());
+                let removed = profiles
+                    .entries
+                    .iter()
+                    .find(|entry| entry.id == id)
+                    .ok_or("This connection no longer exists.")?;
+                let check = self.check_path(record, removed)?;
+                profiles.entries.retain(|entry| entry.id != id);
+                save(&self.profile_path(record)?, &profiles)?;
+                if let Err(e) = std::fs::remove_file(check)
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    return Err(e.to_string());
                 }
-                status.profiles.entries.retain(|entry| entry.id != id);
-                save(&self.profile_path(record)?, &status.profiles)?;
             }
             connection::Request::Select { id, api_key } => {
-                let chosen = status
-                    .profiles
+                let chosen = profiles
                     .entries
                     .iter()
                     .find(|entry| entry.id == id)
@@ -303,11 +367,7 @@ impl Host {
                     .await?;
                 // The profile keeps what the Fiote stored, so both read back the same.
                 if let Some(stored) = &applied
-                    && let Some(entry) = status
-                        .profiles
-                        .entries
-                        .iter_mut()
-                        .find(|entry| entry.id == id)
+                    && let Some(entry) = profiles.entries.iter_mut().find(|entry| entry.id == id)
                     && let Connection::Model { settings } = &mut entry.connection
                 {
                     *settings = Settings {
@@ -315,8 +375,8 @@ impl Host {
                         ..stored.settings.clone()
                     };
                 }
-                status.profiles.selected = Some(id);
-                save(&self.profile_path(record)?, &status.profiles)?;
+                profiles.selected = Some(id);
+                save(&self.profile_path(record)?, &profiles)?;
                 // An agent program or an outside connection keeps no settings to read back.
                 saved = Some(
                     applied
@@ -325,8 +385,7 @@ impl Host {
             }
             connection::Request::Logout { id } => {
                 // A reply being written finishes as it started; the next one is signed out.
-                let profile = status
-                    .profiles
+                let profile = profiles
                     .entries
                     .iter()
                     .find(|p| p.id == id)
@@ -356,7 +415,7 @@ impl Host {
                 let (key, detail) = fiote::communication::native::logout(settings, &key).await?;
                 self.credentials.put(slot, key).await?;
                 saved = Some("Signed out".into());
-                status.check = Some(connection::Check {
+                new_check = Some(connection::Check {
                     profile: id,
                     ready: false,
                     detail,
@@ -366,8 +425,7 @@ impl Host {
                 });
             }
             connection::Request::Test { id } => {
-                let profile = status
-                    .profiles
+                let profile = profiles
                     .entries
                     .iter()
                     .find(|p| p.id == id)
@@ -446,23 +504,20 @@ impl Host {
                     ),
                     Err(error) => (false, error),
                 };
-                status.check = Some(connection::Check {
+                new_check = Some(connection::Check {
                     profile: id.clone(),
                     ready,
                     detail,
                     capabilities: connection::Capabilities::model(),
-                    settings: status
-                        .check
-                        .as_ref()
-                        .filter(|c| c.profile == id)
-                        .map(|c| c.settings.clone())
+                    settings: self
+                        .profile_check(record, profile)
+                        .map(|(_, c)| c.settings)
                         .unwrap_or_default(),
                     stage: fiote::communication::check::Stage::Inference,
                 });
             }
             connection::Request::Check { id } => {
-                let profile = status
-                    .profiles
+                let profile = profiles
                     .entries
                     .iter()
                     .find(|entry| entry.id == id)
@@ -502,14 +557,20 @@ impl Host {
                     session,
                 )
                 .await;
-                status.check = Some(checked);
+                new_check = Some(checked);
             }
         }
-        if let Some(check) = &status.check {
-            save(&self.path(record)?.with_extension("check.json"), check)?;
+        if let Some(check) = &new_check
+            && let Some(profile) = profiles.entries.iter().find(|p| p.id == check.profile)
+        {
+            self.save_profile_check(record, profile, check)?;
         }
         let mut response = self.status(record).await?;
-        response.connections = status;
+        // A probe can target another account. In all other responses keep
+        // the selected account's last check, as on the next Inspect.
+        if let Some(check) = new_check {
+            response.connections.check = Some(check);
+        }
         if let Some(saved) = saved {
             response.saved = Some(self.applies(record, saved).await);
             response.accounts = self.accounts().await?;

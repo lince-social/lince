@@ -80,8 +80,12 @@ fn users(p: &Panel, w: &mut World, a: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The Fiote an account's requests go through: the first that uses it, else the one in use.
+/// Send an account's requests through a Fiote that saved it. A connected
+/// account may no longer be anyone's default.
 fn owner(p: &Panel, w: &mut World, a: &Value) -> String {
+    if let Some(record) = a["connection_record"].as_str() {
+        return record.to_owned();
+    }
     array(&a["used_by"])
         .iter()
         .filter_map(Value::as_str)
@@ -287,21 +291,22 @@ fn sign_in(p: &Rc<Panel>, w: &mut World, a: &Value) {
     browser(p, w, record, settings);
 }
 
-/// A Connections operation on an account: check, test, logout or remove.
+/// The Cell identifies a model account by its credential slot.
+pub(super) fn model_account(s: &Value) -> String {
+    format!(
+        "{}:{}:{}:{}",
+        text(s, "provider"),
+        text(s, "auth_method"),
+        text(s, "endpoint"),
+        text(s, "account")
+    )
+}
+
 /// The account a saved connection uses, as the Cell joins accounts: the credential slot of a
 /// model, the executable of an agent program.
 fn account_of(connection: &Value) -> String {
     match text(connection, "route") {
-        "model" => {
-            let s = &connection["settings"];
-            format!(
-                "{}:{}:{}:{}",
-                text(s, "provider"),
-                text(s, "auth_method"),
-                text(s, "endpoint"),
-                text(s, "account")
-            )
-        }
+        "model" => model_account(&connection["settings"]),
         "harness" => format!("harness:{}", text(&connection["config"], "command")),
         other => other.to_owned(),
     }
@@ -407,6 +412,7 @@ fn on_connection(
                 _ => "Removed.",
             };
             let line: Arc<str> = match &reply {
+                Ok(_) if op == "remove" => done.into(),
                 Ok(s) => match text(&s.visible["connections"]["check"], "detail") {
                     "" => done.into(),
                     detail => detail.into(),
@@ -583,7 +589,14 @@ fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
     action(w, steps, "Check", move |w| {
         operation(&panel, w, &account, "check")
     });
-    note(w, head, text(a, "detail"));
+    // The live Account status already announces the result of Check or
+    // Send a test message. Keep the saved result when the account reopens.
+    let detail: Arc<str> = text(a, "detail").into();
+    if !detail.is_empty() {
+        let n = look::paragraph(w, head, look::SMALL, super::parts::SECONDARY, &detail);
+        let live = p.settings.note;
+        only_when(w, n, move |w| w.get(live) != detail);
+    }
 }
 
 /// What a model is known to do.
@@ -736,7 +749,7 @@ fn mark(
     default: bool,
 ) {
     let note = p.settings.note;
-    let accounts = p.settings.accounts;
+    let panel = p.clone();
     ask(
         p,
         w,
@@ -744,9 +757,7 @@ fn mark(
         json!({"account":text(a,"id"),"model":model,"favorite":favorite,"default":default}),
         move |w, reply| match reply {
             Ok(s) => {
-                let mut all = w.peek(accounts).map(|v| (*v).clone()).unwrap_or_default();
-                all["accounts"] = s.visible["accounts"].clone();
-                w.set(accounts, Arc::new(all));
+                super::update_accounts(&panel, w, &s.visible["accounts"]);
                 if default {
                     w.set(note, "New Fiotes use this model.".into());
                 }
@@ -1096,10 +1107,8 @@ fn connect_with(
             "endpoint":endpoint,"api_key":api_key}),
         move |w, reply| {
             said(w, note, &reply, "Connected.");
-            if let Ok(s) = &reply
-                && s.visible["accounts"].is_array()
-            {
-                w.set(panel.settings.accounts, Arc::new(s.visible.clone()));
+            if let Ok(s) = &reply {
+                super::update_accounts(&panel, w, &s.visible["accounts"]);
             }
             refresh(&panel, w);
             if reply.is_ok_and(|s| text(&s.visible, "saved").starts_with("Saved")) {

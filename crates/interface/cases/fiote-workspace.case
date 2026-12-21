@@ -52,6 +52,7 @@ wait for button "Save changes" in "Fiote Castle"
 click button "Save changes" in "Fiote Castle"
 wait for label "Save state" in "Fiote Castle" value "Saved*"
 wait for any "Ready" in "Fiote Castle"
+expect combo "Model" in "Fiote Castle" value "Scripted Careful*"
 
 # Choose a different Fiote from the one the Castle started with. The
 # title and request must appear on the first visit to the new thread.

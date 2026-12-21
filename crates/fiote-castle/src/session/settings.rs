@@ -479,6 +479,19 @@ fn names(p: &Panel, w: &mut World) -> BTreeMap<String, String> {
     names
 }
 
+/// An account action returns the current accounts, including who uses each
+/// one. Keep the editor and thread pickers in sync without losing the list
+/// of available providers or its diagnostics.
+fn update_accounts(p: &Panel, w: &mut World, rows: &Value) {
+    if !rows.is_array() {
+        return;
+    }
+    let mut all = w.peek(p.settings.accounts).unwrap_or_default();
+    Arc::make_mut(&mut all)["accounts"] = rows.clone();
+    w.set(p.settings.accounts, all);
+    w.set(p.accounts, Rc::new(rows.clone()));
+}
+
 /// Asks for every account again.
 fn refresh(p: &Rc<Panel>, w: &mut World) {
     let (accounts, shared) = (p.settings.accounts, p.accounts);

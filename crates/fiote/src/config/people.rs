@@ -70,6 +70,9 @@ pub struct Account {
     /// The Fiote Records using it.
     #[serde(default)]
     pub used_by: Vec<String>,
+    /// Where Settings can find a saved connection even if no Fiote is
+    /// currently using this account. Prefer one in active use.
+    pub connection_record: Option<String>,
     /// The account's models, when its catalog was read.
     #[serde(default)]
     pub models: Vec<ModelChoice>,

@@ -11,6 +11,7 @@ use super::parts::{
     list, note, only_when, open_picker, picker, primary, readable, row, scroll, section, switch,
     text, trailing, watch, words, words_and_buttons,
 };
+use super::providers::model_account;
 use super::{Leave, Panel, account_label, connect_for, open_thread, refresh};
 use lince_content::{
     image::ImageFit,
@@ -79,9 +80,11 @@ impl Draft {
         if differs("enabled") {
             out.push("On");
         }
-        if self.account.is_some()
-            && (differs("model") || differs("provider") || differs("endpoint"))
-            || differs("model")
+        if differs("model")
+            || self
+                .account
+                .as_ref()
+                .is_some_and(|id| *id != model_account(&self.base))
         {
             out.push("Model");
         }
@@ -122,9 +125,10 @@ fn budget(typed: &str) -> Result<Option<u64>, String> {
 /// Whether the settings read back are the ones sent.
 fn same(read: &Value, sent: &Value) -> bool {
     let path = |v: &Value| text(v, "directory").trim_end_matches('/').to_owned();
-    ["enabled", "provider", "model", "context_budget_bytes"]
+    ["enabled", "model", "context_budget_bytes"]
         .into_iter()
         .all(|k| read[k] == sent[k])
+        && model_account(read) == model_account(sent)
         && path(read) == path(sent)
 }
 
@@ -1650,6 +1654,12 @@ fn account_step(job: Rc<Job>, w: &mut World) {
         move |w, reply| match reply {
             Ok(s) if text(&s.visible, "saved").starts_with("Saved") => {
                 let stored = s.visible["settings"].clone();
+                if model_account(&stored) != account
+                    || stored["model"] != job.draft.settings["model"]
+                {
+                    return fail(&job, w, "The Fiote kept a different account or model.");
+                }
+                super::update_accounts(&job.panel, w, &s.visible["accounts"]);
                 configure_step(job, w, Some(stored));
             }
             Ok(s) => fail(&job, w, text(&s.visible, "saved")),
@@ -1686,6 +1696,11 @@ fn configure_step(job: Rc<Job>, w: &mut World, after: Option<Value>) {
                 }
                 if !same(&s.visible["settings"], &settings) {
                     return fail(&job, w, "The Fiote kept other settings than the ones sent.");
+                }
+                // The picker knows the account's slot. Only the saved
+                // settings have the native provider's account identifier.
+                if let Some(d) = job.panel.settings.drafts.borrow_mut().get_mut(&job.record) {
+                    d.settings["account"] = settings["account"].clone();
                 }
                 job.configured.replace(saved.to_owned());
                 folder_step(job, w);
@@ -1800,4 +1815,28 @@ fn fail(job: &Job, w: &mut World, reason: &str) {
     w.set(st.saved, line.into());
     w.set(st.leave, None);
     bump(&job.panel, w);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_accounts_offering_the_same_model_are_distinct_choices() {
+        let base = json!({
+            "provider":"example", "auth_method":"browser", "endpoint":"https://example.invalid/",
+            "account":"personal", "model":"careful"
+        });
+        let mut d = Draft::new(&base, &Value::Null);
+        d.account = Some(model_account(&base));
+        assert!(d.changes().is_empty());
+        for field in ["account", "auth_method", "endpoint", "provider"] {
+            let mut selected = base.clone();
+            selected[field] = "another".into();
+            d.account = Some(model_account(&selected));
+            assert_eq!(d.changes(), ["Model"], "{field}");
+            assert!(!same(&base, &selected), "{field}");
+            assert!(same(&selected, &selected));
+        }
+    }
 }

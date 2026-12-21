@@ -57,7 +57,7 @@ struct Gathered {
 /// The account a connection uses: its credential slot for a model, its executable for an agent
 /// program. Neither holds a secret: a slot is the provider, sign-in method, endpoint and account
 /// identifier, and a valid endpoint carries no credentials.
-fn account_id(connection: &Connection) -> String {
+pub(super) fn account_id(connection: &Connection) -> String {
     match connection {
         Connection::Model { settings } => credentials::slot(settings),
         Connection::Harness { config } => format!("harness:{}", config.command.display()),
@@ -330,18 +330,12 @@ impl Host {
         for choice in self.fiote_choices().await? {
             let record = choice.record;
             // A Fiote whose saved connections cannot be read still shows what it uses.
-            let connections = self.profile_status(&record).unwrap_or_default();
-            let checked = connections.check.and_then(|check| {
-                let path = self.path(&record).ok()?.with_extension("check.json");
-                let at = std::fs::metadata(path)
-                    .and_then(|metadata| metadata.modified())
-                    .ok()?;
-                Some((at, check))
-            });
+            let profiles = self.profiles(&record).unwrap_or_default();
             let mut using = None;
-            for profile in connections.profiles.entries {
+            for profile in profiles.entries {
                 let id = account_id(&profile.connection);
-                if connections.profiles.selected.as_ref() == Some(&profile.id) {
+                let selected = profiles.selected.as_ref() == Some(&profile.id);
+                if selected {
                     using = Some(id.clone());
                 }
                 let entry = found.entry(id).or_insert_with(|| {
@@ -349,11 +343,18 @@ impl Host {
                     gathered.profile = Some((profile.id.clone(), profile.name.clone()));
                     gathered
                 });
-                if let Some((at, check)) = &checked
-                    && check.profile == profile.id
-                    && entry.checked.as_ref().is_none_or(|(newest, _)| newest < at)
+                if entry.account.connection_record.is_none()
+                    || (selected && entry.account.used_by.is_empty())
                 {
-                    entry.checked = Some((*at, check.clone()));
+                    entry.account.connection_record = Some(record.clone());
+                }
+                if let Some((at, check)) = self.profile_check(&record, &profile)
+                    && entry
+                        .checked
+                        .as_ref()
+                        .is_none_or(|(newest, _)| *newest < at)
+                {
+                    entry.checked = Some((at, check));
                 }
             }
             // What the Fiote uses now, also when it saved no connection for it.
@@ -547,6 +548,20 @@ impl Host {
                 .then_with(|| a.hint.cmp(&b.hint))
                 .then_with(|| a.id.cmp(&b.id))
         });
+        // A gateway may serve several catalogs at different paths on one
+        // host. Show the path only when the host alone would be ambiguous.
+        for group in accounts.chunk_by_mut(|a, b| a.provider_label == b.provider_label) {
+            if group.len() > 1 && group[0].provider_label == custom_label(&group[0].endpoint) {
+                for account in group {
+                    if let Some((_, address)) = account.endpoint.split_once("://")
+                        && let Some((_, path)) = address.split_once('/')
+                    {
+                        account.provider_label.push('/');
+                        account.provider_label.push_str(path.trim_end_matches('/'));
+                    }
+                }
+            }
+        }
         Ok(accounts)
     }
 
@@ -624,7 +639,7 @@ impl Host {
             other => other,
         };
         let _profile_lock = self.profile_lock.lock().await;
-        let mut profiles = self.profile_status(record)?.profiles;
+        let mut profiles = self.profiles(record)?;
         let existing = profiles
             .entries
             .iter()
@@ -744,7 +759,7 @@ impl Host {
         let label = self.gathered(connection.clone(), "").account.provider_label;
         let profile = {
             let _profile_lock = self.profile_lock.lock().await;
-            let mut profiles = self.profile_status(record)?.profiles;
+            let mut profiles = self.profiles(record)?;
             let index = match profiles
                 .entries
                 .iter()
@@ -774,7 +789,20 @@ impl Host {
         };
         let check =
             fiote::communication::check::probe(&profile, &self.catalog, credential.as_ref()).await;
-        save(&self.path(record)?.with_extension("check.json"), &check)?;
+        {
+            // A slow probe must not reattach a catalog after the account was
+            // removed or the connection was repurposed.
+            let _lock = self.profile_lock.lock().await;
+            if !self
+                .profiles(record)?
+                .entries
+                .iter()
+                .any(|saved| saved.id == profile.id && account_id(&saved.connection) == account)
+            {
+                return Err("This account is no longer on this computer.".into());
+            }
+            self.save_profile_check(record, &profile, &check)?;
+        }
         // An account that listed no model is kept for later; any other refusal is said as is.
         match self.use_account(record, &account, "").await {
             Ok(words) => Ok(words),

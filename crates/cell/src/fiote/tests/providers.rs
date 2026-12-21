@@ -506,6 +506,133 @@ async fn connect(host: &Host, record: &str, endpoint: &str) -> Status {
     .unwrap()
 }
 
+#[tokio::test]
+async fn two_endpoints_keep_their_own_catalogs_through_checks_switches_and_restart() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let a = named_endpoint().await;
+    let b = named_endpoint().await;
+    let first = connect(&host, &record, &a).await;
+    let first_profile = first.connections.profiles.selected.unwrap();
+    let second = connect(&host, &record, &b).await;
+    let second_profile = second.connections.profiles.selected.unwrap();
+    assert_ne!(first_profile, second_profile);
+    let lookup = |list: &[fiote::config::Account], endpoint: &str| {
+        let account = list.iter().find(|a| a.endpoint == endpoint).unwrap();
+        assert_eq!(account.models.len(), 3, "{endpoint}");
+        assert_eq!(account.models[1].name, "Scripted Careful");
+        account.clone()
+    };
+    let blue = lookup(&second.accounts, &a);
+    let green = lookup(&second.accounts, &b);
+    assert_ne!(blue.id, green.id);
+    assert!(blue.used_by.is_empty());
+    assert_eq!(blue.connection_record.as_ref(), Some(&record));
+    assert_eq!(green.used_by, [record.clone()]);
+
+    // Checking an inactive account must leave the selected one alone.
+    let checked = connections(
+        &host,
+        &record,
+        ConnectionRequest::Check {
+            id: first_profile.clone(),
+        },
+    )
+    .await;
+    assert_eq!(checked.connections.check.unwrap().profile, first_profile);
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    let accounts = reopened.accounts().await.unwrap();
+    let unchanged = lookup(&accounts, &b);
+    assert_eq!(unchanged.checked_at, green.checked_at);
+    assert_eq!(unchanged.used_by, [record.clone()]);
+    assert_eq!(lookup(&accounts, &a).id, blue.id);
+    assert_eq!(
+        reopened
+            .profile_status(&record)
+            .unwrap()
+            .check
+            .unwrap()
+            .profile,
+        second_profile
+    );
+
+    // The fixture lists models but does not serve inference. Even a failed
+    // test on the other account must keep both catalogs and the selection.
+    let tested = connections(
+        &reopened,
+        &record,
+        ConnectionRequest::Test {
+            id: first_profile.clone(),
+        },
+    )
+    .await;
+    let result = tested.connections.check.unwrap();
+    assert_eq!(result.profile, first_profile);
+    assert!(!result.ready);
+    assert_eq!(
+        tested.connections.profiles.selected.as_ref(),
+        Some(&second_profile)
+    );
+    let accounts = reopened.accounts().await.unwrap();
+    assert_eq!(lookup(&accounts, &a).id, blue.id);
+    assert_eq!(lookup(&accounts, &b).checked_at, green.checked_at);
+
+    // The model ID is identical. The endpoint must still change.
+    for account in [&blue, &green] {
+        let saved = reopened
+            .use_account(&record, &account.id, "careful-2")
+            .await
+            .unwrap();
+        assert!(saved.starts_with("Saved: Scripted Careful"), "{saved}");
+        let stored = reopened.load(&record).unwrap().unwrap().settings;
+        assert_eq!(stored.endpoint, account.endpoint);
+        assert_eq!(stored.model, "careful-2");
+        assert_eq!(
+            lookup(&reopened.accounts().await.unwrap(), &account.endpoint).used_by,
+            [record.clone()]
+        );
+    }
+    connections(
+        &reopened,
+        &record,
+        ConnectionRequest::Remove { id: first_profile },
+    )
+    .await;
+    let accounts = reopened.accounts().await.unwrap();
+    assert!(!accounts.iter().any(|account| account.id == blue.id));
+    assert_eq!(lookup(&accounts, &b).checked_at, green.checked_at);
+}
+
+#[tokio::test]
+async fn editing_a_connection_cannot_lend_one_server_anothers_catalog() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let a = named_endpoint().await;
+    let b = named_endpoint().await;
+    let first = connect(&host, &record, &a).await;
+    let mut profile = first
+        .connections
+        .profiles
+        .entries
+        .into_iter()
+        .next()
+        .unwrap();
+    assert!(first.connections.check.is_some());
+    let Connection::Model { settings } = &mut profile.connection else {
+        panic!("Expected a model connection");
+    };
+    settings.endpoint = b.clone();
+    let changed = connections(&host, &record, ConnectionRequest::Save { profile }).await;
+    assert!(changed.connections.check.is_none());
+    let accounts = host.accounts().await.unwrap();
+    let account = accounts
+        .iter()
+        .find(|account| account.endpoint == b)
+        .unwrap();
+    assert!(account.checked_at.is_none());
+    assert!(account.models.is_empty());
+}
+
 /// Plan F1: an account is connected first and its models are discovered after. Connecting needs
 /// no model, lists the account's models with their human names, gives the Fiote the first and
 /// never turns it off; the account is named by what it is and where, never by the protocol it

@@ -983,6 +983,7 @@ impl Host {
                 .iter()
                 .any(|(waiting, fiote)| waiting == thread && fiote == &someone.id);
             participants.push(Participant {
+                replying: working.contains(someone.id.as_str()),
                 id: someone.id,
                 name: someone.name,
                 kind: if someone.fiote {

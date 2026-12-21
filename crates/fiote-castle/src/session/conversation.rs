@@ -824,16 +824,17 @@ fn moving(s: &Value, talk: Option<String>, asking: &[String]) -> Moving {
         )
         .collect::<Vec<_>>()
         .join(" · ");
-    let of = |activity: &[&str]| -> Vec<(String, String)> {
-        people
-            .iter()
-            .filter(|p| p.fiote() && activity.contains(&p.activity.as_str()))
-            .map(|p| (p.id.clone(), p.name.clone()))
-            .collect()
-    };
     Moving {
         said,
-        replying: of(&["working", "writing", "waiting"]),
+        replying: people
+            .iter()
+            .filter(|p| {
+                p.fiote()
+                    && (p.replying
+                        || matches!(p.activity.as_str(), "working" | "writing" | "waiting"))
+            })
+            .map(|p| (p.id.clone(), p.name.clone()))
+            .collect(),
         failed: people
             .iter()
             .filter(|p| p.fiote() && p.activity == "failed")
@@ -1202,6 +1203,17 @@ mod tests {
         assert_eq!(provider_recipient(&state).as_deref(), Some("second"));
         state["participants"][0]["activity"] = "failed".into();
         assert_eq!(provider_recipient(&state), None);
+    }
+
+    #[test]
+    fn only_a_live_question_keeps_stop_available() {
+        let state = serde_json::json!({"participants": [
+            {"id":"a","name":"Design","kind":"fiote","activity":"asked","replying":true},
+            {"id":"b","name":"Research","kind":"fiote","activity":"asked"}
+        ]});
+        let activity = moving(&state, None, &["a".into(), "b".into()]);
+        assert_eq!(activity.replying, vec![("a".into(), "Design".into())]);
+        assert!(activity.said.is_empty());
     }
 
     #[test]

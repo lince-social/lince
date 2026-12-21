@@ -16,6 +16,7 @@ struct Sink {
     activity: Mutex<Vec<Value>>,
     waiting: Notify,
     block: bool,
+    deny: bool,
 }
 
 #[async_trait::async_trait]
@@ -43,11 +44,12 @@ impl Output for Sink {
     }
     async fn permission(&self, request: Permission) -> Result<Option<String>, String> {
         assert_eq!(request.title, "Create hello.txt");
+        assert_eq!(request.details, "Path · hello.txt");
         self.waiting.notify_one();
         if self.block {
             std::future::pending::<()>().await;
         }
-        Ok(Some(request.options[0].id.clone()))
+        Ok(Some(request.options[usize::from(self.deny)].id.clone()))
     }
 }
 
@@ -605,6 +607,25 @@ async fn streams_tools_and_resumes_without_replaying_old_messages() {
     assert_eq!(*output.text.lock().await, "Hello from agent");
     drop(stop);
     connection.close();
+}
+
+#[tokio::test]
+async fn denying_permission_stops_the_reply_without_a_tool_or_connection_error() {
+    let (root, config, connection) = fixture().await;
+    let session = connection.session(&config, tools(), None).await.unwrap();
+    let output = Sink {
+        deny: true,
+        ..Default::default()
+    };
+    let (_stop, receiver) = watch::channel(false);
+    let result = connection
+        .prompt(&session, "hello".into(), &output, receiver)
+        .await;
+    assert_eq!(
+        result.unwrap_err(),
+        "Stopped by you. You denied the agent's request."
+    );
+    assert!(!root.path().join("hello.txt").exists());
 }
 
 #[tokio::test]

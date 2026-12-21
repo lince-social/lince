@@ -267,6 +267,7 @@ impl Agents {
 }
 
 struct Output<'a> {
+    changes: Changes,
     timeline: timeline::Timeline<'a>,
     record: String,
     thread: String,
@@ -331,10 +332,14 @@ impl acp::Output for Output<'_> {
                 response,
             },
         );
+        // The pending request lives in memory. A timeline write may be coalesced.
+        self.changes.bump();
         self.timeline.progress(None, "waiting for input").await?;
         let answer = received.await.unwrap_or(None);
         self.timeline.progress(None, "running").await?;
-        self.permissions.lock().await.remove(&id);
+        if self.permissions.lock().await.remove(&id).is_some() {
+            self.changes.bump();
+        }
         Ok(answer)
     }
 }
@@ -728,6 +733,7 @@ impl Host {
         let activity = self.agents.activity.clone();
         tokio::spawn(async move {
             let output = Output {
+                changes: host.changes.clone(),
                 timeline: timeline::Timeline {
                     root: reply.clone(),
                     engine: engine.clone(),
@@ -867,10 +873,17 @@ impl Host {
                 ),
                 Err(error) => {
                     let partial = output.timeline.state.lock().await.text.clone();
-                    (
-                        format!("{partial}\n\nFiote stopped: {error}"),
-                        MessageState::Interrupted,
-                    )
+                    let reason = if error.starts_with("Stopped by you") {
+                        error
+                    } else {
+                        format!("Fiote stopped: {error}")
+                    };
+                    let body = if partial.is_empty() {
+                        reason
+                    } else {
+                        format!("{partial}\n\n{reason}")
+                    };
+                    (body, MessageState::Interrupted)
                 }
             };
             let saved = output

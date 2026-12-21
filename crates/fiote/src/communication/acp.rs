@@ -139,6 +139,28 @@ struct Buffer {
     text: String,
     dirty: bool,
     message_id: Option<String>,
+    denied: bool,
+}
+
+/// Keep a single path readable. If the request includes a diff, arguments
+/// or other locations, keep those visible for the person deciding.
+fn permission_details(mut details: Value) -> String {
+    if let Some(fields) = details.as_object_mut() {
+        fields.retain(|_, v| !v.is_null());
+        if fields.is_empty() {
+            return "The agent gave no further details.".into();
+        }
+        if fields.len() == 1
+            && let Some(input) = fields.get("input").and_then(Value::as_object)
+            && input.len() == 1
+            && let Some(path) = input.get("path").and_then(Value::as_str)
+            && !path.is_empty()
+            && !path.chars().any(char::is_control)
+        {
+            return format!("Path · {path}");
+        }
+    }
+    details.to_string()
 }
 
 enum Event {
@@ -556,10 +578,17 @@ impl Connection {
                     }
                     if buffer.dirty { output.update(&buffer.text).await?; }
                     let reply = result.map_err(failure)?;
-                    if reply.stop_reason != StopReason::EndTurn {
-                        return Err(format!("The agent stopped with {:?}.", reply.stop_reason));
-                    }
-                    return Ok(buffer.text);
+                    return match reply.stop_reason {
+                        StopReason::EndTurn => Ok(buffer.text),
+                        StopReason::Cancelled if buffer.denied => {
+                            Err("Stopped by you. You denied the agent's request.".into())
+                        }
+                        StopReason::Cancelled => Err("The agent cancelled this reply.".into()),
+                        StopReason::Refusal => Err("The agent declined this request.".into()),
+                        StopReason::MaxTokens => Err("The agent reached its reply length limit.".into()),
+                        StopReason::MaxTurnRequests => Err("The agent reached its request limit for this turn.".into()),
+                        _ => Err("The agent stopped before finishing the reply.".into()),
+                    };
                 }
             }
         }
@@ -636,24 +665,37 @@ impl Connection {
                 let permission = Permission {
                     id: request.tool_call.tool_call_id.to_string(),
                     title: request.tool_call.fields.title.clone().unwrap_or_else(|| "Agent tool request".into()),
-                    details: json!({"input":request.tool_call.fields.raw_input,"locations":request.tool_call.fields.locations,"content":request.tool_call.fields.content}).to_string(),
+                    details: permission_details(json!({
+                        "input":request.tool_call.fields.raw_input,
+                        "locations":request.tool_call.fields.locations,
+                        "content":request.tool_call.fields.content,
+                    })),
                     options: request.options.iter().map(|choice| Choice { id: choice.option_id.to_string(), label: choice.name.clone() }).collect(),
                 };
                 let chosen = tokio::select! {
                     _ = cancelled(stop) => None,
                     result = output.permission(permission) => result?,
                 };
-                let outcome = chosen
-                    .filter(|id| {
-                        request
-                            .options
-                            .iter()
-                            .any(|choice| choice.option_id.to_string() == *id)
-                    })
-                    .map(|id| {
-                        RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(id))
-                    })
-                    .unwrap_or(RequestPermissionOutcome::Cancelled);
+                // A denied operation need not end the turn. Only mark a
+                // cancellation that follows an explicit rejection as a stop.
+                let selected = chosen.and_then(|id| {
+                    request
+                        .options
+                        .iter()
+                        .find(|choice| choice.option_id.to_string() == id)
+                });
+                buffer.denied = selected.is_some_and(|choice| {
+                    matches!(
+                        choice.kind,
+                        PermissionOptionKind::RejectOnce | PermissionOptionKind::RejectAlways
+                    )
+                });
+                let outcome = match selected {
+                    Some(choice) => RequestPermissionOutcome::Selected(
+                        SelectedPermissionOutcome::new(choice.option_id.clone()),
+                    ),
+                    None => RequestPermissionOutcome::Cancelled,
+                };
                 let _ = reply.send(RequestPermissionResponse::new(outcome));
             }
             _ => {}

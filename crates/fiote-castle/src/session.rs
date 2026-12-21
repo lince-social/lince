@@ -134,6 +134,7 @@ struct Person {
     initials: String,
     tint: u8,
     activity: String,
+    replying: bool,
     /// Where the picture is: an absolute path on this computer, or a source the Program fetches.
     picture: Option<String>,
     /// Why their latest reply failed and what mends it, while their activity is failed.
@@ -401,6 +402,7 @@ pub struct Panel {
     directory_pick: RefCell<Option<(String, String, String)>>,
     directory_grants: RefCell<BTreeMap<(String, String), String>>,
     busy: Cell<bool>,
+    missed_update: Cell<bool>,
     inspecting: Cell<bool>,
     target_changed: Signal<()>,
     conversation: Signal<()>,
@@ -1457,6 +1459,7 @@ impl Panel {
             directory_pick: Default::default(),
             directory_grants: Default::default(),
             busy: Cell::new(false),
+            missed_update: Cell::new(false),
             inspecting: Cell::new(false),
             target_changed: w.signal(()),
             conversation: w.signal(()),
@@ -1807,6 +1810,11 @@ impl Panel {
             if !w.rt.signal_alive(p.status.id) {
                 return;
             }
+            // A permission can arrive after this command read its response. Read the
+            // latest status again if we skipped a watch update during the command.
+            if p.missed_update.replace(false) {
+                w.notify(p.target_changed.id);
+            }
             if p.target() != target {
                 p.inspect(w);
                 return;
@@ -1870,6 +1878,10 @@ impl Panel {
         if !me.is_empty() && w.peek(self.me).as_deref() != Some(me) {
             w.set(self.me, me.to_owned());
         }
+    }
+    /// Match the question's responder in this Cell, even when people share a name.
+    pub fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
+        !participant.is_empty() && w.get(self.me) == participant
     }
     /// Settings → Providers: `/connect`, `/login` and a Record's account entry.
     pub fn open_account(self: &Rc<Self>, w: &mut World) {
@@ -2125,13 +2137,17 @@ impl Panel {
             w.effect(move |w| {
                 let state = w.run_state(id);
                 w.untrack(|w| match state {
-                    Some(RunState::Running(progress)) if !p.busy.get() => {
+                    Some(RunState::Running(progress)) => {
                         if let Some(status) = progress
                             .partial
                             .as_ref()
                             .and_then(|r| r.get::<Arc<Status>>())
                         {
-                            p.accept(w, status.clone());
+                            if p.busy.get() {
+                                p.missed_update.set(true);
+                            } else {
+                                p.accept(w, status.clone());
+                            }
                         }
                     }
                     Some(RunState::Failed(e)) => w.set(p.status, e),

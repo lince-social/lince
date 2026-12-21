@@ -232,9 +232,26 @@ pub(super) fn mount(
 /// An agent's permission: what it asks for, its options and Dismiss.
 fn permission(p: &Rc<Panel>, w: &mut World, card: NodeIdx, activity: &Value) {
     let body = operator_group(w, card);
-    caption(w, body, text(activity, "title"));
+    // A multi-line command or patch can exceed the height of the Castle.
+    // Keep the decision buttons in view while the person reads the request.
+    let details = w.node(
+        body,
+        NodeKind::Scroll,
+        LayoutStyle {
+            max: [f32::INFINITY, 120.],
+            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.).scroll_y()
+        },
+        Visual::NONE,
+    );
+    caption(w, details, text(activity, "title"));
     let permission = &activity["permission"];
-    look::paragraph(w, body, look::BODY, look::INK, text(permission, "details"));
+    look::paragraph(
+        w,
+        details,
+        look::BODY,
+        look::INK,
+        text(permission, "details"),
+    );
     let row = look::wrap_row(w, body);
     let choice = |w: &mut World, label: &str, option: &Value| {
         let fields = json!({"record":activity["record"], "thread":activity["thread"],

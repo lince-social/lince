@@ -231,6 +231,9 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
     fn when(&self, at: &str) -> String {
         self.panel.when(at)
     }
+    fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
+        self.panel.is_local_person(w, participant)
+    }
     fn waits(&self, w: &mut World, message: lince_content::bus::RecordId) -> String {
         waits(&self.panel, &self.uids, w, message)
     }

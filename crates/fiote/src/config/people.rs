@@ -145,6 +145,9 @@ pub struct Participant {
     pub tint: u8,
     #[serde(default)]
     pub activity: Activity,
+    /// A reply can still be stopped while a question takes precedence in the activity line.
+    #[serde(default)]
+    pub replying: bool,
     /// Why their latest reply failed and what mends it, when [`Self::activity`] is
     /// [`Activity::Failed`].
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -184,6 +184,8 @@ fn main() {
                 );
                 if params["prompt"][0]["text"] == "question"
                     || std::env::var_os("TEST_QUESTION").is_some()
+                    || (std::env::var_os("TEST_QUESTION_AFTER_WRITE").is_some()
+                        && directory.join("hello.txt").is_file())
                 {
                     send(
                         json!({"jsonrpc":"2.0","id":"shared-question","method":"elicitation/create","params":{"sessionId":"test-session","mode":"form","message":"Choose a direction","requestedSchema":{"type":"object","properties":{"choice":{"type":"string","enum":["left","right"]}},"required":["choice"]}}}),
@@ -216,6 +218,10 @@ fn main() {
                     );
                     send(json!({"jsonrpc":"2.0","id":id,"result":{"stopReason":"end_turn"}}));
                     continue;
+                }
+                // Let the UI settle before asking. It must wake for the request itself.
+                if std::env::var_os("TEST_DELAY_PERMISSION").is_some() {
+                    std::thread::sleep(std::time::Duration::from_millis(650));
                 }
                 update("Hello");
                 update(" from ");

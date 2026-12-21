@@ -85,6 +85,10 @@ pub trait ThreadAgent {
     fn when(&self, _at: &str) -> String {
         String::new()
     }
+    /// The Castle knows which participant in this Cell is reading the thread.
+    fn is_local_person(&self, _w: &mut World, _participant: &str) -> bool {
+        false
+    }
     /// "Waits for Design" under message `message` while it waits for Fiotes to answer; empty when
     /// it does not. Tracked: the line follows the agent's state.
     fn waits(&self, _w: &mut World, _message: RecordId) -> String {

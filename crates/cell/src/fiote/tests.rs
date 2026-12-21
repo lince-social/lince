@@ -262,6 +262,18 @@ async fn agent_login_check_and_conversation_workflow() {
             while !host.running.lock().await.is_empty() {
                 for activity in host.agents.activity(&record).await {
                     if let Some(permission) = activity.permission {
+                        let state = host
+                            .handle(Request::InspectThread {
+                                thread: thread.clone(),
+                            })
+                            .await
+                            .unwrap();
+                        assert!(
+                            state
+                                .participants
+                                .iter()
+                                .any(|p| p.id == record && p.replying)
+                        );
                         host.agents
                             .answer(&record, &thread, &permission.id, Some("allow".into()))
                             .await
@@ -348,6 +360,10 @@ async fn agent_question_answers_stay_on_the_question_and_cancel_when_the_turn_st
             .unwrap();
         if cancel {
             host.stop_all().await;
+            assert!(
+                host.running.lock().await.is_empty(),
+                "the store must stay open until the interrupted reply is saved"
+            );
         } else {
             content["parts"][0]["question"]["state"] = "answered".into();
             content["parts"][0]["question"]["answers"] = json!({"choice":"right"});

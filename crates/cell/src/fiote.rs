@@ -709,8 +709,10 @@ impl Host {
             tracing::warn!(%error, "Could not stop queued assignments");
         }
         let running = self.running.lock().await;
-        for run in running.values() {
+        let mut stopping = Vec::with_capacity(running.len());
+        for (key, run) in running.iter() {
             let _ = run.stop.send(true);
+            stopping.push((key.clone(), run.stop.clone()));
         }
         self.waiting.lock().await.clear();
         self.changes.bump();
@@ -721,6 +723,34 @@ impl Host {
         }
         self.cancel_login().await;
         drop(running);
+        // The Cell closes the store after this returns. Give each stopped turn a
+        // chance to finish its message and close its tools before that happens.
+        // A later turn in the same thread must never hold up Stop all.
+        let mut changes = self.changes();
+        let finished = async {
+            while !stopping.is_empty() {
+                {
+                    let running = self.running.lock().await;
+                    stopping.retain(|(key, stop)| {
+                        running
+                            .get(key)
+                            .is_some_and(|run| run.stop.same_channel(stop))
+                    });
+                }
+                if stopping.is_empty() || changes.changed().await.is_err() {
+                    break;
+                }
+            }
+        };
+        if tokio::time::timeout(std::time::Duration::from_secs(5), finished)
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                count = stopping.len(),
+                "Fiote replies still closing after Stop all"
+            );
+        }
     }
 
     async fn history(&self, thread: &str, author: &str) -> Result<Vec<Message>, String> {

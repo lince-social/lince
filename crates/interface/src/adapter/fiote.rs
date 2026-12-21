@@ -126,15 +126,17 @@ async fn settle(
     changes.borrow_and_update();
 }
 
-/// Fiote `record`'s live state with that of every Fiote in `thread` (`Host::live_digest` and
-/// `Host::thread_digest`, from memory); `None` with no Fiote to compare.
+/// The live state of the selected Fiote and any Fiotes in the thread. Automatic
+/// addressing can leave the selection empty while an agent is awaiting permission.
 async fn digest(host: &cell::fiote::Host, record: &str, thread: &[String]) -> Option<u64> {
     use std::hash::{Hash, Hasher};
-    if record.is_empty() {
+    if record.is_empty() && thread.is_empty() {
         return None;
     }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    host.live_digest(record).await.hash(&mut hasher);
+    if !record.is_empty() {
+        host.live_digest(record).await.hash(&mut hasher);
+    }
     for thread in thread {
         host.thread_digest(thread).await.hash(&mut hasher);
     }
@@ -207,7 +209,9 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
         let writing = writers(&cell.engine, &thread);
         ctx.asked();
         let status = transport::fiote::Service::handle(host, request.clone()).await?;
-        let moving = status.login_pending || !status.running.is_empty();
+        let moving = status.login_pending
+            || !status.running.is_empty()
+            || status.participants.iter().any(|person| person.replying);
         let answered = status.record.clone();
         let next = snapshot(status)?;
         if previous.as_ref() != Some(&next) {

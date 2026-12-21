@@ -114,6 +114,20 @@ fn when(at: &str) -> String {
     }
 }
 
+fn activity_line(r: &Row, at: &str) -> String {
+    if let Some(talk) = r.talking() {
+        talk
+    } else if r.words.is_empty() {
+        r.source_title.clone()
+    } else if r.activity() == "stopped" && r.words.strip_prefix("Stopped · ") == Some(at) {
+        // The title line already shows this minute. Keep a different stop
+        // time, including when the title shows a weekday instead.
+        "Stopped".into()
+    } else {
+        r.said()
+    }
+}
+
 /// A row's accessible name (Fiote.md, Activity at a glance): its title, what happens now in words
 /// (or its Record when nothing does), a new reply, and when: "Plan · Research asks you · 10:42".
 /// Words, not only bold and the faces' marks.
@@ -613,13 +627,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         look::text(look::SMALL, SECONDARY),
         &at,
     );
-    let second = if let Some(talk) = r.talking() {
-        talk
-    } else if r.words.is_empty() {
-        r.source_title.clone()
-    } else {
-        r.said()
-    };
+    let second = activity_line(r, &at);
     one_line(w, words, look::SMALL, SECONDARY, &second);
     let (source, id) = (r.source.clone().unwrap_or_default(), r.thread.clone());
     let panel = p.clone();
@@ -1263,6 +1271,27 @@ fn workspace_records(w: &mut World) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stopped_thread_only_gives_the_same_time_once() {
+        let mut row = Row {
+            participants: vec![Person {
+                activity: "stopped".into(),
+                ..Default::default()
+            }],
+            words: "Stopped · 10:42".into(),
+            ..Default::default()
+        };
+        let activity = activity_line(&row, "10:42");
+        assert_eq!(
+            spoken(&row, "Plan", &activity, "10:42"),
+            "Plan · Stopped · 10:42"
+        );
+        assert_eq!(activity_line(&row, "Mon"), "Stopped · 10:42");
+        assert_eq!(activity_line(&row, "10:48"), "Stopped · 10:42");
+        row.source_title = std::mem::take(&mut row.words);
+        assert_eq!(activity_line(&row, "10:42"), "Stopped · 10:42");
+    }
 
     fn rows(threads: &[&str]) -> Vec<Row> {
         threads

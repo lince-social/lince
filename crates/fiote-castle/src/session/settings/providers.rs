@@ -1,10 +1,9 @@
 //! Providers (Fiote.md "Providers"): every account in one list, each with its state in the
 //! shared words and at most one button, the next step; Connect a provider; one account's page.
 use super::parts::{
-    Row, action, array, ask, back, buttons, clock, closed, closed_named, confirm, empty, field,
-    head, hinted, hinted_with, in_list, line, list_keys, main_buttons, note, only_when, primary,
-    row, scroll,
-    secret, section, status, text, title, title_line, typed, wanted, watch, words,
+    Row, action, array, ask, back, buttons, clock, closed_named, confirm, empty, field, head,
+    hinted, hinted_with, in_list, line, list_keys, main_buttons, note, only_when, primary, row,
+    scroll, secret, section, status, text, title, title_line, typed, wanted, watch, words,
     words_and_buttons,
 };
 use super::{
@@ -22,7 +21,6 @@ use serde_json::{Value, json};
 use std::{cell::Cell, collections::BTreeMap, rc::Rc, sync::Arc};
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
-    let body = scroll(w, page);
     refresh(p, w);
     // The Fiotes, for "used by" and for the Fiote a connection is for when none is in use.
     super::fiotes::dashboard(p, w);
@@ -40,10 +38,16 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                 st.provider_action.set(st.provider_action.get().wrapping_add(1));
             }
         });
-        w.untrack(|w| match which {
-            Providers::List => list(&panel, w, body),
-            Providers::Connect => connect(&panel, w, body),
-            Providers::Account(id) => account(&panel, w, body, &id),
+        w.untrack(|w| {
+            // Each page starts at the top, even after a long list of services.
+            let body = scroll(w, page);
+            match which {
+                Providers::List => list(&panel, w, body),
+                Providers::Connect => connect(&panel, w, body),
+                Providers::More => more(&panel, w, body),
+                Providers::Program => program(&panel, w, body),
+                Providers::Account(id) => account(&panel, w, body, &id),
+            }
         });
     });
 }
@@ -479,6 +483,7 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
 }
 
 fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
+    agent::begin_form(p, w);
     w.set(p.settings.beside, Arc::new(BTreeMap::new()));
     let top = head(w, body);
     let (panel, opener) = (p.clone(), id.to_owned());
@@ -529,9 +534,18 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
         w.untrack(|w| agent_program(&panel, w, signing, &record, program));
     });
     let panel = p.clone();
-    closed_named(w, body, "Advanced", "Advanced for this account", move |w, body| {
-        advanced(&panel, w, body, acct, harness, program)
-    });
+    closed_named(
+        w,
+        body,
+        "Advanced",
+        "Advanced for this account",
+        move |w, details| {
+            advanced(w, details, acct);
+            // The disclosure owns these controls, but the page scrolls them.
+            // A single tall nested column cuts off the last fields and Save.
+            program_fields(&panel, w, body, harness, program);
+        },
+    );
 }
 
 /// An agent program's sign-in, check and choices; its choices load as the page opens.
@@ -822,14 +836,7 @@ fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
     });
 }
 
-fn advanced(
-    p: &Rc<Panel>,
-    w: &mut World,
-    body: NodeIdx,
-    acct: Memo<Value>,
-    harness: Memo<Option<String>>,
-    program: Signal<Arc<Value>>,
-) {
+fn advanced(w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let known = look::column(w, body, 4.);
     w.effect(move |w| {
         let a = w.read(acct);
@@ -844,8 +851,15 @@ fn advanced(
             }
         });
     });
-    // An agent program's own fields, once its stored program is known.
-    let form = look::column(w, body, 8.);
+}
+
+fn program_fields(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    harness: Memo<Option<String>>,
+    program: Signal<Arc<Value>>,
+) {
     let config = w.memo(move |w| w.get(program)["agent"].clone());
     let started = w.memo(move |w| !w.get(program).is_null());
     let panel = p.clone();
@@ -857,7 +871,7 @@ fn advanced(
             return;
         }
         let current = w.read(config);
-        w.untrack(|w| agent::program(&panel, w, form, &owner, &current));
+        w.untrack(|w| agent::program(&panel, w, body, &owner, &current));
     });
 }
 
@@ -909,7 +923,11 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     chatgpt(p, w, body);
     services(p, w, body);
     let panel = p.clone();
-    closed(w, body, "More ways", move |w, body| more(&panel, w, body));
+    let row = buttons(w, body);
+    let open = action(w, row, MORE, move |w| {
+        w.set(panel.settings.providers, Providers::More);
+    });
+    wanted(p, w, MORE, open);
 }
 
 fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
@@ -1140,8 +1158,29 @@ fn connect_with(
     );
 }
 
-/// More ways: a custom endpoint, another agent program, an outside app.
+const MORE: &str = "More ways";
+const PROGRAM: &str = "Another agent program";
+
+pub(super) fn back_to_connect(p: &Panel, w: &mut World) {
+    p.settings.want.replace(Some(MORE.into()));
+    w.set(p.settings.providers, Providers::Connect);
+}
+
+pub(super) fn back_to_more(p: &Panel, w: &mut World) {
+    p.settings.want.replace(Some(PROGRAM.into()));
+    w.set(p.settings.providers, Providers::More);
+}
+
+/// Each section belongs directly to the scroller. Nesting the agent form and
+/// all the programs in one disclosure left Save below the last scroll position.
 fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+    let top = head(w, body);
+    let panel = p.clone();
+    back(w, top, "Connect a provider", move |w| {
+        back_to_connect(&panel, w)
+    });
+    title(w, top, MORE);
+    status(w, top, "Connect status", p.settings.note);
     let s = section(w, body, "Custom endpoint");
     let value = line(w, s, "Endpoint");
     let endpoint = field(w, value, "Endpoint", "", 4096);
@@ -1183,16 +1222,12 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         };
         connect_with(&panel, w, &provider, &method, url.into(), typed);
     });
-    // The agent programs found here, each with Use it or its install steps.
-    super::advanced::programs(p, w, body);
-    let s = section(w, body, "Another agent program");
-    note(
-        w,
-        s,
-        "An agent program on this computer answers for the Fiote, with its own sign-in.",
-    );
-    let record = w.untrack(|w| target(p, w));
-    agent::program(p, w, s, &record, &Value::Null);
+    let panel = p.clone();
+    let row = buttons(w, body);
+    let open = action(w, row, PROGRAM, move |w| {
+        w.set(panel.settings.providers, Providers::Program);
+    });
+    wanted(p, w, PROGRAM, open);
     let s = section(w, body, "Outside app");
     note(
         w,
@@ -1210,4 +1245,20 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             json!({"id":"outside-app","name":"Outside app","connection":{"route":"external"}}),
         );
     });
+    super::advanced::programs(p, w, body);
+}
+
+fn program(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+    let top = head(w, body);
+    let panel = p.clone();
+    back(w, top, MORE, move |w| back_to_more(&panel, w));
+    title(w, top, PROGRAM);
+    note(
+        w,
+        top,
+        "Choose an ACP agent you trust. It runs on this computer with its own sign-in. Enter the full path to its working folder.",
+    );
+    status(w, top, "Agent status", p.settings.note);
+    let record = target(p, w);
+    agent::new_program(p, w, body, &record);
 }

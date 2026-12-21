@@ -890,7 +890,7 @@ fn content(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, note: Signal<A
                         );
                     }
                 }
-                Part::Question(q) => question(w, slot, r, pf, i, &q, note),
+                Part::Question(q) => question(w, slot, r, (pf, i), &q, note, &s),
             }
         }
     });
@@ -932,21 +932,41 @@ fn question(
     w: &mut World,
     slot: NodeIdx,
     r: RecordId,
-    pf: FieldId,
-    part: usize,
+    (pf, part): (FieldId, usize),
     q: &J,
     note: Signal<Arc<str>>,
+    st: &St,
 ) {
     let prompt = q["prompt"].as_str().unwrap_or("");
     let state = q["state"].as_str().unwrap_or("pending");
     kit::label(w, slot, 14.0, kit::INK, prompt);
-    kit::label(
-        w,
-        slot,
-        12.0,
-        kit::INK,
-        &format!("For {} · {state}", q["responder"].as_str().unwrap_or("")),
-    );
+    let responder = q["responder"].as_str().unwrap_or("");
+    if st.single {
+        // Only the caption follows identity changes. Rebuilding the form
+        // when the Castle receives its status would drop an unsent answer.
+        let (agent, id, status) = (st.agent, responder.to_owned(), state.to_owned());
+        kit::value_label(
+            w,
+            slot,
+            LayoutStyle::default(),
+            12.,
+            kit::INK,
+            "Question status",
+            move |w| {
+                let local = w.get(agent).is_some_and(|a| a.is_local_person(w, &id));
+                let who = if local { "you" } else { &id };
+                format!("For {who} · {status}").into()
+            },
+        );
+    } else {
+        kit::label(
+            w,
+            slot,
+            12.,
+            kit::INK,
+            &format!("For {responder} · {state}"),
+        );
+    }
     if state != "pending" {
         return;
     }
@@ -978,7 +998,11 @@ fn question(
         kit::INK,
         "Review your answers before submitting. They are shared with this thread.",
     );
-    let bar = kit::row(w, slot, 8.0);
+    let bar = if st.single {
+        lince_controls::look::wrap_row(w, slot)
+    } else {
+        kit::row(w, slot, 8.0)
+    };
     for (label, to) in [
         ("Submit answers", "answered"),
         ("Decline", "declined"),

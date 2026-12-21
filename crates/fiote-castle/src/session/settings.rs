@@ -43,6 +43,8 @@ const ADD: &str = "\u{0}Add";
 enum Providers {
     List,
     Connect,
+    More,
+    Program,
     Account(String),
 }
 
@@ -250,6 +252,14 @@ pub(super) fn escape(p: &Rc<Panel>, w: &mut World, section: Section) -> bool {
             let opener = match w.peek(st.providers) {
                 Some(Providers::Account(id)) => Some(id),
                 Some(Providers::Connect) => Some(ADD.to_owned()),
+                Some(Providers::More) => {
+                    providers::back_to_connect(p, w);
+                    return true;
+                }
+                Some(Providers::Program) => {
+                    providers::back_to_more(p, w);
+                    return true;
+                }
                 _ => None,
             };
             if let Some(key) = opener {

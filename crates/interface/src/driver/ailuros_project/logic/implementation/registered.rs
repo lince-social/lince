@@ -4,15 +4,15 @@ use super::*;
 use std::fmt::Write;
 
 pub(super) fn job(
-    w: &mut World,
+    mut select: impl FnMut(&'static str) -> Result<External, String>,
     id: String,
     inputs: Inputs,
     listing: Vec<u8>,
     pairs: Vec<Vector>,
     tolerance: u8,
 ) -> Result<Job, String> {
-    let compile = External::select(w, "icarus.compile")?;
-    let run = External::select(w, "icarus.simulate")?;
+    let compile = select("icarus.compile")?;
+    let run = select("icarus.simulate")?;
     let producer = format!("{} · {}", compile.pin(), run.pin());
     Ok(Box::new(move || {
         let mut bench = String::from(

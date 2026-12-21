@@ -138,7 +138,7 @@ pub(super) fn wrapper(c: &Spec, source: &str) -> Result<Vec<u8>, String> {
     let connect = ports(c)?;
     Ok(format!("{source}\nmodule lince_top(input wire [7:0] pixel, bias, output wire [7:0] result);\n  {connect}\nendmodule\n").into_bytes())
 }
-fn testbench(s: &Session, c: &Spec) -> Result<String, String> {
+pub(super) fn testbench(s: &Session, c: &Spec) -> Result<String, String> {
     let drive = if c.mode == "all" {
         "for (p=0; p<256; p=p+1) for (b=0; b<256; b=b+1) begin\n      pixel=p[7:0]; bias=b[7:0]; #1;\n    end".to_string()
     } else {
@@ -281,7 +281,12 @@ fn simulate(
     Ok((trace, comparison, passed))
 }
 
-fn prepare(w: &mut World, s: &Session, id: &str, simulation: bool) -> Result<Job, String> {
+pub(super) fn prepare(
+    s: &Session,
+    id: &str,
+    simulation: bool,
+    mut select: impl FnMut(&'static str) -> Result<External, String>,
+) -> Result<Job, String> {
     let key = Key::new(Native::KIND, id)?;
     let c = key.read::<Spec>(s)?;
     let id = id.to_owned();
@@ -289,8 +294,8 @@ fn prepare(w: &mut World, s: &Session, id: &str, simulation: bool) -> Result<Job
     let context = c.paths(s, &mut inputs)?;
     let source = design(s, &c.source)?;
     if simulation {
-        let compiler = External::select(w, "icarus.compile")?;
-        let runtime = External::select(w, "icarus.simulate")?;
+        let compiler = select("icarus.compile")?;
+        let runtime = select("icarus.simulate")?;
         let tb_path = path(&id, "tb.sv");
         let bench = design(s, &tb_path)?;
         if c.source == tb_path {
@@ -316,7 +321,7 @@ fn prepare(w: &mut World, s: &Session, id: &str, simulation: bool) -> Result<Job
             )
         }))
     } else {
-        let tool = External::select(w, "yosys.synthesize")?;
+        let tool = select("yosys.synthesize")?;
         let producer = tool.pin();
         let registered = super::implementation::registered(s, &id, &mut inputs)?;
         let listing = super::implementation::listing(&c, &source, registered)?;
@@ -406,7 +411,9 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::
                         return v.say(w, "Open a project first.");
                     };
                     let id = string(w, f.id);
-                    let job = prepare(w, &shared.session.borrow(), &id, simulation);
+                    let job = prepare(&shared.session.borrow(), &id, simulation, |adapter| {
+                        External::select(w, adapter)
+                    });
                     match job {
                         Err(e) => v.say(
                             w,

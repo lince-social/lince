@@ -583,7 +583,13 @@ pub fn loaded_readable(adapter: &Adapter, program: &Path) -> Vec<PathBuf> {
         .into_iter()
         .filter_map(|path| fs::canonicalize(path).ok())
         .collect();
-    elf::loaded_with(program, kicad::engines(adapter).iter().copied())
+    let engines = kicad::engines(adapter);
+    let loaded = if adapter.id == openroad::FLOW.id || !engines.is_empty() {
+        elf::loaded_with(program, engines.iter().copied())
+    } else {
+        elf::loaded_by(program)
+    };
+    loaded
         .unwrap_or_default()
         .into_iter()
         .filter(|path| !covered.iter().any(|declared| path.starts_with(declared)))

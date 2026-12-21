@@ -41,6 +41,12 @@ pub(super) fn prepare(s: &Session, id: &str, stage: Step) -> Result<Request, Str
 fn launch(w: &mut World, s: &Session, id: &str, step: Step) -> Result<Job, String> {
     let request = prepare(s, id, step)?;
     let runner = External::select(w, request.adapter())?;
+    dispatch(request, runner)
+}
+pub(super) fn dispatch(request: Request, runner: External) -> Result<Job, String> {
+    if runner.adapter.id != request.adapter() {
+        return Err("The selected program does not serve this stage.".into());
+    }
     Ok(Box::new(move || {
         let result = request.execute(runner.pin(), runner.fingerprint()?, |args| {
             runner.run(args, Default::default())

@@ -926,7 +926,7 @@ jobs:
             --ignored --exact driver::ailuros_project::logic::external::tests::logic_comparison_with_icarus \
             --test-threads=1 --show-output 2>&1 | tee -a "$log"
           grep -F 'logic_comparison_with_icarus ... ok' "$log"
-      - name: Verify a placed buffer and its intrinsic timing with OpenROAD and OpenSTA
+      - name: Verify the buffer and route the registered pixel adder with OpenROAD and OpenSTA
         if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}
         run: bash .github/ailuros-silicon.sh
       - name: Report any refused simulator calls

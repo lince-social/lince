@@ -5,6 +5,8 @@ mod jobs;
 mod library;
 mod package;
 mod verification;
+#[cfg(test)]
+mod reference;
 use super::*;
 use external::{Receipt, path};
 use lince_ailuros_project::silicon::{

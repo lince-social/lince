@@ -24,8 +24,8 @@
 //!   skipped exactly as the loader skips it, so a `DT_NEEDED` cannot name a private file into the
 //!   grant: a key, a configuration or a document is not an ELF shared object and is never
 //!   returned;
-//! - **bounded.** At most [`MAX_OBJECTS`] objects and [`MAX_STRING`] bytes per name; past either
-//!   the answer is an error and the caller grants nothing derived.
+//! - **bounded.** At most [`MAX_OBJECTS`] objects (the reviewed CAD engines have their
+//!   own bound) and [`MAX_STRING`] bytes per name. Exceeding either refuses the graph.
 //!
 //! Nothing here runs a program, asks a package manager or reads the system's loader cache: it
 //! reads ELF headers and nothing else. A library only the cache or `LD_LIBRARY_PATH` would find
@@ -46,8 +46,9 @@ pub const MAX_OBJECTS: usize = 64;
 
 /// KiCad 10's CLI and its drawing engines link wxWidgets, GTK and WebKit.
 /// The pinned Nix build needs over 300 shared objects for a single engine.
-/// This separate ceiling applies only to the reviewed KiCad adapters.
-const MAX_KICAD_OBJECTS: usize = 512;
+/// OpenROAD 26Q3 links 130 direct libraries for placement and optimization.
+/// Only reviewed CAD engines may use this graph, with the same per-file checks.
+const MAX_CAD_OBJECTS: usize = 512;
 
 /// The longest name, path or search list one dynamic entry may hold, in bytes (`PATH_MAX`).
 pub const MAX_STRING: u64 = 4096;
@@ -220,17 +221,23 @@ pub fn read(path: &Path) -> Result<Dynamic, String> {
 /// A `DT_NEEDED` this cannot resolve is left out: the loader would not find it either, or would
 /// find it only through a cache or a variable the confined tool does not have.
 pub fn loaded_by(program: &Path) -> Result<Vec<PathBuf>, String> {
-    loaded_with(program, None)
+    resolve(program, None, MAX_OBJECTS)
 }
 
-/// Resolve the selected KiCad engines as one bounded dependency graph,
-/// including shared dependencies only once.
+/// Resolve one CAD program with its selected engines. KiCad loads named
+/// engines at runtime. OpenROAD links the layout engine directly.
 pub(super) fn loaded_with(
     program: &Path,
     engines: impl IntoIterator<Item = &'static str>,
 ) -> Result<Vec<PathBuf>, String> {
-    let mut engines = engines.into_iter().peekable();
-    let max_objects = if engines.peek().is_some() { MAX_KICAD_OBJECTS } else { MAX_OBJECTS };
+    resolve(program, engines, MAX_CAD_OBJECTS)
+}
+
+fn resolve(
+    program: &Path,
+    engines: impl IntoIterator<Item = &'static str>,
+    max_objects: usize,
+) -> Result<Vec<PathBuf>, String> {
     let exe = fs::canonicalize(program).map_err(|e| format!("{}: {e}", program.display()))?;
     let main = read(&exe)?;
     let Some(interpreter) = main.interpreter.clone() else {
@@ -537,7 +544,7 @@ mod tests {
         let loader = root.join("ld.so");
         put(&loader, &loader_searching(&[&root]));
         put(&engine, &library(&[]));
-        let names: Vec<_> = (0..MAX_KICAD_OBJECTS).map(|i| format!("lib{i}.so")).collect();
+        let names: Vec<_> = (0..MAX_CAD_OBJECTS).map(|i| format!("lib{i}.so")).collect();
         for name in &names {
             put(&root.join(name), &library(&[]));
         }
@@ -552,8 +559,34 @@ mod tests {
         assert!(
             loaded_with(&program, Some("_eeschema.kiface"))
                 .unwrap_err()
-                .contains(&format!("more than {MAX_KICAD_OBJECTS} objects"))
+                .contains(&format!("more than {MAX_CAD_OBJECTS} objects"))
         );
+    }
+
+    #[test]
+    fn reviewed_layout_loads_its_declared_libraries_within_the_cad_bound() {
+        use crate::tool::{loaded_readable, openroad};
+
+        let scratch = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(scratch.path()).unwrap();
+        let program = root.join("openroad");
+        let loader = root.join("ld.so");
+        put(&loader, &loader_searching(&[&root]));
+        let names: Vec<_> = (0..MAX_CAD_OBJECTS).map(|i| format!("lib{i}.so")).collect();
+        for name in &names {
+            put(&root.join(name), &library(&[]));
+        }
+        let entries: Vec<_> = names.iter().map(|name| (DT_NEEDED, name.as_str())).collect();
+        // The pinned 26Q3 ELF names 130 direct dependencies before transitive ones.
+        put(&program, &object(ET_EXEC, X86_64, Some(&text(&loader)), &entries[..130]));
+        assert!(loaded_by(&program).is_err());
+        assert!(loaded_readable(&openroad::TIMING, &program).is_empty());
+        let files = loaded_readable(&openroad::FLOW, &program);
+        assert_eq!(files.len(), 131);
+        assert!(files.contains(&root.join("lib129.so")));
+        assert!(!files.contains(&root.join("lib130.so")));
+        put(&program, &object(ET_EXEC, X86_64, Some(&text(&loader)), &entries));
+        assert!(loaded_readable(&openroad::FLOW, &program).is_empty());
     }
 
     /// A store laid out the way Nix lays one out: a loader whose default folders are its own

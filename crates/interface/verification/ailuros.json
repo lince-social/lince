@@ -16727,6 +16727,24 @@
      "tolerance": "exact",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Reach the physical handoff with a measured kernel and registered Icarus results",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference.rs",
+       "name": "registered_handoff_with_icarus"
+      }
+     },
+     "positive": "Select the same fitted camera, 40 packed pairs, three eight-bit ports and one energy boundary for both native studies.",
+     "failure": "Reject the missing clocked result and a boundary change after the comparison.",
+     "expected": "The same purchased host remains fitted. Both studies and both Icarus reports pass before a handoff is admitted.",
+     "independent": "The synthetic recorder supplies 40 known packed samples. Icarus compares every pair with saturating addition and checks the extra edge.",
+     "units": "samples, pairs and edges",
+     "tolerance": "exact",
+     "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."
@@ -16830,6 +16848,42 @@
      "tolerance": "exact at six reported decimal places",
      "evidence": "The reviewed STA worker returns the timing report and the reference job logs the measured slack and program digest.",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Review every output of a routed and timed design",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/flow.rs",
+       "name": "route_and_time_registered_pixels"
+      }
+     },
+     "positive": "Execute the current generated scripts and pin the chosen provider and its digest.",
+     "failure": "Refuse a missing output, a diagram that differs from its mapped gates or an outdated timing result.",
+     "expected": "Both records are readable against the exact staged inputs and retain the selected program hash.",
+     "independent": "Recompute each outcome from the raw layout, interconnect data and timing report saved in the project.",
+     "units": "digest and outcome",
+     "tolerance": "exact",
+     "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Bound the ELF graph of the reviewed layout adapter",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/worker/src/tool/elf.rs",
+       "name": "reviewed_layout_loads_its_declared_libraries_within_the_cad_bound"
+      }
+     },
+     "positive": "Resolve a synthetic ELF with the 130 direct library names of a large CAD application under the layout adapter.",
+     "failure": "Reject it as a generic executable and as an OpenSTA executable. Reject the excessive graph and omit unrelated siblings.",
+     "expected": "The layout job grants exactly the loader and 130 explicitly named libraries. The ordinary and CAD limits remain 64 and 512.",
+     "independent": "Count DT_NEEDED entries and compare the returned canonical paths with the independent library directory contents.",
+     "units": "objects",
+     "tolerance": "exact",
+     "evidence": "The worker test exercises both limits and the exact-file grants without executing the synthetic program.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."
@@ -16915,6 +16969,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Invalidate real timing data and keep the study kit local",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/flow.rs",
+       "name": "route_and_time_registered_pixels"
+      }
+     },
+     "positive": "Reopen both provider reports against the recorded study and exact dependency decisions.",
+     "failure": "Change the clock period from 10 ns to 9 ns. Reject reuse and independent release of the restricted study.",
+     "expected": "The old timing report identifies the edited SDC. Sharing the local process inputs is refused.",
+     "independent": "The current source and its SHA-256 differ from the constraint pinned by the independently executed timing job.",
+     "units": "ns and source paths",
+     "tolerance": "exact",
+     "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."
@@ -16964,6 +17036,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Bind the physical model to the selected reference platform",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/flow.rs",
+       "name": "route_and_time_registered_pixels"
+      }
+     },
+     "positive": "Read the checked LEF grid, cell footprints, clock buffer and Liberty nominal values from the pinned educational library.",
+     "failure": "Fail a missing required process view, mismatched dimensions, undeclared corner or changed executable.",
+     "expected": "Physical synthesis and timing run with the same selected 2000 DBU per micron kit, process revision and PVT.",
+     "independent": "Compare the editable model with independent technology LEF, macro LEF and Liberty declarations.",
+     "units": "DBU per µm, V and °C",
+     "tolerance": "exact nominal point and physical units",
+     "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."
@@ -17012,6 +17102,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Follow mapped gates into a fully routed registered pipeline",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/flow.rs",
+       "name": "route_and_time_registered_pixels"
+      }
+     },
+     "positive": "Map the verified kernel and run floorplanning, power stripes, placement, clock tree construction, routing and extraction on the pinned teaching platform.",
+     "failure": "Reject any detailed route violations, dropped gate identities, missing cell shape or nonpositive extracted quantities.",
+     "expected": "Every gate resolves to its routed instance and model with zero detailed routing violations.",
+     "independent": "Compare all mapped identities with the independent OpenROAD DEF and inspect every input pair in the register model.",
+     "units": "instances and violations",
+     "tolerance": "exact",
+     "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
@@ -17097,6 +17205,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Recover all timing endpoints and compare the routed and extracted terminal sets",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/flow.rs",
+       "name": "route_and_time_registered_pixels"
+      }
+     },
+     "positive": "Time the routed netlist with its SPEF in OpenSTA at the declared typical point.",
+     "failure": "Refuse incomplete extraction, a disconnected network, a missing endpoint or any negative slack.",
+     "expected": "Every signal terminal matches and the reports cover 32 setup and 32 hold paths at 1.1 V and 25 °C.",
+     "independent": "Sixteen input registers plus eight result registers and eight external results require 32 endpoints in each direction.",
+     "units": "endpoints, ns, Ω and fF",
+     "tolerance": "exact coverage, nonnegative slack, positive extracted R and C",
+     "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
@@ -17200,6 +17326,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Withhold an actual study with project-only kit decisions",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/flow.rs",
+       "name": "route_and_time_registered_pixels"
+      }
+     },
+     "positive": "Authorize local project use of each view used to route the registered block.",
+     "failure": "Refuse the same revision for sharing or an independent manufacturing submission.",
+     "expected": "Every physical record is bound to the measured and mapped revision. Editing its clock prevents reuse.",
+     "independent": "Inspect the current versions, executable digests and per-view permissions separately from the routing outcome.",
+     "units": "revision and approval state",
+     "tolerance": "exact",
+     "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],

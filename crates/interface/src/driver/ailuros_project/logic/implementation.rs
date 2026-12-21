@@ -96,13 +96,18 @@ pub(super) fn read(s: &Session, id: &str) -> Result<Implementation, String> {
     )
 }
 #[derive(Clone, Copy)]
-enum Phase {
+pub(super) enum Phase {
     Elaborate,
     Registered,
     Route,
     Pack,
 }
-fn prepare(w: &mut World, s: &Session, id: String, phase: Phase) -> Result<Job, String> {
+pub(super) fn prepare(
+    s: &Session,
+    id: String,
+    phase: Phase,
+    mut select: impl FnMut(&'static str) -> Result<External, String>,
+) -> Result<Job, String> {
     let key = Key::new(Native::KIND, &id)?;
     let c = key.read::<Spec>(s)?;
     let mut inputs = key.inputs(s, [])?;
@@ -112,7 +117,7 @@ fn prepare(w: &mut World, s: &Session, id: String, phase: Phase) -> Result<Job, 
     let listing = listing(&c, &source, clocked)?;
     match phase {
         Phase::Elaborate => {
-            let tool = External::select(w, "icarus.elaborate")?;
+            let tool = select("icarus.elaborate")?;
             let producer = tool.pin();
             Ok(Box::new(move || {
                 let vvp = tool
@@ -135,9 +140,9 @@ fn prepare(w: &mut World, s: &Session, id: String, phase: Phase) -> Result<Job, 
                 )
             }))
         }
-        Phase::Registered => registered::job(w, id, inputs, listing, c.vectors(s)?, c.tolerance),
+        Phase::Registered => registered::job(select, id, inputs, listing, c.vectors(s)?, c.tolerance),
         Phase::Route => {
-            let tool = External::select(w, "nextpnr.ice40")?;
+            let tool = select("nextpnr.ice40")?;
             let producer = tool.pin();
             let constraints = constraints(s, &id, &mut inputs)?;
             if constraints.registered() != clocked {
@@ -217,7 +222,7 @@ fn prepare(w: &mut World, s: &Session, id: String, phase: Phase) -> Result<Job, 
         Phase::Pack => {
             let routed = Receipt::read(s, &id, "routing")?;
             routed.carry(s, &mut inputs)?;
-            let tool = External::select(w, "icepack.bitstream")?;
+            let tool = select("icepack.bitstream")?;
             let producer = tool.pin();
             let asc = bytes(s, &id, "routed.asc")?;
             fpga::routing(&asc)?;
@@ -273,7 +278,9 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, form: form
                     return v.say(w, "Open a project first.");
                 };
                 let id = string(w, form.id);
-                let job = prepare(w, &shared.session.borrow(), id, phase);
+                let job = prepare(&shared.session.borrow(), id, phase, |adapter| {
+                    External::select(w, adapter)
+                });
                 match job {
                     Ok(job) => studies::jobs::submit(w, &v, &shared, label, 900_000, job),
                     Err(e) => v.say(w, format!("{label} unavailable · {e}")),

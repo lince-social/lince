@@ -490,9 +490,9 @@ impl Host {
         if !choice.model.is_empty() {
             config.settings.model = choice.model;
         }
-        if choice.reasoning.is_some() {
-            config.settings.reasoning = choice.reasoning;
-        }
+        // An explicit model choice keeps Automatic as well as a named level.
+        // Following the Fiote's own settings returned above.
+        config.settings.reasoning = choice.reasoning;
         config.settings.fast = choice.fast;
         self.catalog.validate(&mut config.settings)?;
         Ok(choice.chat_only)

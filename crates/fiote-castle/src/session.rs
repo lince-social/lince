@@ -939,6 +939,67 @@ struct ModelOffer {
     fast: bool,
 }
 
+/// What will answer now. Keep this separate from the saved thread choice:
+/// reading the Fiote's defaults or changing Chat only must never pin them.
+struct ThreadModel<'a> {
+    account: &'a str,
+    model: &'a str,
+    reasoning: Option<&'a str>,
+    fast: bool,
+    overridden: bool,
+}
+
+impl<'a> ThreadModel<'a> {
+    fn resolve(accounts: &'a Value, roster: &'a [Value], fiote: &str, choice: &'a Value) -> Self {
+        let own = roster
+            .iter()
+            .find(|f| text(f, "record") == fiote)
+            .map_or(&Value::Null, |f| &f["dashboard"]);
+        let account = text(choice, "account");
+        let model = text(choice, "model");
+        let overridden = !model.is_empty()
+            || !account.is_empty()
+            || choice["reasoning"].is_string()
+            || choice["fast"] == true;
+        let settings = if overridden { choice } else { own };
+        let account = if account.is_empty() {
+            array(accounts)
+                .iter()
+                .find(|a| array(&a["used_by"]).iter().any(|id| id == fiote))
+                .map_or("", |a| text(a, "id"))
+        } else {
+            account
+        };
+        Self {
+            account,
+            model: if model.is_empty() {
+                text(own, "model")
+            } else {
+                model
+            },
+            reasoning: settings["reasoning"].as_str(),
+            fast: settings["fast"] == true,
+            overridden,
+        }
+    }
+
+    /// Different endpoints can list the very same model. Never suggest that
+    /// switching accounts happened just because one disappeared from a list.
+    fn index(&self, offers: &[ModelOffer]) -> Option<usize> {
+        offers
+            .iter()
+            .position(|o| o.account == self.account && o.model == self.model)
+    }
+
+    fn placeholder(&self) -> &'static str {
+        if self.overridden || !self.model.is_empty() {
+            "Choose a model"
+        } else {
+            "Its model"
+        }
+    }
+}
+
 /// Every model this computer's accounts offer.
 fn thread_models(accounts: &Value) -> Vec<ModelOffer> {
     let mut out = Vec::new();

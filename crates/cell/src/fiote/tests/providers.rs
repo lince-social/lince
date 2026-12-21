@@ -111,6 +111,16 @@ async fn a_disabled_fiote_stores_every_typed_setting_and_reads_it_back() {
     assert_eq!(stored.reasoning.as_deref(), Some("high"));
     assert!(stored.fast);
     assert_eq!(stored.context_budget_bytes, Some(65_536));
+    let roster = reopened.dashboard_status(&record).await.unwrap();
+    let dashboard = roster
+        .fiotes
+        .iter()
+        .find(|f| f.record == record)
+        .and_then(|f| f.dashboard.as_ref())
+        .unwrap();
+    assert_eq!(dashboard.model.as_deref(), Some("gpt-6.3-astra"));
+    assert_eq!(dashboard.reasoning.as_deref(), Some("high"));
+    assert!(dashboard.fast);
     // Turning it on keeps the typed model, and an empty key keeps the saved credential.
     settings.enabled = true;
     let status = host

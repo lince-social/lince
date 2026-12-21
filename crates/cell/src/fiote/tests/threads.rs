@@ -220,6 +220,48 @@ impl Provider for Gate {
 }
 
 #[tokio::test]
+async fn automatic_thinking_stays_with_the_thread_until_the_model_is_reset() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let mut pinned = host.own_choice(&design).unwrap().unwrap();
+    pinned.reasoning = None;
+    pinned.fast = false;
+    pinned.chat_only = true;
+    host.thread_choose(&thread, pinned).await.unwrap();
+
+    // Design now uses a different thinking level and speed. The thread
+    // still has the model settings the person chose when starting it.
+    let mut config = host.load(&design).unwrap().unwrap();
+    config.settings.reasoning = Some("high".into());
+    config.settings.fast = true;
+    let mut active = config.clone();
+    assert!(
+        host.apply_thread_choice(&thread, &design, &mut active)
+            .await
+            .unwrap()
+    );
+    assert_eq!(active.settings.reasoning, None);
+    assert!(!active.settings.fast);
+
+    host.thread_choose(
+        &thread,
+        ThreadChoice {
+            fiote: design.clone(),
+            chat_only: true,
+            ..ThreadChoice::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        host.apply_thread_choice(&thread, &design, &mut config)
+            .await
+            .unwrap()
+    );
+    assert_eq!(config.settings.reasoning.as_deref(), Some("high"));
+    assert!(config.settings.fast);
+}
+
+#[tokio::test]
 async fn chat_only_withholds_tools_for_one_speaker_in_one_thread() {
     struct Probe;
     #[async_trait::async_trait]

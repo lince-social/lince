@@ -215,20 +215,30 @@ impl Host {
                     };
                 }
             }
-            let model = config.and_then(|config| {
-                if let Some(agent) = config.agent {
+            let (model, reasoning, fast) = match config {
+                Some(Configuration {
+                    agent: Some(agent), ..
+                }) => (
                     agent
                         .options
                         .get("model")
                         .and_then(serde_json::Value::as_str)
-                        .map(str::to_owned)
-                } else {
-                    (!config.settings.model.is_empty()).then_some(config.settings.model)
-                }
-            });
+                        .map(str::to_owned),
+                    None,
+                    false,
+                ),
+                Some(Configuration { settings, .. }) => (
+                    (!settings.model.is_empty()).then_some(settings.model),
+                    settings.reasoning,
+                    settings.fast,
+                ),
+                None => (None, None, false),
+            };
             choice.dashboard = Some(fiote::config::DashboardState {
                 ready,
                 model,
+                reasoning,
+                fast,
                 working: working.contains(&choice.record),
                 enabled,
             });

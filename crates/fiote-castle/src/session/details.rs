@@ -302,31 +302,17 @@ fn choices(
         let stored = array(&s["thread_choices"])
             .iter()
             .find(|c| text(c, "fiote") == fiote)
-            .cloned();
-        let choice = stored.unwrap_or_else(
-            || json!({"fiote":fiote,"account":"","model":"","reasoning":null,"fast":false}),
-        );
-        let choice = &choice;
-        let model = text(choice, "model");
-        let own_choice = !model.is_empty()
-            || !text(choice, "account").is_empty()
-            || choice["reasoning"].is_string()
-            || choice["fast"] == true;
-        let chat_only = choice["chat_only"] == true;
+            .cloned()
+            .unwrap_or_else(|| json!({"fiote":fiote}));
+        let selected = ThreadModel::resolve(accounts, array(&s["fiotes"]), fiote, &stored);
+        let chat_only = stored["chat_only"] == true;
         let can_choose_chat = chat_only || uses_model(accounts, fiote);
-        // Without a choice here, the model its own settings name, when the status says.
-        let own = array(&s["fiotes"])
-            .iter()
-            .find(|f| text(f, "record") == fiote)
-            .map(|f| text(&f["dashboard"], "model"))
-            .unwrap_or("");
-        let shown_model = match (model, own) {
-            ("", "") => "Its own model",
-            ("", own) => own,
-            (model, _) => model,
+        let shown_model = match selected.model {
+            "" => "Its own model",
+            model => model,
         };
-        let thinking = choice["reasoning"].as_str().unwrap_or("Automatic");
-        let speed = if choice["fast"] == true {
+        let thinking = selected.reasoning.unwrap_or("Automatic");
+        let speed = if selected.fast {
             "Fast"
         } else {
             "Standard speed"
@@ -373,7 +359,7 @@ fn choices(
             },
         );
         let offered = thread_models(accounts);
-        let has_actions = own_choice || can_choose_chat || !offered.is_empty();
+        let has_actions = selected.overridden || can_choose_chat || !offered.is_empty();
         // Its repair on the text column, as Browse's.
         if let Some(lacks) = lacks {
             let row = if !has_actions {
@@ -397,7 +383,7 @@ fn choices(
             Visual::NONE,
         );
         // Changing models must never implicitly give a speaker tools.
-        if own_choice {
+        if selected.overridden {
             let (q, thread_id, fiote) = (p.clone(), thread.to_owned(), fiote.to_owned());
             plain(w, line, "Use Fiote's settings again", move |w| {
                 q.call(
@@ -408,7 +394,7 @@ fn choices(
             });
         }
         if can_choose_chat {
-            let (q, thread_id, base) = (p.clone(), thread.to_owned(), choice.clone());
+            let (q, thread_id, base) = (p.clone(), thread.to_owned(), stored.clone());
             chat_only_button(w, line, name, chat_only, move |w| {
                 let mut choice = base.clone();
                 choice["chat_only"] = (!chat_only).into();
@@ -422,11 +408,14 @@ fn choices(
         if offered.is_empty() {
             continue;
         }
+        // Only an explicit change to model, thinking or speed keeps these
+        // settings in the thread. Reopening this page follows the account.
+        let choice = json!({
+            "fiote":fiote, "account":selected.account, "model":selected.model,
+            "reasoning":selected.reasoning, "fast":selected.fast, "chat_only":chat_only
+        });
         let base = choice.clone();
-        let current = offered
-            .iter()
-            .position(|o| o.model == model && o.account == text(choice, "account"))
-            .or_else(|| offered.iter().position(|o| o.model == model));
+        let current = selected.index(&offered);
         let names: Vec<Arc<str>> = offered.iter().map(|o| Arc::from(o.name.as_str())).collect();
         let (q, thread_id, list) = (p.clone(), thread.to_owned(), offered.clone());
         let combo = lince_controls::dropdown(
@@ -434,7 +423,7 @@ fn choices(
             line,
             lince_controls::DropdownDef {
                 name: &format!("Model for {name}"),
-                placeholder: "Its model",
+                placeholder: selected.placeholder(),
             },
             move |_| names.clone(),
             move |_| current,

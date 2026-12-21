@@ -412,6 +412,8 @@ pub struct FioteChoice {
 pub struct DashboardState {
     pub ready: bool,
     pub model: Option<String>,
+    pub reasoning: Option<String>,
+    pub fast: bool,
     pub working: bool,
     /// The Fiote's saved On or Off. Off only stops it from answering.
     #[serde(default)]

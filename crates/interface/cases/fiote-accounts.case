@@ -129,6 +129,50 @@ wait for label "Received at /v1/blue/ with careful-2." in "Fiote Castle" count 2
 wait gone button "Stop" in "Fiote Castle"
 wait rest
 
+# A choice in this thread wins until reset. Verify both the picker and the
+# next request. Switching models must leave Chat only in the person's hands.
+click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"
+wait for check "Chat only for Design" in "Fiote Castle" unchecked
+click check "Chat only for Design" in "Fiote Castle"
+wait for check "Chat only for Design" in "Fiote Castle" checked
+wait rest
+snapshot "thread-blue"
+choose combo "Model for Design" in "Fiote Castle" "Scripted Brisk*/v1/green*"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Brisk*/v1/green*"
+expect check "Chat only for Design" in "Fiote Castle" checked
+key Escape
+click field "Message" in "Fiote Castle"
+type "Which endpoint after switching?"
+key Enter
+wait for label "Received at /v1/green/ with brisk-1." in "Fiote Castle" count 1
+wait gone button "Stop" in "Fiote Castle"
+click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Brisk*/v1/green*"
+click button "Use Fiote's settings again" in "Fiote Castle"
+wait gone button "Use Fiote's settings again" in "Fiote Castle"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/green*"
+expect check "Chat only for Design" in "Fiote Castle" checked
+wait rest
+snapshot "thread-restored"
+key Escape
+click field "Message" in "Fiote Castle"
+type "Which endpoint after returning to its settings?"
+key Enter
+wait for label "Received at /v1/green/ with careful-2." in "Fiote Castle" count 1
+wait gone button "Stop" in "Fiote Castle"
+click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/green*"
+click check "Chat only for Design" in "Fiote Castle"
+wait for check "Chat only for Design" in "Fiote Castle" unchecked
+expect button "Use Fiote's settings again" in "Fiote Castle" absent
+expect combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/green*"
+key Escape
+wait for field "Message" in "Fiote Castle"
+
 # The new thread gets the new account.
 key Ctrl+N
 wait for label "New thread" in "Fiote Castle"

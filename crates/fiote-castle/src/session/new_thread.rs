@@ -117,22 +117,6 @@ fn ready(s: &Value, id: &str) -> Option<bool> {
         .and_then(|f| f["dashboard"]["ready"].as_bool())
 }
 
-/// Fiote `id`'s own account and model, as this computer's accounts and its dashboard say:
-/// (account, model), what its lines show while no other is chosen for this thread.
-fn own(accounts: &Value, dashboards: Option<&Status>, id: &str) -> Option<(String, String)> {
-    let model = array(&dashboards?.visible["fiotes"])
-        .iter()
-        .find(|f| text(f, "record") == id)
-        .map(|f| text(&f["dashboard"], "model").to_owned())
-        .filter(|m| !m.is_empty())?;
-    let account = array(accounts)
-        .iter()
-        .find(|a| array(&a["used_by"]).iter().any(|r| r == id))
-        .map(|a| text(a, "id").to_owned())
-        .filter(|a| !a.is_empty())?;
-    Some((account, model))
-}
-
 /// Keeps every Fiote's dashboard while New thread is open: whether each can answer, and its
 /// model. Of the Fiote in use, or of the first one the Cell names.
 pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
@@ -746,14 +730,10 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                     &name,
                 );
                 let choice = fresh.choices.get(id);
-                let own = own(&accounts, dashboards.as_deref(), id);
-                let selected = choice
-                    .map(|c| (text(c, "account"), text(c, "model")))
-                    .or_else(|| own.as_ref().map(|(a, m)| (a.as_str(), m.as_str())));
-                let at = selected.and_then(|(account, model)| {
-                    all.iter().position(|o| o.account == account && o.model == model)
-                });
-                let thinking = choice.and_then(|c| c["reasoning"].as_str());
+                let saved = dashboards.as_ref().map(|s| array(&s.visible["fiotes"])).unwrap_or_default();
+                let selected = ThreadModel::resolve(&accounts, saved, id, choice.unwrap_or(&Value::Null));
+                let at = selected.index(&all);
+                let thinking = selected.reasoning;
                 if thinking.is_some() || at.is_some_and(|i| !all[i].levels.is_empty()) {
                     words(
                         w,
@@ -765,13 +745,12 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                 }
                 let model_row = if stacked { one } else { line };
                 if all.is_empty() {
-                    let model = selected.map(|(_, model)| model).filter(|m| !m.is_empty());
                     words(
                         w,
                         model_row,
                         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                         look::text(look::BODY, SECONDARY),
-                        model.unwrap_or("Its model"),
+                        if selected.model.is_empty() { "Its model" } else { selected.model },
                     );
                 } else {
                     let names: Vec<Arc<str>> =
@@ -782,7 +761,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                         model_row,
                         lince_controls::DropdownDef {
                             name: &format!("Model for {name}"),
-                            placeholder: "Its model",
+                            placeholder: selected.placeholder(),
                         },
                         move |_| names.clone(),
                         move |_| at,
@@ -1263,6 +1242,32 @@ fn send(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_model_on_two_accounts_follows_the_speaker_only_after_reset() {
+        let accounts = json!([
+            {"id":"blue","models":[{"id":"same"}]},
+            {"id":"green","models":[{"id":"same"}],"used_by":["design"]}
+        ]);
+        let roster = json!([{"record":"design",
+            "dashboard":{"model":"same","reasoning":"high","fast":true}}]);
+        let models = thread_models(&accounts);
+        let pinned = json!({"account":"blue","model":"same","chat_only":true});
+        let model = ThreadModel::resolve(&accounts, array(&roster), "design", &pinned);
+        assert!(model.overridden);
+        assert_eq!(model.index(&models), Some(0));
+        assert_eq!(model.index(&models[1..]), None);
+        assert_eq!(model.placeholder(), "Choose a model");
+        assert_eq!(model.reasoning, None);
+        assert!(!model.fast);
+
+        let chat = json!({"fiote":"design","chat_only":true});
+        let model = ThreadModel::resolve(&accounts, array(&roster), "design", &chat);
+        assert!(!model.overridden);
+        assert_eq!(model.index(&models), Some(1));
+        assert_eq!(model.reasoning, Some("high"));
+        assert!(model.fast);
+    }
 
     #[test]
     fn chat_only_applies_to_the_selected_speaker_and_leaves_saved_models_alone() {

@@ -190,12 +190,12 @@ click button "Add assertion" in "Ailuros Project"
 wait for label "Instrument setup" in "Ailuros Project" value "*stimulus VS volts 0 V for the whole trial*5 V, 0 V stepped every 500 µs from 31.25 µs*sweep R2 ohms over 1000 Ω, 2000 Ω*assert sense*clock a sample every 62.5 µs to 4000 µs*tolerances 0.001*62.5 µs for a crossing*scope sense triggered on sense at or above 0.8*spectrum sense through a rectangular window"
 
 # With the 1 kΩ shunt, the plateaus are 5/3 and 2 V. The second must fail the first one's limit.
-# For H = 5/3, the 16-sample square wave has DC H/2 and fundamental H / (8 sin(π/16)).
+# At either height H the 16-sample square wave has DC H/2 and fundamental H / (8 sin(π/16)).
 click button "Run instruments" in "Ailuros Project"
 wait for label "Instrument results" in "Ailuros Project" value "circuit revision * · results *swept to 1000: 1 of 1 assertions passed*pass*swept to 2000: 0 of 1 assertions passed, not passed*fail*"
 expect label "Instrument loading" in "Ailuros Project" value "swept to 1000: sense with a 1000 Ω meter: 1.666667 V against 2.500000 V ideal*swept to 2000: sense with a 1000 Ω meter: 2.000000 V against 3.333333 V ideal*"
-expect label "Instrument scope" in "Ailuros Project" value "done · trigger 62.5 µs · 64 samples, *sense: * to 1.666667 V, mean 0.833333, 1.666667 peak to peak*"
-expect label "Instrument spectrum" in "Ailuros Project" value "sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 0.833333 at 0 Hz, largest 1.067881 at 1000 Hz"
+expect label "Instrument scope" in "Ailuros Project" value "swept to 1000: done · trigger 62.5 µs · 64 samples, 8 events · sense: 0.000000 to 1.666667 V, mean 0.833333, 1.666667 peak to peak*swept to 2000: done · trigger 62.5 µs · 64 samples, 8 events · sense: 0.000000 to 2.000000 V, mean 1.000000, 2.000000 peak to peak*"
+expect label "Instrument spectrum" in "Ailuros Project" value "swept to 1000: sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 0.833333 at 0 Hz, largest 1.067881 at 1000 Hz · swept to 2000: sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 1.000000 at 0 Hz, largest 1.281458 at 1000 Hz"
 expect label "Instrument spectrum" in "Ailuros Project" painted
 snapshot "swept-divider-spectrum"
 expect label "Trace" in "Ailuros Project" count 4

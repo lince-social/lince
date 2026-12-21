@@ -980,6 +980,13 @@ pub struct Experiment {
     pub recorded: Option<u64>,
 }
 
+/// The solve group and ordered edits for one value in an experiment. A scope can
+/// replay this circuit at its own sampling period without reinterpreting stimuli.
+pub struct CandidateCircuit {
+    pub group: Group,
+    pub timeline: Vec<(Time, ElementId, Model)>,
+}
+
 impl Experiment {
     /// An experiment on `circuit` with nothing observed, asserted or swept yet.
     pub fn new(name: &str, circuit: &Revision, period_ns: Time, stop_ns: Time) -> Experiment {
@@ -1067,6 +1074,52 @@ impl Experiment {
             out.push((c.time_ns, c.element, model));
         }
         Ok(out)
+    }
+
+    fn prepare_candidate(
+        &self,
+        circuit: &Revision,
+        candidate: Option<f64>,
+    ) -> Result<CandidateCircuit, Refusal> {
+        let parts = self.trial_circuit(circuit, candidate)?;
+        let timeline = self.resolve(&parts)?;
+        let mut found = groups(AUTHORITY, circuit.revision, &parts, &[circuit.reference])
+            .map_err(Refusal::Circuit)?;
+        if found.len() != 1 {
+            return Err(Refusal::NotOneGroup(found.len()));
+        }
+        let group = found.remove(0);
+        Ok(CandidateCircuit { group, timeline })
+    }
+
+    /// Rebuild the circuit of a specific result for additional observations, including a
+    /// candidate whose assertion failed. A replay never adopts the value into the design.
+    pub fn replay_candidate(
+        &self,
+        circuit: &Revision,
+        results: &Results,
+        index: usize,
+    ) -> Result<CandidateCircuit, Refusal> {
+        let given = circuit.id();
+        if given != self.circuit {
+            return Err(Refusal::Stale {
+                saved: self.circuit,
+                given,
+            });
+        }
+        if results.circuit != given || results.experiment != self.fingerprint() {
+            return Err(Refusal::StaleResults);
+        }
+        let run = results.runs.get(index).ok_or(Refusal::NoSuchRun(index))?;
+        let value = match &self.sweep {
+            Some(s) => Some(*s.values.get(index).ok_or(Refusal::NoSuchRun(index))?),
+            None if index == 0 => None,
+            None => return Err(Refusal::NoSuchRun(index)),
+        };
+        if run.candidate != value {
+            return Err(Refusal::StaleResults);
+        }
+        self.prepare_candidate(circuit, value)
     }
 
     /// The preview: what would run and what it would hold, or why it cannot run.
@@ -1192,14 +1245,8 @@ impl Experiment {
         };
         let mut trials = Vec::with_capacity(candidates.len());
         for &candidate in &candidates {
-            let parts = self.trial_circuit(circuit, candidate)?;
-            let timeline = self.resolve(&parts)?;
-            let mut found = groups(AUTHORITY, circuit.revision, &parts, &[circuit.reference])
-                .map_err(Refusal::Circuit)?;
-            if found.len() != 1 {
-                return Err(Refusal::NotOneGroup(found.len()));
-            }
-            let group = found.remove(0);
+            let CandidateCircuit { group, timeline } =
+                self.prepare_candidate(circuit, candidate)?;
             plan.unknowns = plan.unknowns.max(group.unknowns());
             plan.bytes = plan.bytes.saturating_add(group.retained_bytes());
             let name = match candidate {

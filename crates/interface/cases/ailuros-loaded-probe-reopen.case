@@ -55,10 +55,12 @@ expect label "Trace" #5 in "Ailuros Project" number 2.0 within 0.001
 
 # Recover the measured scope and run the saved sweep before making any new instrument.
 wait for label "Instrument setup" in "Ailuros Project" value "instruments · reference J1.3 (RET)*stepped every 500 µs from 31.25 µs*sweep R2 ohms over 1000 Ω, 2000 Ω*clock a sample every 62.5 µs to 4000 µs*tolerances 0.001*62.5 µs for a crossing*spectrum sense through a rectangular window"
-expect label "Instrument scope" in "Ailuros Project" value "done · trigger 62.5 µs · 64 samples, *mean 0.833333, 1.666667 peak to peak*"
-expect label "Instrument spectrum" in "Ailuros Project" value "sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 0.833333 at 0 Hz, largest 1.067881 at 1000 Hz"
+expect label "Instrument scope" in "Ailuros Project" value "swept to 1000: done · trigger 62.5 µs · 64 samples, 8 events · sense: 0.000000 to 1.666667 V, mean 0.833333, 1.666667 peak to peak*swept to 2000: done · trigger 62.5 µs · 64 samples, 8 events · sense: 0.000000 to 2.000000 V, mean 1.000000, 2.000000 peak to peak*"
+expect label "Instrument spectrum" in "Ailuros Project" value "swept to 1000: sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 0.833333 at 0 Hz, largest 1.067881 at 1000 Hz · swept to 2000: sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 1.000000 at 0 Hz, largest 1.281458 at 1000 Hz"
 click button "Run instruments" in "Ailuros Project"
 wait for label "Instrument results" in "Ailuros Project" value "*reproduces the recorded run*swept to 1000: 1 of 1 assertions passed*pass*swept to 2000: 0 of 1 assertions passed, not passed*fail*"
+expect label "Instrument scope" in "Ailuros Project" value "swept to 1000: done · trigger 62.5 µs · 64 samples, 8 events · sense: 0.000000 to 1.666667 V, mean 0.833333, 1.666667 peak to peak*swept to 2000: done · trigger 62.5 µs · 64 samples, 8 events · sense: 0.000000 to 2.000000 V, mean 1.000000, 2.000000 peak to peak*"
+expect label "Instrument spectrum" in "Ailuros Project" value "swept to 1000: sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 0.833333 at 0 Hz, largest 1.067881 at 1000 Hz · swept to 2000: sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 1.000000 at 0 Hz, largest 1.281458 at 1000 Hz"
 
 # A second recipe uses an ideal probe. The sheet still has R2 = 2 kΩ.
 click button "New instruments" in "Ailuros Project"

@@ -32,7 +32,7 @@
 //! results`, `Instrument loading`, `Instrument scope` and `Instrument spectrum` ([`values`]).
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -44,13 +44,13 @@ use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
 use lince_network_instruments::experiment::{
-    Assertion, Change, Clock, Experiment, MAX_CHANGES, Override, Parameter, Results, Revision,
-    Sweep, Tolerances, Verdict,
+    Assertion, CandidateCircuit, Change, Clock, Experiment, MAX_CHANGES, Override, Parameter,
+    Results, Revision, Sweep, Tolerances, Verdict,
 };
 use lince_network_instruments::probe::{Loading, Probe};
 use lince_network_instruments::spectrum::{self, Spectrum, Window};
 use lince_network_instruments::{Bench, Capture, Edge, Phase, Setup, Trigger};
-use lince_network_solver::{Element, ElementId, Model, Node, groups};
+use lince_network_solver::{Element, ElementId, Model, Node};
 use lince_wire::stepping::Stepping;
 use serde::{Deserialize, Serialize};
 
@@ -62,7 +62,7 @@ use crate::driver::ailuros_project::Shared;
 /// The schema of a saved instrument recipe.
 pub const SCHEMA: &str = "ailuros.circuit-instruments/1";
 /// The schema of a kept result.
-pub const RECORD_SCHEMA: &str = "ailuros.circuit-instruments-results/1";
+pub const RECORD_SCHEMA: &str = "ailuros.circuit-instruments-results/2";
 /// The solver authority of the scope's group.
 pub(super) const AUTHORITY: u64 = 133;
 
@@ -326,12 +326,9 @@ pub struct Ran {
     pub results: Results,
     /// The same with every meter made ideal; `None` when every probe is ideal.
     pub ideal: Option<Results>,
-    /// The scope's record with the probes as declared.
-    pub capture: Option<Capture>,
-    /// The scope's record with every meter made ideal.
-    pub ideal_capture: Option<Capture>,
-    /// The spectrum of the declared record's channel, or why there is none.
-    pub spectrum: Option<Result<Spectrum, String>>,
+    /// Each candidate's readings and measurements. Retain summaries, never one
+    /// live scope buffer per swept value.
+    pub runs: Vec<RunRecord>,
 }
 
 /// A name a builder gives a probe or a source: it is saved in the experiment's text, so it is
@@ -1402,44 +1399,39 @@ impl Instruments {
         } else {
             None
         };
-        let (capture, ideal_capture) = match &built.scope {
-            None => (None, None),
-            Some(setup) => {
-                let declared = scope(
-                    &built.revision,
-                    &built.experiment,
-                    &built.experiment.probes,
-                    setup,
-                    None,
-                )?;
-                let ideal = if metered {
-                    Some(scope(
-                        &built.revision,
-                        &built.experiment,
-                        &ideal_probes,
-                        setup,
-                        None,
-                    )?)
-                } else {
-                    None
+        let mut runs = run_records(self, &built.experiment.probes, &results);
+        if let Some(setup) = &built.scope {
+            for (index, run) in runs.iter_mut().enumerate() {
+                let capture = |probes: &[Probe]| {
+                    let circuit = built
+                        .experiment
+                        .replay_candidate(&built.revision, &results, index)
+                        .map_err(|e| format!("the scope's circuit was refused: {e}"))?;
+                    scope(circuit, &built.experiment, probes, setup, None)
                 };
-                (Some(declared), ideal)
+                let probes = &built.experiment.probes;
+                let declared = capture(probes)?;
+                let mut summary = scope_record(&declared, probes);
+                if let Some((channel, window)) = built.spectrum {
+                    run.spectrum = Some(
+                        spectrum::analyse(&declared, channel, window, || false)
+                            .map(|found| spectrum_record(&found, probes, channel, window))
+                            .map_err(str::to_owned),
+                    );
+                }
+                drop(declared);
+                if metered {
+                    summary.ideal_trigger_ns = capture(&ideal_probes)?.trigger_ns();
+                }
+                run.scope = Some(summary);
             }
-        };
-        let spectrum = match (built.spectrum, &capture) {
-            (Some((channel, window)), Some(c)) => {
-                Some(spectrum::analyse(c, channel, window, || false).map_err(str::to_owned))
-            }
-            _ => None,
-        };
+        }
         built.experiment.record(&results);
         Ok(Ran {
             built,
             results,
             ideal,
-            capture,
-            ideal_capture,
-            spectrum,
+            runs,
         })
     }
 }
@@ -1511,7 +1503,7 @@ fn spectrum_line(s: &SpectrumSpec) -> String {
     )
 }
 
-/// The scope's record: a `Bench` on the revision with the experiment's overrides, `probes`
+/// The scope's record: a `Bench` on the same swept candidate as the assertions, `probes`
 /// attached in order (a meter's input resistance entering the circuit), armed with `setup` and
 /// advanced to the stop time with the experiment's timeline applied, each change on the next
 /// microstep after a sample due at its time, as the experiment's own runs apply it.
@@ -1519,31 +1511,16 @@ fn spectrum_line(s: &SpectrumSpec) -> String {
 /// With `cancel`, the bench advances one sample period at a time and stops where `cancel` first
 /// says so, its capture as far as it got; without, it advances from change to change.
 pub(super) fn scope(
-    revision: &Revision,
+    circuit: CandidateCircuit,
     experiment: &Experiment,
     probes: &[Probe],
     setup: &Setup,
-    cancel: Option<&dyn Fn() -> bool>,
+    cancel: Option<&dyn Fn(u64) -> bool>,
 ) -> Result<Capture, String> {
-    let mut parts = revision.elements.clone();
-    for o in &experiment.overrides {
-        let e = parts
-            .iter_mut()
-            .find(|e| e.id == o.element)
-            .ok_or("a stimulus names an element the circuit lacks")?;
-        e.model = o
-            .parameter
-            .set(e.model, o.value)
-            .ok_or("a stimulus names a parameter its part lacks")?;
-    }
-    let mut models: BTreeMap<ElementId, Model> = parts.iter().map(|e| (e.id, e.model)).collect();
-    let mut changes = experiment.timeline.clone();
-    changes.sort_by_key(|c| c.time_ns);
-    let group = groups(AUTHORITY, revision.revision, &parts, &[revision.reference])
-        .map_err(|e| format!("the scope's circuit was refused: {e:?}"))?
-        .into_iter()
-        .next()
-        .ok_or("the scope's circuit is empty")?;
+    let CandidateCircuit {
+        group,
+        timeline: mut changes,
+    } = circuit;
     let mut bench = Bench::new(&experiment.name, group);
     for p in probes {
         bench
@@ -1553,15 +1530,15 @@ pub(super) fn scope(
     bench
         .arm(setup.clone())
         .map_err(|f| format!("the scope could not be armed: {f}"))?;
-    changes.retain(|c| c.time_ns <= experiment.stop_ns);
+    changes.retain(|c| c.0 <= experiment.stop_ns);
     let mut next = 0;
     let mut at = bench.now();
     while bench.fault().is_none() {
-        let goal = changes.get(next).map_or(experiment.stop_ns, |c| c.time_ns);
+        let goal = changes.get(next).map_or(experiment.stop_ns, |c| c.0);
         let reach = match cancel {
             None => goal,
             Some(cancelled) => {
-                if cancelled() {
+                if cancelled(at) {
                     break;
                 }
                 at.saturating_add(experiment.period_ns.max(1)).min(goal)
@@ -1572,17 +1549,12 @@ pub(super) fn scope(
         if bench.fault().is_some() || at < goal {
             continue;
         }
-        let Some(c) = changes.get(next) else {
+        let Some(&(at_ns, element, model)) = changes.get(next) else {
             break;
         };
-        let model = models
-            .get(&c.element)
-            .and_then(|m| c.parameter.set(*m, c.value))
-            .ok_or("a stimulus names a parameter its part lacks")?;
-        models.insert(c.element, model);
         bench
-            .edit(c.element, model)
-            .map_err(|f| format!("a stimulus was refused at {}: {f}", time(c.time_ns)))?;
+            .edit(element, model)
+            .map_err(|f| format!("a stimulus was refused at {}: {f}", time(at_ns)))?;
         next += 1;
     }
     bench
@@ -1625,6 +1597,8 @@ pub struct RunRecord {
     pub verdicts: Vec<VerdictRecord>,
     /// Every probe at the last sample.
     pub end: Vec<Reading>,
+    pub scope: Option<ScopeRecord>,
+    pub spectrum: Option<Result<SpectrumRecord, String>>,
 }
 
 /// What one meter changes: its reading and the ideal one where they differ most.
@@ -1664,6 +1638,8 @@ pub struct ScopeRecord {
     /// `done`, `armed`, `triggered`, `timed out` or why the solver stopped.
     pub phase: String,
     pub trigger_ns: Option<u64>,
+    /// Trigger on this same candidate with all meters made ideal.
+    pub ideal_trigger_ns: Option<u64>,
     pub samples: usize,
     pub events: usize,
     pub channels: Vec<Measured>,
@@ -1709,8 +1685,6 @@ pub struct Record {
     pub findings: String,
     pub runs: Vec<RunRecord>,
     pub loading: Vec<LoadingRecord>,
-    pub scope: Option<ScopeRecord>,
-    pub spectrum: Option<Result<SpectrumRecord, String>>,
 }
 
 /// Each candidate's run as kept: its verdicts by assertion, and every probe at its last sample.
@@ -1724,6 +1698,8 @@ pub(super) fn run_records(
         .iter()
         .map(|run| RunRecord {
             candidate: run.candidate,
+            scope: None,
+            spectrum: None,
             passed: run.passed(),
             stop: run.stop.map(|s| format!("{s:?}")),
             verdicts: setup
@@ -1768,6 +1744,7 @@ pub(super) fn scope_record(c: &Capture, probes: &[Probe]) -> ScopeRecord {
     ScopeRecord {
         phase: phase_word(c.phase()),
         trigger_ns: c.trigger_ns(),
+        ideal_trigger_ns: None,
         samples: c.len(),
         events: c.events().len(),
         channels: setup
@@ -1790,6 +1767,42 @@ pub(super) fn scope_record(c: &Capture, probes: &[Probe]) -> ScopeRecord {
     }
 }
 
+fn spectrum_record(
+    found: &Spectrum,
+    probes: &[Probe],
+    channel: usize,
+    window: Window,
+) -> SpectrumRecord {
+    let n = (found.amplitudes.len().saturating_sub(1) * 2).max(1);
+    let bin_hz = found.rate / n as f64;
+    let (peak_bin, peak) =
+        found
+            .amplitudes
+            .iter()
+            .enumerate()
+            .skip(1)
+            .fold(
+                (0, 0.),
+                |(bin, best), (k, &a)| {
+                    if a > best { (k, a) } else { (bin, best) }
+                },
+            );
+    SpectrumRecord {
+        channel: probes
+            .get(channel)
+            .map_or_else(String::new, |p| p.name.clone()),
+        window: match window {
+            Window::Rectangular => "rectangular".to_owned(),
+            Window::PeriodicHann => "periodic Hann".to_owned(),
+        },
+        rate_hz: found.rate,
+        bin_hz,
+        dc: found.amplitudes.first().copied().unwrap_or(0.),
+        peak_hz: peak_bin as f64 * bin_hz,
+        peak,
+    }
+}
+
 pub(super) fn phase_word(phase: Phase) -> String {
     match phase {
         Phase::Armed => "armed, not triggered by the stop time".to_owned(),
@@ -1804,7 +1817,7 @@ impl Record {
     fn of(
         setup: &Instruments,
         sheet: &Sheet,
-        ran: &Ran,
+        ran: Ran,
         recipe_digest: String,
         previous: Option<&Experiment>,
         gaps: Vec<String>,
@@ -1816,16 +1829,16 @@ impl Record {
                 p.circuit == experiment.circuit && p.fingerprint() == experiment.fingerprint()
             })
             .map(|p| ran.results.reproduces(p));
-        let runs = run_records(setup, probes, &ran.results);
-
-        let trigger = |c: &Option<Capture>| c.as_ref().and_then(Capture::trigger_ns);
+        let runs = ran.runs;
         let mut loading = Vec::new();
         if let Some(ideal) = &ran.ideal {
             for (i, p) in probes.iter().enumerate() {
                 let Loading::Input { ohms, .. } = p.loading else {
                     continue;
                 };
-                for (loaded_run, ideal_run) in ran.results.runs.iter().zip(&ideal.runs) {
+                for ((loaded_run, ideal_run), run) in
+                    ran.results.runs.iter().zip(&ideal.runs).zip(&runs)
+                {
                     let mut worst: Option<(u64, f64, f64)> = None;
                     for s in &loaded_run.samples {
                         let (Some(l), Some(x)) = (
@@ -1847,42 +1860,13 @@ impl Record {
                             ideal: x,
                             loaded: l,
                             unit: p.unit().to_owned(),
-                            ideal_trigger_ns: trigger(&ran.ideal_capture),
-                            loaded_trigger_ns: trigger(&ran.capture),
+                            ideal_trigger_ns: run.scope.as_ref().and_then(|s| s.ideal_trigger_ns),
+                            loaded_trigger_ns: run.scope.as_ref().and_then(|s| s.trigger_ns),
                         });
                     }
                 }
             }
         }
-
-        let scope = ran.capture.as_ref().map(|c| scope_record(c, probes));
-
-        let spectrum = ran.spectrum.as_ref().map(|found| -> Result<SpectrumRecord, String> {
-            let found = found.as_ref().map_err(Clone::clone)?;
-            let (channel, window) = ran.built.spectrum.ok_or("no spectrum was asked")?;
-            let n = (found.amplitudes.len().saturating_sub(1) * 2).max(1);
-            let bin_hz = found.rate / n as f64;
-            let (peak_bin, peak) = found
-                .amplitudes
-                .iter()
-                .enumerate()
-                .skip(1)
-                .fold((0, 0.), |(bin, best), (k, &a)| {
-                    if a > best { (k, a) } else { (bin, best) }
-                });
-            Ok(SpectrumRecord {
-                channel: probes.get(channel).map_or_else(String::new, |p| p.name.clone()),
-                window: match window {
-                    Window::Rectangular => "rectangular".to_owned(),
-                    Window::PeriodicHann => "periodic Hann".to_owned(),
-                },
-                rate_hz: found.rate,
-                bin_hz,
-                dc: found.amplitudes.first().copied().unwrap_or(0.),
-                peak_hz: peak_bin as f64 * bin_hz,
-                peak,
-            })
-        });
 
         let mut findings = ran.built.compiled.findings_line();
         if !gaps.is_empty() {
@@ -1911,8 +1895,6 @@ impl Record {
             findings,
             runs,
             loading,
-            scope,
-            spectrum,
         }
     }
 
@@ -2018,8 +2000,39 @@ impl Record {
             .join(" · ")
     }
 
-    /// The scope's record in one line.
+    fn readings(&self, describe: fn(&RunRecord) -> String) -> String {
+        self.runs
+            .iter()
+            .map(|run| {
+                let text = describe(run);
+                match run.candidate {
+                    Some(value) => format!("swept to {value}: {text}"),
+                    None => text,
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+
+    /// One scope record per candidate in sweep order.
     pub fn scope_line(&self) -> String {
+        if self.runs.iter().all(|run| run.scope.is_none()) {
+            return "no scope set".to_owned();
+        }
+        self.readings(RunRecord::scope_line)
+    }
+
+    /// Keep failures alongside the spectra of the other candidates.
+    pub fn spectrum_line(&self) -> String {
+        if self.runs.iter().all(|run| run.spectrum.is_none()) {
+            return "no spectrum set".to_owned();
+        }
+        self.readings(RunRecord::spectrum_line)
+    }
+}
+
+impl RunRecord {
+    fn scope_line(&self) -> String {
         let Some(s) = &self.scope else {
             return "no scope set".to_owned();
         };
@@ -2056,8 +2069,7 @@ impl Record {
         )
     }
 
-    /// The spectrum in one line.
-    pub fn spectrum_line(&self) -> String {
+    fn spectrum_line(&self) -> String {
         match &self.spectrum {
             None => "no spectrum set".to_owned(),
             Some(Err(why)) => format!("not analysed: {why}"),
@@ -2143,13 +2155,14 @@ pub fn keep(session: &mut Session, id: &str) -> Result<Record, String> {
         .and_then(|bytes| std::str::from_utf8(bytes).ok())
         .and_then(|text| Experiment::open(text).ok());
     let gaps = model_gaps(session, &sheet);
-    let record = Record::of(&setup, &sheet, &ran, recipe_digest, previous.as_ref(), gaps);
+    let experiment = ran.built.experiment.save().into_bytes();
+    let record = Record::of(&setup, &sheet, ran, recipe_digest, previous.as_ref(), gaps);
     let mut inputs = vec![recipe];
     inputs.extend(sheet.members());
     session
         .stage_derived(
             &experiment_path(id),
-            ran.built.experiment.save().into_bytes(),
+            experiment,
             inputs.clone(),
             PRODUCER.to_owned(),
         )
@@ -2639,14 +2652,14 @@ pub(super) mod tests {
         close(kept.loading[1].loaded, 2., 1e-3, "2 kΩ with the meter");
         close(kept.loading[1].ideal, 10. / 3., 1e-3, "2 kΩ ideal");
 
-        let scope = kept.scope.as_ref().expect("the scope recorded");
+        let scope = kept.runs[0].scope.as_ref().expect("the scope recorded");
         assert_eq!(
             (scope.phase.as_str(), scope.trigger_ns, scope.samples),
             ("done", Some(62_500), 64)
         );
         close(scope.channels[0].mean, 5. / 6., 1e-6, "half high");
         close(scope.channels[0].max, 5. / 3., 1e-6, "high");
-        let spectrum = kept
+        let spectrum = kept.runs[0]
             .spectrum
             .clone()
             .expect("a spectrum was asked")
@@ -2661,6 +2674,59 @@ pub(super) mod tests {
             1e-6,
             "H / (8 sin(π/16))",
         );
+
+        let next = &kept.runs[1];
+        let failed = next.scope.as_ref().expect("scope on the failed candidate");
+        assert_eq!(
+            (failed.trigger_ns, failed.samples, failed.events),
+            (Some(62_500), 64, 8)
+        );
+        assert_eq!(scope.events, 8);
+        close(failed.channels[0].mean, 1., 1e-6, "half high at 2 kΩ");
+        close(failed.channels[0].max, 2., 1e-6, "high at 2 kΩ");
+        let second = next
+            .spectrum
+            .as_ref()
+            .expect("second spectrum")
+            .as_ref()
+            .expect("64 samples");
+        close(second.dc, 1., 1e-6, "H/2 at 2 kΩ");
+        close(second.peak_hz, 1000., 1e-9, "the second fundamental");
+        close(
+            second.peak,
+            2. / (8. * (PI / 16.).sin()),
+            1e-6,
+            "the second amplitude",
+        );
+        let recovered = record(&session, &id).expect("readable").expect("stored");
+        assert_eq!(recovered.scope_line(), kept.scope_line());
+        assert_eq!(recovered.spectrum_line(), kept.spectrum_line());
+
+        // The first loaded plateau is below 1.8 V. Its ideal twin and both
+        // versions of the second candidate still trigger on the first step.
+        let mut high = s.clone();
+        high.set_scope("sense", "", "above 1.8 V", "62.5 µs", "0", "63", "4 ms")
+            .expect("higher trigger");
+        let replay = high.run(&sheet).expect("capture both at 1.8 V");
+        let first = replay.runs[0].scope.as_ref().expect("scope at 1 kΩ");
+        assert_eq!(
+            (first.trigger_ns, first.ideal_trigger_ns),
+            (None, Some(62_500))
+        );
+        assert!(matches!(&replay.runs[0].spectrum, Some(Err(_))));
+        let second = replay.runs[1].scope.as_ref().expect("scope at 2 kΩ");
+        assert_eq!(
+            (second.trigger_ns, second.ideal_trigger_ns),
+            (Some(62_500), Some(62_500))
+        );
+        assert!(matches!(&replay.runs[1].spectrum, Some(Ok(_))));
+        let revision = &ran.built.revision;
+        let mut changed = ran.built.experiment.clone();
+        changed.stop_ns += 1;
+        assert!(matches!(
+            changed.replay_candidate(revision, &ran.results, 0),
+            Err(lince_network_instruments::experiment::Refusal::StaleResults)
+        ));
 
         // The experiment as it saved itself: stimuli, model choices, clock, tolerances, the
         // circuit revision and the recorded digest, reading back to the same text.
@@ -2885,7 +2951,7 @@ pub(super) mod tests {
         let t = meter.at_ns as f64 * 1e-9;
         close(meter.ideal, charged(2.5, 0.5e-3, t), 1e-3, "ideal at the widest gap");
         close(meter.loaded, charged(5. / 3., 1e-3 / 3., t), 1e-3, "loaded at the widest gap");
-        let scope = kept.scope.as_ref().expect("the scope recorded");
+        let scope = kept.runs[0].scope.as_ref().expect("the scope recorded");
         assert_eq!((scope.phase.as_str(), scope.samples), ("done", 8 + 1 + 40));
         assert_eq!(scope.trigger_ns, meter.loaded_trigger_ns);
         close(kept.runs[0].end[0].value, loaded_end, 1e-3, "S at 3 ms");

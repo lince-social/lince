@@ -32,7 +32,7 @@ use lince_network_instruments::diagnosis::{self, Reason, Severity};
 use lince_network_instruments::experiment::{
     Experiment, Override, Parameter, Refusal, Results, Revision, RevisionId, Stop, Sweep, Verdict,
 };
-use lince_network_instruments::{Capture, Fault, Phase, Setup};
+use lince_network_instruments::{Fault, Phase, Setup};
 use lince_network_solver::{ElementId, Model};
 use serde::{Deserialize, Serialize};
 
@@ -46,7 +46,7 @@ use crate::driver::ailuros_project::Shared;
 /// The schema of a saved trial.
 pub const SCHEMA: &str = "ailuros.circuit-trial/1";
 /// The schema of a kept trial result.
-pub const RECORD_SCHEMA: &str = "ailuros.circuit-trial-results/1";
+pub const RECORD_SCHEMA: &str = "ailuros.circuit-trial-results/2";
 
 /// The trial of the instruments `id`: its faults, a project source.
 pub fn trial_path(id: &str) -> String {
@@ -328,7 +328,6 @@ pub struct TrialRecord {
     /// The faulted runs, and the working runs of the same experiment beside them.
     pub runs: Vec<RunRecord>,
     pub working: Vec<RunRecord>,
-    pub scope: Option<ScopeRecord>,
     /// The component change it proposes, or why it proposes none.
     pub acceptance: Result<Acceptable, String>,
 }
@@ -484,28 +483,52 @@ pub struct Work {
 pub struct Outcome {
     pub trial: Result<Results, Refusal>,
     pub working: Result<Results, Refusal>,
-    pub capture: Option<Result<Capture, String>>,
+    /// In faulted run order. Retain the measured channels, never all the raw buffers.
+    pub captures: Result<Vec<(Phase, ScopeRecord)>, String>,
+    pub cancelled_at: Option<u64>,
 }
 
 impl Work {
     /// The faulted experiment, its scope, then the working experiment, each asking `cancel`
     /// once per sample period and stopping where it first says so.
     pub fn run(&self, cancel: &dyn Fn() -> bool) -> Outcome {
-        let trial = self.trial.run_cancellable(&self.faulted, &|_| cancel());
-        let capture = self.scope.as_ref().map(|setup| {
-            instruments::scope(
-                &self.faulted,
-                &self.trial,
-                &self.trial.probes,
-                setup,
-                Some(cancel),
-            )
-        });
-        let working = self.working.run_cancellable(&self.base, &|_| cancel());
+        let cancelled_at = std::cell::Cell::new(None);
+        let stop = |at| {
+            if cancelled_at.get().is_some() {
+                return true;
+            }
+            if cancel() {
+                cancelled_at.set(Some(at));
+                return true;
+            }
+            false
+        };
+        let trial = self.trial.run_cancellable(&self.faulted, &stop);
+        let captures = (|| {
+            let mut captures = Vec::new();
+            if let (Some(setup), Ok(results)) = (&self.scope, &trial) {
+                for index in 0..results.runs.len() {
+                    if cancelled_at.get().is_some() {
+                        break;
+                    }
+                    let circuit = self
+                        .trial
+                        .replay_candidate(&self.faulted, results, index)
+                        .map_err(|e| e.to_string())?;
+                    let probes = &self.trial.probes;
+                    let capture =
+                        instruments::scope(circuit, &self.trial, probes, setup, Some(&stop))?;
+                    captures.push((capture.phase(), scope_record(&capture, probes)));
+                }
+            }
+            Ok(captures)
+        })();
+        let working = self.working.run_cancellable(&self.base, &stop);
         Outcome {
             trial,
             working,
-            capture,
+            captures,
+            cancelled_at: cancelled_at.get(),
         }
     }
 }
@@ -562,7 +585,6 @@ pub fn prepare(session: &Session, id: &str) -> Result<Ready, String> {
         marks: Vec::new(),
         runs: Vec::new(),
         working: Vec::new(),
-        scope: None,
         acceptance: Err("nothing ran".to_owned()),
     };
     let built = match setup.assemble(&sheet)? {
@@ -724,13 +746,13 @@ pub fn prepare(session: &Session, id: &str) -> Result<Ready, String> {
 fn marks(
     setup: &Instruments,
     results: &Results,
-    capture: Option<&Capture>,
+    captures: &[(Phase, ScopeRecord)],
+    mut cancelled: Option<u64>,
     findings: &[String],
 ) -> Result<Vec<Mark>, String> {
     let assertion =
         |i: usize| setup.assertion(i).unwrap_or_else(|| format!("assertion {i}"));
     let swept = |c: Option<f64>| c.map_or_else(String::new, |c| format!("swept to {c}: "));
-    let mut cancelled = None;
     let mut unconverged: Option<(Option<u64>, Vec<String>)> = None;
     let mut budget = None;
     let mut unanswered = BTreeSet::new();
@@ -769,20 +791,25 @@ fn marks(
             }
         }
     }
-    let mut scope = None;
-    if let Some(c) = capture {
-        match c.phase() {
+    let mut incomplete = Vec::new();
+    for (run, (phase, _)) in results.runs.iter().zip(captures) {
+        match *phase {
             Phase::Done => {}
             Phase::Failed(e) => {
                 let entry = unconverged.get_or_insert((None, Vec::new()));
-                entry
-                    .1
-                    .push(format!("the scope: {}", Reason::of(e).explain()));
+                entry.1.push(format!(
+                    "{}the scope: {}",
+                    swept(run.candidate),
+                    Reason::of(e).explain()
+                ));
             }
-            phase if cancelled.is_none() => scope = Some(phase_word(phase)),
+            phase if cancelled.is_none() => {
+                incomplete.push(format!("{}{}", swept(run.candidate), phase_word(phase)));
+            }
             _ => {}
         }
     }
+    let scope = (!incomplete.is_empty()).then(|| incomplete.join(" · "));
     let mut out = Vec::new();
     if !unanswered.is_empty() {
         out.push(Mark::Unsupported {
@@ -867,9 +894,8 @@ pub fn land(
         );
     }
     let mut experiment = work.trial;
-    let capture = outcome
-        .capture
-        .transpose()
+    let captures = outcome
+        .captures
         .map_err(|why| format!("the trial's scope was refused: {why}"))?;
     let saved = match &outcome.trial {
         Err(Refusal::Circuit(e)) => {
@@ -883,15 +909,15 @@ pub fn land(
         }
         Err(other) => return Err(format!("the trial was refused: {other}")),
         Ok(results) => {
-            record.marks = marks(&setup, results, capture.as_ref(), &findings)?;
+            record.marks = marks(&setup, results, &captures, outcome.cancelled_at, &findings)?;
             record.runs = run_records(&setup, &experiment.probes, results);
             record.digest = Some(format!("{:016x}", results.digest()));
             if let Ok(working) = &outcome.working {
                 record.working = run_records(&setup, &work.working.probes, working);
             }
-            record.scope = capture
-                .as_ref()
-                .map(|c| scope_record(c, &experiment.probes));
+            for (run, (_, summary)) in record.runs.iter_mut().zip(captures) {
+                run.scope = Some(summary);
+            }
             record.acceptance = acceptance(&setup, &trial, drift.as_ref(), &record, results);
             experiment.record(results);
             Some(experiment.save())
@@ -1494,6 +1520,69 @@ mod tests {
         let after = keep_instruments(&mut session, &id).expect("the instruments on the new design");
         close(after.runs[0].end[0].value, 5. * 1.1 / 2.3, 1e-6, "the accepted design");
         assert!(accept(&session, &id).is_err(), "accepted once: the base moved");
+    }
+
+    #[test]
+    fn each_faulted_sweep_candidate_has_its_own_trigger_and_a_late_cancel_blocks_adoption() {
+        let mut session = opened(std::path::Path::new(ARCHIVE));
+        let (id, _) = new_instruments(&mut session, "RET", "27 °C").expect("at RET");
+        let sheet = Sheet::of(&session).expect("the sheet");
+        let mut s = instruments::open(&session, &id).expect("staged");
+        s.add_source(&sheet, "VS", "VIN", "5 V").expect("a source");
+        s.add_voltage_probe(&sheet, "sense", "SENSE", "", "")
+            .expect("an ideal probe");
+        s.set_clock("10 µs", "100 µs", "", "").expect("clock");
+        s.set_tolerances("1 mV", "0 %", "20 µs")
+            .expect("tolerances");
+        s.add_assertion("sense", "within 0 s to 100 µs between 2 V and 4.1 V")
+            .expect("range");
+        s.set_scope("sense", "", "above 3.6 V", "10 µs", "0", "7", "100 µs")
+            .expect("scope");
+        s.set_sweep("R2", "ohms", "1 kΩ, 2 kΩ").expect("sweep");
+        instruments::save(&mut session, &s).expect("staged");
+        inject(&mut session, &id, &[("drift", "R1", "-50 %")]);
+        let kept = run_trial(&mut session, &id, &|| false).expect("the swept trial");
+        // 5 × R2 / (500 + R2) is 10/3, then 4. Only 4 V triggers.
+        assert_eq!(kept.runs.len(), 2);
+        let low = kept.runs[0].scope.as_ref().expect("first record");
+        assert_eq!(low.trigger_ns, None);
+        let high = kept.runs[1].scope.as_ref().expect("second record");
+        assert_eq!((high.phase.as_str(), high.samples), ("done", 8));
+        close(high.channels[0].max, 4., 1e-6, "triggered at 2 kΩ");
+        let [
+            Mark::Incomplete {
+                scope: Some(reason),
+                ..
+            },
+        ] = kept.marks.as_slice()
+        else {
+            panic!("{:?}", kept.marks);
+        };
+        assert!(
+            reason.contains("swept to 1000") && !reason.contains("swept to 2000"),
+            "{reason}"
+        );
+        assert!(kept.acceptance.is_err());
+
+        // With the sweep removed the drift passes. A stop after ten periods
+        // must still cancel the trial, whether observed in the scope or the
+        // final working-design comparison.
+        s.sweep = None;
+        s.set_scope("sense", "", "above 3 V", "10 µs", "0", "7", "100 µs")
+            .expect("scope");
+        instruments::save(&mut session, &s).expect("staged");
+        inject(&mut session, &id, &[("drift", "R1", "-50 %")]);
+        let passed = run_trial(&mut session, &id, &|| false).expect("passes");
+        assert!(passed.acceptance.is_ok(), "{:?}", passed.acceptance);
+        for stop in [10, 20] {
+            let calls = AtomicUsize::new(0);
+            let stopped = run_trial(&mut session, &id, &|| {
+                calls.fetch_add(1, Ordering::Relaxed) == stop
+            })
+            .expect("cancelled");
+            assert_eq!(stopped.marks, vec![Mark::Cancelled { at_ns: 0 }]);
+            assert!(stopped.acceptance.is_err());
+        }
     }
 
     /// Unsupported models, cancellation, missed convergence and an incomplete capture, each

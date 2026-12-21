@@ -9714,7 +9714,7 @@
      },
      "positive": "Add voltage and current probes, source steps, clock, tolerances, scope, spectrum and assertion.",
      "failure": "Refuse the duplicate probe name. Fail the 5/3 V assertion at 2 kΩ.",
-     "expected": "Trigger at 62.5 µs, collect 64 samples and resolve the 1 kHz fundamental. At 1 and 2 kΩ read 5/3 and 2 V against ideal 2.5 and 10/3 V.",
+     "expected": "Trigger at 62.5 µs for both candidates, collect 64 samples and eight events apiece. Resolve 1 kHz at 1.067881 and 1.281458 V. At 1 and 2 kΩ read 5/3 and 2 V against ideal 2.5 and 10/3 V.",
      "independent": "Use the parallel shunt for each leg and the 16-point square wave coefficients H/2 and H divided by 8 sin(π/16).",
      "units": "µs, samples, Hz and V",
      "tolerance": "Exact trigger and bin, amplitudes rounded to six places",
@@ -9729,7 +9729,7 @@
      },
      "positive": "Read the original setup, capture and spectrum before pressing Run instruments.",
      "failure": "A missing recorded digest or a changed recipe cannot count as reproduction. Keep the failed second assertion.",
-     "expected": "The full recorded digest repeats with a 1 kHz line at 1.067881 V and just one of the two candidates passing.",
+     "expected": "The recorded digest repeats. Before and after replay, the 1 kHz lines are 1.067881 and 1.281458 V respectively. Just the first candidate passes.",
      "independent": "The divider with R2 at 1 kΩ reaches 5/3 V and at 2 kΩ reaches 2 V, outside the 1 mV limit.",
      "units": "V, Hz and assertions",
      "tolerance": "Exact digest and verdicts with amplitudes rounded to six places",
@@ -9797,6 +9797,24 @@
      "units": "V and Ω",
      "tolerance": "Six places on readings, exact revision refusals and verdicts",
      "evidence": "Trial results and marks, the original trace before and after acceptance, and the repeated ideal measurement.",
+     "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
+    },
+    {
+     "claim": "Retain each faulted sweep trigger and block acceptance after a late cancellation.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/experiment/trial.rs",
+       "name": "each_faulted_sweep_candidate_has_its_own_trigger_and_a_late_cancel_blocks_adoption"
+      }
+     },
+     "positive": "Sweep R2 through 1 and 2 kΩ with R1 drifted to 500 Ω, then remove the sweep and use a 3 V trigger.",
+     "failure": "Only the first capture is incomplete at 3.6 V. Stop after the faulted solve or during the comparison and refuse adoption both times.",
+     "expected": "The 2 kΩ candidate stores eight samples at 4 V. Cancellation in either later stage blocks the otherwise acceptable single drift.",
+     "independent": "The faulted divider gives 5 × R2 / (500 + R2) volts. Only 4 V crosses 3.6 V. Ten 10 µs periods cover 100 µs.",
+     "units": "V, µs, samples and trial marks",
+     "tolerance": "1 µV on the high level, exact sample count, cancellation and eligibility",
+     "evidence": "Inspect both kept scopes, the incomplete candidate, the accepted control and the cancelled trial records.",
      "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
     }
    ]

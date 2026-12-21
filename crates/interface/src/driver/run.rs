@@ -91,6 +91,17 @@ struct Seen {
     hidden: bool,
 }
 
+impl Seen {
+    /// Rebuilding a row at the same position can replace the handler.
+    fn same_target(&self, other: &Self) -> bool {
+        self.found.item == other.found.item
+            && self.found.node == other.found.node
+            && self.visible.zip(other.visible).is_some_and(|(a, b)| {
+                a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= 0.5)
+            })
+    }
+}
+
 /// How many tries to scroll a control into view, at least, before the off-output rule ends its
 /// wait.
 const OFF_TRIES: u32 = 3;
@@ -991,31 +1002,33 @@ impl Run<'_> {
                 self.reveal(seen.found.node)?;
                 seen = self.watched(t, |r| r.one(t))?;
             }
-            let p = self.middle(&seen);
-            self.pointer(p, PointerCtl::Motion);
-            // A selection may replace a long history with one short row.
-            // Content already locates the next field in the new layout,
-            // while the Stage routes a press through the last flipped one.
-            // Wait for that particular layout, not merely any newer frame.
-            let (turn, shown) = self.hit_turn(seen.found.item)?;
-            thread::sleep(Duration::from_millis(40));
+            // A reveal may have observed the presentation of an older
+            // frame. The control can already have its final coordinates in
+            // Content while the Stage still routes to the old hit regions.
+            // Hover consists of one motion, so it too must wait for the map.
+            let item = seen.found.item;
+            let (turn, shown) = self.hit_turn(item)?;
             if let Some(turn) = turn.filter(|t| *t > shown) {
                 self.send(StageCtl::Redraw { output: 0 });
                 self.watched(t, |r| {
-                    let (_, shown) = r.hit_turn(seen.found.item)?;
+                    let (_, shown) = r.hit_turn(item)?;
                     if shown < turn {
                         Err(format!("{t} needs layout {turn}, the output still shows {shown}"))
                     } else {
                         Ok(())
                     }
                 })?;
+                let displayed = self.one(t)?;
+                if !seen.same_target(&displayed) {
+                    continue;
+                }
+                seen = displayed;
             }
+            let p = self.middle(&seen);
+            self.pointer(p, PointerCtl::Motion);
+            thread::sleep(Duration::from_millis(40));
             let again = self.one(t)?;
-            let moved = seen
-                .visible
-                .zip(again.visible)
-                .is_none_or(|(a, b)| a.iter().zip(&b).any(|(x, y)| (x - y).abs() > 0.5));
-            if !moved {
+            if seen.same_target(&again) {
                 return Ok((again, p));
             }
         }

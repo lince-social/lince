@@ -54,9 +54,11 @@ key Ctrl+A
 type "3"
 click field "Warm gap requirements" in "Supports.ailuros"
 key Ctrl+A
-type "self 3 0.1"
+# A valid row precedes the error. Identify the exact rejected requirement
+# and leave the saved air study intact for the replay below.
+type "nearby 2 0.1; self 3 0.1"
 click button "Save Warm clearance" in "Supports.ailuros"
-wait for label "Ailuros Project notice" in "Supports.ailuros" value "Warm clearance refused · Give a requirement and a different obstacle"
+wait for label "Ailuros Project notice" in "Supports.ailuros" value "Warm clearance refused · self 3 0.1 · Give a requirement and a different obstacle"
 click button "Load Warm clearance" in "Supports.ailuros"
 click button "Run Warm clearance" in "Supports.ailuros"
 wait for label "Ailuros Project notice" in "Supports.ailuros" value "Warm clearance complete."

@@ -3504,6 +3504,20 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
         ("stop", true, stopped, "interrupted", ""),
         ("other", false, declined, "failed", declined),
         ("change", true, changed, "failed", changed),
+        (
+            "save",
+            true,
+            workspace_tool::SAVE,
+            "failed",
+            "Fiote needs to check the group again before saving. Your changes are still on the canvas.",
+        ),
+        (
+            "other-save",
+            false,
+            workspace_tool::SAVE,
+            "failed",
+            workspace_tool::SAVE,
+        ),
     ] {
         timeline
             .native_activity(
@@ -3528,6 +3542,14 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
                 .unwrap();
         assert_eq!(task["status"], status);
         assert_eq!(task["preview"], preview);
+        if id == "save" {
+            let transcript = rows(&host, task["thread"].as_str().unwrap()).await;
+            assert!(
+                transcript
+                    .iter()
+                    .any(|row| row.body.contains(workspace_tool::SAVE))
+            );
+        }
     }
     native.close().await;
 }

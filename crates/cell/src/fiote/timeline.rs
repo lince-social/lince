@@ -425,6 +425,11 @@ impl Timeline<'_> {
         call.status = status.as_str().unwrap_or_default().into();
         if detail.is_empty() {
             preview = old["preview"].as_str().unwrap_or("").into();
+        } else if call.workspace
+            && status == "failed"
+            && let Some(summary) = workspace_tool::failure_preview(&detail)
+        {
+            preview = summary.into();
         }
         self.engine.act(Action::SetExtension {
             target: call.message.clone(), namespace: "lince.tool-call".into(),

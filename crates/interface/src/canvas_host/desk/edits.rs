@@ -576,9 +576,16 @@ impl Session {
         })?;
         self.files
             .insert(name.to_string(), (entry.file.to_string(), digest));
-        Ok(
-            json!({"file":&*entry.file,"status":format!("Saved {} · {} items",entry.name,entry.items),"count":entry.items,"revision":self.revision(scene)}),
-        )
+        let revision = self.revision(scene);
+        // A copy refers to its source by the exact public name. Return the
+        // optional next request so a model needn't invent a destination name.
+        Ok(json!({
+            "name": &*entry.name,
+            "status": format!("Saved {} · {} items", entry.name, entry.items),
+            "count": entry.items,
+            "revision": revision,
+            "if_copy_requested": {"op": "add", "name": &*entry.name, "revision": revision}
+        }))
     }
 
     fn copy(
@@ -588,10 +595,15 @@ impl Session {
         pieces: &mut Pieces,
         name: &str,
     ) -> Result<Vec<SceneOp>, String> {
-        let (file, digest) = self
-            .files
-            .get(name)
-            .ok_or("Choose a Castle saved in this conversation")?;
+        let (file, digest) = self.files.get(name).ok_or_else(|| {
+            // Never guess a source or reveal names from the wider library.
+            let mut names = self.files.keys();
+            if let (Some(saved), None) = (names.next(), names.next()) {
+                format!("To add a copy, use the exact saved name {}.", json!(saved))
+            } else {
+                "Choose a Castle saved in this conversation".to_owned()
+            }
+        })?;
         let c = library.load(file)?;
         if &blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0)) != digest {
             return Err("The Castle file changed. Review it by hand.".into());

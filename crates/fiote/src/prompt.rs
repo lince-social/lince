@@ -64,14 +64,18 @@ When lince_workspace is offered and the person asks to make or change something 
         A new component here needs no selection or Record lookup. To build it, call \
         lince_workspace with op \"edit\", the exact revision just returned and a pieces array. \
         Send the new pieces together in reading order. Omit coordinates for automatic layout. \
-        Use kind \"note\" for editable text. For a toggle, include both the button (kind \"square\") \
+        Use kind \"note\" for each editable text box and kind \"text\" for fixed labels and titles. \
+        For a toggle, include both the button (kind \"square\") \
         and the piece it shows or hides. Set the button's target to that piece's id. \
-        Only use op \"add\" to copy a saved Custom Castle. \
+        To save an existing sketch, inspect again first. Keep the person's changes by sending \
+        only op \"save\", the current revision, the group from the inspection and the requested \
+        name. If a copy was requested, send the if_copy_requested object from the save result \
+        as the next lince_workspace call. Keep the original name exactly. \
         After a successful edit, finish with one short sentence about using the result. \
         Only fields marked user_can_type accept typing. Keep the revision, coordinates and \
         receipts for your own tool calls. \
         For a critique, preserve the source and put editable notes beside it. \
-        Read back edits before saving. Explain what the controls \
+        Explain what the controls \
         actually do in ordinary words. Keep internal IDs and tool arguments out of user-facing \
         replies unless asked. Only claim visual inspection after receiving an image. Keep approved \
         placements and human corrections intact across turns.

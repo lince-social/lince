@@ -273,13 +273,25 @@ fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
     )
     .unwrap();
     assert_eq!(saved["count"], 3);
-    change(
+    assert_eq!(saved["name"], "Weekly review");
+    assert!(saved.get("file").is_none());
+    let before = d.version;
+    let error = change(
         &mut d,
         &mut s,
         &library,
-        json!({"op":"add","request_id":"copy","name":"Weekly review"}),
+        json!({"op":"add","request_id":"wrong","name":"Weekly review copy"}),
     )
-    .unwrap();
+    .unwrap_err();
+    assert!(error.contains(r#""Weekly review""#));
+    assert_eq!(d.version, before);
+    let mut copy = saved["if_copy_requested"].clone();
+    assert_eq!(
+        copy,
+        json!({"op":"add","name":"Weekly review","revision":saved["revision"]})
+    );
+    copy["request_id"] = "copy".into();
+    change(&mut d, &mut s, &library, copy).unwrap();
     let reopened =
         lince_journal::snapshot::decode(&lince_journal::snapshot::encode(&d.scene, 0, 0))
             .unwrap()

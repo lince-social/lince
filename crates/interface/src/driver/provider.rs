@@ -418,12 +418,14 @@ fn project_card(body: &Value, copy: bool) -> Answer {
                 }),
             )
         }
-        Some("save_card") if result["count"] == 4 => Answer::Workspace(
-            "add_card",
-            json!({
-                "op":"add","name":"Project plan","request_id":"add_card","revision":revision
-            }),
-        ),
+        Some("save_card")
+            if result["count"] == 4
+                && result["name"] == "Project plan"
+                && result["if_copy_requested"]
+                    == json!({"op":"add","name":"Project plan","revision":revision}) =>
+        {
+            Answer::Workspace("add_card", result["if_copy_requested"].clone())
+        }
         Some("add_card") if result["verified"] == true && pieces.len() == 8 => {
             say("Saved Project plan and added a copy.")
         }

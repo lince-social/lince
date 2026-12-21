@@ -6750,6 +6750,57 @@
      "tolerance": "no rounding across the limit",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Recompute the voltage rule on a real order substitution",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/library/substitute.rs",
+       "name": "an_approved_order_rechecks_the_supply_on_the_selected_instance"
+      }
+     },
+     "positive": "Approve the lower-rated A1 order at R1 on a 5 V alias in the saved divider",
+     "failure": "A 3.30 V maximum is exceeded only at R1.1. An undo must clear the finding and a redo must restore it.",
+     "expected": "Exactly one voltage finding names R1.1 and identifies the supplier table and temperature",
+     "independent": "3350 mV with a tolerance of 50 mV guarantees 3300 mV or 3.3 V. The other resistor is not substituted.",
+     "units": "V, mV, pin and table identity",
+     "tolerance": "exact",
+     "evidence": "Session results before and after the reviewed substitution, undo and redo",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Present the selected order limit in Electrical rules",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_component_orders"
+     },
+     "positive": "After selecting a new order for R1 add a 5 V supply name on its first pin",
+     "failure": "Drop the label with Undo and require a clean result, then apply Redo",
+     "expected": "The voltage finding at R1.1 names 3.3 V, 5 V and table 9 at 25 C after the edit and redo",
+     "independent": "The lower edge of the order rating is (3350 − 50) mV, below the 5 V supply on VIN",
+     "units": "V, pin, source and temperature",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Confirm a physical pull-up path",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/erc.rs",
+       "name": "pull_up_requires_a_resistor_reaching_a_different_supply_net"
+      }
+     },
+     "positive": "Join SDA to a 3.3 V rail through R1",
+     "failure": "Use the connector, connect the resistor to return, a signal or 0 V, or join its namesake in a different instance",
+     "expected": "Only the resistor reaching a different positive supply suppresses the pull-up finding on U1.2",
+     "independent": "Trace both ends of R1 by instance and net membership independently of the other passive pin on SDA.",
+     "units": "pin, part occurrence, net and volts",
+     "tolerance": "exact",
+     "evidence": "Electrical rule test results for the positive and disconnected paths",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
     }
    ]
   },

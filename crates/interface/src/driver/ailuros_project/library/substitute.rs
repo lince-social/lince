@@ -745,6 +745,53 @@ mod tests {
     use super::*;
     use lince_ecad::kicad::sheet::SheetFile;
     #[test]
+    fn an_approved_order_rechecks_the_supply_on_the_selected_instance() {
+        use super::super::super::{erc, sheet};
+        use lince_ecad::catalogue::component::{self, Bound, Rating};
+        let mut s = divider();
+        let mut candidate = record(&mut s, "stock", "R_Test");
+        candidate.id = "limited".into();
+        candidate.ratings.push(Rating {
+            variant: Some("A1".into()),
+            quantity: "supply voltage".into(),
+            bound: Bound::Maximum,
+            value: 3350.,
+            unit: "mV".into(),
+            tolerance: Some(50.),
+            conditions: "25 C".into(),
+            source: "table 9".into(),
+        });
+        candidate.check().unwrap();
+        let p = s.preview(&Edit::Source {
+            path: component::path(&candidate.id).unwrap(),
+            bytes: serde_json::to_vec_pretty(&candidate).unwrap(),
+        }).unwrap();
+        s.apply(p).unwrap();
+        let mut ids = Identities::seeded("rated divider supply");
+        let rail = sheet::label(&s, "R1.1", "+5V", &mut ids).unwrap();
+        let p = s.preview(&Edit::Sheet(rail)).unwrap();
+        s.apply(p).unwrap();
+        let voltage = |s: &Session| erc::check_sheet(s).unwrap().into_iter()
+            .filter(|f| f.rule == "voltage domains").collect::<Vec<_>>();
+        assert!(voltage(&s).is_empty());
+        let plan = proposal(&s, ["swap", "stock A1", "limited A1", "R1"].map(str::to_owned)).unwrap();
+        let mut review = Review::default();
+        review.show(&plan).unwrap();
+        review.seen.extend(ASSETS);
+        let p = s.preview(&review.accept(&plan).unwrap()).unwrap();
+        s.apply(p).unwrap();
+        let found = voltage(&s);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].pins, ["R1.1"]);
+        assert!(found[0].why.contains("3.3 V") && found[0].why.contains("5 V"));
+        assert!(found[0].why.contains("limited A1 · 25 C · table 9"));
+        s.undo().unwrap();
+        assert!(voltage(&s).is_empty());
+        s.redo().unwrap();
+        assert_eq!(voltage(&s), found);
+    }
+
+    #[test]
     fn approve_one_order_and_preserve_the_built_design() {
         let mut s = divider();
         let before = s

@@ -1,4 +1,4 @@
-//! Electrical rules on the root sheet as it changes (10, "Run electrical rules as the design
+//! Electrical rules on the selected project as it changes (10, "Run electrical rules as the design
 //! changes. Explain missing supply or return paths, incompatible pin roles, voltage domains,
 //! conflicting drivers and missing pull-ups. Attach each finding to its pins and show the basis
 //! for any exception. Recheck when a substituted part changes the limits.").
@@ -14,17 +14,19 @@
 //!   (`GND`, `RET`, `0`, `VSS`, or the negative side of a source);
 //! - **incompatible pin roles**: an `input` with nothing that can drive it, or a `no_connect`
 //!   pin wired to others;
-//! - **missing pull-up**: an `open_collector` net with no passive part and no driver;
+//! - **missing pull-up**: an `open_collector` net without a resistor to a positive rail;
 //! - **voltage domains**: one net carrying two supply names of different voltages (`+5V` and
-//!   `+3V3`), or a supply above the `Ailuros Max Volts` property of a part on it — so a
-//!   substituted part with another limit is rechecked on the next change.
+//!   `+3V3`), or a supply exceeding a symbol or order limit. The order comes from
+//!   the substituted instance. Only supplier maxima apply to a family or order.
 //!
 //! A part's `Ailuros ERC Exception` property excuses its pins: the finding stays listed with that
 //! basis, never silently dropped.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use lince_ecad::kicad::sheet::{PinId, SheetFile};
+use lince_ailuros_project::session::Session;
+use lince_ecad::catalogue::component::{self, Bound, Record};
+use lince_ecad::kicad::sheet::PinId;
 use lince_ecad::kicad::symbol::ElectricalType;
 
 /// One terminal as the rules read it.
@@ -37,8 +39,11 @@ pub(crate) struct Pin {
     pub(crate) role: ElectricalType,
     /// The part is a voltage source by its simulation model; `Some(true)` on its positive pin.
     pub(crate) source: Option<bool>,
-    /// The part's `Ailuros Max Volts`.
+    /// The symbol or instance declares a resistor model.
+    resistor: bool,
+    /// The most restrictive stated maximum and the evidence for it.
     pub(crate) max_volts: Option<f64>,
+    limit_source: Option<String>,
     /// The part's `Ailuros ERC Exception`: the basis on which its findings are excused.
     pub(crate) exception: Option<String>,
 }
@@ -108,6 +113,22 @@ pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
         })
         .map(|(i, _)| i)
         .collect();
+    // Passive pins also belong to connectors, capacitors and pull-downs. Only a
+    // resistor whose other end reaches a supply can bias an open-collector net high.
+    let mut high = BTreeMap::<&str, BTreeSet<usize>>::new();
+    for (i, net) in nets.iter().enumerate() {
+        if returns.contains(&i) {
+            continue;
+        }
+        let supply = net.pins.iter().any(|p| p.source == Some(true) || p.role == E::PowerOut)
+            || net.names.iter().any(|name| supply_volts(name).is_some_and(|v| v > 0.)
+                || matches!(name.rsplit('/').next(), Some("VDD" | "VCC")));
+        if supply {
+            for p in net.pins.iter().filter(|p| p.resistor) {
+                high.entry(&p.part).or_default().insert(i);
+            }
+        }
+    }
     for (index, net) in nets.iter().enumerate() {
         let label = if net.names.is_empty() {
             "an unnamed net".to_owned()
@@ -169,15 +190,14 @@ pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
             ));
         }
         let open = of(&[E::OpenCollector]);
-        if !open.is_empty()
-            && of(&[E::Passive]).is_empty()
-            && of(&[E::Output, E::PowerOut]).is_empty()
-            && sources.is_empty()
-        {
+        if !open.is_empty() && !net.pins.iter().any(|p| {
+            p.resistor && high.get(p.part.as_str())
+                .is_some_and(|rails| rails.iter().any(|i| *i != index))
+        }) {
             out.push(finding(
                 "missing pull-up",
                 &open,
-                format!("{label} has open-collector pins and no pull-up"),
+                format!("{label} has open-collector pins and no pull-up resistor to a supply"),
             ));
         }
         let volts: BTreeSet<String> = net
@@ -202,9 +222,10 @@ pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
                     "voltage domains",
                     &[pin],
                     format!(
-                        "{} is rated {} V and sits on {label} at {rail} V",
+                        "{} is rated {} V and sits on {label} at {rail} V{}",
                         pin.part,
-                        pin.max_volts.unwrap_or_default()
+                        pin.max_volts.unwrap_or_default(),
+                        pin.limit_source.as_ref().map(|v| format!(" · {v}")).unwrap_or_default()
                     ),
                 ));
             }
@@ -233,11 +254,73 @@ pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
     out
 }
 
-/// The nets of `file` with each terminal's role, read from the sheet's own symbols. A dangling
-/// terminal is a net of its own; one marked deliberately unconnected is left out.
-pub(crate) fn check_sheet(file: &SheetFile) -> Result<Vec<Finding>, String> {
-    let graph = file.graph()?;
+/// Include the lower edge of the supplier's maximum over its stated tolerance.
+/// A measured voltage is evidence for one unit and cannot stand in for this limit.
+fn order_limit(s: &Session, id: &str, code: &str, symbol: &str) -> Result<Option<(f64, String)>, String> {
+    let path = component::path(id)?;
+    let record = Record::read(&path, s.bytes_of(&path)
+        .ok_or_else(|| format!("Missing component record {id}"))?)?;
+    if record.symbol != symbol {
+        return Err(format!("{id} names {}, not {symbol}", record.symbol));
+    }
+    record.order(code)?;
+    let mut limit: Option<(f64, String)> = None;
+    for rating in record.ratings.iter().filter(|r| r.applies(code) && r.bound == Bound::Maximum) {
+        if !matches!(rating.quantity.trim().to_ascii_lowercase().as_str(),
+            "supply voltage" | "voltage" | "vcc" | "vdd")
+        {
+            continue;
+        }
+        let (unit, [minimum, _]) = rating.interval()?;
+        if unit != "V" || minimum < 0. {
+            return Err(format!("Check the voltage limit for {id} {code} at {}", rating.conditions));
+        }
+        if limit.as_ref().is_none_or(|(v, _)| minimum < *v) {
+            limit = Some((minimum, format!(
+                "{id} {code} · {} · {}", rating.conditions, rating.source
+            )));
+        }
+    }
+    Ok(limit)
+}
+
+/// Work on the connected hierarchy. A sheet port joins nets but is not itself
+/// a component pin. Keep return paths of repeated components separate.
+pub(crate) fn check_sheet(session: &Session) -> Result<Vec<Finding>, String> {
+    let sheet = session.project_sheet()?;
+    let graph = sheet.graph();
+    let mut limits = BTreeMap::new();
+    let mut orders = BTreeMap::new();
+    for id in graph.groups.iter().flatten().chain(&graph.dangling) {
+        let key = (&id.path, &id.symbol);
+        if limits.contains_key(&key) { continue; }
+        let Some(instance) = sheet.at(&id.path).and_then(|f| f.symbol_by_uuid(&id.symbol)) else {
+            continue;
+        };
+        let mut maximum = None;
+        for p in instance.properties.iter().filter(|p| p.key == "Ailuros Max Volts") {
+            let value = p.value.trim().parse::<f64>().ok()
+                .filter(|v| v.is_finite() && *v >= 0.)
+                .ok_or_else(|| format!("{} has an invalid Ailuros Max Volts", instance.reference))?;
+            if maximum.replace((value, p.key.clone())).is_some() {
+                return Err(format!("{} has repeated Ailuros Max Volts", instance.reference));
+            }
+        }
+        if let Some((record, code)) = instance.component_order()? {
+            let order = (record, code, instance.lib_id.as_str());
+            if let std::collections::btree_map::Entry::Vacant(entry) = orders.entry(order) {
+                entry.insert(order_limit(session, record, code, &instance.lib_id)?);
+            }
+            if let Some((v, source)) = &orders[&order]
+                && maximum.as_ref().is_none_or(|(prior, _)| v < prior)
+            {
+                maximum = Some((*v, source.clone()));
+            }
+        }
+        limits.insert(key, maximum);
+    }
     let pin = |id: &PinId| -> Option<Pin> {
+        let file = sheet.at(&id.path)?;
         let instance = file.symbol_by_uuid(&id.symbol)?;
         let symbol = file.lib_symbols().iter().find(|s| s.name == instance.lib_id)?;
         // A derived symbol takes its pins from the symbol it extends.
@@ -259,14 +342,23 @@ pub(crate) fn check_sheet(file: &SheetFile) -> Result<Vec<Finding>, String> {
                 .map(|p| p.value.trim().to_owned())
                 .filter(|v| !v.is_empty())
         };
-        let source = (property("Sim.Device").as_deref() == Some("V"))
-            .then(|| id.number == "1");
+        let device = property("Sim.Device").or_else(|| {
+            symbol.property("Sim.Device").map(|p| p.value.trim().to_owned())
+        });
+        let source = (device.as_deref() == Some("V")).then(|| id.number == "1");
+        let mut part = sheet.reference(id)?;
+        if id.path != "/" {
+            part = format!("{}/{part}", id.path.trim_end_matches('/'));
+        }
+        let limit = limits.get(&(&id.path, &id.symbol))?.as_ref();
         Some(Pin {
-            name: file.display(id),
-            part: instance.reference.clone(),
+            name: format!("{part}.{}", id.number),
+            part,
             role,
             source,
-            max_volts: property("Ailuros Max Volts").and_then(|v| v.parse().ok()),
+            resistor: device.as_deref() == Some("R"),
+            max_volts: limit.map(|(v, _)| *v),
+            limit_source: limit.map(|(_, source)| source.clone()),
             exception: property("Ailuros ERC Exception"),
         })
     };
@@ -302,7 +394,7 @@ pub(crate) fn check_sheet(file: &SheetFile) -> Result<Vec<Finding>, String> {
 /// `Electrical rules`: each finding with its pins, and its basis where excused.
 pub(crate) fn text(findings: &[Finding]) -> String {
     if findings.is_empty() {
-        return "no electrical rule finding on the root sheet".to_owned();
+        return "no electrical rule finding on the connected sheets".to_owned();
     }
     let open = findings.iter().filter(|f| f.excused.is_none()).count();
     let each: Vec<String> = findings
@@ -330,7 +422,9 @@ mod tests {
             part: name.split('.').next().unwrap_or(name).to_owned(),
             role,
             source: None,
+            resistor: false,
             max_volts: None,
+            limit_source: None,
             exception: None,
         }
     }
@@ -340,6 +434,23 @@ mod tests {
             names: names.iter().map(|n| (*n).to_owned()).collect(),
             pins,
         }
+    }
+
+    #[test]
+    fn pull_up_requires_a_resistor_reaching_a_different_supply_net() {
+        let resistor = |name: &str| Pin { resistor: true, ..pin(name, E::Passive) };
+        let bus = net(&["SDA"], vec![
+            pin("U1.2", E::OpenCollector), pin("J1.2", E::Passive), resistor("R1.1")
+        ]);
+        for rail in ["GND", "SENSE", "+0V"] {
+            let issue = check(&[bus.clone(), net(&[rail], vec![resistor("R1.2")])]);
+            assert!(issue.iter().any(|f| f.rule == "missing pull-up" && f.pins == ["U1.2"]));
+        }
+        let supply = net(&["/pod/+3V3"], vec![resistor("R1.2")]);
+        assert!(check(&[bus.clone(), supply.clone()]).is_empty());
+        let mut unrelated = bus;
+        unrelated.pins[2].part = "/other/R1".into();
+        assert!(check(&[unrelated, supply]).iter().any(|f| f.rule == "missing pull-up"));
     }
 
     #[test]

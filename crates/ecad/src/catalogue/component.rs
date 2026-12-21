@@ -76,20 +76,22 @@ impl Rating {
     /// Preserve the supplier spelling while comparing in coherent units.
     pub fn interval(&self) -> Result<(&'static str, [f64; 2]), String> {
         let unit = self.unit.as_str();
-        let (dimension, scale, offset) = if unit == "°C" || unit == "degC" {
-            ("K", 1., 273.15)
+        let (dimension, scale, divisor, offset) = if unit == "°C" || unit == "degC" {
+            ("K", 1., 1., 273.15)
         } else {
             let mut resolved = None;
-            for (prefix, factor) in [
-                ("", 1.),
-                ("p", 1e-12),
-                ("n", 1e-9),
-                ("µ", 1e-6),
-                ("u", 1e-6),
-                ("m", 1e-3),
-                ("k", 1e3),
-                ("M", 1e6),
-                ("G", 1e9),
+            // Divide by an integer for submultiples. A pre-rounded reciprocal makes
+            // a 3300 mV limit larger than the same 3.3 V declaration.
+            for (prefix, factor, divisor) in [
+                ("", 1., 1.),
+                ("p", 1., 1e12),
+                ("n", 1., 1e9),
+                ("µ", 1., 1e6),
+                ("u", 1., 1e6),
+                ("m", 1., 1e3),
+                ("k", 1e3, 1.),
+                ("M", 1e6, 1.),
+                ("G", 1e9, 1.),
             ] {
                 let Some(base) = unit.strip_prefix(prefix) else {
                     continue;
@@ -106,7 +108,7 @@ impl Rating {
                 .into_iter()
                 .find(|&v| v == base)
                 {
-                    resolved = Some((u, factor, 0.));
+                    resolved = Some((u, factor, divisor, 0.));
                     break;
                 }
             }
@@ -118,7 +120,7 @@ impl Rating {
             })?
         };
         let half = self.tolerance.unwrap_or(0.);
-        let interval = [self.value - half, self.value + half].map(|v| v * scale + offset);
+        let interval = [self.value - half, self.value + half].map(|v| v * scale / divisor + offset);
         if half < 0. || interval.iter().any(|v| !v.is_finite()) {
             return Err("A rating must be finite with nonnegative tolerance".into());
         }
@@ -336,6 +338,11 @@ mod tests {
         assert!(!r.applies("0603"));
         r.variant = None;
         assert!(r.applies("0603"));
+        r.quantity = "supply voltage".into();
+        r.value = 3350.;
+        r.tolerance = Some(50.);
+        r.unit = "mV".into();
+        assert_eq!(r.interval().unwrap(), ("V", [3.3, 3.4]));
         r.unit = "mQQ".into();
         assert!(r.interval().is_err());
     }

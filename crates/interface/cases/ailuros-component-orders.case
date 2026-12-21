@@ -105,6 +105,9 @@ type "2"
 click field "Order codes" in "Ailuros Project"
 key Ctrl+A
 type "A1|axial|21|store receipt"
+click field "Supplier ratings" in "Ailuros Project"
+key Ctrl+A
+type "*|power|max|250|mW|2%|25 C|section 4; A1|resistance|nominal|1|kΩ|1%|25 C|table 8; A1|supply voltage|max|3350|mV|50|25 C|table 9"
 click field "Unit readings" in "Ailuros Project"
 key Ctrl+A
 key Backspace
@@ -162,3 +165,17 @@ key Ctrl+A
 type "stock"
 click button "Load component record" in "Ailuros Project"
 wait for label "Stored component ratings" in "Ailuros Project" value "Records · new, stock | Ailuros:R_Test · resistive revision 1*Measured only on R-01 at 110 · resistance 1002 ±2 Ω · 25 C · DMM-5*"
+
+# R1 has a guaranteed 3.30 V maximum at 25 C. A new 5 V alias on VIN reaches its pin 1.
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "R1.1"
+click field "Net name" in "Ailuros Project"
+key Ctrl+A
+type "+5V"
+click button "Label net" in "Ailuros Project"
+wait for label "Electrical rules" in "Ailuros Project" value "*voltage domains at R1.1: R1 is rated 3.3 V and sits on * at 5 V · new A1 · 25 C · table 9*"
+click button "Undo" in "Ailuros Project"
+wait for label "Electrical rules" in "Ailuros Project" value "no electrical rule finding on the connected sheets"
+click button "Redo" in "Ailuros Project"
+wait for label "Electrical rules" in "Ailuros Project" value "*voltage domains at R1.1: R1 is rated 3.3 V and sits on * at 5 V · new A1 · 25 C · table 9*"

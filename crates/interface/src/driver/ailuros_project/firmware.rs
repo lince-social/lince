@@ -51,6 +51,34 @@ pub(super) fn verified_wiring<'a>(
     Ok(board::wiring_inputs(session, controller))
 }
 
+/// A logic port may use a controller only after following the assignment
+/// all the way to the fitted part. Keep the same dependencies for routing,
+/// a later adoption review and an inspection of the saved connections.
+pub(super) fn wired_signals(
+    session: &Session,
+    controller: &Controller,
+    inputs: &mut super::studies::Inputs,
+) -> Result<PinBindings, String> {
+    let (target, _, pins) = target_and_pins(session, controller)?;
+    if target.transport != "wired" {
+        return Err("Choose a wired controller for a physical logic connection.".into());
+    }
+    inputs.add(session, fw::PATH)?;
+    for member in [
+        "target.json",
+        "board.json",
+        "pins.json",
+        "src/main.rs",
+        revision::REVISION,
+    ] {
+        inputs.add(session, &controller.path(member))?;
+    }
+    for path in verified_wiring(session, controller)? {
+        inputs.add(session, path)?;
+    }
+    Ok(pins)
+}
+
 pub(crate) mod build;
 pub(super) mod knob;
 pub(super) mod on_circuit;

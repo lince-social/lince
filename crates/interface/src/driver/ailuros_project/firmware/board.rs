@@ -889,6 +889,58 @@ mod tests {
     }
 
     #[test]
+    fn logic_pin_evidence_tracks_the_fitted_controller_and_rechecks_conflicting_contacts() {
+        use super::super::wired_signals;
+        use crate::driver::ailuros_project::studies::Inputs;
+        let (mut session, controller, pins, design) = bound_divider();
+        let mut before = Inputs::default();
+        let linked = wired_signals(&session, &controller, &mut before).unwrap();
+        assert_eq!(linked, pins);
+        assert_eq!(linked.by_signal["sensor_present"].gpio, 4);
+        assert_eq!(linked.by_signal["indicator"].gpio, 8);
+        for file in [
+            "src/main.rs",
+            "pins.json",
+            "board.json",
+            "target.json",
+            REVISION,
+        ] {
+            assert!(before.0.contains_key(&controller.path(file)), "{file}");
+        }
+        for file in [
+            connectors::PATH,
+            "electronics/Ailuros.pretty/J1_Test.kicad_mod",
+        ] {
+            assert!(before.0.contains_key(file), "{file}");
+        }
+        before.ensure(&session).unwrap();
+
+        // The GPIO, net name, direction and controller source all still
+        // match, but the fitted connector can no longer take that drive.
+        define(
+            &mut session,
+            design,
+            "1 IO4 gpio; 2 IO3 gpio; 3 IO8 gpio voltage=1800 mV range=0..1800",
+        );
+        assert_eq!(target_and_pins(&session, &controller).unwrap().2, pins);
+        let stale = before.ensure(&session).unwrap_err();
+        assert!(stale.contains(connectors::PATH), "{stale}");
+        let why = wired_signals(&session, &controller, &mut Inputs::default()).unwrap_err();
+        assert!(
+            why.contains("indicator") && why.contains("rated 1.8 V"),
+            "{why}"
+        );
+
+        define(&mut session, design, "1 IO4 gpio; 2 IO3 gpio; 3 IO8 gpio");
+        let mut after = Inputs::default();
+        assert_eq!(
+            wired_signals(&session, &controller, &mut after).unwrap(),
+            pins
+        );
+        after.ensure(&session).unwrap();
+    }
+
+    #[test]
     fn target_request_checks_the_sheet_and_rejects_a_late_connector_change() {
         use super::super::build;
         let (mut session, controller, mut pins, design) = bound_divider();

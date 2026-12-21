@@ -17025,6 +17025,24 @@
      "tolerance": "exact identity and counts, nonnegative reported slack",
      "evidence": "The Actions FPGA reference log records executable digests, tool results and the first failing comparison.",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Bind hardware pin evidence to the controller's actual pad and voltage, as well as its logical net.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/firmware/board.rs",
+       "name": "logic_pin_evidence_tracks_the_fitted_controller_and_rechecks_conflicting_contacts"
+      }
+     },
+     "positive": "Resolve the divider controller and retain the target, board, source, contact, footprint and pin dependencies.",
+     "failure": "Replace a single GPIO contact with a 1.8 V contact while the firmware still names the same net, direction and GPIO.",
+     "expected": "The original receipt is stale and a new route has a wiring refusal until the contact is restored.",
+     "independent": "Check the recorded paths independently, compare the unmodified pin map and re-resolve the installed contact from the sheet.",
+     "units": "GPIO, V, mV",
+     "tolerance": "Exact path and pin matches. A 3.3 V domain exceeds 1800 mV.",
+     "evidence": "The changed connector member and the indicator's voltage diagnostic.",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."

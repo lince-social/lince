@@ -140,6 +140,9 @@ impl Constraints {
         let controllers = Controllers::read(s.bytes_of(fw::PATH));
         let mut occupied = BTreeSet::new();
         let mut joined = BTreeSet::new();
+        // Several bus bits can lead to one controller. Resolve its board
+        // once for this immutable session, including failed validations.
+        let mut verified = BTreeMap::new();
         let mut device = None;
         let mut checked = None;
         for (port, p) in &self.pins {
@@ -253,14 +256,17 @@ impl Constraints {
                     .iter()
                     .find(|ctrl| ctrl.folder == folder)
                     .ok_or("Choose a firmware project.")?;
-                let (target, _, pins) = firmware::target_and_pins(s, controller)?;
+                let pins = verified
+                    .entry(controller.folder.clone())
+                    .or_insert_with(|| firmware::wired_signals(s, controller, inputs))
+                    .as_ref()
+                    .map_err(String::clone)?;
                 let gpio = pins
                     .by_signal
                     .get(signal)
                     .ok_or("Map this signal in Rust firmware.")?;
                 let driven = matches!(gpio.role, PinRole::Output | PinRole::Clock | PinRole::Reset);
-                if target.transport != "wired"
-                    || !gpio.net.as_ref().is_some_and(|n| nets.contains(n))
+                if !gpio.net.as_ref().is_some_and(|n| nets.contains(n))
                     || if dir == Direction::In {
                         !driven
                     } else {

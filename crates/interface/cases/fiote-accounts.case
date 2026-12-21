@@ -90,7 +90,7 @@ click button "Check" in "Fiote Castle"
 wait for label "Account status" in "Fiote Castle" value "Endpoint *"
 click button "Send a test message" in "Fiote Castle"
 wait for any "Answered a test, *" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "Completed model response:*"
+wait for label "Account status" in "Fiote Castle" value "Test reply · *"
 expect button "Log out" in "Fiote Castle" absent
 expect button "Sign in again" in "Fiote Castle" absent
 expect button "Replace key" in "Fiote Castle" absent
@@ -165,5 +165,5 @@ type "replaced-in-fixture"
 click button "Replace key" in "Fiote Castle"
 wait for label "Account status" in "Fiote Castle" value "Key replaced."
 click button "Send a test message" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "Completed model response:*"
+wait for label "Account status" in "Fiote Castle" value "Test reply · *"
 expect button "Replace key" in "Fiote Castle" shown

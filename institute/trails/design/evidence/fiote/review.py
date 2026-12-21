@@ -38,7 +38,7 @@ assert end
 setup = setup.replace("case fiote_tour", "case fiote_setup")
 for anchor, shot in [
     ('expect any "Answered a test*" in "Fiote" absent', "account"),
-    ('expect label "Completed model response:*" in "Fiote" absent', "tested"),
+    ('expect label "Test reply · *" in "Fiote" absent', "tested"),
     ('expect label "Account status" in "Fiote" absent', "reopened"),
     ('expect any "Unsaved: Model" in "Fiote" shown', "chosen"),
 ]:

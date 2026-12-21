@@ -7,7 +7,7 @@ use super::{
     acp,
     adapters::{AuthKind, Catalog},
     connection::{Capabilities, Check, Connection, Profile, Support},
-    provider::{GenaiProvider, Provider},
+    provider::{GenaiProvider, Model, Provider},
 };
 use crate::config::Secret;
 
@@ -26,6 +26,27 @@ pub enum Stage {
 
 pub async fn probe(profile: &Profile, catalog: &Catalog, credential: Option<&Secret>) -> Check {
     probe_with_session(profile, catalog, credential, None).await
+}
+
+/// A new account has no chosen model until we have the list. A missing
+/// selection is different from an existing model absent from the list.
+fn record_models(check: &mut Check, selected: &str, models: &[Model]) -> String {
+    check.capabilities.settings = Support::Supported;
+    let detail = if models.is_empty() {
+        "The provider returned an empty model list.".into()
+    } else if selected.is_empty() {
+        match models.len() {
+            1 => "Found one model. This check sent no message.".into(),
+            count => format!("Found {count} models. This check sent no message."),
+        }
+    } else if models.iter().any(|model| model.id == selected) {
+        "Your model is listed. This check sent no message.".into()
+    } else {
+        "Your model is missing from the list. Send a test message to check whether it answers."
+            .into()
+    };
+    check.settings = json!({"models":models});
+    detail
 }
 
 pub async fn probe_with_session(
@@ -65,8 +86,10 @@ pub async fn probe_with_session(
                             agent.close();
                             result.map(|options| {
                                 check.capabilities.settings = (!options.options.is_empty()).into();
-                                check.settings = json!({"session":options.session,"options":options.options});
-                                "ACP session opened; inference and account model entitlement have not been tested.".to_string()
+                                check.settings =
+                                    json!({"session":options.session,"options":options.options});
+                                "The agent opened a session. Send a message in a thread to test it."
+                                    .to_string()
                             })
                         }
                     }
@@ -95,32 +118,40 @@ pub async fn probe_with_session(
                         check.capabilities.images = Support::Unknown;
                         check.capabilities.embedded_content = Support::Unknown;
                         check.stage = Stage::ModelDiscovery;
-                        match super::chatgpt::ChatGpt::new(settings, session.unwrap_or_else(|| super::auth::Session {
-                            auth: super::auth::Auth::production().expect("valid fixed native issuer"),
-                            store: std::sync::Arc::new(super::auth::MemoryCredential(tokio::sync::Mutex::new(credential.cloned().unwrap_or_default()))),
-                            lock: Default::default(),
-                        })) {
-                            Err(error) => Err(error),
-                            Ok(provider) => provider.models().await.map(|models| {
-                                check.capabilities.settings = Support::Supported;
-                                check.settings = json!({"models":models});
-                                "ChatGPT account listed its models; inference, selected model entitlement and modalities have not been tested.".into()
+                        let selected = settings.model.clone();
+                        match super::chatgpt::ChatGpt::new(
+                            settings,
+                            session.unwrap_or_else(|| super::auth::Session {
+                                auth: super::auth::Auth::production()
+                                    .expect("valid fixed native issuer"),
+                                store: std::sync::Arc::new(super::auth::MemoryCredential(
+                                    tokio::sync::Mutex::new(
+                                        credential.cloned().unwrap_or_default(),
+                                    ),
+                                )),
+                                lock: Default::default(),
                             }),
+                        ) {
+                            Err(error) => Err(error),
+                            Ok(provider) => provider
+                                .models()
+                                .await
+                                .map(|models| record_models(&mut check, &selected, &models)),
                         }
                     } else if catalog.driver(&settings.provider).is_some() {
                         check.capabilities.images = Support::Unsupported;
                         check.capabilities.embedded_content = Support::Unsupported;
-                        Ok("Configuration and credential availability checked; inference and account entitlement remain untested. This subscription wrapper supports text and tools, not attachments.".into())
+                        Ok("This connection supports text and tools. Attachments are unavailable. This check sent no message.".into())
                     } else {
                         check.stage = Stage::ModelDiscovery;
-                        match GenaiProvider::new(&settings, &credential.cloned().unwrap_or_default()) {
+                        match GenaiProvider::new(
+                            &settings,
+                            &credential.cloned().unwrap_or_default(),
+                        ) {
                             Err(error) => Err(error),
-                            Ok(provider) => Provider::models(&provider).await.map(|models| {
-                                check.capabilities.settings = Support::Supported;
-                                let selected = models.iter().any(|model| model.id == settings.model);
-                                check.settings = json!({"models":models});
-                                if selected { "Endpoint listed the chosen model; inference, tool use and modalities remain untested." } else { "Endpoint model discovery succeeded; selected alias/model entitlement and inference remain unverified." }.into()
-                            }),
+                            Ok(provider) => Provider::models(&provider)
+                                .await
+                                .map(|models| record_models(&mut check, &settings.model, &models)),
                         }
                     }
                 }
@@ -128,7 +159,7 @@ pub async fn probe_with_session(
         }
         Connection::External => {
             check.capabilities = Capabilities::external();
-            Ok("Open a scoped MCP connection from a conversation. The external client owns chat; automatic activation requires a supported controllable connection.".into())
+            Ok("Open the connection in Thread details. Send messages from the outside app.".into())
         }
     };
     match result {
@@ -146,9 +177,10 @@ mod tests {
     use super::*;
     use crate::config::{ProviderKind, Settings};
 
-    /// A one-request endpoint on 127.0.0.1 that answers `GET /v1/models` with `body`, after
+    /// A one-request endpoint on 127.0.0.1 that answers a model list request with `body`, after
     /// `expect` has looked at the request's head.
     async fn model_list(
+        path: &'static str,
         body: &'static str,
         expect: fn(&str),
     ) -> (String, tokio::task::JoinHandle<()>) {
@@ -166,7 +198,7 @@ mod tests {
                 assert!(bytes.len() <= 16384);
             }
             let request = String::from_utf8(bytes).unwrap();
-            assert!(request.starts_with("GET /v1/models "), "{request}");
+            assert!(request.starts_with(&format!("GET {path} ")), "{request}");
             expect(&request.to_ascii_lowercase());
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -177,12 +209,34 @@ mod tests {
         (format!("http://{address}/v1/"), server)
     }
 
+    #[tokio::test]
+    async fn a_failed_local_check_points_to_the_server_without_requesting_a_key() {
+        let (endpoint, server) = model_list("/api/tags", "invalid", |request| {
+            assert!(!request.contains("authorization:"));
+        })
+        .await;
+        let provider = GenaiProvider::new(
+            &Settings {
+                provider: ProviderKind("ollama".into()),
+                endpoint: endpoint.trim_end_matches("v1/").into(),
+                ..Default::default()
+            },
+            &Secret::default(),
+        )
+        .unwrap();
+        let error = provider.check_models().await.unwrap_err();
+        assert!(error.contains("Ollama is running") && error.contains("server address"));
+        assert!(!error.contains("key"));
+        server.await.unwrap();
+    }
+
     /// Plan F1: an account is connected first and its models are discovered after, so checking one
     /// needs no model; the list keeps each model's human name, and falls back to its identifier.
     #[tokio::test]
     async fn an_account_is_checked_without_a_model_and_its_models_keep_their_names() {
         let root = tempfile::tempdir().unwrap();
         let (endpoint, server) = model_list(
+            "/v1/models",
             r#"{"object":"list","data":[{"id":"brisk-1","object":"model","name":"Scripted Brisk","display_name":"Scripted Brisk"},{"id":"careful-2","object":"model","name":"Scripted Careful","context_length":32768},{"id":"plain-3","object":"model"}]}"#,
             |request| assert!(!request.contains("authorization:"), "{request}"),
         )
@@ -212,9 +266,10 @@ mod tests {
             name: "Custom endpoint".into(),
             connection: Connection::Model { settings: account },
         };
-        let check = probe(&profile, &catalog, None).await;
+        let mut check = probe(&profile, &catalog, None).await;
         assert!(check.ready, "{}", check.detail);
         assert_eq!(check.stage, Stage::ModelDiscovery);
+        assert_eq!(check.detail, "Found 3 models. This check sent no message.");
         let models: Vec<crate::communication::provider::Model> =
             serde_json::from_value(check.settings["models"].clone()).unwrap();
         let named: Vec<(&str, &str)> = models
@@ -232,6 +287,14 @@ mod tests {
         // A context window in tokens becomes a limit in bytes, as the ChatGPT catalog's does.
         assert_eq!(models[1].context_budget_bytes, Some(32768 * 3));
         assert_eq!(models[0].context_budget_bytes, None);
+        assert_eq!(
+            record_models(&mut check, "brisk-1", &models),
+            "Your model is listed. This check sent no message."
+        );
+        assert!(record_models(&mut check, "another", &models).contains("Send a test message"));
+        assert_eq!(check.settings["models"].as_array().unwrap().len(), 3);
+        assert!(record_models(&mut check, "", &[]).contains("empty model list"));
+        assert_eq!(check.settings["models"], json!([]));
         server.await.unwrap();
     }
 
@@ -241,6 +304,7 @@ mod tests {
     async fn an_anthropic_list_keeps_display_names_and_sends_the_key_in_its_header() {
         let root = tempfile::tempdir().unwrap();
         let (endpoint, server) = model_list(
+            "/v1/models",
             r#"{"data":[{"type":"model","id":"claude-fixture-1","display_name":"Claude Fixture"}],"has_more":false}"#,
             |request| {
                 assert!(request.contains("x-api-key: fixture-key"), "{request}");

@@ -293,9 +293,19 @@ impl GenaiProvider {
         };
         let config = genai::resolver::ProviderConfig::from_endpoint(self.target.endpoint.clone())
             .with_auth(auth);
-        let models = tokio::time::timeout(std::time::Duration::from_secs(20), self.client.all_model_names(self.target.model.adapter_kind, config))
-            .await.map_err(|_| "Model discovery timed out.".to_string())?
-            .map_err(|_| "This connection could not list models; endpoint/authentication or model discovery support is unverified.".to_string())?;
+        let models = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            self.client
+                .all_model_names(self.target.model.adapter_kind, config),
+        )
+        .await
+        .map_err(|_| "The provider took too long to list models.")?
+        .map_err(|_| match self.target.model.adapter_kind {
+            genai::adapter::AdapterKind::Ollama => {
+                "Could not list models. Check that Ollama is running and the server address is correct."
+            }
+            _ => "Could not list models. Check the provider address and sign-in details.",
+        })?;
         if models.len() > 4096 || models.iter().any(|name| name.len() > 256) {
             return Err("The model catalog exceeds its limits.".into());
         }
@@ -353,7 +363,7 @@ impl GenaiProvider {
         };
         tokio::time::timeout(std::time::Duration::from_secs(20), read_list(request))
             .await
-            .map_err(|_| "Model discovery timed out.".to_string())?
+            .map_err(|_| "The provider took too long to list models.".to_string())?
     }
 
     pub fn new(settings: &Settings, key: &Secret) -> Result<Self, String> {
@@ -420,7 +430,7 @@ async fn read_list(request: reqwest::RequestBuilder) -> Result<Vec<Model>, Strin
     let response = request
         .send()
         .await
-        .map_err(|_| "This connection could not list models; check its endpoint.")?;
+        .map_err(|_| "Could not list models. Check the provider address.")?;
     let status = response.status();
     let mut bytes = Vec::new();
     let mut stream = response.bytes_stream();

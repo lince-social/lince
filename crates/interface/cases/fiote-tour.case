@@ -146,13 +146,13 @@ expect check "Favorite Scripted Careful" in "Fiote" unchecked
 expect any "Answered a test*" in "Fiote" absent
 click button "Send a test message" in "Fiote"
 wait for any "Answered a test, *" in "Fiote"
-wait for label "Account status" in "Fiote" value "Completed model response:*"
-expect label "Completed model response:*" in "Fiote" absent
+wait for label "Account status" in "Fiote" value "Test reply · *"
+expect label "Test reply · *" in "Fiote" absent
 # On a return visit the saved result still appears, exactly once.
 click button "Back to providers" in "Fiote"
 wait for button "Custom endpoint · 127.0.0.1:*" in "Fiote"
 click button "Custom endpoint · 127.0.0.1:*" in "Fiote"
-wait for label "Completed model response:*" in "Fiote" count 1
+wait for label "Test reply · *" in "Fiote" count 1
 expect label "Account status" in "Fiote" absent
 
 # 6. F1 exit check: a Fiote, Design, takes the second model without typing an ID; the Save bar

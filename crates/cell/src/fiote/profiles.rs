@@ -503,7 +503,9 @@ impl Host {
                     ),
                 )
                 .await
-                .map_err(|_| "The inference test timed out.".to_string())
+                .map_err(|_| {
+                    "No reply in two minutes. Check the provider and try again.".to_string()
+                })
                 .and_then(|r| r);
                 let (ready, detail) = match result {
                     Ok(reply) if reply.calls.is_empty() && !reply.text.trim().is_empty() => {
@@ -518,15 +520,16 @@ impl Host {
                         (
                             true,
                             format!(
-                                "Completed model response: {}",
-                                reply.text.chars().take(256).collect::<String>()
+                                "Test reply · {}",
+                                reply.text.trim().chars().take(256).collect::<String>()
                             ),
                         )
                     }
-                    Ok(_) => (
+                    Ok(reply) if !reply.calls.is_empty() => (
                         false,
-                        "The model returned no text or unexpected tools.".into(),
+                        "The model asked to use tools. Test messages cannot run tools.".into(),
                     ),
+                    Ok(_) => (false, "The model sent an empty reply.".into()),
                     Err(error) => (false, error),
                 };
                 new_check = Some(connection::Check {

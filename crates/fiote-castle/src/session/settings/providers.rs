@@ -631,6 +631,7 @@ fn facts(m: &Value) -> String {
 
 fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let s = section(w, body, "Models");
+    only_when(w, s, move |w| text(&w.read(acct), "route") == "model");
     let search = hinted(w, s, "Search models", "Search models", 256);
     let list = super::parts::list(w, s);
     let panel = p.clone();
@@ -656,7 +657,7 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
             note(
                 w,
                 rescue,
-                "The models could not be listed. The Fiotes keep the model they use.",
+                "Try again or enter a model identifier. Fiotes keep their current models.",
             );
             let row = buttons(w, rescue);
             let p = panel.clone();
@@ -779,16 +780,20 @@ fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
         return;
     }
     let used = users(p, w, a);
-    let row = buttons(w, body);
-    let (panel, account) = (p.clone(), a.clone());
-    action(w, row, "Send a test message", move |w| {
-        operation(&panel, w, &account, "test")
-    });
-    note(
-        w,
-        body,
-        "Sends one short message with this account; your provider may count it.",
-    );
+    // Only a model account can answer the connection test. Agent programs
+    // and outside apps are tested in the conversation itself.
+    if text(a, "route") == "model" {
+        let row = buttons(w, body);
+        let (panel, account) = (p.clone(), a.clone());
+        action(w, row, "Send a test message", move |w| {
+            operation(&panel, w, &account, "test")
+        });
+        note(
+            w,
+            body,
+            "Sends one short message with this account. Your provider may count it.",
+        );
+    }
     note(
         w,
         body,

@@ -70,6 +70,7 @@ wait gone button "Stop" in "Fiote Castle"
 wait for list "Threads" in "Fiote Castle" value "2 threads"
 wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
 expect button "Tool transcript*" in "Fiote Castle" absent
+wait for label "1 editable note · 1 toggle button · 2 fixed labels" in "Fiote Castle"
 wait for field "Editable text in Sand" value "Review this week's priorities"
 # On a laptop the sketch extends beyond the right edge. The person can
 # pan to it without sharing a screenshot or moving either placement.

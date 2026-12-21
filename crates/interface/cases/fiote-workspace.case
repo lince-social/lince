@@ -102,10 +102,11 @@ wait for label "Your project card is ready*" in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait gone label "Working…" in "Fiote Castle"
 expect label "Waiting for access" in "Fiote Castle" absent
-wait for label "Done" in "Fiote Castle" count 2
+wait for button "Show 2 steps" in "Fiote Castle"
 wait for button "Workspace access" in "Fiote Castle"
 wait gone label "Needs you" in "Fiote Castle"
-expect label "Update the sketch" in "Fiote Castle" shown
+expect label "1 editable note · 1 toggle button · 2 fixed labels" in "Fiote Castle" shown
+expect label "Done" in "Fiote Castle" absent
 wait for list "Threads" in "Fiote Castle" value "3 threads"
 expect button "Tool transcript*" in "Fiote Castle" absent
 expect button "Show / hide tool transcript" in "Fiote Castle" absent
@@ -117,6 +118,20 @@ wait rest
 tree
 settle 0.35
 snapshot "card"
+
+# Only completed native workspace steps share the summary. Open the
+# disclosure, verify both individual messages and close it by keyboard.
+click button "Show 2 steps" in "Fiote Castle"
+wait for button "Hide 2 steps" in "Fiote Castle"
+wait for label "Done" in "Fiote Castle" count 2
+expect label "Check the workspace" in "Fiote Castle" shown
+expect label "Update the sketch" in "Fiote Castle" shown
+wait rest
+snapshot "steps"
+expect button "Hide 2 steps" in "Fiote Castle" focused
+key Enter
+wait for button "Show 2 steps" in "Fiote Castle"
+expect label "Done" in "Fiote Castle" absent
 
 # Use both controls. A second turn must see the user's own edit.
 click button "Toggle details"
@@ -135,7 +150,10 @@ key Enter
 wait for label "Saved Project plan and added a copy*" in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait gone label "Working…" in "Fiote Castle"
-wait for label "Done" in "Fiote Castle" count 5
+wait for button "Show 3 steps" in "Fiote Castle"
+expect label "Added a copy" in "Fiote Castle" shown
+expect button "Show 2 steps" in "Fiote Castle" shown
+expect label "Done" in "Fiote Castle" absent
 wait for field "Editable text in Sand" count 2
 expect field "Editable text in Sand" #1 value "Call Nora on Monday"
 expect field "Editable text in Sand" #2 value "Call Nora on Monday"
@@ -162,7 +180,14 @@ wait for field "Thread title" in "Fiote Castle" value "Thread 1"
 expect button "Workspace access" in "Fiote Castle" absent
 click button "Build a project card*" in "Fiote Castle"
 wait for button "Workspace access" in "Fiote Castle"
-wait for label "Done" in "Fiote Castle" count 5
+wait for button "Show 3 steps" in "Fiote Castle"
+click button "Show 3 steps" in "Fiote Castle"
+wait for label "Done" in "Fiote Castle" count 3
+expect label "Save the sketch as a Custom Castle" in "Fiote Castle" shown
+expect label "Add a copy to the workspace" in "Fiote Castle" shown
+expect button "Show 2 steps" in "Fiote Castle" shown
+click button "Hide 3 steps" in "Fiote Castle"
+wait gone label "Done" in "Fiote Castle"
 expect label "Working…" in "Fiote Castle" absent
 click button "Workspace access" in "Fiote Castle"
 wait for button "Revoke access"

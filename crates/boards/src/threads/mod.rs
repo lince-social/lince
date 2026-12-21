@@ -1129,11 +1129,34 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     composer::composer(w, col, st);
 }
 
-/// One row of the message list: a message, or one sent and not yet in the rows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Completed steps of one native workspace reply share a disclosure.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
     Message(RecordId),
+    Steps(Rc<[RecordId]>),
     Sending(u64),
+}
+
+impl Row {
+    fn messages(&self) -> usize {
+        match self {
+            Self::Message(_) => 1,
+            Self::Steps(ids) => ids.len(),
+            Self::Sending(_) => 0,
+        }
+    }
+}
+
+/// A waiting request, an error, a diff or another speaker breaks the group.
+/// Each message still has its own Record, order, actions and transcript.
+fn group_steps(messages: &[(RecordId, Option<String>)]) -> Vec<Row> {
+    messages
+        .chunk_by(|a, b| a.1.is_some() && a.1 == b.1)
+        .map(|group| match group {
+            [(id, _)] => Row::Message(*id),
+            group => Row::Steps(group.iter().map(|(id, _)| *id).collect()),
+        })
+        .collect()
 }
 
 /// The messages (T7–T25): one continuous list with measured heights, oldest at the top, kept
@@ -1142,7 +1165,7 @@ pub(crate) enum Row {
 fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     let rows = w.memo(move |w| {
-        let mut v: Vec<Row> = s
+        let visible = s
             .messages(w)
             .into_iter()
             // Fiote opens a reply before it knows whether the first thing
@@ -1156,8 +1179,26 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                         .into_iter()
                         .any(|field| !s.text(w, r, field).is_empty())
             })
-            .map(|(_, r)| Row::Message(r))
-            .collect();
+            .map(|(_, r)| r);
+        let mut v = if s.single {
+            let visible: Vec<_> = visible.collect();
+            let keyed: Vec<_> = visible
+                .into_iter()
+                .map(|r| {
+                    let step = s.text(w, r, s.f.tool);
+                    let reply = (!step.is_empty())
+                        .then(|| {
+                            let v: serde_json::Value = serde_json::from_str(&step).ok()?;
+                            v["workspace_reply"].as_str().map(str::to_owned)
+                        })
+                        .flatten();
+                    (r, reply)
+                })
+                .collect();
+            group_steps(&keyed)
+        } else {
+            visible.map(Row::Message).collect()
+        };
         let shown = w.get(s.shown);
         v.extend(
             w.get(s.sending)

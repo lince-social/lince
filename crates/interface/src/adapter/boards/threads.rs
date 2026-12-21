@@ -202,6 +202,12 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
                 "parts": parts.map(J::to_string), "plan": plan,
                 "tool": tool.map(|t| {
                     let mut step = json!({ "status": t["status"], "preview": t["preview"], "has_diff": t["has_diff"] });
+                    if private.is_none() && t["status"] == "completed"
+                        && let Some(reply) = t["workspace_reply"].as_str()
+                    {
+                        step["workspace_reply"] = reply.into();
+                        step["on_canvas"] = t["on_canvas"].clone();
+                    }
                     // Match the local approval by both IDs, never by a display
                     // name or by the tool transcript's separate thread.
                     if private.is_none() && t["status"] == "in_progress"

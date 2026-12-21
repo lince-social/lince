@@ -25,7 +25,7 @@ pub(super) struct State {
 pub(super) struct Call {
     message: String,
     thread: String,
-    workspace: bool,
+    workspace_reply: Option<String>,
     bytes: usize,
     previous: String,
     status: String,
@@ -208,12 +208,12 @@ impl Timeline<'_> {
         if !state.calls.contains_key(id) {
             self.close(&mut state).await?;
         }
-        self.record_call(&mut state, id, value).await
+        self.record_call(&mut state, id, value, false).await
     }
 
     pub(super) async fn native_activity(&self, id: &str, value: &Value) {
         let mut state = self.state.lock().await;
-        match self.record_call(&mut state, id, value).await {
+        match self.record_call(&mut state, id, value, true).await {
             Ok(()) if matches!(value["status"].as_str(), Some("completed" | "failed")) => {
                 state.calls.remove(id);
             }
@@ -232,7 +232,7 @@ impl Timeline<'_> {
             .collect();
         for id in pending {
             if let Err(error) = self
-                .record_call(&mut state, &id, &json!({"status":"interrupted"}))
+                .record_call(&mut state, &id, &json!({"status":"interrupted"}), false)
                 .await
             {
                 tracing::warn!(%error, "Could not mark Fiote tool as interrupted");
@@ -240,7 +240,13 @@ impl Timeline<'_> {
         }
     }
 
-    async fn record_call(&self, state: &mut State, id: &str, value: &Value) -> Result<(), String> {
+    async fn record_call(
+        &self,
+        state: &mut State,
+        id: &str,
+        value: &Value,
+        native: bool,
+    ) -> Result<(), String> {
         if !state.calls.contains_key(id) {
             if state.calls.len() >= 256 {
                 return Err("The turn reached its saved tool-call limit.".into());
@@ -295,7 +301,8 @@ impl Timeline<'_> {
                 Call {
                     message,
                     thread,
-                    workspace: value["workspace"] == true,
+                    workspace_reply: (native && value["workspace"] == true)
+                        .then(|| state.message.clone()),
                     bytes: 0,
                     previous: String::new(),
                     status: String::new(),
@@ -336,7 +343,7 @@ impl Timeline<'_> {
         }
         // A person can stop a turn before or after the desktop releases
         // its pending request. Both orders should show the same status.
-        let decision = if call.workspace && value["status"] == "failed" {
+        let decision = if call.workspace_reply.is_some() && value["status"] == "failed" {
             match value["rawOutput"].as_str() {
                 Some(engine::canvas::WorkspaceCall::DECLINED) => Some("declined"),
                 Some(engine::canvas::WorkspaceCall::STOPPED) => Some("interrupted"),
@@ -425,16 +432,37 @@ impl Timeline<'_> {
         call.status = status.as_str().unwrap_or_default().into();
         if detail.is_empty() {
             preview = old["preview"].as_str().unwrap_or("").into();
-        } else if call.workspace
+        } else if call.workspace_reply.is_some()
             && status == "failed"
             && let Some(summary) = workspace_tool::failure_preview(&detail)
         {
             preview = summary.into();
         }
-        self.engine.act(Action::SetExtension {
-            target: call.message.clone(), namespace: "lince.tool-call".into(),
-            fds: json!({"id":id,"thread":call.thread,"status":status,"has_diff":has_diff,"preview":preview.chars().take(800).collect::<String>()}),
-        }, None).await.map_err(|error| error.to_string())?;
+        let mut fields = json!({
+            "id": id, "thread": call.thread, "status": status, "has_diff": has_diff,
+            "preview": preview.chars().take(800).collect::<String>()
+        });
+        if let Some(reply) = &call.workspace_reply
+            && status == "completed"
+            && preview.is_empty()
+            && !has_diff
+        {
+            fields["workspace_reply"] = json!(reply);
+            if let Some(controls) = value["on_canvas"].as_str() {
+                fields["on_canvas"] = controls.into();
+            }
+        }
+        self.engine
+            .act(
+                Action::SetExtension {
+                    target: call.message.clone(),
+                    namespace: "lince.tool-call".into(),
+                    fds: fields,
+                },
+                None,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
         Ok(())
     }
 }

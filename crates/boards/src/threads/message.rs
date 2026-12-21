@@ -89,9 +89,9 @@ pub(super) fn row(
     w.effect(move |w| {
         let all = w.read(rows);
         let i = w.get(index) as usize;
-        let confirmed = all.iter().filter(|x| matches!(x, Row::Message(_))).count();
-        if matches!(all.get(i), Some(Row::Message(_))) && i < confirmed {
-            let from_newest = (confirmed - 1 - i) as u32;
+        if all.get(i).is_some_and(|row| row.messages() > 0) {
+            // Page in the oldest underlying Record of a folded row.
+            let from_newest = (all[i..].iter().map(Row::messages).sum::<usize>() - 1) as u32;
             let window = w.untrack(|w| w.peek(s.window).unwrap_or(super::PAGE));
             if from_newest >= window {
                 w.set(s.window, (from_newest / super::PAGE + 1) * super::PAGE);
@@ -102,13 +102,14 @@ pub(super) fn row(
         let all = w.read(rows);
         let i = w.get(index) as usize;
         (
-            all.get(i).copied(),
-            i.checked_sub(1).and_then(|j| all.get(j).copied()),
+            all.get(i).cloned(),
+            i.checked_sub(1).and_then(|j| all.get(j).cloned()),
         )
     });
     let s = st.clone();
     w.effect(move |w| match w.read(at) {
-        (Some(Row::Message(r)), above) => message(w, row, r, above, &s),
+        (Some(Row::Message(r)), above) => message(w, row, r, above, &s, false),
+        (Some(Row::Steps(ids)), above) => steps(w, row, ids, above, &s),
         (Some(Row::Sending(id)), _) => sending(w, row, id, &s),
         _ => {}
     });
@@ -139,15 +140,13 @@ fn sending(w: &mut World, row: NodeIdx, id: u64, st: &Rc<St>) {
     kit::label(w, row, 12.0, kit::INK, "Sending…");
 }
 
-/// A confirmed message.
-fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc<St>) {
-    // The list's row: what the pointer and the keyboard are over for the message's actions.
-    let item = row;
+fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St) {
     let f = st.f;
     let private = w.read(st.private);
     let name = st.text(w, r, f.author);
     let above_name = match above {
         Some(Row::Message(p)) => Some(st.text(w, p, f.author)),
+        Some(Row::Steps(ids)) => ids.last().map(|p| st.text(w, *p, f.author)),
         _ => None,
     };
     if above_name.as_deref() != Some(&*name) {
@@ -197,6 +196,84 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
             }
         }
     }
+}
+
+/// Only the short result is visible at rest. Opening the group uses the
+/// original messages so keyboard and pointer actions remain available.
+fn steps(w: &mut World, row: NodeIdx, ids: Rc<[RecordId]>, above: Option<Row>, st: &Rc<St>) {
+    let Some(&last) = ids.last() else { return };
+    author(w, row, ids[0], above, st);
+    let step = st.text(w, last, st.f.tool);
+    let data: J = serde_json::from_str(&step).unwrap_or_default();
+    let outcome = data["on_canvas"].as_str().unwrap_or("Workspace");
+    let line = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [28.0, 0.0, 0.0, 0.0],
+            ..LayoutStyle::wrap()
+                .w(Sizing::Fill(1.0))
+                .gaps(8.0, 2.0)
+                .align(Align::Start, Align::Centre)
+        },
+        Visual::NONE,
+    );
+    kit::label(w, line, 13.0, kit::MUTED, outcome);
+    let open = w.signal(false);
+    let button = w.node(
+        line,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .h(Sizing::Fixed(30.))
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let count = ids.len();
+    w.bound_label(
+        button,
+        LayoutStyle::default(),
+        kit::text(13.0, kit::INK),
+        move |w| {
+            let verb = if w.get(open) { "Hide" } else { "Show" };
+            format!("{verb} {count} steps").into()
+        },
+    );
+    lince_controls::look::make_button(w, button, None, move |w| {
+        let next = !w.peek(open).unwrap_or_default();
+        w.set(open, next);
+    });
+    let st = st.clone();
+    w.effect(move |w| {
+        if !w.get(open) {
+            return;
+        }
+        let mut above = ids[0];
+        for &id in ids.iter() {
+            let child = w.owner_node(
+                row,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0),
+                Visual::NONE,
+            );
+            w.rows.handlers.entry(child).or_default().focusable = true;
+            message(w, child, id, Some(Row::Message(above)), &st, true);
+            above = id;
+        }
+    });
+}
+
+/// A confirmed message.
+fn message(
+    w: &mut World,
+    row: NodeIdx,
+    r: RecordId,
+    above: Option<Row>,
+    st: &Rc<St>,
+    in_steps: bool,
+) {
+    let item = row;
+    let private = w.read(st.private);
+    author(w, row, r, above, st);
     let row = w.node(
         row,
         NodeKind::Box,
@@ -211,7 +288,7 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
     links(w, row, r, st);
     plan(w, row, r, st);
     content(w, row, r, st, note);
-    tool(w, row, r, st);
+    tool(w, row, r, st, in_steps);
     // A message posted while a Fiote replies says who it waits for (Fiote.md: "Waits for Design").
     if st.single
         && let Some(agent) = w.peek(st.agent).flatten()
@@ -1116,7 +1193,7 @@ pub(super) fn write_attachment(w: &mut World, fetch: u64, target: &str, status: 
 
 /// A tool call (T73–T75): its status (default "working") and preview, and its transcript shown
 /// or hidden; open, the latest 256 entries arrive as row changes.
-fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
+fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
     let slot = w.node(
         row,
         NodeKind::Box,
@@ -1163,7 +1240,14 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
             );
             if w.get(s.editing) != Some(r) {
                 let title = s.text(w, r, s.f.body);
-                kit::label(w, line, 13.0, kit::MUTED, &title);
+                // Keep the verified controls on the step itself. Sketch
+                // contents never become a message or an empty transcript.
+                let shown = if in_steps {
+                    &*title
+                } else {
+                    v["on_canvas"].as_str().unwrap_or(&title)
+                };
+                kit::label(w, line, 13.0, kit::MUTED, shown);
             }
             let colour = if status == "Failed" {
                 kit::DANGER

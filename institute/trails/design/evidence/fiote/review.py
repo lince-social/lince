@@ -104,14 +104,14 @@ snapshot "details"
 
 # Logical pixels from the mounted controls in Fiote.md. Check the preset
 # after switching it on an open thread, including the actual Voice hit boxes.
-#                value, six-line field, Voice button, gap below Instructions
+#                value, six-line field, Voice button, caption gap, editor top gap
 sizes = {
-    "dark": (34, 124, 30, 113),
-    "light": (34, 124, 30, 113),
-    "moss": (38, 125, 30, 116),
-    "pink": (42, 134, 33, 123),
+    "dark": (34, 124, 30, 113, 13),
+    "light": (34, 124, 30, 113, 13),
+    "moss": (38, 125, 30, 116, 15.5),
+    "pink": (42, 134, 33, 123, 17),
 }
-for theme, (value, six_lines, button, gap) in sizes.items():
+for theme, (value, six_lines, button, gap, top) in sizes.items():
     look = (here / f"look-{theme}.case").read_text()
     start = look[:look.index("snapshot")]
     # A Square can respond to a press even when its label is entirely
@@ -163,13 +163,18 @@ snapshot "{theme}-{label}"
 expect label "Instructions" in "Fiote Castle" above label "Saves as you type" in "Fiote Castle" gap {gap} within 1
 '''
         if label == "seven":
+            # The caret must move the editor by one line relative to Name.
+            # A negative offset is the portion above the clipped viewport.
+            advance = 21 if theme == "pink" else 20
             settings += f'''expect field "Instructions" in "Fiote Castle" height {six_lines + 20} within 1.5
 expect label "Instructions" in "Fiote Castle" above label "Scroll inside Instructions to read more" in "Fiote Castle" gap {gap} within 1
 key Ctrl+Home
 wait rest
+expect field "Name" in "Fiote Castle" above field "Instructions" in "Fiote Castle" gap {top} within 1
 snapshot "{theme}-first"
 key Ctrl+End
 wait rest
+expect field "Name" in "Fiote Castle" above field "Instructions" in "Fiote Castle" gap {top - advance} within 1
 snapshot "{theme}-last"
 '''
     settings += f'''click button "Voice" in "Fiote Castle"

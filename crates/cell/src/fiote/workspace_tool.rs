@@ -140,6 +140,39 @@ fn describe_empty_sketch(answer: &mut Value) {
     }
 }
 
+/// Use the desktop's readback, never the proposed pieces or a model's
+/// description of them. No text from a private sketch goes into the thread.
+fn sketch_controls(answer: &Value) -> Option<String> {
+    if answer["verified"] != true || answer["replayed"] == true {
+        return None;
+    }
+    let mut counts = [0; 4];
+    for piece in answer["pieces"].as_array()? {
+        if piece["id"] == "subject" {
+            continue;
+        }
+        let index = match piece["kind"].as_str() {
+            Some("note") if piece["user_can_type"] == true => 0,
+            Some("square") if piece["target"].is_string() => 1,
+            Some("text") if piece["user_can_type"] == false => 2,
+            Some("square") => 3,
+            _ => continue,
+        };
+        counts[index] += 1;
+    }
+    let mut parts = Vec::new();
+    for (n, kind) in
+        counts
+            .into_iter()
+            .zip(["editable note", "toggle button", "fixed label", "shape"])
+    {
+        if n > 0 {
+            parts.push(format!("{n} {kind}{}", if n == 1 { "" } else { "s" }));
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
 /// Name the operation in the conversation without copying the model's
 /// arguments, which can include text from a private sketch.
 pub(super) fn title(arguments: &Value) -> &'static str {
@@ -172,13 +205,24 @@ To keep an existing component, inspect again. Save the current group with {"op":
     }
     async fn run(&self, arguments: Value) -> Result<Value, String> {
         let value = request(&arguments)?;
-        let inspect = value["op"] == "inspect";
+        let op = arguments["op"].as_str();
         let mut answer = self
             .engine
             .ask_workspace(&self.agent, &self.record, &self.who, &self.thread, value)
             .await?;
-        if inspect {
+        if op == Some("inspect") {
             describe_empty_sketch(&mut answer);
+        } else if answer["replayed"] != true {
+            let outcome = match op {
+                Some("edit") => sketch_controls(&answer),
+                Some("save") => Some("Saved a Custom Castle".to_owned()),
+                Some("add") if answer["verified"] == true => Some("Added a copy".to_owned()),
+                Some("undo") if answer["verified"] == true => Some("Undid the edit".to_owned()),
+                _ => None,
+            };
+            if let Some(controls) = outcome {
+                answer["on_canvas"] = controls.into();
+            }
         }
         Ok(answer)
     }
@@ -187,6 +231,27 @@ To keep an existing component, inspect again. Save the current group with {"op":
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sketch_summary_counts_only_verified_controls_without_copying_their_text() {
+        let mut answer = json!({"verified":true,"pieces":[
+            {"id":"subject","kind":"note","user_can_type":true},
+            {"kind":"text","text":"Private title","user_can_type":false},
+            {"kind":"note","text":"Passports","user_can_type":true},
+            {"kind":"note","text":"Chargers","user_can_type":true},
+            {"kind":"square","text":"Shape","target":null},
+            {"kind":"square","text":"Details","target":"detail"}
+        ]});
+        assert_eq!(
+            sketch_controls(&answer).as_deref(),
+            Some("2 editable notes · 1 toggle button · 1 fixed label · 1 shape")
+        );
+        answer["verified"] = false.into();
+        assert_eq!(sketch_controls(&answer), None);
+        answer["verified"] = true.into();
+        answer["replayed"] = true.into();
+        assert_eq!(sketch_controls(&answer), None);
+    }
 
     #[test]
     fn a_blank_inspection_explains_the_next_write_without_making_one() {

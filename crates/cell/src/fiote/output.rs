@@ -105,6 +105,7 @@ impl TextOutput for Output<'_> {
             };
             timeline.native_activity(id, &serde_json::json!({
                 "status": if result["ok"] == true && output["success"] != false { "completed" } else { "failed" },
+                "on_canvas": output["on_canvas"].as_str(),
                 "rawOutput": detail,
                 "diff": diff,
             })).await;

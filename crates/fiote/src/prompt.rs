@@ -71,8 +71,9 @@ When lince_workspace is offered and the person asks to make or change something 
         only op \"save\", the current revision, the group from the inspection and the requested \
         name. If a copy was requested, send the if_copy_requested object from the save result \
         as the next lince_workspace call. Keep the original name exactly. \
-        After a successful edit, finish with one short sentence about using the result. \
-        Only fields marked user_can_type accept typing. Keep the revision, coordinates and \
+        After a successful edit, check on_canvas and finish with one short sentence about \
+        using the result. Only editable notes accept typing. Titles and fixed labels do not. \
+        Keep the revision, coordinates and \
         receipts for your own tool calls. \
         For a critique, preserve the source and put editable notes beside it. \
         Explain what the controls \

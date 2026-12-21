@@ -97,7 +97,7 @@ impl Key {
         let source = s
             .sources()
             .get(&path)
-            .ok_or_else(|| format!("Run {} {} first", self.kind, self.id))?;
+            .ok_or_else(|| format!("Run the {} study named ‘{}’ to see its result.", self.kind, self.id))?;
         let field: Field<T> = decode(&source.bytes)?;
         if field.schema != RESULT
             || field.key != *self

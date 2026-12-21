@@ -63,6 +63,7 @@
 //! see `Continuing work` and press `Stop` (or `Pause` for the room).
 
 mod acceptance;
+pub(super) mod sample_archive;
 mod endurance;
 mod logic;
 mod assembly;

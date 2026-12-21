@@ -1,0 +1,41 @@
+# Save all 256 placements as timers. The clock stays paused for the recipient.
+case ailuros_room_copy
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-room-copy"
+grant create "ailuros-room-copy/Lights.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Lights"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Lights · unsaved draft"
+
+click button "Place in Workspace" in "Ailuros Project"
+wait for label "Active solvers" in "Ailuros Project" value "1 electrical group(s) solving * 0 live timer(s) *"
+click button "Use simpler behavior" in "Ailuros Project"
+wait for label "Simulation detail" in "Ailuros Project" value "all 1 copy(ies) run the timed light *"
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 1 live timer(s) *"
+emit "ailuros-room" number 255
+wait for label "Room placements" in "Ailuros Project" value "256 copy(ies) of *"
+wait for label "Simulation detail" in "Ailuros Project" value "all 256 copy(ies) run the timed light *"
+click button "Pause" in "Ailuros Project"
+wait for label "Light scheduler" in "Ailuros Project" value "0 pending solver job(s) · 0 scheduled wake(s) · 256 timer(s) · paused"
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 256 live timer(s) *"
+click button "Save room" in "Ailuros Project"
+wait for label "Room checkpoint" in "Ailuros Project" value "saved at * s of the room*256 copy(ies): 0 detailed, 256 timed, 0 unpowered, 0 stopped*"
+expect label "Room checkpoint" in "Ailuros Project" painted
+snapshot "room-checkpoint"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-room-copy"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-room-copy"
+click field "Name" in "File picker"
+type "Lights.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"

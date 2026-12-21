@@ -938,6 +938,26 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-logic-workbench.case"),
     ),
     (
+        "ailuros-room-copy.case",
+        include_str!("../../cases/ailuros-room-copy.case"),
+    ),
+    (
+        "ailuros-room-copy-reopen.case",
+        include_str!("../../cases/ailuros-room-copy-reopen.case"),
+    ),
+    (
+        "ailuros-observation.case",
+        include_str!("../../cases/ailuros-observation.case"),
+    ),
+    (
+        "ailuros-observation-reopen.case",
+        include_str!("../../cases/ailuros-observation-reopen.case"),
+    ),
+    (
+        "ailuros-archive.case",
+        include_str!("../../cases/ailuros-archive.case"),
+    ),
+    (
         "ailuros-blink-room.case",
         include_str!("../../cases/ailuros-blink-room.case"),
     ),
@@ -1214,6 +1234,15 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
         let dir = home.join(folder);
         super::parts::samples::place(&dir, *upstream)?;
         read.extend(super::parts::samples::manifest(&dir, *upstream)?);
+    }
+    if case.synthetic_campaign {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|h| made_here(&h.join("x")))
+            .ok_or("the synthetic campaign requires the driver's scratch HOME")?;
+        let archive = super::ailuros_project::sample_archive::place(&home)?;
+        let bytes = std::fs::read(&archive).map_err(|e| format!("{}: {e}", archive.display()))?;
+        read.push(("synthetic-campaign/Archive.ailuros".into(), sha256(&bytes)));
     }
     if let Some(file) = &case.schema1 {
         // Only in the run's scratch HOME (set by `spawn`), never the user's.
@@ -2562,6 +2591,11 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_room_copy",
+            "ailuros_room_copy_reopen",
+            "ailuros_observation",
+            "ailuros_observation_reopen",
+            "ailuros_archive",
             "ailuros_logic_workbench",
         ] {
             assert!(names.contains(&name), "{name} missing from {names:?}");
@@ -2772,7 +2806,12 @@ mod tests {
                 "ailuros_commodity_lamp_reopen",
                 "ailuros_custom",
                 "ailuros_custom_reopen",
-                "ailuros_logic_workbench"
+                "ailuros_logic_workbench",
+                "ailuros_room_copy",
+                "ailuros_room_copy_reopen",
+                "ailuros_observation",
+                "ailuros_observation_reopen",
+                "ailuros_archive"
             ],
             "the phase journeys and installed studies come last"
         );
@@ -2800,6 +2839,11 @@ mod tests {
             "ailuros_custom",
             "ailuros_custom_reopen",
             "ailuros_logic_workbench",
+            "ailuros_room_copy",
+            "ailuros_room_copy_reopen",
+            "ailuros_observation",
+            "ailuros_observation_reopen",
+            "ailuros_archive",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
@@ -2956,6 +3000,8 @@ mod tests {
             ("ailuros_package_repeat", "ailuros_packaged_study"),
             ("ailuros_custom", "ailuros_commodity"),
             ("ailuros_custom_reopen", "ailuros_custom"),
+            ("ailuros_room_copy_reopen", "ailuros_room_copy"),
+            ("ailuros_observation_reopen", "ailuros_observation"),
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),
             ("ailuros_unpack_reopen", "ailuros_unpack"),

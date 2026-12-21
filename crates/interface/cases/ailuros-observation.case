@@ -1,0 +1,180 @@
+# Freeze criteria against a calibrated installation. Predictions leave the decision unrun.
+# The serial and calibration are project records. No measurement or device session starts.
+case ailuros_observation
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-observation"
+grant create "ailuros-observation/Readings.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Readings"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Readings · unsaved draft"
+
+click button "Place in Workspace" in "Ailuros Project"
+wait for label "Design placements" in "Ailuros Project" value "1 placement(s) of 1 design revision(s) · 0 with a unit installed now"
+click field "Placement number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "no unit installed at placement *"
+click field "Unit serial" in "Ailuros Project"
+key Ctrl+A
+type "DU-01"
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click button "Install unit" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "DU-01 since 100 at placement *"
+
+click button "Acceptance" in "Ailuros Project"
+wait for label "Desk outcomes" in "Ailuros Project" value "desk · unrun"
+wait for label "Mobile outcomes" in "Ailuros Project" value "mobile · unrun"
+wait for label "Repaired outcomes" in "Ailuros Project" value "repaired · unrun"
+wait for label "Held-out outcomes" in "Ailuros Project" value "held-out · unrun"
+click field "Acceptance plan" in "Ailuros Project"
+key Ctrl+A
+type "register"
+click field "Built configuration" in "Ailuros Project"
+key Ctrl+A
+type "pod A"
+click field "Course" in "Ailuros Project"
+key Ctrl+A
+type "grid A"
+click field "Workload and drawing revision" in "Ailuros Project"
+key Ctrl+A
+type "sheet R1"
+click field "Load or surface" in "Ailuros Project"
+key Ctrl+A
+type "oak"
+click field "Calibration load or surface" in "Ailuros Project"
+key Ctrl+A
+type "glass"
+click field "Held-out load or surface" in "Ailuros Project"
+key Ctrl+A
+type "glass"
+click field "Installed sensor serial" in "Ailuros Project"
+key Ctrl+A
+type "DU-01"
+click field "Calibration record" in "Ailuros Project"
+key Ctrl+A
+type "cal1"
+click field "Procedure and revision" in "Ailuros Project"
+key Ctrl+A
+type "sweep R3"
+click field "Measured quantity" in "Ailuros Project"
+key Ctrl+A
+type "offset"
+click field "Unit" in "Ailuros Project"
+key Ctrl+A
+type "mm"
+click field "Limit or low,high" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Measurement and uncertainty method" in "Ailuros Project"
+key Ctrl+A
+type "caliper bounds"
+click field "Prediction low,high" in "Ailuros Project"
+key Ctrl+A
+type "1,1.5"
+click field "Model revision or calculation" in "Ailuros Project"
+key Ctrl+A
+type "model R2"
+click button "Freeze acceptance criteria" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Calibrate the installation of DU-01 before freezing the trial."
+
+click field "Calibrated x (m)" in "Ailuros Project"
+key Ctrl+A
+type "0.0015"
+click field "Calibrated y (m)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Calibrated z (m)" in "Ailuros Project"
+key Ctrl+A
+type "-0.0003"
+click button "Calibrate installation" in "Ailuros Project"
+wait for label "Unit history" in "Ailuros Project" value "DU-01 at * from 100 · installed now · calibrated at (0.0015 m, 0 m, -0.0003 m)"
+click button "Freeze acceptance criteria" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Reserve a different load or surface for the held-out trial only."
+click field "Held-out load or surface" in "Ailuros Project"
+key Ctrl+A
+type "steel"
+click field "Measurement bounds" in "Ailuros Project"
+key Ctrl+A
+type "residual"
+click button "Freeze acceptance criteria" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Give an ordered finite limit and a physical measurement method. Solver residuals are predictions only."
+click field "Measurement bounds" in "Ailuros Project"
+key Ctrl+A
+type "hard"
+click button "Freeze acceptance criteria" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Frozen requirements/acceptance/register.json · unrun"
+wait for label "Desk outcomes" in "Ailuros Project" value "pod A · register · offset · unrun"
+click field "Open plan" in "Ailuros Project"
+key Ctrl+A
+type "register"
+wait for label "Revision, procedure and decisive observation" in "Ailuros Project" value "desk · register · Peak offset · at most 2 mm*Course grid A · workload sheet R1 · oak · held out steel*Sensor DU-01 · cal1 on glass · sweep R3 · caliper bounds*Prediction 1…1.5 mm*model R2*requirements/acceptance/register.json · Inputs current"
+expect label "Revision, procedure and decisive observation" in "Ailuros Project" painted
+snapshot "frozen-plan"
+click field "Limit or low,high" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click button "Freeze acceptance criteria" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Keep the earlier record requirements/acceptance/register.json. Choose a new name."
+wait for label "Revision, procedure and decisive observation" in "Ailuros Project" value "desk · register · Peak offset · at most 2 mm*Course grid A · workload sheet R1 · oak · held out steel*Sensor DU-01 · cal1 on glass · sweep R3 · caliper bounds*Prediction 1…1.5 mm*model R2*requirements/acceptance/register.json · Inputs current"
+click button "Inspect acceptance evidence" in "Ailuros Project"
+wait for label "Frozen requirement" in "Ailuros Project" value "requirements/acceptance/register.json*Peak offset · at most 2 mm*grid A · sheet R1 · oak · sweep R3*caliper bounds*"
+wait for label "Prediction and uncertainty" in "Ailuros Project" value "1…1.5 mm*model R2 · no solver declared · predicted comparison pass*physical validation requires a measurement"
+wait for label "Measurement and uncertainty" in "Ailuros Project" value "Missing measurement for register · offset."
+wait for label "Physical decision" in "Ailuros Project" value "Physical validation for register · unrun · 0 observation(s)*"
+expect label "Physical decision" in "Ailuros Project" painted
+click button "Check new trial availability" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Bind installed sensor DU-01 at * in Devices."
+click button "Acceptance" in "Ailuros Project"
+
+# No observation was recorded. The project must refuse to forecast a day from settings alone.
+click button "Service study" in "Ailuros Project"
+click field "Installed pack serial" in "Ailuros Project"
+key Ctrl+A
+type "DU-01"
+click field "Observed period" in "Ailuros Project"
+key Ctrl+A
+type "bench cycle"
+click field "Energy boundary" in "Ailuros Project"
+key Ctrl+A
+type "input"
+click field "Period s" in "Ailuros Project"
+key Ctrl+A
+type "7200"
+click field "Opening, floor, capacity, reserve Wh" in "Ailuros Project"
+key Ctrl+A
+type "9,0,10,1"
+click field "Max charge, discharge W" in "Ailuros Project"
+key Ctrl+A
+type "4,4"
+click field "Charge η, discharge η, self-loss W" in "Ailuros Project"
+key Ctrl+A
+type "0.5,1,0"
+click field "Charge windows s s W" in "Ailuros Project"
+key Ctrl+A
+type "0 3600 4; 5400 7200 2"
+click button "Save Service study" in "Ailuros Project"
+wait for label "Service study variants" in "Ailuros Project" value "Saved · first · change name to save another variant"
+click button "Run Service study" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Service study refused · Include the measured duty cycle from at least one acceptance observation."
+click button "Service study" in "Ailuros Project"
+
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-observation"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-observation"
+click field "Name" in "File picker"
+type "Readings.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"

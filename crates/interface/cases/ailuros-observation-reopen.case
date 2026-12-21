@@ -1,0 +1,73 @@
+# Independent recipient with no device session. The frozen prediction is still unrun.
+# Recalibrating changes the input revision and leaves earlier criteria as historical evidence.
+case ailuros_observation_reopen
+after "ailuros_observation"
+tags ailuros-journey
+timeout 150
+recipient
+data "ailuros-observation-reopen"
+grant read "ailuros-observation/Readings.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-observation"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-observation"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Readings.ailuros"
+click row "Readings.ailuros"
+wait for button "Open as project" in "Readings.ailuros"
+click button "Open as project" in "Readings.ailuros"
+wait for label "Project revision" in "Readings.ailuros" value "Readings · revision *"
+wait for label "Ailuros Project notice" in "Readings.ailuros" value "Opened Readings *"
+
+click button "Acceptance" in "Readings.ailuros"
+wait for label "Desk outcomes" in "Readings.ailuros" value "pod A · register · offset · unrun"
+wait for label "Mobile outcomes" in "Readings.ailuros" value "mobile · unrun"
+wait for label "Repaired outcomes" in "Readings.ailuros" value "repaired · unrun"
+wait for label "Held-out outcomes" in "Readings.ailuros" value "held-out · unrun"
+click field "Open plan" in "Readings.ailuros"
+key Ctrl+A
+type "register"
+wait for label "Revision, procedure and decisive observation" in "Readings.ailuros" value "desk · register · Peak offset · at most 2 mm*Course grid A · workload sheet R1 · oak · held out steel*Sensor DU-01 · cal1 on glass · sweep R3 · caliper bounds*Prediction 1…1.5 mm*model R2*requirements/acceptance/register.json · Inputs current"
+expect label "Revision, procedure and decisive observation" in "Readings.ailuros" painted
+snapshot "reopened-criterion"
+click button "Inspect acceptance evidence" in "Readings.ailuros"
+wait for label "Frozen requirement" in "Readings.ailuros" value "requirements/acceptance/register.json*Peak offset · at most 2 mm*grid A · sheet R1 · oak · sweep R3*caliper bounds*"
+wait for label "Prediction and uncertainty" in "Readings.ailuros" value "1…1.5 mm*model R2 · no solver declared · predicted comparison pass*physical validation requires a measurement"
+wait for label "Measurement and uncertainty" in "Readings.ailuros" value "Missing measurement for register · offset."
+wait for label "Physical decision" in "Readings.ailuros" value "Physical validation for register · unrun · 0 observation(s)*"
+expect label "Physical decision" in "Readings.ailuros" painted
+click button "Check new trial availability" in "Readings.ailuros"
+wait for label "Ailuros Project notice" in "Readings.ailuros" value "Bind installed sensor DU-01 at * in Devices."
+click button "Acceptance" in "Readings.ailuros"
+
+# An installation change invalidates the basis for new measurements. The old limit stays.
+click field "Placement number" in "Readings.ailuros"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Readings.ailuros"
+wait for label "Installed unit" in "Readings.ailuros" value "DU-01 since 100 at placement *"
+click field "Calibrated x (m)" in "Readings.ailuros"
+key Ctrl+A
+type "0.002"
+click field "Calibrated y (m)" in "Readings.ailuros"
+key Ctrl+A
+type "0"
+click field "Calibrated z (m)" in "Readings.ailuros"
+key Ctrl+A
+type "0"
+click button "Calibrate installation" in "Readings.ailuros"
+wait for label "Unit history" in "Readings.ailuros" value "DU-01 at * from 100 · installed now · calibrated at (0.002 m, 0 m, 0 m)"
+click button "Acceptance" in "Readings.ailuros"
+click field "Open plan" in "Readings.ailuros"
+key Ctrl+A
+type "register"
+wait for label "Revision, procedure and decisive observation" in "Readings.ailuros" value "desk · register · Peak offset · at most 2 mm*Course grid A · workload sheet R1 · oak · held out steel*Sensor DU-01 · cal1 on glass · sweep R3 · caliper bounds*Prediction 1…1.5 mm*model R2*requirements/acceptance/register.json · assembly/scene.json changed after revision *. Freeze a new trial."
+wait for label "Desk outcomes" in "Readings.ailuros" value "pod A · register · offset · unrun"
+click button "Inspect acceptance evidence" in "Readings.ailuros"
+wait for label "Physical decision" in "Readings.ailuros" value "Physical validation for register · unrun · 0 observation(s)*Historical results only · assembly/scene.json changed*"

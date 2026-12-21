@@ -13083,6 +13083,21 @@
      "tolerance": "frozen limit and measured uncertainty",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
      "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Freeze a desk trial on a calibrated serialized installation in the project",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_observation"
+     },
+     "positive": "Identify the serial, position, course, procedure and two millimetre ceiling",
+     "failure": "Try to freeze before calibration, then reuse a calibration surface as the held-out surface",
+     "expected": "Both requests are refused. A separate held-out surface permits freezing and all modes remain unrun",
+     "independent": "Match the installation and trial descriptions to the independently entered fixture data",
+     "units": "serials, m, mm and mode outcomes",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
     }
    ]
   },
@@ -13148,6 +13163,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Keep predictions out of measured and physical outcomes in the installed view",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_observation"
+     },
+     "positive": "Enter a predicted 1 to 1.5 mm against the 2 mm limit",
+     "failure": "Use a solver residual as a measurement bound and attempt to overwrite an existing criterion",
+     "expected": "The prediction passes, the measurement is missing and the physical decision remains unrun with zero observations. The limit stays 2 mm",
+     "independent": "The whole predicted interval lies below the ceiling and no instrument is available",
+     "units": "mm and observation counts",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
     }
    ]
@@ -13215,6 +13245,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Read all bounded registration decisions from a synthetic archive in the installed project",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_archive"
+     },
+     "positive": "Open three independent 10 ns readings and select their scene input",
+     "failure": "The definite miss remains part of the aggregate when reviewing only the passing sample",
+     "expected": "Classify the three intervals as passed, failed and inconclusive. Preserve the overall failure and reject a nonexistent second sample",
+     "independent": "Subtract 2 mm from 1.6, 2.3 and 1.9 mm with ±0.2 mm uncertainty. The margins span −0.6 to −0.2, 0.1 to 0.5 and −0.3 to 0.1",
+     "units": "mm, ns and sample indices",
+     "tolerance": "exact statuses and indices, margins to six decimal places",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
     }
    ]
   },
@@ -13277,6 +13322,21 @@
      "units": "per criterion",
      "tolerance": "predeclared bounds",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Invalidate the basis for new trials after the fitted sensor is recalibrated",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_observation_reopen"
+     },
+     "positive": "Reopen the exact serialized installation and change its calibration",
+     "failure": "Treat the new sensor pose as equivalent to the frozen one",
+     "expected": "The installed evidence identifies the changed scene and retains the original unrun decision as historical",
+     "independent": "Compare the saved 1.5 mm offset with the replacement 2 mm offset",
+     "units": "metres, member paths and decision state",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
     }
    ]
@@ -13343,6 +13403,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Inspect frozen criteria on an independent recipient with no active instrument",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_observation_reopen"
+     },
+     "positive": "Open the transferred archive and find its procedure, serial and predicted limits",
+     "failure": "Check availability for a new trial before any instrument is bound",
+     "expected": "The prediction and the missing observation stay readable. Availability names the sensor and its missing binding",
+     "independent": "No device session or grants accompany the transferred file",
+     "units": "serial, mm and measurement count",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
     }
    ]
@@ -13596,6 +13671,36 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
+    },
+    {
+     "claim": "Require a recorded demand before a service run can publish a forecast",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_observation"
+     },
+     "positive": "Save pack and charging settings for the installed unit",
+     "failure": "Request a study with no measured duty cycle",
+     "expected": "The controls request at least one acceptance observation",
+     "independent": "A newly frozen criterion contributes no measured power series",
+     "units": "accepted measurement count",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
+    },
+    {
+     "claim": "Read an installed observation as power and compare service by unit",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_archive"
+     },
+     "positive": "Compare a morning and evening dock against the same synthetic 4 W hour",
+     "failure": "Substitute a registration error in mm for an input measured in W",
+     "expected": "The full hour is served after morning charging. Evening charging leaves 2700 s unserved. The registration reading is rejected",
+     "independent": "One Wh at four W lasts 900 s of a 3600 s shift",
+     "units": "W, Wh and s",
+     "tolerance": "exact stored and delivered Wh to six decimals, times to milliseconds",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
     }
    ]
   },
@@ -13680,6 +13785,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
+    },
+    {
+     "claim": "Inspect both sides of a storage capacity crossing on the recorded duty timeline",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_archive"
+     },
+     "positive": "Supply 5 Wh across two windows at 50 percent conversion efficiency to a pack beginning at 9 of 10 Wh",
+     "failure": "Ask for a stopping budget larger than the reserve",
+     "expected": "Capacity is reached at 1800 s, closing storage is 10 Wh, loss is 1 Wh and unused input is 3 Wh. The reserve check refuses the change",
+     "independent": "A net 2 W takes half an hour to store the missing Wh. The other 3 Wh never enters the pack",
+     "units": "s, W and Wh",
+     "tolerance": "exact segment boundaries and six decimal places in Wh",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
     }
    ]
   },
@@ -13763,6 +13883,21 @@
      "units": "Wh",
      "tolerance": "Exact balance for the integral schedule",
      "evidence": "Owning crate, test target, named result and diagnostic on failure",
+     "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
+    },
+    {
+     "claim": "Replay the noon storage schedule in the installed controls",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_archive"
+     },
+     "positive": "Give the same 1 Wh initial charge and 4 Wh demand to each schedule",
+     "failure": "Delay charging until evening, then exceed the morning storage headroom by 2 Wh",
+     "expected": "Morning closes at 1 Wh. Evening closes at 4 Wh with 3 Wh missed. An input of 6 Wh leaves 2 Wh unused",
+     "independent": "Integrate four watts for the recorded hour, with a 5 Wh ceiling and no carry-over of missed demand",
+     "units": "W, Wh and s",
+     "tolerance": "exact energy accounting to six decimal places and zero residual",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
     }
    ]
@@ -15307,6 +15442,36 @@
      "units": "copies",
      "tolerance": "exact",
      "evidence": "the drive report",
+     "limits": "r_3GWVNS7CR7DSMGT4NQ26GKJ8D3"
+    },
+    {
+     "claim": "Freeze the whole 256-lamp installation before transfer",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_room_copy"
+     },
+     "positive": "Switch one circuit to timed behavior, create 255 siblings, pause and save",
+     "failure": "Retain an active solver, a pending wake or a partial checkpoint",
+     "expected": "All 256 copies use timers and the paused scheduler has no work pending",
+     "independent": "One initial occurrence plus 255 placements of the same definition",
+     "units": "occurrences, timer and wake counts",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_3GWVNS7CR7DSMGT4NQ26GKJ8D3"
+    },
+    {
+     "claim": "Inspect one circuit on a clean recipient without waking other placements",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_room_copy_reopen"
+     },
+     "positive": "Restore 256 paused timers, request an internal reading on copy 17 and explicitly accept its override",
+     "failure": "An internal reading must not come from an unapproved approximation or a room-wide solve",
+     "expected": "The refusal leaves zero solvers. Approval creates one solver and 255 timers. Releasing the probe restores 256 timers with zero wakes",
+     "independent": "Conserve the 256 placements across the one-copy transition and inspect copy 256 separately",
+     "units": "solvers, timers, wakes, V and mA",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_3GWVNS7CR7DSMGT4NQ26GKJ8D3"
     }
    ],

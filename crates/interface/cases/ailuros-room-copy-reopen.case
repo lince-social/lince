@@ -1,0 +1,60 @@
+# Restore all 256 placements on a clean installation. An internal probe needs the selected
+# circuit only. Removing the probe returns that one placement to its timer.
+case ailuros_room_copy_reopen
+after "ailuros_room_copy"
+tags ailuros-journey
+timeout 150
+recipient
+data "ailuros-room-copy-reopen"
+grant read "ailuros-room-copy/Lights.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-room-copy"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-room-copy"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Lights.ailuros"
+click row "Lights.ailuros"
+wait for button "Open as project" in "Lights.ailuros"
+click button "Open as project" in "Lights.ailuros"
+wait for label "Project revision" in "Lights.ailuros" value "Lights · revision *"
+wait for label "Ailuros Project notice" in "Lights.ailuros" value "Opened Lights *"
+
+click button "Show controls" in "Lights.ailuros"
+wait for label "Room checkpoint" in "Lights.ailuros" value "saved at * s of the room*256 copy(ies): 0 detailed, 256 timed, 0 unpowered, 0 stopped*0 copy(ies) running now"
+click button "Restore paused" in "Lights.ailuros"
+wait for label "Light scheduler" in "Lights.ailuros" value "0 pending solver job(s) · 0 scheduled wake(s) · 256 timer(s) · paused"
+wait for label "Active solvers" in "Lights.ailuros" value "0 electrical group(s) solving * 256 live timer(s) *"
+click field "Copy number" in "Lights.ailuros"
+key Ctrl+A
+type "17"
+click button "Select copy" in "Lights.ailuros"
+click button "Enter" in "Lights.ailuros"
+wait for label "Simulation detail" in "Lights.ailuros" value "copy 17 runs the timed light *"
+click button "Run in detail" in "Lights.ailuros"
+wait for label "Ailuros Project notice" in "Lights.ailuros" value "Conflict: an internal probe of copy 17 needs more detail *"
+wait for label "Active solvers" in "Lights.ailuros" value "0 electrical group(s) solving * 256 live timer(s) *"
+click button "Accept for this use" in "Lights.ailuros"
+wait for label "Simulation detail" in "Lights.ailuros" value "copy 17 runs the detailed circuit *"
+wait for label "Lamp phase" in "Lights.ailuros" value "copy 17 * detailed circuit · capacitor * V · supply * mA"
+wait for label "Active solvers" in "Lights.ailuros" value "1 electrical group(s) solving * 255 live timer(s) *"
+wait for label "Light scheduler" in "Lights.ailuros" value "0 pending solver job(s) · 0 scheduled wake(s) · 255 timer(s) · paused"
+expect label "Active solvers" in "Lights.ailuros" painted
+snapshot "one-inspected"
+click button "Remove current probe" in "Lights.ailuros"
+click button "Inherit" in "Lights.ailuros"
+wait for label "Simulation detail" in "Lights.ailuros" value "copy 17 runs the timed light *"
+wait for label "Active solvers" in "Lights.ailuros" value "0 electrical group(s) solving * 256 live timer(s) *"
+click button "Return" in "Lights.ailuros"
+click field "Copy number" in "Lights.ailuros"
+key Ctrl+A
+type "256"
+click button "Select copy" in "Lights.ailuros"
+wait for label "Simulation detail" in "Lights.ailuros" value "copy 256 runs the timed light *"
+wait for label "Light scheduler" in "Lights.ailuros" value "0 pending solver job(s) · 0 scheduled wake(s) · 256 timer(s) · paused"
+wait rest

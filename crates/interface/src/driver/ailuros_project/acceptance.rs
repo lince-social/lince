@@ -15,7 +15,7 @@ use lince_content::{rows::NodeIdx, world::World};
 use lince_controls::look;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, time::Instant};
 
-fn build(s: &Session, configuration: String) -> Result<Build, String> {
+pub(super) fn build(s: &Session, configuration: String) -> Result<Build, String> {
     let mut units = BTreeMap::new();
     let doc = s.scene();
     for (slot, p) in &doc.placements {

@@ -486,6 +486,8 @@ pub struct Case {
     /// `schema1 "<file>"`: the B43 schema 1 design placed at that path of the run's scratch HOME
     /// before the program starts.
     pub schema1: Option<String>,
+    /// Explicit synthetic instrument archive for offline acceptance and duty studies.
+    pub synthetic_campaign: bool,
     /// `after "producer_case"` lines: the bundled cases whose saved files this one opens, each run
     /// before it in the same run (added when the selection lacks it) and passed, or it is refused.
     pub after: Vec<String>,
@@ -789,6 +791,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         library: None,
         kicad: None,
         schema1: None,
+        synthetic_campaign: false,
         after: Vec::new(),
         recipient: false,
         offline: false,
@@ -997,6 +1000,14 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "recipient" => {
                 head(&case).map_err(at)?;
                 case.recipient = true;
+                None
+            }
+            "synthetic-campaign" => {
+                head(&case).map_err(at)?;
+                if case.synthetic_campaign {
+                    return Err(at("a case can request one instrument archive".into()));
+                }
+                case.synthetic_campaign = true;
                 None
             }
             "schema1" => {

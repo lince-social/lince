@@ -1,0 +1,98 @@
+//! Input for the driver's synthetic-campaign directive. Only the recording
+//! and its fixed conditions are supplied. The installed app must derive all
+//! decisions, service schedules and energy totals from the saved package.
+use super::{acceptance, placements};
+use lince_ailuros_project::{
+    acceptance::{Limit, campaign::*},
+    session::{Edit, Expectation, SaveOutcome, Seed, Session},
+    units,
+};
+use lince_scene::doc::{DocOp, Pose};
+use std::path::{Path, PathBuf};
+
+fn apply(session: &mut Session, ops: Vec<DocOp>) -> Result<(), String> {
+    let change = session.preview(&Edit::Scene(ops)).map_err(|e| e.to_string())?;
+    session.apply(change).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn sample(s: &mut Session, id: &str, plan: &str, value: f64, error: f64) -> Result<(), String> {
+    let (_, link) = lince_ailuros_project::acceptance::campaign::plan(s, plan)?;
+    let power = plan == "power";
+    record(
+        s,
+        &Run {
+            id: id.into(),
+            plan: link,
+            operator: "Synthetic test only".into(),
+            recorded: "Fixture day, noon".into(),
+            actual: "Simulated desk, no hardware".into(),
+            instrument: "Synthetic trace".into(),
+            duration_ns: if power { 3_600_000_000_000 } else { 20 },
+            trace: vec![Sample {
+                ns: if power { 0 } else { 10 },
+                value,
+                error,
+            }],
+        },
+    )?;
+    Ok(())
+}
+
+/// Use the project writer and normal adoption checks. The reader sees
+/// the archive alone, with no originating installation or device session.
+pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
+    let dir = home.join("synthetic-campaign");
+    std::fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = dir.join("Archive.ailuros");
+    let (mut s, opened) =
+        Session::new_project("Archive", Seed::Sheet).map_err(|e| e.to_string())?;
+    placements::place_in(&mut s, &opened.project, None, "Synthetic pack", 1)?;
+    let slot = placements::nth(s.scene(), 1).ok_or("Missing test installation")?;
+    let fit = units::fit(s.scene(), slot, "DU-01", 100).map_err(|e| e.to_string())?;
+    apply(&mut s, fit)?;
+    let pose = units::calibrate(s.scene(), slot, Pose::IDENTITY).map_err(|e| e.to_string())?;
+    apply(&mut s, pose)?;
+    let mut p = Plan {
+        id: "registration".into(),
+        mode: Mode::Desk,
+        repeat: None,
+        safety: None,
+        build: acceptance::build(&s, "synthetic".into())?,
+        course: "three targets".into(),
+        workload: "grid A".into(),
+        surface: "oak".into(),
+        calibration_surface: "glass".into(),
+        held_out: "steel".into(),
+        sensor: "DU-01".into(),
+        calibration: "Synthetic calibration".into(),
+        procedure: "Synthetic desk replay".into(),
+        rule: Rule {
+            quantity: "offset".into(),
+            unit: "mm".into(),
+            limit: Limit::AtMost(2.0),
+            method: "Bounded fixture input".into(),
+            measure: Measure::Peak,
+            basis: Basis::Hard,
+        },
+        prediction: None,
+        predecessor: None,
+    };
+    freeze(&mut s, &p)?;
+    for (id, value) in [("low", 1.6), ("miss", 2.3), ("straddle", 1.9)] {
+        sample(&mut s, id, &p.id, value, 0.2)?;
+    }
+    p.id = "power".into();
+    p.rule.quantity = "input".into();
+    p.rule.unit = "W".into();
+    p.rule.limit = Limit::AtMost(5.0);
+    freeze(&mut s, &p)?;
+    sample(&mut s, "noon", &p.id, 4.0, 0.0)?;
+    // A second observation independently identifies zero idle demand for the
+    // charge-efficiency case. It is never used to erase the noon workload.
+    sample(&mut s, "idle", &p.id, 0.0, 0.0)?;
+    match s.save_revision(&path, Expectation::absent()).map_err(|e| e.to_string())? {
+        SaveOutcome::Saved { .. } => Ok(path),
+        _ => Err("The synthetic instrument archive could not be adopted.".into()),
+    }
+}

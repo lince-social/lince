@@ -1,0 +1,194 @@
+# Open explicitly synthetic instrument data in a fresh installation. The recording has
+# no stored decision or schedule. Each answer comes from installed project controls.
+# No device is connected and no physical trial is credited.
+case ailuros_archive
+tags ailuros-journey
+timeout 150
+recipient
+data "ailuros-archive"
+synthetic-campaign
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/synthetic-campaign"
+key Enter
+wait for label "Folder shown" in "File picker" value "*synthetic-campaign"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Archive.ailuros"
+click row "Archive.ailuros"
+wait for button "Open as project" in "Archive.ailuros"
+click button "Open as project" in "Archive.ailuros"
+wait for label "Project revision" in "Archive.ailuros" value "Archive · revision *"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Opened Archive *"
+
+click button "Acceptance" in "Archive.ailuros"
+wait for label "Desk outcomes" in "Archive.ailuros" value "*registration · offset · low · passed*miss · failed*straddle · inconclusive*"
+click field "Open plan" in "Archive.ailuros"
+key Ctrl+A
+type "registration"
+click button "Inspect acceptance evidence" in "Archive.ailuros"
+wait for label "Physical decision" in "Archive.ailuros" value "Physical validation for registration · failed · 3 observation(s)*"
+click field "Source member or number" in "Archive.ailuros"
+key Ctrl+A
+type "assembly/scene.json"
+click field "Open measured run" in "Archive.ailuros"
+key Ctrl+A
+type "low"
+wait for label "Revision, procedure and decisive observation" in "Archive.ailuros" value "desk · registration · Peak offset · at most 2 mm*evidence/acceptance/low.json · Synthetic test only*Current measured inputs*passed · * mm · samples 1 and 1*Measurement minus ceiling · -0.600000…-0.200000 mm*Sample 1 · 10 ns · 1.6 ± 0.2 mm"
+wait for label "Archived sample and input revision" in "Archive.ailuros" value "1 samples · 10 ns · 1.6 ± 0.2 mm · DU-01 · plan *assembly/scene.json · * · same bytes in this package"
+wait for label "Physical decision" in "Archive.ailuros" value "Physical validation for registration · failed · 3 observation(s)*"
+click field "Open measured run" in "Archive.ailuros"
+key Ctrl+A
+type "straddle"
+wait for label "Revision, procedure and decisive observation" in "Archive.ailuros" value "desk · registration · Peak offset · at most 2 mm*evidence/acceptance/straddle.json · Synthetic test only*Current measured inputs*inconclusive · * mm · samples 1 and 1*Measurement minus ceiling · -0.300000…+0.100000 mm*Sample 1 · 10 ns · 1.9 ± 0.2 mm"
+wait for label "Archived sample and input revision" in "Archive.ailuros" value "1 samples · 10 ns · 1.9 ± 0.2 mm · DU-01 · plan *assembly/scene.json · * · same bytes in this package"
+wait for label "Physical decision" in "Archive.ailuros" value "Physical validation for registration · failed · 3 observation(s)*"
+click field "Open measured run" in "Archive.ailuros"
+key Ctrl+A
+type "miss"
+wait for label "Revision, procedure and decisive observation" in "Archive.ailuros" value "desk · registration · Peak offset · at most 2 mm*evidence/acceptance/miss.json · Synthetic test only*Current measured inputs*failed · * mm · samples 1 and 1*Measurement minus ceiling · +0.100000…+0.500000 mm*Sample 1 · 10 ns · 2.3 ± 0.2 mm"
+wait for label "Archived sample and input revision" in "Archive.ailuros" value "1 samples · 10 ns · 2.3 ± 0.2 mm · DU-01 · plan *assembly/scene.json · * · same bytes in this package"
+wait for label "Physical decision" in "Archive.ailuros" value "Physical validation for registration · failed · 3 observation(s)*"
+expect label "Physical decision" in "Archive.ailuros" painted
+snapshot "aggregate-decision"
+click field "Sample number" in "Archive.ailuros"
+key Ctrl+A
+type "2"
+wait for label "Archived sample and input revision" in "Archive.ailuros" value "Choose sample 1–1."
+click button "Acceptance" in "Archive.ailuros"
+
+# One hour at 4 W and half an hour at 2 W offer 5 Wh. At 50% efficiency, the first
+# 2 Wh fill 1 Wh of headroom in 1800 s. The archived idle sample contributes no load.
+click button "Service study" in "Archive.ailuros"
+click field "Installed pack serial" in "Archive.ailuros"
+key Ctrl+A
+type "DU-01"
+click field "Observed period" in "Archive.ailuros"
+key Ctrl+A
+type "bench cycle"
+click field "Energy boundary" in "Archive.ailuros"
+key Ctrl+A
+type "input"
+click field "Period s" in "Archive.ailuros"
+key Ctrl+A
+type "7200"
+click field "Opening, floor, capacity, reserve Wh" in "Archive.ailuros"
+key Ctrl+A
+type "9,0,10,1"
+click field "Max charge, discharge W" in "Archive.ailuros"
+key Ctrl+A
+type "4,4"
+click field "Charge η, discharge η, self-loss W" in "Archive.ailuros"
+key Ctrl+A
+type "0.5,1,0"
+click field "Charge windows s s W" in "Archive.ailuros"
+key Ctrl+A
+type "0 3600 4; 5400 7200 2"
+click field "Intervals of use" in "Archive.ailuros"
+key Ctrl+A
+type "0 7200 DU-01 standby run:idle"
+click button "Save Service study" in "Archive.ailuros"
+wait for label "Service study variants" in "Archive.ailuros" value "Saved · first · change name to save another variant"
+click button "Run Service study" in "Archive.ailuros"
+wait for label "Service study result" in "Archive.ailuros" value "Saved first · service-day/1 · DU-01 at * · bench cycle · input*Opening 9.000000 Wh · gross 5.000000 Wh including 0.000000 returned · closing 10.000000 Wh*Delivered 0.000000 Wh · missed 0.000000 Wh · losses 1.000000 Wh · unused 3.000000 Wh · residual 0.000e0 Wh*Below reserve 0.000 s · 4 segments*"
+expect label "Service study result" in "Archive.ailuros" painted
+snapshot "day-ledger"
+click field "Service study inspect" in "Archive.ailuros"
+key Ctrl+A
+type "1799"
+wait for label "Service study result" in "Archive.ailuros" value "*0.000000–1800.000000 s · pack online · 2.000000 Wh in, 0.000000 served, 0.000000 missed, 1.000000 lost, 0.000000 unused, 10.000000 stored"
+click field "Service study inspect" in "Archive.ailuros"
+key Ctrl+A
+type "1800"
+wait for label "Service study result" in "Archive.ailuros" value "*1800.000000–3600.000000 s · pack online · 2.000000 Wh in, 0.000000 served, 0.000000 missed, 0.000000 lost, 2.000000 unused, 10.000000 stored"
+click field "Service study inspect" in "Archive.ailuros"
+key Ctrl+A
+type "5400"
+wait for label "Service study result" in "Archive.ailuros" value "*5400.000000–7200.000000 s · pack online · 1.000000 Wh in, 0.000000 served, 0.000000 missed, 0.000000 lost, 1.000000 unused, 10.000000 stored"
+click field "Stop, shutdown, save Wh" in "Archive.ailuros"
+key Ctrl+A
+type "0.5,0.5,0.5"
+click field "Service study name" in "Archive.ailuros"
+key Ctrl+A
+type "unsafe"
+click button "Save Service study" in "Archive.ailuros"
+click button "Run Service study" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Service study refused · The reserve cannot cover stopping, shutdown and saving after conversion loss."
+
+# Demand is 4 W for one hour at noon. The fresh 1 Wh store cannot serve missed work later.
+click field "Service study inspect" in "Archive.ailuros"
+key Ctrl+A
+type "summary"
+click field "Period s" in "Archive.ailuros"
+key Ctrl+A
+type "86400"
+click field "Observed period" in "Archive.ailuros"
+key Ctrl+A
+type "noon shift"
+click field "Opening, floor, capacity, reserve Wh" in "Archive.ailuros"
+key Ctrl+A
+type "1,0,5,0"
+click field "Max charge, discharge W" in "Archive.ailuros"
+key Ctrl+A
+type "6,4"
+click field "Charge η, discharge η, self-loss W" in "Archive.ailuros"
+key Ctrl+A
+type "1,1,0"
+click field "Stop, shutdown, save Wh" in "Archive.ailuros"
+key Ctrl+A
+type "0,0,0"
+click field "Intervals of use" in "Archive.ailuros"
+key Ctrl+A
+type "43200 46800 DU-01 work run:noon"
+click field "Service study name" in "Archive.ailuros"
+key Ctrl+A
+type "morning"
+click field "Charge windows s s W" in "Archive.ailuros"
+key Ctrl+A
+type "28800 32400 4"
+click button "Save Service study" in "Archive.ailuros"
+click button "Run Service study" in "Archive.ailuros"
+wait for label "Service study result" in "Archive.ailuros" value "Saved morning · service-day/1 · DU-01 at * · noon shift · input*Opening 1.000000 Wh · gross 4.000000 Wh including 0.000000 returned · closing 1.000000 Wh*Delivered 4.000000 Wh · missed 0.000000 Wh · losses 0.000000 Wh · unused 0.000000 Wh · residual 0.000e0 Wh*"
+click field "Service study name" in "Archive.ailuros"
+key Ctrl+A
+type "evening"
+click field "Charge windows s s W" in "Archive.ailuros"
+key Ctrl+A
+type "64800 68400 4"
+click button "Save Service study" in "Archive.ailuros"
+click button "Run Service study" in "Archive.ailuros"
+wait for label "Service study result" in "Archive.ailuros" value "Saved evening · service-day/1 · DU-01 at * · noon shift · input*Opening 1.000000 Wh · gross 4.000000 Wh including 0.000000 returned · closing 4.000000 Wh*Delivered 1.000000 Wh · missed 3.000000 Wh · losses 0.000000 Wh · unused 0.000000 Wh · residual 0.000e0 Wh*"
+click field "Compare study" in "Archive.ailuros"
+key Ctrl+A
+type "morning"
+wait for label "Delivered and missed by unit" in "Archive.ailuros" value "evening · DU-01 · 1.000000 Wh served · 3.000000 Wh missed over 2700.000 s · 3600.000 s in use*morning · DU-01 · 4.000000 Wh served · 0.000000 Wh missed over 0.000 s · 3600.000 s in use*"
+expect label "Delivered and missed by unit" in "Archive.ailuros" painted
+snapshot "noon-shift"
+click field "Service study name" in "Archive.ailuros"
+key Ctrl+A
+type "spill"
+click field "Charge windows s s W" in "Archive.ailuros"
+key Ctrl+A
+type "28800 32400 6"
+click button "Save Service study" in "Archive.ailuros"
+click button "Run Service study" in "Archive.ailuros"
+wait for label "Service study result" in "Archive.ailuros" value "Saved spill · service-day/1 · DU-01 at * · noon shift · input*Opening 1.000000 Wh · gross 6.000000 Wh including 0.000000 returned · closing 1.000000 Wh*Delivered 4.000000 Wh · missed 0.000000 Wh · losses 0.000000 Wh · unused 2.000000 Wh · residual 0.000e0 Wh*"
+click field "Service study name" in "Archive.ailuros"
+key Ctrl+A
+type "evening"
+click button "Load Service study" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Loaded Service study · evening"
+wait for label "Service study result" in "Archive.ailuros" value "Saved evening · service-day/1*closing 4.000000 Wh*Delivered 1.000000 Wh · missed 3.000000 Wh*"
+click field "Service study name" in "Archive.ailuros"
+key Ctrl+A
+type "invalid"
+click field "Intervals of use" in "Archive.ailuros"
+key Ctrl+A
+type "43200 46800 DU-01 work run:miss"
+click button "Save Service study" in "Archive.ailuros"
+click button "Run Service study" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Service study refused · Use W, mW or one integrated J or Wh measurement for miss."

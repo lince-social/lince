@@ -364,7 +364,7 @@ jobs:
             echo "::endgroup::"
           done
           if [[ $GROUP == owners ]]; then
-            cargo test --locked -p lince-content --lib -- layout::tests:: encode::tests::chunk_band_ 2>&1 | tee "$out/content-layout.log"
+            cargo test --locked -p lince-content --lib -- jobs::tests:: layout::tests:: encode::tests::chunk_band_ 2>&1 | tee "$out/content-layout.log"
             echo "content-layout ${PIPESTATUS[0]}" >> "$out/status.txt"
             cargo test --locked -p lince-content --test images 2>&1 | tee "$out/content-images.log"
             echo "content-images ${PIPESTATUS[0]}" >> "$out/status.txt"

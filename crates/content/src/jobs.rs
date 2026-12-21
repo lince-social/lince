@@ -277,23 +277,75 @@ pub(crate) fn next_work<J, R>(
     rx: &std::sync::Mutex<std::sync::mpsc::Receiver<J>>,
     tx: &mut lince_wire::Sender<R>,
 ) -> Result<Option<J>, ()> {
-    tx.flush();
-    let r = rx.lock().map_err(|_| ())?;
-    if tx.spilled() > 0 {
-        match r.recv_timeout(std::time::Duration::from_millis(2)) {
-            Ok(j) => Ok(Some(j)),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(()),
-        }
-    } else {
-        r.recv().map(Some).map_err(|_| ())
+    if tx.spilled() > 0 && tx.is_abandoned() {
+        return Err(());
     }
+    tx.flush();
+    if tx.spilled() > 0 {
+        // The other worker can hold the input mutex indefinitely in recv().
+        // A timeout on recv_timeout would only start *after* taking that lock.
+        // Drain our own output first, even if no further job ever arrives.
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        return Ok(None);
+    }
+    rx.lock().map_err(|_| ())?.recv().map(Some).map_err(|_| ())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::reactive::RtExt;
+
+    #[test]
+    fn a_spilled_result_stops_retrying_when_content_has_gone() {
+        let (work, input) = mpsc::channel::<u32>();
+        work.send(41).unwrap();
+        let (mut output, results) = lince_wire::mailbox(1, None);
+        output.send(17);
+        output.send(23);
+        drop(results);
+        let shared = Mutex::new(input);
+        assert_eq!(next_work(&shared, &mut output), Err(()));
+    }
+
+    #[test]
+    fn the_last_completion_drains_while_an_idle_peer_holds_the_input_mutex() {
+        use std::time::Duration;
+
+        let (work, input) = mpsc::channel::<u32>();
+        let shared = Arc::new(Mutex::new(input));
+        // The idle worker is waiting in recv(). Keep its lock across both
+        // the full ring and the consumer's first read, with no new input.
+        let idle = shared.lock().unwrap();
+        let receiver = shared.clone();
+        let (mut output, mut results) = lince_wire::mailbox(1, None);
+        output.send(17);
+        output.send(23);
+        assert_eq!(output.spilled(), 1);
+        let (report, observed) = mpsc::channel();
+        let (resume, room) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let first = next_work(&receiver, &mut output);
+            report.send(first).unwrap();
+            if first == Ok(None) && room.recv().is_ok() {
+                // The next iteration must flush before it too waits for work.
+                let _ = next_work(&receiver, &mut output);
+            }
+        });
+        let retry = observed.recv_timeout(Duration::from_secs(5));
+        let first = results.recv();
+        let _ = resume.send(());
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while retry == Ok(Ok(None)) && results.is_empty() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let last = results.recv();
+        drop(idle);
+        drop(work);
+        worker.join().unwrap();
+        assert_eq!(retry, Ok(Ok(None)));
+        assert_eq!((first, last, results.recv()), (Some(17), Some(23), None));
+    }
 
     #[test]
     fn a_disconnected_queue_returns_the_original_input_without_running_either_closure() {

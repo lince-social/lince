@@ -16442,6 +16442,24 @@
      "tolerance": "exact",
      "evidence": "the drive report",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Drain the final Content completion without requiring the builder to issue another command",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/content/src/jobs.rs",
+       "name": "the_last_completion_drains_while_an_idle_peer_holds_the_input_mutex"
+      }
+     },
+     "positive": "Hold a peer in the input queue and fill the one-place result ring with two completions",
+     "failure": "Waiting for the peer or losing or duplicating the spilled result fails",
+     "expected": "Deliver 17 then 23 exactly once before releasing the idle peer",
+     "independent": "Hold the input mutex independently of the returning worker and send no additional job",
+     "units": "ordered results and retries",
+     "tolerance": "exact",
+     "evidence": "Content job unit log and both installed component suites",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

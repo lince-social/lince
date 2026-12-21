@@ -103,6 +103,21 @@ impl Safeguards {
         }
         Ok(())
     }
+    /// A simulated fault and a restrained response leave floor travel untested.
+    /// Report gaps for the configuration being inspected, without borrowing
+    /// observations from a different run or adding an activation requirement.
+    pub fn unobserved_stops(&self) -> Vec<String> {
+        let mut missing = Vec::new();
+        for fault in FAULTS {
+            for kind in ["restrained", "floor"] {
+                if !self.physical.iter().any(|s| s.cause == fault && s.kind == kind) {
+                    missing.push(format!("{fault} · {kind}"));
+                }
+            }
+        }
+        missing
+    }
+
     pub fn summary(&self) -> String {
         let mut text = vec![
             format!("{} · {}", self.controller, self.window),
@@ -134,9 +149,13 @@ impl Safeguards {
             .filter(|v| !FAULTS.contains(&v.cause.as_str()))
         {
             text.push(format!(
-                "Physical {} · {} · {}",
-                stop.cause, stop.path, stop.conclusion
+                "Physical {} · {} · {} · {}",
+                stop.cause, stop.kind, stop.path, stop.conclusion
             ))
+        }
+        let missing = self.unobserved_stops();
+        if !missing.is_empty() {
+            text.push(format!("No stop observation recorded for {}", missing.join(", ")));
         }
         text.join("\n")
     }

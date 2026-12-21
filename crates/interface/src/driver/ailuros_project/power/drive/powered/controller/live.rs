@@ -98,6 +98,7 @@ struct Connection {
     generation: lince_ailuros_project::Generation,
     route: Destination,
     label: String,
+    window: std::cell::OnceCell<Rc<Window>>,
 }
 impl Connection {
     fn current(&self, w: &mut World) -> bool {
@@ -148,7 +149,7 @@ impl Connection {
         let available = Rc::downgrade(this);
         let send = Rc::downgrade(this);
         let cancel = Rc::downgrade(this);
-        w.set_ext(Rc::new(Window {
+        let window = Window {
             caller: *caller,
             label: this.label.clone(),
             active: Box::new(move |w| available.upgrade().is_some_and(|link| link.current(w))),
@@ -162,7 +163,8 @@ impl Connection {
                     link.withdraw()
                 }
             }),
-        }))
+        };
+        this.window.get_or_init(|| window.register(w));
     }
 }
 type Held = Rc<RefCell<Option<Rc<Connection>>>>;
@@ -221,11 +223,10 @@ fn demand(w: &mut World, held: &Held, from: Caller, fields: [NodeIdx; 3]) -> Res
         forms::number(&y)?,
         t.trim().parse().map_err(|_| "Enter a lease in whole ns.")?,
     );
-    if from == Caller::Delegate && matches!(link.route, Destination::Physical(_, Caller::Delegate))
-    {
-        return lince_life::karma::ailuros::drive::Delegate::current(w)?.request(w, v, y, lease);
-    }
-    link.request(w, from, v, y, lease)
+    link.window
+        .get()
+        .ok_or("A monitor cannot send a movement request.")?
+        .request(w, from, v, y, lease)
 }
 
 pub(super) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
@@ -318,6 +319,7 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
                         generation: shared.session.borrow().generation(),
                         route,
                         label,
+                        window: std::cell::OnceCell::new(),
                     });
                     Connection::expose(&new, w);
                     let window = Rc::downgrade(&new);

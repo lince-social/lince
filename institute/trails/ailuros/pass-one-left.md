@@ -1,5 +1,7 @@
 # Ailuros pass one: what is left
 
+**Historical snapshot.** For the current testing and repair queue, see the [pass-two handoff](Delivery.md) and the `[/]` marks in the plan.
+
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
 - Boxes: 365. Coded `[/]`: 227. Open `[ ]`: 138. Validated `[x]`: 0 (counted again after the eighth round of 2, which coded 2).

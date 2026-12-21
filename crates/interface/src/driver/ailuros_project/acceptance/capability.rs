@@ -414,10 +414,15 @@ fn compile_report(s: &Session, id: &str) -> Result<(Report, Vec<String>), String
         if let Some(g) = p.safety {
             for (fault, path) in &g.simulation {
                 let pin = g.pins.get(path).ok_or_else(|| format!("Missing evidence for {fault} · {path}"))?;
-                simulations.push(format!("{fault} · {path} at {pin}"))
+                simulations.push(format!("{id} · {fault} · {path} at {pin}"))
             }
-            for f in g.physical {
-                observations.push(format!("{} · {} · {}", f.kind, f.path, f.conclusion))
+            let missing = g.unobserved_stops();
+            if !missing.is_empty() {
+                open.push(format!("{id} · no stop observation recorded for {}", missing.join(", ")));
+            }
+            for f in &g.physical {
+                let pin = g.pins.get(&f.path).ok_or_else(|| format!("Missing stop evidence for {} · {}", f.cause, f.path))?;
+                observations.push(format!("{id} · {} · {} · {} at {pin} · {}", f.cause, f.kind, f.path, f.conclusion))
             }
         }
     }

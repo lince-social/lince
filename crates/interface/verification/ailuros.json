@@ -13683,6 +13683,24 @@
      "tolerance": "exact",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "On replacement, retire the request handles for all callers.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/life/src/karma/ailuros/drive.rs",
+       "name": "retained_drive_callers_do_not_follow_a_replacement_window"
+      }
+     },
+     "positive": "Bind a panel to the first window and let it expire.",
+     "failure": "Retain the panel or delegate across a same-label activation.",
+     "expected": "Only the new registration submits to the replacement.",
+     "independent": "Use distinct counters for the two synthetic destinations and verify release affects only the old one.",
+     "units": "requests",
+     "tolerance": "exact",
+     "evidence": "Null Stage window identity checks.",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
     }
    ]
   },
@@ -13826,6 +13844,60 @@
      "units": "s, m",
      "tolerance": "predeclared floor limits including uncertainty",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "Never emit a movement from a persisted controller request.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/dynamics/src/controller.rs",
+       "name": "every_command_is_simulated_only_and_a_replayed_request_is_refused"
+      }
+     },
+     "positive": "Update an activated simulated loop with a fresh encoder observation.",
+     "failure": "Supply a replay as the request source.",
+     "expected": "Record a replay refusal, simulated destination and zero command.",
+     "independent": "Inspect the destination and simulated-only flag independently of wheel trajectory.",
+     "units": "command, refusal",
+     "tolerance": "exact state and zero output",
+     "evidence": "Dynamics command and refusal assertions.",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "Disarm the pair after exchanging the pod.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/dynamics/src/controller.rs",
+       "name": "a_pod_change_returns_to_simulation_and_needs_a_fresh_activation"
+      }
+     },
+     "positive": "Establish following with a current request before the change.",
+     "failure": "Try another fresh request ten milliseconds after exchanging the pod.",
+     "expected": "Idle and simulated only, with the new request refused until activation.",
+     "independent": "Assert the controller state and the simulation destination separately.",
+     "units": "ms, mode",
+     "tolerance": "exact state",
+     "evidence": "Dynamics activation, replacement and refusal assertions.",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "Keep the measured stopping conditions specific to the fitted machine and rig.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/acceptance_intervals.rs",
+       "name": "retained_stop_decisions_require_the_pinned_trace_and_adopted_controller"
+      }
+     },
+     "positive": "Read back a synthetic restrained stop review with a complete controller history.",
+     "failure": "Relabel the restrained record as a floor run, change the trace or replace the installed firmware.",
+     "expected": "Only the original observation applies. Both the floor result and any other unobserved fault remain open.",
+     "independent": "Re-evaluate the stored samples against the recorded fault, controller, rig and installation without acquiring hardware data.",
+     "units": "kind, restart count, evidence digest",
+     "tolerance": "exact",
+     "evidence": "Campaign review and changed observation refusals.",
      "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
     }
    ]
@@ -14121,6 +14193,24 @@
      "tolerance": "exact",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "Keep panel requests and retained delegates bound to one active controller window.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/life/src/karma/ailuros/drive.rs",
+       "name": "retained_drive_callers_do_not_follow_a_replacement_window"
+      }
+     },
+     "positive": "Issue Workspace, Karma and delegate requests through a local window on a null Stage, then activate a same-label replacement.",
+     "failure": "Send from the wrong owner, expire the active status, retry the original panel and delegate after replacement, and withdraw the old handle.",
+     "expected": "Only the selected caller sends exactly one request per window. Stale handles cannot deliver to or withdraw the new window. Only a fresh handle works.",
+     "independent": "Synthetic destinations count requests and releases separately, compare the original velocity, yaw and lease, and force an obsolete active status to detect routing by name. This test never opens a device.",
+     "units": "requests, releases, mm/s, rad/s, ns",
+     "tolerance": "exact counts, caller and request arguments",
+     "evidence": "Null Stage with live registration callbacks and retained handles, including a replacement of identical name.",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
     }
    ]
   },
@@ -14264,6 +14354,24 @@
      "units": "restarts",
      "tolerance": "zero with full observation coverage",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "Distinguish a restrained stop from travel to rest and identify each missing observation.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/acceptance_intervals.rs",
+       "name": "retained_stop_decisions_require_the_pinned_trace_and_adopted_controller"
+      }
+     },
+     "positive": "Review the synthetic link-loss trace with one restrained measurement.",
+     "failure": "Relabel the observation or present new samples that restart after recovery.",
+     "expected": "One restrained result, an explicit gap for the floor response and four gaps for the two other simulated faults. Refuse a restart and an altered rig.",
+     "independent": "Count three faults in two rig conditions each. Subtract the one recorded restrained condition, independently of the number of simulations.",
+     "units": "fault, rig, count",
+     "tolerance": "exact identities for five remaining conditions",
+     "evidence": "Campaign summary and trace review on a synthetic fixture, without hardware credit.",
      "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
     }
    ]

@@ -279,6 +279,17 @@ fn retained_stop_decisions_require_the_pinned_trace_and_adopted_controller() {
     let g = stops::guards(&mut s, &mut p);
     g.current(&s, &p).unwrap();
     assert_eq!(g.summary().matches("physical untested").count(), 2);
+    assert_eq!(
+        g.unobserved_stops(),
+        [
+            "link · floor",
+            "unknown · restrained",
+            "unknown · floor",
+            "calibration · restrained",
+            "calibration · floor",
+        ]
+    );
+    assert!(g.summary().contains("No stop observation recorded for link · floor"));
     let mut wrong = g.clone();
     wrong.simulation.insert("link".into(), g.simulation["unknown"].clone());
     wrong.simulation.insert("unknown".into(), g.simulation["link"].clone());

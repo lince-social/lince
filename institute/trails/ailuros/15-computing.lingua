@@ -16,7 +16,7 @@ Record the actual extensions, ABI, boot chain, OS, graphics and media drivers. B
 ## Discover what is present
 
 - [x] Describe a host, removable storage, display, sensor head, network adapter and drive controllers as independently replaceable parts. Record processor architecture, usable memory, boot dependencies, storage capacity, drivers, link capabilities and which parts can keep running when the host stops.
-- [x] Extend the device inventory behind Karma and the Cell with discovery over a local wired link and an authorized network link. Reconcile each observed device with the intended assembly by identity and port. Show missing, unexpected, incompatible and duplicate devices. A familiar connector or network address conveys no permission.
+- [/] Extend the device inventory behind Karma and the Cell with discovery over a local wired link and an authorized network link. Reconcile each observed device with the intended assembly by identity and port. Show missing, unexpected, incompatible and duplicate devices. A familiar connector or network address conveys no permission.
 - [x] Let a person assign services to a host or controller, preview contention for memory, bandwidth, storage, power and cooling, then inspect startup order. Show where the Cell, Workspace, media processing and device loops actually run. Expose failed dependencies and keep independent functions available offline.
 
 ## Replace a part with the power off

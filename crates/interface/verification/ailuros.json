@@ -534,6 +534,36 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "Follow pending, stopped and resumed work in the installed Inspector.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_kicad_check"
+     },
+     "positive": "Run a confined check on the staged Divider after explicit selection, resume it and request it again.",
+     "failure": "Stop it while pending and keep the stopped result from being adopted.",
+     "expected": "The Inspector shows pending, stopped and current in order. An unchanged recheck uses the current result.",
+     "independent": "The worker is held before output. Release it only after the Inspector confirms the stopped state, then verify terminal identity against the external KiCad export.",
+     "units": "Selection state, stopped worker, result identity and reuse notice",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "Keep stale results visible at the selected pin and refuse reattachment after an edit.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_operating_point"
+     },
+     "positive": "Attach a current native result to the sheet and appear at J1.2.",
+     "failure": "Change a meter and later the sheet topology or value.",
+     "expected": "The Inspector names the reason each old result is stale and refuses to attach it again.",
+     "independent": "The recorded SENSE pin and the two independent edits identify which inputs changed.",
+     "units": "Pin, stale state, refusal reason and painted label",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
     }
    ]
   },
@@ -10365,6 +10395,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_CPMMB5NYFSKN25P5ZGKBGQNR5B"
+    },
+    {
+     "claim": "Never infer a discovered physical controller from an edited host or simulated inventory.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_system"
+     },
+     "positive": "Open a project with no discovery result and configure a processor and its boot medium.",
+     "failure": "Inspect execution before discovering any devices.",
+     "expected": "Report no current inventory and require discovery even though the designed processor has an architecture, memory and a port.",
+     "independent": "Compare the empty current inventory with the explicit riscv64 host and 4 MiB design.",
+     "units": "Inventory state, module identity and bytes",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_CPMMB5NYFSKN25P5ZGKBGQNR5B"
     }
    ]
   },
@@ -13245,6 +13290,21 @@
      "tolerance": "zero",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "Keep stop and refusal reasons visible on the installed display without a controller grant.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_control_boundaries"
+     },
+     "positive": "Use Stop calibration capture on the ordinary panel and inspect the simulation status.",
+     "failure": "Request movement without an active physical controller or a local enable.",
+     "expected": "Report the stopped input and lease count. Reject the request and show that no port is open.",
+     "independent": "There is no bound physical device in this scratch project. Both Workspace and delegate routes must refuse.",
+     "units": "Visible reasons, lease count and controller state",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
     }
    ]
   },
@@ -15569,6 +15629,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Use the installed IDE and paint the saved SystemVerilog clock trace.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_logic_workbench"
+     },
+     "positive": "Open samples.sv from Logic study, save and refresh from the project, then run the saved clock study.",
+     "failure": "Change the assertion to 41 before saving and again after saving it as a second variant.",
+     "expected": "Read the project source in IDE. Preserve the original result after the stale refusal, identify q at 15 ns in the wrong variant and reload the passing trace.",
+     "independent": "RAM address two receives 42 at 5 ns. The rising edge at 15 ns transfers hexadecimal 2a to the register.",
+     "units": "IDE status, 12 samples, 19 assertions, integer ns and register bits",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],

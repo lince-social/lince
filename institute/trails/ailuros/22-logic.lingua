@@ -3,7 +3,7 @@ Begin after the modular computer in 20 works with purchased chips. Choose a meas
 
 ## Rust implementation in Lince
 
-- [x] After 20, offer **Logic study** for a measured workload. Edit SystemVerilog in IDE and bind top-level ports to the selected module. Show waveforms, timing and the first difference against a Rust reference. Keep the purchased implementation available while the candidate is experimental.
+- [/] After 20, offer **Logic study** for a measured workload. Edit SystemVerilog in IDE and bind top-level ports to the selected module. Show waveforms, timing and the first difference against a Rust reference. Keep the purchased implementation available while the candidate is experimental.
 - [x] Extend `crates/mixed-signal/src/hdl.rs` and `crates/mixed-signal/src/vcd.rs` for native inspection. Add explicit simulation and synthesis jobs through `lince-worker`, starting with an Icarus comparison for the block below. Keep source and constraints in `logic/` and pin tool reports and traces to their input versions. Separate target implementation from physical programming.
 - [x] Test `logic_comparison` on all 65,536 input pairs against Rust saturating addition. Deliberately truncate the carry bit and locate a failing vector in the source and waveform. Verify that a missing synthesis provider leaves the simulation evidence readable and the hardware claim open.
 

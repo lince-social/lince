@@ -1,0 +1,37 @@
+# Recompute the failed fit from the raw evidence on a separate installation.
+case ailuros_coupon_review_reopen
+after "ailuros_coupon_review"
+tags ailuros-journey
+timeout 150
+recipient
+data "ailuros-coupon-review-reopen"
+grant read "ailuros-coupon-review/Coupons.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-coupon-review"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-coupon-review"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Coupons.ailuros"
+click row "Coupons.ailuros"
+wait for button "Open as project" in "Coupons.ailuros"
+click button "Open as project" in "Coupons.ailuros"
+wait for label "Project revision" in "Coupons.ailuros" value "Coupons · revision *"
+wait for label "Ailuros Project notice" in "Coupons.ailuros" value "Opened Coupons *"
+
+wait for field "Evidence name" in "Coupons.ailuros"
+click field "Evidence name" in "Coupons.ailuros"
+key Ctrl+A
+type "holdout"
+wait for label "Coupon fit" in "Coupons.ailuros" value "failed, kept for inspection · density 2500.0 kg/m³ fitted on 2 (C1, C2), variation 14.1 kg/m³, volumes 4.000–4.000 cm³ · held out: C3 +10.0 (allowed ±*) extrapolated* C4 +375.0 (allowed ±*) FAILS · C4 do(es) not hold*mean |residual| 375.0 kg/m³ inside the fitted volumes and 10.0 kg/m³ outside them · conditioned 48 h at 23 C · calibration C12 and B3"
+expect label "Coupon fit" in "Coupons.ailuros" painted
+snapshot "retained-on-recipient"
+click field "Evidence name" in "Coupons.ailuros"
+key Ctrl+A
+type "other"
+wait for label "Coupon fit" in "Coupons.ailuros" value "no coupon fit"

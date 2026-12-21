@@ -3639,6 +3639,72 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Require committed bytes for every coupon fit and verify them again on inspection.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/part/materials.rs",
+       "name": "a_coupon_verdict_needs_the_same_measurements_and_cannot_replace_a_failed_study"
+      }
+     },
+     "positive": "Cite an already imported coupon table, stage the metadata and fit together, then undo and redo.",
+     "failure": "Replace a failed result by a contradictory pass, first by reusing its name and again by importing forged result bytes.",
+     "expected": "Keep the table through undo, inspect the restored failure and refuse any verdict inconsistent with its own measurements.",
+     "independent": "Raw dimensions and masses, the four recorded samples, the original table digest and a fresh evaluation with the same held-out set.",
+     "units": "kg/m³, fit verdicts, source count and digests",
+     "tolerance": "2500 kg/m³ within 1e-8, exact verdicts and read sets.",
+     "evidence": "Generation-bound report before and after conflicting evidence, undo, redo and tampering.",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Present the failed held-out study in the material editor and retain the raw evidence.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_coupon_review"
+     },
+     "positive": "Use two 4 cm³ coupons for training and hold out one 8 cm³ coupon and one heavy 4 cm³ coupon.",
+     "failure": "Name an absent sample, then attempt to overwrite the fit by changing the split.",
+     "expected": "Show fitted density, variation, extrapolation and the failing residual. Keep the first fit under the original name with its table and metadata.",
+     "independent": "The training densities are 2490 and 2510. The 8 cm³ sample is 2510, the heavy sample is 2875. Subtract their training mean of 2500.",
+     "units": "kg/m³ and cm³",
+     "tolerance": "Exact dimensions, residuals +10.0 and +375.0, standard deviation 14.1 at the displayed precision.",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Inspect the retained failure without an in-memory fit.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_coupon_review_reopen"
+     },
+     "positive": "Open the archive alone and select the name of the saved fit.",
+     "failure": "Look up another name without a stored fit.",
+     "expected": "Read the same failed study, including conditioning and calibration. No other study inherits its verdict.",
+     "independent": "Recompute the held-out residuals from the separately archived CSV and metadata in a clean installation.",
+     "units": "kg/m³ and observation identity",
+     "tolerance": "Same fitted and held-out samples, same residuals at 0.1 kg/m³ display resolution.",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Do not infer a sample variation or pass from duplicate, unnamed or unbounded coupons.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/specimen/src/properties/coupons.rs",
+       "name": "a_fit_needs_distinct_samples_and_a_finite_variation"
+      }
+     },
+     "positive": "Start with named training and test specimens and calibrated metadata.",
+     "failure": "Use the same sample twice, erase a sample name, hold out the same sample twice, erase the calibration or overflow the variation with extreme mass.",
+     "expected": "Identify each invalid input before presenting a fit.",
+     "independent": "Count independent sample IDs and require a finite standard deviation and named calibration.",
+     "units": "Sample identity and kg/m³",
+     "tolerance": "All IDs distinct and nonempty. Reject nonfinite results.",
+     "evidence": "Specific refusal for each independently altered fixture.",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
     }
    ]
   },

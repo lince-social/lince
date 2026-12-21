@@ -1,0 +1,83 @@
+# C1 and C2 have 4 cm³ each and give 2490 and 2510 kg/m³. Their mean is 2500.
+# C3 has 8 cm³ and is outside the fitted volumes. C4 is heavy by 1.5 g over 4 cm³.
+# Their residuals are +10 and +375 kg/m³. The second is a failure worth retaining.
+case ailuros_coupon_review
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-coupon-review"
+grant create "ailuros-coupon-review/Coupons.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Coupons"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Coupons · unsaved draft"
+
+click field "Evidence name" in "Ailuros Project"
+key Ctrl+A
+type "holdout"
+click field "Sample row" in "Ailuros Project"
+key Ctrl+A
+type "C1,100,20,2,9.96"
+click button "Add sample" in "Ailuros Project"
+wait for label "Observations" in "Ailuros Project" value "1 sample(s) · *C1,100,20,2,9.96"
+click field "Sample row" in "Ailuros Project"
+key Ctrl+A
+type "C2,100,20,2,10.04"
+click button "Add sample" in "Ailuros Project"
+wait for label "Observations" in "Ailuros Project" value "2 sample(s) · *C2,100,20,2,10.04"
+click field "Sample row" in "Ailuros Project"
+key Ctrl+A
+type "C3,200,20,2,20.08"
+click button "Add sample" in "Ailuros Project"
+wait for label "Observations" in "Ailuros Project" value "3 sample(s) · *C3,200,20,2,20.08"
+click field "Sample row" in "Ailuros Project"
+key Ctrl+A
+type "C4,100,20,2,11.50"
+click button "Add sample" in "Ailuros Project"
+wait for label "Observations" in "Ailuros Project" value "4 sample(s) · *C4,100,20,2,11.50"
+click field "Observation metadata" in "Ailuros Project"
+key Ctrl+A
+type "{\"source\":\"synthetic\",\"revision\":1,\"temperature_C\":23,\"absolute_bounds\":{\"length_mm\":0.01,\"width_mm\":0.01,\"thickness_mm\":0.01,\"mass_g\":0.01},\"conditioning\":\"48 h at 23 C\",\"calibration\":\"C12 and B3\"}"
+click field "Held-out samples" in "Ailuros Project"
+key Ctrl+A
+type "C3; missing"
+click button "Fit density" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: no sample missing to hold out. Nothing was fitted or kept."
+wait for label "Coupon fit" in "Ailuros Project" value "no coupon fit"
+click field "Held-out samples" in "Ailuros Project"
+key Ctrl+A
+type "C3; C4"
+click button "Fit density" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Coupon fit failed, kept as evidence/materials/holdout.csv, evidence/materials/holdout.json, evidence/materials/holdout.fit.json. Undo takes it back."
+wait for label "Coupon fit" in "Ailuros Project" value "failed, kept for inspection · density 2500.0 kg/m³ fitted on 2 (C1, C2), variation 14.1 kg/m³, volumes 4.000–4.000 cm³ · held out: C3 +10.0 (allowed ±*) extrapolated* C4 +375.0 (allowed ±*) FAILS · C4 do(es) not hold*mean |residual| 375.0 kg/m³ inside the fitted volumes and 10.0 kg/m³ outside them · conditioned 48 h at 23 C · calibration C12 and B3"
+expect label "Coupon fit" in "Ailuros Project" painted
+snapshot "failure-retained"
+
+# Changing the split cannot replace the earlier report under the same name.
+click field "Held-out samples" in "Ailuros Project"
+key Ctrl+A
+type "C4"
+click button "Fit density" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: evidence/materials/holdout.fit.json already keeps other evidence*"
+wait for label "Coupon fit" in "Ailuros Project" value "failed, kept for inspection · density 2500.0 kg/m³ fitted on 2 (C1, C2), variation 14.1 kg/m³, volumes 4.000–4.000 cm³ · held out: C3 +10.0 (allowed ±*) extrapolated* C4 +375.0 (allowed ±*) FAILS · C4 do(es) not hold*mean |residual| 375.0 kg/m³ inside the fitted volumes and 10.0 kg/m³ outside them · conditioned 48 h at 23 C · calibration C12 and B3"
+click button "Clear samples" in "Ailuros Project"
+wait for label "Observations" in "Ailuros Project" value "no sample entered"
+wait for label "Coupon fit" in "Ailuros Project" value "failed, kept for inspection · density 2500.0 kg/m³ fitted on 2 (C1, C2), variation 14.1 kg/m³, volumes 4.000–4.000 cm³ · held out: C3 +10.0 (allowed ±*) extrapolated* C4 +375.0 (allowed ±*) FAILS · C4 do(es) not hold*mean |residual| 375.0 kg/m³ inside the fitted volumes and 10.0 kg/m³ outside them · conditioned 48 h at 23 C · calibration C12 and B3"
+
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-coupon-review"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-coupon-review"
+click field "Name" in "File picker"
+type "Coupons.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+archive "ailuros-coupon-review/Coupons.ailuros" holds "evidence/materials/holdout.csv" value "*C1,100,20,2,9.96*C4,100,20,2,11.50*"
+archive "ailuros-coupon-review/Coupons.ailuros" holds "evidence/materials/holdout.json" value "*48 h at 23 C*C12 and B3*"
+archive "ailuros-coupon-review/Coupons.ailuros" holds "evidence/materials/holdout.fit.json" value "*C4 do(es) not hold*375.0 kg/m³ inside*10.0 kg/m³ outside*"

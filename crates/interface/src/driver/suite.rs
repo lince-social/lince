@@ -1040,6 +1040,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-parts-review-reopen.case"),
     ),
     (
+        "ailuros-coupon-review.case",
+        include_str!("../../cases/ailuros-coupon-review.case"),
+    ),
+    (
+        "ailuros-coupon-review-reopen.case",
+        include_str!("../../cases/ailuros-coupon-review-reopen.case"),
+    ),
+    (
         "ailuros-blink-room.case",
         include_str!("../../cases/ailuros-blink-room.case"),
     ),
@@ -2673,6 +2681,8 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_coupon_review",
+            "ailuros_coupon_review_reopen",
             "ailuros_parts_review",
             "ailuros_parts_review_reopen",
             "ailuros_sheet_pods",
@@ -2931,7 +2941,9 @@ mod tests {
                 "ailuros_sheet_pods",
                 "ailuros_sheet_pods_reopen",
                 "ailuros_parts_review",
-                "ailuros_parts_review_reopen"
+                "ailuros_parts_review_reopen",
+                "ailuros_coupon_review",
+                "ailuros_coupon_review_reopen"
             ],
             "the phase journeys and installed studies come last"
         );
@@ -2982,6 +2994,8 @@ mod tests {
             "ailuros_sheet_pods_reopen",
             "ailuros_parts_review",
             "ailuros_parts_review_reopen",
+            "ailuros_coupon_review",
+            "ailuros_coupon_review_reopen",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
@@ -3144,6 +3158,7 @@ mod tests {
             ("ailuros_operating_point_reopen", "ailuros_operating_point"),
             ("ailuros_coupled_reopen", "ailuros_coupled"),
             ("ailuros_thermal_support_reopen", "ailuros_thermal_support"),
+            ("ailuros_coupon_review_reopen", "ailuros_coupon_review"),
             ("ailuros_parts_review", "ailuros_parts_library"),
             ("ailuros_parts_review_reopen", "ailuros_parts_review"),
             ("ailuros_sheet_pods_reopen", "ailuros_sheet_pods"),

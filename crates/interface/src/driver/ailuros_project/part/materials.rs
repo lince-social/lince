@@ -1044,7 +1044,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
     // A coupon study as a reusable experiment: fitted on some samples, tested on the rest, and
     // kept under evidence/ whether it passed or failed.
-    let fit_text = w.signal(Arc::<str>::from("no coupon fit"));
     let row = look::wrap_row(w, section);
     caption(w, row, "Held-out samples");
     let held_field = field(w, row, "Held-out samples", "", 120.);
@@ -1082,17 +1081,18 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             })();
             match made {
                 Ok((fit, files)) => {
-                    let said = fit.text();
                     let paths: Vec<String> = files.iter().map(|(p, _)| p.clone()).collect();
-                    let edit = Edit::Batch(
-                        files
-                            .into_iter()
-                            .map(|(path, bytes)| Edit::Source { path, bytes })
-                            .collect(),
-                    );
+                    let edit = match fit_edit(&shared.session.borrow(), &files) {
+                        Ok(edit) => edit,
+                        Err(why) => return v.say(w, format!("Refused: {why}")),
+                    };
                     let what = format!("Fit density on coupons: {}", paths.join(", "));
                     super::super::apply_edit(w, &v, &shared, &what, edit);
-                    w.set(fit_text, Arc::from(said.as_str()));
+                    let session = shared.session.borrow();
+                    if !files.iter().all(|(p, bytes)| session.bytes_of(p) == Some(bytes.as_slice())) {
+                        // Keep apply_edit's preview, conflict or journal error visible.
+                        return;
+                    }
                     v.say(
                         w,
                         format!(
@@ -1103,13 +1103,26 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     );
                 }
                 Err(why) => {
-                    w.set(fit_text, Arc::from(format!("Refused: {why}.").as_str()));
                     v.say(w, format!("Refused: {why}. Nothing was fitted or kept."));
                 }
             }
         });
     }
-    look::status(w, section, "Coupon fit", move |w| w.get(fit_text));
+    {
+        let v = view.clone();
+        look::status(w, section, "Coupon fit", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no coupon fit");
+            };
+            let _ = w.get(shared.turn);
+            let name = look::field_text(w, evidence_name);
+            match kept_fit(&shared.session.borrow(), &name) {
+                Ok(Some(fit)) => Arc::from(fit.text()),
+                Ok(None) => Arc::from("no coupon fit"),
+                Err(why) => Arc::from(format!("Cannot inspect coupon fit: {why}")),
+            }
+        });
+    }
     let row = look::wrap_row(w, section);
     caption(w, row, "Evidence file");
     let file_field = look::input(
@@ -1779,6 +1792,46 @@ fn evidence_path(name: &str, extension: &str) -> Result<String, String> {
     Ok(format!("{EVIDENCE}{name}.{extension}"))
 }
 
+/// A fit may cite a table already imported for a material. Never replace
+/// evidence under an existing name, or publish only part of a new study.
+fn fit_edit(session: &Session, files: &[(String, Vec<u8>)]) -> Result<Edit, String> {
+    let mut edits = Vec::new();
+    for (path, bytes) in files {
+        may_keep(session, &[], path, bytes)?;
+        if session.bytes_of(path).is_none() {
+            edits.push(Edit::Source { path: path.clone(), bytes: bytes.clone() });
+        }
+    }
+    if edits.is_empty() {
+        return Err("This coupon fit is already kept. Nothing changed.".into());
+    }
+    Ok(Edit::Batch(edits))
+}
+
+/// An inspection is always of the kept revision, even after undo or a
+/// project switch. Compare the stored fit with a fresh fit of its original
+/// measurements and the named hold-out set before showing a verdict.
+fn kept_fit(session: &Session, name: &str) -> Result<Option<coupons::Fit>, String> {
+    let path = evidence_path(name, "fit.json")?;
+    let Some(bytes) = session.bytes_of(&path) else {
+        return Ok(None);
+    };
+    let fit = coupons::Fit::from_json(bytes)?;
+    let input = |extension| {
+        let path = evidence_path(name, extension)?;
+        session.bytes_of(&path).ok_or_else(|| format!("Missing {path}"))
+    };
+    let table = std::str::from_utf8(input("csv")?).map_err(|error| error.to_string())?;
+    let rows = lince_specimen::properties::material::read_csv(table)?;
+    let metadata = lince_specimen::properties::material::read_metadata(input("json")?)?;
+    let held: Vec<_> = fit.residuals.iter().map(|r| r.sample_id.as_str()).collect();
+    let checked = coupons::fit_density(&rows, &metadata, &held)?;
+    if fit != coupons::Fit::from_json(&checked.to_json())? {
+        return Err(format!("{path} disagrees with the recorded measurements"));
+    }
+    Ok(Some(fit))
+}
+
 /// A coupon table and its metadata read as a measured density.
 fn coupons(
     name: &str,
@@ -2128,6 +2181,60 @@ fn accept(w: &mut World, view: &Rc<Castle>, m: &Rc<Materials>) {
 mod tests {
     use super::*;
     use lince_specimen::properties::material::query;
+
+    #[test]
+    fn a_coupon_verdict_needs_the_same_measurements_and_cannot_replace_a_failed_study() {
+        use lince_ailuros_package::Role;
+        use lince_ailuros_project::session::Seed;
+        use lince_specimen::properties::material::{read_csv, read_metadata};
+
+        let home = tempfile::tempdir().unwrap();
+        let (mut s, _) = Session::new_project_in(home.path(), "Samples", Seed::Sheet).unwrap();
+        let table = coupon_table(&[
+            "C1,100,20,2,9.96".into(),
+            "C2,100,20,2,10.04".into(),
+            "C3,200,20,2,20.08".into(),
+            "C4,100,20,2,11.50".into(),
+        ]);
+        let metadata = br#"{"source":"synthetic","revision":1,"temperature_C":23,"absolute_bounds":{"length_mm":0.01,"width_mm":0.01,"thickness_mm":0.01,"mass_g":0.01},"conditioning":"48 h at 23 C","calibration":"C12 and B3"}"#;
+        let mut fit = coupons::fit_density(
+            &read_csv(&table).unwrap(), &read_metadata(metadata).unwrap(), &["C3", "C4"],
+        ).unwrap();
+        assert!(!fit.passed);
+        assert!((fit.density_kg_m3 - 2500.).abs() < 1e-8);
+        assert!(fit.residuals[0].extrapolated && fit.residuals[0].holds);
+        assert!(!fit.residuals[1].extrapolated && !fit.residuals[1].holds);
+        let mut files = vec![
+            (evidence_path("test", "csv").unwrap(), table.into_bytes()),
+            (evidence_path("test", "json").unwrap(), metadata.to_vec()),
+            (evidence_path("test", "fit.json").unwrap(), fit.to_json()),
+        ];
+        // An imported table can be cited again, but its bytes must survive Undo.
+        let (table_path, csv) = files[0].clone();
+        s.stage_source(&table_path, csv.clone(), Role::Source).unwrap();
+        let original = s.read_set();
+        let edit = fit_edit(&s, &files).unwrap();
+        let preview = s.preview(&edit).unwrap();
+        assert_eq!(preview.sources.len(), 2);
+        s.apply(preview).unwrap();
+        let kept = kept_fit(&s, "test").unwrap().unwrap();
+        assert_eq!(kept.text(), fit.text());
+        assert!(fit_edit(&s, &files).is_err());
+        fit.passed = true;
+        files[2].1 = fit.to_json();
+        assert!(fit_edit(&s, &files).unwrap_err().contains("already keeps"));
+        assert_eq!(kept_fit(&s, "test").unwrap().unwrap(), kept);
+        s.undo().unwrap();
+        assert_eq!(s.read_set(), original);
+        assert_eq!(kept_fit(&s, "test").unwrap(), None);
+        s.redo().unwrap();
+        assert_eq!(kept_fit(&s, "test").unwrap().unwrap(), kept);
+        // A valid JSON shape cannot attest a forged pass on reopen.
+        let (path, forged) = files.pop().unwrap();
+        s.stage_source(&path, forged, Role::Source).unwrap();
+        assert!(kept_fit(&s, "test").unwrap_err().contains("disagrees"));
+        assert_eq!(s.bytes_of(&table_path), Some(csv.as_slice()));
+    }
 
     /// 06, "Store curves and direction-dependent values where needed": what `Property curve` and
     /// `Property axis` enter is answered inside the curve, along the axis, and nowhere else.

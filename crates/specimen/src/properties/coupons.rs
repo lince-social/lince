@@ -16,6 +16,8 @@
 //! reusable. A failed fit is still a [`Fit`], written whole ([`Fit::to_json`], schema
 //! [`SCHEMA`]) beside its table under `evidence/materials/`, so it stays available to inspect.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::material::{Coupon, Observations, density_band};
@@ -68,22 +70,42 @@ pub struct Fit {
 pub fn fit_density(coupons: &[Coupon], observations: &Observations, held_out: &[&str]) -> Result<Fit> {
     let conditioning = observations
         .conditioning
-        .clone()
+        .as_ref()
+        .filter(|text| !text.trim().is_empty())
+        .cloned()
         .ok_or("the metadata states no conditioning: a reusable coupon study records it")?;
     let calibration = observations
         .calibration
-        .clone()
+        .as_ref()
+        .filter(|text| !text.trim().is_empty())
+        .cloned()
         .ok_or("the metadata states no instrument calibration: a reusable coupon study records it")?;
-    for id in held_out {
-        if !coupons.iter().any(|c| c.sample_id == *id) {
+    // A duplicate row cannot count as a second independently measured
+    // coupon, or stand for two members of the held-out set.
+    let mut ids = BTreeSet::new();
+    for sample in coupons {
+        let id = sample.sample_id.trim();
+        if id.is_empty() || id != sample.sample_id || !ids.insert(id) {
+            return Err(format!("expected a distinct nonempty sample id, found {id:?}"));
+        }
+    }
+    let mut held = BTreeSet::new();
+    for &id in held_out {
+        if !ids.contains(id) {
             return Err(format!("no sample {id} to hold out"));
+        }
+        if !held.insert(id) {
+            return Err(format!("sample {id} was held out twice"));
         }
     }
     let mut fitted = Vec::new();
     let mut tested = Vec::new();
     for coupon in coupons {
         let band = density_band(coupon, &observations.bounds)?;
-        if held_out.contains(&coupon.sample_id.as_str()) {
+        if !band.volume_cm3.is_finite() || !band.nominal_kg_m3.is_finite() {
+            return Err(format!("{}: coupon volume or density is out of range", coupon.sample_id));
+        }
+        if held.contains(coupon.sample_id.as_str()) {
             tested.push((coupon, band));
         } else {
             fitted.push((coupon, band));
@@ -106,6 +128,9 @@ pub fn fit_density(coupons: &[Coupon], observations: &Observations, held_out: &[
         .sum::<f64>()
         / (n - 1.))
         .sqrt();
+    if !density.is_finite() || !variation.is_finite() {
+        return Err("coupon mean or variation is outside the numerical range".into());
+    }
     let volumes = fitted.iter().map(|(_, b)| b.volume_cm3);
     let range = (
         volumes.clone().fold(f64::INFINITY, f64::min),
@@ -260,6 +285,24 @@ mod tests {
 
     const STATED: &str = r#","conditioning":"48 h at 23 °C, 50 % RH",
         "calibration":"caliper C-12 and balance B-3, calibrated 2026-03-01""#;
+
+    #[test]
+    fn a_fit_needs_distinct_samples_and_a_finite_variation() {
+        let rows = read_csv(TABLE).unwrap();
+        let observed = read_metadata(&metadata(STATED)).unwrap();
+        assert!(fit_density(&rows, &observed, &["C4", "C4"]).unwrap_err().contains("twice"));
+        for id in ["", " ", "C2", " C2 "] {
+            let mut bad = rows.clone();
+            bad[0].sample_id = id.into();
+            assert!(fit_density(&bad, &observed, &["C4"]).unwrap_err().contains("sample id"));
+        }
+        let mut bad = rows.clone();
+        bad[0].mass_g = 1e200;
+        assert!(fit_density(&bad, &observed, &["C4"]).unwrap_err().contains("variation"));
+        let mut blank = observed;
+        blank.calibration = Some("  ".into());
+        assert!(fit_density(&rows, &blank, &["C4"]).unwrap_err().contains("calibration"));
+    }
 
     #[test]
     fn a_fit_is_tested_on_held_out_coupons_and_a_failed_one_is_kept() {

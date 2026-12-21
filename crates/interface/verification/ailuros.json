@@ -3621,6 +3621,24 @@
      "tolerance": "exact",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Keep the exact inputs of the specimen and of the independent tensile measurement in their own elastic records.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/src/material_evidence.rs",
+       "name": "the_project_accepts_both_elastic_records_only_under_their_own_format"
+      }
+     },
+     "positive": "Write both studies through the project editor and read back their original bytes.",
+     "failure": "Refuse truncated records, three incorrect formats for each study and a syntactically valid replacement.",
+     "expected": "Both records survive exactly. All other proposals leave them untouched.",
+     "independent": "Compare the staged members against the original specimen and coupon bytes.",
+     "units": "two records and three incorrect suffixes per record",
+     "tolerance": "Exact bytes. No permitted mutation.",
+     "evidence": "Both the registry and the session check each proposed path.",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
     }
    ]
   },

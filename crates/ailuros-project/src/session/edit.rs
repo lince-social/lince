@@ -1105,6 +1105,9 @@ impl Session {
                 let Some(current) = out.get(path).or_else(|| self.staged.get(path)) else {
                     return self.create_source(path, bytes, out);
                 };
+                if crate::material_evidence::elastic_record(path) {
+                    return Err(refuse("Keep the original elastic evidence. Record a new observation under another name."));
+                }
                 if current.role != Role::Source {
                     return Err(refuse(
                         "derived from other members; regenerate it from its inputs instead",

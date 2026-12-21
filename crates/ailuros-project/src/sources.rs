@@ -136,6 +136,10 @@ pub trait SourceHandler {
     ) -> Result<Resolved, Error>;
     /// Supported edits for THIS file; an unknown construct makes it read-only.
     fn support(&self, bytes: &[u8]) -> Support;
+    /// Families that carry several formats can select the reader by the actual member path.
+    fn support_at(&self, _path: &str, bytes: &[u8]) -> Support {
+        self.support(bytes)
+    }
 }
 
 /// One check can visit hundreds of isolated occurrences of a shared
@@ -162,7 +166,7 @@ impl<'a> Inspection<'a> {
             return (Ok(()), support.clone());
         }
         let valid = handler.validate(path, bytes);
-        let support = handler.support(bytes);
+        let support = handler.support_at(path, bytes);
         if shared && valid.is_ok() {
             self.previous = Some((handler.family().id, bytes, support.clone()));
         }
@@ -391,7 +395,7 @@ impl Registry {
     /// What may be written to `path`. An unfamiliar path is read-only with its reason.
     pub fn support(&self, path: &str, bytes: &[u8]) -> Support {
         match self.handler(path) {
-            Some(handler) => handler.support(bytes),
+            Some(handler) => handler.support_at(path, bytes),
             None => Support::read_only(format!(
                 "{path} belongs to no known source family, so it is kept exactly as it arrived"
             )),

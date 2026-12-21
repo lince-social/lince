@@ -5,6 +5,7 @@
 //! | --- | --- | --- |
 //! | `evidence/materials/<name>.csv` | a coupon table: UTF-8 CSV, units in the numeric headers | [`lince_specimen::properties::material::read_csv`] |
 //! | `evidence/materials/<name>.json` | the table's metadata (source, revision, temperature, absolute bounds, conditioning, calibration), or an offline supplier pack | [`lince_specimen::properties::material::read_metadata`], [`lince_specimen::properties::pack::Pack::import`] |
+//! | `evidence/materials/<name>.elastic.json` | a grain run or an independent tensile measurement | [`lince_specimen::properties::predict::record::ElasticRecord::read`] |
 //! | `evidence/materials/<name>.fit.json` | a density fitted on some coupons and tested on the rest, kept passed or failed | [`lince_specimen::properties::coupons::Fit::from_json`] |
 //!
 //! A member is written whole through `Edit::Source` and versioned by its SHA-256, so the revision
@@ -22,6 +23,12 @@ use crate::{Error, ProjectId, RevisionId};
 
 /// The folder material evidence lives in.
 pub const FOLDER: &str = "evidence/materials/";
+
+/// Physical measurements and their original specimen inputs stay at their recorded paths.
+pub fn elastic_record(path: &str) -> bool {
+    path.strip_prefix(FOLDER)
+        .is_some_and(|name| !name.contains('/') && name.ends_with(".elastic.json"))
+}
 
 /// Coupon tables, their metadata and offline supplier packs.
 pub static MATERIAL_EVIDENCE: Family = Family {
@@ -121,12 +128,69 @@ impl SourceHandler for MaterialEvidence {
 
     /// Bytes one of the readers takes may be replaced whole; anything else is kept as it is.
     fn support(&self, bytes: &[u8]) -> Support {
-        let as_csv = read(&format!("{FOLDER}any.csv"), bytes);
-        let as_json = read(&format!("{FOLDER}any.json"), bytes);
-        let as_fit = read(&format!("{FOLDER}any.fit.json"), bytes);
-        match (as_csv, as_json, as_fit) {
-            (Ok(_), _, _) | (_, Ok(_), _) | (_, _, Ok(_)) => Support::Writable,
-            (Err(_), Err(error), Err(_)) => Support::read_only(error.to_string()),
+        for name in ["any.csv", "any.fit.json", "any.elastic.json"] {
+            if read(&format!("{FOLDER}{name}"), bytes).is_ok() {
+                return Support::Writable;
+            }
         }
+        self.support_at(&format!("{FOLDER}any.json"), bytes)
+    }
+
+    fn support_at(&self, path: &str, bytes: &[u8]) -> Support {
+        match read(path, bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::{Edit, Seed, Session};
+    use lince_specimen::properties::predict::record::ElasticRecord;
+
+    #[test]
+    fn the_project_accepts_both_elastic_records_only_under_their_own_format() {
+        let (mut s, _) = Session::new_project("Coupon", Seed::Sheet).unwrap();
+        for (id, record) in [
+            ("grain", ElasticRecord::Grain {
+                run: "run 9".into(),
+                constants: "120, 40, 40 GPa".into(),
+                grain_m: 30e-6,
+            }),
+            ("sample", ElasticRecord::Tension {
+                sample: "B".into(),
+                calibration: "D1".into(),
+                temperature_k: 298.15,
+                gauge_mm: 100.,
+                width_mm: 10.,
+                thickness_mm: 2.,
+                delta_n: 2040.,
+                elongation_mm: 0.1,
+                uncertainty_gpa: 1.1,
+            }),
+        ] {
+            let bytes = record.write().unwrap();
+            assert!(MaterialEvidence.support(&bytes).writable());
+            for suffix in ["json", "fit.json", "csv"] {
+                let path = format!("{FOLDER}{id}.{suffix}");
+                assert!(!s.registry().support(&path, &bytes).writable());
+                assert!(s.preview(&Edit::Source { path, bytes: bytes.clone() }).is_err());
+            }
+            let path = format!("{FOLDER}{id}.elastic.json");
+            let malformed = &bytes[..bytes.len() / 2];
+            assert!(!s.registry().support(&path, malformed).writable());
+            assert!(s.preview(&Edit::Source { path: path.clone(), bytes: malformed.to_vec() }).is_err());
+            let pending = s.preview(&Edit::Source { path: path.clone(), bytes: bytes.clone() }).unwrap();
+            s.apply(pending).unwrap();
+            let mut altered = bytes.clone();
+            altered.push(b' ');
+            assert!(s.registry().validate(&path, &altered).is_ok());
+            assert!(s.preview(&Edit::Source { path: path.clone(), bytes: altered }).is_err());
+            assert_eq!(s.bytes_of(&path), Some(bytes.as_slice()));
+            assert!(s.registry().support(&path, &bytes).writable());
+        }
+        assert!(s.read_only_members().iter().all(|(p, _)| !p.ends_with(".elastic.json")));
     }
 }

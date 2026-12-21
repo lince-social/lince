@@ -5085,6 +5085,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
+    },
+    {
+     "claim": "Transfer the limited Assembly pose into a passive or configured drive without imposing the motion.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_assembly"
+     },
+     "positive": "Drag the slider to its stop. Use dragged pose in Motion study, enter a motor, then change the target in Assembly and transfer it again.",
+     "failure": "Selecting the absent mate 2 must explain the error and leave the configured drive alone.",
+     "expected": "The new drive is passive at 0.03 m. Updating it to 0.01 m retains all seven motor parameters and the cutoff, with the Assembly still at 10 mm.",
+     "independent": "Divide the 30 mm mechanical stop and 10 mm typed displacement by 1000. Compare the seven values and switch-off time with the typed row.",
+     "units": "mm, m, N, m/s, s",
+     "tolerance": "Exact displayed drive rows and selection",
+     "evidence": "Installed controls, original Assembly readouts and both drive transfers",
+     "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
     }
    ]
   },

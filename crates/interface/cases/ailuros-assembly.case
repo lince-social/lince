@@ -171,6 +171,24 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Joint 1 at 3
 wait for label "Joints" in "Ailuros Project" value "Joint 1 at 30 mm (at its upper limit) · drag joint on"
 click button "Drag joint" in "Ailuros Project"
 
+# Transfer the held position to the motion study. The cap stopped at 30 mm,
+# so the target is 0.030 m even though the pointer asked for 67 mm. A new
+# comparison drive must start passive.
+click button "Use dragged pose" in "Ailuros Project"
+wait for field "Joint drives" in "Ailuros Project" value "1 0.03 0,0,1,0,0,0,1 0"
+click field "Joint drives" in "Ailuros Project"
+key Ctrl+A
+type "1 0.03 30,1,2,0.001,8,500,0.9 1"
+click field "Dragged mate" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Use dragged pose" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "the assembly has 1 mate(s)*there is no mate 2"
+expect field "Joint drives" in "Ailuros Project" value "1 0.03 30,1,2,0.001,8,500,0.9 1"
+click field "Dragged mate" in "Ailuros Project"
+key Ctrl+A
+type "1"
+
 # Typed travel outside the limits is refused; inside, it is set.
 click field "Joint travel" in "Ailuros Project"
 key Ctrl+A
@@ -182,6 +200,11 @@ key Ctrl+A
 type "10"
 click button "Set joint travel" in "Ailuros Project"
 wait for label "Joints" in "Ailuros Project" value "Joint 1 at 10 mm · drag joint off"
+
+# Only the comparison target changes. Preserve the motor and cutoff.
+click button "Use dragged pose" in "Ailuros Project"
+wait for field "Joint drives" in "Ailuros Project" value "1 0.01 30,1,2,0.001,8,500,0.9 1"
+expect label "Joints" in "Ailuros Project" value "Joint 1 at 10 mm · drag joint off"
 
 # Removal along +x: lifted 10 mm the cap clears the post's top; seated it meets the post.
 click field "Moving occurrence" in "Ailuros Project"

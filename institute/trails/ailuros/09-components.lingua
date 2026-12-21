@@ -5,7 +5,7 @@ Use the project in 01 and interfaces in 02. Start with the [divider circuit](Div
 
 - [x] After 01–02, open **New component** in the project library. Draw the symbol, number the pins, sketch pads, enter package limits and map terminals visually. Start with a measured outline. Offer a linked solid once 04 is available. Preview use in a new sheet before accepting the library edit.
 - [x] Extend `crates/ecad/src/library.rs` and `crates/ecad/src/catalogue`. Add a shared KiCad reader and writer in `lince-ecad` with the lossless editing policy in [Package](Package.lingua). Replace the single diameter and one-to-one mapping assumptions with typed pad geometry, drill, layer set and explicit terminal associations. Update the legacy reader, validators, picking, routing and fabrication together.
-- [/] Test `local_part` by authoring J1 with its square first pad and two round pads. Reopen without the supplier library. Verify numbering, sizes and drills in the editor and independently in KiCad. Introduce an unmapped contact and require a precise finding before board use.
+- [x] Test `local_part` by authoring J1 with its square first pad and two round pads. Reopen without the supplier library. Verify numbering, sizes and drills in the editor and independently in KiCad. Introduce an unmapped contact and require a precise finding before board use.
 
 ## Pick a part before picking its land pattern
 
@@ -48,8 +48,8 @@ Follow [component behavior](Behavior.lingua) from a family through a specific va
 
 - [x] Open a personal, project or supplier library in Workspace. Reuse the search, inspection, offline copies and three-way update review in `crates/ecad/src/catalogue`. Move the sample parts and update scripts into regression cases. A blank project should accept an unfamiliar part without changes to Lince.
 - [x] Let a person draw a symbol, number pins, dimension a land pattern and align the package body from 04. Reserve space for assembly and removal. Extend the circular-pad reader in `ecad::library` for rectangular and rounded pads. Refuse unsupported geometry with its source location before any lossy edit.
-- [/] Map logical functions, symbol pins, package contacts, board pads and simulation terminals explicitly. Extend the current one-to-one mapping for split symbols, repeated grounds, exposed thermal pads, configurable pins and intentionally unused contacts. Show the selected terminal in every view, including the underside of a flipped package.
-- [/] Record units, tolerances, operating conditions, manufacturer reference, orderable variants and the source of each rating. Distinguish a measured value on one unit from a supplier limit for a family. Keep attribution, permissions and revision for each model independently. Allow placement when a simulation model is missing and explain which analyses remain unavailable.
+- [x] Map logical functions, symbol pins, package contacts, board pads and simulation terminals explicitly. Extend the current one-to-one mapping for split symbols, repeated grounds, exposed thermal pads, configurable pins and intentionally unused contacts. Show the selected terminal in every view, including the underside of a flipped package.
+- [x] Record units, tolerances, operating conditions, manufacturer reference, orderable variants and the source of each rating. Distinguish a measured value on one unit from a supplier limit for a family. Keep attribution, permissions and revision for each model independently. Allow placement when a simulation model is missing and explain which analyses remain unavailable.
 
 ## Change a design without changing its past
 

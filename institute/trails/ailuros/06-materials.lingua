@@ -3,14 +3,14 @@ Start with 01. Develop the material library alongside 04. Compare a folded sheet
 
 ## Rust implementation in Lince
 
-- [/] Start a **Material** from a supplier property, a measurement or a specimen. Assign a revision to a region from 04. Enter units, valid temperature range and uncertainty before accepting a value. Show the effect of a substitute on the selected part and offer to keep the old assignment.
-- [/] Extend `lince_specimen::properties` and the evidence import behind `crates/laboratory/src/material_import.rs`. Convert inputs to consistent units while retaining the originals, source, preparation, orientation and limits. Store material revisions in `materials/` and raw observations in `evidence/`. Give 07, 08 and 12 a query by property, direction and operating point with an explicit unavailable result.
+- [x] Start a **Material** from a supplier property, a measurement or a specimen. Assign a revision to a region from 04. Enter units, valid temperature range and uncertainty before accepting a value. Show the effect of a substitute on the selected part and offer to keep the old assignment.
+- [x] Extend `lince_specimen::properties` and the evidence import behind `crates/laboratory/src/material_import.rs`. Convert inputs to consistent units while retaining the originals, source, preparation, orientation and limits. Store material revisions in `materials/` and raw observations in `evidence/`. Give 07, 08 and 12 a query by property, direction and operating point with an explicit unavailable result.
 - [x] Test `coupon_assignment` by entering the table below and checking the density bounds. Remove conductivity. The mass remains available and the thermal study names its missing input. Undo, save and reopen with the original property revision and sample evidence.
 
 ## From a sample to a usable property
 
 - [x] Extend Laboratory's material importer and selection tools. Link a material grade to a lot, supplier evidence, composition, fabrication process, treatment, orientation, environment, date and permitted uses. Separate measured values, estimates and assumptions.
-- [/] Where a structure is known, link an atomic or crystal specimen from `crates/specimen` to the material. Follow a prediction from unit cell or grain to a macroscopic property, stating the averaging assumptions and length scale. Require independent coupon evidence before applying that estimate to a manufactured part.
+- [x] Where a structure is known, link an atomic or crystal specimen from `crates/specimen` to the material. Follow a prediction from unit cell or grain to a macroscopic property, stating the averaging assumptions and length scale. Require independent coupon evidence before applying that estimate to a manufactured part.
 - [x] Support density, stiffness, strength, thermal expansion, heat capacity, thermal conductivity, electrical conductivity or resistivity and dielectric properties with units, test conditions, uncertainty and valid ranges. Store curves and direction-dependent values where needed. Treat friction as a property of a pair under specified conditions.
 - [x] Turn the coupon studies into reusable experiments. Record sample dimensions, conditioning, instrument calibration and raw observations. Fit a model on one set of samples and test it on others. Show residuals, sample variation and the effect of extrapolation. Keep a failed fit available for inspection.
 

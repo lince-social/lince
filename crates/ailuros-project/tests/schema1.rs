@@ -207,7 +207,8 @@ fn an_answered_conversion_is_adopted_with_its_original() {
 #[test]
 fn a_bench_conversion_replaces_only_the_untouched_editor_seed_in_one_edit() {
     use lince_ailuros_project::session::Edit;
-    for name in ["Head", "b43"] {
+    // Retired names come before and after b43. An exact name is replaced in place.
+    for name in ["Head", "b43", "zzz"] {
         let (mut session, _) = Session::new_for_editor(None, name, Seed::Protoboard).unwrap();
         let before = session.sources().clone();
         let sheet = format!("electronics/{name}.kicad_sch");

@@ -794,13 +794,18 @@ impl Session {
             ops,
         };
         // The scene ops and the bytes of every source they restage, in one journal record.
-        let members = self.journal_members(
+        let mut members = self.journal_members(
             pending
                 .bytes
                 .iter()
                 .map(|(path, staged)| (path.as_str(), Some(staged)))
                 .chain(pending.retired.iter().map(|path| (path.as_str(), None))),
         )?;
+        // The journal requires one strictly ordered change set. A retired
+        // sheet can sort before, between or after the replacement files.
+        if !pending.retired.is_empty() {
+            members.sort_unstable_by_key(|&(path, _)| path);
+        }
         let guard = Guard::of(&journal, self.store.seen());
         self.store
             .accept_members(&journal, &guard, &members)

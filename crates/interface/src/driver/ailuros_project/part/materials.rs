@@ -1151,8 +1151,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                 return Arc::from("no coupon fit");
             };
             let _ = w.get(shared.turn);
-            let name = look::field_text(w, evidence_name);
-            match kept_fit(&shared.session.borrow(), &name) {
+            let name = tracked_text(w, evidence_name);
+            match kept_fit(&shared.session.borrow(), name.trim()) {
                 Ok(Some(fit)) => Arc::from(fit.text()),
                 Ok(None) => Arc::from("no coupon fit"),
                 Err(why) => Arc::from(format!("Cannot inspect coupon fit: {why}")),

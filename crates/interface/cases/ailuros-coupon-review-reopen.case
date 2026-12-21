@@ -35,3 +35,8 @@ click field "Evidence name" in "Coupons.ailuros"
 key Ctrl+A
 type "other"
 wait for label "Coupon fit" in "Coupons.ailuros" value "no coupon fit"
+# Re-select the saved table on the recipient without editing or reloading the project.
+click field "Evidence name" in "Coupons.ailuros"
+key Ctrl+A
+type "holdout"
+wait for label "Coupon fit" in "Coupons.ailuros" value "failed, kept for inspection · density 2500.0 kg/m³ fitted on 2 (C1, C2), variation 14.1 kg/m³, volumes 4.000–4.000 cm³ · held out: C3 +10.0 (allowed ±*) extrapolated* C4 +375.0 (allowed ±*) FAILS · C4 do(es) not hold*mean |residual| 375.0 kg/m³ inside the fitted volumes and 10.0 kg/m³ outside them · conditioned 48 h at 23 C · calibration C12 and B3"

@@ -597,13 +597,7 @@ impl Session {
     /// The reader is `&mut` because streaming a member advances it
     /// ([`lince_ailuros_package::read::Source::open`]).
     pub fn open(source: &mut dyn read::Source, limits: Limits) -> Result<(Session, Opened), Error> {
-        let probe = Package::load(source, limits)?;
-        let name = probe.manifest().project.clone();
-        let home = scratch_home(&name)?;
-        Session::open_in(&home, source, limits).map(|(mut session, opened)| {
-            session.owns_home = true;
-            (session, opened)
-        })
+        Self::open_snapshot(None, source, limits)
     }
 
     /// [`Session::open`] with an explicit journal home the caller owns.
@@ -612,52 +606,50 @@ impl Session {
         source: &mut dyn read::Source,
         limits: Limits,
     ) -> Result<(Session, Opened), Error> {
-        let package = Package::validate(source, limits)?;
-        let manifest = package.manifest().clone();
+        Self::open_snapshot(Some(home), source, limits)
+    }
+
+    fn open_snapshot(
+        home: Option<&Path>,
+        source: &mut dyn read::Source,
+        limits: Limits,
+    ) -> Result<(Session, Opened), Error> {
+        let (manifest, contents) = Package::read_verified(source, limits)?;
         let project = ProjectId(manifest.project.clone());
-        let revision = RevisionId(manifest.revision.clone());
-        let mut members = Vec::with_capacity(package.files().len());
-        for file in package.files() {
-            let path = file.path.as_str().to_owned();
-            let bytes = read_member(source, &path)?;
-            if sha256_hex(&bytes) != file.sha256 {
-                return Err(Error::Refused(format!("{path} changed after package validation.")));
-            }
-            members.push((file, path, bytes));
-        }
+        let revision = RevisionId(manifest.revision);
         // The scene design comes back from its own source before anything else opens: a version
         // 1 file is read whole and validated, and a newer one is kept exactly as it arrived,
         // read-only, with the design left empty rather than half read.
         let registry = Registry::standard();
-        let document = match members
-            .iter()
-            .find(|(_, path, _)| path == crate::scene::PATH)
+        let document = match manifest.files.iter().zip(&contents)
+            .find(|(file, _)| file.path.as_str() == crate::scene::PATH)
         {
-            Some((_, _, bytes)) if registry.support(crate::scene::PATH, bytes).writable() => {
+            Some((_, bytes)) if registry.support(crate::scene::PATH, bytes).writable() => {
                 crate::scene::read(bytes)?
             }
             _ => Document::new(),
         };
-        let mut session = Session::empty(project, &manifest.project, home, limits, document)?;
-        for (file, path, bytes) in members {
+        let dir = match home {
+            Some(home) => home.to_owned(),
+            None => scratch_home(&manifest.project)?,
+        };
+        let mut session = Session::empty(project, &manifest.project, &dir, limits, document)?;
+        session.owns_home = home.is_none();
+        for (file, bytes) in manifest.files.into_iter().zip(contents) {
             let staged = Staged {
-                digest: file.sha256.clone(),
+                digest: file.sha256,
                 basis: None,
                 bytes,
                 role: file.role,
-                inputs: file
-                    .inputs
-                    .clone()
-                    .unwrap_or_default()
-                    .iter()
+                inputs: file.inputs.unwrap_or_default().iter()
                     .map(|input| input.as_str().to_owned())
                     .collect(),
-                producer: file.producer.clone(),
+                producer: file.producer,
             };
-            session.put_staged(&path, staged);
+            session.put_staged(file.path.as_str(), staged);
         }
         session.check_observations()?;
-        session.entry = package.entry().as_str().to_owned();
+        session.entry = manifest.entry.as_str().to_owned();
         session.verify_revision(&revision)?;
         derivation::restore(&mut session.staged)?;
         // The snapshot's sources become the journal's source root beside the design read from
@@ -706,33 +698,33 @@ impl Session {
     /// Inspect the inventory, version, dependencies and integrity of a snapshot WITHOUT opening it
     /// and without executing anything.
     pub fn inspect(source: &mut dyn read::Source, limits: Limits) -> Result<Inventory, Error> {
-        let format_version = read::inspect_version(source)?;
-        let package = Package::load(source, limits)?;
-        let verified = package.verify(source).is_ok();
         let registry = Registry::standard();
-        let mut files = Vec::with_capacity(package.files().len());
+        let mut verified = true;
+        let mut files = Vec::new();
         let mut unavailable = Vec::new();
-        for file in package.files() {
+        let mut inventory = None;
+        let package = Package::preview(source, limits, |file, bytes, matches| {
             let path = file.path.as_str().to_owned();
+            verified &= matches;
+            if !matches {
+                unavailable.push(format!("{path} does not match its declared digest"));
+            }
+            if path == "requirements/dependencies.json" {
+                inventory = Some(lince_ailuros_package::Inventory::from_json(bytes));
+            }
             let family = registry.family_of(&path);
             match family {
                 None => unavailable.push(format!(
                     "{path} belongs to no known source family and opens read-only"
                 )),
-                // A file of a known family that this build only reads — an older or newer
-                // version — opens and is kept byte for byte, and its editing is reported
-                // unavailable with the reason, not offered and then refused.
-                Some(family) => match read_member(source, &path) {
-                    Ok(bytes) => {
-                        if let Support::ReadOnly { reason } = registry.support(&path, &bytes) {
-                            unavailable.push(format!(
-                                "{path} is a {family} file this build only reads: {reason}; \
-                                 kept intact, read-only"
-                            ));
-                        }
+                Some(family) => {
+                    if let Support::ReadOnly { reason } = registry.support(&path, bytes) {
+                        unavailable.push(format!(
+                            "{path} is a {family} file this build only reads: {reason}; \
+                             kept intact, read-only"
+                        ));
                     }
-                    Err(error) => unavailable.push(format!("{path} could not be read: {error}")),
-                },
+                }
             }
             files.push(Listed {
                 path,
@@ -748,26 +740,20 @@ impl Session {
                 producer: file.producer.clone(),
                 family,
             });
-        }
-        let dependencies = match inventory_path(package.files()) {
-            Some(path) => {
-                let bytes = read_member(source, path.as_str())?;
-                let items = lince_ailuros_package::Inventory::from_json(&bytes)?.items;
-                // Every dependency whose bytes do not travel must still be supplied before the
-                // operations it affects can run; inspection of everything else stays available.
-                for item in items.iter().filter(|item| !item.included) {
+        })?;
+        let format_version = package.manifest().version;
+        let mut dependencies = Vec::new();
+        if let Some(inventory) = inventory {
+            for item in inventory?.items {
+                if !item.included {
                     unavailable.push(format!(
                         "{} {} ({}) is not included and must be supplied for: {}",
-                        item.id,
-                        item.revision,
-                        item.kind,
-                        item.affects.join(", ")
+                        item.id, item.revision, item.kind, item.affects.join(", ")
                     ));
                 }
-                items.iter().map(|item| item.id.clone()).collect()
+                dependencies.push(item.id);
             }
-            None => Vec::new(),
-        };
+        }
         Ok(Inventory {
             project: ProjectId(package.manifest().project.clone()),
             revision: RevisionId(package.manifest().revision.clone()),
@@ -2354,28 +2340,6 @@ fn experiment_of(spec: &jobs::JobSpec) -> String {
 fn review_document(path: &str) -> bool {
     crate::sources::DEPENDENCY_INVENTORY.claims(path).is_some()
         || crate::sources::REQUIREMENT_DECISIONS.claims(path).is_some()
-}
-
-/// The dependency inventory member of a package, if it declares one.
-fn inventory_path(files: &[lince_ailuros_package::FileEntry]) -> Option<PackagePath> {
-    files
-        .iter()
-        .find(|file| file.path.as_str() == "requirements/dependencies.json")
-        .map(|file| file.path.clone())
-}
-
-/// Stream one member whole.
-fn read_member(source: &mut dyn read::Source, path: &str) -> Result<Vec<u8>, Error> {
-    use std::io::Read as _;
-    let mut reader = source.open(path)?;
-    let mut bytes = Vec::new();
-    reader.read_to_end(&mut bytes).map_err(|error| {
-        Error::from(lince_ailuros_package::Error::CorruptMember {
-            path: path.to_owned(),
-            detail: error.to_string(),
-        })
-    })?;
-    Ok(bytes)
 }
 
 /// A process-local journal home for one session, under the system temporary directory.

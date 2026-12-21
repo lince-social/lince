@@ -2661,3 +2661,83 @@ fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen
     let (_, reopened) = Session::open(&mut directory, Limits::DEFAULT).expect("reopens");
     assert_eq!(reopened.base.as_ref(), Some(&third));
 }
+
+#[test]
+fn a_snapshot_uses_each_bounded_verified_stream_exactly_once() {
+    use lince_ailuros_package::{self as package, read::Source};
+    use std::{collections::BTreeSet, io::{Cursor, Read}, path::Path};
+
+    const STUDY: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"), "/../../institute/trails/ailuros/examples/Divider-study.ailuros"
+    );
+    const DECK: &str = "experiments/divider.cir";
+    struct Once {
+        archive: Archive<std::fs::File>,
+        opened: BTreeSet<String>,
+        replace: Option<Vec<u8>>,
+    }
+    impl Source for Once {
+        fn members(&self) -> package::Result<Vec<String>> {
+            self.archive.members()
+        }
+        fn declared_size(&self, _: &str) -> package::Result<Option<u64>> {
+            Ok(Some(1)) // Deliberately unrelated to the number of bytes actually read.
+        }
+        fn open(&mut self, path: &str) -> package::Result<Box<dyn Read + '_>> {
+            assert!(self.opened.insert(path.to_owned()), "reopened {path} after checking it");
+            if path == DECK && let Some(bytes) = self.replace.take() {
+                return Ok(Box::new(Cursor::new(bytes)));
+            }
+            self.archive.open(path)
+        }
+    }
+    let fresh = |replace| Once {
+        archive: Archive::open_path(Path::new(STUDY)).unwrap(),
+        opened: BTreeSet::new(),
+        replace,
+    };
+    let mut preview = fresh(None);
+    let listed = Session::inspect(&mut preview, Limits::DEFAULT).unwrap();
+    assert!(listed.verified);
+    assert_eq!(listed.files.len(), 17);
+    assert_eq!(listed.dependencies.len(), 2);
+    let names = preview.members().unwrap().into_iter().collect::<BTreeSet<_>>();
+    assert_eq!(names.len(), 18);
+    assert_eq!(preview.opened, names);
+    let mut snapshot = fresh(None);
+    let (s, _) = Session::open(&mut snapshot, Limits::DEFAULT).unwrap();
+    assert_eq!(snapshot.opened, names);
+    let mut bytes = Vec::new();
+    fresh(None).open(DECK).unwrap().read_to_end(&mut bytes).unwrap();
+    assert_eq!(s.bytes_of(DECK).unwrap(), bytes);
+    bytes[0] ^= 1;
+    let damaged = Session::inspect(&mut fresh(Some(bytes.clone())), Limits::DEFAULT).unwrap();
+    assert!(!damaged.verified);
+    assert!(damaged.unavailable.iter().any(|why| why.contains(DECK) && why.contains("digest")));
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("refused");
+    assert!(Session::open_in(&home, &mut fresh(Some(bytes)), Limits::DEFAULT).is_err());
+    assert!(!home.exists(), "an invalid snapshot must never create a journal");
+
+    let mut total = 0;
+    let mut largest = 0;
+    for file in &listed.files {
+        let mut member = Vec::new();
+        fresh(None).open(&file.path).unwrap().read_to_end(&mut member).unwrap();
+        total += member.len() as u64;
+        largest = largest.max(member.len() as u64);
+    }
+    let exact = Limits {
+        max_member_bytes: largest, max_total_expanded_bytes: total, ..Limits::DEFAULT
+    };
+    assert!(Session::inspect(&mut fresh(None), exact).unwrap().verified);
+    assert!(Session::open(&mut fresh(None), exact).is_ok());
+    for bounds in [
+        Limits { max_member_bytes: largest - 1, ..exact },
+        Limits { max_total_expanded_bytes: total - 1, ..exact },
+    ] {
+        assert!(Session::inspect(&mut fresh(None), bounds).is_err());
+        assert!(Session::open_in(&home, &mut fresh(None), bounds).is_err());
+        assert!(!home.exists());
+    }
+}

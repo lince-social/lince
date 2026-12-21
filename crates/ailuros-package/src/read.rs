@@ -276,16 +276,29 @@ pub struct Package {
     limits: Limits,
 }
 
+/// All consumers count the same expanded bytes. A preview may describe a damaged
+/// member, while an editor receives bytes only after every member has passed.
+enum Payload<'a> {
+    Count,
+    Verify,
+    Collect(&'a mut Vec<Vec<u8>>),
+    Preview(&'a mut dyn FnMut(&FileEntry, &[u8], bool)),
+}
+
 impl Package {
     /// Read the inventory and resolve it against the payload.
     pub fn load(source: &mut dyn Source, limits: Limits) -> Result<Package> {
-        Self::inventory(source, limits, true)
+        let package = Self::inventory(source, limits, true)?;
+        package.stream(source, Payload::Count)?;
+        Ok(package)
     }
 
     /// The manifest is the base for a three-way comparison. Only the
     /// workspace survey may inspect a directory with additions or deletions.
     pub(crate) fn workspace_base(source: &mut Directory, limits: Limits) -> Result<Package> {
-        Self::inventory(source, limits, false)
+        let package = Self::inventory(source, limits, false)?;
+        package.stream(source, Payload::Count)?;
+        Ok(package)
     }
 
     fn inventory(source: &mut dyn Source, limits: Limits, exact: bool) -> Result<Package> {
@@ -366,9 +379,7 @@ impl Package {
         }
         reject_cycles(&manifest)?;
 
-        let package = Package { manifest, limits };
-        package.stream(source, false)?;
-        Ok(package)
+        Ok(Package { manifest, limits })
     }
 
     /// Stream every member, hash it and compare with the declared digest.
@@ -376,13 +387,39 @@ impl Package {
     /// Enforces [`Limits::max_member_bytes`] and [`Limits::max_total_expanded_bytes`] while the
     /// bytes move, so an archive that expands beyond its bound is refused during expansion.
     pub fn verify(&self, source: &mut dyn Source) -> Result<()> {
-        self.stream(source, true)
+        self.stream(source, Payload::Verify)
     }
 
     /// Load the inventory, then verify every member's bytes against it.
     pub fn validate(source: &mut dyn Source, limits: Limits) -> Result<Package> {
-        let package = Package::load(source, limits)?;
+        let package = Self::inventory(source, limits, true)?;
         package.verify(source)?;
+        Ok(package)
+    }
+
+    /// Read one immutable snapshot for editing. The returned bytes follow the manifest's
+    /// file order. These are the very bytes counted and hashed, even for a directory whose
+    /// contents can change between opens. A failure drops the entire pending snapshot.
+    pub fn read_verified(
+        source: &mut dyn Source,
+        limits: Limits,
+    ) -> Result<(Manifest, Vec<Vec<u8>>)> {
+        let package = Self::inventory(source, limits, true)?;
+        let mut members = Vec::with_capacity(package.files().len());
+        package.stream(source, Payload::Collect(&mut members))?;
+        Ok((package.manifest, members))
+    }
+
+    /// Inspect one bounded member at a time, reporting whether its digest matches. The
+    /// visitor can see damaged members. Use it only to build a read-only preview, discarding
+    /// the entire preview on error. Opening a design requires [Self::read_verified].
+    pub fn preview(
+        source: &mut dyn Source,
+        limits: Limits,
+        mut visit: impl FnMut(&FileEntry, &[u8], bool),
+    ) -> Result<Package> {
+        let package = Self::inventory(source, limits, true)?;
+        package.stream(source, Payload::Preview(&mut visit))?;
         Ok(package)
     }
 
@@ -427,13 +464,17 @@ impl Package {
 
     /// Stream every declared member, counting actual bytes against the limits, and optionally
     /// comparing the computed digest with the declared one.
-    fn stream(&self, source: &mut dyn Source, compare: bool) -> Result<()> {
+    fn stream(&self, source: &mut dyn Source, mut payload: Payload<'_>) -> Result<()> {
+        let compare = !matches!(payload, Payload::Count);
+        let keep = matches!(payload, Payload::Collect(_) | Payload::Preview(_));
+        let mut buffer = vec![0u8; CHUNK];
+        let mut bytes = Vec::new();
         let mut total: u64 = 0;
         for file in &self.manifest.files {
             let path = file.path.to_string();
             let mut digest = Sha256::new();
             let mut size: u64 = 0;
-            let mut buffer = vec![0u8; CHUNK];
+            bytes.clear();
             let mut reader = source.open(&path)?;
             loop {
                 let read = reader
@@ -442,33 +483,41 @@ impl Package {
                 if read == 0 {
                     break;
                 }
-                size += read as u64;
-                total += read as u64;
-                if size > self.limits.max_member_bytes {
+                let count = read as u64;
+                if count > self.limits.max_member_bytes - size {
                     return Err(Error::LimitExceeded {
                         limit: "max_member_bytes",
                         at: path,
                     });
                 }
-                if total > self.limits.max_total_expanded_bytes {
+                if count > self.limits.max_total_expanded_bytes - total {
                     return Err(Error::LimitExceeded {
                         limit: "max_total_expanded_bytes",
                         at: path,
                     });
                 }
+                size += count;
+                total += count;
                 if compare {
                     digest.update(&buffer[..read]);
+                }
+                if keep {
+                    bytes.extend_from_slice(&buffer[..read]);
                 }
             }
             drop(reader);
             if compare {
                 let actual = hex(&digest.finalize());
-                if actual != file.sha256 {
+                if let Payload::Preview(visit) = &mut payload {
+                    visit(file, &bytes, actual == file.sha256);
+                } else if actual != file.sha256 {
                     return Err(Error::DigestMismatch {
                         path,
                         declared: file.sha256.clone(),
                         actual,
                     });
+                } else if let Payload::Collect(members) = &mut payload {
+                    members.push(std::mem::take(&mut bytes));
                 }
             }
         }

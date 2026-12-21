@@ -451,12 +451,19 @@ pub(super) fn finish(result: &mut Value, report: Value, file: &std::path::Path) 
                     })
             })
     });
-    let clean = complete && report["comparison"]["state"] == "compared";
+    // The whole run can stay level even while an individual edit
+    // repeatedly exceeds its budget. Match the independent Actions check.
+    let repeated = report["comparison"]["authoring"]["repeated_increases"]
+        .as_array()
+        .filter(|alerts| !alerts.is_empty());
+    let clean = complete && repeated.is_none() && report["comparison"]["state"] == "compared";
     if !clean && report["first_divergence"].is_object() {
         result["failure"] = report["first_divergence"].clone();
     } else if !clean && result.pointer("/failure/reason").is_none() {
         let reason = if !complete {
             "A paired run failed. See paired.attempts."
+        } else if repeated.is_some() {
+            "An authoring operation repeatedly rose by more than 10%. See paired.comparison.authoring.repeated_increases."
         } else if report["comparison"]["state"] == "review" {
             "The repeated comparison exceeds the review threshold. See paired.comparison.review."
         } else {

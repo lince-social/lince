@@ -129,8 +129,8 @@ pub(super) fn summary(runs: &[Value]) -> Value {
     json!({"inputs": read.inputs, "costs": costs, "missing":read.missing})
 }
 
-/// Sub-operation ratios are diagnostic. Keep all flags alongside the whole
-/// workload comparison so a fast save cannot mask an expensive edit.
+/// Keep individual increases beside the whole workload comparison. A
+/// second increase for the same operation and metric requires review.
 pub(super) fn compare(candidate: &Value, baseline: &Value, repeat: &mut Vec<String>) -> Value {
     if candidate.is_null() && baseline.is_null() {
         return Value::Null;
@@ -199,6 +199,51 @@ mod tests {
                 {"sample_for":BOARD, "observation":{"samples":boards}},
             ]
         })
+    }
+
+    #[test]
+    fn a_confirmed_undo_regression_blocks_the_verdict_even_with_flat_totals() {
+        use crate::driver::trials::{TRIALS, Version, finish, paired};
+        use std::path::Path;
+
+        for (cost, count, clean) in [(110, 2, true), (111, 1, true), (111, 2, false)] {
+            let pairs = paired(TRIALS, |side, _, attempt| {
+                let mut sample = fixture(100);
+                if side == Version::Candidate && attempt < count {
+                    sample["observations"][0]["observation"]["samples"][0]["undo"]["elapsed_ns"] =
+                        json!(cost);
+                }
+                let mark = |key, ms| json!({
+                    "cost":key, "elapsed_ms":ms, "cpu_ms":ms, "sim_ms":null,
+                    "rss_kib":1024, "peak_kib":1024, "peak_reset":true
+                });
+                json!({
+                    "case":"edit", "passed":true,
+                    "steps":[
+                        {"line":1, "detail":mark("start", 0.)},
+                        {"line":2, "detail":{"workload":EDIT, "t1_ns":1000}},
+                        {"line":3, "detail":sample["observations"][0]},
+                        {"line":4, "detail":{"workload":BOARD, "t1_ns":2000}},
+                        {"line":5, "detail":sample["observations"][1]},
+                        {"line":6, "detail":mark("done", 1.)}
+                    ]
+                })
+            });
+            assert_eq!(pairs["comparison"]["state"], "compared");
+            let attempts = pairs["attempts"].as_array().unwrap();
+            assert_eq!(attempts.len(), if cost > 110 { 2 } else { 1 });
+            assert!(attempts.iter().all(|a| a["comparison"]["elapsed_ms_median_ratio"] == 1.));
+            let mut run = json!({"case":"edit", "passed":true});
+            finish(&mut run, pairs, Path::new("edit.case"));
+            assert_eq!(run["passed"], clean);
+            if !clean {
+                assert_eq!(
+                    run["paired"]["comparison"]["authoring"]["repeated_increases"],
+                    json!(["bench-1/undo/elapsed_ns"])
+                );
+                assert!(run["failure"]["reason"].as_str().unwrap().contains("10%"));
+            }
+        }
     }
 
     #[test]

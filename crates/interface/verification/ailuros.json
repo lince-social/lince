@@ -26645,6 +26645,24 @@
      "tolerance": "exact revisions and payloads, no temporary names after recovery",
      "evidence": "Read back each receipt separately after reopening. The authoring benchmark includes file and directory syncs.",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Refuse a repeated increase in a single authoring operation even when total time is unchanged.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/trials/authoring.rs",
+       "name": "a_confirmed_undo_regression_blocks_the_verdict_even_with_flat_totals"
+      }
+     },
+     "positive": "Compare the same inputs and top-level time across five alternating pairs, then confirm a flagged operation.",
+     "failure": "Raise undo from 100 to 111 nanoseconds and keep total CPU and elapsed time fixed. Compare one isolated flag with two confirmations.",
+     "expected": "An exact 10% change is allowed. A repeated 11% increase holds the whole comparison open and names bench-1/undo/elapsed_ns.",
+     "independent": "Match the independent Actions check against an explicit 100 ns baseline and known 110 ns and 111 ns observations.",
+     "units": "nanoseconds and number of paired series",
+     "tolerance": "Strictly above 10%, confirmed in a second series",
+     "evidence": "The total ratio stays 1.0. The complete verdict identifies the confirmed sub-operation regression.",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

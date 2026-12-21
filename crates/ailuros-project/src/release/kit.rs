@@ -265,7 +265,14 @@ pub struct Bill {
     pub skipped: Vec<Position>,
 }
 impl Bill {
-    pub fn compare(&self, v: &Variant, filter: Option<&str>) -> Result<String, String> {
+    /// Count only decisions the workshop can use for this revision. Keep stale
+    /// offers visible for comparison, even when a different line is in focus.
+    pub fn compare<'a>(
+        &self,
+        v: &'a Variant,
+        filter: Option<&str>,
+        selected: impl Fn(&str) -> Result<(&'a str, &'a Offer), String>,
+    ) -> Result<String, String> {
         let mut rows = vec![format!(
             "{} · {} sets · {} part lines · {} unpopulated positions",
             v.target,
@@ -275,9 +282,14 @@ impl Bill {
         )];
         let mut total = 0u64;
         let mut missing = 0;
+        let mut reasons = Vec::new();
         for (i, (part, line)) in self.lines.iter().enumerate() {
             let options = v.choices.get(part);
-            let choice = options.and_then(|c| c.selected().ok());
+            let choice = options.and_then(|c| c.chosen.as_ref()).and_then(|_| {
+                selected(part)
+                    .inspect_err(|reason| reasons.push(format!("{part} · {reason}")))
+                    .ok()
+            });
             if let Some((_, o)) = choice {
                 total = total
                     .checked_add(o.estimate(line.count)?.cost)
@@ -316,6 +328,7 @@ impl Bill {
                 .map(|p| format!("Unpopulated · {} · {} · {}", p.id, p.label, p.part)),
         );
         rows.push(format!("Selected parts at stated yields · {total} cents · {missing} process decisions open. Preview only."));
+        rows.extend(reasons);
         Ok(rows.join("\n"))
     }
 }

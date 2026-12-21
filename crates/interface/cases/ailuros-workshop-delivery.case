@@ -161,3 +161,85 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Not publishe
 click button "Restore delivery" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Restored the last accepted delivery: *1 file(s) intact under release/*"
 wait for label "Delivery accepted" in "Ailuros Project" value "* · 1 accepted in all · the project has changed since: electronics/divider.kicad_pcb"
+
+# Three substrates at 75% yield require four inputs. Two are already in stock.
+# The synthetic second shop exercises review controls, without claiming a physical trial.
+click field "Configuration" in "Ailuros Project"
+key Ctrl+A
+type "board"
+click field "Sets" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click button "Save build variant" in "Ailuros Project"
+wait for label "Kit bill and alternatives" in "Ailuros Project" value "board · 3 sets · *3 × electronics/divider.kicad_pcb · process open*"
+click field "Part line or #number" in "Ailuros Project"
+type "electronics/divider.kicad_pcb"
+click field "Option name" in "Ailuros Project"
+type "mill"
+click field "Supply type" in "Ailuros Project"
+key Ctrl+A
+type "fabricated"
+click field "Supply process" in "Ailuros Project"
+type "local mill"
+click field "Order identity" in "Ailuros Project"
+type "stock1"
+click field "Cents stock yield days" in "Ailuros Project"
+type "100 2 7500 4"
+click field "Approval reference" in "Ailuros Project"
+type "drawing1"
+click button "Record alternative" in "Ailuros Project"
+wait for label "Kit bill and alternatives" in "Ailuros Project" value "*mill · fabricated · local mill · stock1 · 100 cents each · 400 cents extended · 4 input · 2 stock · 2 short · 75.00% yield · 4 days · approved · drawing1*"
+
+# Separate the 20-cent permission fee from the 1,525 cents for goods and services.
+click field "Four costs and minutes" in "Ailuros Project"
+type "500 250 375 20 15"
+click field "Second workshop" in "Ailuros Project"
+type "Synthetic shop B"
+click field "Dated trial and evidence" in "Ailuros Project"
+type "2026-12-18 synthetic inspection"
+click field "Five findings" in "Ailuros Project"
+type "yes yes yes yes yes"
+click button "Record process review" in "Ailuros Project"
+wait for label "Workshop quotation and decision" in "Ailuros Project" value "*parts 400, tooling 500, setup 250, labor 375 cents (15 minutes) · goods and services 1525 cents · separate permission fee 20 cents*Synthetic shop B · 2026-12-18 synthetic inspection · A manufacturing permission fee blocks this process.*"
+click button "Choose approved process" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "A manufacturing permission fee blocks this process."
+click field "Four costs and minutes" in "Ailuros Project"
+key Ctrl+A
+type "500 250 375 0 15"
+click field "Five findings" in "Ailuros Project"
+key Ctrl+A
+type "yes yes no yes yes"
+click button "Record process review" in "Ailuros Project"
+click button "Choose approved process" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Workshop trial failed · worked without the original shop account"
+click field "Five findings" in "Ailuros Project"
+key Ctrl+A
+type "yes yes yes ? yes"
+click button "Record process review" in "Ailuros Project"
+click button "Choose approved process" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Workshop trial open · used no restricted export software"
+click field "Five findings" in "Ailuros Project"
+key Ctrl+A
+type "yes yes yes yes yes"
+click button "Record process review" in "Ailuros Project"
+click button "Choose approved process" in "Ailuros Project"
+wait for label "Workshop quotation and decision" in "Ailuros Project" value "*goods and services 1525 cents · separate permission fee 0 cents*Workshop trial supports independent production and inspection.*Selected · mill"
+wait for label "Kit bill and alternatives" in "Ailuros Project" value "*3 × electronics/divider.kicad_pcb · mill*Selected parts at stated yields · 400 cents*"
+expect label "Workshop quotation and decision" in "Ailuros Project" painted
+snapshot "workshop-quotation"
+
+# A new quote requires a fresh choice. Increasing the batch requires a fresh trial.
+click field "Four costs and minutes" in "Ailuros Project"
+key Ctrl+A
+type "500 250 385 0 15"
+click button "Record process review" in "Ailuros Project"
+wait for label "Workshop quotation and decision" in "Ailuros Project" value "*goods and services 1535 cents*Review changed for electronics/divider.kicad_pcb. Choose the process again."
+wait for label "Kit bill and alternatives" in "Ailuros Project" value "*3 × electronics/divider.kicad_pcb · process open*Selected parts at stated yields · 0 cents*Review changed for electronics/divider.kicad_pcb. Choose the process again."
+click button "Choose approved process" in "Ailuros Project"
+wait for label "Kit bill and alternatives" in "Ailuros Project" value "*3 × electronics/divider.kicad_pcb · mill*Selected parts at stated yields · 400 cents*"
+click field "Sets" in "Ailuros Project"
+key Ctrl+A
+type "4"
+click button "Save build variant" in "Ailuros Project"
+wait for label "Workshop quotation and decision" in "Ailuros Project" value "The design, supplies or process changed. Revisit the workshop trial."
+wait for label "Kit bill and alternatives" in "Ailuros Project" value "*4 × electronics/divider.kicad_pcb · process open*600 cents extended · 6 input · 2 stock · 4 short*Selected parts at stated yields · 0 cents*The design, supplies or process changed. Revisit the workshop trial."

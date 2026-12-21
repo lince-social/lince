@@ -14802,6 +14802,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
+    },
+    {
+     "claim": "Compute the selectable batch from board occurrences and remove superseded decisions from the selected total.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_workshop_delivery"
+     },
+     "positive": "Choose a fabricated substrate for three sets with a 75% yield, two in stock and a four-day lead time.",
+     "failure": "Change labor terms after approval, choose again and increase to four sets.",
+     "expected": "Four inputs cost 400 cents and two are missing. Both changes reopen the decision and the selected total falls to zero. Four sets require six inputs, four missing.",
+     "independent": "Round 3/0.75 and 4/0.75 upward independently, multiply each by 100 cents and subtract stock from inputs.",
+     "units": "sets, pieces, cents, days, basis points",
+     "tolerance": "exact integers and approval state",
+     "evidence": "Kit bill and alternatives, quote, review notices and workshop-quotation picture.",
+     "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
     }
    ]
   },
@@ -14864,6 +14879,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
+     "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
+    },
+    {
+     "claim": "Gate the workshop process on its full quotation and five current findings through the installed controls.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_workshop_delivery"
+     },
+     "positive": "Record a synthetic second workshop with a dated inspection and all five findings true, remove permission fees and choose the process.",
+     "failure": "Request a fee, fail account independence, leave export access unresolved, change a quote or resize the batch.",
+     "expected": "No selection under fee, failed or open findings. Goods and services are 1525 cents, then 1535 after changing labor. Require a fresh choice and a fresh trial after respective changes.",
+     "independent": "Add 400 parts, 500 tooling, 250 setup and 375 labor for 15 minutes. The separate 20 cents buys permission, so it blocks selection. This synthetic record provides no physical trial credit.",
+     "units": "cents, minutes, yes/no/open",
+     "tolerance": "exact quote and status",
+     "evidence": "Workshop quotation and decision, Ailuros Project notice, kit preview and workshop-quotation picture.",
      "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
     }
    ]

@@ -543,14 +543,17 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let _ = w.get(shared.turn);
         let id = forms::text(w, id);
         let filter = forms::text(w, filter);
+        let session = shared.session.borrow();
         Arc::from(
-            Job::read(&shared.session.borrow(), id.trim())
+            Job::read(&session, id.trim())
                 .and_then(|j| {
                     let wanted = match filter.trim() {
                         "" | "all" => None,
                         one => Some(j.part(one)?),
                     };
-                    j.bill.compare(&j.v, wanted.as_deref())
+                    j.bill.compare(&j.v, wanted.as_deref(), |part| {
+                        process::selected(&session, &j, part).map(|s| (s.name, s.offer))
+                    })
                 })
                 .unwrap_or_else(|e| e),
         )

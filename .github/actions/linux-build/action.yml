@@ -38,8 +38,13 @@ runs:
           libvulkan-dev \
           libegl1-mesa-dev libgbm-dev libdrm-dev libudev-dev libinput-dev libseat-dev
         pkg-config --print-errors --exists libavcodec libavutil libva
-        curl --fail --location --retry 3 --output /tmp/libdisplay-info-0.4.0.tar.xz \
-          https://gitlab.freedesktop.org/emersion/libdisplay-info/-/releases/0.4.0/downloads/libdisplay-info-0.4.0.tar.xz
+        # Retry refused connections as well as HTTP failures. The Buildroot
+        # mirror carries the same release tarball, checked below in both cases.
+        fetch=(curl --fail --location --proto '=https' --retry 3 --retry-all-errors
+               --connect-timeout 12 --max-time 90 --output /tmp/libdisplay-info-0.4.0.tar.xz)
+        if ! "${fetch[@]}" https://gitlab.freedesktop.org/emersion/libdisplay-info/-/releases/0.4.0/downloads/libdisplay-info-0.4.0.tar.xz; then
+          "${fetch[@]}" https://sources.buildroot.net/libdisplay-info/libdisplay-info-0.4.0.tar.xz
+        fi
         printf '%s\n' '43b180baa143e2035654759d84e2b2f5ee77d5fe817c423838c7fe59c0d68459  /tmp/libdisplay-info-0.4.0.tar.xz' | sha256sum --check
         tar -xf /tmp/libdisplay-info-0.4.0.tar.xz -C /tmp
         meson setup /tmp/libdisplay-info-build /tmp/libdisplay-info-0.4.0 --prefix=/usr/local --buildtype=release

@@ -56,6 +56,16 @@ type "measured"
 click field "Energy boundary" in "Pixels.ailuros"
 key Ctrl+A
 type "whole module"
+
+# A provider review must preserve the editor, including unsaved changes.
+click button "Tools" in "Pixels.ailuros"
+wait for group "Tools" in "Pixels.ailuros"
+click button "Tools" in "Pixels.ailuros"
+wait for button "Simulation and synthesis" in "Pixels.ailuros"
+wait for field "Energy boundary" in "Pixels.ailuros" value "whole module"
+wait for field "Purchased host serial" in "Pixels.ailuros" value "PX-03"
+click button "Project" in "Pixels.ailuros"
+wait for group "Project" in "Pixels.ailuros"
 click button "Save Logic study" in "Pixels.ailuros"
 wait for label "Logic study variants" in "Pixels.ailuros" value "Saved · first · change name to save another variant"
 click button "Run Logic study" in "Pixels.ailuros"

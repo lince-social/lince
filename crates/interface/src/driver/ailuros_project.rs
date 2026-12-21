@@ -2780,14 +2780,14 @@ fn panels(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let v = view.clone();
         look::button(w, row, label, move |w| {
             let already = w.get(v.tab) == index;
-            w.set(v.tab, index);
-            // A second press of the panel already shown folds the editors away, which is how a
-            // narrow display swaps between the editor and the Inspector without losing anything.
-            if already {
+            // Only Inspector owns the compact view. Reselecting Tools
+            // must keep the open study and its unsaved fields alive.
+            if !already {
+                w.set(v.tab, index);
+                w.set(v.expanded, true);
+            } else if index == 1 {
                 let shown = w.get(v.expanded);
                 w.set(v.expanded, !shown);
-            } else {
-                w.set(v.expanded, true);
             }
             v.say(w, format!("{label} · the selection is unchanged"));
         });

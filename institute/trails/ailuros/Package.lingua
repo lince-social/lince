@@ -169,7 +169,7 @@ Check that all three revisions contain the same project ID, identical sheet byte
 ## Work for Lince
 
 - [/] Validate the file list, version, entry, provenance and digests before accepting a revision. Reject duplicate or escaping paths, links, ambiguous names, missing or undeclared members and excessive expansion. Unrecognized versions stay available for inspection without destructive conversion. Digests check content integrity. Trust in a publisher requires separate evidence.
-- [/] Preserve supported source bytes on a no-op round trip. Stage edits in a fresh directory, compare to the opened revision, detect conflicting external changes, verify the replacement and commit atomically. Simulate an interrupted save. The last accepted archive must still open.
+- [x] Preserve supported source bytes on a no-op round trip. Stage edits in a fresh directory, compare to the opened revision, detect conflicting external changes, verify the replacement and commit atomically. Simulate an interrupted save. The last accepted archive must still open.
 - [x] Test all three reference revisions. Change a pad, then a resistor value, in separate copies. Verify that each changed input invalidates the relevant results and that a stale archive cannot replace newer work. Corrupt one member while leaving its manifest entry intact and require an error naming the member.
 - [x] Reopen on a second installation without a compiler or simulator. Inspect source and saved evidence. Mark unavailable operations explicitly. Then restore the tools, reproduce the experiment and compare observations before considering any physical action.
 } r_MJ7D9MDCCB2MD13A8TDSYT2NNK

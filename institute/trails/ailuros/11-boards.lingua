@@ -5,7 +5,7 @@ Start with the schematic in 10. Use `divider.kicad_pcb` as the editable layout, 
 
 - [x] After 09–10 and the Custom dependency review, choose **Add board from sheet**. Select the stack, outline and footprints. Route a net across layers in the board view, inspect a cross-section and jump to a selected pad's sheet pin. Open 05 beside the board when checking fit.
 - [x] Extend `crates/ecad/src/routing.rs`, `rules` and the KiCad codec with layer IDs, physical spans, pad shapes, arbitrary placement transforms and copper regions. Replace the quarter-turn placement assumption. Construct physical islands across all touching copper before comparing against the intended nets. Check shorts across differently named nets. Share the accepted outline, holes and placements with 05, 12 and 19.
-- [/] Test `board_from_sheet` by routing the divider from the saved bench file. Delete the SENSE via and inspect the isolated contact. Restore it, bridge SENSE to RET and require a short. Reopen after repair. Verify the original bench map, bottom-side placement and J1.2 binding independently.
+- [x] Test `board_from_sheet` by routing the divider from the saved bench file. Delete the SENSE via and inspect the isolated contact. Restore it, bridge SENSE to RET and require a short. Reopen after repair. Verify the original bench map, bottom-side placement and J1.2 binding independently.
 
 ## The first Custom revision
 
@@ -35,9 +35,9 @@ Keep `lince_ecad::Point` in integer nanometres. Parse exact source decimals befo
 
 ## One board through every operation
 
-- [/] Refactor Board routing, Board rules and Board fabrication to use one selected project revision. Keep B43 as a test. Draw outlines, cutouts and mounting holes. Place parts at arbitrary angles on either face.
+- [x] Refactor Board routing, Board rules and Board fabrication to use one selected project revision. Keep B43 as a test. Draw outlines, cutouts and mounting holes. Place parts at arbitrary angles on either face.
 - [x] Preview additions, removals and changed nets when the schematic changes. Match by identity across renames. Keep unrelated tracks and placement locks. Offer deliberate back-annotation for edits such as swapping equivalent pins. Reject an outdated proposal with its conflicting edits visible.
-- [/] Route by selecting a net or pad. Snap, bend, drag, push aside, lock, remove and undo individual tracks or whole routes. Show remaining connections from actual copper contact after every edit. Support through vias, plated and unplated holes, slots, rectangular and rounded pads, copper pours, thermal reliefs and keepouts.
+- [x] Route by selecting a net or pad. Snap, bend, drag, push aside, lock, remove and undo individual tracks or whole routes. Show remaining connections from actual copper contact after every edit. Support through vias, plated and unplated holes, slots, rectangular and rounded pads, copper pours, thermal reliefs and keepouts.
 - [x] Extend the top and bottom geometry in `ecad::routing` and `ecad::rules` to ordered copper and dielectric layers. Model layer spans, reference planes, differential pairs and length constraints. Apply the selected fabrication limits to widths, gaps, annular rings, drill sizes, masks and edge distances. Explain unsupported processes before release.
 - [x] Share the finished board geometry, component heights and connector frames with the assembly. Identify interference throughout insertion. Supply the exact copper, material stack, holes and component poses to 12 and 19. Mark stale results when a pour needs refilling.
 

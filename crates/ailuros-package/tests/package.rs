@@ -1023,6 +1023,27 @@ fn package_recovery_link_member_is_refused() {
 // ---------------------------------------------------------------------------------------------
 
 #[test]
+fn package_recovery_buffered_and_streamed_writes_match_the_reference_archive() {
+    // Many short headers fit the staging buffer. A single large payload
+    // and an archive with many long names each require the streaming path.
+    for snapshot in [sized(100, 1024, 24), sized(1, 300_000, 12), sized(640, 8, 200)] {
+        let (_scratch, destination) = destination();
+        let (manifest, members) = parts(&snapshot);
+        let reference = pack(&manifest, &members);
+        let receipt = publish(&snapshot, &destination, &Expectation::absent());
+        assert_eq!(receipt.sha256, digest(&reference));
+        assert_eq!(std::fs::read(&destination).unwrap(), reference);
+        let mut archive = Archive::open_path(&destination).unwrap();
+        let package = Package::validate(&mut archive, Limits::DEFAULT).unwrap();
+        assert_eq!(
+            Snapshot::from_package(&package, &mut archive).unwrap(),
+            snapshot
+        );
+        assert!(staging(&destination).is_empty());
+    }
+}
+
+#[test]
 fn package_recovery_write_then_reopen() {
     let (_scratch, destination) = destination();
     let receipt = publish(&divider("card-2"), &destination, &Expectation::absent());

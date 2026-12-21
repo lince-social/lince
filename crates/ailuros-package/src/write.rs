@@ -40,7 +40,7 @@ use crate::read::{Archive, Package, Source, hex};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Cursor, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -355,8 +355,44 @@ fn run(
     }
 }
 
+/// A small stored ZIP can patch its member headers in memory. Count the two
+/// copies of each name, leave room for both headers and the directory footer,
+/// and stream larger snapshots directly to disk as before.
+fn buffer_size(snapshot: &Snapshot, manifest: &[u8]) -> Option<usize> {
+    const BUDGET: usize = 256 * 1024;
+    let entries = std::iter::once((MANIFEST_NAME, manifest.len())).chain(
+        snapshot.members.iter().map(|(p, m)| (p.as_str(), m.bytes.len())),
+    );
+    let mut size = 128usize;
+    for (name, payload) in entries {
+        size = size
+            .checked_add(128)?
+            .checked_add(name.len().checked_mul(2)?)?
+            .checked_add(payload)?;
+        if size > BUDGET {
+            return None;
+        }
+    }
+    Some(size)
+}
+
 /// Write the container to the staged file, then flush and sync it.
-fn stage(snapshot: &Snapshot, manifest: &[u8], file: File) -> Result<()> {
+fn stage(snapshot: &Snapshot, manifest: &[u8], mut file: File) -> Result<()> {
+    if let Some(size) = buffer_size(snapshot, manifest) {
+        let buffer = Cursor::new(Vec::with_capacity(size));
+        let archive = encode(snapshot, manifest, buffer)?;
+        file.write_all(archive.get_ref())?;
+    } else {
+        encode(snapshot, manifest, &mut file)?;
+    }
+    file.flush()?;
+    file.sync_all()?;
+    Ok(())
+}
+
+/// Both paths use the same seekable encoder. In particular they write the
+/// same local headers and central directory, with no data descriptors.
+fn encode<W: Write + Seek>(snapshot: &Snapshot, manifest: &[u8], file: W) -> Result<W> {
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Stored)
         .unix_permissions(MEMBER_MODE);
@@ -367,10 +403,7 @@ fn stage(snapshot: &Snapshot, manifest: &[u8], file: File) -> Result<()> {
         writer.start_file(path.as_str(), options)?;
         writer.write_all(&member.bytes)?;
     }
-    let mut file = writer.finish()?;
-    file.flush()?;
-    file.sync_all()?;
-    Ok(())
+    Ok(writer.finish()?)
 }
 
 /// Validate the staged file, recheck the destination identity, replace and sync.

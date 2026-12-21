@@ -24000,6 +24000,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "Buffered and streamed saves preserve every byte of the stored container",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-package/tests/package.rs",
+       "name": "package_recovery_buffered_and_streamed_writes_match_the_reference_archive"
+      }
+     },
+     "positive": "Publish 100 short files, one large payload and 640 longer paths to fresh destinations.",
+     "failure": "A changed header, truncated payload, stale receipt or unremoved temporary fails the comparison.",
+     "expected": "The saved bytes, receipt digest and reopened snapshot agree with the independently packed manifest and original members in all three cases.",
+     "independent": "The test constructs a second ZIP from the manifest text and members in memory and hashes its complete contents.",
+     "units": "archive bytes, SHA-256 digest and member values",
+     "tolerance": "exact",
+     "evidence": "Rust assertions on published bytes, receipt identity, reopened members and staging inventory",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
     }
    ]
   },

@@ -477,7 +477,9 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            super::lamps::pause(w, &shared);
+            if let Err(why) = super::lamps::pause(w, &shared) {
+                return v.say(w, format!("Paused at the last solved instant · {why}"));
+            }
             v.say(
                 w,
                 "Paused the lamps' clock. An observation already recorded on real hardware is \

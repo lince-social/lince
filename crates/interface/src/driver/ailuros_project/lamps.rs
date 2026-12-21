@@ -1860,6 +1860,18 @@ impl Lamps {
         self.advance_bounded(now, usize::MAX).map(|r| r.emitted)
     }
 
+    /// Commit only the time reached by the solver. In particular a rejected
+    /// step must not move the clock used by Resume past a pending edge.
+    fn advance_paused(
+        &mut self,
+        clock: &std::cell::Cell<Option<u64>>,
+        requested: u64,
+    ) -> Result<u64, String> {
+        let advanced = self.advance(requested);
+        clock.set(Some(self.at_ns()));
+        advanced
+    }
+
     /// As [`Lamps::advance`], delivering at most `budget` timer events (Fidelity,
     /// `detail_binding`). A batch that ends early stands at the last instant whose events were
     /// all delivered, never at `now`: the lamps in detail integrate only that far, and
@@ -2185,7 +2197,8 @@ impl Lamps {
             Behavior::Timed { generation, .. } => {
                 self.agenda.retire_timer(index as u32, TIMER, generation);
             }
-            Behavior::Unpowered | Behavior::Stopped => return Ok(()),
+            Behavior::Unpowered => return Err("This copy has no supply. Use Restore power.".into()),
+            Behavior::Stopped => return Ok(()),
             Behavior::Detailed { .. } => (),
         }
         self.accounting.release(&Self::object(index), false);
@@ -2202,7 +2215,15 @@ impl Lamps {
         self.advance(now)?;
         match self.lamps.get(index).map(|l| &l.behavior) {
             Some(Behavior::Stopped) => (),
-            Some(_) => return Ok(()),
+            Some(Behavior::Unpowered) => {
+                return Err("This copy has no supply. Use Restore power.".into());
+            }
+            Some(Behavior::Detailed { .. }) => {
+                return Err("This copy already runs the detailed circuit.".into());
+            }
+            Some(Behavior::Timed { .. }) => {
+                return Err("This copy already runs the timed light.".into());
+            }
             None => return Err(format!("there is no lamp {}", index + 1)),
         }
         self.require_timer(Some(index))?;
@@ -2218,7 +2239,15 @@ impl Lamps {
             .lamps
             .get_mut(index)
             .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
-        lamp.frozen = hold.then_some(lamp.on);
+        if hold {
+            if matches!(lamp.behavior, Behavior::Stopped | Behavior::Unpowered) {
+                return Err("Start the copy or restore power before freezing its light.".into());
+            }
+            // A second press leaves the original held sample alone.
+            lamp.frozen.get_or_insert(lamp.on);
+        } else {
+            lamp.frozen = None;
+        }
         Ok(())
     }
 
@@ -2622,6 +2651,8 @@ pub(crate) fn run(w: &mut World, shared: &Rc<Shared>) {
     // again at once (`schedule` finds it due).
     let advanced = shared.work.lamps.borrow_mut().advance_bounded(at, BATCH);
     if let Err(why) = &advanced {
+        shared.work.paused_at.set(Some(shared.work.lamps.borrow().at_ns()));
+        w.set(shared.work.paused, true);
         w.notices.push(Arc::from(format!("The lamps stopped: {why}")));
     }
     let backlog = advanced.as_ref().map_or(0, |r| r.backlog);
@@ -2718,13 +2749,13 @@ fn schedule(w: &mut World, shared: &Rc<Shared>) {
 }
 
 /// `Pause`: the lamps' clock stops where it is; nothing is due while it is stopped.
-pub(crate) fn pause(w: &mut World, shared: &Rc<Shared>) {
+pub(crate) fn pause(w: &mut World, shared: &Rc<Shared>) -> Result<(), String> {
+    let mut paused = Ok(());
     if shared.work.paused_at.get().is_none() {
         let at = now(shared);
-        shared.work.paused_at.set(Some(at));
-        if let Err(why) = shared.work.lamps.borrow_mut().advance(at) {
-            w.notices.push(Arc::from(format!("The lamps stopped · {why}")));
-        }
+        paused = shared.work.lamps.borrow_mut()
+            .advance_paused(&shared.work.paused_at, at)
+            .map(|_| ());
         publish(w, shared);
     }
     if let Some(id) = shared.work.wake.take() {
@@ -2732,6 +2763,7 @@ pub(crate) fn pause(w: &mut World, shared: &Rc<Shared>) {
     }
     w.set(shared.work.paused, true);
     shared.changed(w);
+    paused
 }
 
 /// `Resume`: the lamps' clock goes on from the instant it was paused at.
@@ -2758,14 +2790,15 @@ pub(crate) fn step(w: &mut World, shared: &Rc<Shared>, ns: u64) -> String {
     watch(w, shared);
     if let Err(why) = shared.work.detail.studies_ready() { return why }
     if let Err(why) = shared.work.lamps.borrow().fresh() { return why }
-    if shared.work.paused_at.get().is_none() {
-        pause(w, shared);
+    if shared.work.paused_at.get().is_none()
+        && let Err(why) = pause(w, shared)
+    {
+        return format!("The step stopped: {why}");
     }
     let from = now(shared);
     let to = from.saturating_add(ns);
-    shared.work.paused_at.set(Some(to));
     let before = shared.work.lamps.borrow().total_edges();
-    let advanced = shared.work.lamps.borrow_mut().advance(to);
+    let advanced = shared.work.lamps.borrow_mut().advance_paused(&shared.work.paused_at, to);
     publish(w, shared);
     shared.changed(w);
     match advanced {
@@ -2784,17 +2817,17 @@ pub(crate) fn step_to_light(w: &mut World, shared: &Rc<Shared>, index: usize) ->
     watch(w, shared);
     shared.work.detail.studies_ready()?;
     shared.work.lamps.borrow().fresh()?;
-    pause(w, shared);
+    pause(w, shared)?;
     let at = now(shared);
     let (before, to) = {
         let lamps = shared.work.lamps.borrow();
         (lamps.edges(index).ok_or("Select a copy")?,
          lamps.due(index).ok_or("The selected copy has no pending timed edge")?)
     };
-    let moved = shared.work.lamps.borrow_mut().advance(to)?;
-    shared.work.paused_at.set(Some(to));
+    let advanced = shared.work.lamps.borrow_mut().advance_paused(&shared.work.paused_at, to);
     publish(w, shared);
     shared.changed(w);
+    let moved = advanced?;
     let after = shared.work.lamps.borrow().edges(index).ok_or("Copy no longer present")?;
     Ok(format!("Copy {} emitted {} change(s) at its saved deadline · {} ns elapsed · {moved} room change(s) · paused",
         index + 1, after.saturating_sub(before), to.saturating_sub(at)))
@@ -2867,6 +2900,7 @@ pub(crate) fn control(
         let mut lamps = shared.work.lamps.borrow_mut();
         let copy = index + 1;
         if matches!(action,"Use timed light"|"Use terminal equivalent") { lamps.advance(at)?; }
+        let running_timer = lamps.due(index).is_some();
         match action {
             "Start in detail" => lamps.start_detailed(index,at).map(|()|format!("Copy {copy} restarted with the detailed circuit, charged to the lower threshold.")),
             "Stop copy" => lamps.stop(index, at).map(|()| {
@@ -2882,20 +2916,28 @@ pub(crate) fn control(
                 .freeze(index, false)
                 .map(|()| format!("Copy {copy}'s light follows its behavior again.")),
             "Use terminal equivalent" => lamps.set_equivalent(index, true).map(|()| {
+                if !running_timer {
+                    return format!("Copy {copy} will use the terminal equivalent when its timer starts.");
+                }
                 format!(
                     "Copy {copy}'s timer runs as its terminal equivalent: the light and the \
                      current at its supply's terminals, one load, no internal element."
                 )
             }),
             "Use timed light" => lamps.set_equivalent(index, false).map(|()| {
+                if !running_timer {
+                    return format!("Copy {copy} will supply light alone when its timer starts.");
+                }
                 format!("Copy {copy}'s timer supplies the light alone; its energy is estimated once.")
             }),
             "Replay trace" => lamps.replay(index, true).map(|n| {
                 format!("Copy {copy} replays its last {n} recorded interval(s) from its next edge.")
             }),
-            _ => lamps
+            "Stop replay" if lamps.replaying(index) == Some(true) => lamps
                 .replay(index, false)
                 .map(|_| format!("Copy {copy} is back on its half-period.")),
+            "Stop replay" => Err(format!("Copy {copy} is not replaying a trace.")),
+            _ => Err(format!("Unknown lamp action {action}.")),
         }
     };
     if action == "Start in detail" && said.is_ok() {
@@ -3280,7 +3322,7 @@ pub(crate) fn resume_room(
     }
     shared.work.paused_at.set(Some(t0));
     if paused {
-        pause(w, shared);
+        pause(w, shared)?;
         publish(w, shared);
     } else {
         resume(w, shared)?;
@@ -3969,6 +4011,56 @@ mod tests {
         assert_eq!(batched.delivered, whole.delivered, "the same events, in the same order");
         assert_eq!(batched.total_edges(), whole.total_edges());
         assert_eq!(batched.next_due(), whole.next_due());
+    }
+
+    #[test]
+    fn a_refused_lamp_step_resumes_at_the_last_solved_instant() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let i = lamps.add_timed(0);
+        let clock = std::cell::Cell::new(None);
+        assert_eq!(lamps.advance_paused(&clock, 490 * MS).unwrap(), 0);
+        assert_eq!(clock.get(), Some(490 * MS));
+        for refused in [u64::MAX, 20 * MS] {
+            assert!(lamps.advance_paused(&clock, refused).is_err());
+            assert_eq!(clock.get(), Some(490 * MS));
+            assert_eq!(lamps.due(i), Some(500 * MS));
+            assert_eq!(lamps.edges(i), Some(0));
+        }
+        assert_eq!(lamps.advance_paused(&clock, clock.get().unwrap() + 10 * MS).unwrap(), 1);
+        assert_eq!(clock.get(), Some(500 * MS));
+        assert_eq!(lamps.edges(i), Some(1));
+        assert_eq!(lamps.due(i), Some(1000 * MS));
+    }
+
+    #[test]
+    fn stopped_unpowered_and_running_copies_need_distinct_commands() {
+        let mut room = Lamps::new(Circuit::BLINK);
+        let a = room.add_timed(0);
+        let b = room.add_timed(0);
+        assert!(room.start(a, 0).is_err());
+        room.freeze(a, true).unwrap();
+        room.advance(500 * MS).unwrap();
+        room.freeze(a, true).unwrap();
+        assert_eq!(room.shown(a), Some(true));
+        assert_eq!(room.on(a), Some(false));
+        room.cut(a, 500 * MS).unwrap();
+        assert!(room.start(a, 500 * MS).is_err());
+        assert!(room.stop(a, 500 * MS).is_err());
+        assert!(room.freeze(a, true).is_err());
+        assert_eq!(room.shown(a), Some(false));
+        assert_eq!(room.live_timers(), 1);
+        assert_eq!(room.due(a), None);
+        assert_eq!(room.due(b), Some(1000 * MS));
+        room.restore(a, 550 * MS).unwrap();
+        assert_eq!(room.due(a), Some(1050 * MS));
+        room.detail(a, 600 * MS).unwrap();
+        assert!(room.start(a, 600 * MS).is_err());
+        assert_eq!(room.solvers(), 1);
+        room.stop(a, 600 * MS).unwrap();
+        assert_eq!(room.solvers(), 0);
+        room.start(a, 620 * MS).unwrap();
+        assert_eq!(room.due(a), Some(1120 * MS));
+        assert_eq!(room.due(b), Some(1000 * MS));
     }
 
     /// Fidelity line 40: stop, freeze and replay are separate from each other, from Pause and

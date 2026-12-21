@@ -21660,6 +21660,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "Offscreen light, battery and heat consumers bind to the selected copy",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_lamp_scope"
+     },
+     "positive": "Add a sensor to a timed lamp, then request current and individual losses.",
+     "failure": "A step is refused until the terminal load or the missing losses are available.",
+     "expected": "The correct study holds the clock and the uncovered signal is named in each refusal.",
+     "independent": "The timer supplies light alone, the equivalent supplies terminal current and only the circuit supplies each resistor loss.",
+     "units": "consumer names, required outputs and states",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
     }
    ]
   },
@@ -21744,6 +21759,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "Exactly one emitter and one electrical owner supply copy two",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_lamp_scope"
+     },
+     "positive": "Read the terminal power with the timer on, then off, and return to a light without a load.",
+     "failure": "A request for individual losses prevents stepping the terminal equivalent.",
+     "expected": "The live terminal load is 0.050166667 W on and zero off. Only the signal model estimates 0.025083333 J per cycle.",
+     "independent": "5 V times 10 mA plus the current to charge 10 µF by 5/3 V in 0.5 s gives on power. The other half cycle is off.",
+     "units": "W, J and solver counts",
+     "tolerance": "exact controls and counts, values rounded to 0.000000001 W or J",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
     }
    ]
   },
@@ -21791,6 +21821,39 @@
      "units": "ns",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "A paused copy separates a held display, live signal, trace and stopped timer",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_lamp_scope"
+     },
+     "positive": "Repeat Freeze around an edge. Release, replay, stop, start and cut the selected copy.",
+     "failure": "Reject a step without a pending edge and a new start while detailed, live or unpowered.",
+     "expected": "The held display remains on even while the terminal current and output go to zero. One other timer survives Stop.",
+     "independent": "The restored oscillator starts high and reverses after half its one second period.",
+     "units": "ns, light states, W and live timers",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "Start, Stop and Freeze obey the state of each lamp",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/lamps.rs",
+       "name": "stopped_unpowered_and_running_copies_need_distinct_commands"
+      }
+     },
+     "positive": "Freeze twice with an edge in between, cut and restore the supply, study the circuit, stop it and restart it.",
+     "failure": "Reject starting a running or unpowered model and reject freezing or stopping the unpowered light.",
+     "expected": "The held light stays on while its behavior turns off. The other lamp keeps the edge at 1000 ms. The restarted lamp schedules 1120 ms.",
+     "independent": "Half of the one second blink period added to the separate start times of 0, 550 and 620 ms.",
+     "units": "ns, timer and solver counts, light state",
+     "tolerance": "exact",
+     "evidence": "Rust result with the held sample, actual behavior and independent next deadlines asserted separately",
      "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
     }
    ]
@@ -21858,6 +21921,21 @@
      "tolerance": "64 maximum",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "One detailed exception in an offline room of 256 inherited timers",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_room_copy_reopen"
+     },
+     "positive": "Reopen on a clean recipient, enter copy 17 and accept the circuit.",
+     "failure": "Opening the view alone must not change the shared default and the other 255 copies must remain timed.",
+     "expected": "One circuit and 255 timers while the exception is active. Inherit returns 256 timers with the last copy still timed.",
+     "independent": "Subtract the one exception from the number of placements saved by the other installation.",
+     "units": "placements, running timers and circuits",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
     }
    ]
   },
@@ -21905,6 +21983,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "Resolve the updated boundary before each attempted replacement",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_lamp_scope"
+     },
+     "positive": "Add and remove dependencies from the same copy without disturbing the other timer.",
+     "failure": "A battery forbids light alone. A hidden current assertion still forbids the replacement after heat is detached.",
+     "expected": "Two timers become one timer and one circuit until the last internal observer leaves.",
+     "independent": "Enumerate the requests left after removing first the display, then the heat study, then the hidden assertion.",
+     "units": "consumer names, timers and solves",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
     }
    ]
@@ -21971,6 +22064,21 @@
      "units": "V",
      "tolerance": "per divider voltage bound",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "Closing the display removes its probes while leaving the independent assertion active",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_lamp_scope"
+     },
+     "positive": "Bind an internal probe and a hidden assertion to the same circuit. Close the probe display.",
+     "failure": "Inherit cannot remove the detailed circuit before the last internal current request leaves.",
+     "expected": "The two probe readouts clear and the circuit remains active until the assertion is removed.",
+     "independent": "One battery still requires a load but permits a terminal equivalent after the current assertion is removed.",
+     "units": "probe states and active solver counts",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
     }
    ]
@@ -22055,6 +22163,39 @@
      "units": "events and ns",
      "tolerance": "Exact counts, instants and ordering",
      "evidence": "Agenda and room assertions with the first differing batch or delivery",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "A powered timer obeys its saved edge deadline without a running circuit",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_lamp_scope"
+     },
+     "positive": "Advance a paused oscillator at successive deadlines. Restore supply and step again.",
+     "failure": "A stopped lamp has no scheduled edge. An unmet current or heat request prevents stepping.",
+     "expected": "The next complete interval and the first after power returns each last 500000000 ns.",
+     "independent": "Half of the authored one second period from a known edge or a fresh power input.",
+     "units": "ns and edge counts",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
+    },
+    {
+     "claim": "A failed advance cannot commit the requested instant to the paused clock",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/lamps.rs",
+       "name": "a_refused_lamp_step_resumes_at_the_last_solved_instant"
+      }
+     },
+     "positive": "Pause just before the first edge and resume by the missing interval after two refused advances.",
+     "failure": "Refuse an overflowing instant and an instant before the last solved value.",
+     "expected": "Both refusals preserve 490 ms, no edge and a deadline at 500 ms. The next 10 ms delivers exactly one edge.",
+     "independent": "A half cycle of the authored one second period ends at 500 ms and the next at 1000 ms.",
+     "units": "ns, delivered edges",
+     "tolerance": "exact",
+     "evidence": "Rust result for the separately observed clock, deadline and edge count before and after refusal",
      "limits": "r_0A6FWQDZ6GC2K8GYCF8484NJQM"
     }
    ]

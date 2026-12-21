@@ -529,8 +529,10 @@ fn stop_all(w: &mut World, shared: &Rc<Shared>) -> String {
         ended.push("the bench run".to_owned());
     }
     if shared.work.wake.get().is_some() {
-        lamps::pause(w, shared);
-        ended.push("the room's clock".to_owned());
+        ended.push(match lamps::pause(w, shared) {
+            Ok(()) => "the room's clock".to_owned(),
+            Err(why) => format!("the room's clock at the last solved instant ({why})"),
+        });
     }
     shared.changed(w);
     let display = shared.session.borrow().display().to_owned();

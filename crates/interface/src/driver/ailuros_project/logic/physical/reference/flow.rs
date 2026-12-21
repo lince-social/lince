@@ -58,6 +58,16 @@ fn inspect(s: &Session, choice: &Selection, plan: &Plan, route: &Record) {
     let rc = rc.unwrap();
     assert!(!rc.is_empty());
     let differences = chip::spef::compare(&layout, &rc);
+    if !differences.is_empty() {
+        for (name, net) in layout.nets.iter().filter(|(_, net)| !net.supply) {
+            let extracted = rc.get(name);
+            if !extracted.is_some_and(|n| n.pins.keys().eq(net.ends.iter())) {
+                let pins = extracted.map(|n| n.pins.keys().collect::<Vec<_>>());
+                println!("First terminal mismatch on {name} · DEF {:?} · SPEF {pins:?}", net.ends);
+                break;
+            }
+        }
+    }
     assert!(differences.is_empty(), "{differences:?}");
     let cap: f64 = rc.values().map(|net| net.capacitance_ff).sum();
     let resistance: f64 = rc.values().map(|net| net.series_sum()).sum();
@@ -161,9 +171,6 @@ fn route_and_time_registered_pixels() {
         // Two eight-bit input banks, eight result flops and eight output ports.
         assert_eq!((margins.setup.len(), margins.hold.len()), (32, 32));
         assert!(margins.passed(), "{}", margins.describe());
-        if let Err(error) = physical {
-            std::panic::resume_unwind(error);
-        }
         let previous = jobs::prepare(s, STUDY, stage.clone()).unwrap();
         let changed = Clock {
             period_ns: 9.,
@@ -181,5 +188,8 @@ fn route_and_time_registered_pixels() {
         assert!(jobs::prepare(s, STUDY, stage).is_err());
         assert!(route.product_text(s, "layout", "route.def").is_err());
         println!("Constraint edit withdrew the retained timing result · {why}");
+        if let Err(error) = physical {
+            std::panic::resume_unwind(error);
+        }
     });
 }

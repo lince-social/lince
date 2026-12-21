@@ -42,7 +42,9 @@ set_wire_rc -clock -layer {v}
 global_placement -density {density}
 detailed_placement
 estimate_parasitics -placement
-clock_tree_synthesis -root_buf {buf} -buf_list {buf}
+# The reviewed clock network permits only these buffers. A balancing
+# inverter would add a sink without a reviewed circuit or power model.
+clock_tree_synthesis -root_buf {buf} -buf_list {buf} -dont_use_dummy_load
 global_connect
 detailed_placement
 check_placement -verbose

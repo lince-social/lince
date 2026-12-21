@@ -212,7 +212,10 @@ fn silicon_review() {
         assert!(constraints.contains("set_input_delay 1 -clock core [all_inputs -no_clocks]"));
         assert!(constraints.contains("set_load -min -pin_load 0 [get_ports result*]"));
         assert!(constraints.contains("set_load -max -pin_load 0.006 [get_ports result*]"));
-        assert!(std::str::from_utf8(&files["script"]).unwrap().contains("clock_tree_synthesis"));
+        let script = std::str::from_utf8(&files["script"]).unwrap();
+        let clock = script.lines().find(|line| line.starts_with("clock_tree_synthesis ")).unwrap();
+        assert!(clock.contains("-root_buf ") && clock.contains("-buf_list "));
+        assert!(clock.split_whitespace().any(|arg| arg == "-dont_use_dummy_load"));
         Ok(BTreeMap::from([
             ("route.def".into(),b"DESIGN lince_top ;\nEND COMPONENTS\n+ ROUTED\nEND NETS\nEND DESIGN\n".to_vec()),
             ("layout.v".into(),files["netlist"].clone()),

@@ -414,6 +414,8 @@ fn explain(
 /// those while the project is open, before dispatch and before adoption.
 pub(super) fn ready_for_target(session: &Session, controller: &Controller) -> Result<(), String> {
     let (target, _, pins) = target_and_pins(session, controller)?;
+    let main = super::member(session, controller, "src/main.rs")?;
+    lince_ailuros::project::c3::pins::check(&main, &pins)?;
     if pins.nets().is_empty() && revision_of(session, controller)?.is_none() {
         // The unbound starter is still useful for a bench build. The
         // resulting artifact has no board revision and cannot be installed.

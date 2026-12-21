@@ -125,6 +125,7 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
         cancel,
         store,
     } = jobs;
+    let before = crate::project::source_sha384(root)?;
     let steps = plan(root, tools)?;
     let closure = closure_of(root)?;
     let mut ran: Vec<Ran> = Vec::with_capacity(steps.len());
@@ -225,7 +226,13 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
         }
     }
     let elf = elf.ok_or("The build step left no linked program")?;
+    if before != crate::project::source_sha384(root)? {
+        return Err("Firmware sources or the board changed during compilation. Build again.".into());
+    }
     let artifact = adopt_build(root, &outputs, &elf)?;
+    if artifact.source_sha384 != before {
+        return Err("Firmware changed while the image was being adopted. Build again.".into());
+    }
     Ok((artifact, ran))
 }
 

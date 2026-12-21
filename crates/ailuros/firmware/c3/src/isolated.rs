@@ -19,12 +19,15 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 
 #[main]
 fn main() -> ! {
-    let p = esp_hal::init(esp_hal::Config::default());
-    let mut serial = Uart::new(p.UART1, Config::default())
+    let peripherals = esp_hal::init(esp_hal::Config::default());
+    let pin_sim_rx = peripherals.GPIO6; // input
+    let pin_sim_tx = peripherals.GPIO7; // output
+    let pin_isolated = peripherals.GPIO4; // input
+    let mut serial = Uart::new(peripherals.UART1, Config::default())
         .unwrap()
-        .with_rx(p.GPIO6)
-        .with_tx(p.GPIO7);
-    let isolated = Input::new(p.GPIO4, InputConfig::default().with_pull(Pull::Up));
+        .with_rx(pin_sim_rx)
+        .with_tx(pin_sim_tx);
+    let isolated = Input::new(pin_isolated, InputConfig::default().with_pull(Pull::Up));
     let mut control = Controller::default();
     let mut incoming = Receiver::new();
     let mut byte = [0; 1];

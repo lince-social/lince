@@ -904,7 +904,7 @@ fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose) {
     };
     let asked = match asked {
         Ok(asked) => asked,
-        Err(why) => return v.say(w, format!("Nothing was built: {why}.")),
+        Err(why) => return v.say(w, format!("Nothing was built: {}.", why.trim_end_matches('.'))),
     };
     let digest = {
         let session = shared.session.borrow();

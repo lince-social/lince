@@ -9646,13 +9646,31 @@
      "test": {
       "case": "ailuros_firmware_pins"
      },
-     "positive": "Define a GPIO connector, create the 15 files, select the target, bind all three nets, replace a source line, save and refresh.",
-     "failure": "Refuse a plain design, duplicate firmware, GPIO collision, missing net and absent board revision.",
-     "expected": "The project gets exactly one source edit and five separate unrun results. Neither rejected build starts a worker.",
+     "positive": "Define a GPIO connector, create the 15 files, select the target, bind all three nets, replace the newly mapped GPIO9 with GPIO10 in the Rust source, save and refresh.",
+     "failure": "Refuse a plain design, duplicate firmware, GPIO collision, mismatched output role, missing net and absent board revision.",
+     "expected": "The project gets exactly one IDE edit and five separate unrun results. No rejected build starts a worker, including the hand-edited main.rs that disagrees with the pin map.",
      "independent": "Divider has SENSE, VIN and RET. It has no RET_typo. The generated project carries the ESP32-C3 target and no installation record.",
      "units": "GPIO numbers, named nets, source files and edit counts",
      "tolerance": "exact",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "The Rust sensor, isolated and paired adapters use the pins selected in the Inspector",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros/tests/ailuros_c3.rs",
+       "name": "the_inspector_rebinds_every_c3_adapter_without_rewriting_user_code"
+      }
+     },
+     "positive": "Move each of three sensor pins, the isolated UART TX and the watchdog, then reverse each change.",
+     "failure": "Replace a declaration by hand, leave the source behind, or add another unbound GPIO.",
+     "expected": "The ADC alias and each selected pin change together. The rebuilt source retains the comment and a reverse edit restores every byte. Each mismatch stops the build.",
+     "independent": "Read the affected peripheral names in each generated entry point and compare the original bytes on reversal.",
+     "units": "GPIO number and source bytes",
+     "tolerance": "exact",
+     "evidence": "Rust test result for the selected revision, plus the changed application bytes in firmware_target.",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
@@ -9777,9 +9795,9 @@
        "name": "firmware_target"
       }
      },
-     "positive": "Admit the original C3 image",
+     "positive": "Admit the original C3 image. After moving the indicator to GPIO9, update the Rust assignment and rebuild offline from the original locked registry.",
      "failure": "Move the indicator to GPIO 9 or substitute an S3 image",
-     "expected": "Refuse the stale pin bindings and the wrong chip before device access",
+     "expected": "Refuse the stale pin bindings, a disagreement with the Rust assignment and the wrong chip before device access. Rebuild with changed application bytes and identical bootloader and partition bytes.",
      "independent": "A connection sentinel records any attempt to reach a device.",
      "units": "none",
      "tolerance": "exact",

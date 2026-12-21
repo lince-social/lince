@@ -55,6 +55,39 @@ fn unfamiliar_text_is_read_only_even_inside_an_otherwise_writable_batch() {
 }
 
 #[test]
+fn a_pin_edit_rejects_unknown_schemas_and_invalid_pairs_atomically() {
+    const PINS: &str = "firmware/c3/pins.json";
+    let (mut session, _) = Session::new_project("Pin assignments", Seed::Sheet).unwrap();
+    let old = r#"{"schema":"lince.pin-bindings/1","by_signal":{"sensor":{"gpio":3,"role":"analog","net":null},"indicator":{"gpio":8,"role":"output","net":null}}}"#;
+    let new = old.replace("\"gpio\":8", "\"gpio\":9");
+    session.stage_source(MAIN, BEFORE.to_vec(), Role::Source).unwrap();
+    session.stage_source(PINS, old.as_bytes().to_vec(), Role::Source).unwrap();
+    let edit = |pins: &str| Edit::Batch(vec![source(MAIN, AFTER), source(PINS, pins.as_bytes())]);
+    for bad in [
+        old.replace("/1", "/2"),
+        old.replace("\"gpio\":8", "\"gpio\":3"),
+        old.replace("\"gpio\":8", "\"gpio\":11"),
+        old.replace("\"gpio\":3", "\"gpio\":7"),
+        old.replace("\"net\":null", "\"extra\":true"),
+        old.replace("output", "mystery"),
+    ] {
+        assert!(refusal(&session, edit(&bad)).contains(PINS));
+        assert_eq!(session.bytes_of(PINS), Some(old.as_bytes()));
+        assert_eq!(session.bytes_of(MAIN), Some(BEFORE));
+    }
+    let accepted = session.preview(&edit(&new)).unwrap();
+    session.apply(accepted).unwrap();
+    assert_eq!(session.bytes_of(PINS), Some(new.as_bytes()));
+    assert_eq!(session.bytes_of(MAIN), Some(AFTER));
+    session.undo().unwrap();
+    assert_eq!(session.bytes_of(PINS), Some(old.as_bytes()));
+    assert_eq!(session.bytes_of(MAIN), Some(BEFORE));
+    let unknown = "firmware/c3/data/pins.json";
+    session.stage_source(unknown, old.as_bytes().to_vec(), Role::Source).unwrap();
+    assert!(refusal(&session, source(unknown, new.as_bytes())).contains(unknown));
+}
+
+#[test]
 fn a_whole_source_edit_is_one_guarded_undoable_edit() {
     let (mut session, _) = Session::new_project("Lamp", Seed::Sheet).expect("a project");
     session

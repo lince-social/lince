@@ -1751,3 +1751,44 @@ fn installation_checks_the_device_again_and_records_only_a_verified_running_imag
     assert!(refused.contains("board revision changed"), "{refused}");
     assert_eq!(untouched.identified, 0);
 }
+
+/// The actual peripheral fields in all three entry points must follow the
+/// selected GPIO. Preserve a builder's unrelated references to the old pad.
+#[test]
+fn the_inspector_rebinds_every_c3_adapter_without_rewriting_user_code() {
+    use lince_ailuros::firmware::{Application, Controller};
+    let controller = Controller { placement: "17".into(), folder: "head".into() };
+    for (app, signal, before, after) in [
+        (Application::Sensor, "sensor", 3, 2),
+        (Application::Sensor, "sensor_present", 4, 5),
+        (Application::Sensor, "indicator", 8, 9),
+        (Application::Isolated, "sim_tx", 7, 10),
+        (Application::Paired, "watchdog", 1, 9),
+    ] {
+        let files = app.members(&controller, profile::C3_BOARD).unwrap()
+            .into_iter().collect::<BTreeMap<_, _>>();
+        let old = PinBindings::read(&files["firmware/head/pins.json"], Chip::Esp32C3).unwrap();
+        let mut new = old.clone();
+        let pad = new.by_signal.get_mut(signal).unwrap();
+        assert_eq!(pad.gpio, before);
+        pad.gpio = after;
+        let mut source = files["firmware/head/src/main.rs"].clone();
+        let note = format!("// Original assignment was peripherals.GPIO{before}\r\n");
+        source.extend_from_slice(note.as_bytes());
+        let updated = c3::pins::remap(&source, &old, &new).unwrap();
+        let text = std::str::from_utf8(&updated).unwrap();
+        assert!(text.ends_with(&note));
+        assert!(text.contains(&format!("let pin_{signal} = peripherals.GPIO{after};")));
+        if signal == "sensor" {
+            assert!(text.contains("use esp_hal::peripherals::GPIO2 as SensorPad;"));
+            assert!(!text.contains("GPIO3 as SensorPad"));
+        }
+        assert!(c3::pins::check(&source, &new).is_err());
+        assert!(c3::pins::check(&updated, &old).is_err());
+        assert_eq!(c3::pins::remap(&updated, &new, &old).unwrap(), source);
+        let hand_edit = text.replace(&format!("let pin_{signal} ="), "let custom =");
+        assert!(c3::pins::remap(hand_edit.as_bytes(), &new, &old).is_err());
+        let duplicate = format!("{text}\nlet extra = peripherals.GPIO2;\n");
+        assert!(c3::pins::check(duplicate.as_bytes(), &new).is_err());
+    }
+}

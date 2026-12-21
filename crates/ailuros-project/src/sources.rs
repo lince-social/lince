@@ -99,6 +99,44 @@ pub fn firmware_text(path: &str, bytes: &[u8]) -> bool {
         && std::str::from_utf8(bytes).is_ok()
 }
 
+/// The Inspector can replace an existing v1 C3 pin map together with
+/// src/main.rs in one journal edit. Other JSON and future schemas stay
+/// read-only. The target adapter also checks actual Rust assignments.
+pub(crate) fn firmware_pins(path: &str, bytes: &[u8]) -> bool {
+    let Some((folder, "pins.json")) = path.strip_prefix("firmware/").and_then(|s| s.split_once('/')) else {
+        return false;
+    };
+    if folder.is_empty() || bytes.len() > 65_536 {
+        return false;
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Document {
+        schema: String,
+        by_signal: std::collections::BTreeMap<String, Pad>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Pad {
+        gpio: u8,
+        role: String,
+        net: Option<String>,
+    }
+    let Ok(doc) = serde_json::from_slice::<Document>(bytes) else {
+        return false;
+    };
+    let mut used = std::collections::BTreeSet::new();
+    doc.schema == "lince.pin-bindings/1" && doc.by_signal.len() <= 64
+        && doc.by_signal.iter().all(|(signal, pin)| {
+            !signal.is_empty() && signal.len() <= 64
+                && signal.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+                && matches!(pin.role.as_str(), "input" | "output" | "open-drain" | "analog" | "clock" | "reset")
+                && pin.gpio <= 10 && (pin.role != "analog" || pin.gpio <= 4)
+                && used.insert(pin.gpio)
+                && pin.net.as_ref().is_none_or(|n| !n.is_empty() && n.len() <= 128 && !n.chars().any(char::is_control))
+        })
+}
+
 /// Whether one file admits the edits its family can express.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Support {
@@ -409,7 +447,7 @@ impl Registry {
     pub fn support(&self, path: &str, bytes: &[u8]) -> Support {
         match self.handler(path) {
             Some(handler) => handler.support_at(path, bytes),
-            None if firmware_text(path, bytes) => Support::Writable,
+            None if firmware_text(path, bytes) || firmware_pins(path, bytes) => Support::Writable,
             None => Support::read_only(format!(
                 "{path} belongs to no known source family, so it is kept exactly as it arrived"
             )),

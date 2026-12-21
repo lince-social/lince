@@ -549,6 +549,43 @@ fn firmware_target() {
         results.line(Stage::TargetBuild, &moved_sources)
     );
 
+    // Editing just the document cannot produce an image with the old
+    // Rust peripheral and the new map. Apply the Inspector's source edit
+    // and rebuild against the already locked registry, without a fetch.
+    let conflict = c3::tree(&root, Chip::Esp32C3).expect_err("the firmware still uses GPIO8");
+    assert!(conflict.contains("pin_indicator") && conflict.contains("GPIO9"), "{conflict}");
+    let main_path = root.join("src/main.rs");
+    let main = fs::read(&main_path).unwrap();
+    let edited = c3::pins::remap(&main, &bindings, &reread).unwrap();
+    assert!(std::str::from_utf8(&edited).unwrap().contains("pin_indicator = peripherals.GPIO9;"));
+    fs::write(&main_path, &edited).unwrap();
+    let (rebuilt, again) = c3::chain::build(
+        &root,
+        c3::chain::Jobs {
+            tools: &tools,
+            shim: &shim,
+            scratch: &jobs,
+            budget: &budget,
+            cancel: &cancel,
+            store: &mut store,
+        },
+    )
+    .expect("link the changed board program offline");
+    assert_eq!(again.len(), 3);
+    assert!(again[0].skipped.is_some(), "the original vendor tree was not reused");
+    assert!(again[1..].iter().all(|step| step.skipped.is_none()));
+    assert_eq!(budget.free(), free);
+    assert_eq!(fs::read(&main_path).unwrap(), edited);
+    assert_eq!(fs::read(root.join("Cargo.lock")).unwrap(), lock_before);
+    assert_eq!(rebuilt.bindings_sha384, c3::bindings_sha384(&reread).unwrap());
+    assert_eq!(rebuilt.source_sha384, project::source_sha384(&root).unwrap());
+    let next = rebuilt.verify(&root).expect("verify the rebuilt map");
+    assert_eq!(images[0], next[0], "unchanged boot loader");
+    assert_eq!(images[1], next[1], "unchanged partition table");
+    assert_ne!(images[2], next[2], "the application must drive the moved pin");
+    assert!(rebuilt.build.as_ref().unwrap().revision.is_none());
+    eprintln!("GPIO8 → GPIO9: rebuilt offline and verified the changed application at 0x10000");
+
     eprintln!(
         "the chain ran end to end in {:.1} s",
         whole.elapsed().as_secs_f64()

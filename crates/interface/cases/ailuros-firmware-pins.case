@@ -68,7 +68,7 @@ click button "Select target" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "firmware/*/ now targets esp32c3. Results from before this change are stale."
 wait for label "Wired build check" in "Ailuros Project" value "not ready · A wired build needs every pin on an actual net: *indicator*GPIO8*names no net*sensor*GPIO3*names no net*sensor_present*GPIO4*names no net"
 
-# Exercise the net-name check in isolation. Every contact below is an input.
+# Exercise the name and role checks with an unbound synthetic fixture.
 # Checking a sheet name confers no electrical rating or permission to write a board.
 click field "Firmware net" in "Ailuros Project"
 key Ctrl+A
@@ -101,6 +101,12 @@ wait for label "Mapped pins" in "Ailuros Project" value "indicator · GPIO8 · o
 click field "GPIO" in "Ailuros Project"
 key Ctrl+A
 type "9"
+click button "Map pin" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The pin map was not changed: src/main.rs uses *indicator* as output.*"
+wait for label "Mapped pins" in "Ailuros Project" value "indicator · GPIO8 · output · no net*sensor · GPIO3 · analog · net SENSE*sensor_present · GPIO4 · input · net VIN"
+click field "Pin role" in "Ailuros Project"
+key Ctrl+A
+type "output"
 click field "Firmware net" in "Ailuros Project"
 key Ctrl+A
 type "RET_typo"
@@ -114,7 +120,7 @@ key Ctrl+A
 type "RET"
 click button "Map pin" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Mapped indicator to GPIO9.*"
-wait for label "Mapped pins" in "Ailuros Project" value "indicator · GPIO9 · input · net RET*sensor · GPIO3 · analog · net SENSE*sensor_present · GPIO4 · input · net VIN"
+wait for label "Mapped pins" in "Ailuros Project" value "indicator · GPIO9 · output · net RET*sensor · GPIO3 · analog · net SENSE*sensor_present · GPIO4 · input · net VIN"
 wait for label "Wired build check" in "Ailuros Project" value "every pin is on an actual net of the sheet"
 click button "Build target" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing was built: no verified board revision yet · record the board in hand and press Bind board."
@@ -132,10 +138,10 @@ front group "IDE Castle"
 click button "Find" in "IDE Castle"
 click field "Find text" in "IDE Castle"
 key Ctrl+A
-type "The board shell for"
+type "pin_indicator = peripherals.GPIO9"
 click field "Replacement text" in "IDE Castle"
 key Ctrl+A
-type "The monitor shell for"
+type "pin_indicator = peripherals.GPIO10"
 click button "Replace all" in "IDE Castle"
 wait for label "IDE status" in "IDE Castle" value "Replaced 1"
 click button "Save" in "IDE Castle"
@@ -145,3 +151,7 @@ wait for label "IDE status" in "IDE Castle" value "Read from the open project."
 click button "Save" in "IDE Castle"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "firmware/*/src/main.rs is unchanged*"
 front group "Ailuros Project"
+click button "Build target" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing was built: src/main.rs must have one assignment *let pin_indicator = peripherals.GPIO9; // output*Check the source and pin map."
+wait for label "Target build" in "Ailuros Project" value "not run · *"
+wait for label "Installation" in "Ailuros Project" value "not run · *"

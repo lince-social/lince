@@ -1113,8 +1113,8 @@ impl Session {
                 }
                 if self.registry.handler(path).is_some() {
                     self.registry.validate(path, bytes)?;
-                } else if !sources::firmware_text(path, bytes) {
-                    return Err(refuse("Firmware edits must preserve readable source text."));
+                } else if !sources::firmware_text(path, bytes) && !sources::firmware_pins(path, bytes) {
+                    return Err(refuse("Firmware edits must preserve readable source text or a valid C3 pin map."));
                 }
                 self.kept_part_vouches(path, bytes, out)?;
                 out.insert(path.clone(), Staged::new(bytes.clone(), Role::Source));

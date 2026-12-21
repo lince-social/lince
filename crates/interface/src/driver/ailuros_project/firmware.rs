@@ -11,7 +11,7 @@
 //!
 //! **Target and pins.** `Select target` rewrites `target.json` and `board.json` for a catalogue
 //! board; an S3 profile is listed with the reason it keeps its ESP-IDF path. `Wired build` and
-//! `Radio build` set the transport. `Map pin` edits one signal of `pins.json`, and a conflict is
+//! `Radio build` set the transport. `Map pin` edits the selected signal in `pins.json` and `src/main.rs` together. A conflict is
 //! explained by its signal before anything is staged. A wired build must name an actual net of the
 //! project's sheet for every pin (`Wired build check`).
 //!
@@ -519,24 +519,36 @@ fn map_pin(shared: &Shared, signal: &str, gpio: &str, role: &str, net: &str) -> 
     let Ok(number) = gpio.trim().trim_start_matches("GPIO").parse::<u8>() else {
         return format!("`{gpio}` is not a GPIO number");
     };
-    let rewritten = (|| {
+    let result = (|| {
         let role = fw::role(role)?;
-        let session = shared.session.borrow();
+        let mut session = shared.session.borrow_mut();
         let (_, chip, _) = target_and_pins(&session, &controller)?;
         let pins = member(&session, &controller, "pins.json")?;
         let net = (!net.trim().is_empty()).then_some(net);
-        fw::map_pin(&pins, chip, signal, number, role, net)
+        let bytes = fw::map_pin(&pins, chip, signal, number, role, net)?;
+        apply_pins(&mut session, &controller, bytes)
     })();
-    let bytes = match rewritten {
-        Ok(bytes) => bytes,
-        Err(why) => return format!("The pin map was not changed: {why}"),
-    };
-    match stage(shared, vec![(controller.path("pins.json"), bytes)], "Map pin") {
-        Ok(()) => format!(
-            "Mapped {signal} to GPIO{number}. Results from before this change are stale."
-        ),
-        Err(why) => why,
+    if let Err(why) = result {
+        return format!("The pin map was not changed: {why}");
     }
+    *shared.work.contents.borrow_mut() = super::project::staged_contents(&shared.session.borrow());
+    format!("Mapped {signal} to GPIO{number}. Results from before this change are stale.")
+}
+
+/// One edit, including undo and redo. A refused assignment changes neither file.
+fn apply_pins(session: &mut Session, controller: &Controller, bytes: Vec<u8>) -> Result<(), String> {
+    use lince_ailuros_project::session::Edit;
+    let (_, chip, old) = target_and_pins(session, controller)?;
+    let new = PinBindings::read(&bytes, chip)?;
+    let main = member(session, controller, "src/main.rs")?;
+    let mapped = lince_ailuros::project::c3::pins::remap(&main, &old, &new)?;
+    let mut changes = vec![Edit::Source { path: controller.path("pins.json"), bytes }];
+    if main != mapped {
+        changes.push(Edit::Source { path: controller.path("src/main.rs"), bytes: mapped });
+    }
+    let preview = session.preview(&Edit::Batch(changes)).map_err(|e| e.to_string())?;
+    session.apply(preview).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// The installation or enrollment Karma gave back to the project ([`origin`]), as evidence for the
@@ -728,8 +740,17 @@ mod tests {
         let pins = member(&session, &controller, "pins.json").unwrap();
         let mapped = fw::map_pin(&pins, chip, "indicator", 9, lince_ailuros::project::c3::PinRole::Output, Some("LED"))
             .expect("GPIO9 is free");
-        stage_in(&mut session, vec![(controller.path("pins.json"), mapped.clone())], "Map pin")
-            .expect("staged");
+        let main = member(&session, &controller, "src/main.rs").unwrap();
+        apply_pins(&mut session, &controller, mapped.clone()).expect("staged");
+        let updated = String::from_utf8(member(&session, &controller, "src/main.rs").unwrap()).unwrap();
+        assert!(updated.contains("let pin_indicator = peripherals.GPIO9; // output"));
+        assert!(!updated.contains("peripherals.GPIO8"));
+        session.undo().unwrap();
+        assert_eq!(member(&session, &controller, "pins.json").unwrap(), pins);
+        assert_eq!(member(&session, &controller, "src/main.rs").unwrap(), main);
+        assert_eq!(sources_now(&session, &controller), digest);
+        session.redo().unwrap();
+        assert_eq!(member(&session, &controller, "src/main.rs").unwrap(), updated.as_bytes());
         assert_ne!(sources_now(&session, &controller), digest, "results go stale");
         let (_, _, pins) = target_and_pins(&session, &controller).unwrap();
         assert_eq!(pins.by_signal["indicator"].gpio, 9);

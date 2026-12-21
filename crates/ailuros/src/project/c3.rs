@@ -41,6 +41,7 @@ use serde::{Deserialize, Serialize};
 pub mod chain;
 pub mod emulation;
 pub mod host;
+pub mod pins;
 
 use crate::{
     Result,
@@ -1060,9 +1061,6 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
     // a project whose locked inputs do not agree. A tree is staged only for a build that is
     // already described.
     locked(root)?;
-    let bindings = bindings(root)?;
-    bindings.validate(chip)?;
-
     let mut named: Vec<(String, Vec<u8>)> = Vec::new();
     for (path, limit) in TREE {
         named.push((path.to_owned(), regular_bytes(&root.join(path), limit)?));
@@ -1070,11 +1068,21 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
     // Every Rust source the builder keeps under `src/`, the entry point included when the
     // project has one ([`steps`] refuses a project without), and modules the builder added.
     named.extend(rust_sources(root)?);
-    // The bindings travel as the document the project holds, already validated above. A project
-    // with no pin map carries none, which is not an error: there is nothing to carry.
+    // Read the pin document only once and compare against the very bytes
+    // that will enter the confined job, including any hand edits to Rust.
     let pins = root.join("pins.json");
-    if pins.exists() {
-        named.push(("pins.json".to_owned(), regular_bytes(&pins, 65536)?));
+    let bindings = if pins.exists() {
+        let bytes = regular_bytes(&pins, 65536)?;
+        let bindings = PinBindings::read(&bytes, chip)?;
+        named.push(("pins.json".to_owned(), bytes));
+        bindings
+    } else {
+        PinBindings::default()
+    };
+    if let Some((_, main)) = named.iter().find(|(path, _)| path == "src/main.rs") {
+        pins::check(main, &bindings)?;
+    } else if !bindings.is_empty() {
+        return Err("Check the pin assignments in src/main.rs before building.".into());
     }
 
     if named.len() > TREE_FILES {
@@ -1756,10 +1764,9 @@ const MAIN_RS: &str = r#"//! The board shell for the ESP32-C3-DevKitM-1: the one
 //! converter and does nothing else; it is the only part of the project that
 //! cannot be checked without hardware.
 //!
-//! The pin numbers come from `pins.json`, not from this file. They are written
-//! here as the generated starting point. Change them in the Inspector and
-//! compile again — that is what makes a moved pin reject an image that was
-//! built before the move.
+//! Map a pin in the Inspector to edit both `pins.json` and the named
+//! Rust assignments below. Rebuild to use the change. A disagreement
+//! between the files stops the build before Cargo runs.
 #![no_std]
 #![no_main]
 
@@ -1769,10 +1776,11 @@ use esp_hal::{
     clock::CpuClock,
     gpio::{Input, InputConfig, Level as PinLevel, Output, OutputConfig, Pull},
     main,
-    peripherals::{ADC1, GPIO3},
+    peripherals::ADC1,
     time::{Duration, Instant},
 };
 
+use esp_hal::peripherals::GPIO3 as SensorPad;
 use lince_head_firmware::{
     control::{Controller, Level, Limits, Reading},
     driver::{Board, step},
@@ -1817,12 +1825,12 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 /// The three signals of `pins.json`, and the converter behind the analog one.
 struct Head {
     adc: Adc<'static, ADC1<'static>, Blocking>,
-    /// `sensor`: GPIO3, which is ADC1 channel 3 on this chip.
-    sensor: AdcPin<GPIO3<'static>, ADC1<'static>>,
-    /// `sensor_present`: GPIO4, pulled up, so an unwired board reads absent
+    /// `sensor` uses an ADC1 channel.
+    sensor: AdcPin<SensorPad<'static>, ADC1<'static>>,
+    /// `sensor_present` is pulled up, so an unwired board reads absent
     /// rather than reporting a conversion of nothing as zero counts.
     present: Input<'static>,
-    /// `indicator`: GPIO8.
+    /// `indicator` starts low.
     indicator: Output<'static>,
 }
 
@@ -1868,10 +1876,13 @@ impl Board for Head {
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
 
-    let indicator = Output::new(peripherals.GPIO8, PinLevel::Low, OutputConfig::default());
-    let present = Input::new(peripherals.GPIO4, InputConfig::default().with_pull(Pull::Up));
+    let pin_sensor = peripherals.GPIO3; // analog
+    let pin_sensor_present = peripherals.GPIO4; // input
+    let pin_indicator = peripherals.GPIO8; // output
+    let indicator = Output::new(pin_indicator, PinLevel::Low, OutputConfig::default());
+    let present = Input::new(pin_sensor_present, InputConfig::default().with_pull(Pull::Up));
     let mut converter = AdcConfig::new();
-    let sensor = converter.enable_pin(peripherals.GPIO3, Attenuation::_11dB);
+    let sensor = converter.enable_pin(pin_sensor, Attenuation::_11dB);
     let adc = Adc::new(peripherals.ADC1, converter);
 
     let mut head = Head {

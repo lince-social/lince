@@ -1094,6 +1094,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
+      - name: Check painted Workspace limits and reject inconsistent paired measurements
+        run: python3 .github/ailuros-foreground-test.py
       - name: The checker refuses each graph that breaks a rule
         run: python3 .github/ailuros-graph.py --self-test
       - name: Check the resolved graph

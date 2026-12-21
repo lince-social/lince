@@ -2,7 +2,8 @@
 
 The CI console records one diagnostic pair. Only --qualify with a pair
 of painted, paired-version reports can qualify a performance comparison.
-Keep the two source reports, including every earlier attempt.
+Use --cross-check for the same pairs with counters off. Keep both source
+reports, including every earlier attempt.
 """
 import argparse
 import json
@@ -21,7 +22,166 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def read_version(report, temp, qualify):
+def check_room(room, label):
+    """Reconcile both endpoints, including a snapshot between timer batches."""
+    start, end = room["start"], room["end"]
+    for point in (start, end):
+        require(point["running"] and point["observed"] and point["solvers"] == 0
+                and point["copies"] == point["timers"] == 256,
+                f"{label}: not an observed 256-timer room")
+        cycles, part = divmod(point["edges"], 256)
+        require(cycles >= 0 and point["edges"] == point["timer_events"]
+                and point["least_edges"] == cycles
+                and point["most_edges"] == cycles + bool(part)
+                and part % 64 == 0 and point["backlog"] in (256, (-part) % 256),
+                f"{label}: missing, staggered or unexplained lamp transitions")
+    ns = end["simulated_ns"] - start["simulated_ns"]
+    period = 500_000_000
+    require(room["passed"] and start["steps"] == end["steps"]
+            and room["edges"] == room["timer_events"] == end["edges"] - start["edges"] > 0
+            and room["sim_ns"] == ns > 0
+            and end["least_edges"] >= start["least_edges"]
+            and end["most_edges"] >= start["most_edges"]
+            and max(0, end["least_edges"] - start["most_edges"]) >= ns // period - 1
+            and end["most_edges"] - start["least_edges"] <= (ns + period - 1) // period + 1,
+            f"{label}: timed room did not progress with the foreground")
+
+
+def check_frames(entry, label, instrumented):
+    on, late, unknown = (entry[key] for key in ("on_time", "late", "unknown"))
+    count = on + late
+    require(on > 0 and late >= 0 and unknown == 0 and on * 100 >= 99 * count,
+            f"{label}: missing or late callbacks")
+    if not instrumented:
+        require(all(entry.get(k) is None for k in ("events", "jobs", "presses", "frames")),
+                f"{label}: counters present in the uninstrumented cross-check")
+        return
+    require(entry["events"] == 175 and entry["jobs"] == 0 and entry["presses"] == 200,
+            f"{label}: expected 25 visits, 175 events, 200 presses and no jobs")
+    f, render = entry["frames"], entry["render"]
+    require(f["passed"] and f["complete"] and not f["open"]
+            and not f["continuous_at_rest"] and abs(f["refresh_hz"] - 60) < 0.001
+            and math.isclose(f["on_time_fraction"], on / count),
+            f"{label}: frame limits, rest or callback trace failed")
+    serials = set(f["serials"])
+    require(len(f["serials"]) == len(serials) == count
+            and len(f["misses"]) == len({m["serial"] for m in f["misses"]}) == late
+            and all(m["late"] and m["serial"] in serials for m in f["misses"]),
+            f"{label}: incomplete callback serials or misses")
+    cpu = f["stage_cpu_ms"]
+    require(render["complete"] and render["gpu_complete"]
+            and len(cpu) == len(render["stage_cpu_ns"]) == len(render["gpu_ns"]) == count
+            and all(t >= 0 and math.isclose(t, ns / 1e6)
+                    for t, ns in zip(cpu, render["stage_cpu_ns"], strict=True)),
+            f"{label}: missing or inconsistent Stage samples")
+    median = statistics.median(cpu)
+    require(median <= 1 and math.isclose(median, f["stage_cpu_p50_ms"]),
+            f"{label}: Stage median is {median} ms")
+    presses = f["presses"]
+    require(len(presses) == len({p["seq"] for p in presses}) == 200,
+            f"{label}: missing or duplicated presses")
+    durations = []
+    for p in presses:
+        ns = p["presented_ns"] - p["received_ns"]
+        require(p["serial"] in serials and p["seq"] <= p["covers_input"]
+                and p["received_ns"] <= p["routed_ns"] <= p["answered_ns"] <= p["presented_ns"]
+                and math.isclose(p["ms"], ns / 1e6, abs_tol=0.000001),
+                f"{label}: unmatched or inconsistent press {p['seq']}")
+        durations.append(ns)
+    p95 = sorted(durations)[math.ceil(len(durations) * 0.95) - 1]
+    require(p95 <= 33_000_000 and math.isclose(p95 / 1e6, f["press_p95_ms"]),
+            f"{label}: press p95 is {p95 / 1e6} ms")
+
+
+def check_totals(attempt, measured, label, accepted):
+    """Rebuild summaries from both sets of raw samples, including retries."""
+    metrics = ["elapsed_ms", "cpu_ms", "throughput", "peak_resident_kib"]
+    if measured:
+        metrics.append("rust_peak_bytes")
+    for key in metrics:
+        medians = []
+        for side in ("candidate", "baseline"):
+            series = attempt[side]
+            values = [r[key]["value"] if key == "throughput" else r[key] for r in series["runs"]]
+            median = statistics.median(values)
+            worst = min(values) if key == "throughput" else max(values)
+            summary = series[key]
+            require(min(values) > 0 and all(map(math.isfinite, values))
+                    and values == summary["samples"]
+                    and math.isclose(median, summary["median"])
+                    and math.isclose(worst, summary["worst"]),
+                    f"{label}: inconsistent {side} {key} summary")
+            if accepted:
+                require((max(values) - min(values)) / median <= 0.10,
+                        f"{label}: noisy {side} {key}")
+            medians.append(median)
+        ratio = medians[0] / medians[1]
+        require(math.isclose(attempt["comparison"][f"{key}_median_ratio"], ratio),
+                f"{label}: inconsistent {key} ratio")
+        if accepted and key != "peak_resident_kib":
+            require(ratio >= 0.90 if key == "throughput" else ratio <= 1.10,
+                    f"{label}: {key} requires review")
+
+
+def paired_rows(case, machine, temp, instrumented):
+    paired = case["paired"]
+    attempts = paired["attempts"]
+    require(paired["trials"] == 5 and attempts and paired["comparison"]["state"] == "compared"
+            and attempts[-1]["comparison"] == paired["comparison"],
+            f"{temp}: incomplete paired comparison")
+    expected = None
+    directories = set()
+    for n, attempt in enumerate(attempts):
+        require(attempt["attempt"] == n, f"{temp}: missing attempt")
+        for side, name in enumerate(("candidate", "baseline")):
+            series = attempt[name]
+            require(len(series["runs"]) == len(attempt["order"]) == 5 and not series["failures"],
+                    f"{temp}: failed or missing trial in attempt {n}")
+            for i, row in enumerate(series["runs"]):
+                label = f"{temp} attempt {n} {name} trial {i + 1}"
+                require(row["trial"] == i and row["version"] == name
+                        and row["position"] == (i + side) % 2
+                        and attempt["order"][i][row["position"]] == name,
+                        f"{label}: missing or out of order")
+                require(row["directory"] and row["directory"] not in directories
+                        and row["cache_state"] == "populated", f"{label}: reused or cold profile")
+                directories.add(row["directory"])
+                m = row["measurement"]
+                if expected is None:
+                    expected = m
+                require(m == expected and m["host"] == machine["host"] == "headless"
+                        and m["period_ns"] == machine["refresh"]["period_ns"] == 16_666_667
+                        and m["instrumented"] == machine["instrumented"] == instrumented
+                        and m["threads"] == machine["backend_threads"]
+                        and all(m[k] == machine[k] for k in (
+                            "measure", "heap_audit", "test_clock", "jemalloc", "worker_limits",
+                            "placement_test")), f"{label}: input, host or build changed")
+                recipe, = machine["inputs"]
+                require(recipe["case"] == CASE and recipe["sha256"] == m["recipe"]
+                        and machine["assets"]["Divider.ailuros"] == m["divider"]
+                        and ["Divider.ailuros", m["divider"]] in m["staged"],
+                        f"{label}: recipe or divider changed")
+                entry, = row["workloads"]
+                require(row["passed"] and row["temperature"] == temp
+                        and entry["case"] == CASE and entry["workload"] == WORKLOAD
+                        and entry["temperature"] == temp
+                        and entry["instrumentation"] == ("on" if instrumented else "off"),
+                        f"{label}: failed or wrong foreground")
+                require(math.isclose(row["elapsed_ms"], entry["ms"]) and entry["ms"] > 0
+                        and math.isclose(entry["ms"], (entry["t1_ns"] - entry["t0_ns"]) / 1e6)
+                        and math.isclose(row["cpu_ms"], entry["cpu_ms"]) and entry["cpu_ms"] > 0
+                        and math.isclose(row["throughput"]["value"], 1000 / entry["ms"]),
+                        f"{label}: inconsistent time or throughput")
+                if temp == "mixed":
+                    check_room(entry["background"], label)
+                else:
+                    require(not entry.get("background"), f"{label}: unexpected background")
+                check_frames(entry, label, instrumented)
+        check_totals(attempt, machine["heap_audit"], f"{temp} attempt {n}", n == len(attempts)-1)
+    return attempts[-1]["candidate"]["runs"], attempts[-1]["baseline"]["runs"]
+
+
+def read_version(report, temp, qualify, cross_check=False):
     require(report["failed"] == 0 and not report["stopped"], f"{temp}: incomplete run")
     case, = report["cases"]
     require(case["case"] == CASE and case["passed"], f"{temp}: failed or wrong task")
@@ -31,21 +191,16 @@ def read_version(report, temp, qualify):
     require((machine.pop("background") != "none") == (temp == "mixed"), "wrong background")
     require(machine["build"] == "release" and machine["scratch_profile"], "need a scratch release")
     require(cost["binaries"]["candidate_sha256"], "missing executable identity")
-    if qualify:
-        require(report["host"] == "headless" and report["instrumentation"] == "on",
-                "need instrumented presentations")
+    baseline = []
+    if qualify or cross_check:
+        require(report["host"] == "headless" and report["instrumentation"] == (
+            "on" if qualify else "off"), "wrong presentation or instrumentation mode")
         require(cost["state"] == "measured" and machine["cache_state"] == "populated",
                 f"{temp}: unqualified cost {cost['open']}")
-        require(cost["binaries"]["baseline_sha256"], "missing baseline identity")
-        paired = case["paired"]
-        require(paired["trials"] == 5 and paired["comparison"]["state"] == "compared",
-                f"{temp}: incomplete paired comparison")
-        for attempt in paired["attempts"]:
-            for name in ("candidate", "baseline"):
-                series = attempt[name]
-                require(len(series["runs"]) == 5 and not series["failures"],
-                        f"{temp}: failed or missing trial in attempt {attempt['attempt']}")
-        rows = paired["attempts"][-1]["candidate"]["runs"]
+        require(cost["binaries"]["baseline_sha256"]
+                and cost["binaries"]["candidate_sha256"] != cost["binaries"]["baseline_sha256"],
+                "missing or identical executable identities")
+        rows, baseline = paired_rows(case, machine, temp, qualify)
     else:
         rows = [dict(case, workloads=report["workloads"])]
     samples = []
@@ -64,11 +219,6 @@ def read_version(report, temp, qualify):
         if temp == "mixed":
             require(entry["background"]["passed"] and entry["background"]["edges"] > 0,
                     f"{label}: no progressing room")
-        if qualify:
-            require(row["trial"] == i and row["position"] == i % 2,
-                    f"{label}: missing or out of order")
-            require(entry["frames"]["passed"] and entry["frames"]["complete"],
-                    f"{label}: frame limits or trace failed")
         inputs = row["measurement"].copy()
         staged = inputs["staged"]
         inputs["staged"] = [s for s in staged if s[0] != "background-room"]
@@ -76,24 +226,32 @@ def read_version(report, temp, qualify):
                 f"{label}: missing or unexpected Blink input")
         require(inputs["optimized"], f"{label}: debug build")
         samples.append((ms, inputs, entry["presses"]))
-    return machine, cost["binaries"], samples
+    return machine, cost["binaries"], samples, [r["elapsed_ms"] for r in baseline]
 
 
-def compare(warm, mixed, qualify):
-    w_host, w_build, w = read_version(warm, "warm", qualify)
-    m_host, m_build, m = read_version(mixed, "mixed", qualify)
+def compare(warm, mixed, qualify, cross_check=False):
+    require(not (qualify and cross_check), "choose one instrumentation mode")
+    w_host, w_build, w, base_w = read_version(warm, "warm", qualify, cross_check)
+    m_host, m_build, m, base_m = read_version(mixed, "mixed", qualify, cross_check)
     require(w_host == m_host and w_build == m_build, "host, build, workload or cache state changed")
     require(all(r[1:] == w[0][1:] for r in w + m), "foreground inputs or press counts changed")
     a, b = [r[0] for r in w], [r[0] for r in m]
     ratios = [y / x for x, y in zip(a, b, strict=True)]
     ratio = statistics.median(b) / statistics.median(a)
+    reference = [y / x for x, y in zip(base_w, base_m, strict=True)]
+    reference_ratio = statistics.median(base_m) / statistics.median(base_w) if reference else None
+    state = "diagnostic"
+    if qualify or cross_check:
+        state = "compared" if qualify else "cross-checked"
+        if max(ratios + reference + [ratio, reference_ratio]) > LIMIT:
+            state = "review"
     return {
         "workload": WORKLOAD, "binaries": w_build, "host": warm["host"],
         "instrumentation": warm["instrumentation"], "warm_ms": a, "mixed_ms": b,
         "ratios": ratios, "worst_ratio": max(ratios), "ratio_of_medians": ratio,
         "ceiling": LIMIT, "over_ceiling": [i + 1 for i, r in enumerate(ratios) if r > LIMIT],
-        "state": ("compared" if max(ratios) <= LIMIT and ratio <= LIMIT else "review")
-                 if qualify else "diagnostic",
+        "baseline_ratios": reference, "baseline_ratio_of_medians": reference_ratio,
+        "state": state,
     }
 
 
@@ -101,12 +259,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("warm", type=Path)
     parser.add_argument("mixed", type=Path)
-    parser.add_argument("--qualify", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--qualify", action="store_true")
+    mode.add_argument("--cross-check", action="store_true")
     args = parser.parse_args()
     try:
         out = compare(json.loads(args.warm.read_text()), json.loads(args.mixed.read_text()),
-                      args.qualify)
-    except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                      args.qualify, args.cross_check)
+    except (ValueError, KeyError, TypeError, IndexError, OSError, ArithmeticError) as error:
         out = {"workload": WORKLOAD, "state": "open", "error": str(error)}
     print(json.dumps(out, indent=2))
-    sys.exit(0 if out["state"] in ("diagnostic", "compared") else 1)
+    sys.exit(0 if out["state"] in ("diagnostic", "compared", "cross-checked") else 1)

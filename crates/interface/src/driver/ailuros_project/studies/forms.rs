@@ -80,6 +80,21 @@ pub(crate) fn panel<const N: usize, T: Study<N>>(
     fields: [(&str, &str, f32); N],
     query: &str,
 ) -> Form<N> {
+    panel_with_selection(w, body, view, study, help, fields, query, |_, _, q| Ok(q))
+}
+
+/// A query with several matches can be refined further in the same panel.
+/// Resolve that choice against the current result before inspecting it.
+pub(crate) fn panel_with_selection<const N: usize, T: Study<N>>(
+    w: &mut World,
+    body: NodeIdx,
+    view: &Rc<Castle>,
+    study: T,
+    help: &[&str],
+    fields: [(&str, &str, f32); N],
+    query: &str,
+    selection: impl Fn(&mut World, &Field<T::Output>, String) -> Result<String, String> + 'static,
+) -> Form<N> {
     let title = T::TITLE;
     let section = group(w, body, title);
     for note in help {
@@ -187,7 +202,8 @@ pub(crate) fn panel<const N: usize, T: Study<N>>(
             }
             let c = key.read::<T::Config>(&s)?;
             let result = key.result::<T::Output>(&s)?;
-            let text = study.inspect(&s, &c, &result, query.trim())?;
+            let selected = selection(w, &result, query)?;
+            let text = study.inspect(&s, &c, &result, selected.trim())?;
             Ok(format!("Saved {} · {} · {text}", key.id, result.producer))
         };
         Arc::from(read().unwrap_or_else(|e| e))

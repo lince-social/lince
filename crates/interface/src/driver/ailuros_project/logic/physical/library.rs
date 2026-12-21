@@ -143,7 +143,13 @@ fn bind(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::Form<9>) {
     );
 }
 
-pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::Form<9>) {
+pub(super) fn controls(
+    w: &mut World,
+    panel: NodeIdx,
+    v: &Rc<Castle>,
+    f: forms::Form<9>,
+    instance: NodeIdx,
+) {
     section(
         w,
         panel,
@@ -208,7 +214,7 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::
                 let p = Process::read(s, &c.choice.process)?;
                 let tech = Technology::read(s, &p, &c.choice)?;
                 let plan = &r.data.plan;
-                let g = &plan.gates[plan.select(&string(w, f.query))?];
+                let g = plan.focus(&string(w, f.query), &string(w, instance))?;
                 let cell = tech.cells.cells.get(&g.function).ok_or("No cell view.")?;
                 let circuit = tech
                     .models
@@ -237,10 +243,11 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::
                 move |w, s| {
                     let (k, _, r) = report(s, f, w)?;
                     let plan = &r.data.plan;
+                    let g = plan.focus(&string(w, f.query), &string(w, instance))?;
                     let routed = chip::product(&k.id, "layout", "route.def")?;
                     Ok(format!(
                         "{}\n{}",
-                        plan.describe(&string(w, f.query))?,
+                        plan.describe(&g.name)?,
                         if s.bytes_of(&routed).is_some() {
                             format!(
                                 "DEF stored at {routed}. Check its revision in Layout and timing."

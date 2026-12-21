@@ -222,7 +222,9 @@ fn choose(
     })();
     match res {
         Ok((id, t)) => {
-            w.set_field_text(physical.query, t.gate.as_deref().unwrap_or_default());
+            if let Some(gate) = &t.gate {
+                w.set_field_text(physical.query, gate);
+            }
             w.set_field_text(form.query, &id);
             v.say(w, t.details.as_str());
             Some(t)
@@ -238,7 +240,7 @@ pub(super) fn controls(
     panel: NodeIdx,
     v: &Rc<Castle>,
     physical: forms::Form<9>,
-    notes: [NodeIdx; 2],
+    notes: FindingFields,
 ) {
     section(
         w,
@@ -277,6 +279,9 @@ pub(super) fn controls(
                 let view = v.clone();
                 look::button(w, row, label, move |w| {
                     let trace = choose(w, &view, form, physical, kind, n);
+                    if let Some(gate) = trace.as_ref().and_then(|t| t.gate.as_deref()) {
+                        w.set_field_text(notes.instance, gate);
+                    }
                     w.set(selected, trace)
                 });
             }

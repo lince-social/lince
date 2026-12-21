@@ -17565,6 +17565,24 @@
      "tolerance": "exact",
      "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Resolve the same instance through the logic query, clock pin, transistor terminals and editable contact network.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/silicon_review.rs",
+       "name": "from_a_shared_signal_to_one_gate_and_its_clock_contacts"
+      }
+     },
+     "positive": "Follow the second of 24 clocked instances from bias[0] through the CK terminal to its device gates and conductors. Repair and re-read its saved contact.",
+     "failure": "Reject an instance outside the new query. Removing the selected via must produce an open, distinct from the data network.",
+     "expected": "The bias register owns the second clock load. The gate, local pin and transistor tap name the same metal group after the repair.",
+     "independent": "Compare the independently enumerated ports, their source signals and the device pin map with actual geometric connectivity.",
+     "units": "gate ID, input port, terminal, conductor set",
+     "tolerance": "exact equality, no remaining findings",
+     "evidence": "Inspect Gate for finding, Circuit view of selected gate and the chosen cell after Next gate.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."

@@ -263,17 +263,24 @@ fn read_finding(s: &Session, study: &str, id: &str) -> Result<Finding, String> {
     }
     Ok(a)
 }
+/// All views of a signal and both kinds of finding use the same gate.
+#[derive(Clone, Copy)]
+struct FindingFields {
+    instance: NodeIdx,
+    id: NodeIdx,
+    note: NodeIdx,
+}
+
 fn attach(
     w: &mut World,
     s: &mut Session,
     f: forms::Form<9>,
-    [id, note]: [NodeIdx; 2],
+    FindingFields { instance, id, note }: FindingFields,
     trace: Option<&verification::Trace>,
 ) -> Result<String, String> {
     let (k, _, r) = report(s, f, w)?;
     let plan = &r.data.plan;
-    let q = string(w, f.query);
-    let g = &plan.gates[plan.select(&q)?];
+    let g = plan.focus(&string(w, f.query), &string(w, instance))?;
     let note = string(w, note);
     campaign::label("observation", &note)?;
     let mut inputs = r.inputs.clone();
@@ -284,11 +291,11 @@ fn attach(
         }
         t.inputs.ensure(s)?;
         inputs.include(&t.inputs)?;
-        (t.at, format!("{}\n{}", t.details, plan.describe(&q)?))
+        (t.at, format!("{}\n{}", t.details, plan.describe(&g.name)?))
     } else {
         (
             g.xy_nm,
-            format!("Provisional gate position\n{}", plan.describe(&q)?),
+            format!("Provisional gate position\n{}", plan.describe(&g.name)?),
         )
     };
     let finding = Finding {
@@ -316,7 +323,13 @@ fn attach(
         finding.gate, finding.target.source, finding.target.operation
     ))
 }
-fn tools(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::Form<9>) -> [NodeIdx; 2] {
+fn tools(
+    w: &mut World,
+    panel: NodeIdx,
+    v: &Rc<Castle>,
+    f: forms::Form<9>,
+    instance: NodeIdx,
+) -> FindingFields {
     let row = look::wrap_row(w, panel);
     let edit = v.clone();
     look::button(w, row, "Edit clock constraints", move |w| {
@@ -364,8 +377,24 @@ fn tools(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::Form<9>) -> [N
         ],
     );
     let row = look::wrap_row(w, panel);
+    let notes = FindingFields { instance, id, note };
+    show(w, panel, v, "Gate for finding", move |w, s| {
+        let (_, _, r) = report(s, f, w)?;
+        let g = r
+            .data
+            .plan
+            .focus(&string(w, f.query), &string(w, instance))?;
+        Ok(format!(
+            "{} · {} → {} · {} L{}",
+            g.name,
+            g.from.join(", "),
+            g.to,
+            g.origin.source,
+            g.origin.operation
+        ))
+    });
     action(w, row, v, "Attach provisional map note", move |w, s| {
-        attach(w, s, f, [id, note], None)
+        attach(w, s, f, notes, None)
     });
     let go = v.clone();
     look::button(w, row, "Return finding to IDE", move |w| {
@@ -411,10 +440,12 @@ fn tools(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::Form<9>) -> [N
         let state = a.inputs.ensure(s).err().unwrap_or_else(|| "current".into());
         Ok(format!("{} · {state} · {}\n{}", a.study, a.note, a.details))
     });
-    [id, note]
+    notes
 }
 fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, case: &Case) {
-    let f = forms::panel(
+    let row = look::wrap_row(w, panel);
+    let instance = forms::input(w, row, "Instance in query", "", 135.);
+    let f = forms::panel_with_selection(
         w,
         panel,
         v,
@@ -439,11 +470,15 @@ fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, case: &Case) {
             ("Height / width", "1", 100.),
         ],
         "critical",
+        move |w, field, query| {
+            let gate = field.data.plan.focus(&query, &string(w, instance))?;
+            Ok(gate.name.clone())
+        },
     );
-    let notes = tools(w, panel, v, f);
-    library::controls(w, panel, v, f);
+    let notes = tools(w, panel, v, f, instance);
+    library::controls(w, panel, v, f, notes.instance);
     jobs::controls(w, panel, v, f);
-    geometry::controls(w, panel, v, f);
+    geometry::controls(w, panel, v, f, notes.instance);
     verification::controls(w, panel, v, f, notes);
     package::controls(w, panel, v);
 }

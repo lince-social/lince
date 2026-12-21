@@ -355,7 +355,13 @@ fn edit_controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, pick: Pick) {
         });
     }
 }
-pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::Form<9>) {
+pub(super) fn controls(
+    w: &mut World,
+    panel: NodeIdx,
+    v: &Rc<Castle>,
+    f: forms::Form<9>,
+    instance: NodeIdx,
+) {
     section(
         w,
         panel,
@@ -367,11 +373,10 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::
                 panel,
                 "Use the Physical design query for a signal, line, instance or critical path. Choose a gate below. For a separate cell exercise, enter its master name instead. All dimensions use nm.",
             );
-            let [instance, master, key, focus] = fields(
+            let [master, key, focus] = fields(
                 w,
                 panel,
                 [
-                    ("Instance in query", "", 135.),
                     ("Manual master", "", 135.),
                     ("Geometry key", "", 145.),
                     ("Pin, device, shape or x,y", "all", 220.),
@@ -402,13 +407,9 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::
                 };
                 let next = (|| -> Result<_, String> {
                     let (_, _, r) = report(&shared.session.borrow(), f, w)?;
-                    let list = r.data.plan.instances(&string(w, f.query))?;
-                    let current = string(w, instance);
-                    let i = list
-                        .iter()
-                        .position(|g| g.name == current)
-                        .map_or(0, |i| (i + 1) % list.len());
-                    Ok(list[i].name.clone())
+                    let plan = &r.data.plan;
+                    let gate = plan.next_instance(&string(w, f.query), &string(w, instance))?;
+                    Ok(gate.name.clone())
                 })();
                 match next {
                     Ok(id) => {

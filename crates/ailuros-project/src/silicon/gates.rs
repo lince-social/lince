@@ -473,6 +473,31 @@ impl Plan {
         }
         Ok(out)
     }
+    /// Advance from the gate actually shown, including the default entry
+    /// for a critical path. Only explicit navigation can replace an instance
+    /// that no longer belongs to a changed query.
+    pub fn next_instance(&self, q: &str, instance: &str) -> Result<&Gate, String> {
+        let gates = self.instances(q)?;
+        let current = if instance.is_empty() {
+            self.gates
+                .get(self.select(q)?)
+                .ok_or("Choose a mapped instance.")?
+                .name
+                .as_str()
+        } else {
+            instance
+        };
+        let next = gates
+            .iter()
+            .position(|g| g.name == current)
+            .map_or(0, |i| i + 1);
+        gates
+            .get(next)
+            .or_else(|| gates.first())
+            .copied()
+            .ok_or("Choose a mapped instance.".into())
+    }
+
     pub fn focus(&self, q: &str, instance: &str) -> Result<&Gate, String> {
         let gates = self.instances(q)?;
         if instance.is_empty() {

@@ -415,6 +415,83 @@ fn silicon_review_withholds_restricted_inputs_and_derivatives() {
 }
 
 #[test]
+fn from_a_shared_signal_to_one_gate_and_its_clock_contacts() {
+    use lince_ailuros_project::silicon::{
+        geometry::{
+            Drawing,
+            check::{self, Kind},
+        },
+        library::Technology,
+    };
+
+    let (mut s, process, selection) = example(Terms::Share);
+    let tech = Technology::read(&s, &process, &selection).unwrap();
+    let (plan, _) = mapped(&mut s, &process, &selection);
+    let clock = plan.instances("clk").unwrap();
+    assert_eq!(clock.len(), 24);
+    let first = plan.focus("clk", "").unwrap();
+    assert_eq!(first.from[0], "pixel[0]");
+    let next = plan.next_instance("clk", "").unwrap();
+    assert_eq!(next.from[0], "bias[0]");
+    assert_eq!(
+        plan.next_instance("clk", &clock[23].name).unwrap().name,
+        first.name
+    );
+    assert_eq!(
+        plan.next_instance("critical", "").unwrap().name,
+        plan.path("critical").unwrap()[0].name
+    );
+    assert!(plan.focus("pixel[0]", &next.name).is_err());
+    let gate = plan.focus("clk", &next.name).unwrap();
+    assert_eq!(gate.origin.signal, "bias");
+    assert_eq!(
+        plan.path(&gate.name).unwrap().last().unwrap().name,
+        next.name
+    );
+    let master = &plan.library.cells[&gate.function];
+    let pin = &master.inputs[1];
+    assert_eq!(gate.from[1], "clk");
+    assert_eq!(pin, "CK");
+    let mut d = Drawing::exercise(&tech, &master.name).unwrap();
+    let circuit = d.circuit(&tech).unwrap();
+    let (device, _) = circuit
+        .transistors
+        .iter()
+        .find(|(_, t)| &t.gate == pin)
+        .unwrap();
+    let contact = format!("{device}.G");
+    assert!(
+        circuit
+            .describe(&tech.kit, pin)
+            .unwrap()
+            .contains(device.as_str())
+    );
+    let audit = check::inspect(&d, &tech).unwrap();
+    let metal = audit.highlight(&d, &tech, pin).unwrap();
+    assert_eq!(metal, audit.highlight(&d, &tech, &contact).unwrap());
+    assert!(metal.is_disjoint(&audit.highlight(&d, &tech, "D").unwrap()));
+    assert!(metal.iter().any(|id| id.starts_with("bar")));
+    assert!(metal.iter().any(|id| id.starts_with("pad")));
+    let id = metal.iter().find(|id| id.starts_with("contact")).unwrap();
+    let via = d.shapes.remove(id).unwrap();
+    let key = "clock_contacts";
+    d.save(&mut s, &process.id, key).unwrap();
+    let path = View::Geometry.path(&process.id, key).unwrap();
+    let mut restored = Drawing::read(&s, &path).unwrap();
+    let broken = check::inspect(&restored, &tech).unwrap();
+    assert!(broken.findings.iter().any(|f| f.kind == Kind::Open));
+    restored.shapes.insert(id.clone(), via);
+    restored.save(&mut s, &process.id, key).unwrap();
+    let repaired = Drawing::read(&s, &path).unwrap();
+    let checked = check::inspect(&repaired, &tech).unwrap();
+    assert!(checked.findings.is_empty(), "{}", checked.describe());
+    assert_eq!(
+        checked.highlight(&repaired, &tech, &contact).unwrap(),
+        metal
+    );
+}
+
+#[test]
 fn silicon_review_returns_separate_contact_spacing_and_timing_findings() {
     use lince_ailuros_project::silicon::{
         geometry::{

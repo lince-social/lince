@@ -12,7 +12,7 @@ Start with 01. Develop the material library alongside 04. Compare a folded sheet
 - [x] Extend Laboratory's material importer and selection tools. Link a material grade to a lot, supplier evidence, composition, fabrication process, treatment, orientation, environment, date and permitted uses. Separate measured values, estimates and assumptions.
 - [/] Where a structure is known, link an atomic or crystal specimen from `crates/specimen` to the material. Follow a prediction from unit cell or grain to a macroscopic property, stating the averaging assumptions and length scale. Require independent coupon evidence before applying that estimate to a manufactured part.
 - [x] Support density, stiffness, strength, thermal expansion, heat capacity, thermal conductivity, electrical conductivity or resistivity and dielectric properties with units, test conditions, uncertainty and valid ranges. Store curves and direction-dependent values where needed. Treat friction as a property of a pair under specified conditions.
-- [/] Turn the coupon studies into reusable experiments. Record sample dimensions, conditioning, instrument calibration and raw observations. Fit a model on one set of samples and test it on others. Show residuals, sample variation and the effect of extrapolation. Keep a failed fit available for inspection.
+- [x] Turn the coupon studies into reusable experiments. Record sample dimensions, conditioning, instrument calibration and raw observations. Fit a model on one set of samples and test it on others. Show residuals, sample variation and the effect of extrapolation. Keep a failed fit available for inspection.
 
 ## Design with the evidence
 

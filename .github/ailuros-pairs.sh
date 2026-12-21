@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Fetch before the timed step so neither executable inherits a job token.
+# One fresh machine per cache state. Run both feature sets serially there.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && $GITHUB_REF == refs/heads/main ]]
+[[ $TEMPERATURE == cold || $TEMPERATURE == warm ]]
+[[ $GROUP == scale-audit || $GROUP == scale-release ]]
+export RUNNER_TEMP="$RUNNER_TEMP/$GROUP"
+out="$RUNNER_TEMP/out"
+mkdir -p "$out"
+program="$RUNNER_TEMP/candidate"
+target=target/release/lince-interface
+instrumentation=on
+export FEATURES=test-clock,heap-audit
+if [[ $GROUP == scale-release ]]; then
+    instrumentation=off
+    export FEATURES=test-clock
+fi
+
+if [[ $1 == fetch ]]; then
+    gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+        -n "ailuros-logs-$GROUP" -D "$RUNNER_TEMP/logs"
+    cp "$RUNNER_TEMP/logs/program.log" "$out/program.log"
+    cp "$RUNNER_TEMP/logs/machine.log" "$out/build-machine.log"
+    grep -Fx "revision $GITHUB_SHA" "$out/program.log"
+    grep -Fx "features $FEATURES" "$out/program.log"
+    grep -Fx "drive-authoring-cost-$TEMPERATURE 0" "$RUNNER_TEMP/logs/status.txt"
+    gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+        -n "ailuros-binaries-$GROUP" -D "$RUNNER_TEMP/binaries"
+    tar --zstd -xOf "$RUNNER_TEMP/binaries/binaries.tar.zst" "$target" > "$program"
+    chmod 500 "$program"
+    bash .github/ailuros-baseline.sh
+elif [[ $1 == compare ]]; then
+    [[ -z ${GH_TOKEN:-} && -z ${GITHUB_TOKEN:-} ]]
+else
+    exit 2
+fi
+
+# Verify the exact executable just before use, including the old build.
+baseline="$RUNNER_TEMP/authoring-baseline/program"
+check() {
+    local digest
+    digest=$(awk -v path="$target" '$2 == path && NF == 2 { print $1 }' "$1")
+    [[ $digest =~ ^[0-9a-f]{64}$ ]]
+    printf '%s  %s\n' "$digest" "$2" | sha256sum --check
+}
+check "$out/program.log" "$program"
+check "$out/baseline.log" "$baseline"
+[[ $1 == compare ]] || exit 0
+{
+    echo "revision $GITHUB_SHA"
+    echo "run $GITHUB_RUN_ID"
+    echo "attempt $GITHUB_RUN_ATTEMPT"
+    echo "temperature $TEMPERATURE"
+    uname -a
+    lscpu
+    cat /proc/meminfo
+    for governor in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+        if [[ -r $governor ]]; then grep -H . "$governor"; fi
+    done
+    ldd "$program"
+    ldd "$baseline"
+} > "$out/machine.log"
+scratch=$(mktemp -d "$RUNNER_TEMP"/profile.XXXXXXXX)
+export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+export RUST_MIN_STACK=33554432
+unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
+label=drive-pairs-$TEMPERATURE
+report=$out/$label-report.json
+status=0
+bash .github/ailuros-authoring.sh "$program" drive --host null \
+    --suite ailuros-authoring-cost --limit 300 --baseline "$baseline" --trials 5 \
+    --temperature "$TEMPERATURE" --instrumentation "$instrumentation" \
+    --revision "$GITHUB_SHA" --report "$report" > "$out/$label.log" 2>&1 || status=$?
+if [[ -s $report ]]; then
+    jq '.cases[].paired.comparison' "$report" | tee -a "$out/$label.log"
+    python3 .github/ailuros-authoring-report.py "$report" "$TEMPERATURE" "$instrumentation" \
+        > "$out/$label-independent.log" 2>&1 || status=1
+    cat "$out/$label-independent.log" | tee -a "$out/$label.log"
+    jq -r '.cases[].paired.comparison.authoring.repeated_increases[]?' "$report" |
+        while read -r metric; do
+            echo "::warning title=$label::Review $metric above 10% in multiple paired series"
+            printf -- '- %s %s needs review for %s above 10%% in multiple paired series\n' \
+                "$GROUP" "$label" "$metric" >> "$GITHUB_STEP_SUMMARY"
+        done
+else
+    status=1
+    tail -c 3000 "$out/$label.log"
+fi
+echo "$label $status" > "$out/status.txt"
+exit "$status"

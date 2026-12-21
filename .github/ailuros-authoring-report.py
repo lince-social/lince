@@ -96,7 +96,7 @@ def validate_trial(row, index, version, temperature, measured, attempt):
             and row["position"] == (index + VERSIONS.index(version)) % 2
             and row["version"] == version, f"{label}: failed or out of order")
     features = row["measurement"]
-    require(features["optimized"] and features["test_clock"]
+    require(features["optimized"] and features["test_clock"] and features["host"] == "null"
             and features["instrumented"] is measured and features["heap_audit"] is measured
             and row["temperature"] == temperature
             and row["cache_state"] == ("populated" if warm else "empty"),
@@ -125,6 +125,72 @@ def validate_trial(row, index, version, temperature, measured, attempt):
     return operations(row, warm, measured, label)
 
 
+METRICS = ("cpu_ms", "elapsed_ms", "throughput", "peak_resident_kib", "rust_peak_bytes")
+
+
+def totals(attempt, number, measured):
+    """Rebuild medians, worst runs, noise and review from each of the ten observations."""
+    noise, review, medians = [], [], {}
+    for side in VERSIONS:
+        group = attempt[side]
+        runs = group["runs"]
+        label = f"{number}/{side}"
+        require(len(runs) == 5 and not group["failures"], f"{label}: lost trial")
+        for row in runs:
+            phases = [p for p in row["phases"] if not p["baseline"]]
+            require(len(phases) == 2 and all(
+                p["elapsed_ms"] > 0 and p["cpu_ms"] >= 0 and p["peak_kib"] > 0
+                and (p["rust_peak_bytes"] >= p["rust_live_bytes"] >= 0 if measured
+                     else p["rust_peak_bytes"] is None and p["rust_live_bytes"] is None)
+                for p in phases), f"{label}: missing phase peak or time")
+            require(row["peak_resident_kib"] == max(p["peak_kib"] for p in phases)
+                    and row["rust_peak_bytes"] == (max(p["rust_peak_bytes"] for p in phases)
+                                                  if measured else None),
+                    f"{label}: wrong memory high water")
+        medians[side] = {}
+        for key in (*METRICS, "latency_p95_ms"):
+            if key == "throughput":
+                unit = "measured phases per wall s"
+                require(group[key]["unit"] == unit and all(r[key]["unit"] == unit for r in runs),
+                        f"{label}: changed throughput units")
+                values = [r[key]["value"] for r in runs]
+            else:
+                values = [r[key] for r in runs]
+            if key == "rust_peak_bytes" and not measured:
+                require(values == [None] * 5
+                        and group[key] == dict(samples=[], median=None, worst=None),
+                        f"{label}: heap claimed with counters off")
+                medians[side][key] = None
+                continue
+            require(all(math.isfinite(v) and v > 0 for v in values),
+                    f"{label}/{key}: missing or nonpositive value")
+            median = statistics.median(values)
+            samples = "per_run" if key == "latency_p95_ms" else "samples"
+            worst = min(values) if key == "throughput" else max(values)
+            require(group[key][samples] == values and group[key]["median"] == median
+                    and group[key]["worst"] == worst, f"{label}/{key}: inconsistent summary")
+            medians[side][key] = median
+            if key in METRICS and (max(values) - min(values)) / median > 0.10:
+                noise.append(f"{side}: {key} noisy (spread past 10% of its median)")
+    comparison = attempt["comparison"]
+    for key in ("cpu_ms", "elapsed_ms", "rust_peak_bytes", "throughput", "peak_resident_kib"):
+        present = medians["baseline"][key] is not None
+        ratio = medians["candidate"][key] / medians["baseline"][key] if present else None
+        actual = comparison[f"{key}_median_ratio"]
+        require(math.isclose(actual, ratio) if present else actual is None,
+                f"{number}: {key} ratio")
+        if key in ("cpu_ms", "elapsed_ms", "rust_peak_bytes") and present and ratio > 1.10:
+            review.append(f"{key} rose by more than 10%")
+        if key == "throughput" and ratio < 0.90:
+            review.append("throughput fell by more than 10%")
+    state = "repeat" if noise else "review" if review else "compared"
+    require(comparison["measurement_complete"] is True
+            and comparison["repeat"] == noise and comparison["review"] == review
+            and comparison["noise_only"] == (bool(noise) and not review)
+            and comparison["state"] == state, f"{number}: concealed noise or unresolved review")
+    return review
+
+
 def verify(report, root, temperature, instrumented):
     revision, candidate = program(root / "program.log")
     previous, baseline = program(root / "baseline.log")
@@ -141,6 +207,7 @@ def verify(report, root, temperature, instrumented):
     paired = case["paired"]
     require(paired["trials"] == 5 and paired["attempts"], "expected five pairs")
     repeated = collections.Counter()
+    alerts = collections.Counter()
     fixture, features = None, None
     for number, attempt in enumerate(paired["attempts"]):
         require(attempt["attempt"] == number
@@ -171,6 +238,7 @@ def verify(report, root, temperature, instrumented):
                 require(detail["costs"][key] == dict(samples=samples, median=median, worst=max(samples)),
                         f"{temperature}/{number}/{version}/{key}: raw measurements disagree")
                 medians[version][key] = median
+        alerts.update(totals(attempt, number, instrumented))
         current, prior = medians["candidate"], medians["baseline"]
         comparison = attempt["comparison"]["authoring"]
         flags = sorted(k for k in current if current[k] * 10 > prior[k] * 11)
@@ -191,7 +259,16 @@ def verify(report, root, temperature, instrumented):
     return dict(revision=revision, baseline=previous, temperature=temperature,
                 instrumented=instrumented, runs=10 * len(paired["attempts"]),
                 costs_per_run=len(current), comparison=last["state"], review=issues,
+                repeated_alerts=sorted(k for k, count in alerts.items() if count > 1),
                 reference=report["cost"]["state"])
+
+
+def qualify(report, result):
+    temperature = result["temperature"]
+    require(report["cases"][0]["passed"] and report["passed"] == 1 and report["failed"] == 0
+            and result["comparison"] == "compared", f"{temperature}: failed comparison")
+    require(not result["review"] and not result["repeated_alerts"],
+            f"{temperature}: repeated ten percent changes require investigation")
 
 
 if __name__ == "__main__":
@@ -205,5 +282,4 @@ if __name__ == "__main__":
     print(json.dumps(result, indent=2), flush=True)
     # Preserve the raw checks on a noisy series as well. A successful
     # reconciliation alone cannot pass a failed or unresolved comparison.
-    require(report["cases"][0]["passed"] and report["passed"] == 1 and report["failed"] == 0
-            and result["comparison"] == "compared", f"{args.temperature}: failed comparison")
+    qualify(report, result)

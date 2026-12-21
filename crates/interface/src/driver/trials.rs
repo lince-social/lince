@@ -327,9 +327,11 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     if throughput.is_some_and(|r| r < 0.90) {
         review.push("throughput fell by more than 10%".to_owned());
     }
-    let noise_only = repeat.is_empty() && !unstable.is_empty() && review.is_empty();
+    let measurement_complete = repeat.is_empty();
+    let noise_only = measurement_complete && !unstable.is_empty() && review.is_empty();
     repeat.extend(unstable);
     json!({
+        "measurement_complete": measurement_complete,
         "noise_only": noise_only,
         "state": if !repeat.is_empty() { "repeat" }
             else if !review.is_empty() { "review" }
@@ -372,6 +374,7 @@ pub fn paired(
         let again = comparison["state"] != json!("compared")
             || comparison["authoring"]["above_ten_percent"].as_array().is_some_and(|flags| !flags.is_empty());
         let noise_only = comparison["noise_only"] == true;
+        let incomplete = comparison["measurement_complete"] != true;
         attempts.push(json!({
             "attempt": attempt,
             "order": (0..trials)
@@ -388,9 +391,12 @@ pub fn paired(
             remaining_noise -= 1;
         } else if remaining_confirmations > 0 {
             remaining_confirmations -= 1;
-            // A real failure or regression always gets the usual one
-            // confirmation. Never spend extra noise retries on it.
-            remaining_noise = 0;
+            // A flagged cost gets one confirmation. If that series is
+            // complete but noisy it still needs a full stable comparison.
+            // An incomplete run never earns additional attempts.
+            if incomplete {
+                remaining_noise = 0;
+            }
         } else {
             break;
         }
@@ -488,6 +494,27 @@ mod tests {
         let busy = series(usize::MAX);
         assert_eq!(busy["attempts"].as_array().unwrap().len(), 1 + NOISE_RETRIES + REPEATS);
         assert_eq!(busy["comparison"]["state"], "repeat");
+    }
+
+    #[test]
+    fn a_noisy_confirmation_is_retained_and_repeated_without_erasing_the_alert() {
+        let run = |first_passed: bool, persistent: bool| paired(TRIALS, |version, trial, attempt| {
+            let passed = first_passed || attempt != 0 || version != Version::Candidate;
+            let slower = version == Version::Candidate
+                && (attempt == 0 || (attempt == 1 && trial == 0) || (attempt > 1 && persistent));
+            result(passed, &[10.], if slower { 12. } else { 10. })
+        });
+        let corrected = run(true, false);
+        let attempts = corrected["attempts"].as_array().unwrap();
+        assert_eq!(attempts.len(), 3);
+        assert_eq!(attempts[0]["comparison"]["state"], "review");
+        assert_eq!(attempts[1]["comparison"]["noise_only"], true);
+        assert_eq!(attempts[1]["candidate"]["cpu_ms"]["samples"][0], 12.);
+        assert_eq!(corrected["comparison"]["state"], "compared");
+        assert_eq!(run(true, true)["comparison"]["state"], "review");
+        let failed = run(false, false);
+        assert_eq!(failed["attempts"].as_array().unwrap().len(), 2);
+        assert_eq!(failed["comparison"]["state"], "repeat");
     }
 
     #[test]

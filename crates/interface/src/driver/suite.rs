@@ -2339,9 +2339,10 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             let mut result = first.unwrap_or_else(|| json!({ "case": case.name, "file": file }));
             let complete = report["attempts"].as_array().is_some_and(|attempts| {
                 !attempts.is_empty() && attempts.iter().all(|attempt| {
-                    ["candidate", "baseline"].iter().all(|v| {
-                        attempt[*v]["failures"].as_array().is_some_and(Vec::is_empty)
-                    })
+                    attempt["comparison"]["measurement_complete"] == true
+                        && ["candidate", "baseline"].iter().all(|v| {
+                            attempt[*v]["failures"].as_array().is_some_and(Vec::is_empty)
+                        })
                 })
             });
             let clean = complete && report["comparison"]["state"] == "compared";

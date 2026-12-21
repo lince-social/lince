@@ -98,6 +98,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      authoring: ${{ steps.select.outputs.authoring }}
       tests: ${{ steps.select.outputs.tests }}
       cad: ${{ steps.select.outputs.cad }}
       firmware: ${{ steps.select.outputs.firmware }}
@@ -171,6 +172,8 @@ jobs:
               include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features, "tests": tests,
                               "fallback": "ailuros-" + sibling[g] if g in sibling else ""})
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              scales = [g for g in wanted if g in ("scale-release", "scale-audit")]
+              print("authoring=" + ",".join(scales), file=out)
               print(f"matrix={json.dumps({'include': include})}", file=out)
               print(f"tests={'true' if include else 'false'}", file=out)
               print(f"cad={'true' if 'cad-workers' in wanted else 'false'}", file=out)
@@ -393,68 +396,6 @@ jobs:
             echo "heap-audit ${PIPESTATUS[0]}" >> "$out/status.txt"
           fi
 
-      - name: Fetch the prior optimized authoring driver
-        id: baseline
-        if: inputs.authoring_baseline != '' && (matrix.group == 'scale-release' || matrix.group == 'scale-audit')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASELINE_RUN: ${{ inputs.authoring_baseline }}
-          GROUP: ${{ matrix.group }}
-          FEATURES: ${{ matrix.features }}
-        run: bash .github/ailuros-baseline.sh
-
-      - name: Compare the same authoring and assembly work in five pairs
-        if: steps.baseline.outcome == 'success'
-        working-directory: ${{ env.BUILD_ROOT }}
-        env:
-          GROUP: ${{ matrix.group }}
-        run: |
-          set -euo pipefail
-          out=$RUNNER_TEMP/out
-          program=$(realpath "$(cat "$out/driver")")
-          sha256sum --check <(tail -1 "$out/program.log")
-          scratch=$(mktemp -d)
-          export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
-          export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
-          mkdir -m 700 "$XDG_RUNTIME_DIR"
-          export RUST_MIN_STACK=33554432
-          unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
-          instrumentation=on
-          if [[ $GROUP == scale-release ]]; then instrumentation=off; fi
-          for temp in cold warm; do
-            label=drive-pairs-$temp
-            status=0
-            bash .github/ailuros-authoring.sh "$program" drive --host null \
-              --suite ailuros-authoring-cost --limit 300 \
-              --baseline "$RUNNER_TEMP/authoring-baseline/program" --trials 5 \
-              --temperature "$temp" --instrumentation "$instrumentation" \
-              --revision "$GITHUB_SHA" --report "$out/$label-report.json" \
-              > "$out/$label.log" 2>&1 || status=$?
-            if [[ -s $out/$label-report.json ]]; then
-              jq '.cases[].paired.comparison' "$out/$label-report.json" | tee -a "$out/$label.log"
-              # Independently check raw samples, geometry, counters and
-              # thresholds on both versions before accepting the summary.
-              python3 .github/ailuros-authoring-report.py "$out/$label-report.json" \
-                "$temp" "$instrumentation" > "$out/$label-independent.log" 2>&1 || {
-                  cat "$out/$label-independent.log"
-                  status=1
-                }
-              cat "$out/$label-independent.log" >> "$out/$label.log"
-              # Totals can be stable while one edit is slower. Name all
-              # recurring flags here, including those on noisy attempts.
-              jq -r '.cases[].paired.comparison.authoring.repeated_increases[]?' \
-                "$out/$label-report.json" | while read -r metric; do
-                  echo "::warning title=$label::Review $metric above 10% in multiple paired series"
-                  printf -- '- %s needs review for `%s` above 10%% in multiple paired series\n' \
-                    "$label" "$metric" >> "$GITHUB_STEP_SUMMARY"
-                done
-            else
-              status=1
-              tail -c 3000 "$out/$label.log"
-            fi
-            echo "$label $status" >> "$out/status.txt"
-          done
-
       - name: Summarize
         if: ${{ !cancelled() }}
         working-directory: ${{ env.BUILD_ROOT }}
@@ -571,6 +512,79 @@ jobs:
         run: |
           status=$RUNNER_TEMP/out/status.txt
           [[ -s $status ]] && ! grep -qv ' 0$' "$status"
+
+  # Keep durable saves away from the linker, build cache and their writeback.
+  # Both executables and both counter settings use the same machine per cache state.
+  authoring:
+    needs: [plan, test]
+    if: ${{ !cancelled() && inputs.authoring_baseline != '' && needs.plan.outputs.authoring != '' }}
+    permissions:
+      actions: read
+      contents: read
+    name: authoring-${{ matrix.temperature }}
+    strategy:
+      fail-fast: false
+      matrix:
+        temperature: [cold, warm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      TEMPERATURE: ${{ matrix.temperature }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - name: Install the scale runtime tools
+        id: runtime
+        run: bash .github/actions/linux-build/ubuntu.sh ffmpeg
+      - name: Collect the scale-release executables
+        id: release
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && contains(needs.plan.outputs.authoring, 'scale-release') }}
+        env:
+          GROUP: scale-release
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_RUN: ${{ inputs.authoring_baseline }}
+        run: bash .github/ailuros-pairs.sh fetch
+      - name: Collect the scale-audit executables
+        id: audit
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && contains(needs.plan.outputs.authoring, 'scale-audit') }}
+        env:
+          GROUP: scale-audit
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_RUN: ${{ inputs.authoring_baseline }}
+        run: bash .github/ailuros-pairs.sh fetch
+      - name: Run scale-release on five alternating pairs and check all attempts
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        env:
+          GROUP: scale-release
+        run: bash .github/ailuros-pairs.sh compare
+      - name: Run scale-audit on five alternating pairs and check all attempts
+        if: ${{ !cancelled() && steps.audit.outcome == 'success' }}
+        env:
+          GROUP: scale-audit
+        run: bash .github/ailuros-pairs.sh compare
+      - name: Keep scale-release measurements and any failures
+        if: ${{ !cancelled() && contains(needs.plan.outputs.authoring, 'scale-release') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-pairs-${{ matrix.temperature }}-scale-release
+          path: ${{ runner.temp }}/scale-release/out/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Keep scale-audit measurements and any failures
+        if: ${{ !cancelled() && contains(needs.plan.outputs.authoring, 'scale-audit') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-pairs-${{ matrix.temperature }}-scale-audit
+          path: ${{ runner.temp }}/scale-audit/out/
+          if-no-files-found: error
+          retention-days: 14
 
   # Ailuros 04: "Evaluate the brepkit adapter against analytical shapes and the optional OCCT
   # reference. Qualify topology, precision, STEP readback and redistribution before selecting a
@@ -1104,6 +1118,8 @@ jobs:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - name: Check painted Workspace limits and reject inconsistent paired measurements
         run: python3 .github/ailuros-foreground-test.py
+      - name: Refuse omitted, inconsistent or unresolved paired authoring samples
+        run: python3 .github/ailuros-authoring-test.py
       - name: The checker refuses each graph that breaks a rule
         run: python3 .github/ailuros-graph.py --self-test
       - name: Check the resolved graph

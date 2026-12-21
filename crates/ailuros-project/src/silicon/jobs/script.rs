@@ -15,7 +15,8 @@ pub(super) fn layout(k: &Kit, c: &Selection, site: &str) -> Result<String, Strin
     // Time the same routed netlist separately with each library.
     Ok(format!(
         r#"set inputs [file dirname [info script]]
-read_lef -tech [file join $inputs tech_lef]
+# The technology LEF also owns the placement SITE for the cell library.
+read_lef -tech -library [file join $inputs tech_lef]
 read_lef -library [file join $inputs cell_lef]
 read_liberty [file join $inputs liberty]
 read_verilog [file join $inputs netlist]

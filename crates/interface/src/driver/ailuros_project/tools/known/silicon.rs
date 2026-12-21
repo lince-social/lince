@@ -112,7 +112,7 @@ fn common(script: &str) -> Vec<(&'static str, Vec<u8>)> {
 pub(super) fn layout(program: &Program, shim: &Path) -> Result<String, String> {
     let mut inputs = common(
         r#"set dir [file dirname [info script]]
-read_lef -tech [file join $dir tech_lef]
+read_lef -tech -library [file join $dir tech_lef]
 read_lef -library [file join $dir cell_lef]
 read_liberty [file join $dir liberty]
 read_def [file join $dir rules]

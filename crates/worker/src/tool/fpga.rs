@@ -42,7 +42,9 @@ pub const SYNTH: Adapter = Adapter {
     arguments: &[
         Arg::Word("-Q"),
         Arg::Word("-p"),
-        Arg::Word("synth_ice40 -top lince_top -noabc -json netlist.json"),
+        // Both reviewed releases enable ABC9 independently. Select the
+        // built-in gate-to-LUT path without spawning an ABC process.
+        Arg::Word("synth_ice40 -top lince_top -noabc9 -noabc -json netlist.json"),
         Arg::Input("design.sv"),
     ],
     inputs: &["design.sv"],

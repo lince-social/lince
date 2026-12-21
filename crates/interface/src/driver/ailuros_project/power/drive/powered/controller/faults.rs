@@ -2,26 +2,8 @@
 //! the normal observations. A recovery probe offers a new request with
 //! a current timestamp, without issuing another local enable.
 use super::*;
-#[derive(Clone, Serialize, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct Scenario {
-    controller: String,
-    cause: String,
-    at: u64,
-    recovery: u64,
-}
-impl Scenario {
-    fn reason(&self) -> Result<Reason, String> {
-        match self.cause.as_str() {
-            "stale" => Ok(Reason::StaleSensor),
-            "link" => Ok(Reason::LinkLost),
-            "unknown" => Ok(Reason::WrongPod),
-            "conflict" => Ok(Reason::Conflict),
-            "calibration" => Ok(Reason::StaleCalibration),
-            _ => Err("Choose stale, link, unknown, conflict or calibration.".into()),
-        }
-    }
-}
+use lince_ailuros_project::acceptance::campaign::safety::simulated::{Outcome, Scenario};
+
 pub(super) struct Injection {
     at: u64,
     recovery: u64,
@@ -113,16 +95,6 @@ impl Injection {
         Ok(())
     }
 }
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Outcome {
-    summary: String,
-    transitions: Vec<String>,
-    trace: Vec<Tick>,
-    restarts: usize,
-    refused: bool,
-    tripped: bool,
-}
 fn run(
     c: &Scenario,
     p: &Plan,
@@ -175,6 +147,8 @@ fn run(
         restarts,
         refused,
         tripped,
+        complete: record.complete,
+        end_ns: record.end_ns,
     })
 }
 struct Fault;
@@ -213,7 +187,7 @@ impl Study<4> for Fault {
         let (m, coils) = model(s, &p, &mut read)?;
         Ok(Box::new(move || {
             let out = run(&c, &p, &m, |i, k| coils[i].admit(k))?;
-            key.produce(read, "stop-scenario/1", out, vec![])
+            key.produce(read, "stop-scenario/2", out, vec![])
         }))
     }
     fn inspect(
@@ -278,12 +252,26 @@ mod tests {
                 at: 40_000_000,
                 recovery: 70_000_000,
             };
-            let out = run(&c, &plan, &m, |_, _| Ok(())).unwrap();
+            let mut out = run(&c, &plan, &m, |_, _| Ok(())).unwrap();
             assert_eq!(out.trace[4].reason.as_deref(), Some(expected));
             assert_eq!(out.trace[4].state, "Stopping");
             assert!(out.tripped && out.refused);
             assert_eq!(out.restarts, 0);
             assert!(out.trace[4..].iter().all(|t| t.duty == [0.; 2]));
+            let check = |f: &Outcome| f.verify(&c, plan.timing[0], &plan.missed, m.c.end());
+            check(&out).unwrap();
+            out.complete = false;
+            assert!(check(&out).is_err(), "inconclusive support or voltage");
+            out.complete = true;
+            out.trace[8].duty[1] = 0.01;
+            assert!(check(&out).is_err(), "restart after recovery");
+            out.trace[8].duty[1] = 0.;
+            let probe = out.trace[7].request.take();
+            assert!(check(&out).is_err(), "refusal without a proposal");
+            out.trace[7].request = probe;
+            check(&out).unwrap();
+            out.trace.remove(2);
+            assert!(check(&out).is_err(), "missing controller sample");
         }
     }
 }
@@ -297,38 +285,9 @@ pub(super) fn acceptance(
     let k = Key::new(Fault::KIND, id)?;
     let c = k.read::<Scenario>(s)?;
     let field = k.result::<Outcome>(s)?;
-    let f = field.data;
-    let reason = format!("{:?}", c.reason()?);
-    let trace = &f.trace;
-    let start = trace
-        .iter()
-        .position(|t| t.ns == c.at)
-        .ok_or("No simulated fault tick.")?;
-    let back = trace
-        .iter()
-        .position(|t| t.ns == c.recovery)
-        .ok_or("Missing recovery tick.")?;
-    if c.controller != controller
-        || field.producer != "stop-scenario/1"
-        || !f.tripped
-        || !f.refused
-        || f.restarts != 0
-        || start == 0
-        || start >= back
-        || back + 2 >= trace.len()
-        || !trace[back].refused
-        || trace.windows(2).any(|p| p[0].ns >= p[1].ns)
-        || trace[start].state != "Stopping"
-        || trace[start].reason.as_deref() != Some(reason.as_str())
-        || !trace[..start]
-            .iter()
-            .any(|t| t.state == "Following" && t.duty != [0.; 2])
-        || trace[start..]
-            .iter()
-            .any(|t| t.state == "Following" || t.duty != [0.; 2])
-    {
+    if c.controller != controller || field.producer != "stop-scenario/2" {
         return Err(format!(
-            "Review simulated fault {id}. Require active motion followed by zero drive and no restart."
+            "Review the controller and producer of simulated fault {id}."
         ));
     }
     let route = Key::new(Controller::KIND, controller)?;
@@ -336,15 +295,10 @@ pub(super) fn acceptance(
     let p = route.read::<Plan>(s)?;
     let (m, _) = model(s, &p, &mut expected)?;
     Injection::prepare(&c, &p, &m)?;
-    if expected != field.inputs
-        || trace
-            .last()
-            .is_none_or(|tick| tick.ns < m.c.end().saturating_sub(p.timing[0]))
-    {
-        return Err(format!(
-            "Review the input set and duration of simulated fault {id}."
-        ));
+    if expected != field.inputs {
+        return Err(format!("Review the input set of simulated fault {id}."));
     }
+    field.data.verify(&c, p.timing[0], &p.missed, m.c.end())?;
     inputs.include(&expected)?;
     inputs.add(s, &k.output())?;
     Ok((c.cause, k.output()))

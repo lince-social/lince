@@ -4,154 +4,10 @@
 use super::*;
 use crate::driver::ailuros_project::{caption, project, studies};
 use lince_ailuros_package::Role;
-use lince_ailuros_project::{acceptance::Limit, check::Status};
-
-const ROOT: &str = "evidence/stopping/";
-const SCHEMA: &str = "ailuros.measured-stop/1";
-const CONDITIONS: [&str; 8] = [
-    "expiry",
-    "stale",
-    "link",
-    "unknown",
-    "conflict",
-    "local",
-    "withdraw",
-    "calibration",
-];
-#[derive(Clone, Serialize, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct Sample {
-    ns: u64,
-    travel_mm: f64,
-    speed_mm_s: f64,
-}
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Trial {
-    schema: String,
-    id: String,
-    controller: String,
-    inputs: Inputs,
-    slots: [String; 2],
-    units: [String; 2],
-    firmware: String,
-    kind: String,
-    condition: String,
-    recorded: String,
-    instrument: String,
-    accuracy: [f64; 3],
-    recovery: Option<u64>,
-    samples: Vec<Sample>,
-}
-struct Decision {
-    status: Status,
-    summary: String,
-    restarts: usize,
-}
-fn measurement(samples: &[Sample], accuracy: [f64; 3], braking_m: f64) -> Result<Decision, String> {
-    let [mm, rate, rest] = accuracy;
-    if !(3..=4096).contains(&samples.len())
-        || samples[0].ns != 0
-        || samples
-            .windows(2)
-            .any(|r| r[0].ns >= r[1].ns || r[0].travel_mm > r[1].travel_mm)
-        || !samples
-            .iter()
-            .all(|v| v.travel_mm >= 0. && v.travel_mm.is_finite() && v.speed_mm_s.is_finite())
-        || !accuracy.iter().all(|x| *x >= 0. && x.is_finite())
-        || rest <= rate
-        || !(braking_m > 0. && braking_m.is_finite())
-    {
-        return Err("Record at least three increasing sample times from the stop at zero, cumulative travel, speed and nonnegative errors. Resolution must be finer than the rest criterion.".into());
-    }
-    if samples[0].speed_mm_s.abs() - rate <= rest {
-        return Err("The initial sample must show motion above uncertainty.".into());
-    }
-    let mut stopped = false;
-    let mut consecutive = 0;
-    let mut rest_at = None;
-    let mut restarts = 0;
-    for r in samples {
-        if r.speed_mm_s.abs() + rate <= rest {
-            consecutive += 1;
-            if !stopped && consecutive >= 2 {
-                stopped = true;
-                rest_at = Some(r.ns)
-            }
-        } else {
-            consecutive = 0;
-            if stopped && r.speed_mm_s.abs() - rate > rest {
-                restarts += 1;
-                stopped = false
-            }
-        }
-    }
-    let end = samples.last().ok_or("Missing end of measurement.")?;
-    let travel = end.travel_mm - samples[0].travel_mm;
-    let range = ((travel - 2. * mm).max(0.), travel + 2. * mm);
-    let status = if restarts > 0 {
-        Status::Failed
-    } else if !stopped || consecutive < 2 {
-        Status::Inconclusive
-    } else {
-        Limit::AtMost(1000. * braking_m).decide(range)
-    };
-    Ok(Decision {
-        status,
-        restarts,
-        summary: format!(
-            "Measured travel [{:.5}, {:.5}] mm · rest confirmed {:?} ns · {restarts} observed restarts · {status:?}",
-            range.0, range.1, rest_at
-        ),
-    })
-}
-
-fn recovery_evidence(
-    samples: &[Sample],
-    accuracy: [f64; 3],
-    braking_m: f64,
-    when: Option<u64>,
-) -> Result<Decision, String> {
-    let mut result = measurement(samples, accuracy, braking_m)?;
-    let reason = match when {
-        None => "Recovery was not recorded".to_owned(),
-        Some(t) => {
-            let count = samples.partition_point(|s| s.ns < t);
-            if t == 0 || count >= samples.len() {
-                return Err(
-                    "Mark recovery after the stop and inside the measured interval.".into(),
-                );
-            }
-            let quiet = |s: &Sample| s.speed_mm_s.abs() + accuracy[1] <= accuracy[2];
-            let ended = count >= 2 && samples[count - 2..count].iter().all(quiet);
-            let observed = &samples[count..];
-            if ended && observed.len() >= 2 && observed.iter().all(quiet) {
-                let travel = observed.last().unwrap().travel_mm - samples[count - 1].travel_mm;
-                if travel <= 2. * accuracy[0] {
-                    result.summary.push_str(&format!(
-                        " · recovery at {t} ns · {} samples at rest after recovery",
-                        observed.len()
-                    ));
-                    return Ok(result);
-                }
-                result.status = Status::Failed;
-                "Travel increased beyond uncertainty after recovery".to_owned()
-            } else {
-                format!(
-                    "Recovery at {t} ns needs confirmed rest before it and two or more quiet samples after it"
-                )
-            }
-        }
-    };
-    if result.status == Status::Passed {
-        result.status = Status::Inconclusive
-    }
-    result.summary.push_str(&format!(
-        " · {reason} · recovery assessment {:?}",
-        result.status
-    ));
-    Ok(result)
-}
+use lince_ailuros_project::{
+    acceptance::campaign::safety::measurement::{ROOT, SCHEMA, Sample, Trial, recovery_evidence},
+    check::Status,
+};
 
 fn rows(text: &str) -> Result<Vec<Sample>, String> {
     text.split(';')
@@ -188,89 +44,69 @@ fn p_limits(p: &Plan, m: &Model) -> Result<(), String> {
     p.check(&m.c)?;
     p.limits(&m.rig, m.identity).map(|_| ())
 }
-impl Trial {
-    fn label(&self) -> Result<String, String> {
-        studies::name(&self.id)?;
-        if self.schema != SCHEMA
-            || !matches!(self.kind.as_str(), "restrained" | "floor")
-            || !CONDITIONS.contains(&self.condition.as_str())
-            || self.units[0] == self.units[1]
-            || self.slots[0] == self.slots[1]
-            || self
-                .units
-                .iter()
-                .chain(&self.slots)
-                .chain([&self.recorded, &self.firmware, &self.instrument])
-                .any(|s| s.trim().is_empty() || s.len() > 160 || s.chars().any(char::is_control))
-        {
-            return Err("Choose restrained or floor and a stop condition. Identify both units, firmware revision, session and instrument.".into());
-        }
-        Ok(format!("{ROOT}{}.json", self.id))
+fn units_match(t: &Trial, s: &Session) -> Result<(), String> {
+    calibrated_pods(s, &t.slots, t.units.each_ref().map(String::as_str))
+}
+fn keep(
+    s: &mut Session,
+    key: &Key,
+    [
+        id,
+        kind,
+        condition,
+        units,
+        firmware,
+        recorded,
+        instrument,
+        accuracy,
+        trace,
+        recovery,
+    ]: [String; 10],
+) -> Result<String, String> {
+    let (inputs, slots, margin) = active(s, key)?;
+    let units = units
+        .split(',')
+        .map(|s| s.trim().to_owned())
+        .collect::<Vec<_>>()
+        .try_into()
+        .map_err(|_| "Enter left and right serials separated by a comma.")?;
+    let entry = Trial {
+        schema: SCHEMA.into(),
+        id,
+        controller: key.id.clone(),
+        inputs: inputs.0,
+        slots,
+        units,
+        firmware,
+        kind,
+        condition,
+        recorded,
+        instrument,
+        accuracy: forms::vector(&accuracy)?,
+        recovery: if recovery.is_empty() {
+            None
+        } else {
+            Some(
+                recovery
+                    .parse()
+                    .map_err(|_| "Use ns from the stop to recovery.")?,
+            )
+        },
+        samples: rows(&trace)?,
+    };
+    let path = entry.label()?;
+    units_match(&entry, s)?;
+    if s.bytes_of(&path).is_some() {
+        return Err("Keep the earlier measurement and choose another trial name.".into());
     }
-    fn units_match(&self, s: &Session) -> Result<(), String> {
-        calibrated_pods(s, &self.slots, self.units.each_ref().map(String::as_str))
-    }
-    fn keep(
-        s: &mut Session,
-        key: &Key,
-        [
-            id,
-            kind,
-            condition,
-            units,
-            firmware,
-            recorded,
-            instrument,
-            accuracy,
-            trace,
-            recovery,
-        ]: [String; 10],
-    ) -> Result<String, String> {
-        let (inputs, slots, margin) = active(s, key)?;
-        let units = units
-            .split(',')
-            .map(|s| s.trim().to_owned())
-            .collect::<Vec<_>>()
-            .try_into()
-            .map_err(|_| "Enter left and right serials separated by a comma.")?;
-        let entry = Self {
-            schema: SCHEMA.into(),
-            id,
-            controller: key.id.clone(),
-            inputs,
-            slots,
-            units,
-            firmware,
-            kind,
-            condition,
-            recorded,
-            instrument,
-            accuracy: forms::vector(&accuracy)?,
-            recovery: if recovery.is_empty() {
-                None
-            } else {
-                Some(
-                    recovery
-                        .parse()
-                        .map_err(|_| "Use ns from the stop to recovery.")?,
-                )
-            },
-            samples: rows(&trace)?,
-        };
-        let path = entry.label()?;
-        entry.units_match(s)?;
-        if s.bytes_of(&path).is_some() {
-            return Err("Keep the earlier measurement and choose another trial name.".into());
-        }
-        let decision = recovery_evidence(&entry.samples, entry.accuracy, margin, entry.recovery)?;
-        s.stage_source(
-            &path,
-            serde_json::to_vec(&entry).map_err(|e| e.to_string())?,
-            Role::Evidence,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(format!("Retained {path} · {}", decision.summary))
-    }
+    let decision = recovery_evidence(&entry.samples, entry.accuracy, margin, entry.recovery)?;
+    s.stage_source(
+        &path,
+        serde_json::to_vec(&entry).map_err(|e| e.to_string())?,
+        Role::Evidence,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(format!("Retained {path} · {}", decision.summary))
 }
 fn decide(a: &Trial, b: &Trial, margin: f64) -> Result<String, String> {
     if a.kind != "restrained"
@@ -322,10 +158,10 @@ fn read(s: &Session, key: &Key, names: &str) -> Result<String, String> {
             .filter(|e| e.role == Role::Evidence)
             .ok_or_else(|| format!("Missing physical trial {path}"))?;
         let t: Trial = studies::decode(&src.bytes)?;
-        if t.label()? != path || t.inputs != now || t.controller != key.id || slots != t.slots {
+        if t.label()? != path || t.inputs != now.0 || t.controller != key.id || slots != t.slots {
             return Err(format!("Trial {id} belongs to a different configuration."));
         }
-        t.units_match(s)?;
+        units_match(&t, s)?;
         Ok(t)
     };
     decide(&get(a.trim())?, &get(b.trim())?, margin)
@@ -362,7 +198,7 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, id: NodeId
             return view.say(w, "Open the assembly first.");
         };
         let result = Key::new(Controller::KIND, look::field_text(w, id).trim()).and_then(|key| {
-            Trial::keep(
+            keep(
                 &mut shared.session.borrow_mut(),
                 &key,
                 inputs.map(|i| look::field_text(w, i).trim().to_owned()),
@@ -398,6 +234,7 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, id: NodeId
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lince_ailuros_project::acceptance::campaign::safety::measurement::measurement;
     #[test]
     fn recovery_requires_observations_before_and_after() {
         let mut trace = rows("0 0 100; 10 5 0; 20 5 0; 30 5 0; 40 5 0").unwrap();
@@ -446,15 +283,15 @@ pub(super) fn acceptance(
         || &t.units != units
         || t.controller != controller
         || t.slots != slots
-        || t.inputs != now
+        || t.inputs != now.0
     {
         return Err(format!(
             "Stop observation {id} belongs to a different installed pair or controller."
         ));
     }
-    t.units_match(s)?;
+    units_match(&t, s)?;
     let d = recovery_evidence(&t.samples, t.accuracy, margin, t.recovery)?;
-    inputs.include(&t.inputs)?;
+    inputs.include(&now)?;
     inputs.add(s, &path)?;
     Ok(lince_ailuros_project::acceptance::campaign::safety::Stop {
         cause: t.condition,

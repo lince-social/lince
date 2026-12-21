@@ -240,7 +240,7 @@ fn simulated_faults_are_distinct_and_never_count_as_physical_stops() {
     }
     g.check(&p).unwrap();
     assert_eq!(g.summary().matches("physical untested").count(), 3);
-    assert!(g.current(&s).is_err(), "absent observations are never current");
+    assert!(g.current(&s, &p).is_err(), "absent observations are never current");
     let mut wrong = g.clone();
     wrong.simulation.insert("link".into(), g.simulation["unknown"].clone());
     assert!(wrong.check(&p).is_err());
@@ -266,4 +266,41 @@ fn simulated_faults_are_distinct_and_never_count_as_physical_stops() {
     assert_eq!(g.summary().matches("physical untested").count(), 2);
     g.physical.push(g.physical[0].clone());
     assert!(g.check(&p).is_err());
+}
+
+#[path = "support/stops.rs"]
+mod stops;
+
+#[test]
+fn retained_stop_decisions_require_the_pinned_trace_and_adopted_controller() {
+    let home = tempdir().unwrap();
+    let (mut s, _) = Session::new_project_in(home.path(), "Recheck", Seed::Assembly).unwrap();
+    let mut p = fixture(&s, "stops");
+    let g = stops::guards(&mut s, &mut p);
+    g.current(&s, &p).unwrap();
+    assert_eq!(g.summary().matches("physical untested").count(), 2);
+    let mut wrong = g.clone();
+    wrong.simulation.insert("link".into(), g.simulation["unknown"].clone());
+    wrong.simulation.insert("unknown".into(), g.simulation["link"].clone());
+    assert!(wrong.current(&s, &p).unwrap_err().contains("Wrong fault"));
+    wrong = g.clone();
+    wrong.duration_ns += 1;
+    assert!(wrong.current(&s, &p).is_err());
+    wrong = g.clone();
+    wrong.controller = "other".into();
+    assert!(wrong.current(&s, &p).is_err());
+    wrong = g.clone();
+    wrong.physical[0].path = "evidence/stopping/restart.json".into();
+    assert!(wrong.current(&s, &p).unwrap_err().contains("1 observed restarts"));
+    wrong = g.clone();
+    wrong.physical[0].kind = "floor".into();
+    assert!(wrong.current(&s, &p).is_err());
+    wrong = g.clone();
+    wrong.physical[0].conclusion = "passed".into();
+    assert!(wrong.current(&s, &p).is_err());
+    wrong = g.clone();
+    wrong.pins.remove("firmware/pair/build/build.json").unwrap();
+    assert!(wrong.current(&s, &p).is_err());
+    s.stage_source("firmware/pair/installation.json", b"replacement".to_vec(), Role::Source).unwrap();
+    assert!(g.current(&s, &p).unwrap_err().contains("installation.json"));
 }

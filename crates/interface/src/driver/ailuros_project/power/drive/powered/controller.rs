@@ -603,6 +603,14 @@ pub(in crate::driver::ailuros_project) fn acceptance(
     let field = key.result::<limits::Envelope>(s)?;
     let mut inputs = field.inputs;
     inputs.add(s, &key.output())?;
+    let target = limits::target(s, &choice.folder)?;
+    for path in [
+        "src/configured.rs",
+        lince_ailuros::firmware::record::FILE,
+        lince_ailuros::firmware::origin::INSTALLATION_FILE,
+    ] {
+        inputs.add(s, &target.path(path))?;
+    }
     let controller = comparison::selected(s, &choice.adopted, &mut inputs)?;
     let mut simulation = std::collections::BTreeMap::new();
     for id in simulations
@@ -634,12 +642,11 @@ pub(in crate::driver::ailuros_project) fn acceptance(
         controller,
         serials: envelope.serials,
         duration_ns: envelope.activation_ns,
-        window: format!(
-            "{} ns · {} m/s · workspace {:?} m · braking {} m",
+        window: lince_ailuros_project::acceptance::campaign::safety::window(
             config.activation_ns,
             config.limits.speed_m_s,
             config.limits.workspace_m,
-            config.limits.braking_m
+            config.limits.braking_m,
         ),
         human_stop,
         stationary,

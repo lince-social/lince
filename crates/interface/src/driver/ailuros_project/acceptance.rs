@@ -738,7 +738,7 @@ fn readiness(
         unavailable.push(format!("Missing solver {job} · {why}"))
     }
     if let Some(guard) = &p.safety
-        && let Err(e) = guard.current(s)
+        && let Err(e) = guard.current(s, p)
     {
         unavailable.push(e)
     }

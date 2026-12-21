@@ -15399,6 +15399,24 @@
      "tolerance": "exact",
      "evidence": "Controller trace or interval assertions in the interface tests. No hardware stop is claimed.",
      "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Re-evaluate the retained interruption and recovery against the original samples and active build",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/acceptance_intervals.rs",
+       "name": "retained_stop_decisions_require_the_pinned_trace_and_adopted_controller"
+      }
+     },
+     "positive": "Match three distinct simulated faults and a restrained trace with 4.8 to 5.2 mm travel and two quiet samples after recovery.",
+     "failure": "Swap the fault fields, extend the window, change controller or installation, hide a restart behind a saved pass, switch restraint, change the conclusion or omit the build.",
+     "expected": "Only the original records support the review. The two unmeasured conditions remain untested.",
+     "independent": "The fixture derives the two-sided 0.2 mm bound from independent endpoint errors of 0.1 mm. A 50 mm/s final reading is one restart.",
+     "units": "mm, mm/s, ns and restart count",
+     "tolerance": "Exact identities, bounds and classification",
+     "evidence": "Synthetic retained records and refusal reasons. No powered equipment or hardware evidence.",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
     }
    ]
   },

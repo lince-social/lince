@@ -2,6 +2,23 @@
 //! repetitions. This data cannot enable, dispatch, or resume motion.
 use super::*;
 
+pub mod measurement;
+mod review;
+pub mod simulated;
+
+fn study_id(id: &str) -> Result<(), String> {
+    if id.is_empty() || id.len() > 96
+        || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return Err(format!("Invalid stop study name · {id}"));
+    }
+    Ok(())
+}
+
+pub fn window(ns: u64, speed: f64, workspace: [f64; 4], braking: f64) -> String {
+    format!("{ns} ns · {speed} m/s · workspace {workspace:?} m · braking {braking} m")
+}
+
 pub const FAULTS: [&str; 3] = ["link", "unknown", "calibration"];
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -122,13 +139,5 @@ impl Safeguards {
             ))
         }
         text.join("\n")
-    }
-    pub fn current(&self, s: &Session) -> Result<(), String> {
-        for (path, d) in &self.pins {
-            if s.require_current(path).map(|v| &v.digest).ok() != Some(d) {
-                return Err(format!("Stale controller or stop evidence · {path}"));
-            }
-        }
-        Ok(())
     }
 }

@@ -137,7 +137,7 @@ pub fn matched(s: &Session, p: &Plan) -> Result<(), String> {
 pub fn ready(s: &Session, p: &Plan) -> Result<(), String> {
     matched(s, p)?;
     if let Some(guard) = &p.safety {
-        guard.current(s)?
+        guard.current(s, p)?
     }
     if p.mode == Mode::Repaired {
         let t = p.repeat.as_ref().ok_or("Missing replacement identity.")?;

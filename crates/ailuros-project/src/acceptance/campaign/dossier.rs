@@ -28,7 +28,7 @@ impl Dossier {
             .current(s)
             .and_then(|_| {
                 if let Some(g) = &p.safety {
-                    g.current(s)
+                    g.current(s, &p)
                 } else {
                     Ok(())
                 }

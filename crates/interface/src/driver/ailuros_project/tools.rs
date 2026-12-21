@@ -1519,7 +1519,9 @@ mod tests {
     fn a_row_states_versions_rights_and_the_last_self_test_with_its_time() {
         assert_eq!(versions_of("ngspice"), "44, 44.2, 45, 45.2");
         assert_eq!(versions_of("vvp"), "12.0, 13.0");
-        assert_eq!(versions_of("yosys"), "0.52");
+        assert_eq!(versions_of("yosys"), "0.52, 0.62");
+        assert_eq!(versions_of("nextpnr-ice40"), "0.8, 0.10");
+        assert_eq!(versions_of("icepack"), "f31c39cc2eadd0ab7f29f34becba1348ae9f8721");
         assert!(rights_of("iverilog").starts_with("GPL-2.0-or-later, redistribution "));
         assert_eq!(rights_of("fmi"), "not reviewed");
         assert_eq!(LastTest::words(None), "never run");

@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::communication::connection::Support;
+use crate::communication::{adapters::AuthKind, connection::Support};
 
 /// What an account can do now, in the words the Providers page shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +56,8 @@ pub struct Account {
     pub provider: String,
     pub provider_label: String,
     pub auth_method: String,
+    /// The catalog's method ID can be "default" for both keyless and keyed services.
+    pub auth_kind: Option<AuthKind>,
     pub auth_label: String,
     pub endpoint: String,
     /// A safe hint of the account, never a secret.

@@ -101,6 +101,19 @@ struct Session {
     receipts: BTreeMap<String, Receipt>,
 }
 
+impl Session {
+    /// A sketch may have been extended or undone since the last reply.
+    /// The inspected source is separate from the sketch beside it.
+    fn sketch(&self) -> Vec<Pid> {
+        self.pieces
+            .ids
+            .values()
+            .copied()
+            .filter(|id| Some(*id) != self.grant.subject)
+            .collect()
+    }
+}
+
 pub(super) struct Desk {
     poster: Option<Poster>,
     library: castles::Library,
@@ -402,6 +415,7 @@ impl Desk {
             if nav && (!organ || page.is_none()) {
                 return work.fail("Choose a listed Organ destination");
             }
+            let sketch = s.sketch();
             poster.post(move |w| {
                 if !work.live() || w.gated() || crate::workspace::active(w) != Some(ws) {
                     return work.fail("Workspace is no longer available");
@@ -422,7 +436,7 @@ impl Desk {
                         Err(e) => return work.fail(&e),
                     }
                 }
-                access::status(w, key, &grant, "Access on".into());
+                access::status(w, key, &grant, "Access on".into(), sketch);
                 let _ = work.call.reply.send(Ok(answer));
             });
             return;
@@ -437,13 +451,14 @@ impl Desk {
             Err(_) => "Paused · check request".to_owned(),
         };
         let saved = op == "save" && result.is_ok();
+        let sketch = s.sketch();
         let generation = work.generation;
         poster.post(move |w| {
             if saved && let Some(castles) = w.ext::<lince_components::castles::Castles>() {
                 castles.refresh(w);
             }
             if generation == grant.generation.load(Ordering::Acquire) {
-                access::status(w, key, &grant, status)
+                access::status(w, key, &grant, status, sketch)
             }
         });
         let _ = work.call.reply.send(result);

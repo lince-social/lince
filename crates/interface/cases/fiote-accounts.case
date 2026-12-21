@@ -93,6 +93,7 @@ wait for any "Answered a test, *" in "Fiote Castle"
 wait for label "Account status" in "Fiote Castle" value "Completed model response:*"
 expect button "Log out" in "Fiote Castle" absent
 expect button "Sign in again" in "Fiote Castle" absent
+expect button "Replace key" in "Fiote Castle" absent
 wait rest
 snapshot "inactive"
 
@@ -140,3 +141,29 @@ wait for label "Received at /v1/green/ with careful-2." in "Fiote Castle" count 
 wait gone button "Stop" in "Fiote Castle"
 wait rest
 snapshot "new-account"
+
+# A third, keyed account has a replacement form. Its method ID is
+# "default", the same ID as a local Ollama connection without a key.
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+click field "Endpoint" in "Fiote Castle"
+type "{provider}keyed/"
+click field "Endpoint key" in "Fiote Castle"
+type "loopback-fixture"
+click button "Connect endpoint" in "Fiote Castle"
+wait gone button "Connect endpoint" in "Fiote Castle"
+click button "Custom endpoint */v1/keyed" in "Fiote Castle"
+wait for button "Replace key" in "Fiote Castle"
+expect any "Key saved*" in "Fiote Castle" shown
+click button "Replace key" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Type the new key.*"
+click field "Custom endpoint *key" in "Fiote Castle"
+type "replaced-in-fixture"
+click button "Replace key" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Key replaced."
+click button "Send a test message" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Completed model response:*"
+expect button "Replace key" in "Fiote Castle" shown

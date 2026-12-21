@@ -4,6 +4,7 @@ use super::*;
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
+    vocab::ItemId,
     world::World,
 };
 use lince_controls::look;
@@ -29,6 +30,7 @@ struct Banner {
     order: u64,
     pending: Option<Prompt>,
     text: String,
+    sketch: Vec<Pid>,
     grant: Grant,
 }
 
@@ -173,6 +175,7 @@ pub(super) fn offer(w: &mut World, p: Prompt) {
             pending: Some(p),
             grant,
             text: String::new(),
+            sketch: Vec::new(),
         },
     ) {
         old.grant.revoke();
@@ -181,12 +184,13 @@ pub(super) fn offer(w: &mut World, p: Prompt) {
     bump(w, &s);
 }
 
-pub(super) fn status(w: &mut World, key: Key, grant: &Grant, text: String) {
+pub(super) fn status(w: &mut World, key: Key, grant: &Grant, text: String, sketch: Vec<Pid>) {
     let s = state(w);
     if let Some(b) = s.rows.borrow_mut().get_mut(&key)
         && Arc::ptr_eq(&b.grant.live, &grant.live)
     {
         b.text = text;
+        b.sketch = sketch;
     }
     bump(w, &s);
 }
@@ -298,7 +302,7 @@ pub(crate) fn revoke(w: &mut World, key: &str) {
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Controls {
     Requests,
-    Held,
+    Held(ItemId),
     All,
 }
 
@@ -321,16 +325,24 @@ pub(crate) fn controls(w: &mut World, parent: NodeIdx, thread: String, show: Con
             .filter(|((_, t), b)| *t == thread && b.pending.is_none());
         for (key, b) in waiting.into_iter().take(1).chain(held) {
             if (show == Controls::Requests && b.pending.is_none())
-                || (show == Controls::Held && b.pending.is_some())
+                || (matches!(show, Controls::Held(_)) && b.pending.is_some())
             {
                 continue;
             }
-            w.untrack(|w| banner(w, parent, &s, key, b, count));
+            w.untrack(|w| banner(w, parent, &s, key, b, count, show));
         }
     });
 }
 
-fn banner(w: &mut World, parent: NodeIdx, s: &Rc<Access>, key: &Key, b: &Banner, count: usize) {
+fn banner(
+    w: &mut World,
+    parent: NodeIdx,
+    s: &Rc<Access>,
+    key: &Key,
+    b: &Banner,
+    count: usize,
+    show: Controls,
+) {
     let order = b.order;
     // Omit the whole decision subtree from the delegated Geist catalog.
     let card = look::column(w, parent, 4.);
@@ -407,6 +419,28 @@ fn banner(w: &mut World, parent: NodeIdx, s: &Rc<Access>, key: &Key, b: &Banner,
             look::INK,
             &format!("{} · {} · {}", b.who, b.grant.label, b.text),
         );
+        if let Controls::Held(near) = show
+            && !b.sketch.is_empty()
+        {
+            let popup = w.rows.item[parent as usize];
+            let grant = b.grant.clone();
+            let sketch = b.sketch.clone();
+            let n = look::button(w, row, "Show on canvas", move |w| {
+                if grant.live.load(Ordering::Acquire)
+                    && !w.gated()
+                    && crate::workspace::active(w) == Some(grant.ws)
+                    && let Some(placing) = w.ext::<crate::store::Placing>()
+                    && let Some(adder) = &placing.adder
+                    && adder.show_sketch(grant.ws, near, sketch.clone())
+                {
+                    lince_controls::popup::close(w, popup);
+                }
+            });
+            look::tip(w, n, "Bring the sketch into view at the current zoom.", false);
+            if let Some(h) = w.rows.handlers.get_mut(&n) {
+                h.keep_selection = true;
+            }
+        }
         let on = b.grant.images.load(Ordering::Acquire);
         let g = b.grant.clone();
         let st = s.clone();

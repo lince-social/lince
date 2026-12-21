@@ -1292,12 +1292,13 @@ impl Panel {
     pub fn target(&self) -> (String, String) {
         (self.record.borrow().clone(), self.thread.borrow().clone())
     }
-    /// What the placement keeps besides its target: the Record it came from, whether it is the
-    /// compact Sand, and the person's defaults (JSON).
-    pub fn kept(&self, w: &World) -> (String, bool, String) {
+    /// The default Record for new threads and the parent of the current
+    /// thread may both differ from the Fiote selected in Settings.
+    pub fn kept(&self, w: &World) -> (String, String, bool, String) {
         let defaults = w.peek(self.defaults).unwrap_or(Value::Null);
         (
             self.origin.borrow().clone(),
+            self.source.borrow().clone(),
             self.compact.get(),
             if defaults.is_null() {
                 String::new()
@@ -1306,10 +1307,17 @@ impl Panel {
             },
         )
     }
-    /// Sets what the placement kept: the Record it came from (where a new thread goes), whether
-    /// it is the compact Sand of one thread, and the person's defaults.
-    pub fn restore(&self, w: &mut World, origin: &str, compact: bool, defaults: &str) {
+    /// Restore the parent before the title field subscribes to its threads.
+    pub fn restore(
+        &self,
+        w: &mut World,
+        origin: &str,
+        source: &str,
+        compact: bool,
+        defaults: &str,
+    ) {
         self.origin.replace(origin.into());
+        self.source.replace(source.into());
         self.compact.set(compact);
         if let Ok(value) = serde_json::from_str::<Value>(defaults) {
             w.set(self.defaults, value);

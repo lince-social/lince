@@ -402,8 +402,15 @@ const LEDGER: &[(&str, Home)] = &[
     (
         "connections.select",
         Control(
+            "Use an outside app",
+            "Settings → Providers → Add → More ways, after saving the connection",
+        ),
+    ),
+    (
+        "connections.replace-key",
+        Control(
             "Replace key",
-            "Settings → Providers → an account with a key (Use it and Connect a provider save too)",
+            "Settings → Providers → an account that takes an API key",
         ),
     ),
     (

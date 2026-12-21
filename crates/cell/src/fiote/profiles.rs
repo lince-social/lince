@@ -383,6 +383,31 @@ impl Host {
                         .map_or_else(|| "Saved".into(), |stored| self.read_back(record, &stored)),
                 );
             }
+            connection::Request::ReplaceKey {
+                id,
+                account,
+                api_key,
+            } => {
+                // A connection can be saved without being selected. Recheck
+                // the slot under the profile lock before writing the key.
+                let profile = profiles
+                    .entries
+                    .iter()
+                    .find(|p| p.id == id && accounts::account_id(&p.connection) == account)
+                    .ok_or("The account changed. Open it again before replacing its key.")?;
+                let Connection::Model { settings } = &profile.connection else {
+                    return Err("This connection manages authentication externally.".into());
+                };
+                if self.catalog.method(settings)?.kind != fiote::adapters::AuthKind::ApiKey {
+                    return Err("This account does not use an API key.".into());
+                }
+                if api_key.0.trim().is_empty() || api_key.0.len() > 65_536 {
+                    return Err("Enter a nonempty API key of at most 64 KiB.".into());
+                }
+                self.credentials.put(account, api_key).await?;
+                self.assignment_wake.notify_one();
+                saved = Some("Key replaced.".into());
+            }
             connection::Request::Logout { id } => {
                 // A reply being written finishes as it started; the next one is signed out.
                 let profile = profiles

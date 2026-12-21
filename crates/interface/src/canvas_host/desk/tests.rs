@@ -154,6 +154,7 @@ fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());
     let (mut d, mut s) = setup();
+    assert!(s.sketch().is_empty());
     let revision = s.inspect(&d.scene).unwrap()["revision"].clone();
     let request = json!({"op":"edit","request_id":"make","revision":revision,"pieces":[
         {"kind":"note","id":"call","text":"Call Nora"},
@@ -165,9 +166,17 @@ fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
     let pieces = made["pieces"].as_array().unwrap();
     let find = |id: &str| pieces.iter().find(|p| p["id"] == id).unwrap();
     assert_eq!(find("toggle")["target"], "when");
-    let style = super::super::setting(&d.scene, s.pieces.ids["toggle"], crate::theme::ITEM_KEY).unwrap();
-    assert!(crate::theme::tokens_of(style).unwrap().0.contains_key(&lince_controls::theme::Token::SandBackground));
+    let style =
+        super::super::setting(&d.scene, s.pieces.ids["toggle"], crate::theme::ITEM_KEY).unwrap();
+    assert!(
+        crate::theme::tokens_of(style)
+            .unwrap()
+            .0
+            .contains_key(&lince_controls::theme::Token::SandBackground)
+    );
     assert!(find("subject")["group"].is_null());
+    assert_eq!(s.sketch().len(), 3);
+    assert!(!s.sketch().contains(&s.pieces.ids["subject"]));
     for (id, y) in [("call", -72.), ("when", 28.), ("toggle", 100.)] {
         assert_eq!(find(id)["x"], 0.);
         assert_eq!(find(id)["y"], y);
@@ -202,12 +211,24 @@ fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
         }
     }
     assert_eq!(groups.len(), 2);
+    assert_eq!(s.sketch().len(), 6);
     for ys in groups.values_mut() {
         ys.sort_by(f64::total_cmp);
         assert_eq!(ys.len(), 3);
         assert_eq!(ys[1] - ys[0], 100.);
         assert_eq!(ys[2] - ys[1], 72.);
     }
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"undo","request_id":"remove-copy","receipt":"copy"}),
+    )
+    .unwrap();
+    assert_eq!(
+        s.sketch(),
+        ["call", "toggle", "when"].map(|id| s.pieces.ids[id])
+    );
 }
 
 #[test]

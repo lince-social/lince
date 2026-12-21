@@ -6,6 +6,8 @@
 //! OpenAI-compatible API the model library calls for a custom endpoint: `GET …/models` and
 //! `POST …/chat/completions`, streamed (server-sent events) or not. Its address, ending in `/v1/`,
 //! is what `{provider}` stands for in the case's `type` steps.
+//! `{ollama}` is the same server's base address for Ollama's native
+//! `/api/tags` model list and newline-delimited `/api/chat` replies.
 //!
 //! **Models.** It lists two, with an identifier and a human name each ([`MODELS`]).
 //!
@@ -109,11 +111,14 @@ impl Scripted {
         &self.url
     }
 
-    /// Puts the endpoint in every `type` step that names `{provider}`.
+    /// Put the two endpoint formats into the case's typed addresses.
     pub fn fill(&self, case: &mut Case) {
+        let local = format!("http://{}/", self.address);
         for line in &mut case.steps {
             if let Step::Type(text) = &mut line.step {
-                *text = text.replace(PLACEHOLDER, self.url());
+                *text = text
+                    .replace(PLACEHOLDER, self.url())
+                    .replace("{ollama}", &local);
             }
         }
     }
@@ -132,6 +137,7 @@ struct Request {
     method: String,
     path: String,
     body: Vec<u8>,
+    replaced_key: bool,
 }
 
 fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
@@ -156,6 +162,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
     let method = first.next().unwrap_or_default().to_string();
     let path = first.next().unwrap_or_default().to_string();
     let (mut length, mut chunked) = (0usize, false);
+    let mut replaced_key = false;
     for line in lines {
         let Some((name, value)) = line.split_once(':') else {
             continue;
@@ -163,6 +170,9 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
         let (name, value) = (name.trim().to_ascii_lowercase(), value.trim());
         if name == "content-length" {
             length = value.parse().map_err(|_| "bad content-length")?;
+        } else if name == "authorization" {
+            // Keep only whether this is the expected synthetic value.
+            replaced_key = value == "Bearer replaced-in-fixture";
         } else if name == "transfer-encoding" && value.eq_ignore_ascii_case("chunked") {
             chunked = true;
         }
@@ -194,7 +204,12 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
         }
         body.truncate(length);
     }
-    Ok(Request { method, path, body })
+    Ok(Request {
+        method,
+        path,
+        body,
+        replaced_key,
+    })
 }
 
 /// A chunked body's bytes.
@@ -236,6 +251,17 @@ fn serve(mut stream: TcpStream, failed_once: &Mutex<HashSet<String>>) -> std::io
     };
     let path = request.path.split('?').next().unwrap_or_default();
     match (request.method.as_str(), path) {
+        ("GET", "/api/tags") => respond(
+            &mut stream,
+            "200 OK",
+            &json!({"models":[{"name":"workshop:local"}]}),
+        ),
+        ("POST", "/api/chat") => ollama(&mut stream, &request.body),
+        ("POST", "/v1/keyed/chat/completions") if !request.replaced_key => respond(
+            &mut stream,
+            "401 Unauthorized",
+            &error("The test message did not use the replacement key."),
+        ),
         ("GET", p) if p.ends_with("/models") => respond(&mut stream, "200 OK", &models()),
         ("POST", p) if p.ends_with("/chat/completions") => {
             let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
@@ -250,7 +276,7 @@ fn serve(mut stream: TcpStream, failed_once: &Mutex<HashSet<String>>) -> std::io
         _ => respond(
             &mut stream,
             "404 Not Found",
-            &error("the scripted provider answers /models and /chat/completions"),
+            &error("unknown scripted provider route"),
         ),
     }
 }
@@ -346,10 +372,15 @@ fn project_card(body: &Value, copy: bool) -> Answer {
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    match last["tool_call_id"].as_str() {
+    let call = last["tool_call_id"].as_str();
+    if call.is_none() && body["model"] != "workshop:local" {
+        return Answer::Fail;
+    }
+    match call {
         // A real model supplied linked pieces without any coordinates or
         // group. Exercise the desktop's layout and use the returned group.
-        Some("inspect_canvas") if !copy && pieces.is_empty() => Answer::Workspace(
+        // Ollama sends the tool result without a call ID.
+        Some("inspect_canvas") | None if !copy && pieces.is_empty() => Answer::Workspace(
             "make_card",
             json!({"op":"edit","revision":revision,"pieces":[
                 {"id":"heading","kind":"text","text":"Project plan","tone":"paper","width":280},
@@ -358,7 +389,7 @@ fn project_card(body: &Value, copy: bool) -> Answer {
                 {"id":"detail","kind":"text","text":"Next review on Friday","tone":"paper","width":280}
             ]}),
         ),
-        Some("make_card")
+        Some("make_card") | None
             if result["verified"] == true
                 && pieces.len() == 4
                 && pieces[0]["group"].is_string()
@@ -390,6 +421,49 @@ fn project_card(body: &Value, copy: bool) -> Answer {
         }
         _ => say("The desktop returned an unexpected result."),
     }
+}
+
+/// Exercise the local model protocol separately from the compatible one.
+/// A native tool call carries structured arguments and may have no ID.
+fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
+    let body = serde_json::from_slice::<Value>(bytes).unwrap_or_default();
+    let model = &body["model"];
+    if model != "workshop:local" {
+        return respond(stream, "400 Bad Request", &error("Unexpected local model"));
+    }
+    let message = if last_user_text(&body).starts_with("Build a project card") {
+        match project_card(&body, false) {
+            Answer::Workspace(id, request) => {
+                // One local model repeated the request envelope on edits.
+                let request = if id == "make_card" {
+                    json!({"request":request}).to_string()
+                } else {
+                    request.to_string()
+                };
+                json!({"role":"assistant","content":"","tool_calls":[{"function":{
+                    "name":"lince_workspace","arguments":{"request":request}
+                }}]})
+            }
+            Answer::Reply(chunks, _) => json!({"role":"assistant","content":chunks.concat()}),
+            Answer::Fail => {
+                return respond(stream, "400 Bad Request", &error("Missing conversation"));
+            }
+        }
+    } else {
+        json!({"role":"assistant","content":"The local model answered."})
+    };
+    let mut end = json!({"model":model,"done":true,"done_reason":"stop","prompt_eval_count":20,"eval_count":5});
+    if body["stream"] != true {
+        end["message"] = message;
+        return respond(stream, "200 OK", &end);
+    }
+    let part = json!({"model":model,"done":false,"message":message});
+    end["message"] = json!({"role":"assistant","content":""});
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n{part}\n{end}\n"
+    )?;
+    stream.flush()
 }
 
 /// The reply rules (the module's doc), for the last user message `said` and model `model`.

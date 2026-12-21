@@ -176,10 +176,14 @@ fn host(endpoint: &str) -> String {
         .to_owned()
 }
 
-/// What an account that reaches a custom endpoint is called: what it is and where, "Custom
-/// endpoint · 127.0.0.1:8080", whichever provider's protocol it speaks.
-fn custom_label(endpoint: &str) -> String {
-    format!("Custom endpoint · {}", host(endpoint))
+/// Keep the service people picked when they enter their own Ollama address.
+fn custom_label(provider: &str, endpoint: &str) -> String {
+    let service = if provider == "ollama" {
+        "Ollama"
+    } else {
+        "Custom endpoint"
+    };
+    format!("{service} · {}", host(endpoint))
 }
 
 /// The name of an agent program's executable.
@@ -283,7 +287,7 @@ impl Host {
                 match self.catalog.descriptor(&settings.provider) {
                     Ok(descriptor) => {
                         account.provider_label = if self.catalog.custom_endpoint(settings) {
-                            custom_label(&settings.endpoint)
+                            custom_label(&account.provider, &settings.endpoint)
                         } else {
                             descriptor.label.clone()
                         };
@@ -434,9 +438,8 @@ impl Host {
         match &gathered.connection {
             Connection::Model { settings } => {
                 let native = fiote::communication::native::has_native_login(settings);
-                let needs_key = self.catalog.method(settings).map_or(true, |method| {
-                    method.kind != fiote::adapters::AuthKind::None
-                });
+                account.auth_kind = self.catalog.method(settings).ok().map(|method| method.kind);
+                let needs_key = account.auth_kind != Some(fiote::adapters::AuthKind::None);
                 let slot = credentials::slot(settings);
                 account.state = if needs_key {
                     saved_at = self.credentials.saved_at(&slot).await.ok().flatten();
@@ -496,13 +499,19 @@ impl Host {
             account.state = AccountState::Pending;
         }
         if let Some((at, check)) = &gathered.checked {
-            account.checked_at = Some(chrono::DateTime::<chrono::Utc>::from(*at).to_rfc3339());
-            if account.detail.is_empty() {
-                account.detail = check.detail.clone();
-            }
             account.models = listed(check);
             let current = saved_at.is_none_or(|saved| saved <= *at);
-            if account.state == AccountState::Ready {
+            // Retain the model list after rotating an API key. Only a
+            // response using the new key can confirm that it works.
+            let replaced_key =
+                !current && account.auth_kind == Some(fiote::adapters::AuthKind::ApiKey);
+            if !replaced_key {
+                account.checked_at = Some(chrono::DateTime::<chrono::Utc>::from(*at).to_rfc3339());
+                if account.detail.is_empty() {
+                    account.detail = check.detail.clone();
+                }
+            }
+            if !replaced_key && account.state == AccountState::Ready {
                 // Only a real answer earns "Answered"; a listed catalog proves no entitlement.
                 if check.ready && check.stage == Stage::Inference {
                     account.state = AccountState::Answered;
@@ -551,7 +560,9 @@ impl Host {
         // A gateway may serve several catalogs at different paths on one
         // host. Show the path only when the host alone would be ambiguous.
         for group in accounts.chunk_by_mut(|a, b| a.provider_label == b.provider_label) {
-            if group.len() > 1 && group[0].provider_label == custom_label(&group[0].endpoint) {
+            if group.len() > 1
+                && group[0].provider_label == custom_label(&group[0].provider, &group[0].endpoint)
+            {
                 for account in group {
                     if let Some((_, address)) = account.endpoint.split_once("://")
                         && let Some((_, path)) = address.split_once('/')

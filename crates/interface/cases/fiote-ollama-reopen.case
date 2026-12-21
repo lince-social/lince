@@ -1,0 +1,28 @@
+# With Automatic the thread belongs to Lince Fiote while Settings still
+# has Development Fiote selected. Restore the right parent without a server.
+case fiote_ollama_reopen
+after "fiote_ollama"
+tags fiote
+output 1600x900
+timeout 30
+patience 10
+data "fiote-ollama"
+
+relaunch
+wait for group "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+wait for label "Your project card is ready*" in "Fiote Castle"
+wait for field "Editable text in Sand" value "Write to Nora"
+expect button "Allow here" in "Fiote Castle" absent
+wait for list "Threads" in "Fiote Castle" value "2 threads"
+click button "Thread 1*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Thread 1"
+expect label "Your project card is ready*" in "Fiote Castle" absent
+click button "Build a project card here*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+wait for label "Your project card is ready*" in "Fiote Castle"
+wait for button "Toggle details" inside
+click button "Toggle details"
+wait for label "Text in Sand" showing 2
+wait rest
+snapshot "restored"

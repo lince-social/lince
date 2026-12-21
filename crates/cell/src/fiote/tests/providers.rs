@@ -507,6 +507,53 @@ async fn connect(host: &Host, record: &str, endpoint: &str) -> Status {
 }
 
 #[tokio::test]
+async fn replacing_a_key_on_an_unused_account_preserves_the_active_connection() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let work = select_work(&host, &record).await;
+    let slot = credentials::slot(&work);
+    let endpoint = named_endpoint().await;
+    let active = connect(&host, &record, &endpoint).await;
+    let (id, model) = selected_model(&host, &record);
+    let id = id.unwrap();
+    assert_ne!(id, "work");
+    let local = credentials::slot(&active.settings);
+    let replace = |profile: &str, account: &str, key: &str| Request::Connections {
+        record: record.clone(),
+        request: ConnectionRequest::ReplaceKey {
+            id: profile.into(),
+            account: account.into(),
+            api_key: Secret(key.into()),
+        },
+    };
+    for request in [
+        replace("work", &local, "wrong account"),
+        replace(&id, &local, "keyless"),
+        replace("work", &slot, " "),
+    ] {
+        assert!(host.handle(request).await.is_err());
+    }
+    assert!(host.credentials.key(&local).await.unwrap().is_none());
+    assert_eq!(
+        host.credentials.key(&slot).await.unwrap().unwrap().0,
+        "secret-test-value"
+    );
+    let result = host
+        .handle(replace("work", &slot, "replacement"))
+        .await
+        .unwrap();
+    assert_eq!(result.saved.as_deref(), Some("Key replaced."));
+    assert_eq!(result.settings.endpoint, endpoint);
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    assert_eq!(selected_model(&reopened, &record), (Some(id), model));
+    assert_eq!(
+        reopened.credentials.key(&slot).await.unwrap().unwrap().0,
+        "replacement"
+    );
+}
+
+#[tokio::test]
 async fn two_endpoints_keep_their_own_catalogs_through_checks_switches_and_restart() {
     let (host, _, _root, record, _) = fixture(false).await;
     let a = named_endpoint().await;

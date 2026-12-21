@@ -60,11 +60,11 @@ fn state(a: &Value) -> String {
             "" => "Answered a test".into(),
             at => format!("Answered a test, {at}"),
         },
-        "ready" => match (text(a, "route"), text(a, "auth_method")) {
-            ("harness" | "external", _) => "Ready".into(),
-            (_, "browser") => "Signed in".into(),
-            (_, "none") => "No key needed".into(),
-            _ => "Key saved".into(),
+        "ready" => match text(a, "auth_kind") {
+            "browser" => "Signed in".into(),
+            "none" => "No key needed".into(),
+            "api_key" => "Key saved".into(),
+            _ => "Ready".into(),
         },
         other => other.into(),
     }
@@ -433,7 +433,7 @@ fn on_connection(
 fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let keyed = w.memo(move |w| {
         let a = w.read(acct);
-        text(&a, "route") == "model" && !matches!(text(&a, "auth_method"), "" | "browser" | "none")
+        text(&a, "auth_kind") == "api_key"
     });
     let host = look::column(w, body, 8.);
     only_when(w, host, move |w| w.read(keyed));
@@ -457,6 +457,7 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
                 }
                 w.set_field_text(key, "");
                 let a = w.untrack(|w| w.read(acct));
+                let account = text(&a, "id").to_owned();
                 let asking = p.clone();
                 saved(&p, w, &a, move |w, record, id, _| {
                     let after = asking.clone();
@@ -464,7 +465,8 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
                         &asking,
                         w,
                         "Connections",
-                        json!({"record":record,"request":{"operation":"select","id":id,"api_key":typed}}),
+                        json!({"record":record,"request":{"operation":"replace-key","id":id,
+                            "account":account,"api_key":typed}}),
                         move |w, reply| {
                             said(w, note, &reply, "Key replaced.");
                             refresh(&after, w);
@@ -601,7 +603,11 @@ fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
 
 /// What a model is known to do.
 fn facts(m: &Value) -> String {
-    let mut out = vec![text(m, "id").to_owned()];
+    let mut out = Vec::new();
+    let (name, id) = (text(m, "name"), text(m, "id"));
+    if !name.is_empty() && !id.is_empty() && name != id {
+        out.push(id.to_owned());
+    }
     match text(m, "tools") {
         "supported" => out.push("can use the workspace".into()),
         "unsupported" => out.push("cannot use the workspace".into()),

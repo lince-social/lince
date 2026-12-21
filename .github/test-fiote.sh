@@ -93,7 +93,7 @@ case "${1:-}" in
                 mkdir -m 700 "$XDG_RUNTIME_DIR"
                 dpkg-query -W mesa-vulkan-drivers
                 lince-interface drive --host headless --patient --pictures /pictures \
-                    /review/setup.case /cases/fiote-accounts.case \
+                    /review/setup.case /cases/fiote-accounts.case /cases/fiote-ollama{,-reopen}.case \
                     /cases/fiote-workspace{,-reopen}.case /review/project-*.case \
                     /review/{compact,wide}.case /cases/protein-filter.case /review/stream.case > /pictures/fiote-pictures.json
             '

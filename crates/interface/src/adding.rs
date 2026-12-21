@@ -197,6 +197,8 @@ enum Job {
     /// What the canvas shows (its workspace, the selection), answered once every undo asked for
     /// before it has been applied: a scene read after it sees the undo.
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
+    /// A person chose Show on canvas in the Fiote access menu.
+    ShowSketch(Pid, ItemId, Vec<Pid>),
     Sketch(u64, Vec<Pid>, mpsc::Sender<([u32; 2], Vec<u8>)>),
     EndSketch(u64),
     /// An undo (`redo`: a redo) asked for by a component (the Topology Castle's buttons), as the
@@ -528,6 +530,9 @@ impl Adder {
     ) -> Option<mpsc::Receiver<([u32; 2], Vec<u8>)>> {
         let (tx, rx) = mpsc::channel();
         self.job(Job::Sketch(frame, ids, tx)).then_some(rx)
+    }
+    pub(crate) fn show_sketch(&self, workspace: Pid, near: ItemId, pieces: Vec<Pid>) -> bool {
+        self.job(Job::ShowSketch(workspace, near, pieces))
     }
     pub(crate) fn end_sketch(&self, frame: u64) {
         self.job(Job::EndSketch(frame));
@@ -1545,6 +1550,25 @@ impl Ext {
                         let _ = reply.send(Vec::new());
                     }
                 }
+                Job::ShowSketch(workspace, near, ids) => {
+                    let current = self.canvas_view_now(stage);
+                    let Some(view) = stage.canvas_view(0) else {
+                        continue;
+                    };
+                    let shown = stage.shown_workspace(0);
+                    if current.locked
+                        || current.active != Some(workspace)
+                        || shown.is_none()
+                        || shown != stage.item_workspace(near)
+                    {
+                        continue;
+                    }
+                    let items: Vec<_> = sketch_items(stage, &ids)
+                        .filter(|&i| stage.item_workspace(i) == shown)
+                        .map(Some)
+                        .collect();
+                    bring_into_view(stage, view, near, &items);
+                }
                 Job::EndSketch(frame) => {
                     stage.cancel_capture(frame);
                     stage.end_capture_session(frame);
@@ -1557,20 +1581,7 @@ impl Ext {
                     let Some(desc) = stage.output_descs().first().cloned() else {
                         continue;
                     };
-                    let items = stage
-                        .shell()
-                        .placements
-                        .content
-                        .iter()
-                        .filter_map(|c| match c {
-                            lince_stage::shell::placements::ContentRef::Native(id)
-                                if stage.item_pid(*id).is_some_and(|pid| ids.contains(&pid)) =>
-                            {
-                                Some(*id)
-                            }
-                            _ => None,
-                        })
-                        .collect();
+                    let items = sketch_items(stage, &ids).collect();
                     let (width, height) = (desc.width, desc.height);
                     let write = Arc::new(move |rect: [i32; 4], bytes: &[u8], stride: usize| {
                         let size = width as usize * height as usize * 4;
@@ -2278,6 +2289,19 @@ impl Ext {
         poster.post(move |w: &mut World| done(w, &placed));
         out
     }
+}
+
+/// Resolve live sketch placements again after edits, moves and undo.
+fn sketch_items<'a, H: Host>(
+    stage: &'a Stage<H>,
+    ids: &'a [Pid],
+) -> impl Iterator<Item = ItemId> + 'a {
+    stage.shell().placements.content.iter().filter_map(|c| {
+        let lince_stage::shell::placements::ContentRef::Native(item) = c else {
+            return None;
+        };
+        stage.item_pid(*item).filter(|pid| ids.contains(pid)).map(|_| *item)
+    })
 }
 
 /// Pans view `view` by the least that shows `items` whole, with item `near` too when both fit:

@@ -109,6 +109,7 @@ fn declare(
     panel.restore(
         w,
         text("fiote.source"),
+        text("fiote.thread_source"),
         compact,
         text("fiote.defaults"),
     );
@@ -133,10 +134,11 @@ fn declare(
         saved,
         Rc::new(move |w, _| {
             let (r, t) = panel.target();
-            let (source, compact, defaults) = panel.kept(w);
+            let (origin, source, compact, defaults) = panel.kept(w);
             let mut saved = fields(&r, &t);
             saved.push(("fiote.view".into(), Value::Text(panel.view_id().into())));
-            saved.push(("fiote.source".into(), Value::Text(source.into())));
+            saved.push(("fiote.source".into(), Value::Text(origin.into())));
+            saved.push(("fiote.thread_source".into(), Value::Text(source.into())));
             saved.push(("fiote.compact".into(), Value::Bool(compact)));
             saved.push(("fiote.defaults".into(), Value::Text(defaults.into())));
             saved.push(("fiote.open".into(), Value::Text("".into())));
@@ -206,9 +208,10 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
         let thread = self.panel.target().1;
         let held = thread.clone();
         let local = self.source.is_none();
+        let near = w.rows.item[parent as usize];
         self.panel.workspace_controls(Rc::new(move |w, n| {
             if local {
-                controls(w, n, held.clone(), Controls::Held);
+                controls(w, n, held.clone(), Controls::Held(near));
             }
         }));
         self.panel.asking(w, parent, move |w, n| {
@@ -355,7 +358,9 @@ fn open_new(w: &mut World, source: &str, cell: Option<&Text>) {
 /// message field.
 fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
     let mut settings = fields(&place.record, &place.thread);
-    settings.push(("fiote.source".into(), Value::Text(place.source.as_str().into())));
+    for name in ["fiote.source", "fiote.thread_source"] {
+        settings.push((name.into(), Value::Text(place.source.as_str().into())));
+    }
     if place.compact {
         settings.push(("fiote.compact".into(), Value::Bool(true)));
     } else if !place.thread.is_empty() {

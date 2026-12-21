@@ -346,6 +346,34 @@ impl Engine {
         condition: Option<&store::recurrence::RuleCondition>,
         actor: Option<&str>,
     ) -> Result<(), EngineError> {
+        // Check the resolved rule, including references to shared fields,
+        // edits to their readers and resuming a previously paused rule.
+        if let Some(client) = crate::operation_origin::external_agent() {
+            use nucleus::karma::Consequence;
+            if let Some(condition) = condition {
+                let parsed = condition.parsed().map_err(|e| invalid(e.to_string()))?;
+                for token in parsed.reads_ref() {
+                    if token.func == "query_geist"
+                        || (token.func == "query_command" && !client.execute_commands)
+                    {
+                        return Err(invalid("This agent cannot schedule that reading."));
+                    }
+                }
+            }
+            for effect in consequences.iter() {
+                match effect {
+                    Consequence::InvokeCommand { .. } if client.execute_commands => {}
+                    Consequence::RunCommand { .. }
+                        if client.manage_commands && client.execute_commands => {}
+                    Consequence::SetQuantity { .. } | Consequence::AddQuantity { .. }
+                        if client.write => {}
+                    Consequence::Notify { .. } => {}
+                    // A serialized Action, another assistant or a behavior
+                    // would dispatch as the operator after this call ends.
+                    _ => return Err(invalid("This agent cannot schedule that consequence.")),
+                }
+            }
+        }
         if crate::operation_origin::is_fiote() {
             for effect in consequences.iter() {
                 match effect {

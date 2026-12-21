@@ -140,6 +140,9 @@ impl State {
     }
 
     async fn subscribe(&mut self, mut protein: Protein) -> Result<Value, String> {
+        if let Some(client) = &self.client {
+            client.permissions.restrict(&mut protein)?;
+        }
         let id = new_uid("query");
         let limit = protein.limit.unwrap_or(50).min(100);
         protein.limit = Some(limit);
@@ -166,6 +169,14 @@ impl State {
     pub(super) async fn record(&mut self, uid: &str) -> Result<Value, String> {
         if !valid_uid(uid, "r") {
             return Err("Use a stable Record UID from a Protein result.".into());
+        }
+        if let Some(selection) = self
+            .client
+            .as_ref()
+            .and_then(|c| c.permissions.records.as_ref())
+            && !selection.iter().any(|record| record == uid)
+        {
+            return Err("This Record is outside the paired agent's selection.".into());
         }
         let result = self
             .query(json!({"protein":{"source":"record","where":[{"uid_eq":uid}],"limit":1}}))
@@ -219,8 +230,11 @@ impl State {
         if snapshot.len() > MAX_SNAPSHOT_BYTES - self.reads.snapshot_bytes {
             return Err("Collaborative snapshots exceed this turn's memory limit.".into());
         }
-        let writable =
+        let mut writable: Vec<String> =
             from_value(state.get_mut("writable").map_or(Value::Null, take)).map_err(error)?;
+        if self.client.as_ref().is_some_and(|c| !c.permissions.write) {
+            writable.clear();
+        }
         let read_id = new_uid("read");
         let result = bounded(
             json!({"record":record,"read_id":read_id,"change_id":new_uid("op"),"text_version":state.get("version"),"writable_text":writable}),

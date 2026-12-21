@@ -22,7 +22,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     note(
         w,
         s,
-        "Stops every Fiote's replies, waiting runs and outside access. Accounts stay signed in.",
+        "Stops every Fiote's replies, waiting runs and outside access. Paired MCP clients disconnect until you enable them again. Accounts stay signed in.",
     );
     let row_of = main_buttons(w, s);
     let panel = p.clone();

@@ -1,5 +1,7 @@
 mod stdio;
 pub use stdio::bridge_stdio;
+#[cfg(unix)]
+pub mod paired;
 
 use std::{fmt, sync::Arc};
 
@@ -41,6 +43,8 @@ struct Handler {
     tools: Arc<Registry>,
     definitions: Arc<[Tool]>,
     closed: CancellationToken,
+    #[cfg(unix)]
+    activity: Option<(Arc<paired::Activity>, crate::native::paired::Permissions)>,
 }
 
 impl Handler {
@@ -60,12 +64,19 @@ impl Handler {
             tools: Arc::new(tools),
             definitions,
             closed,
+            #[cfg(unix)]
+            activity: None,
         }
     }
 }
 
 impl ServerHandler for Handler {
     fn get_info(&self) -> ServerConfig {
+        #[cfg(unix)]
+        if self.activity.is_some() {
+            return ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+                .with_instructions("Use lince_describe to discover this client's grant and available Actions. Read IDs and request receipts belong to this connection only. Check existing effects before retrying after a reconnect.");
+        }
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_instructions("Use lince_describe first. After context compaction call lince_instructions to reload the complete pinned Fiote and ancestor instructions. Read through Protein and write through the provided Actions. Text edits merge through CRDT. Read IDs and retry receipts belong to this connection; do not retry uncertain operations in a new connection without checking their effects. This connection uses the local operator's access and expires when closed or the Cell stops.")
     }
@@ -99,6 +110,11 @@ impl ServerHandler for Handler {
             )
             .into());
         }
+        #[cfg(unix)]
+        let event = self
+            .activity
+            .as_ref()
+            .map(|(log, grant)| (log, paired::operation(&request, &self.definitions, grant)));
         let result = self
             .tools
             .run(
@@ -106,6 +122,10 @@ impl ServerHandler for Handler {
                 Value::Object(request.arguments.unwrap_or_default()),
             )
             .await;
+        #[cfg(unix)]
+        if let Some((activity, operation)) = event {
+            activity.record(&operation, result["ok"] == true);
+        }
         Ok(if result.get("ok").and_then(Value::as_bool) == Some(true) {
             CallToolResult::structured(result)
         } else {
@@ -179,9 +199,7 @@ impl Connection {
     /// # Errors
     /// Returns a diagnostic if token generation fails or the listener cannot be opened.
     pub async fn open(native: NativeTools) -> Result<Self, String> {
-        let mut secret = [0u8; 32];
-        getrandom::fill(&mut secret).map_err(|_| "Cannot generate an agent connection token.")?;
-        let token = Secret(URL_SAFE_NO_PAD.encode(secret));
+        let token = new_token()?;
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|error| error.to_string())?;
@@ -245,6 +263,13 @@ impl Connection {
         self.native.close().await;
         self.server.abort();
     }
+}
+
+/// Issue a fresh credential for one independent pairing or temporary thread.
+pub fn new_token() -> Result<Secret, String> {
+    let mut secret = [0u8; 32];
+    getrandom::fill(&mut secret).map_err(|_| "Cannot generate an agent connection token.")?;
+    Ok(Secret(URL_SAFE_NO_PAD.encode(secret)))
 }
 
 impl Drop for Connection {

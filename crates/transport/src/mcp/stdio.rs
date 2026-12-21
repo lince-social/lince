@@ -90,8 +90,6 @@ fn endpoint(value: &str) -> Result<String, String> {
 /// Returns a diagnostic if the endpoint or token is invalid, or if either
 /// connection fails to open, serve requests, or close.
 pub async fn bridge_stdio() -> Result<(), String> {
-    let url =
-        endpoint(&var("LINCE_MCP_URL").map_err(|_| "A scoped Lince tool endpoint is required.")?)?;
     let token =
         Secret(var("LINCE_MCP_TOKEN").map_err(|_| "A scoped Lince connection token is required.")?);
     if token.0.is_empty()
@@ -100,6 +98,37 @@ pub async fn bridge_stdio() -> Result<(), String> {
     {
         return Err("Invalid Lince tool connection token.".into());
     }
+    if let Some(id) = std::env::var_os("LINCE_MCP_PAIRING") {
+        if std::env::var_os("LINCE_MCP_URL").is_some() {
+            return Err("Choose a paired client or a temporary thread URL.".into());
+        }
+        #[cfg(unix)]
+        {
+            let id = id.to_str().ok_or("Invalid MCP pairing ID.")?;
+            let mut stream =
+                tokio::time::timeout(CONNECT_TIMEOUT, super::paired::connect(id, &token))
+                    .await
+                    .map_err(|_| "Lince MCP pairing timed out.")??;
+            drop(token);
+            // The authenticated socket and stdio use the same MCP framing.
+            // Preserve the original client's handshake, requests and cancellation.
+            let (mut reader, mut writer) = stream.split();
+            let (mut input, mut output) = stdio();
+            return tokio::select! {
+                result = tokio::io::copy(&mut input, &mut writer) => result,
+                result = tokio::io::copy(&mut reader, &mut output) => result,
+            }
+            .map(|_| ())
+            .map_err(|_| "The paired Lince connection closed.".into());
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = id;
+            return Err("Local MCP pairings need Unix sockets.".into());
+        }
+    }
+    let url =
+        endpoint(&var("LINCE_MCP_URL").map_err(|_| "A scoped Lince tool endpoint is required.")?)?;
     let client = Client::builder()
         .redirect(Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)

@@ -68,6 +68,14 @@ const WORKSPACE_MAX: usize = 10_000;
 pub struct Pictures(pub Rc<dyn Fn(&mut World, &str) -> Option<lince_content::image::ImageKey>>);
 
 pub const PREFIX: &str = "fiote.session ";
+#[cfg(unix)]
+pub const MCP: &str = "fiote.mcp ";
+#[cfg(unix)]
+pub struct McpReply {
+    pub clients: Value,
+    /// Populated only in response to the person's Copy button.
+    pub clipboard: Option<Arc<str>>,
+}
 pub const WATCH: &str = "fiote.watch ";
 /// The sidebar's threads: a run that answers `fiote::config::Request::ThreadList` with this
 /// query as progress, again while it lives.
@@ -94,6 +102,8 @@ pub(crate) enum Section {
     Threads,
     Voice,
     Permissions,
+    #[cfg(unix)]
+    Mcp,
     Advanced,
 }
 

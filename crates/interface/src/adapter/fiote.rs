@@ -387,6 +387,22 @@ async fn threads(
 
 impl Adapter {
     pub(super) fn fiote_run(&mut self, id: MutationId, spec: &str) -> bool {
+        #[cfg(unix)]
+        if let Some(body) = spec.strip_prefix(lince_fiote_castle::session::MCP) {
+            let request = serde_json::from_str(body).map_err(|e| e.to_string());
+            let cell = self.runtime.clone();
+            self.runs.start(id, false, move |_| {
+                Box::pin(async move {
+                    let host = cell.fiote.as_ref().ok_or("Fiote is unavailable in this Cell")?;
+                    let (clients, copy) = host.external_agents(request?).await?;
+                    Ok(Some(Reply::new(lince_fiote_castle::session::McpReply {
+                        clients,
+                        clipboard: copy.as_ref().map(|secret| Arc::from(secret.0.as_str())),
+                    })))
+                })
+            });
+            return true;
+        }
         if let Some(body) = spec.strip_prefix(crate::fiote::login::PREFIX) {
             let identity = serde_json::from_str(body).map_err(|e| e.to_string());
             let cell = self.runtime.clone();

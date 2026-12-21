@@ -62,6 +62,9 @@ fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
         .map_err(|e| path_error(e, "resolve the data directory", data_dir))?;
     let mut hash = DefaultHasher::new();
     canonical.hash(&mut hash);
+    #[cfg(unix)]
+    let directory = control_directory()?;
+    #[cfg(not(unix))]
     let directory = control_directory(&canonical)?;
     let stem = format!("{:016x}", hash.finish());
     let lock_path = directory.join(format!("{stem}.lock"));
@@ -83,8 +86,11 @@ fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
 
 /// `lince-ui-<uid>` in the user's runtime directory (else the temporary directory): made
 /// private, and refused when it is not this user's alone.
+///
+/// # Errors
+/// Fails when the directory cannot be created or verified as private.
 #[cfg(unix)]
-fn control_directory(_: &Path) -> io::Result<PathBuf> {
+pub fn control_directory() -> io::Result<PathBuf> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     let uid = rustix::process::geteuid().as_raw();
     let base = std::env::var_os("XDG_RUNTIME_DIR")

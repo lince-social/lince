@@ -3,6 +3,7 @@ mod assistant;
 mod catalog;
 mod geist;
 mod messages;
+pub mod paired;
 mod reads;
 mod receipts;
 mod text;
@@ -55,6 +56,7 @@ pub struct Context {
 
 struct State {
     context: Arc<Context>,
+    client: Option<Arc<paired::Client>>,
     session: Session,
     reads: Reads,
     receipts: Receipts,
@@ -69,6 +71,7 @@ pub struct NativeTools {
     engine: Arc<Engine>,
     state: Arc<Mutex<State>>,
     context: Arc<Context>,
+    client: Option<Arc<paired::Client>>,
     #[expect(
         clippy::rc_buffer,
         reason = "share the owned pinned instructions without copying their buffer"
@@ -88,11 +91,38 @@ impl fmt::Debug for NativeTools {
 
 impl NativeTools {
     pub(crate) fn new(engine: Arc<Engine>, session: Session, context: Context) -> Self {
+        Self::build(engine, session, context, None)
+    }
+
+    /// A fresh registry, read set and receipt cache for one authenticated local stream.
+    #[cfg(all(feature = "mcp", unix))]
+    pub(crate) fn paired(engine: Arc<Engine>, client: paired::Client) -> Self {
+        let session = Session::local(
+            engine.clone(),
+            Arc::new(crate::LaneHub::new()),
+            new_uid("mcp"),
+        );
+        // The thread-specific tools are excluded entirely for paired clients.
+        let context = Context {
+            agent: client.id.clone(),
+            record: String::new(),
+            thread: String::new(),
+        };
+        Self::build(engine, session, context, Some(Arc::new(client)))
+    }
+
+    fn build(
+        engine: Arc<Engine>,
+        session: Session,
+        context: Context,
+        client: Option<Arc<paired::Client>>,
+    ) -> Self {
         let context = Arc::new(context);
         Self {
             engine,
             state: Arc::new(Mutex::new(State {
                 context: Arc::clone(&context),
+                client: client.clone(),
                 session,
                 reads: Reads::default(),
                 receipts: Receipts::default(),
@@ -101,6 +131,7 @@ impl NativeTools {
                 closed: false,
             })),
             context,
+            client,
             instructions: None,
             closed: Arc::new(AtomicBool::new(false)),
             geist_closed: Arc::default(),
@@ -130,6 +161,9 @@ impl NativeTools {
     }
 
     async fn origin<F: Future>(&self, work: F) -> F::Output {
+        if let Some(client) = &self.client {
+            return client.origin().scope(work).await;
+        }
         let message = self
             .source_message
             .read()
@@ -158,12 +192,19 @@ impl NativeTools {
             Kind::Message,
             Kind::Release,
         ] {
+            if self
+                .client
+                .as_ref()
+                .is_some_and(|client| !client.permissions.tool(kind))
+            {
+                continue;
+            }
             registry.register(NativeTool {
                 native: self.clone(),
                 kind,
             });
         }
-        if self.assistant.is_some() {
+        if self.assistant.is_some() && self.client.is_none() {
             for kind in [Kind::Fiotes, Kind::Delegate, Kind::Handoffs] {
                 registry.register(NativeTool {
                     native: self.clone(),
@@ -176,6 +217,10 @@ impl NativeTools {
     /// Revokes this connection's tools and interrupts messages still being written.
     pub async fn close(&self) {
         self.closed.store(true, Ordering::Release);
+        if self.client.is_some() {
+            self.state.lock().await.closed = true;
+            return;
+        }
         self.geist_closed.notify_waiters();
         self.engine
             .revoke_canvas_requests(&self.context.agent, &self.context.thread);
@@ -255,7 +300,8 @@ impl Tool for NativeTool {
         if matches!(self.kind, Kind::Geist) {
             return bounded(self.native.origin(self.run_geist(arguments)).await?);
         }
-        if matches!(self.kind, Kind::Action)
+        if self.native.client.is_none()
+            && matches!(self.kind, Kind::Action)
             && let Ok(args) = ActionArguments::deserialize(&arguments)
             && matches!(args.action, Action::PreviewKarmaProposal { .. })
         {
@@ -288,7 +334,11 @@ impl Tool for NativeTool {
                         }
                         Err(err) => Err(error(err)),
                     },
-                    Kind::Describe => catalog::describe(arguments, &self.native.context),
+                    Kind::Describe => catalog::describe(
+                        arguments,
+                        &self.native.context,
+                        self.native.client.as_deref(),
+                    ),
                     Kind::Query => state.query(arguments).await,
                     Kind::Read => state.read(arguments).await,
                     Kind::Edit => state.edit(&arguments).await,

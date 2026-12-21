@@ -5,6 +5,8 @@
 mod advanced;
 mod fiote;
 mod fiotes;
+#[cfg(unix)]
+mod mcp;
 pub(super) mod parts;
 mod permissions;
 mod providers;
@@ -26,12 +28,14 @@ use std::{
     sync::Arc,
 };
 
-pub(super) const SECTIONS: [(Section, &str); 6] = [
+pub(super) const SECTIONS: [(Section, &str); 6 + cfg!(unix) as usize] = [
     (Section::Providers, "Providers"),
     (Section::Fiotes, "Fiotes"),
     (Section::Threads, "Threads"),
     (Section::Voice, "Voice"),
     (Section::Permissions, "Permissions"),
+    #[cfg(unix)]
+    (Section::Mcp, "MCP"),
     (Section::Advanced, "Advanced"),
 ];
 
@@ -201,6 +205,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
                 super::voice::mount(p, w, top, body);
             }
             Section::Permissions => permissions::show(p, w, page),
+            #[cfg(unix)]
+            Section::Mcp => mcp::show(p, w, page),
             Section::Advanced => advanced::show(p, w, page),
         }
         // The keyboard was in the Castle and went with what had it (Settings was opened from

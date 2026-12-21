@@ -99,6 +99,9 @@ impl NativeTool {
 impl State {
     pub(super) async fn action(&mut self, arguments: &Value) -> Result<Value, String> {
         let args = ActionArguments::deserialize(arguments).map_err(error)?;
+        if let Some(client) = &self.client {
+            client.permissions.authorize(&args.action)?;
+        }
         if let Action::ReportFioteChild { parent, .. } = &args.action
             && parent != &self.context.thread
         {
@@ -242,13 +245,14 @@ fn same_properties(previous: &Value, current: &Value, include_text: bool) -> boo
         && entries.all(|(key, value)| right.get(key) == Some(value))
 }
 
-fn record_target(action: &Action) -> Option<&str> {
+pub(super) fn record_target(action: &Action) -> Option<&str> {
     match action {
         Action::ChangeRecord { request } => Some(&request.record_uid),
         Action::ReviseMessage { message, .. } => Some(message),
         Action::ReviseMessageDraft { draft, .. } => Some(draft),
         Action::SetQuantity { target, .. }
         | Action::SetQuantityExact { target, .. }
+        | Action::AddQuantityExact { target, .. }
         | Action::AddQuantity { target, .. }
         | Action::Activate { target }
         | Action::Deactivate { target }

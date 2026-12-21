@@ -10,6 +10,27 @@ struct Origin {
 
 tokio::task_local! {
     static ORIGIN: Origin;
+    static EXTERNAL: ExternalAgent;
+}
+
+/// An operator-paired client has an identity independent of any conversation.
+/// Only the local MCP dispatcher sets this scope, never an Action argument.
+#[derive(Clone)]
+pub struct ExternalAgent {
+    pub id: String,
+    pub write: bool,
+    pub manage_commands: bool,
+    pub execute_commands: bool,
+}
+
+impl ExternalAgent {
+    pub async fn scope<F: std::future::Future>(&self, work: F) -> F::Output {
+        EXTERNAL.scope(self.clone(), work).await
+    }
+}
+
+pub(crate) fn external_agent() -> Option<ExternalAgent> {
+    EXTERNAL.try_with(Clone::clone).ok()
 }
 
 pub async fn fiote<F: std::future::Future>(agent: &str, thread: &str, work: F) -> F::Output {
@@ -39,16 +60,23 @@ pub(crate) fn stamp(fact: &mut NewFact) {
         fact.cause.kind,
         CauseKind::UserEdit | CauseKind::TextEdit | CauseKind::Action
     ) {
-        let _ = ORIGIN.try_with(|origin| {
-            let mut payload = fact
-                .payload
+        let payload = |fact: &NewFact| {
+            fact.payload
                 .as_deref()
                 .and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok())
                 .filter(serde_json::Value::is_object)
                 .unwrap_or_else(|| match &fact.payload {
                     Some(value) => serde_json::json!({"original_payload":value}),
                     None => serde_json::json!({}),
-                });
+                })
+        };
+        if let Some(client) = external_agent() {
+            let mut data = payload(fact);
+            data["mcp_client"] = client.id.into();
+            fact.payload = Some(data.to_string());
+        }
+        let _ = ORIGIN.try_with(|origin| {
+            let mut payload = payload(fact);
             payload["fiote"] = serde_json::json!({"agent":origin.agent,"thread":origin.thread});
             if let Some(message) = &origin.message {
                 payload["fiote"]["message"] = serde_json::json!(message);

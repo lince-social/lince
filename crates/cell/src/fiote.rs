@@ -38,6 +38,8 @@ mod intake;
 pub mod laboratory;
 mod mentions;
 mod output;
+#[cfg(unix)]
+mod pairings;
 pub mod physical_workspace;
 mod pictures;
 mod profiles;
@@ -132,6 +134,8 @@ pub struct Host {
     catalog: Arc<fiote::adapters::Catalog>,
     /// Open tool connections, by thread and Fiote: one Fiote never uses another's.
     connections: Arc<Mutex<HashMap<(String, String), connections::Opened>>>,
+    #[cfg(unix)]
+    pairings: Arc<Mutex<pairings::Pairings>>,
     /// Wakes the assignment and activation worker for work that announces no change in the data
     /// (an assignment retried or stopped, a connection configured).
     assignment_wake: Arc<tokio::sync::Notify>,
@@ -312,6 +316,8 @@ impl Host {
             refresh_locks: Default::default(),
             catalog: Arc::new(fiote::adapters::Catalog::load(&directory).await?),
             connections: Default::default(),
+            #[cfg(unix)]
+            pairings: Arc::new(Mutex::new(pairings::Pairings::new(&directory))),
             assignment_wake: Default::default(),
             revision: Default::default(),
             changes: Default::default(),
@@ -395,6 +401,8 @@ impl Host {
                     .is_some_and(|config| config.settings.enabled),
             );
         }
+        #[cfg(unix)]
+        host.pairings.lock().await.restore(&host.engine).await;
         Ok(host)
     }
 
@@ -693,6 +701,9 @@ impl Host {
     }
 
     pub async fn stop_all(&self) {
+        // Closing a Cell ends sessions but keeps the person's choices for next launch.
+        #[cfg(unix)]
+        let _ = self.pairings.lock().await.stop(true).await;
         let result = self
             .engine
             .access_scope(true, async {
@@ -1007,6 +1018,8 @@ impl Service for Host {
             }
             Request::StopAll => {
                 self.stop_all_inner().await;
+                #[cfg(unix)]
+                self.pairings.lock().await.stop(false).await?;
                 return Ok(Status {
                     accounts: self.accounts().await?,
                     ..Default::default()

@@ -25,7 +25,11 @@ struct Arguments {
     action: Option<String>,
 }
 
-pub(super) fn describe(arguments: Value, context: &Context) -> Result<Value, String> {
+pub(super) fn describe(
+    arguments: Value,
+    context: &Context,
+    client: Option<&super::paired::Client>,
+) -> Result<Value, String> {
     let args: Arguments = from_value(arguments).map_err(error)?;
     let actions = ACTIONS.as_ref().map_err(error)?;
     let variants = actions
@@ -34,6 +38,12 @@ pub(super) fn describe(arguments: Value, context: &Context) -> Result<Value, Str
         .or_else(|| actions.get("anyOf").and_then(Value::as_array))
         .ok_or("Action schema has no variants.")?;
     if let Some(name) = args.action.as_deref() {
+        if client.is_some_and(|client| !client.permissions.allows(name)) {
+            return Err(
+                "Action unavailable for this pairing. Use lince_describe for permitted Actions."
+                    .into(),
+            );
+        }
         let schema = action_schema(variants, actions.get("$defs"), name)?;
         return Ok(Value::Object(Map::from_iter([
             ("schema".into(), schema),
@@ -44,6 +54,9 @@ pub(super) fn describe(arguments: Value, context: &Context) -> Result<Value, Str
         ])));
     }
     let names: Vec<_> = variants.iter().filter_map(action_name).collect();
+    if let Some(client) = client {
+        return Ok(client.describe(&names, PROTEIN.as_ref().map_err(error)?));
+    }
     Ok(json!({
         "context":context,
         "record_fields":FIELDS,

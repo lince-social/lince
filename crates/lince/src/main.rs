@@ -146,11 +146,14 @@ fn main() -> Result<(), Error> {
         return Ok(());
     }
     if has_arg(&args, "--mcp-stdio") {
-        return tokio::runtime::Builder::new_current_thread()
+        let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
-            .build()?
-            .block_on(cell::bridge_stdio())
-            .map_err(Error::other);
+            .build()?;
+        let result = runtime.block_on(cell::bridge_stdio());
+        // Revocation can close the socket while the client still has stdin open.
+        // An outstanding blocking stdin read must not hold the bridge open.
+        runtime.shutdown_background();
+        return result.map_err(Error::other);
     }
     if has_arg(&args, "--simulation") {
         let result = std::thread::Builder::new()

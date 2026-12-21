@@ -934,6 +934,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-custom-reopen.case"),
     ),
     (
+        "ailuros-logic-workbench.case",
+        include_str!("../../cases/ailuros-logic-workbench.case"),
+    ),
+    (
         "ailuros-blink-room.case",
         include_str!("../../cases/ailuros-blink-room.case"),
     ),
@@ -943,8 +947,8 @@ pub const BUNDLED: &[(&str, &str)] = &[
 const INTERFACE: [&str; 6] = ["all", "protein", "edit", "input", "transfers", "maps"];
 
 /// The selection that walks Ailuros through the installed controls: the fast interface suite tied
-/// first, then the Ailuros fast cases, then the longer phase journeys — Commodity in two
-/// processes, then Custom ([`select`]).
+/// first, then the Ailuros fast cases, then the longer phase journeys and installed studies
+/// ([`select`]).
 pub const AILUROS: &str = "ailuros";
 const AILUROS_PAINTED: &str = "ailuros-painted";
 /// The tag of the Ailuros fast cases, which are also part of the common interface run.
@@ -1035,7 +1039,9 @@ pub fn select(
             // actual bundled recipes so that adding a picture needs no second list.
             // Performance runs have their own clock and measurement boundaries.
             let mut names = std::collections::BTreeSet::from([requirements::MANDATORY]);
-            for c in all.iter().filter(|c| tagged(c, "interface") || tagged(c, "lifecycle")) {
+            for c in all.iter().filter(|c| {
+                tagged(c, "interface") || tagged(c, "lifecycle") || tagged(c, AILUROS_JOURNEY)
+            }) {
                 if c.steps.iter().any(|s| matches!(
                     s.step,
                     case::Step::Snapshot(_) | case::Step::Expect(_, case::State::Painted)
@@ -2556,6 +2562,7 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_logic_workbench",
         ] {
             assert!(names.contains(&name), "{name} missing from {names:?}");
         }
@@ -2764,9 +2771,10 @@ mod tests {
                 "ailuros_commodity_lamp",
                 "ailuros_commodity_lamp_reopen",
                 "ailuros_custom",
-                "ailuros_custom_reopen"
+                "ailuros_custom_reopen",
+                "ailuros_logic_workbench"
             ],
-            "the journeys last: Commodity in two processes, its sheet start, then Custom"
+            "the phase journeys and installed studies come last"
         );
         // Once each, and the room of lamps is not in it.
         let mut once = names.clone();
@@ -2791,6 +2799,7 @@ mod tests {
             "ailuros_commodity_lamp_reopen",
             "ailuros_custom",
             "ailuros_custom_reopen",
+            "ailuros_logic_workbench",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");

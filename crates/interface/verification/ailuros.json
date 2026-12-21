@@ -14379,6 +14379,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Inspect a hierarchical RAM read and the saved timing assertions in the installed editor",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_logic_workbench"
+     },
+     "positive": "Stage the clocked child in IDE, save a study, inspect stage.q at 15 ns and reload the clean run",
+     "failure": "Attempt an unsaved assertion change, then require 41 at 15 ns in a second variant",
+     "expected": "The original has 12 samples, 19 checks, no findings and 2a at the cursor. The change needs a save and its single finding points at q at 15 ns",
+     "independent": "The 5 ns edge writes decimal 42 at address 2 while reset clears q. The next edge transfers that word while writes are disabled",
+     "units": "ns, assertions, findings and hex bus values",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."
@@ -14446,6 +14461,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Compare a clocked program and inspect the first corrupted load in the project",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_logic_workbench"
+     },
+     "positive": "Save the dependent image in IDE and compare a one-cycle data stall with zero wait through IRQ and reset",
+     "failure": "Flip bit zero on the first returned word only on the proposed core",
+     "expected": "22 retirements with matching effects, one stall, IRQ after five and reset after twelve. The corrupted word differs at event four",
+     "independent": "Four setup instructions precede the load of decimal 41 at address 0x1000. ADDI produces 42, and flipping the low bit of 41 gives 40",
+     "units": "retired instructions, event index, stalls, addresses and words",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."
@@ -14512,6 +14542,21 @@
      "units": "nJ",
      "tolerance": "1e-8 nJ",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Gate the parallel tile comparison on an identified workload and valid scheduler",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_logic_workbench"
+     },
+     "positive": "Save a vector and array layout in the installed controls",
+     "failure": "Run without the referenced measured study and try an unknown array scheduling policy",
+     "expected": "The original settings are listed. The missing workload stops execution and the unsupported policy stops saving",
+     "independent": "A blank project has no acquisition. Only round and oldest appear in the scheduling contract",
+     "units": "study names and scheduling choices",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
@@ -14710,6 +14755,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Keep physical jobs unavailable until the installed logic handoff is justified",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_logic_workbench"
+     },
+     "positive": "Give a one-line motivation for a camera energy study",
+     "failure": "Try an empty motivation and then a project without the named comparison",
+     "expected": "The first review identifies the missing reason. The second names the absent logic study. Neither exposes a physical run",
+     "independent": "A fresh project with only a clocked RAM and an RV32I image has no registered pixel block or comparison",
+     "units": "review findings and available commands",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],

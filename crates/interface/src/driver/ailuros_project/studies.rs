@@ -70,7 +70,7 @@ impl Key {
         let path = self.path();
         let bytes = s
             .bytes_of(&path)
-            .ok_or_else(|| format!("Save {} {} first", self.kind, self.id))?;
+            .ok_or_else(|| format!("Save the {} study named ‘{}’ before continuing.", self.kind, self.id))?;
         let doc: Recipe<T> = decode(bytes)?;
         if doc.schema != RECIPE || doc.key != *self {
             return Err(format!("Review the recipe identity in {path}"));

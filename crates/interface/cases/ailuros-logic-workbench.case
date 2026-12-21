@@ -1,0 +1,110 @@
+# Cross the installed IDE and study controls. At 5 ns reset clears the output while ram[2]
+# receives 42. At 15 ns the rising clock transfers 42 (hex 2a) to the child register.
+case ailuros_logic_workbench
+tags ailuros-journey
+timeout 180
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Retirement"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Retirement · unsaved draft"
+
+click button "Logic study" in "Ailuros Project"
+click button "Clocked logic" in "Ailuros Project"
+click button "Edit clocked block in IDE" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened logic/samples.sv. Save in IDE to stage the design in this project."
+wait for button "Save" in "IDE Castle"
+front group "IDE Castle"
+click button "Save" in "IDE Castle"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "logic/samples.sv is unchanged*"
+click button "Refresh" in "IDE Castle"
+wait for label "IDE status" in "IDE Castle" value "Read from the open project."
+front group "Ailuros Project"
+click button "Save Clock study" in "Ailuros Project"
+wait for label "Clock study variants" in "Ailuros Project" value "Saved · first · change name to save another variant"
+expect button "Run Clock study" in "Ailuros Project" painted
+click button "Run Clock study" in "Ailuros Project"
+wait for label "Clock study result" in "Ailuros Project" value "Saved first · native-sv-clock/1 · logic/samples.sv · 12 samples · clocks clk · 19 assertions · 0 scalar comparisons · 0 findings*Time ns*stage.q*[2a]*"
+expect label "Clock study result" in "Ailuros Project" painted
+expect button "Processor and retirement" in "Ailuros Project" shown
+expect label "Clock study result" in "Ailuros Project" clear-of button "Processor and retirement" in "Ailuros Project"
+snapshot "clocked-memory"
+
+# The stale variant must refuse to run. Save the bad assertion as a separate experiment.
+click field "Assertions" in "Ailuros Project"
+key Ctrl+A
+type "expect 15 q 41"
+click button "Run Clock study" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Clock study refused · Inputs changed. Save or reload Clock study before running."
+click field "Clock study name" in "Ailuros Project"
+key Ctrl+A
+type "wrong"
+click button "Save Clock study" in "Ailuros Project"
+wait for label "Clock study variants" in "Ailuros Project" value "Saved · first, wrong · change name to save another variant"
+click button "Run Clock study" in "Ailuros Project"
+wait for label "Clock study result" in "Ailuros Project" value "Saved wrong · native-sv-clock/1*1 findings*15 ns · q · L*expected *got *stage.q*[2a]*"
+click field "Clock study name" in "Ailuros Project"
+key Ctrl+A
+type "first"
+click button "Load Clock study" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Loaded Clock study · first"
+wait for label "Clock study result" in "Ailuros Project" value "Saved first · native-sv-clock/1*0 findings*stage.q*[2a]*"
+click button "Clocked logic" in "Ailuros Project"
+
+# At the first load, [0x1000] holds 41. The dependent ADDI adds one.
+click button "Processor and retirement" in "Ailuros Project"
+click button "Edit RV32I words in IDE" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened logic/dependent.hex. Save in IDE to stage the design in this project."
+wait for button "Save" in "IDE Castle"
+front group "IDE Castle"
+click button "Save" in "IDE Castle"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "logic/dependent.hex is unchanged*"
+click button "Refresh" in "IDE Castle"
+wait for label "IDE status" in "IDE Castle" value "Read from the open project."
+front group "Ailuros Project"
+click button "Save Processor study" in "Ailuros Project"
+wait for label "Processor study variants" in "Ailuros Project" value "Saved · first · change name to save another variant"
+expect button "Run Processor study" in "Ailuros Project" painted
+click button "Run Processor study" in "Ailuros Project"
+wait for label "Processor study result" in "Ailuros Project" value "Saved first · rv32i-differential/1 · 22 retired · *1 stalled cycles*Interpreter agrees · same events and effects as zero wait true*x3=0x00000029*R32 [0x1000] 0x29*after 5*Interrupt*x6=0x00000001*x4=0x0000002a*W32 [0x1004] 0x2a*after 12*Reset*"
+
+# Flip bit zero only on the proposed core. Four instructions precede the load.
+click field "Flip bit" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Processor study name" in "Ailuros Project"
+key Ctrl+A
+type "flipped"
+click button "Save Processor study" in "Ailuros Project"
+wait for label "Processor study variants" in "Ailuros Project" value "Saved · first, flipped · change name to save another variant"
+click button "Run Processor study" in "Ailuros Project"
+wait for label "Processor study result" in "Ailuros Project" value "Saved flipped · rv32i-differential/1*Interpreter differs · same events and effects as zero wait false*First difference at event 4*#4*0x0010*x3=0x00000028*"
+expect label "Processor study result" in "Ailuros Project" painted
+expect button "Vector and GPU-style processing" in "Ailuros Project" shown
+expect label "Processor study result" in "Ailuros Project" clear-of button "Vector and GPU-style processing" in "Ailuros Project"
+snapshot "divergent-retirement"
+click button "Processor and retirement" in "Ailuros Project"
+
+# A saved tile needs a measured Logic study. A chip needs a reason and verified inputs.
+click button "Vector and GPU-style processing" in "Ailuros Project"
+click button "Save Parallel tile" in "Ailuros Project"
+wait for label "Parallel tile variants" in "Ailuros Project" value "Saved · first · change name to save another variant"
+click button "Run Parallel tile" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Parallel tile refused · Save the logic study named ‘first’ before continuing."
+click field "Array layout" in "Ailuros Project"
+key Ctrl+A
+type "opportunistic 32 200 16 4 8 1 4096 8 10"
+click button "Save Parallel tile" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Parallel tile refused · Choose round or oldest."
+click button "Vector and GPU-style processing" in "Ailuros Project"
+click button "Chip study eligibility" in "Ailuros Project"
+click button "Review logic handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Identify reason for trying a custom chip in one line."
+click field "Why study a chip" in "Ailuros Project"
+key Ctrl+A
+type "Compare the camera energy per tile"
+click button "Review logic handoff" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save the logic study named ‘first’ before continuing."
+expect button "Run Physical design" in "Ailuros Project" absent

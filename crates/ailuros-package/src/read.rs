@@ -597,9 +597,21 @@ pub(crate) fn corrupt(path: &str, error: std::io::Error) -> Error {
     }
 }
 
+/// SHA-256 of an entire original member, in the manifest's spelling.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
 /// Lowercase hexadecimal, the only spelling a manifest digest may use.
+/// Encode directly into one allocation even on a many-member readback.
 pub(crate) fn hex(digest: &[u8]) -> String {
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(digest.len() * 2);
+    for &byte in digest {
+        out.push(char::from(DIGITS[(byte >> 4) as usize]));
+        out.push(char::from(DIGITS[(byte & 15) as usize]));
+    }
+    out
 }
 
 /// Walk the raw central directory to name the member that occurs more than once.
@@ -627,4 +639,20 @@ fn repeated_name<R: Read + Seek>(reader: &mut R, dir_start: u64) -> Option<Strin
         }
     }
     None
+}
+
+#[cfg(test)]
+mod member_digest_tests {
+    use super::*;
+
+    #[test]
+    fn manifest_spelling_keeps_leading_zeroes_and_every_nibble() {
+        let bytes: Vec<_> = (0u8..=255).collect();
+        let expected: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex(&bytes), expected);
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
 }

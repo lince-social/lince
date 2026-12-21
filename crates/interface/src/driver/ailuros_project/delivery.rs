@@ -523,12 +523,7 @@ pub(crate) fn started(session: &Session) -> Result<ObjectRef, String> {
 fn faces_now(session: &Session, layouts: &[String]) -> BTreeMap<String, Side> {
     let mut faces = BTreeMap::new();
     for (index, path) in layouts.iter().enumerate() {
-        let path = path.as_str();
-        let Some(bytes) = session.bytes_of(path) else {
-            continue;
-        };
-        let name = path.strip_prefix(ELECTRONICS).unwrap_or(path);
-        let Ok(file) = BoardFile::parse(name, bytes) else {
+        let Ok(file) = session.board_file(path) else {
             continue;
         };
         for placement in file.placements() {
@@ -620,11 +615,12 @@ pub(crate) fn prepare(
     process_inputs.retain(|p| !sheets.contains(p));
 
     for (index, path) in with_boards.iter().enumerate() {
-        let bytes = session
-            .bytes_of(path)
-            .ok_or_else(|| format!("the project does not hold {path}"))?;
+        // Placement, copper and the independent IPC export refer to the same
+        // immutable reading. A staged replacement invalidates it in Session.
+        let file = session
+            .board_file(path)
+            .map_err(|e| format!("{path} does not read: {e}"))?;
         let name = &path[ELECTRONICS.len()..];
-        let file = BoardFile::parse(name, bytes).map_err(|e| format!("{path} does not read: {e}"))?;
         inspected.insert(path.clone());
         inspected.extend(sheets.iter().cloned());
         inspected.extend(process_inputs.iter().cloned());
@@ -1153,11 +1149,7 @@ pub(crate) fn blocking(session: &Session, prepared: &Prepared) -> Vec<String> {
         if check.found == check.inspected || !prepared.layouts.iter().any(|p| p == path) {
             continue;
         }
-        if let Some(bytes) = session
-            .bytes_of(path)
-            .filter(|_| path.ends_with(".kicad_pcb"))
-            && let Ok(board) = BoardFile::parse(path.rsplit('/').next().unwrap_or(path), bytes)
-        {
+        if let Ok(board) = session.board_file(path) {
             reasons.extend(super::board::release_blocks(session, &board, path));
         }
     }

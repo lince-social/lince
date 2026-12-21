@@ -26522,6 +26522,24 @@
      "tolerance": "exact",
      "evidence": "Run both instrumented and uninstrumented assembly comparisons, including repaired fit at one and one hundred occurrences.",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Ensure the compared assembly delivery uses the exact board at publication even when the previous board remains open.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "handoff_tracks_the_current_connector_after_move_and_undo"
+      }
+     },
+     "positive": "Keep the original copper view alive across preview, publication, fresh IPC readback and undo.",
+     "failure": "The old handoff must go stale on publication and the second handoff must go stale on undo.",
+     "expected": "Read J1 at 10, 11 and 10 mm with all seven pads and three copper groups. Retain the independent resistor position.",
+     "independent": "Use the connector coordinates specified by the card, compare the exported IPC geometry in its board frame and check the approved board digest against the staged member.",
+     "units": "mm, pads, connected groups, member digest",
+     "tolerance": "0.001 mm, exact counts and revision identity",
+     "evidence": "Check each output and both invalidations separately from the elapsed and CPU measurements.",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

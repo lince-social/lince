@@ -70,7 +70,6 @@ use lince_journal::model::sources::{self as blobs, SourceChange};
 use lince_journal::model::store::ModelStore;
 use lince_journal::storage::DirStorage;
 use lince_scene::doc::Document;
-use sha2::{Digest as _, Sha256};
 
 use crate::check::{Counts, Finding, Report, Severity};
 use crate::dependencies::{Phase, Review};
@@ -269,14 +268,7 @@ impl Staged {
 /// the content identifiers used locally are BLAKE3 ([`lince_incremental::Digest`]). Neither digest
 /// grants access.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    let digest = hasher.finalize();
-    let mut out = String::with_capacity(64);
-    for byte in digest {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
+    lince_ailuros_package::read::sha256_hex(bytes)
 }
 
 /// What one inspection of a snapshot answers, without opening it and without executing anything.

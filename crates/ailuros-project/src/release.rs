@@ -58,7 +58,6 @@ pub mod sheet;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use sha2::{Digest, Sha256};
 
 use lince_ailuros_package::manifest::Role;
 use lince_ailuros_package::path::PackagePath;
@@ -1740,10 +1739,7 @@ pub fn unresolved_occurrences(
 
 /// Lowercase hexadecimal SHA-256 over `bytes`, as the manifest records it.
 pub fn digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    lince_ailuros_package::read::sha256_hex(bytes)
 }
 
 /// The first local path in `text`, if there is one.

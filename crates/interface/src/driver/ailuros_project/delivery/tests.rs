@@ -1191,3 +1191,58 @@ fn unpopulated_positions_keep_their_copper_but_require_an_empty_site() {
     assert!(judge("faces", &format!("{correct}, B1/R1 bottom"), &expected).is_err());
 }
 
+
+/// Read the IPC payload after each change. A live or retained board read
+/// must never let preparation publish the preceding revision's contacts.
+#[test]
+fn handoff_tracks_the_current_connector_after_move_and_undo() {
+    use lince_ailuros_project::session::Edit;
+
+    let mut session = example();
+    let inspect = |s: &Session, x: f64| {
+        let prepared = prepare(s, "board", None, "m").unwrap();
+        let observed = prepared.delivery.readback.as_ref().unwrap();
+        assert!(observed.mismatches.is_empty(), "{:?}", observed.mismatches);
+        let geometry = observed.geometry.in_board_frame();
+        assert_eq!((geometry.pads.len(), geometry.islands.len()), (7, 3));
+        for (pin, y) in [("J1.1", 5.), ("J1.2", 7.54), ("J1.3", 10.08)] {
+            let pad = &geometry.pads[pin];
+            assert!((pad.x_mm - x).abs() <= 0.001 && (pad.y_mm - y).abs() <= 0.001);
+        }
+        assert_eq!(geometry.pads["R1.1"].x_mm, 21.);
+        let board = prepared
+            .delivery
+            .sources
+            .iter()
+            .find(|c| c.path.as_str() == BOARD)
+            .unwrap();
+        assert_eq!(board.inspected, s.sources()[BOARD].digest);
+        assert!(current(s, &prepared).changed_sources().is_empty());
+        prepared
+    };
+    let old = session.board_file(BOARD).unwrap();
+    let first = inspect(&session, 10.);
+    let changes =
+        super::super::board::move_part(&old, "divider.kicad_pcb", "J1", [11_000_000, 5_000_000])
+            .unwrap();
+    let edit = Edit::Batch(changes.into_iter().map(Edit::Sheet).collect());
+    let preview = session.preview(&edit).unwrap();
+    assert!(current(&session, &first).changed_sources().is_empty());
+    session.apply(preview).unwrap();
+    assert!(
+        current(&session, &first)
+            .changed_sources()
+            .iter()
+            .any(|c| c.path.as_str() == BOARD)
+    );
+    let moved = inspect(&session, 11.);
+    session.undo().unwrap();
+    assert!(
+        current(&session, &moved)
+            .changed_sources()
+            .iter()
+            .any(|c| c.path.as_str() == BOARD)
+    );
+    assert!(current(&session, &first).changed_sources().is_empty());
+    inspect(&session, 10.);
+}

@@ -122,8 +122,28 @@ fn next(t: &Tick, period: u64, latched: &mut bool) -> [f64; 2] {
     }
 }
 
+// A capture may only advance. The offline study has no link to this clock.
+trait CaptureClock {
+    fn next(&mut self, input: Feedback) -> Result<Tick, String>;
+    fn now(&self) -> u64;
+}
+
+impl CaptureClock for Live {
+    fn next(&mut self, input: Feedback) -> Result<Tick, String> {
+        Live::next(self, input)
+    }
+    fn now(&self) -> u64 {
+        Live::now(self)
+    }
+}
+
 impl Bench {
-    fn record(&self, live: &mut Live, key: &Key, read: Inputs) -> Result<Generated, String> {
+    fn record(
+        &self,
+        live: &mut impl CaptureClock,
+        key: &Key,
+        read: Inputs,
+    ) -> Result<Generated, String> {
         let started_unix_ms = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_err(|e| e.to_string())?
@@ -467,6 +487,116 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    const PERIOD: u64 = 20_000_000;
+
+    struct Script {
+        seq: u32,
+        missing: bool,
+    }
+    impl CaptureClock for Script {
+        fn next(&mut self, input: Feedback) -> Result<Tick, String> {
+            self.seq += 1;
+            let seq = self.seq;
+            let due_ns = u64::from(seq - 1) * PERIOD;
+            let missing = self.missing && seq == 2;
+            // The second computation ends one nanosecond late. The third
+            // input must latch stop before the fourth scheduled request.
+            assert_eq!(input.stop, seq >= 3);
+            let response = if input.stop { [0; 2] } else { [2000; 2] };
+            let finish_ns = due_ns + if missing { PERIOD } else { 5_000_000 };
+            Ok(Tick {
+                seq,
+                input,
+                due_ns,
+                dispatch_ns: due_ns + 500,
+                finish_ns,
+                device_us: (!missing).then_some(u64::from(seq) * 20_000),
+                response: (!missing).then_some(response),
+                stopped: (!missing).then_some(input.stop),
+                error: missing.then(|| "Sample missing at deadline.".into()),
+                model_done_ns: finish_ns,
+                discarded: u32::from(seq == 2),
+            })
+        }
+
+        fn now(&self) -> u64 {
+            let start = u64::from(self.seq - 1) * PERIOD;
+            start + if self.seq == 2 { PERIOD + 1 } else { 6_000_000 }
+        }
+    }
+
+    #[test]
+    fn capture_the_simulated_drive_before_replaying_a_gap_or_model_overrun() {
+        use lince_ailuros_project::session::Seed;
+        let (mut c, rig) = super::super::tests::fixture();
+        c.steps = 80;
+        let bench = Bench {
+            rig,
+            c,
+            timing: Timing {
+                powered: "base".into(),
+                folder: "fixture".into(),
+                period: PERIOD,
+                stop: 3 * PERIOD,
+            },
+        };
+        let (mut project, _) = Session::new_project("Synthetic", Seed::Assembly).unwrap();
+        for missing in [false, true] {
+            let key = Key::new("timed", if missing { "gap" } else { "late" }).unwrap();
+            let capture = || {
+                bench
+                    .record(&mut Script { seq: 0, missing }, &key, Inputs::default())
+                    .unwrap()
+            };
+            let output = capture();
+            assert_eq!(output.path, path(&key));
+            output.stage(&mut project).unwrap();
+            assert!(capture().stage(&mut project).is_err());
+            let mut saved: Capture =
+                serde_json::from_slice(project.bytes_of(&path(&key)).unwrap()).unwrap();
+            assert_eq!(saved.ticks.len(), if missing { 2 } else { 4 });
+            assert_eq!(
+                saved.ended,
+                if missing {
+                    "Sample missing at deadline."
+                } else {
+                    "Complete"
+                }
+            );
+            let second = &saved.ticks[1];
+            assert_eq!(second.jitter(), 500);
+            assert_eq!(second.model_done_ns, 2 * PERIOD + 1);
+            assert_eq!(second.response.is_none(), missing);
+            let (report, _) = bench.replay(&saved).unwrap();
+            let drops = usize::from(missing);
+            assert!(report.summary.contains(&format!("{drops} dropped · 1 foreign or stale replies · 1 overruns · peak host dispatch jitter 500 ns")));
+            // Only the first reply reaches the model, during [20, 40) ms.
+            let mut expected = bench.c.clone();
+            expected.commands = vec![
+                Command {
+                    ns: 0,
+                    duty: [0.; 2],
+                },
+                Command {
+                    ns: PERIOD,
+                    duty: [0.2; 2],
+                },
+            ];
+            if missing {
+                expected.steps = 40;
+                saved.ended = "Complete".into();
+            } else {
+                expected.commands.push(Command {
+                    ns: 2 * PERIOD,
+                    duty: [0.; 2],
+                });
+                saved.ticks[2].input.stop = false;
+            }
+            assert!(report.travel.frames == run(&expected, &bench.rig).unwrap().0.frames);
+            assert!(bench.replay(&saved).is_err());
+        }
+    }
+
     #[test]
     fn timed_controller_replay_drops_a_late_reply_without_a_port() {
         let (mut c, rig) = super::super::tests::fixture();

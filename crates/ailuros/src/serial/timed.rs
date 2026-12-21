@@ -91,8 +91,8 @@ impl Tick {
         Ok(())
     }
 }
-pub struct Live {
-    port: Box<dyn serialport::SerialPort>,
+pub struct Live<P = Box<dyn serialport::SerialPort>> {
+    port: P,
     _lease: PortLease,
     token: u64,
     clock: Instant,
@@ -124,6 +124,17 @@ impl Live {
             .timeout(Duration::from_millis(3))
             .open()
             .map_err(|e| format!("Cannot open the isolated fixture · {e}"))?;
+        Self::handshake(port, guard, period, cancel)
+    }
+}
+
+impl<P: Read + Write> Live<P> {
+    fn handshake(
+        port: P,
+        guard: PortLease,
+        period: u64,
+        cancel: Cancellation,
+    ) -> Result<Self, String> {
         let token = (uuid::Uuid::new_v4().as_u128() as u64).max(1);
         let mut live = Self {
             port,
@@ -258,6 +269,95 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[derive(Default)]
+    struct Fixture {
+        board: wire::Controller,
+        packets: std::collections::VecDeque<u8>,
+        writes: usize,
+        unsafe_ack: bool,
+    }
+
+    impl Write for Fixture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            let sample = wire::Sample::read(bytes.try_into().unwrap()).unwrap();
+            let us = 10 + u64::from(sample.sequence) * 20_000;
+            let mut reply = self.board.tick(sample, us, true).unwrap();
+            if self.unsafe_ack {
+                reply.stopped = false;
+            }
+            if sample.sequence != 0 {
+                // Queue a stale reply first. It cannot replace the current one.
+                self.packets.extend(
+                    wire::Reply {
+                        sequence: sample.sequence - 1,
+                        ..reply
+                    }
+                    .bytes(),
+                );
+            }
+            self.packets.extend(reply.bytes());
+            self.writes += 1;
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Read for Fixture {
+        fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+            // Frames may span reads, including the stale/current boundary.
+            let n = bytes.len().min(7);
+            self.packets.read(&mut bytes[..n])
+        }
+    }
+
+    #[test]
+    fn isolated_link_requires_a_zero_stop_and_never_rewinds_or_resends() {
+        let name = format!("synthetic-{}", uuid::Uuid::new_v4());
+        let cancel = Cancellation::default();
+        let period = 500_000_000;
+        assert!(
+            Live::connect(&name, period, false, cancel.clone())
+                .err()
+                .unwrap()
+                .contains("Disconnect")
+        );
+        let unconfirmed = Fixture {
+            unsafe_ack: true,
+            ..Fixture::default()
+        };
+        assert!(
+            Live::handshake(unconfirmed, lease(&name).unwrap(), period, cancel.clone())
+                .err()
+                .unwrap()
+                .contains("zero outputs")
+        );
+        let mut link = Live::handshake(
+            Fixture::default(),
+            lease(&name).unwrap(),
+            period,
+            cancel.clone(),
+        )
+        .unwrap();
+        assert!(lease(&name).is_err());
+        let input = Feedback::from_si([0.; 2], 5., false).unwrap();
+        let tick = link.next(input).unwrap();
+        tick.check(period, 1, input, Some(10)).unwrap();
+        assert!(tick.accepted(period));
+        assert_eq!(tick.device_us, Some(20_010));
+        assert_eq!(tick.response, Some([2000; 2]));
+        assert_eq!(tick.discarded, 1);
+        assert!(link.rewind(0).unwrap_err().contains("disabled"));
+        cancel.cancel();
+        assert!(link.next(input).unwrap_err().contains("cancelled"));
+        assert_eq!(link.seq, 1);
+        assert_eq!(link.port.writes, 2);
+        drop(link);
+        assert!(lease(&name).is_ok());
+    }
+
     #[test]
     fn isolated_protocol_rejects_connected_contact_and_drops_latch_stop() {
         let mut board = wire::Controller::default();

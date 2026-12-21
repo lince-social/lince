@@ -62,7 +62,7 @@ For the steady substitute at fixed speed, put `I = (V_terminal − EMF) / R_wind
 
 ## Bring in one physical device
 
-- [x] Connect a real controller to a simulated drive through a timed input and output adapter. Keep physical drive outputs disconnected. Record timestamps, jitter, dropped samples and overruns. Permit replay from the capture without reopening a device. Disable rewind across a live device boundary.
+- [/] Connect a real controller to a simulated drive through a timed input and output adapter. Keep physical drive outputs disconnected. Record timestamps, jitter, dropped samples and overruns. Permit replay from the capture without reopening a device. Disable rewind across a live device boundary.
 
 ## Evidence
 

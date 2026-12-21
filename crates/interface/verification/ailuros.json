@@ -13452,6 +13452,42 @@
      "tolerance": "declared timing budget and exact loss counts",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
      "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Enforce isolation and forward-only acquisition on the serial controller link.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros/src/serial/timed.rs",
+       "name": "isolated_link_requires_a_zero_stop_and_never_rewinds_or_resends"
+      }
+     },
+     "positive": "Run the handshake and a feedback exchange against the compiled controller through a fragmented in-memory transport.",
+     "failure": "Omit confirmation, return an unsafe acknowledgement, queue a stale frame, try to rewind and cancel before a second sample.",
+     "expected": "Require a confirmed zero stop, one accepted current reply, one stale discard and no resend on rewind or cancellation. Release the exclusive lease.",
+     "independent": "Count outgoing packets and compare the first 5 V reply at zero encoder speed with the 0.1 m/s target, 0.05 m radii and gain 0.1. No port or physical drive is used.",
+     "units": "packets, microseconds, ten-thousandths of duty",
+     "tolerance": "exact frame, sequence and lease state",
+     "evidence": "Ailuros serial library test with a synthetic isolated controller and the firmware wire format.",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Retain actual simulated feedback, latch stop on model deadline overrun and replay saved bytes offline.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/power/drive/powered/timed.rs",
+       "name": "capture_the_simulated_drive_before_replaying_a_gap_or_model_overrun"
+      }
+     },
+     "positive": "Advance the simulated wheels with a scripted clock through capture, stage in the project and replay the evidence without a controller.",
+     "failure": "Delay the second model update by 1 ns, drop a reply, change the latched stop, mislabel partial evidence or reuse the capture name.",
+     "expected": "One overrun and one foreign frame. One lost sample only in the interrupted run. Both show 500 ns peak dispatch jitter. The next period latches stop. Reject either altered recording and overwrites.",
+     "independent": "Run the open-loop plant at zero duty except for 20% from 20 through 40 ms and compare every frame with the replay. A synthetic clock is software evidence only.",
+     "units": "frames, nanoseconds, samples, duty",
+     "tolerance": "exact ordered frames and counters",
+     "evidence": "Capture bytes, deadline, count, ordered trajectory and refusal assertions.",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
     }
    ]
   },

@@ -42,7 +42,7 @@ use super::{Castle, Shared, caption, describe, group, row_button};
 mod board;
 pub(crate) mod build;
 mod knob;
-mod on_circuit;
+pub(super) mod on_circuit;
 pub(crate) mod origin;
 
 /// The results this window holds for each firmware project, by project and folder. The jobs

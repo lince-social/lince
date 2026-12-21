@@ -1,0 +1,119 @@
+# 3.3 V times one and two thirds gives 1.1 and 2.2 V. The 12-bit ADC returns
+# 1365 and 2730 counts. At high, 3.3 V through 20 Ω into 100 kΩ gives 3.29934 V
+# and 32.9934 µA. This bench is simulated throughout.
+case ailuros_bench_firmware
+tags ailuros-journey
+timeout 180
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Virtual ADC"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Virtual ADC · unsaved draft"
+
+wait for group "Bench firmware (simulation)" in "Ailuros Project"
+wait for label "Bench circuit" in "Ailuros Project" value "not open · press Open bench circuit"
+click button "Request sample" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Open the bench circuit first."
+click button "Open bench circuit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a separate simulated circuit: 3.3 V across the 10 kΩ track*Bound bench_firmware (RV32I)*"
+wait for label "Bench circuit" in "Ailuros Project" value "knob 50.00 % of travel · wiper 1.6500 V*"
+click button "Restore checkpoint" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save a checkpoint of this bench first."
+
+click field "Knob travel (% or 1/3)" in "Ailuros Project"
+key Ctrl+A
+type "1/3"
+click button "Turn knob" in "Ailuros Project"
+wait for label "Bench circuit" in "Ailuros Project" value "knob 33.33 % of travel · wiper 1.1000 V*"
+wait for label "Last sample" in "Ailuros Project" value "none yet · press Request sample"
+click button "Request sample" in "Ailuros Project"
+wait for label "Last sample" in "Ailuros Project" value "sequence 1 · 1.1000 V · 1365 counts · bytes 01 00 55 05 · output low in the GPIO2 register · pad 0.0000 V into its 100 kΩ modeled load, 0.00 µA"
+expect button "Request sample" in "Ailuros Project" painted
+click button "Save checkpoint" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Saved a checkpoint of the CPU and the circuit at * ns: knob at 33.33 % of travel, * instructions retired, the pad at 0.000 V."
+
+click field "Knob travel (% or 1/3)" in "Ailuros Project"
+key Ctrl+A
+type "2/3"
+click button "Turn knob" in "Ailuros Project"
+wait for label "Bench circuit" in "Ailuros Project" value "knob 66.67 % of travel · wiper 2.2000 V · GPIO2 pad 0.000 V*"
+click button "Request sample" in "Ailuros Project"
+wait for label "Last sample" in "Ailuros Project" value "sequence 2 · 2.2000 V · 2730 counts · bytes 02 00 aa 0a · output high in the GPIO2 register · pad 3.2993 V into its 100 kΩ modeled load, 32.99 µA"
+wait for label "Timeline (device ns, one instruction = 25 ns Laboratory quantum)" in "Ailuros Project" value "*input · knob to 66.67 %*request*sampled*at 2.2000 V*conversion · 2730 counts*byte · 02*byte · 00*byte · aa*byte · 0a*output edge*drives GPIO2 high*circuit response · pad 3.299 V, load 33.0 µA*"
+
+# Restore both the converter and the CPU. Sequence 2 must replay with the identical bytes.
+click button "Restore checkpoint" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Restored the CPU and the circuit together to * ns: knob at 33.33 % of travel, * instructions retired, the pad at 0.000 V."
+wait for label "Last sample" in "Ailuros Project" value "sequence 1 · 1.1000 V · 1365 counts · bytes 01 00 55 05 · output low in the GPIO2 register · pad 0.0000 V into its 100 kΩ modeled load, 0.00 µA"
+wait for label "Bench circuit" in "Ailuros Project" value "knob 33.33 % of travel · wiper 1.1000 V · GPIO2 pad 0.000 V*"
+click field "Knob travel (% or 1/3)" in "Ailuros Project"
+key Ctrl+A
+type "2/3"
+click button "Turn knob" in "Ailuros Project"
+wait for label "Bench circuit" in "Ailuros Project" value "knob 66.67 % of travel · wiper 2.2000 V · GPIO2 pad 0.000 V*"
+click button "Request sample" in "Ailuros Project"
+wait for label "Last sample" in "Ailuros Project" value "sequence 2 · 2.2000 V · 2730 counts · bytes 02 00 aa 0a · output high in the GPIO2 register · pad 3.2993 V into its 100 kΩ modeled load, 32.99 µA"
+wait for label "Timeline (device ns, one instruction = 25 ns Laboratory quantum)" in "Ailuros Project" value "*input · knob to 66.67 %*request*sampled*at 2.2000 V*conversion · 2730 counts*byte · 02*byte · 00*byte · aa*byte · 0a*output edge*drives GPIO2 high*circuit response · pad 3.299 V, load 33.0 µA*"
+
+# Detaching with no bias sends nothing and consumes no sequence number.
+click button "Open bench circuit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a separate simulated circuit: 3.3 V across the 10 kΩ track*Bound bench_firmware (RV32I)*"
+wait for label "Last sample" in "Ailuros Project" value "none yet · press Request sample"
+click button "Detach wiper" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Detached the wiper. The converter*undetermined*"
+wait for label "Bench circuit" in "Ailuros Project" value "*wiper undetermined*"
+click button "Request sample" in "Ailuros Project"
+wait for label "Last sample" in "Ailuros Project" value "undetermined · reading unavailable · no bytes · *"
+click field "Bias (Ω)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Set bias model" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "No bias model was set*"
+wait for label "Bench circuit" in "Ailuros Project" value "*wiper undetermined*"
+click field "Bias (Ω)" in "Ailuros Project"
+key Ctrl+A
+type "100000"
+click button "Set bias model" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Bias model set: 0 V behind 100000 Ω.*"
+click button "Request sample" in "Ailuros Project"
+wait for label "Last sample" in "Ailuros Project" value "sequence 1 · 0.0000 V · 0 counts · bytes 01 00 00 00 · output low*"
+click button "Attach wiper" in "Ailuros Project"
+wait for label "Bench circuit" in "Ailuros Project" value "knob 50.00 % of travel · wiper 1.6500 V*"
+click field "Knob travel (% or 1/3)" in "Ailuros Project"
+key Ctrl+A
+type "2/3"
+click button "Turn knob" in "Ailuros Project"
+wait for label "Bench circuit" in "Ailuros Project" value "knob 66.67 % of travel · wiper 2.2000 V · GPIO2 pad 0.000 V*"
+click button "Request sample" in "Ailuros Project"
+wait for label "Last sample" in "Ailuros Project" value "sequence 2 · 2.2000 V · 2730 counts · bytes 02 00 aa 0a · output high in the GPIO2 register · pad 3.2993 V into its 100 kΩ modeled load, 32.99 µA"
+
+# Failed rebinding must leave the last working simulation intact.
+click field "Program (project path; empty: the bench program)" in "Ailuros Project"
+key Ctrl+A
+type "firmware/missing.elf"
+click button "Open bench circuit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The project holds no firmware/missing.elf; nothing was bound."
+wait for label "Last sample" in "Ailuros Project" value "sequence 2 · 2.2000 V · 2730 counts · bytes 02 00 aa 0a · output high in the GPIO2 register · pad 3.2993 V into its 100 kΩ modeled load, 32.99 µA"
+
+# Check both sides of the GPIO threshold. No second request may follow a rejected turn.
+click field "Knob travel (% or 1/3)" in "Ailuros Project"
+key Ctrl+A
+type "50.02"
+click button "Turn knob" in "Ailuros Project"
+click button "Request sample" in "Ailuros Project"
+wait for label "Last sample" in "Ailuros Project" value "sequence 3 · 1.6507 V · 2048 counts · bytes 03 00 00 08 · output high in the GPIO2 register · pad 3.2993 V into its 100 kΩ modeled load, 32.99 µA"
+click field "Knob travel (% or 1/3)" in "Ailuros Project"
+key Ctrl+A
+type "49.98"
+click button "Turn knob" in "Ailuros Project"
+click button "Request sample" in "Ailuros Project"
+wait for label "Last sample" in "Ailuros Project" value "sequence 4 · 1.6493 V · 2047 counts · bytes 04 00 ff 07 · output low in the GPIO2 register · pad 0.0000 V into its 100 kΩ modeled load, 0.00 µA"
+click field "Knob travel (% or 1/3)" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click button "Turn knob" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The knob did not move*"
+wait for label "Bench circuit" in "Ailuros Project" value "knob 49.98 % of travel · wiper 1.6493 V · GPIO2 pad 0.000 V*"
+wait for label "Last sample" in "Ailuros Project" value "sequence 4 · 1.6493 V · 2047 counts · bytes 04 00 ff 07 · output low*"

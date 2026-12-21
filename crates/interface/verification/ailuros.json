@@ -8643,6 +8643,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Run the simulated RV32I bench program through the installed controls.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_bench_firmware"
+     },
+     "positive": "Open the unloaded 10 kΩ divider and turn the knob through both sides of 2048 counts.",
+     "failure": "Request a sample before opening and enter a position outside the modeled range.",
+     "expected": "No sample before the program is ready. Set GPIO2 high at 2048 and low at 2047. Reject the invalid turn without changing the sample.",
+     "independent": "3.3 V times fractional travel, rounded to the nearest of 4096 ADC levels and compared with 2048.",
+     "units": "V, counts, GPIO level",
+     "tolerance": "exact displayed precision, thresholds and bytes",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },
@@ -8706,6 +8721,21 @@
      "tolerance": "exact bytes for known digital inputs, measured uncertainty for analog input",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Check UART, converter, pin and load together in the installed bench.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_bench_firmware"
+     },
+     "positive": "Request samples at one and two thirds of 3.3 V.",
+     "failure": "Any swapped byte, stale register or stale analog response fails the case.",
+     "expected": "Sequences 1 and 2 return 01 00 55 05 and 02 00 aa 0a, low then high. The 100 kΩ load draws 32.99 µA at high.",
+     "independent": "3.3 × 100000 / 100020 V and 3.3 / 100020 A on the high pad, zero on the low pad.",
+     "units": "V, µA, counts and UART bytes",
+     "tolerance": "0.0001 V and 0.01 µA at display precision, exact bytes",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },
@@ -8753,6 +8783,21 @@
      "units": "Laboratory ticks, events",
      "tolerance": "exact order and simulated state",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Check a CPU checkpoint and its coupled circuit through the timeline.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_bench_firmware"
+     },
+     "positive": "Save at 1.1 V and run the 2.2 V request twice from that checkpoint.",
+     "failure": "Attempt restoration before a checkpoint exists. Reject mismatched instruction order, sequence or pad response on replay.",
+     "expected": "Show sampling, conversion, four bytes, output and response at the 25 ns quantum. Both replays produce sequence 2 with a high pad.",
+     "independent": "Equal starting positions and the same instruction path must produce identical little-endian bytes, sense voltage and output edge.",
+     "units": "ns, count, byte sequence, V",
+     "tolerance": "exact order, bytes and displayed readings",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
@@ -8816,6 +8861,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Check missing converter input and an explicit bias on a clean bench.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_bench_firmware"
+     },
+     "positive": "Detach the wiper, then give it a 100 kΩ pull-down.",
+     "failure": "Refuse a zero-ohm bias and a missing image. Leave the working simulation unchanged.",
+     "expected": "Unavailable sends no bytes. The pull-down yields sequence 1, count zero, and a grounded input. Reattachment restores the divider.",
+     "independent": "A disconnected terminal has no value, and 0 V behind a finite resistance fixes the undriven terminal at ground.",
+     "units": "V, counts, bytes and sequence number",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
@@ -8949,6 +9009,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Require the current program for the selected controller and preserve build identity.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/firmware/on_circuit.rs",
+       "name": "a_stale_project_program_cannot_fall_back_to_another_image"
+      }
+     },
+     "positive": "Select a target and then a supported emulator image with different frozen read sets.",
+     "failure": "Change the emulator source while the target remains current.",
+     "expected": "Reject the stale emulator program and name the affected path. Do not switch to the target or demonstration program.",
+     "independent": "The edited member appears only in the emulator input manifest. Its recorded digest changes while the target input digest stays fixed.",
+     "units": "image path and derivation status",
+     "tolerance": "exact",
+     "evidence": "Actions interface tests with explicit stale image and valid alternative",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },
@@ -9014,6 +9092,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Select independent controllers, restore their CPUs and reset only the chosen simulator.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/firmware/on_circuit.rs",
+       "name": "controller_selection_keeps_separate_memory_checkpoints_and_circuit_history"
+      }
+     },
+     "positive": "Run two instances with opposing stimuli on the divider. Restore the first checkpoint and open a new CPU on that placement.",
+     "failure": "Switch to an unbound placement and later edit the second pin map.",
+     "expected": "Distinct output histories start at sequence 1. No checkpoint crosses instances. A new first CPU preserves the second and only the edited instance expires.",
+     "independent": "The first and second halves drive SENSE in opposite directions. Each local sequence increments only on its own request and is restored from its own checkpoint.",
+     "units": "bytes, instructions and sequence numbers",
+     "tolerance": "exact",
+     "evidence": "Instrumented controller selection assertions on the interface test binary",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]

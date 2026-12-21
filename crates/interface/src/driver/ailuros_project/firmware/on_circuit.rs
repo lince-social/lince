@@ -29,7 +29,7 @@
 //! **Checkpoints** keep the CPU and the circuit together; restoring puts both back, with the
 //! timeline. Everything here is a simulation at the Laboratory quantum.
 
-use std::cell::RefCell;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -38,14 +38,14 @@ use lince_ailuros::project::c3::{DEBUG_ELF, PinBindings, emulation};
 use lince_ailuros::project::counter;
 use lince_ailuros::project::coupled::{Checkpoint, Coupled, Entry, What, Wiring};
 use lince_ailuros_project::ProjectId;
-use lince_mixed_signal::i2c::Event as I2cEvent;
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::session::Session;
-use lince_content::reactive::{RtExt, Signal};
+use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
+use lince_mixed_signal::i2c::Event as I2cEvent;
 use lince_network_solver::Node;
 
 use super::super::{Castle, Shared, caption, group, object_row};
@@ -175,44 +175,148 @@ impl Run {
     }
 }
 
-/// The window's run on the project circuit, a World extension.
+type Controller = lince_ailuros::firmware::Controller;
+
+/// A project simulation belongs to one controller occurrence, even if the
+/// firmware sources were copied. A fresh session has no running CPUs.
 #[derive(Default)]
-struct OnCircuit {
-    run: RefCell<Option<Run>>,
+pub(in crate::driver::ailuros_project) struct Runs {
+    selected: Option<ObjectRef>,
+    devices: BTreeMap<ObjectRef, Device>,
 }
 
-fn on_circuit(w: &mut World) -> Rc<OnCircuit> {
-    if let Some(found) = w.ext::<OnCircuit>() {
-        return found;
+impl Runs {
+    /// Selecting a timeline net leaves its controller active. Selecting
+    /// another placement must never dispatch an event to the earlier CPU.
+    pub(in crate::driver::ailuros_project) fn select(&mut self, object: &ObjectRef) {
+        if matches!(object.key, ObjectKey::Placement(_)) {
+            self.selected = self.devices.contains_key(object).then(|| object.clone());
+        }
     }
-    let made = Rc::new(OnCircuit::default());
-    w.set_ext(made.clone());
-    made
+
+    fn opened(&mut self, device: Device) {
+        let at = device.run.controller.clone();
+        self.selected = Some(at.clone());
+        self.devices.insert(at, device);
+    }
+
+    fn selected(&self) -> Option<&Device> {
+        self.devices.get(self.selected.as_ref()?)
+    }
+
+    fn selected_mut(&mut self) -> Option<&mut Device> {
+        self.devices.get_mut(self.selected.as_ref()?)
+    }
+}
+
+/// Prefer a built emulator program. A stale build is a reason to rebuild,
+/// never a reason to silently fall back to a different image.
+fn program<'a>(
+    session: &'a Session,
+    controller: &Controller,
+) -> Result<(String, &'a [u8]), String> {
+    let emulated = controller.path(&format!("build/{}", emulation::ELF));
+    let built = controller.path(&format!("build/{DEBUG_ELF}"));
+    for (path, label) in [(&emulated, "RV32I program"), (&built, "image")] {
+        if session.sources().contains_key(path) {
+            let file = session.require_current(path)?;
+            if file.role != lince_ailuros_package::Role::Derived {
+                return Err(format!("{path} has no build inputs · rebuild the program"));
+            }
+            return Ok((format!("the project's {label} {path}"), &file.bytes));
+        }
+    }
+    Ok((
+        format!("the bench program (no program is built at {emulated} yet)"),
+        counter::ELF,
+    ))
+}
+
+struct Device {
+    run: Run,
+    firmware: Controller,
+    sources: String,
+    image_digest: String,
+    sheet: BTreeMap<String, String>,
+    checked: Cell<Option<u64>>,
+}
+
+impl Device {
+    fn bind(
+        run: Run,
+        session: &Session,
+        firmware: Controller,
+        bytes: &[u8],
+    ) -> Result<Self, String> {
+        let mut sheet = BTreeMap::new();
+        for path in run.circuit.sheet.members() {
+            let file = session.require_current(&path)?;
+            sheet.insert(path, file.digest.clone());
+        }
+        // Each behavior link pins an exact file, including all its ports.
+        // A model edit can change the network without touching a sheet.
+        for (_, _, path, digest) in run.circuit.checked.model_inputs() {
+            if session.require_current(path)?.digest != digest {
+                return Err(format!("the circuit's linked model changed at {path}"));
+            }
+            sheet.insert(path.to_owned(), digest.to_owned());
+        }
+        Ok(Self {
+            sources: super::sources_now(session, &firmware),
+            image_digest: lince_ailuros_project::session::sha256_hex(bytes),
+            checked: Cell::new(None),
+            run,
+            firmware,
+            sheet,
+        })
+    }
+
+    fn check(&self, session: &Session) -> Result<(), String> {
+        if &self.run.project != session.project()
+            || session.resolve(&self.run.controller).is_err()
+            || super::controllers(session)?.of(&self.firmware.placement) != Some(&self.firmware)
+        {
+            return Err("the controller or its firmware binding changed".to_owned());
+        }
+        let version = session.member_version();
+        if self.checked.get() != Some(version) {
+            self.check_inputs(session)?;
+            self.checked.set(Some(version));
+        }
+        Ok(())
+    }
+
+    fn check_inputs(&self, session: &Session) -> Result<(), String> {
+        if super::sources_now(session, &self.firmware) != self.sources {
+            return Err("the firmware sources or pin map changed".to_owned());
+        }
+        if Sheet::root_path(session)? != self.run.circuit.sheet.path {
+            return Err("the circuit's root sheet changed".to_owned());
+        }
+        for (path, expected) in &self.sheet {
+            if &session.require_current(path)?.digest != expected {
+                return Err(format!("the circuit changed at {path}"));
+            }
+        }
+        let (image, bytes) = program(session, &self.firmware)?;
+        if image != self.run.image
+            || lince_ailuros_project::session::sha256_hex(bytes) != self.image_digest
+        {
+            return Err("the program changed".to_owned());
+        }
+        Ok(())
+    }
 }
 
 /// `Run on project circuit`: the selected controller's program coupled to the project's circuit.
-fn start(shared: &Shared, reference: &str, supply: &str) -> Result<(Run, String), String> {
+fn start(shared: &Shared, reference: &str, supply: &str) -> Result<(Device, String), String> {
     let (_, controller) = current(shared)?;
     let (_, object) = super::super::devices::placement(shared)?;
     let session = shared.session.borrow();
     let (_, _, pins) = target_and_pins(&session, &controller)?;
     let circuit = circuit(&session, &pins, reference.trim(), supply.trim())?;
-    // The controller's own program built for the Laboratory's RV32I subset (`Build for
-    // emulation`) first; then the target image, which a C3 RV32IMC build fails by instruction.
-    let emulated = controller.path(&format!("build/{}", emulation::ELF));
-    let built = controller.path(&format!("build/{DEBUG_ELF}"));
-    let (image, bytes): (String, Vec<u8>) = match (
-        session.bytes_of(&emulated),
-        session.bytes_of(&built),
-    ) {
-        (Some(bytes), _) => (format!("the project's RV32I program {emulated}"), bytes.to_vec()),
-        (None, Some(bytes)) => (format!("the project's image {built}"), bytes.to_vec()),
-        (None, None) => (
-            format!("the bench program (no program is built at {emulated} yet)"),
-            counter::ELF.to_vec(),
-        ),
-    };
-    let coupled = Coupled::new(&circuit.wiring, &pins, &bytes)
+    let (image, bytes) = program(&session, &controller)?;
+    let coupled = Coupled::new(&circuit.wiring, &pins, bytes)
         .map_err(|why| format!("{image} was not run: {why}"))?;
     let said = format!(
         "Running {image} on the project's circuit: {}. Reference {reference}; supply {supply}, \
@@ -225,14 +329,14 @@ fn start(shared: &Shared, reference: &str, supply: &str) -> Result<(Run, String)
             .join(", ")
     );
     Ok((
-        Run {
+        Device::bind(Run {
             project: shared.project.clone(),
             controller: object,
             image,
             circuit,
             coupled,
             checkpoint: None,
-        },
+        }, &session, controller, bytes)?,
         said,
     ))
 }
@@ -316,11 +420,6 @@ fn entry_text(entry: &Entry) -> String {
 /// The run on the project's circuit, mounted with the firmware controls.
 pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Run on project circuit (simulation)");
-    let seen: Signal<u64> = w.signal(0);
-    let bump = move |w: &mut World| {
-        let next = w.get(seen) + 1;
-        w.set(seen, next);
-    };
     let row = look::wrap_row(w, section);
     let field = |w: &mut World, row: NodeIdx, name: &str, initial: &str| {
         caption(w, row, name);
@@ -344,12 +443,12 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let (r, s) = (look::field_text(w, reference), look::field_text(w, supply));
             let said = match start(&shared, &r, &s) {
                 Ok((run, said)) => {
-                    *on_circuit(w).run.borrow_mut() = Some(run);
+                    shared.firmware_runs.borrow_mut().opened(run);
+                    shared.changed(w);
                     said
                 }
                 Err(why) => format!("Nothing was run: {why}"),
             };
-            bump(w);
             v.say(w, said);
         });
     }
@@ -368,7 +467,6 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 run.coupled.stimulate(net, level)?;
                 Ok(format!("{label}: {net} now at {:.4} V.", run.coupled.volts(net)?))
             });
-            bump(w);
             v.say(w, said);
         });
     }
@@ -391,7 +489,6 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     "The program waited at wfi while the circuit ran on to {until} ns."
                 ))
             });
-            bump(w);
             v.say(w, said);
         });
     }
@@ -408,7 +505,6 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     run.coupled.now()
                 ))
             });
-            bump(w);
             v.say(w, said);
         });
     }
@@ -440,31 +536,32 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let v = view.clone();
         look::button(w, row, label, move |w| {
             let said = with_run(w, &v, act);
-            bump(w);
             v.say(w, said);
         });
     }
     {
         let v = view.clone();
         look::status(w, section, "Circuit run", move |w| {
-            let _ = w.get(seen);
             let Some(shared) = v.shared(w) else {
                 return Arc::from("none · no project opened");
             };
             let _ = w.get(shared.turn);
-            let state = on_circuit(w);
-            let run = state.run.borrow();
-            Arc::from(match run.as_ref() {
-                Some(run) if run.project == shared.project => format!(
-                    "{} · {} instructions retired · {} timeline entries",
-                    run.image,
-                    run.coupled.mcu().retired(),
-                    run.coupled.timeline().len()
-                ),
-                _ => "none · select a controller with Rust firmware and press Run on project \
-                      circuit"
-                    .to_owned(),
-            })
+            let devices = shared.firmware_runs.borrow();
+            let Some(device) = devices.selected() else {
+                return Arc::from("none · select a controller with Rust firmware and press Run on project circuit");
+            };
+            let run = &device.run;
+            let status = match device.check(&shared.session.borrow()) {
+                Ok(()) => "Simulation".to_owned(),
+                Err(why) => format!("Stale simulation · {why} · run again"),
+            };
+            Arc::from(format!(
+                "{status} · {} · {} · {} instructions retired · {} timeline entries",
+                device.firmware.placement,
+                run.image,
+                run.coupled.mcu().retired(),
+                run.coupled.timeline().len()
+            ))
         });
     }
     caption(
@@ -483,17 +580,16 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         w,
         host,
         move |w| {
-            let _ = w.get(seen);
             let Some(shared) = keys.shared(w) else {
                 return Vec::new();
             };
             let _ = w.get(shared.turn);
             let selected = shared.selected();
-            let state = on_circuit(w);
-            let run = state.run.borrow();
-            let Some(run) = run.as_ref().filter(|r| r.project == shared.project) else {
+            let devices = shared.firmware_runs.borrow();
+            let Some(device) = devices.selected() else {
                 return Vec::new();
             };
+            let run = &device.run;
             let all = run.coupled.timeline();
             let from = all.len().saturating_sub(SHOWN);
             all[from..]
@@ -502,8 +598,9 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 .map(|(i, entry)| {
                     let marked = selected.as_ref().is_some_and(|s| run.marks(entry, s));
                     format!(
-                        "{}\u{1f}{}{}",
+                        "{}\u{1f}{}\u{1f}{}{}",
                         from + i,
+                        run.object_of(entry).to_text(),
                         if marked { "◆ " } else { "" },
                         entry_text(entry)
                     )
@@ -511,15 +608,12 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 .collect()
         },
         move |w, parent, key: &String| {
-            let (index, text) = key.split_once('\u{1f}').unwrap_or(("", key.as_str()));
-            let object = {
-                let state = on_circuit(w);
-                let run = state.run.borrow();
-                index.parse::<usize>().ok().and_then(|i| {
-                    let run = run.as_ref()?;
-                    run.coupled.timeline().get(i).map(|e| run.object_of(e))
-                })
-            };
+            // Two controllers can produce identical rows at the same index.
+            // Keep the pin or placement in the key so a reused row still selects
+            // the controller that produced it.
+            let mut parts = key.splitn(3, '\u{1f}').skip(1);
+            let object = parts.next().and_then(|id| id.parse::<ObjectRef>().ok());
+            let text = parts.next().unwrap_or(key.as_str());
             let Some(object) = object else {
                 return look::paragraph(w, parent, look::SMALL, look::MUTED, text);
             };
@@ -545,14 +639,17 @@ fn with_run(
     let Some(shared) = view.shared(w) else {
         return "Open or start a project first.".to_owned();
     };
-    let state = on_circuit(w);
-    let mut run = state.run.borrow_mut();
-    match run.as_mut() {
-        Some(run) if run.project == shared.project => {
-            act(run).unwrap_or_else(|why| format!("Refused: {why}"))
-        }
-        _ => "Press Run on project circuit first.".to_owned(),
+    let mut devices = shared.firmware_runs.borrow_mut();
+    let Some(device) = devices.selected_mut() else {
+        return "Press Run on project circuit first.".to_owned();
+    };
+    if let Err(why) = device.check(&shared.session.borrow()) {
+        return format!("Stale simulation · {why} · press Run on project circuit again.");
     }
+    let said = act(&mut device.run).unwrap_or_else(|why| format!("Refused: {why}"));
+    drop(devices);
+    shared.changed(w);
+    said
 }
 
 #[cfg(test)]
@@ -587,6 +684,108 @@ mod tests {
                 },
             )]),
         }
+    }
+
+    #[test]
+    fn controller_selection_keeps_separate_memory_checkpoints_and_circuit_history() {
+        let mut session = session();
+        let project = session.project().clone();
+        let left = Controller { placement: "a".to_owned(), folder: "left".to_owned() };
+        let right = Controller { placement: "b".to_owned(), folder: "right".to_owned() };
+        let make = |id: &Controller, controller: ObjectRef| {
+            let circuit = circuit(&session, &pins("SENSE"), "RET", "VIN").unwrap();
+            let (image, bytes) = program(&session, id).unwrap();
+            let coupled = Coupled::new(&circuit.wiring, &pins("SENSE"), bytes).unwrap();
+            let run = Run {
+                project: project.clone(),
+                controller,
+                image,
+                circuit,
+                coupled,
+                checkpoint: None,
+            };
+            Device::bind(run, &session, id.clone(), bytes).unwrap()
+        };
+        let placement = || ObjectRef::new(
+            project.clone(), Vec::new(), Discipline::Electronics,
+            ObjectKey::Placement(lince_scene::ids::SlotId::generate()),
+        ).unwrap();
+        let (a, b) = (placement(), placement());
+        let mut runs = Runs::default();
+        runs.opened(make(&left, a.clone()));
+        let first = &mut runs.selected_mut().unwrap().run;
+        first.coupled.stimulate("SENSE", Some(true)).unwrap();
+        first.coupled.request().unwrap();
+        first.checkpoint = Some(first.coupled.checkpoint());
+        let high = first.coupled.mcu().uart().to_vec();
+        assert_eq!(&high[..2], &[1, 0]);
+        let retired = first.coupled.mcu().retired();
+
+        runs.opened(make(&right, b.clone()));
+        let second = &mut runs.selected_mut().unwrap().run;
+        assert!(second.checkpoint.is_none());
+        assert!(second.coupled.mcu().uart().is_empty());
+        second.coupled.stimulate("SENSE", Some(false)).unwrap();
+        second.coupled.request().unwrap();
+        let low = second.coupled.mcu().uart().to_vec();
+        assert_eq!(&low[..2], &[1, 0]);
+        assert_ne!(low, high);
+        runs.select(&a);
+        let first = &mut runs.selected_mut().unwrap().run;
+        assert_eq!(first.coupled.mcu().retired(), retired);
+        assert_eq!(first.coupled.mcu().uart(), high);
+        first.coupled.request().unwrap();
+        assert_eq!(&first.coupled.mcu().uart()[4..6], &[2, 0]);
+        first.coupled.restore(first.checkpoint.as_ref().unwrap()).unwrap();
+        assert_eq!(first.coupled.mcu().uart(), high);
+        runs.select(&placement());
+        assert!(runs.selected().is_none(), "another placement cannot address either CPU");
+        runs.select(&b);
+        assert_eq!(runs.selected().unwrap().run.coupled.mcu().uart(), low);
+        runs.opened(make(&left, a.clone()));
+        assert!(runs.selected().unwrap().run.coupled.mcu().uart().is_empty());
+        runs.select(&b);
+        assert_eq!(runs.selected().unwrap().run.coupled.mcu().uart(), low);
+        runs.selected().unwrap().check_inputs(&session).unwrap();
+        session.stage_source(
+            &right.path("pins.json"), b"{}".to_vec(), lince_ailuros_package::Role::Source,
+        ).unwrap();
+        assert!(runs.selected().unwrap().check_inputs(&session).unwrap_err().contains("pin map"));
+        runs.select(&a);
+        runs.selected().unwrap().check_inputs(&session).unwrap();
+
+        // A circuit edit affects both controllers, even though neither
+        // program nor the left controller's pin map changed.
+        let sheet = "electronics/divider.kicad_sch";
+        let mut updated = session.bytes_of(sheet).unwrap().to_vec();
+        updated.push(b'\n');
+        session.stage_source(sheet, updated, lince_ailuros_package::Role::Source).unwrap();
+        let why = runs.selected().unwrap().check_inputs(&session).unwrap_err();
+        assert!(why.contains(sheet), "{why}");
+    }
+
+    #[test]
+    fn a_stale_project_program_cannot_fall_back_to_another_image() {
+        let mut session = session();
+        let controller = Controller { placement: "a".to_owned(), folder: "head".to_owned() };
+        let source = controller.path("src/main.rs");
+        let emulated = controller.path(&format!("build/{}", emulation::ELF));
+        let target = controller.path(&format!("build/{DEBUG_ELF}"));
+        let role = lince_ailuros_package::Role::Source;
+        session.stage_source(&source, b"fn main() {}".to_vec(), role).unwrap();
+        session.stage_derived(
+            &target, counter::ELF.to_vec(), vec!["electronics/divider.kicad_sch".into()],
+            "test target/1".into(),
+        ).unwrap();
+        assert!(program(&session, &controller).unwrap().0.contains(&target));
+        session.stage_derived(
+            &emulated, counter::ELF.to_vec(), vec![source.clone()], "test emulation/1".into(),
+        ).unwrap();
+        assert!(program(&session, &controller).unwrap().0.contains(&emulated));
+        session.stage_source(&source, b"fn main() { loop {} }".to_vec(), role).unwrap();
+        assert!(session.require_current(&target).is_ok());
+        let error = program(&session, &controller).unwrap_err();
+        assert!(error.contains("Stale result") && error.contains(&emulated), "{error}");
     }
 
     /// The builder's route below the button: the project's own sheet compiled with RET as the

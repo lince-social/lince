@@ -155,10 +155,9 @@ pub struct Sheet {
 }
 
 impl Sheet {
-    /// The project's sheet design: the `.kicad_sch` beside the project's `.kicad_pro`, or the
-    /// only sheet the project carries, with every sub-sheet it places and the project's text
-    /// variables.
-    pub fn of(session: &Session) -> Result<Sheet, String> {
+    /// Resolve the entry sheet again after project changes. A former
+    /// single-sheet fallback may no longer be the design being edited.
+    pub(crate) fn root_path(session: &Session) -> Result<String, String> {
         let sheets: Vec<&String> = session
             .sources()
             .keys()
@@ -186,6 +185,14 @@ impl Sheet {
                 ));
             }
         };
+        Ok(path)
+    }
+
+    /// The project's sheet design: the root, every sub-sheet it places
+    /// and the project's text variables.
+    pub fn of(session: &Session) -> Result<Sheet, String> {
+        let path = Self::root_path(session)?;
+        let entry = session.entry();
         let project = session
             .bytes_of(entry)
             .filter(|_| entry.ends_with(".kicad_pro"))

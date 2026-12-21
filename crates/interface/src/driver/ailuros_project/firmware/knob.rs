@@ -235,7 +235,7 @@ impl Run {
             return "not open · press Open bench circuit".to_owned();
         };
         let wiper = match bench.solve() {
-            Ok(Some(volts)) => format!("{volts:.4} V"),
+            Ok(Some(volts)) => converter_voltage(volts),
             Ok(None) => "undetermined".to_owned(),
             Err(why) => format!("unsolved: {why}"),
         };
@@ -275,7 +275,7 @@ fn entry_line(entry: &Entry) -> String {
             volts,
         } => format!(
             "sampled · {instruction} at {pc:#010x} reads the converter at {}",
-            volts.map_or("an undetermined input".to_owned(), |v| format!("{v:.4} V"))
+            volts.map_or("an undetermined input".to_owned(), converter_voltage)
         ),
         What::Conversion { register, counts } => match counts {
             Some(counts) => format!("conversion · {counts} counts"),
@@ -318,11 +318,18 @@ fn percent(position: f64) -> String {
     format!("{:.2} % of travel", position * 100.)
 }
 
+/// A pull-down can solve to IEEE negative zero. Ground is 0 V on the
+/// circuit, the timeline and the sample. Keep the raw value for the ADC.
+fn converter_voltage(volts: f64) -> String {
+    let volts = if volts == 0. { 0. } else { volts };
+    format!("{volts:.4} V")
+}
+
 /// One answer of the program, as the panel shows it.
 fn sample_line(step: &Step) -> String {
     let volts = step
         .volts
-        .map_or("undetermined".to_owned(), |v| format!("{v:.4} V"));
+        .map_or("undetermined".to_owned(), converter_voltage);
     let counts = match step.reading {
         Reading::Counts(counts) => format!("{counts} counts"),
         Reading::Unavailable => "reading unavailable".to_owned(),
@@ -390,13 +397,13 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 let Some(shared) = v.shared(w) else {
                     return v.say(w, "Open or start a project to bind one of its images.");
                 };
-                let image = shared.session.borrow().bytes_of(&path).map(<[u8]>::to_vec);
-                match image {
-                    Some(image) => {
-                        let chosen = Some((path.as_str(), image.as_slice()));
-                        knob(w).run.borrow_mut().open(chosen)
+                let session = shared.session.borrow();
+                match session.require_current(&path) {
+                    Ok(file) => knob(w).run.borrow_mut().open(Some((&path, &file.bytes))),
+                    Err(_) if !session.sources().contains_key(&path) => {
+                        format!("The project holds no {path}; nothing was bound.")
                     }
-                    None => format!("The project holds no {path}; nothing was bound."),
+                    Err(why) => format!("Nothing was bound: {why}"),
                 }
             };
             bump(w);

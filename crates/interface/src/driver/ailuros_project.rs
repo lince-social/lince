@@ -715,6 +715,8 @@ pub(crate) struct Shared {
     pub(crate) pending_copy: Cell<bool>,
     /// The bench, sheet, library and detail state of this project, shared by its views.
     pub(crate) work: bench::Work,
+    /// Simulated CPUs and checkpoints live only in this open project.
+    firmware_runs: RefCell<firmware::on_circuit::Runs>,
     /// The session's one source of KiCad identities ([`identities`]), made at its first use.
     pub(crate) minting: RefCell<Option<lince_ecad::kicad::Identities>>,
     /// The revision `Export revision` asked a write grant for, until the grant arrives.
@@ -756,6 +758,9 @@ impl Shared {
 
     /// Selects `object` for every view of this session.
     pub(crate) fn select(&self, w: &mut World, object: Option<ObjectRef>) {
+        if let Some(selected) = &object {
+            self.firmware_runs.borrow_mut().select(selected);
+        }
         *self.selection.borrow_mut() = object;
         self.changed(w);
     }
@@ -1679,6 +1684,7 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         pending: RefCell::default(),
         pending_copy: Cell::new(false),
         work: bench::Work::new(w, root, owner),
+        firmware_runs: RefCell::default(),
         minting: RefCell::default(),
         exporting: RefCell::default(),
         unreconciled: RefCell::default(),

@@ -147,6 +147,10 @@ pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
 /// The New thread page under `body`.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
     fill(p, w);
+    // Setup may have connected a standalone agent, which has no account.
+    // Enter on the restored draft must wait for the new speaker status.
+    w.set(p.dashboards, None);
+    w.set(p.accounts, Rc::new(Value::Null));
     p.ask_accounts(w);
     dashboards(p, w);
     let page = scroll_page(w, body);
@@ -607,6 +611,71 @@ fn choice(
     line
 }
 
+#[derive(Clone, PartialEq)]
+enum Repair {
+    Fiote {
+        id: String,
+        name: String,
+        lacks: Lacks,
+    },
+    Nobody {
+        first: String,
+        no_account: bool,
+    },
+}
+
+/// Only the visible advice and the record it acts on matter while Automatic
+/// is selected. Other changes to the roster must leave a press in progress
+/// on the same button until the person releases it.
+fn automatic_repair(p: &Panel, w: &mut World) -> Option<Repair> {
+    let accounts = w.get(p.accounts);
+    let no_account = accounts.as_array()?.is_empty();
+    let dashboards = w.get(p.dashboards);
+    let status = dashboards.as_ref().map(|s| &s.visible);
+    w.get(p.redraw);
+    let data = p.data.borrow();
+    let current = data.as_ref().map(|s| &s.visible);
+    let ready = |id: &str| status.and_then(|s| ready(s, id));
+    let intake = [status, current]
+        .into_iter()
+        .flatten()
+        .map(|s| &s["intake"])
+        .find(|i| !text(i, "record").is_empty());
+    if let Some(intake) = intake {
+        let id = text(intake, "record");
+        let off = intake["enabled"] == false;
+        let lacks = status
+            .and_then(|s| Lacks::of(s, id, no_account))
+            .or_else(|| {
+                // A ready standalone agent can answer without an account.
+                (ready(id).is_none() && (no_account || off)).then_some(Lacks {
+                    off,
+                    provider: no_account,
+                    model: false,
+                })
+            })?;
+        let name = match text(intake, "title") {
+            "" => "Lince Fiote",
+            title => title,
+        };
+        return Some(Repair::Fiote {
+            id: id.into(),
+            name: name.into(),
+            lacks,
+        });
+    }
+    let roster = current.map(fiotes).unwrap_or_default();
+    (no_account || (!roster.is_empty() && roster.iter().all(|(id, _)| ready(id) == Some(false))))
+        .then(|| Repair::Nobody {
+            first: roster
+                .into_iter()
+                .next()
+                .map(|(id, _)| id)
+                .unwrap_or_default(),
+            no_account,
+        })
+}
+
 /// Above To: one line per Fiote in To with its model and thinking in this thread, another model
 /// from the accounts, and "Use for {name} from now on" once one is chosen; a Fiote that cannot
 /// answer is marked with its repair. With Automatic, "Lince picks who answers" in their place
@@ -621,24 +690,20 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
     });
     let lines = look::stack(w, parent);
     w.part_key(lines, "geist-authority");
-    let (panel, accounts, defaults) = (p.clone(), p.accounts, p.defaults);
-    w.effect(move |w| {
-        let accounts = w.get(accounts);
-        let dashboards = w.get(panel.dashboards);
+    let panel = p.clone();
+    let automatic = w.memo(move |w| {
         w.get(changed);
-        w.get(panel.redraw);
-        let local = w.get(defaults)["automatic"] == "local";
-        let data = panel.data.borrow().clone();
-        let roster = data
-            .as_ref()
-            .map(|s| fiotes(&s.visible))
-            .unwrap_or_default();
-        let fresh = panel.fresh.borrow().clone();
-        let all = model_offers(&accounts);
-        let stacked = w.read(stacked);
-        let no_account = accounts.as_array().is_some_and(Vec::is_empty);
-        w.untrack(|w| {
-            if fresh.automatic {
+        panel.fresh.borrow().automatic.then(|| {
+            (
+                w.get(panel.defaults)["automatic"] == "local",
+                automatic_repair(&panel, w),
+            )
+        })
+    });
+    let panel = p.clone();
+    w.effect(move |w| {
+        if let Some((local, repair)) = w.read(automatic) {
+            w.untrack(|w| {
                 look::label(
                     w,
                     lines,
@@ -650,52 +715,32 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                         "Lince picks who answers"
                     },
                 );
-                // The Fiote Automatic picks (`status.intake`) cannot answer, or none can: said
-                // before sending, with the repair.
-                let ready = |id: &str| dashboards.as_ref().and_then(|s| ready(&s.visible, id));
-                let intake = dashboards
-                    .as_ref()
-                    .map(|s| s.visible["intake"].clone())
-                    .filter(|i| !text(i, "record").is_empty())
-                    .or_else(|| {
-                        data.as_ref()
-                            .map(|s| s.visible["intake"].clone())
-                            .filter(|i| !text(i, "record").is_empty())
-                    });
-                if let Some(intake) = intake {
-                    let id = text(&intake, "record");
-                    // From its dashboard when known, else what the intake says.
-                    let off = intake["enabled"] == false;
-                    let lacks = dashboards
-                        .as_ref()
-                        .and_then(|s| Lacks::of(&s.visible, id, no_account))
-                        .or_else(|| {
-                            // A standalone agent can already answer without
-                            // any account configured on this computer.
-                            (ready(id).is_none() && (no_account || off)).then_some(Lacks {
-                                off,
-                                provider: no_account,
-                                model: false,
-                            })
-                        });
-                    if let Some(lacks) = lacks {
-                        let name = match text(&intake, "title") {
-                            "" => "Lince Fiote",
-                            title => title,
-                        };
-                        cannot_answer(&panel, w, lines, id, name, lacks);
+                match repair {
+                    Some(Repair::Fiote { id, name, lacks }) => {
+                        cannot_answer(&panel, w, lines, &id, &name, lacks)
                     }
-                } else if no_account
-                    || (!roster.is_empty()
-                        && roster
-                            .iter()
-                            .all(|(id, _)| ready(id.as_str()) == Some(false)))
-                {
-                    let first = roster.first().map(|(id, _)| id.clone()).unwrap_or_default();
-                    nobody_answers(&panel, w, lines, &first, no_account);
+                    Some(Repair::Nobody { first, no_account }) => {
+                        nobody_answers(&panel, w, lines, &first, no_account)
+                    }
+                    None => {}
                 }
-                return;
-            }
+            });
+            return;
+        }
+        let accounts = w.get(panel.accounts);
+        let dashboards = w.get(panel.dashboards);
+        w.get(changed);
+        w.get(panel.redraw);
+        let data = panel.data.borrow().clone();
+        let roster = data
+            .as_ref()
+            .map(|s| fiotes(&s.visible))
+            .unwrap_or_default();
+        let fresh = panel.fresh.borrow().clone();
+        let all = model_offers(&accounts);
+        let stacked = w.read(stacked);
+        let no_account = accounts.as_array().is_some_and(Vec::is_empty);
+        w.untrack(|w| {
             for id in &fresh.to {
                 let name = roster
                     .iter()
@@ -1235,6 +1280,102 @@ fn send(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enter_after_saving_a_standalone_agent_waits_for_its_new_dashboard() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let status = |ready: bool| {
+            Arc::new(Status {
+                visible: json!({
+                    "intake":{"record":"design"},
+                    "fiotes":[{"record":"design","dashboard":{"ready":ready}}]
+                }),
+                tokens: BTreeMap::new(),
+            })
+        };
+        let mut stage = test_stage(
+            [420., 520.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                p.fresh.replace(Fresh {
+                    ready: true,
+                    automatic: true,
+                    text: "Hello".into(),
+                    ..Default::default()
+                });
+                w.set(p.accounts, Rc::new(json!([])));
+                w.set(p.dashboards, Some(status(false)));
+                let narrow = w.memo(|_| true);
+                show(&p, w, root, narrow);
+                assert!(mounted.set(p).is_ok());
+            }),
+        );
+        let p = host.get().unwrap();
+        stage.w().set(p.accounts, Rc::new(json!([])));
+        stage.pump();
+        stage.press(keysym::RETURN);
+        stage.pump();
+        assert_eq!(stage.w().peek(p.page), Some(Page::NewThread));
+        assert_eq!(stage.w().field_text(p.message.get()), Some("Hello"));
+        assert_ne!(
+            stage.w().peek(p.status).as_deref(),
+            Some("Starting the thread…")
+        );
+        stage.w().set(p.dashboards, Some(status(true)));
+        stage.pump();
+        assert_eq!(
+            stage.w().peek(p.status).as_deref(),
+            Some("Starting the thread…")
+        );
+    }
+
+    #[test]
+    fn the_setup_button_survives_status_arriving_while_the_person_clicks() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let status = |ready: bool| {
+            Arc::new(Status {
+                visible: json!({
+                    "intake":{"record":"design","title":"Design","enabled":false},
+                    "fiotes":[{"record":"design","dashboard":{"enabled":ready,"ready":ready}}]
+                }),
+                tokens: BTreeMap::new(),
+            })
+        };
+        let mut stage = test_stage(
+            [640., 380.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                p.fresh.borrow_mut().automatic = true;
+                p.data.replace(Some(status(false)));
+                w.set(p.accounts, Rc::new(json!([])));
+                let changed = w.signal(());
+                let narrow = w.memo(|_| false);
+                answers(&p, w, root, changed, narrow);
+                assert!(mounted.set(p).is_ok());
+            }),
+        );
+        let p = host.get().unwrap();
+        let button = "Connect a provider for Design";
+        let n = stage.find(Role::Button, button).unwrap();
+        let [x, y, width, height] = stage.node_rect(n).unwrap();
+        let point = [x + width / 2., y + height / 2.];
+        let before = stage.hit(point).unwrap();
+        stage.w().set(p.dashboards, Some(status(false)));
+        stage.w().notify(p.redraw.id);
+        stage.pump();
+        let after = stage.hit(point).unwrap();
+        assert_eq!((before.1, before.2), (after.1, after.2));
+        stage.click(Role::Button, button).unwrap();
+        assert_eq!(
+            stage.w().peek(p.page),
+            Some(Page::Settings(Section::Providers))
+        );
+        stage.w().set(p.dashboards, Some(status(true)));
+        stage.pump();
+        assert!(stage.find(Role::Button, button).is_none());
+    }
 
     #[test]
     fn model_addresses_stay_inside_the_closed_field_after_a_resize() {

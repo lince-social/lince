@@ -317,7 +317,11 @@ jobs:
                 suite=${spec%:*}
                 temp=${spec#*:}
                 label=drive-$suite-$temp
-                "$program" drive --suite "ailuros-$suite" --host null --limit 300 \
+                run=()
+                if [[ $suite == authoring-cost ]]; then
+                  run=(bash .github/ailuros-authoring.sh)
+                fi
+                "${run[@]}" "$program" drive --suite "ailuros-$suite" --host null --limit 300 \
                   --instrumentation "$instrumentation" --temperature "$temp" \
                   --revision "$REVISION" --report "$out/$label-report.json" > "$out/$label.log" 2>&1
                 status=$?
@@ -410,7 +414,8 @@ jobs:
           for temp in cold warm; do
             label=drive-pairs-$temp
             status=0
-            "$program" drive --host null --suite ailuros-authoring-cost --limit 300 \
+            bash .github/ailuros-authoring.sh "$program" drive --host null \
+              --suite ailuros-authoring-cost --limit 300 \
               --baseline "$RUNNER_TEMP/authoring-baseline/program" --trials 5 \
               --temperature "$temp" --instrumentation "$instrumentation" \
               --revision "$GITHUB_SHA" --report "$out/$label-report.json" \

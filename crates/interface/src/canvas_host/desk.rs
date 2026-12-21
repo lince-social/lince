@@ -10,7 +10,7 @@ mod view;
 use super::{Host, View, placement_id, saved, snapshot};
 use crate::{castles, sands};
 pub(crate) use access::{
-    Controls, controls, grants, pending, revoke, show_sketch, stop, switched, turn,
+    Controls, controls, grants, pending, revoke, show_copy, show_sketch, stop, switched, turn,
 };
 use engine::canvas::WorkspaceCall;
 use lince_content::jobs::Poster;

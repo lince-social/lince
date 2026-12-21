@@ -57,3 +57,16 @@ snapshot "permission"
 click button "Deny" in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait for label "Stopped by you. You denied the agent's request." in "Fiote Castle"
+
+# In a narrow Castle the conversation fills the page. Its Threads drawer
+# contains Settings. Return to the saved program without another prompt.
+click button "Threads" in "Fiote Castle"
+wait for button "Settings" in "Fiote Castle" inside
+click button "Settings" in "Fiote Castle"
+wait for button "fiote-test-agent" in "Fiote Castle"
+click button "fiote-test-agent" in "Fiote Castle"
+wait for button "Check" in "Fiote Castle" inside
+click button "Check" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "The agent opened a session. Send a message in a thread to test it."
+wait rest
+snapshot "checked"

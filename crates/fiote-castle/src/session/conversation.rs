@@ -933,6 +933,14 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                     });
                     // Accounts are the person's own.
                     w.part_key(n, "geist-authority");
+                } else if failure.repair == "choose-model" {
+                    // A thread can override its Fiote's saved model. Keep the
+                    // original message and let the person explicitly retry.
+                    let p = panel.clone();
+                    let n = plain(w, line, "Choose a model", move |w| {
+                        p.open_page(w, Page::Details);
+                    });
+                    w.part_key(n, "geist-authority");
                 }
                 let (p, thread) = (panel.clone(), panel.thread.borrow().clone());
                 let n = plain(w, line, "Ask again", move |w| {

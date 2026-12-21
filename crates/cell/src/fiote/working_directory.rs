@@ -107,10 +107,37 @@ impl Host {
             settings: Settings::default(),
             agent: None,
         });
+        // Thread details and Settings edit the same folder. A program's
+        // saved launch profile is also used by Check and terminal login.
+        // Clearing the override still lets sessions inherit a parent folder.
+        let mut previous = None;
+        if let Some(agent) = &mut config.agent
+            && config.settings.directory != settings.directory
+        {
+            if self
+                .agents
+                .info(record)
+                .await
+                .is_some_and(|info| info["loginPending"] == true)
+            {
+                return Err("Finish or cancel sign-in before changing the working folder.".into());
+            }
+            previous = Some(agent.clone());
+            if !settings.directory.as_os_str().is_empty() {
+                agent.directory = settings.directory.clone();
+                agent.validate()?;
+            }
+        }
         config.settings.directory = settings.directory;
         save(&self.path(record)?, &config)?;
+        if previous.is_some() {
+            self.agents.forget_program(record).await;
+        }
         drop(running);
-        if config.agent.is_none() && config.settings.enabled {
+        if let Some(old) = previous {
+            self.forget_agent_check(record, &old).await?;
+            self.remember_connection_configuration(record).await?;
+        } else if config.agent.is_none() && config.settings.enabled {
             self.remember_connection_configuration(record).await?;
         }
         Ok(())

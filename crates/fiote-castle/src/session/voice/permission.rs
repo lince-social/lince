@@ -119,6 +119,19 @@ impl Endpoint {
         }
     }
 
+    // The grant is consumed when the operation starts. Withdrawing access
+    // must also stop a running operation, without touching manual playback.
+    fn revoke(&self, w: &mut World) {
+        self.cancel(w);
+        for active in self.outstanding.take() {
+            for slot in [&self.panel.jobs.input, &self.panel.jobs.output] {
+                if slot.get() == Some(active.run) {
+                    self.panel.stop_voice(w, slot);
+                }
+            }
+        }
+    }
+
     fn live(&self, w: &World) -> bool {
         let p = &self.panel;
         w.rt.scope_alive(self.scope)
@@ -238,7 +251,7 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
         outstanding: RefCell::default(),
     });
     if let Some(old) = registry.panels.borrow_mut().insert(id, slot.clone()) {
-        old.cancel(w);
+        old.revoke(w);
     }
     super::picks(panel, w);
     panel.sync_routing(w);
@@ -283,11 +296,11 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
     let row = parts::buttons(w, body);
     let cancel = slot.clone();
     parts::action(w, row, "Cancel voice permission", move |w| {
-        cancel.cancel(w);
+        cancel.revoke(w);
         w.set(cancel.panel.voice_status, "Voice permission cleared".into());
     });
     w.on_cleanup(move |w| {
-        slot.cancel(w);
+        slot.revoke(w);
         slot.panel.leave_voice(w);
         let mut map = registry.panels.borrow_mut();
         if map.get(&id).is_some_and(|s| Rc::ptr_eq(&slot, s)) {

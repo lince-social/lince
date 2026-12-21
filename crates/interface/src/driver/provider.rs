@@ -387,10 +387,17 @@ fn editable_list(body: &Value, said: &str) -> Answer {
             "wrong_name" if error.contains(r#""Road trip""#) => {
                 Answer::Workspace("repeat_name", request)
             }
-            "resend_list" if error.contains("edited_since_write") => Answer::Workspace(
-                "update_fruit",
-                json!({"op":"edit","revision":request["revision"],"pieces":[{"id":"second","text":"Plums"}]}),
-            ),
+            "resend_list" if error.contains("edited_since_write") => {
+                let retry = &response["if_only_wording_was_requested"];
+                if retry
+                    != &json!({"op":"edit","revision":request["revision"],"pieces":[
+                        {"id":"second","text":"Plums"},{"id":"second_button","text":"Hide fruit"}
+                    ]})
+                {
+                    return Answer::Fail;
+                }
+                Answer::Workspace("update_fruit", retry.clone())
+            }
             _ => Answer::Fail,
         };
     }
@@ -422,7 +429,8 @@ fn editable_list(body: &Value, said: &str) -> Answer {
             Answer::Workspace(
                 "resend_list",
                 json!({"op":"edit","revision":revision,"pieces":[
-                    {"id":"second","text":"Plums"},{"id":"first","text":"Milk"}
+                    {"id":"second","text":"Plums"},{"id":"second_button","text":"Hide fruit"},
+                    {"id":"first","text":"Milk"}
                 ]}),
             )
         }
@@ -432,7 +440,13 @@ fn editable_list(body: &Value, said: &str) -> Answer {
                 .any(|p| p["id"] == "first" && p["text"] == "Oat milk")
                 && pieces
                     .iter()
-                    .any(|p| p["id"] == "second" && p["text"] == "Plums") =>
+                    .any(|p| p["id"] == "second" && p["text"] == "Plums")
+                && pieces
+                    .iter()
+                    .any(|p| p["text"] == "Hide fruit" && p["target"] == "second")
+                && pieces
+                    .iter()
+                    .any(|p| p["text"] == "Toggle item 1" && p["target"] == "first") =>
         {
             Answer::Reply(vec!["I changed Apples to Plums.".into()], Duration::ZERO)
         }
@@ -453,10 +467,12 @@ fn editable_list(body: &Value, said: &str) -> Answer {
                     .iter()
                     .any(|p| p["id"] == "second" && p["text"] == "Chargers and adapters") =>
         {
-            Answer::Workspace(
-                "save_list",
-                json!({"op":"save","group":pieces[0]["group"],"name":"Road trip","revision":revision}),
-            )
+            let mut save = result["if_save_requested"]["fields"].clone();
+            if save != json!({"op":"save","group":pieces[0]["group"],"revision":revision}) {
+                return Answer::Fail;
+            }
+            save["name"] = json!("Road trip");
+            Answer::Workspace("save_list", save)
         }
         "save_list" if result["count"] == 3 && result["name"] == "Road trip" => Answer::Workspace(
             "wrong_name",

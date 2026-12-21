@@ -147,10 +147,6 @@ pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
 /// The New thread page under `body`.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
     fill(p, w);
-    // Setup may have connected a standalone agent, which has no account.
-    // Enter on the restored draft must wait for the new speaker status.
-    w.set(p.dashboards, None);
-    w.set(p.accounts, Rc::new(Value::Null));
     p.ask_accounts(w);
     dashboards(p, w);
     let page = scroll_page(w, body);
@@ -1304,8 +1300,11 @@ mod tests {
                     text: "Hello".into(),
                     ..Default::default()
                 });
+                p.open_account(w);
                 w.set(p.accounts, Rc::new(json!([])));
                 w.set(p.dashboards, Some(status(false)));
+                p.open_page(w, Page::NewThread);
+                assert!(w.peek(p.accounts).unwrap().is_null());
                 let narrow = w.memo(|_| true);
                 show(&p, w, root, narrow);
                 assert!(mounted.set(p).is_ok());

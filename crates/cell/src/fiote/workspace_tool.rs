@@ -67,6 +67,36 @@ pub(super) fn failure_preview(reason: &str) -> Option<&str> {
     }
 }
 
+fn fingerprint(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Match a suggested correction to the same wording edit in this reply.
+/// Keep the revision, IDs and the note text out of the timeline.
+pub(super) fn wording_key(arguments: &Value) -> Option<String> {
+    if arguments["op"] != "edit" || arguments.get("subject").is_some() {
+        return None;
+    }
+    let revision = arguments["revision"].as_str()?;
+    let mut words = std::collections::BTreeMap::new();
+    for p in arguments["pieces"].as_array()? {
+        if p.as_object()?.len() != 2
+            || words
+                .insert(p["id"].as_str()?, p["text"].as_str()?)
+                .is_some()
+        {
+            return None;
+        }
+    }
+    if words.is_empty() {
+        return None;
+    }
+    Some(fingerprint(&serde_json::to_vec(&(revision, words)).ok()?))
+}
+
 fn request(arguments: &Value) -> Result<Value, String> {
     const LIMIT: usize = 32 * 1024;
     const SIZE: &str = "Provide one workspace request up to 32 KiB";
@@ -125,11 +155,7 @@ fn request(arguments: &Value) -> Result<Value, String> {
     if write && value.get("request_id").is_none() {
         // Exact retries address the same receipt. The desktop checks the
         // revision against the live sketch before performing any write.
-        let id: String = Sha256::digest(encoded.as_bytes())
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        value["request_id"] = id.into();
+        value["request_id"] = fingerprint(encoded.as_bytes()).into();
         if value.to_string().len() > LIMIT {
             return Err(SIZE.into());
         }
@@ -158,8 +184,34 @@ fn describe_sketch(answer: &mut Value) {
         )
         .into();
     } else if pieces.iter().any(|p| p["id"] != "subject") {
-        answer["update_existing"] = "To change wording, send an edit with this revision. Include just id and text for each changed note or button. Omit kind, target, positions and all unchanged pieces. Leave edited_since_write notes out unless the person specifically asked to replace their words. To save, omit pieces entirely.".into();
+        answer["update_existing"] = "To change wording, send an edit with this revision. Include just id and text for each changed note or button. To rename a button, use the square whose target is the note and change only its text. Omit kind, target, positions and all unchanged pieces. Leave edited_since_write notes out unless the person specifically asked to replace their words. To save, omit pieces entirely.".into();
     }
+}
+
+/// A save captures the current group, including the person's edits. Supply
+/// its address only when there is a single unambiguous component. A model
+/// must still supply the requested name and make a separate call.
+fn save_hint(view: &Value) -> Option<Value> {
+    let revision = view["revision"].as_str()?;
+    let pieces = view["pieces"].as_array()?;
+    let group = pieces.iter().find(|p| p["id"] != "subject")?["group"].as_str()?;
+    if group.is_empty()
+        || pieces.iter().any(|p| {
+            if p["id"] == "subject" {
+                return p["group"] == group;
+            }
+            p["group"] != group
+                || p["fiote_can_edit"] != true
+                || p["target"].as_str().is_some_and(|target| {
+                    !pieces
+                        .iter()
+                        .any(|q| q["id"] == target && q["group"] == group)
+                })
+        })
+    {
+        return None;
+    }
+    Some(json!({"op":"save","revision":revision,"group":group}))
 }
 
 /// Use the desktop's readback, never the proposed pieces or a model's
@@ -249,6 +301,15 @@ Edits stay on the canvas automatically. Only if the person asks to save a reusab
                 answer["reply_guidance"] = "The changes are already on the canvas. Save a Custom Castle or add a copy only if the person explicitly asked. Once the requested work is done, stop using tools and tell the person what they can use in one short sentence. Leave out revisions, IDs, coordinates and receipts.".into();
             }
         }
+        if (op == Some("inspect") || (op == Some("edit") && answer["verified"] == true))
+            && answer["replayed"] != true
+            && let Some(fields) = save_hint(&answer)
+        {
+            answer["if_save_requested"] = json!({
+                "fields":fields,
+                "instruction":"Add the name the person requested. Omit pieces to keep hand edits. Use the returned if_copy_requested only if the person wants a copy placed here."
+            });
+        }
         Ok(answer)
     }
 }
@@ -256,6 +317,26 @@ Edits stay on the canvas automatically. Only if the person asks to save a reusab
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_same_words_at_the_same_revision_can_resolve_a_failed_edit() {
+        let mut edit = json!({"op":"edit","revision":"seen","pieces":[
+            {"id":"fruit","text":"Pears"},{"id":"buy","text":"Private caption"}
+        ]});
+        let key = wording_key(&edit).unwrap();
+        assert!(!key.contains("Private caption"));
+        edit["request_id"] = json!("again");
+        edit["pieces"].as_array_mut().unwrap().reverse();
+        assert_eq!(wording_key(&edit).unwrap(), key);
+        edit["revision"] = json!("older");
+        assert_ne!(wording_key(&edit).unwrap(), key);
+        edit["revision"] = json!("seen");
+        edit["pieces"][0]["text"] = json!("Something else");
+        assert_ne!(wording_key(&edit).unwrap(), key);
+        edit["pieces"][0]["target"] = json!("fruit");
+        assert!(wording_key(&edit).is_none());
+        assert!(wording_key(&Value::Null).is_none());
+    }
 
     #[test]
     fn a_rejected_card_explains_the_problem_without_provider_instructions() {
@@ -329,6 +410,23 @@ mod tests {
             schema()["properties"]["pieces"]["items"]["properties"]["from_text"]["type"],
             "string"
         );
+    }
+
+    #[test]
+    fn a_save_hint_never_rewrites_notes_or_guesses_between_copies() {
+        let mut view = json!({"revision":"now","pieces":[
+            {"id":"item","text":"Changed by hand","edited_since_write":true,"fiote_can_edit":true,"group":"list"},
+            {"id":"buy","target":"item","fiote_can_edit":true,"group":"list"}
+        ]});
+        let mut save = save_hint(&view).unwrap();
+        assert_eq!(save, json!({"op":"save","revision":"now","group":"list"}));
+        save["name"] = json!("Groceries");
+        assert!(request(&save).is_ok());
+        view["pieces"][1]["target"] = json!("outside");
+        assert!(save_hint(&view).is_none());
+        view["pieces"][1]["target"] = json!("item");
+        view["pieces"][1]["group"] = json!("copy");
+        assert!(save_hint(&view).is_none());
     }
 
     #[test]

@@ -158,7 +158,7 @@ impl Person {
 struct Failure {
     /// One sentence: "Its sign-in expired."
     reason: String,
-    /// "sign-in" or "retry".
+    /// "sign-in", "choose-model" or "retry".
     repair: String,
 }
 
@@ -1911,6 +1911,13 @@ impl Panel {
             if !matches!(now, Page::Settings(_)) {
                 self.before.set(now);
             }
+        }
+        if page == Page::NewThread && now != page {
+            // Setup can change the speaker, including to a standalone agent
+            // without an account. Wait for fresh status on return. Rebuilding
+            // the same draft (for example, to translate it) keeps its controls.
+            w.set(self.dashboards, None);
+            w.set(self.accounts, Rc::new(Value::Null));
         }
         w.set(self.drawer, false);
         w.set(self.page, page);

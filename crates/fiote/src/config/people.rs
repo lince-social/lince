@@ -174,11 +174,12 @@ pub struct Failure {
     pub repair: Repair,
 }
 
-/// What mends a failed reply: signing in again, or asking again.
+/// The action offered beside a failed reply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Repair {
     SignIn,
+    ChooseModel,
     Retry,
 }
 
@@ -193,8 +194,7 @@ const FAILED: [&str; 3] = [
 impl Failure {
     /// The failure a failed reply's text tells: the error after its last "Fiote stopped: " or
     /// like words, else its last paragraph. An expired or refused sign-in, or a missing one,
-    /// is mended by signing in; anything else by asking again, and its reason is the error's own
-    /// first sentence.
+    /// is mended by signing in. A model refusal belongs to this thread's choices.
     pub fn of_reply(body: &str) -> Self {
         let error = FAILED
             .iter()
@@ -233,6 +233,21 @@ impl Failure {
             return Self {
                 reason: "It isn't signed in.".into(),
                 repair: Repair::SignIn,
+            };
+        }
+        if any(&[
+            "the selected model is unavailable",
+            "the model or provider address was not found",
+            "model_not_found",
+            "unsupported_model",
+        ]) {
+            return Self {
+                reason: if lower.contains("provider address") {
+                    "Check the model and provider address.".into()
+                } else {
+                    "This model is unavailable.".into()
+                },
+                repair: Repair::ChooseModel,
             };
         }
         if any(&["does not authorize", "(http 403"]) {
@@ -475,6 +490,19 @@ mod tests {
         );
         assert_eq!(refused.reason, "Its account isn't allowed to do this.");
         assert_eq!(refused.repair, Repair::SignIn);
+        let model = crate::communication::native::http_error(
+            reqwest::StatusCode::FORBIDDEN,
+            &serde_json::json!({"error":{"code":"model_not_found"}}),
+        );
+        assert_eq!(failure(&model).repair, Repair::ChooseModel);
+        assert_eq!(
+            serde_json::to_value(failure(&model)).unwrap()["repair"],
+            "choose-model"
+        );
+        assert_eq!(
+            failure("The model or provider address was not found. (HTTP 404)").repair,
+            Repair::ChooseModel
+        );
         // The wire spells the repair as the Castle reads it.
         assert_eq!(
             serde_json::to_value(&expired).unwrap(),

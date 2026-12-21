@@ -58,14 +58,8 @@ edit off
 wait gone group "Edit panel"
 wait rest
 
-# At 1280 × 720 the new copy can be past the edge. Check the actual
-# controls on both cards, including the independent link on the copy.
-hover button "Show controls"
-wait for button "Zoom out"
-click button "Zoom out"
-click button "Zoom out"
-click button "Zoom out"
-wait rest
+# Add copy brings both cards into view without manual camera adjustments.
+# Check the independent link and the edit on the copy.
 expect field "Editable text in Sand" #1 inside
 expect field "Editable text in Sand" #2 inside
 expect button "Toggle details" count 2

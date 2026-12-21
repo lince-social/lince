@@ -171,3 +171,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+      # A failed walk needs the exact executable for diagnosis. Keep it
+      # separate from the passing bundle and leave the job red.
+      - name: Keep a failed desktop trial for diagnosis
+        if: ${{ failure() && !cancelled() }}
+        run: |
+          cd fiote-out || exit 0
+          [[ -x lince && -s build-info.json ]] || exit 0
+          sha256sum lince build-info.json > SHA256SUMS
+          tar -czf ../fiote-desktop-failed.tar.gz lince build-info.json SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && !cancelled() }}
+        with:
+          name: fiote-desktop-failed-${{ github.sha }}
+          path: fiote-desktop-failed.tar.gz
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 0

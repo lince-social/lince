@@ -88,6 +88,9 @@ impl TextOutput for Output<'_> {
             let title = step_title(&call.name, &call.arguments);
             let save = (call.name == "lince_workspace" && call.arguments["op"] == "save")
                 .then_some(&call.arguments);
+            let edit = (call.name == "lince_workspace")
+                .then(|| workspace_tool::wording_key(&call.arguments))
+                .flatten();
             let input = match call.name.as_str() {
                 "create_file" | "write_file" | "edit_file" | "read_file" | "list_directory" => {
                     serde_json::json!({"path": call.arguments["path"]})
@@ -104,6 +107,7 @@ impl TextOutput for Output<'_> {
                         "workspace": call.name == "lince_workspace",
                         "save_name": save.and_then(|s| s["name"].as_str()),
                         "save_group": save.and_then(|s| s["group"].as_str()),
+                        "edit_key": edit,
                         "rawInput": input,
                     }),
                 )
@@ -130,6 +134,7 @@ impl TextOutput for Output<'_> {
             timeline.native_activity(id, &serde_json::json!({
                 "status": if result["ok"] == true && output["success"] != false { "completed" } else { "failed" },
                 "on_canvas": output["on_canvas"].as_str(),
+                "retry_edit": workspace_tool::wording_key(&result["if_only_wording_was_requested"]),
                 "rawOutput": detail,
                 "diff": diff,
             })).await;

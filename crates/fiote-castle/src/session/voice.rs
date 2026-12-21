@@ -77,6 +77,7 @@ pub(super) struct State {
 #[derive(Default)]
 pub(super) struct Jobs {
     input: Cell<Option<MutationId>>,
+    sample: Cell<Option<MutationId>>,
     listening: Cell<Option<MutationId>>,
     generation: Cell<u64>,
     output: Cell<Option<MutationId>>,
@@ -121,6 +122,7 @@ impl Panel {
     /// Leaving a page that records: a microphone check or a wake recording stops, a model
     /// operation stops, and examples not saved are discarded. A voice conversation goes on.
     pub(super) fn leave_voice(&self, w: &mut World) {
+        self.stop_sample(w);
         {
             let mut st = self.voice.borrow_mut();
             st.examples = 0;
@@ -151,6 +153,32 @@ impl Panel {
     pub(super) fn voice_job(self: &Rc<Self>, w: &mut World, op: Operation) {
         if let Err(message) = self.queue_voice(w, op) {
             w.set(self.voice_status, message.into());
+        }
+    }
+    fn start_sample(self: &Rc<Self>, w: &mut World, op: Operation) {
+        if self.jobs.input.get().is_some() || self.jobs.output.get().is_some() {
+            w.set(
+                self.voice_status,
+                "Finish or stop the active voice operation first".into(),
+            );
+            return;
+        }
+        match self.queue_voice(w, op) {
+            Ok(id) if self.jobs.scopes.borrow().contains_key(&id) => {
+                self.jobs.sample.set(Some(id));
+                w.notify(self.voice_changed.id);
+            }
+            Ok(_) => {}
+            Err(message) => w.set(self.voice_status, message.into()),
+        }
+    }
+    fn stop_sample(&self, w: &mut World) {
+        if let Some(id) = self.jobs.sample.get() {
+            for slot in [&self.jobs.input, &self.jobs.output] {
+                if slot.get() == Some(id) {
+                    self.stop_voice(w, slot);
+                }
+            }
         }
     }
     fn queue_voice(self: &Rc<Self>, w: &mut World, op: Operation) -> Result<MutationId, String> {
@@ -317,6 +345,10 @@ impl Panel {
         self.track(w, id, QUIET);
     }
     fn release_job(&self, w: &mut World, id: MutationId) {
+        if self.jobs.sample.get() == Some(id) {
+            self.jobs.sample.set(None);
+            w.notify(self.voice_changed.id);
+        }
         if self.jobs.listening.get() == Some(id) {
             self.jobs.listening.set(None);
             w.notify(self.voice_changed.id);
@@ -486,7 +518,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, top: NodeIdx, body: NodeIdx) {
 }
 
 /// Microphone and Speaker: opening either lists the devices once, and its list fills in as they
-/// are found. Then the three-second check.
+/// are found. Both checks are explicit and stop when the page closes.
 fn devices(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Devices");
     for output in [false, true] {
@@ -556,9 +588,29 @@ fn devices(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let row = buttons(w, s);
     let panel = p.clone();
     action(w, row, "Check microphone (3 seconds)", move |w| {
-        panel.voice_job(w, Operation::Check)
+        panel.start_sample(w, Operation::Check)
     });
-    note(w, s, "The check listens for three seconds and shows the level it heard.");
+    let panel = p.clone();
+    action(w, row, "Test speaker", move |w| {
+        panel.start_sample(
+            w,
+            Operation::Read {
+                text: "This is Fiote. Your speaker is playing a test.".into(),
+            },
+        )
+    });
+    let panel = p.clone();
+    let stop = action(w, row, "Stop test", move |w| panel.stop_sample(w));
+    let panel = p.clone();
+    only_when(w, stop, move |w| {
+        w.get(panel.voice_changed);
+        panel.jobs.sample.get().is_some()
+    });
+    note(
+        w,
+        s,
+        "The microphone check shows the level and discards the audio. Test speaker reads a short phrase with the English voice.",
+    );
 }
 
 /// Asks the dictation service to run on this computer or on the saved endpoint, or to save the

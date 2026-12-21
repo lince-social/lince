@@ -388,6 +388,7 @@ fn mounted() -> StageDouble {
     // Save and Discard wake examples appear once an example is recorded.
     for label in [
         "Check microphone (3 seconds)",
+        "Test speaker",
         "Record wake example",
         "Import wake reference",
         "Check wake reference",
@@ -593,6 +594,15 @@ pub(super) fn exercise(cases: &mut Cases) {
         1
     );
     assert!(d.w().run_state(current_listener.unwrap()).is_none());
+    // Revoking the person's grant after the host has consumed it also
+    // releases the active capture, with no second voice action.
+    click(&mut d, CHECK);
+    let reviewed = handle(d.w(), Intent::Check(check.clone()), true).unwrap();
+    handle(d.w(), apply(&check, reviewed["guard"].clone()), true).unwrap();
+    let capture = take(d.w(), &json!("Check"));
+    click(&mut d, CANCEL);
+    assert!(d.w().run_state(capture).is_none());
+    no_audio(d.w());
     click(&mut d, CHECK);
     let stale = handle(d.w(), Intent::Check(check.clone()), true).unwrap();
     click(&mut d, "← New thread");

@@ -97,6 +97,7 @@ impl Host {
             Ok(session) => {
                 if self.load(record)?.and_then(|saved| saved.agent).as_ref() != Some(&config) {
                     self.configure_agent(record, config.clone()).await?;
+                    self.remember_connection_configuration(record).await?;
                 }
                 (Some(session), Ok(()))
             }

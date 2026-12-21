@@ -1121,9 +1121,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
 /// The button beside a page's title that opens the sidebar as a drawer.
 pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str) {
     let drawer = p.drawer;
-    let n = icon_plain(w, parent, Icon::Previous, name, move |w| {
-        w.set(drawer, true)
-    });
+    let n = icon_plain(w, parent, Icon::Sidebar, name, move |w| w.set(drawer, true));
     p.drawer_button.set(n);
     // The heading after it starts 8 px on (its row has no gap of its own).
     if w.rows.children(parent).count() == 1 {

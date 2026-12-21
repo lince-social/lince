@@ -140,6 +140,8 @@ expect check "Show others when I'm writing" in "Fiote Castle" checked
 #    start here (they start from + in a thread). Opening Microphone lists the devices.
 click button "Voice" in "Fiote Castle"
 wait for button "Check microphone (3 seconds)" in "Fiote Castle"
+wait for button "Test speaker" in "Fiote Castle"
+expect button "Stop test" in "Fiote Castle" absent
 wait for combo "Microphone" in "Fiote Castle"
 wait for combo "Dictation runs" in "Fiote Castle"
 wait for button "Record wake example" in "Fiote Castle"

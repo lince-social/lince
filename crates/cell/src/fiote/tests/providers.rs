@@ -788,6 +788,40 @@ async fn connecting_an_endpoint_needs_no_model_and_keeps_the_fiote_on() {
 }
 
 #[tokio::test]
+async fn a_removed_default_does_not_replace_a_listed_model_or_an_explicit_choice() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let endpoint = named_endpoint().await;
+    let status = connect(&host, &record, &endpoint).await;
+    let account = status
+        .accounts
+        .iter()
+        .find(|a| a.endpoint == endpoint)
+        .unwrap();
+    host.handle(Request::AccountModel {
+        account: account.id.clone(),
+        model: "retired".into(),
+        favorite: None,
+        default: true,
+    })
+    .await
+    .unwrap();
+    let another = create_fiote(&host, "Design review").await;
+    host.use_account(&another, &account.id, "").await.unwrap();
+    assert_eq!(selected_model(&host, &another).1, "brisk-1");
+    host.use_account(&another, &account.id, "careful-2")
+        .await
+        .unwrap();
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    assert_eq!(selected_model(&reopened, &another).1, "careful-2");
+    assert_eq!(
+        reopened.load(&another).unwrap().unwrap().settings.model,
+        "careful-2"
+    );
+}
+
+#[tokio::test]
 async fn an_empty_ollama_lists_no_choices_and_does_not_replace_the_working_model() {
     let (host, _, _root, record, _) = fixture(false).await;
     let before = selected_model(&host, &record);

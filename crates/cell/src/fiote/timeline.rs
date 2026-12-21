@@ -20,23 +20,35 @@ pub(super) struct State {
     pub closed: bool,
     pub message_id: Option<String>,
     pub calls: HashMap<String, Call>,
-    pub rejected_saves: Vec<Save>,
+    pub rejected_changes: Vec<Rejected>,
 }
 
-/// Match only retries of this specific save. Keep names and group IDs out
-/// of the conversation, including the tool transcript.
-pub(super) struct Save {
+pub(super) struct Rejected {
     reply: String,
     message: String,
-    name: String,
-    group: Option<String>,
+    change: Change,
 }
 
-impl Save {
+/// These keys live only while the reply is running. A different successful
+/// edit or save must never hide an unresolved failure.
+enum Change {
+    Save { name: String, group: Option<String> },
+    Wording(String),
+}
+
+impl Change {
     fn retries(&self, earlier: &Self) -> bool {
-        self.reply == earlier.reply
-            && self.name == earlier.name
-            && (earlier.group.is_none() || self.group == earlier.group)
+        match (self, earlier) {
+            (
+                Self::Save { name, group },
+                Self::Save {
+                    name: old,
+                    group: prior,
+                },
+            ) => name == old && (prior.is_none() || group == prior),
+            (Self::Wording(key), Self::Wording(prior)) => key == prior,
+            _ => false,
+        }
     }
 }
 
@@ -44,7 +56,7 @@ pub(super) struct Call {
     message: String,
     thread: String,
     workspace_reply: Option<String>,
-    save: Option<Save>,
+    change: Option<Change>,
     bytes: usize,
     previous: String,
     status: String,
@@ -316,7 +328,7 @@ impl Timeline<'_> {
                 .created
                 .ok_or("Could not save tool transcript.")?;
             let workspace = native && value["workspace"] == true;
-            let save = value["save_name"]
+            let change = value["save_name"]
                 .as_str()
                 .filter(|name| {
                     workspace
@@ -326,11 +338,15 @@ impl Timeline<'_> {
                             .as_str()
                             .is_none_or(|id| id.len() <= 512)
                 })
-                .map(|name| Save {
-                    reply: state.message.clone(),
-                    message: message.clone(),
+                .map(|name| Change::Save {
                     name: name.into(),
                     group: value["save_group"].as_str().map(str::to_owned),
+                })
+                .or_else(|| {
+                    value["edit_key"]
+                        .as_str()
+                        .filter(|_| workspace)
+                        .map(|key| Change::Wording(key.into()))
                 });
             state.calls.insert(
                 id.into(),
@@ -338,7 +354,7 @@ impl Timeline<'_> {
                     message,
                     thread,
                     workspace_reply: workspace.then(|| state.message.clone()),
-                    save,
+                    change,
                     bytes: 0,
                     previous: String::new(),
                     status: String::new(),
@@ -486,10 +502,10 @@ impl Timeline<'_> {
             fields["workspace_reply"] = json!(reply);
             if let Some(controls) = value["on_canvas"].as_str() {
                 fields["on_canvas"] = controls.into();
-                if let Some(saved) = &call.save {
+                if let Some(change) = &call.change {
                     let mut retries = Vec::new();
-                    state.rejected_saves.retain(|earlier| {
-                        if saved.retries(earlier) {
+                    state.rejected_changes.retain(|earlier| {
+                        if earlier.reply == *reply && change.retries(&earlier.change) {
                             retries.push(earlier.message.clone());
                             false
                         } else {
@@ -503,16 +519,25 @@ impl Timeline<'_> {
             }
         } else if status == "failed"
             && !has_diff
-            && matches!(
-                detail.as_str(),
-                workspace_tool::SAVE | engine::canvas::WorkspaceCall::CHANGED
-            )
-            && let Some(save) = call.save.take()
+            && let Some(reply) = &call.workspace_reply
         {
-            // Neither rejection touched the canvas. Leave it visible as a
-            // failure unless a later save in this reply names it explicitly.
-            fields["workspace_recheck"] = json!(save.message);
-            state.rejected_saves.push(save);
+            let retry = match (call.change.take(), detail.as_str()) {
+                (
+                    save @ Some(Change::Save { .. }),
+                    workspace_tool::SAVE | engine::canvas::WorkspaceCall::CHANGED,
+                ) => save,
+                _ => value["retry_edit"]
+                    .as_str()
+                    .map(|key| Change::Wording(key.into())),
+            };
+            if let Some(change) = retry {
+                fields["workspace_recheck"] = json!(call.message);
+                state.rejected_changes.push(Rejected {
+                    reply: reply.clone(),
+                    message: call.message.clone(),
+                    change,
+                });
+            }
         }
         self.engine
             .act(

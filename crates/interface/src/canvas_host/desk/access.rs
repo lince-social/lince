@@ -289,6 +289,36 @@ pub(crate) fn show_sketch(w: &mut World, near: ItemId, key: &str) {
     }
 }
 
+/// Add copy can put a saved sketch beyond the right edge of the screen.
+/// The person can use this after reopening, without a live conversation.
+/// Frame the new pieces locally. No grant or image is involved.
+pub(crate) fn show_copy(w: &mut World, ws: Pid, original: Pid, items: &[crate::adding::NewItem]) {
+    if w.gated()
+        || crate::workspace::active(w) != Some(ws)
+        || !items.iter().all(|item| {
+            item.placement.pin.is_none()
+                && matches!(
+                    kind(&item.placement),
+                    Some(sands::EDITABLE | sands::TEXT | sands::SQUARE)
+                )
+        })
+    {
+        return;
+    }
+    if let Some(near) = w
+        .ext::<crate::areas::Placed>()
+        .and_then(|p| p.item_of(original))
+        && let Some(placing) = w.ext::<crate::store::Placing>()
+        && let Some(adder) = &placing.adder
+    {
+        adder.show_sketch(
+            ws,
+            near,
+            items.iter().map(|item| item.placement.pid).collect(),
+        );
+    }
+}
+
 fn reveal(w: &mut World, near: ItemId, key: &Key) -> bool {
     if w.gated() || w.cell_source(near).is_some() {
         return false;

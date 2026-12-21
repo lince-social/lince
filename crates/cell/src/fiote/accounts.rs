@@ -618,8 +618,14 @@ impl Host {
                                 && credentials::slot(current) == account))
                 }) {
                     current.model.clone()
-                } else if let Some(default) = described.default_model.clone() {
-                    default
+                } else if let Some(default) = described
+                    .default_model
+                    .as_ref()
+                    .filter(|id| described.models.is_empty() || offered(id))
+                {
+                    // A remembered default may have disappeared from the
+                    // catalog. Keep explicit IDs for unlisted endpoints.
+                    default.clone()
                 } else if let Some(first) = described.models.first() {
                     first.id.clone()
                 } else if !source.model.is_empty() {

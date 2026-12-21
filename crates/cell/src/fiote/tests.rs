@@ -209,6 +209,29 @@ async fn agent_login_check_and_conversation_workflow_from_saved_account() {
     })
     .await
     .unwrap();
+    // The folder changed in Thread details must also be the one used
+    // by the saved program on its first Check after restarting Lince.
+    let folder = root.path().join("work");
+    std::fs::create_dir(&folder).unwrap();
+    host.handle(Request::WorkingDirectory {
+        record: record.clone(),
+        directory: folder.clone(),
+    })
+    .await
+    .unwrap();
+    assert!(host.profile_status(&record).unwrap().check.is_none());
+    assert!(host.agents.info(&record).await.is_none());
+    let host = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    let active = host.load(&record).unwrap().unwrap().agent.unwrap();
+    assert_eq!(active.directory, folder.canonicalize().unwrap());
+    assert_eq!(active.options["model"], "small");
+    let profiles = host.profile_status(&record).unwrap().profiles;
+    assert!(profiles.entries.iter().any(|profile| {
+        profiles.selected.as_ref() == Some(&profile.id)
+            && matches!(&profile.connection, Connection::Harness { config } if config == &active)
+    }));
     let reopened = host.handle(check()).await.unwrap();
     let info = reopened.agent_info.unwrap();
     assert_eq!(info["configOptions"][1]["currentValue"], "small");
@@ -3517,7 +3540,7 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
             closed: false,
             message_id: None,
             calls: HashMap::new(),
-            rejected_saves: Vec::new(),
+            rejected_changes: Vec::new(),
         }),
     };
     timeline.update("Inspecting files.").await.unwrap();

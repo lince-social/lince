@@ -229,10 +229,14 @@ fn steps(
         kit::label(w, line, 13.0, kit::MUTED, outcome);
     }
     if retries != 0 {
+        let verb = match outcome {
+            "Saved a Custom Castle" | "Added a copy" => "Saved",
+            _ => "Updated",
+        };
         let note = match retries {
-            1 => "Saved after one retry".to_owned(),
-            2 => "Saved after two retries".to_owned(),
-            n => format!("Saved after {n} retries"),
+            1 => format!("{verb} after one retry"),
+            2 => format!("{verb} after two retries"),
+            n => format!("{verb} after {n} retries"),
         };
         kit::label(w, line, 13.0, kit::MUTED, &note);
     }

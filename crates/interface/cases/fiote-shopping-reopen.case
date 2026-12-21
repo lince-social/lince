@@ -27,20 +27,20 @@ wait for field "Editable text in Sand" count 4
 expect field "Editable text in Sand" #3 value "Oat milk"
 expect field "Editable text in Sand" #4 value "Pears"
 wait for button "Toggle item 1" count 2
-expect button "Toggle item 2" count 2
+expect button "Hide fruit" count 2
 click field "Editable text in Sand" #3
 key Ctrl+A
 type "Tea"
 wait for field "Editable text in Sand" #3 value "Tea"
 click button "Toggle item 1" #1
-click button "Toggle item 2" #2
+click button "Hide fruit" #2
 wait for field "Editable text in Sand" showing 2
 expect field "Editable text in Sand" #2 inside
 expect field "Editable text in Sand" #3 inside
 wait rest
 snapshot "independent"
 click button "Toggle item 1" #1
-click button "Toggle item 2" #2
+click button "Hide fruit" #2
 wait for field "Editable text in Sand" showing 4
 expect field "Editable text in Sand" #1 value "Oat milk"
 expect field "Editable text in Sand" #2 value "Pears"

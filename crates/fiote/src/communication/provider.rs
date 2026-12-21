@@ -393,34 +393,56 @@ impl GenaiProvider {
     }
 }
 
-/// The words for a request the provider refused for its sign-in, HTTP 401 or 403, which a
-/// failed reply's repair reads (`config::Failure`); `None` for any other failure.
+/// Report a sign-in or model repair without copying the provider's response body.
 fn refused(error: &genai::Error) -> Option<String> {
-    let status = match error {
+    let (status, body) = match error {
         genai::Error::WebModelCall { webc_error, .. }
         | genai::Error::WebAdapterCall { webc_error, .. } => match webc_error {
-            genai::webc::Error::ResponseFailedStatus { status, .. } => status.as_u16(),
+            genai::webc::Error::ResponseFailedStatus { status, body, .. } => {
+                (status.as_u16(), body.as_str())
+            }
             _ => return None,
         },
-        genai::Error::HttpError { status, .. } => status.as_u16(),
+        genai::Error::HttpError { status, body, .. } => (status.as_u16(), body.as_str()),
+        genai::Error::ChatResponse { body, .. } if super::native::model_unavailable(body) => {
+            return Some(super::native::MODEL_UNAVAILABLE.into());
+        }
         // A stream refused at its start carries the HTTP error inside.
         genai::Error::WebStream { error, cause, .. } => {
             if let Some(inner) = error.downcast_ref::<genai::Error>() {
                 return refused(inner);
             }
-            if cause.contains("Status: 401") {
+            let code = if cause.contains("Status: 401") {
                 401
             } else if cause.contains("Status: 403") {
                 403
+            } else if cause.contains("Status: 404") {
+                404
+            } else if cause.contains("Status: 400") {
+                400
+            } else if cause.contains("Status: 422") {
+                422
             } else {
                 return None;
-            }
+            };
+            (
+                code,
+                cause.split_once("Body: ").map_or("", |(_, body)| body),
+            )
         }
         _ => return None,
     };
+    if matches!(status, 400 | 403 | 404 | 422)
+        && body.len() <= 8192
+        && let Ok(value) = serde_json::from_str(body)
+        && super::native::model_unavailable(&value)
+    {
+        return Some(super::native::MODEL_UNAVAILABLE.into());
+    }
     match status {
         401 => Some("Authentication failed. Reconnect this account. (HTTP 401)".into()),
         403 => Some("The account or workspace does not authorize this request. (HTTP 403)".into()),
+        404 => Some("The model or provider address was not found. Check the model in Thread details and the address in Providers. (HTTP 404)".into()),
         _ => None,
     }
 }
@@ -812,6 +834,21 @@ fn usage_report(
             .and_then(|value| value.try_into().ok()),
         usage.total_tokens.and_then(|value| value.try_into().ok()),
     )
+}
+
+#[cfg(test)]
+#[test]
+fn a_model_refusal_offers_repair_without_echoing_provider_details() {
+    let repair = |body: &str| {
+        refused(&genai::Error::HttpError {
+            status: reqwest::StatusCode::BAD_REQUEST,
+            canonical_reason: "Bad Request".into(),
+            body: body.into(),
+        })
+    };
+    let answer = repair(r#"{"error":{"message":"Unknown model private-model."}}"#);
+    assert_eq!(answer.as_deref(), Some(super::native::MODEL_UNAVAILABLE));
+    assert_eq!(repair(r#"{"error":{"message":"Malformed request"}}"#), None);
 }
 
 #[cfg(test)]

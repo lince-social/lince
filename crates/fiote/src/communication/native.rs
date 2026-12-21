@@ -32,6 +32,31 @@ pub fn provider(
     }
 }
 
+pub(super) const MODEL_UNAVAILABLE: &str =
+    "The selected model is unavailable. Choose another model in Thread details.";
+
+pub(super) fn model_unavailable(value: &serde_json::Value) -> bool {
+    let error = &value["error"];
+    if matches!(
+        error["code"].as_str().or_else(|| error["type"].as_str()),
+        Some("model_not_found" | "invalid_model" | "model_not_available" | "unsupported_model")
+    ) {
+        return true;
+    }
+    let message = error["message"]
+        .as_str()
+        .or_else(|| error.as_str())
+        .unwrap_or("");
+    let message = message
+        .chars()
+        .take(256)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    message.starts_with("unknown model")
+        || message.starts_with("unsupported model")
+        || (message.starts_with("model ") && message.contains("not found"))
+}
+
 pub fn http_error(status: reqwest::StatusCode, value: &serde_json::Value) -> String {
     let code = value["error"]["code"]
         .as_str()
@@ -54,6 +79,9 @@ pub fn http_error(status: reqwest::StatusCode, value: &serde_json::Value) -> Str
         }
         _ if status == reqwest::StatusCode::UNAUTHORIZED => {
             "Authentication failed. Reconnect this account."
+        }
+        _ if matches!(status.as_u16(), 400 | 403 | 404 | 422) && model_unavailable(value) => {
+            MODEL_UNAVAILABLE
         }
         _ if status == reqwest::StatusCode::FORBIDDEN => {
             "The account or workspace does not authorize this request."

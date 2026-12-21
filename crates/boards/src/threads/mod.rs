@@ -1151,8 +1151,8 @@ impl Row {
     }
 }
 
-/// Read back from a confirmed save. A rejected attempt stays visible on its
-/// own until the matching successful save is in the same run of steps.
+/// Read back from a confirmed workspace change. A rejected attempt stays
+/// visible on its own until its matching retry succeeds in this run of steps.
 #[derive(Default)]
 struct StepRun {
     reply: String,

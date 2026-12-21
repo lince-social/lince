@@ -497,8 +497,8 @@ impl Session {
                 if c.id == "subject" || pieces.ids.contains_key(&c.id) {
                     return Err(
                         "This edit tried to recreate an existing piece. Nothing changed. Retry the whole edit \
-                         using the same id for each piece to change. Omit kind for existing pieces. \
-                         For new wording send just id and text. Leave out unchanged pieces and keep the person's edits.".into()
+                         with the same revision. Omit kind for existing pieces. For wording changes \
+                         send just two fields per changed item, id and text. Leave out target and untouched items.".into()
                     );
                 }
                 pieces.ids.insert(c.id.clone(), Pid::generate());

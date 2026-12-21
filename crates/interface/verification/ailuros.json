@@ -16583,6 +16583,42 @@
      "tolerance": "exact",
      "evidence": "Content job unit log and both installed component suites",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Move the selected text of a real Content field on the workspace to a Wayland program",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/programs.rs",
+       "name": "a_fields_text_moved_into_a_program_leaves_the_field"
+      }
+     },
+     "positive": "Show the field and hit map, focus it, select all eight bytes and drop them on the program with the Move action",
+     "failure": "A stale hit, incomplete selection, missing offer, wrong payload or retained source fails",
+     "expected": "The program receives Buy milk as UTF-8 and the source field is empty after finish",
+     "independent": "Read the Wayland offer through a pipe and inspect Content after shutdown",
+     "units": "bytes and source text",
+     "tolerance": "exact",
+     "evidence": "Interface regression log for the end-to-end program move",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Copy and paste between a Content field and a Wayland program in both directions",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/programs.rs",
+       "name": "a_field_and_a_program_copy_and_paste_each_others_text"
+      }
+     },
+     "positive": "Select the original note, copy to the program, return focus, select again and paste the program's replacement",
+     "failure": "Missing focus, incomplete selection, lost clipboard offer or appending instead of replacing fails",
+     "expected": "The program reads Buy milk and the field ends with Feed the cat",
+     "independent": "Compare the pipe payload, the program's send event and the field text after shutdown",
+     "units": "UTF-8 text and clipboard events",
+     "tolerance": "exact",
+     "evidence": "Interface regression log for the end-to-end program clipboard",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

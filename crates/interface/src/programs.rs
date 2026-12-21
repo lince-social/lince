@@ -4641,6 +4641,123 @@ mod tests {
             let _ = stage.stop();
         }
 
+        // The glyphs in a newly composed list can precede the frame used for hit testing.
+        // Drive the real field only after its hit map has flipped, and wait for Content's
+        // selection before starting a drag. Sleeping between inputs establishes neither.
+        const FIELD_PATIENCE: Duration = Duration::from_secs(30);
+
+        fn field_glyphs(stage: &mut StageHandle) -> usize {
+            stage.probe(0).map_or(0, |v| {
+                v.prims
+                    .iter()
+                    .filter(|p| p.kind_bits() == lince_wire::Kind::Glyph as u32)
+                    .count()
+            })
+        }
+
+        fn field_probe(
+            stage: &mut StageHandle,
+            item: lince_wire::ItemId,
+        ) -> lince_stage::stage::HitProbe {
+            let (tx, rx) = std::sync::mpsc::channel();
+            stage.send(StageCtl::HitProbe { item, reply: tx });
+            rx.recv_timeout(FIELD_PATIENCE).expect("the Stage answers")
+        }
+
+        fn wait_for_field(stage: &mut StageHandle, item: lince_wire::ItemId) -> usize {
+            let deadline = Instant::now() + FIELD_PATIENCE;
+            loop {
+                stage.send(StageCtl::Redraw { output: 0 });
+                let h = field_probe(stage, item);
+                let mapped = h.maps.first().is_some_and(|(turn, map)| {
+                    !map.is_empty()
+                        && h.flipped_turn
+                            .first()
+                            .is_some_and(|flipped| flipped >= turn)
+                });
+                let glyphs = field_glyphs(stage);
+                if mapped && glyphs > 0 {
+                    return glyphs;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "the field and its hit map reached the screen"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+
+        fn wait_for_field_input(
+            stage: &mut StageHandle,
+            item: lince_wire::ItemId,
+            selected: bool,
+        ) {
+            let deadline = Instant::now() + FIELD_PATIENCE;
+            loop {
+                let h = field_probe(stage, item);
+                let range = h.ime.as_ref()
+                    .filter(|ime| ime.item == item)
+                    .and_then(|ime| ime.surrounding.as_ref());
+                let ready = h.in_flight == 0 && h.held == 0 && h.focus_item == Some(item);
+                if ready && range.is_some_and(|(text, head, anchor)| {
+                    text.as_ref() == "Buy milk" && (!selected ||
+                        (*head.min(anchor) == 0 && *head.max(anchor) as usize == text.len()))
+                }) {
+                    return;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "waiting for field input (select all = {selected}), focus = {:?}, \
+                     in flight = {}, held = {}, range = {range:?}",
+                    h.focus_item, h.in_flight, h.held,
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        fn click_at(stage: &mut StageHandle, at: [f64; 2]) {
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+        }
+
+        fn ctrl_key(stage: &mut StageHandle, keysym: u32, code: u32) {
+            for pressed in [true, false] {
+                stage.send(StageCtl::KeyEvent {
+                    keysym,
+                    code,
+                    pressed,
+                    repeat: false,
+                    mods: lince_wire::Mods(lince_wire::Mods::CTRL),
+                    text: None,
+                    t_dev: lince_wire::now_ns(),
+                });
+            }
+        }
+
+        fn select_note(stage: &mut StageHandle, item: lince_wire::ItemId, at: [f64; 2]) {
+            click_at(stage, at);
+            wait_for_field_input(stage, item, false);
+            ctrl_key(stage, 0x61, 30);
+            wait_for_field_input(stage, item, true);
+        }
+
         /// Native content moved into a program, end to end (the Compositor's X-09 and G-06,
         /// shell's DS-65, Content's C-114): a field's selected text dragged out of an element on
         /// the canvas into a program window, which takes it as a move — it reads the text and
@@ -4651,7 +4768,6 @@ mod tests {
         fn a_fields_text_moved_into_a_program_leaves_the_field() {
             use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
             use lince_content::world::{FieldBinding, World};
-            use lince_wire::{Kind, Mods};
             use std::cell::Cell;
             use std::rc::Rc;
             const TEXT: &str = "text/plain;charset=utf-8";
@@ -4715,57 +4831,10 @@ mod tests {
                     .get()
                     .and_then(|f| c.w.field_text(f).map(str::to_string))
             });
-            let glyphs = |stage: &mut StageHandle| {
-                stage.probe(0).map_or(0, |v| {
-                    v.prims
-                        .iter()
-                        .filter(|p| p.kind_bits() == Kind::Glyph as u32)
-                        .count()
-                })
-            };
-            let patience = Duration::from_secs(30);
-            let deadline = Instant::now() + patience;
-            while glyphs(&mut stage) == 0 && Instant::now() < deadline {
-                stage.send(StageCtl::Redraw { output: 0 });
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            assert!(
-                glyphs(&mut stage) > 0,
-                "the field's text reached the screen"
-            );
+            let patience = FIELD_PATIENCE;
+            wait_for_field(&mut stage, item);
             let on_text = [65.0, 325.0];
-            stage.send(StageCtl::Pointer {
-                output: 0,
-                pos: on_text,
-                kind: PointerCtl::Motion,
-            });
-            stage.send(StageCtl::Pointer {
-                output: 0,
-                pos: on_text,
-                kind: PointerCtl::Press {
-                    button: lince_wire::button::LEFT,
-                },
-            });
-            stage.send(StageCtl::Pointer {
-                output: 0,
-                pos: on_text,
-                kind: PointerCtl::Release {
-                    button: lince_wire::button::LEFT,
-                },
-            });
-            std::thread::sleep(Duration::from_millis(300));
-            for pressed in [true, false] {
-                stage.send(StageCtl::KeyEvent {
-                    keysym: 0x61,
-                    code: 30,
-                    pressed,
-                    repeat: false,
-                    mods: Mods(Mods::CTRL),
-                    text: None,
-                    t_dev: lince_wire::now_ns(),
-                });
-            }
-            std::thread::sleep(Duration::from_millis(300));
+            select_note(&mut stage, item, on_text);
             stage.send(StageCtl::Pointer {
                 output: 0,
                 pos: on_text,
@@ -4822,7 +4891,7 @@ mod tests {
             offer.finish();
             assert!(queue.roundtrip(&mut p).is_ok());
             let deadline = Instant::now() + patience;
-            while glyphs(&mut stage) > 0 && Instant::now() < deadline {
+            while field_glyphs(&mut stage) > 0 && Instant::now() < deadline {
                 stage.send(StageCtl::Redraw { output: 0 });
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -5079,7 +5148,6 @@ mod tests {
         fn a_field_and_a_program_copy_and_paste_each_others_text() {
             use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
             use lince_content::world::{FieldBinding, World};
-            use lince_wire::{Kind, Mods};
             use std::cell::Cell;
             use std::rc::Rc;
             const TEXT: &str = "text/plain;charset=utf-8";
@@ -5143,94 +5211,13 @@ mod tests {
                     .get()
                     .and_then(|f| c.w.field_text(f).map(str::to_string))
             });
-            let glyphs = |stage: &mut StageHandle| {
-                stage.probe(0).map_or(0, |v| {
-                    v.prims
-                        .iter()
-                        .filter(|p| p.kind_bits() == Kind::Glyph as u32)
-                        .count()
-                })
-            };
-            let patience = Duration::from_secs(30);
-            let probe = |stage: &mut StageHandle| {
-                let (tx, rx) = std::sync::mpsc::channel();
-                stage.send(StageCtl::HitProbe { item, reply: tx });
-                rx.recv_timeout(patience).expect("the Stage answers")
-            };
-            let deadline = Instant::now() + patience;
-            loop {
-                stage.send(StageCtl::Redraw { output: 0 });
-                let h = probe(&mut stage);
-                let mapped = h.maps.first().is_some_and(|(turn, map)| {
-                    !map.is_empty()
-                        && h.flipped_turn
-                            .first()
-                            .is_some_and(|flipped| flipped >= turn)
-                });
-                if mapped && glyphs(&mut stage) > 0 {
-                    break;
-                }
-                assert!(
-                    Instant::now() < deadline,
-                    "the field and its hit map reached the screen"
-                );
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            let before = glyphs(&mut stage);
-            let settled = |stage: &mut StageHandle, on_item: bool| {
-                let deadline = Instant::now() + patience;
-                loop {
-                    let h = probe(stage);
-                    if h.in_flight == 0 && h.held == 0 && (!on_item || h.focus_item == Some(item)) {
-                        return true;
-                    }
-                    if Instant::now() >= deadline {
-                        return false;
-                    }
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-            };
-            let click = |stage: &mut StageHandle, at: [f64; 2]| {
-                stage.send(StageCtl::Pointer {
-                    output: 0,
-                    pos: at,
-                    kind: PointerCtl::Motion,
-                });
-                stage.send(StageCtl::Pointer {
-                    output: 0,
-                    pos: at,
-                    kind: PointerCtl::Press {
-                        button: lince_wire::button::LEFT,
-                    },
-                });
-                stage.send(StageCtl::Pointer {
-                    output: 0,
-                    pos: at,
-                    kind: PointerCtl::Release {
-                        button: lince_wire::button::LEFT,
-                    },
-                });
-            };
-            let chord = |stage: &mut StageHandle, keysym: u32, code: u32| {
-                for pressed in [true, false] {
-                    stage.send(StageCtl::KeyEvent {
-                        keysym,
-                        code,
-                        pressed,
-                        repeat: false,
-                        mods: Mods(Mods::CTRL),
-                        text: None,
-                        t_dev: lince_wire::now_ns(),
-                    });
-                }
-            };
+            let patience = FIELD_PATIENCE;
+            let before = wait_for_field(&mut stage, item);
             let (on_text, on_window) = ([65.0, 325.0], [290.0, 110.0]);
-            click(&mut stage, on_text);
-            assert!(settled(&mut stage, true), "the field has the keyboard");
-            chord(&mut stage, 0x61, 30);
-            chord(&mut stage, 0x63, 46);
-            assert!(settled(&mut stage, true), "Content handled the copy");
-            click(&mut stage, on_window);
+            select_note(&mut stage, item, on_text);
+            ctrl_key(&mut stage, 0x63, 46);
+            wait_for_field_input(&mut stage, item, true);
+            click_at(&mut stage, on_window);
             assert!(
                 until(&mut queue, &mut p, |p| p.selection.is_some()),
                 "the program is offered the field's copy"
@@ -5251,15 +5238,10 @@ mod tests {
             source.offer(TEXT.into());
             device.set_selection(Some(&source), p.press_serial.expect("the click's serial"));
             assert!(queue.roundtrip(&mut p).is_ok());
-            click(&mut stage, on_text);
-            assert!(
-                settled(&mut stage, true),
-                "the field has the keyboard again"
-            );
-            chord(&mut stage, 0x61, 30);
-            chord(&mut stage, 0x76, 47);
+            select_note(&mut stage, item, on_text);
+            ctrl_key(&mut stage, 0x76, 47);
             let deadline = Instant::now() + patience;
-            while (glyphs(&mut stage) == before
+            while (field_glyphs(&mut stage) == before
                 || !p.source_events.iter().any(|e| e.starts_with("send:")))
                 && Instant::now() < deadline
             {

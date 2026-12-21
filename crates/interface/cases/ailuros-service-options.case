@@ -1,0 +1,121 @@
+# Synthetic meter history at 4 W. With no charge the camera draws 4 Wh,
+# optional work 1 Wh, each protected share 0.25 Wh. A proposal changes no hardware.
+case ailuros_service_options
+tags ailuros-journey
+timeout 240
+recipient
+data "ailuros-service-options"
+synthetic-campaign
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/synthetic-campaign"
+key Enter
+wait for label "Folder shown" in "File picker" value "*synthetic-campaign"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Archive.ailuros"
+click row "Archive.ailuros"
+wait for button "Open as project" in "Archive.ailuros"
+click button "Open as project" in "Archive.ailuros"
+wait for label "Project revision" in "Archive.ailuros" value "Archive · revision *"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Opened Archive *"
+
+click button "Service study" in "Archive.ailuros"
+click field "Installed pack serial" in "Archive.ailuros"
+key Ctrl+A
+type "DU-01"
+click field "Observed period" in "Archive.ailuros"
+key Ctrl+A
+type "recorded cycle"
+click field "Energy boundary" in "Archive.ailuros"
+key Ctrl+A
+type "input"
+click field "Period s" in "Archive.ailuros"
+key Ctrl+A
+type "7200"
+click field "Opening, floor, capacity, reserve Wh" in "Archive.ailuros"
+key Ctrl+A
+type "8,0,10,1"
+click field "Max charge, discharge W" in "Archive.ailuros"
+key Ctrl+A
+type "4,4"
+click field "Charge η, discharge η, self-loss W" in "Archive.ailuros"
+key Ctrl+A
+type "1,1,0"
+click field "Stop, shutdown, save Wh" in "Archive.ailuros"
+key Ctrl+A
+type "0.25,0.25,0.25"
+click field "Intervals of use" in "Archive.ailuros"
+key Ctrl+A
+type "0 3600 DU-01 video run:noon; 3600 4500 DU-01 optional run:noon"
+click button "Save Service study" in "Archive.ailuros"
+click button "Run Service study" in "Archive.ailuros"
+wait for label "Service study result" in "Archive.ailuros" value "Saved first · service-day/1*Opening 8.000000 Wh*gross 0.000000 Wh*closing 3.000000 Wh*Delivered 5.000000 Wh · missed 0.000000 Wh*"
+click button "Compare schedule changes" in "Archive.ailuros"
+click field "Service study" in "Archive.ailuros"
+key Ctrl+A
+type "first"
+click field "Current fps, proposed fps, fixed fraction" in "Archive.ailuros"
+key Ctrl+A
+type "30,15,0.5"
+click field "Delay optional work s" in "Archive.ailuros"
+key Ctrl+A
+type "900"
+click field "Dock trip" in "Archive.ailuros"
+key Ctrl+A
+type "5400 5850 6750 4 DU-01 noon"
+click field "Schedule assumptions" in "Archive.ailuros"
+key Ctrl+A
+type "One repeated 4 W trace per active task"
+click button "Save Service schedules" in "Archive.ailuros"
+click button "Run Service schedules" in "Archive.ailuros"
+wait for label "Service schedules result" in "Archive.ailuros" value "Saved first · endurance-policy/1 · Workload first · recorded cycle · 7200 s · input*protected Wh for stopping, shutdown and saving [0.25, 0.25, 0.25]*Baseline*closing 3.000000 Wh*Dock*Return at 5400 s using run:noon on DU-01*Dock at 5850 s until 6750 s at 4 W.*closing 3.500000 Wh*Delivered 5.500000 Wh*exchange · Choose exchange start, end and spare inspection.*Postpone*Start all optional intervals 900 s later*closing 3.000000 Wh*Video*30 to 15 frames/s*closing 4.000000 Wh*Delivered 4.000000 Wh*Protected work covered."
+click field "Offer choice" in "Archive.ailuros"
+key Ctrl+A
+type "exchange"
+click field "Decision name" in "Archive.ailuros"
+key Ctrl+A
+type "meeting"
+click button "Offer schedule in Karma" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Choose exchange start, end and spare inspection."
+click field "Offer choice" in "Archive.ailuros"
+key Ctrl+A
+type "video"
+click button "Offer schedule in Karma" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Review the proposed schedule in Karma under Ailuros Signals."
+place "Karma Castle"
+wait for button "Ailuros" in "Karma Castle"
+click button "Ailuros" in "Karma Castle"
+wait for button "Review service schedule" in "Karma Castle"
+click button "Adopt schedule" in "Karma Castle"
+wait for label "Proposed service schedule" in "Karma Castle" value "Review the current proposal first."
+click button "Review service schedule" in "Karma Castle"
+wait for label "Proposed service schedule" in "Karma Castle" value "Archive · first · video*closing 4.000000 Wh*Protected work covered.*One repeated 4 W trace per active task*If declined, continue the original schedule · 0.000000 Wh missed*closing 3.000000 Wh*"
+expect label "Proposed service schedule" in "Karma Castle" painted
+snapshot "advisory-only"
+click button "Decline schedule" in "Karma Castle"
+wait for label "Proposed service schedule" in "Karma Castle" value "Declined · decision meeting recorded. No action dispatched.*"
+front group "Archive.ailuros"
+wait for label "Schedule decision" in "Archive.ailuros" value "Declined · current*Archive · first · video*"
+click button "Offer schedule in Karma" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Keep the previous decision and choose a fresh decision name."
+click field "Offer choice" in "Archive.ailuros"
+key Ctrl+A
+type "postpone"
+click field "Decision name" in "Archive.ailuros"
+key Ctrl+A
+type "second"
+click button "Offer schedule in Karma" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Review the proposed schedule in Karma under Ailuros Signals."
+front group "Karma Castle"
+click button "Review service schedule" in "Karma Castle"
+wait for label "Proposed service schedule" in "Karma Castle" value "Archive · first · postpone*900 s later*Delivered 5.000000 Wh*If declined*"
+click button "Adopt schedule" in "Karma Castle"
+wait for label "Proposed service schedule" in "Karma Castle" value "Adopted for manual use · decision second recorded. No action dispatched.*"
+front group "Archive.ailuros"
+wait for label "Schedule decision" in "Archive.ailuros" value "Adopted · current*Archive · first · postpone*"
+wait for label "Service study result" in "Archive.ailuros" value "Saved first · service-day/1*closing 3.000000 Wh*Delivered 5.000000 Wh · missed 0.000000 Wh*"

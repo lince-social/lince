@@ -15909,6 +15909,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
+    },
+    {
+     "claim": "Review a service schedule in Karma. Show the consequences of declining and never dispatch an action.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_service_options"
+     },
+     "positive": "Compare a camera active for one hour at 4 W and 15 minutes of optional work, then review the choice in another Castle.",
+     "failure": "Request an exchange with no spare, adopt before review and try to overwrite a recorded refusal.",
+     "expected": "Baseline and postponed tasks finish with 3 Wh, video with 4 Wh, the measured dock trip with 3.5 Wh. Preserve both decisions.",
+     "independent": "Compute the half variable video load as 3 W. The dock uses 0.5 Wh on the way and takes in 1 Wh on arrival. Check the original schedule after adoption.",
+     "units": "Wh, s, frames/s and two decisions",
+     "tolerance": "Six decimal Wh. Exact choices, commands and identities.",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
     }
    ]
   },

@@ -11,7 +11,7 @@ After [20](20-acceptance.lingua), measure what the computer costs to keep workin
 
 - [x] Extend the source and load histories in 12 and the experiment in 17. Use measured work, travel, standby and sleep intervals. Account for charging, storage losses, self-discharge and the power needed to wake, reconnect and resume the Workspace. Compare a desk supply, a removable pack and an intermittent source such as a solar dock under the same workload.
 - [x] Model incoming energy over time, usable storage limits, unavailable periods and excess energy that cannot be stored. Report unmet demand and time below the required reserve. Charge recovered energy against the corresponding mechanical work or external source. Include the added mass, area, cost and travel demand of the collection system.
-- [x] Let a person compare reducing frame rate, postponing optional work, returning to a dock and exchanging a pack. Keep stopping, shutdown and data preservation within their reserved budgets. Offer a proposed schedule in Karma with its assumptions and the consequences of declining it.
+- [/] Let a person compare reducing frame rate, postponing optional work, returning to a dock and exchanging a pack. Keep stopping, shutdown and data preservation within their reserved budgets. Offer a proposed schedule in Karma with its assumptions and the consequences of declining it.
 
 ## Design for a second owner
 

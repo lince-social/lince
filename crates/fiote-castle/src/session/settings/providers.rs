@@ -33,7 +33,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             // A late Check still refreshes the accounts, but its progress and
             // result do not belong to the next account or section.
             let st = &owner.settings;
-            if st.provider_action.get() != generation {
+            if st.provider_action.get() != generation
+                && w.peek(st.providers) != Some(Providers::List)
+            {
                 w.set(st.note, "".into());
             }
             st.begin_provider_action();
@@ -221,6 +223,7 @@ fn use_account(p: &Rc<Panel>, w: &mut World, a: &Value) {
     }
     // No model: the Cell keeps the Fiote's own when the account offers it, else takes the
     // account's default or its first.
+    let action = p.settings.begin_provider_action();
     w.set(note, "Saving…".into());
     let panel = p.clone();
     ask(
@@ -228,13 +231,7 @@ fn use_account(p: &Rc<Panel>, w: &mut World, a: &Value) {
         w,
         "UseAccount",
         json!({"record":record,"account":text(a,"id"),"model":""}),
-        move |w, reply| {
-            said(w, note, &reply, "Connected.");
-            refresh(&panel, w);
-            if reply.is_ok_and(|s| text(&s.visible, "saved").starts_with("Saved")) {
-                connected(&panel, w);
-            }
-        },
+        move |w, reply| connection_result(&panel, w, action, reply),
     );
 }
 
@@ -1073,6 +1070,18 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let panel = p.clone();
     w.effect(move |w| {
         let Some(d) = w.get(chosen) else { return };
+        // Choosing a different service disposes this form, even when the
+        // search text stays the same (for example Ollama and Ollama Cloud).
+        // An outstanding save can still update the account list, but it
+        // must not close the next form or put its error over the new key.
+        let owner = panel.clone();
+        w.on_cleanup(move |w| {
+            let st = &owner.settings;
+            if w.peek(st.providers) == Some(Providers::Connect) {
+                st.begin_provider_action();
+                w.set(st.note, "".into());
+            }
+        });
         w.untrack(|w| {
             let method = array(&d["auth_methods"])
                 .iter()
@@ -1138,6 +1147,7 @@ fn connect_with(
         Value::Null => String::new(),
         other => other.to_string(),
     };
+    let action = p.settings.begin_provider_action();
     w.set(note, "Saving…".into());
     let panel = p.clone();
     ask(
@@ -1146,17 +1156,24 @@ fn connect_with(
         "Connect",
         json!({"record":record,"provider":provider,"auth_method":method,
             "endpoint":endpoint,"api_key":api_key}),
-        move |w, reply| {
-            said(w, note, &reply, "Connected.");
-            if let Ok(s) = &reply {
-                super::update_accounts(&panel, w, &s.visible["accounts"]);
-            }
-            refresh(&panel, w);
-            if reply.is_ok_and(|s| text(&s.visible, "saved").starts_with("Saved")) {
-                connected(&panel, w);
-            }
-        },
+        move |w, reply| connection_result(&panel, w, action, reply),
     );
+}
+
+/// Refresh the shared accounts even if the person has moved on. Only the
+/// form that made this request can show its result or leave the page.
+fn connection_result(p: &Rc<Panel>, w: &mut World, action: u64, reply: super::parts::Reply) {
+    if let Ok(s) = &reply {
+        super::update_accounts(p, w, &s.visible["accounts"]);
+    }
+    refresh(p, w);
+    if p.settings.provider_action.get() != action {
+        return;
+    }
+    said(w, p.settings.note, &reply, "Connected.");
+    if reply.is_ok_and(|s| text(&s.visible, "saved").starts_with("Saved")) {
+        connected(p, w);
+    }
 }
 
 const MORE: &str = "More ways";
@@ -1269,6 +1286,52 @@ mod tests {
     use super::*;
     use crate::session::test_stage;
     use lince_content::rows::Role;
+
+    #[test]
+    fn a_late_connection_cannot_replace_the_next_service_or_its_input() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let mut stage =
+            test_stage(
+                [880., 660.],
+                Rc::new(move |w, item, root| {
+                    let p = Panel::new(w, item, "design", "", "");
+                    w.set(p.settings.providers, Providers::Connect);
+                    w.set(p.settings.accounts, Arc::new(json!({"providers":[
+                    {"id":"ollama","label":"Ollama","auth_methods":[{"kind":"none"}]},
+                    {"id":"cloud","label":"Ollama Cloud","auth_methods":[{"kind":"api_key"}]}
+                ]})));
+                    show(&p, w, root);
+                    assert!(mounted.set(p).is_ok());
+                }),
+            );
+        let panel = host.get().unwrap();
+        let search = stage.find(Role::TextInput, "Search providers").unwrap();
+        stage.w().set_field_text(search, "ollama");
+        stage.pump();
+        stage.click(Role::Button, "Ollama").unwrap();
+        stage.pump();
+        stage.click(Role::Button, "Connect").unwrap();
+        stage.pump();
+        let action = panel.settings.provider_action.get();
+        let status = stage.find(Role::Label, "Connect status").unwrap();
+        assert_eq!(stage.w().rows.text[&status].text.as_ref(), "Saving…");
+        stage.click(Role::Button, "Ollama Cloud").unwrap();
+        stage.pump();
+        let key = stage.find(Role::TextInput, "Ollama Cloud key").unwrap();
+        stage.w().set_field_text(key, "draft");
+        let saved = crate::session::Status {
+            visible: json!({"saved":"Saved.","accounts":[{"id":"local"}]}),
+            tokens: BTreeMap::new(),
+        };
+        for reply in [Err("No models".into()), Ok(Arc::new(saved))] {
+            connection_result(panel, stage.w(), action, reply);
+            stage.pump();
+            assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
+            assert_eq!(stage.w().field_text(key), Some("draft"));
+        }
+        assert_eq!(stage.w().peek(panel.accounts).unwrap()[0]["id"], "local");
+    }
 
     #[test]
     fn a_short_castle_can_reach_the_agent_form_and_leave_it_without_sharing_drafts() {

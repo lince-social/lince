@@ -118,7 +118,7 @@ case "${1:-}" in
                 done
                 dpkg-query -W mesa-vulkan-drivers
                 "$FIOTE_BINARY" drive --host headless --patient --pictures /pictures \
-                    /review/setup.case /cases/fiote-{frame,drafts,retry,accounts}.case /cases/fiote-ollama{,-reopen}.case \
+                    /review/setup.case /cases/fiote-{frame,drafts,retry,accounts,services}.case /cases/fiote-ollama{,-reopen}.case \
                     /cases/fiote-chat{,-reopen}.case "$HOME"/program{,-reopen}.case \
                     /cases/fiote-shopping{,-reopen}.case \
                     /cases/fiote-workspace{,-reopen}.case /cases/fiote-packing{,-reopen}.case /review/project-*.case \

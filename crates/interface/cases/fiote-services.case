@@ -1,0 +1,54 @@
+# A diagnostic or a draft key belongs to just one service. Only the
+# scripted local server receives a connection, with no key.
+case fiote_services
+tags fiote design
+output 1152x768
+timeout 30
+patience 10
+provider scripted
+
+place "Fiote Castle"
+wait for button "Connect a provider for Lince Fiote" in "Fiote Castle"
+click button "Connect a provider for Lince Fiote" in "Fiote Castle"
+wait for field "Search providers" in "Fiote Castle"
+click field "Search providers" in "Fiote Castle"
+type "ollama"
+wait for button "Ollama" in "Fiote Castle"
+click button "Ollama" in "Fiote Castle"
+wait for field "Ollama server" in "Fiote Castle"
+click field "Ollama server" in "Fiote Castle"
+key Ctrl+A
+type "{ollama}install/"
+click button "Connect" in "Fiote Castle"
+wait for label "Connect status" in "Fiote Castle" value "Ollama is running but has no models.*"
+
+# Picking another result in the same search must clear the first form.
+click button "Ollama Cloud" in "Fiote Castle"
+wait for field "Ollama Cloud key" in "Fiote Castle"
+expect field "Ollama server" in "Fiote Castle" absent
+expect label "Connect status" in "Fiote Castle" absent
+click field "Ollama Cloud key" in "Fiote Castle"
+type "discard-this-draft"
+
+# Changing the search must discard it too, even on the way back.
+click field "Search providers" in "Fiote Castle"
+key Ctrl+A
+type "bedrock"
+wait for button "Amazon Bedrock" in "Fiote Castle"
+click button "Amazon Bedrock" in "Fiote Castle"
+wait for field "Amazon Bedrock key" in "Fiote Castle" value ""
+expect field "Ollama Cloud key" in "Fiote Castle" absent
+expect label "Connect status" in "Fiote Castle" absent
+wait rest
+snapshot "another-service"
+click field "Search providers" in "Fiote Castle"
+key Ctrl+A
+type "ollama"
+wait for button "Ollama Cloud" in "Fiote Castle"
+click button "Ollama Cloud" in "Fiote Castle"
+wait for field "Ollama Cloud key" in "Fiote Castle" value ""
+expect label "Connect status" in "Fiote Castle" absent
+click button "Ollama" in "Fiote Castle"
+wait for field "Ollama server" in "Fiote Castle" value "http://localhost:11434/"
+expect field "Ollama Cloud key" in "Fiote Castle" absent
+expect label "Connect status" in "Fiote Castle" absent

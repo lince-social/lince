@@ -651,17 +651,14 @@ pub fn of_project(staged: &BTreeMap<String, crate::session::Staged>) -> Result<B
 
 /// Resolve KiCad's absolute paths against the root file, without rewriting any
 /// stored association. A project without a sheet can still list unbound ports.
-pub fn for_sheet(staged: &BTreeMap<String, crate::session::Staged>) -> Result<Bindings, Error> {
-    let mut bindings = of_project(staged)?;
+pub fn for_sheet(session: &crate::session::Session) -> Result<Bindings, Error> {
+    let mut bindings = of_project(session.sources())?;
     if !bindings.records().any(|b| b.sheet_path.as_deref().is_some_and(|p| p != "/")) {
         return Ok(bindings);
     }
-    let files = staged.iter().filter_map(|(path, f)| {
-        let name = path.strip_prefix("electronics/")?;
-        (name.ends_with(".kicad_sch") || name.ends_with(".kicad_pro"))
-            .then(|| (name.to_owned(), f.bytes.clone()))
-    }).collect();
-    if let Ok(sheet) = lince_ecad::kicad::circuit::ProjectSheet::read(&files)
+    // Resolving an absolute symbol path only needs the current sheet root.
+    // Board moves and housing repairs leave that reading intact.
+    if let Ok(sheet) = session.project_sheet()
         && let Some(root) = sheet.at("/")
     {
         for record in bindings.records.values_mut() {

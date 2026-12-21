@@ -111,7 +111,7 @@ impl Source {
             return Err("Choose the shared lamp definition".into());
         };
         interface(s, *id)?;
-        let bound = bindings::for_sheet(s.sources()).map_err(|e| e.to_string())?;
+        let bound = bindings::for_sheet(s).map_err(|e| e.to_string())?;
         let mut seen = std::collections::BTreeSet::new();
         for copy in copies {
             let ObjectKey::Placement(slot) = &copy.key else {
@@ -141,7 +141,7 @@ impl Source {
         let ObjectKey::Placement(slot) = &copy.key else {
             return Err("Choose a lamp placement".into());
         };
-        let bound = bindings::for_sheet(s.sources()).map_err(|e| e.to_string())?;
+        let bound = bindings::for_sheet(s).map_err(|e| e.to_string())?;
         self.owner(s, &bound, *slot)?;
         let t = if timing { &self.timing } else { &self.led };
         let object = ObjectRef::new(
@@ -339,7 +339,7 @@ pub(crate) fn controls(
         let ObjectKey::Placement(slot) = &copy.key else {
             return Err("Missing placement".into());
         };
-        let bound = bindings::for_sheet(session.sources()).map_err(|e| e.to_string())?;
+        let bound = bindings::for_sheet(&session).map_err(|e| e.to_string())?;
         source.owner(&session, &bound, *slot).map(str::to_owned)
     });
     let view = v.clone();
@@ -682,7 +682,7 @@ mod tests {
         let mut archive = lince_ailuros_package::read::Archive::open_path(&path).unwrap();
         let (back, _) =
             Session::open(&mut archive, lince_ailuros_package::Limits::DEFAULT).unwrap();
-        let bindings = bindings::for_sheet(back.sources()).unwrap();
+        let bindings = bindings::for_sheet(&back).unwrap();
         let endpoints = back.endpoints().unwrap();
         let sheet = Sheet::of(&back).unwrap();
         for copy in &copies {

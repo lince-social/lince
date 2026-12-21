@@ -367,7 +367,7 @@ fn related(
         r.id.clone(),
         order.into(),
     ]);
-    let all = bindings::for_sheet(s.sources()).map_err(|e| e.to_string())?;
+    let all = bindings::for_sheet(s).map_err(|e| e.to_string())?;
     for p in selected {
         terms.insert(p.reference.clone());
         terms.insert(p.path.clone());

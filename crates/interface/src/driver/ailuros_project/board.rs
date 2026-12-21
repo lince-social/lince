@@ -748,9 +748,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 None => "no board yet".to_owned(),
                 Some(Err(why)) => format!("the board cannot be read: {why}"),
                 Some(Ok((_, name, board))) => {
-                    match lince_ailuros_project::bindings::for_sheet(
-                        shared.session.borrow().sources(),
-                    ) {
+                    match lince_ailuros_project::bindings::for_sheet(&shared.session.borrow()) {
                         Ok(bindings) => bindings_text(&shared.session.borrow(), &bindings, &name, &board),
                         Err(why) => format!("the bindings cannot be read: {why}"),
                     }
@@ -3640,7 +3638,7 @@ mod tests {
     }
 
     fn bindings_of(session: &Session) -> String {
-        let bindings = lince_ailuros_project::bindings::for_sheet(session.sources())
+        let bindings = lince_ailuros_project::bindings::for_sheet(session)
             .expect("the bindings read");
         bindings_text(session, &bindings, CARD_NAME, &board_in(session))
     }

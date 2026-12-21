@@ -87,7 +87,7 @@ pub(crate) fn opening_of(session: &Session) -> Result<Opening, String> {
 
 /// The project's port bindings and the source they were read from.
 fn bindings_of(session: &Session) -> Result<(Bindings, String), String> {
-    let records = bindings::for_sheet(session.sources()).map_err(|e| e.to_string())?;
+    let records = bindings::for_sheet(session).map_err(|e| e.to_string())?;
     if records.is_empty() {
         return Err(format!(
             "the project binds no port yet: neither {} nor {} is present",

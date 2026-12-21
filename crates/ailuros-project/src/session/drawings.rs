@@ -87,6 +87,45 @@ mod tests {
     use crate::session::{Role, Seed, Staged};
 
     #[test]
+    fn sheet_bindings_follow_the_current_root_after_repairs_and_removal() {
+        use crate::bindings::{self, Binding};
+        const SHEET: &str = "electronics/a.kicad_sch";
+        let (mut session, _) = Session::new_project("a", Seed::Sheet).unwrap();
+        let sheet = session.project_sheet().unwrap().clone();
+        let root = sheet.at("/").unwrap().uuid();
+        let mut binding = Binding::new("head-test", "sense");
+        binding.sheet_path = Some(format!("/{root}/instance"));
+        binding.symbol_uuid = Some("symbol".into());
+        binding.pin = Some("2".into());
+        let member = |bytes| Staged::new(bytes, Role::Source);
+        session.put_staged(bindings::ONE_PATH, member(binding.write()));
+        let pin = |s: &Session| {
+            bindings::for_sheet(s)
+                .unwrap()
+                .get("head-test", "sense")
+                .unwrap()
+                .sheet_pin()
+                .unwrap()
+        };
+        assert_eq!(pin(&session).path, "/instance");
+        session.put_staged("mechanical/opening.json", member(b"{}".to_vec()));
+        assert_eq!(pin(&session).path, "/instance");
+        assert!(Arc::ptr_eq(&sheet, session.project_sheet().unwrap()));
+        binding.pin = Some("1".into());
+        session.put_staged(bindings::ONE_PATH, member(binding.write()));
+        assert_eq!(pin(&session).number, "1");
+        let source = session.drop_staged(SHEET).unwrap();
+        assert_eq!(pin(&session).path, format!("/{root}/instance"));
+        session.put_staged(SHEET, source);
+        assert_eq!(pin(&session).path, "/instance");
+        assert!(!Arc::ptr_eq(&sheet, session.project_sheet().unwrap()));
+        assert_eq!(
+            session.bytes_of(bindings::ONE_PATH).unwrap(),
+            binding.write().as_slice()
+        );
+    }
+
+    #[test]
     fn drawings_follow_members_even_across_removal_and_failed_reads() {
         const BOARD: &str = "electronics/a.kicad_pcb";
         const SHEET: &str = "electronics/a.kicad_sch";

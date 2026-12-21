@@ -26438,6 +26438,24 @@
      "tolerance": "10% maximum spread relative to the median, exact attempt counts",
      "evidence": "Per-attempt samples, comparison reasons and final state",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Rechecking a mechanical repair resolves the live binding against the same parsed KiCad root.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/src/session/drawings.rs",
+       "name": "sheet_bindings_follow_the_current_root_after_repairs_and_removal"
+      }
+     },
+     "positive": "Repair a housing beside a hierarchical sheet binding. Re-read the port after updating its pin.",
+     "failure": "Drop and restore the root sheet. A cached root must not shorten the path after removal.",
+     "expected": "Keep the same parsed sheet through repair, accept the new pin, and retain the full stored path.",
+     "independent": "Compare the stored member and full UUID path with the resolved terminal and identity of the parsed sheet.",
+     "units": "member bytes, pin, path, sheet identity",
+     "tolerance": "exact",
+     "evidence": "Run both instrumented and uninstrumented assembly comparisons, including repaired fit at one and one hundred occurrences.",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

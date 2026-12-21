@@ -991,7 +991,7 @@ pub(crate) fn selections(
 /// Every binding record: the single-contact file when it holds a record, and every record under
 /// `assembly/bindings/`. A pair held twice is refused.
 pub(crate) fn bindings_of(session: &Session) -> Result<Bindings, String> {
-    bindings::for_sheet(session.sources()).map_err(|e| e.to_string())
+    bindings::for_sheet(session).map_err(|e| e.to_string())
 }
 
 /// Resolve the exact sheet occurrence. A deleted copy cannot donate its

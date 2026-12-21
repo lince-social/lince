@@ -50,7 +50,7 @@ fn edit(session: &Session, plan: Preview) -> Result<Edit, String> {
     use lince_ailuros_project::{bindings::{self, Association, Change, Side}, cables};
     let mut all: Vec<_> = plan.changes.into_iter().map(Edit::Sheet).collect();
     if !plan.moved.is_empty() {
-        let bound = bindings::for_sheet(session.sources()).map_err(|e| e.to_string())?;
+        let bound = bindings::for_sheet(session).map_err(|e| e.to_string())?;
         for record in bound.records() {
             let Some(pin) = record.sheet_pin().and_then(|p| plan.moved.get(&p)) else { continue };
             all.push(Edit::Binding(Change::Unbind {

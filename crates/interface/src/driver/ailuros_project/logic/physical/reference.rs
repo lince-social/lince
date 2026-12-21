@@ -75,6 +75,9 @@ fn verify(s: &mut Session) -> Case {
         assert!(receipt.passed);
     }
     let proof = case.check(s).unwrap();
+    assert_eq!(proof.host.project, *s.project());
+    assert!(proof.host.occurrence.is_empty());
+    assert_eq!(proof.host.key, ObjectKey::Placement(slot));
     assert_eq!(proof.origins.map(|origin| origin.signal), spec.ports);
     assert_eq!(s.scene().installed_at("PX-03"), Some(slot));
     case

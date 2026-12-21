@@ -9,6 +9,7 @@ mod verification;
 mod reference;
 use super::*;
 use external::{Receipt, path};
+use lince_ailuros_project::objects::{Discipline, ObjectRef};
 use lince_ailuros_project::silicon::{
     self as chip, Selection, Versions,
     clock::Clock,
@@ -26,6 +27,7 @@ struct Case {
     reason: String,
 }
 struct Proof {
+    host: ObjectRef,
     inputs: Inputs,
     origins: [Origin; 3],
     context: String,
@@ -46,6 +48,7 @@ impl Case {
             || all.ports != tile.ports
             || all.pins != tile.pins
             || all.module != tile.module
+            || all.slot != tile.slot
             || all.top != tile.top
             || all.boundary != tile.boundary
         {
@@ -84,7 +87,21 @@ impl Case {
             })
         }
         let origins = origins.try_into().map_err(|_| "Choose a pixel kernel.")?;
+        // Both paths have checked the observation's installation interval.
+        // Recover that host by identity even if the IDE selected the testbench.
+        let slot = s
+            .scene()
+            .installed_at(&tile.host)
+            .ok_or_else(|| format!("Keep the observed unit {} fitted.", tile.host))?;
+        let host = ObjectRef::new(
+            s.project().clone(),
+            Vec::new(),
+            Discipline::Assembly,
+            ObjectKey::Placement(slot),
+        )
+        .map_err(|e| e.to_string())?;
         Ok(Proof {
+            host,
             inputs,
             origins,
             context: format!("{context}\nReason to study a chip · {}", self.reason),
@@ -516,6 +533,9 @@ pub(super) fn eligibility(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: form
             let result = case.check(&shared.session.borrow());
             match result {
                 Ok(proof) => {
+                    // Only an explicit successful review moves the selection.
+                    // Neither editing a study name nor receiving a job does so.
+                    shared.select(w, Some(proof.host));
                     w.set(state, Some(Rc::new((case, proof.inputs))));
                     view.say(w, "Registered block verified. Physical design is available.")
                 }

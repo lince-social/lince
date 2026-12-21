@@ -6381,6 +6381,21 @@
      "tolerance": "exact",
      "evidence": "KiCad version and netlists with first unequal set",
      "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Build the seven terminals sheet-first through the installed controls",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_commodity_sheet"
+     },
+     "positive": "Place J1, R1 and R2 on an empty sheet, label their terminals and seat them on the bench",
+     "failure": "Move the second endpoint of W1 from C6 to E3 before undo",
+     "expected": "The short joins J1.2, J1.3, R2.1 and R2.2. Undo restores all three intended sets without duplicating a part.",
+     "independent": "The hand-written netlist groups VIN as J1.1 with R1.1, SENSE as J1.2 with R1.2 and R2.1, and RET as J1.3 with R2.2.",
+     "units": "terminal identities and socket positions",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
     }
    ]
   },
@@ -6476,6 +6491,36 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Contrast the same selected contact as wired and as drawn",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_native_bench"
+     },
+     "positive": "Accept the native proposal and move W1 at C6 only on the bench",
+     "failure": "Connect E3 and check that R1.2 is isolated in the damaged graph",
+     "expected": "The as-wired probe shows 0 V against return. As drawn it still shows 2.5 V.",
+     "independent": "A short to the reference ties the midpoint to zero while the intended equal 1 kΩ divider halves the 5 V supply.",
+     "units": "V, contact and terminal identity",
+     "tolerance": "±0.001 V and exact identity",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
+    },
+    {
+     "claim": "Recover the repaired divider in a fresh installation",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_native_bench_reopen"
+     },
+     "positive": "Open the saved bench with a new process and repeat the reading",
+     "failure": "Detach the meter between the loaded and ideal observations",
+     "expected": "The detached reading disappears and the restored ideal meter reads 2.500 V again.",
+     "independent": "J1.2 is at half the supply with an ideal meter and one third with 1 kΩ across the lower resistor.",
+     "units": "V and probe state",
+     "tolerance": "±0.001 V and exact attachment",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_AHDQKBJNZ9XMA5H53YKA9METHT"
     }
    ]

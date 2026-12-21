@@ -5,14 +5,14 @@ Use the parts from 09 and module interfaces from 02. Choose KiCad 10.0 project s
 
 - [x] After 09, open **Sheet** and **Protoboard** on the same design. Provide place, connect, label, jumper and continuity tools. Selecting a terminal highlights its intended net and actual strip separately. Allow observing an incorrect connection without silently editing the circuit.
 - [x] Move general selection and comparison out of `crates/interface/src/driver/named_nets.rs`. Bind `lince_ecad::Document`, `prototype` and `wiring` to the session. Build a sheet graph from pin anchors, junctions, labels and hierarchy. Build another graph solely from occupied holes and conductive paths. Compare partitions by persistent pin identity. Save sheet edits through the KiCad writer and physical edits through `bench/`.
-- [x] Test `wire_from_blank` by drawing all seven terminals and entering the contact table below. Move W1 from C6 to E3. Require one short between SENSE and RET and an isolated R1.2. Undo, save, reopen, then compare the three groups with an independent netlist.
+- [/] Test `wire_from_blank` by drawing all seven terminals and entering the contact table below. Move W1 from C6 to E3. Require one short between SENSE and RET and an isolated R1.2. Undo, save, reopen, then compare the three groups with an independent netlist.
 
 ## Two ways to build the same example
 
 Implement [the native bench](Workbench.lingua) on this contact graph. Create the same seven terminals twice in independent blank projects. In the first, draw the sheet before placing the parts. In the second, place the parts and wires first, then review and accept a proposed sheet. Ask for intended names and roles where the physical layout cannot supply them. Compare the three sets below by their corresponding component pins, allowing independent UUIDs.
 
 - [x] Propose a sheet from a partly wired board with one isolated pin. Show the open connection, leave it unresolved and allow saving. Undo acceptance as one edit. Confirm that all placements, jumper endpoints and the physical discrepancy survive.
-- [x] After acceptance, move W1 only on the bench. Compare the resulting [two simulation inputs](13-circuits.lingua) and trace a selected discrepancy to both sockets. In Custom compare a third independent graph extracted from copper.
+- [/] After acceptance, move W1 only on the bench. Compare the resulting [two simulation inputs](13-circuits.lingua) and trace a selected discrepancy to both sockets. In Custom compare a third independent graph extracted from copper.
 
 ## The first three nets
 

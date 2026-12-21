@@ -538,6 +538,12 @@ fn perform<B: Bench>(
 mod tests {
     use super::*;
     use crate::driver::joint::Joint;
+
+    // These independent fixtures each require an immediately available native
+    // preview. Keep one of the two process-wide Laboratory slots available to
+    // other mounted owners. The normal admission and refusal paths still run.
+    static PREVIEW: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn request(member: &str, args: Value, operation: Operation) -> Request {
         Request {
             call: Call {
@@ -562,6 +568,7 @@ mod tests {
     }
     #[test]
     fn named_drive_uses_physical_ports_and_release_stops_paused_playback() {
+        let _preview = PREVIEW.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         use lince_content::{harness::{headless_content,StageDouble},rows::Role,vocab::Lod};
         use lince_laboratory::geist::control::{Deployment, model::Model, store::{self,Preview,Snapshot}};
         use crate::driver::joint;
@@ -651,6 +658,7 @@ mod tests {
     }
     #[test]
     fn rail_owner_has_no_placement_fallback_or_stale_drive_authority() {
+        let _preview = PREVIEW.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         use lince_laboratory::geist::control::scene::motion::{Drive, Settings};
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("joint").join("placement");
@@ -691,6 +699,7 @@ mod tests {
 
     #[test]
     fn replaced_and_blocked_rail_never_falls_back_to_a_placement_edit() {
+        let _preview = PREVIEW.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         use lince_journal::model::{Edit, ModelStore};
         use lince_laboratory::geist::control::scene::motion::{Drive, Settings};
         use lince_scene::doc::{Pose, relation};
@@ -743,6 +752,7 @@ mod tests {
 
     #[test]
     fn desktop_shares_the_native_candidate_and_rechecks_generation_and_release() {
+        let _preview = PREVIEW.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("joint").join("placement");
         std::fs::create_dir_all(&dir).unwrap();

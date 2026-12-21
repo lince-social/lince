@@ -3153,6 +3153,21 @@
      "tolerance": "exact obstruction identity",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_HV37J82N4ZN5E29DRYTAV742BQ"
+    },
+    {
+     "claim": "Show cable demand during the full mating motion in the installed assembly.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_assembly"
+     },
+     "positive": "Route the head cable through its anchors with the stated slack and stroke.",
+     "failure": "The 40 mm cut does not reach the end of the stroke.",
+     "expected": "An initial 35 mm route has 5 mm spare and finishes 5 mm short. Show the swept loop.",
+     "independent": "Calculate the remaining cut from the initial guide distances and the final 10 mm stroke.",
+     "units": "mm",
+     "tolerance": "0.001 mm at the displayed precision",
+     "evidence": "The Harness routes label includes both the stretch and the swept loop.",
+     "limits": "r_HV37J82N4ZN5E29DRYTAV742BQ"
     }
    ]
   },
@@ -9240,6 +9255,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
+    },
+    {
+     "claim": "Inspect the substitute and return to the original for a current the substitute cannot supply.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_loaded_probe"
+     },
+     "positive": "Compare the DC voltage and output resistance and inspect work per solve.",
+     "failure": "Reject a stale substitution and route open-circuit supply current back to the original.",
+     "expected": "The equivalent gives 2.5 V behind 500 Ω. Count three original elements and two in the substitute.",
+     "independent": "A 5 V source feeds equal 1 kΩ legs. Their parallel resistance is 500 Ω and their series current is 2.5 mA.",
+     "units": "V, Ω, mA and elements",
+     "tolerance": "Six decimal places on the equivalent, exact counts",
+     "evidence": "The installed coverage, equivalent comparison, current and stale sheet notices.",
+     "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
     }
    ]
   },
@@ -9287,6 +9317,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
+    },
+    {
+     "claim": "Compile the saved divider with the selected return before adding an instrument source.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_loaded_probe"
+     },
+     "positive": "Change R2 to 2 kΩ and compile the actual sheet at J1.3.",
+     "failure": "A virtual source or probe from the previous experiment must not enter the design.",
+     "expected": "One group contains only R1 and R2, with reference J1.3 and two unknowns.",
+     "independent": "VIN and SENSE are the two nodes other than RET. The power source is external to the published divider.",
+     "units": "groups, parts and unknowns",
+     "tolerance": "Exact counts and part identities",
+     "evidence": "The installed Solve groups label before the new instrument recipe.",
      "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
     }
    ]
@@ -9606,6 +9651,36 @@
      "tolerance": "declared event limit and 0.001 V",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
+    },
+    {
+     "claim": "Observe a loaded square wave with the installed trigger, spectrum and resistor sweep.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_loaded_probe"
+     },
+     "positive": "Add voltage and current probes, source steps, clock, tolerances, scope, spectrum and assertion.",
+     "failure": "Refuse the duplicate probe name. Fail the 5/3 V assertion at 2 kΩ.",
+     "expected": "Trigger at 62.5 µs, collect 64 samples and resolve the 1 kHz fundamental. At 1 and 2 kΩ read 5/3 and 2 V against ideal 2.5 and 10/3 V.",
+     "independent": "Use the parallel shunt for each leg and the 16-point square wave coefficients H/2 and H divided by 8 sin(π/16).",
+     "units": "µs, samples, Hz and V",
+     "tolerance": "Exact trigger and bin, amplitudes rounded to six places",
+     "evidence": "Read the installed setup, loading, scope, spectrum and separate sweep verdicts.",
+     "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
+    },
+    {
+     "claim": "Recover and reproduce the saved source waveform and the two sweep verdicts in a fresh installation.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_loaded_probe_reopen"
+     },
+     "positive": "Read the original setup, capture and spectrum before pressing Run instruments.",
+     "failure": "A missing recorded digest or a changed recipe cannot count as reproduction. Keep the failed second assertion.",
+     "expected": "The full recorded digest repeats with a 1 kHz line at 1.067881 V and just one of the two candidates passing.",
+     "independent": "The divider with R2 at 1 kΩ reaches 5/3 V and at 2 kΩ reaches 2 V, outside the 1 mV limit.",
+     "units": "V, Hz and assertions",
+     "tolerance": "Exact digest and verdicts with amplitudes rounded to six places",
+     "evidence": "Saved setup, scope and spectrum plus the repeated Instrument results.",
+     "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
     }
    ]
   },
@@ -9653,6 +9728,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
+    },
+    {
+     "claim": "Inject three faults into the installed divider and adopt only the passing change on its original base.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_loaded_probe_reopen"
+     },
+     "positive": "Trial an open, a short and a reduction of R2 by half. Check the preserved working trace and read back the adopted result.",
+     "failure": "Reject the open for adoption and reject another application of the previously accepted drift.",
+     "expected": "The ideal output is 10/3 V before adoption. The open gives 5 V, the short gives 0 V and the drift gives 2.5 V.",
+     "independent": "Apply 5 R2 divided by the sum of R1 and R2 with a 1 kΩ upper leg, including the open and short limits.",
+     "units": "V and Ω",
+     "tolerance": "Six places on readings, exact revision refusals and verdicts",
+     "evidence": "Trial results and marks, the original trace before and after acceptance, and the repeated ideal measurement.",
      "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
     }
    ]

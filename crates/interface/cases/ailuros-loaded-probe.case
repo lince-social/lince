@@ -110,6 +110,94 @@ wait for label "Experiment notice" in "Ailuros Project" value "cancelled · its 
 expect label "Trace" in "Ailuros Project" count 4
 workload end "ailuros.stop"
 
+# Compile the actual two-resistor sheet. Only the instrument recipe supplies VS.
+click button "Compile circuit" in "Ailuros Project"
+wait for label "Solve groups" in "Ailuros Project" value "group 1 · 2 parts (*R1*) · 2 unknowns · reference J1.3 (RET)"
+expect label "Solve groups" in "Ailuros Project" value "group 1 · 2 parts (*R2*) · 2 unknowns · reference J1.3 (RET)"
+click button "New instruments" in "Ailuros Project"
+wait for label "Instrument setup" in "Ailuros Project" value "instruments · reference J1.3 (RET) · 27 °C*"
+click field "Instrument source terminal" in "Ailuros Project"
+type "VIN"
+click button "Add instrument source" in "Ailuros Project"
+click field "Probe terminal" in "Ailuros Project"
+type "SENSE"
+click field "Probe input resistance" in "Ailuros Project"
+type "1 kΩ"
+click button "Add voltage probe" in "Ailuros Project"
+click field "Probe part" in "Ailuros Project"
+type "VS"
+click button "Add current probe" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "refused · sense is already a probe or a source here"
+click field "Probe name" in "Ailuros Project"
+key Ctrl+A
+type "supply"
+click button "Add current probe" in "Ailuros Project"
+wait for label "Instrument setup" in "Ailuros Project" value "*source VS: 5 V at J1.1 (VIN)*probe sense: volts at J1.2 (SENSE) against the reference, 1000 Ω meter*probe supply: amperes through VS*"
+
+# A 1 kHz square wave begins halfway between two samples. Record four whole cycles.
+click field "Stimulus target" in "Ailuros Project"
+type "VS"
+click field "Stimulus values" in "Ailuros Project"
+type "0 V"
+click button "Add stimulus" in "Ailuros Project"
+click field "Stimulus values" in "Ailuros Project"
+key Ctrl+A
+type "5 V, 0 V"
+click field "Stimulus at" in "Ailuros Project"
+type "31.25 µs"
+click field "Stimulus every" in "Ailuros Project"
+type "500 µs"
+click button "Add stimulus" in "Ailuros Project"
+click field "Sample period" in "Ailuros Project"
+key Ctrl+A
+type "62.5 µs"
+click field "Stop time" in "Ailuros Project"
+key Ctrl+A
+type "4 ms"
+click button "Set clock" in "Ailuros Project"
+click field "Time tolerance" in "Ailuros Project"
+key Ctrl+A
+type "62.5 µs"
+click button "Set tolerances" in "Ailuros Project"
+click field "Trigger condition" in "Ailuros Project"
+key Ctrl+A
+type "above 0.8 V"
+click field "Scope period" in "Ailuros Project"
+key Ctrl+A
+type "62.5 µs"
+click field "Before trigger" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "After trigger" in "Ailuros Project"
+key Ctrl+A
+type "63"
+click field "Scope window" in "Ailuros Project"
+key Ctrl+A
+type "4 ms"
+click button "Set scope" in "Ailuros Project"
+click field "Spectrum window" in "Ailuros Project"
+key Ctrl+A
+type "rectangular"
+click button "Set spectrum" in "Ailuros Project"
+click field "Sweep target" in "Ailuros Project"
+type "R2"
+click field "Sweep values" in "Ailuros Project"
+type "1 kΩ, 2 kΩ"
+click button "Set sweep" in "Ailuros Project"
+click field "Assertion text" in "Ailuros Project"
+type "at 250 µs is 1.666667 V"
+click button "Add assertion" in "Ailuros Project"
+wait for label "Instrument setup" in "Ailuros Project" value "*stimulus VS volts 0 V for the whole trial*5 V, 0 V stepped every 500 µs from 31.25 µs*sweep R2 ohms over 1000 Ω, 2000 Ω*assert sense*clock a sample every 62.5 µs to 4000 µs*tolerances 0.001*62.5 µs for a crossing*scope sense triggered on sense at or above 0.8*spectrum sense through a rectangular window"
+
+# With the 1 kΩ shunt, the plateaus are 5/3 and 2 V. The second must fail the first one's limit.
+# For H = 5/3, the 16-sample square wave has DC H/2 and fundamental H / (8 sin(π/16)).
+click button "Run instruments" in "Ailuros Project"
+wait for label "Instrument results" in "Ailuros Project" value "circuit revision * · results *swept to 1000: 1 of 1 assertions passed*pass*swept to 2000: 0 of 1 assertions passed, not passed*fail*"
+expect label "Instrument loading" in "Ailuros Project" value "swept to 1000: sense with a 1000 Ω meter: 1.666667 V against 2.500000 V ideal*swept to 2000: sense with a 1000 Ω meter: 2.000000 V against 3.333333 V ideal*"
+expect label "Instrument scope" in "Ailuros Project" value "done · trigger 62.5 µs · 64 samples, *sense: * to 1.666667 V, mean 0.833333, 1.666667 peak to peak*"
+expect label "Instrument spectrum" in "Ailuros Project" value "sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 0.833333 at 0 Hz, largest 1.067881 at 1000 Hz"
+expect label "Trace" in "Ailuros Project" count 4
+
 # Save. The reopen is the next case's.
 click button "Save revision" in "Ailuros Project"
 wait for field "Name" in "File picker"

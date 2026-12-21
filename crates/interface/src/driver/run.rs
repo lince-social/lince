@@ -92,10 +92,21 @@ struct Seen {
 }
 
 impl Seen {
+    fn button_target(&self) -> Option<(u32, lince_wire::NodeRef, u32)> {
+        self.found.button_binding.map(|binding| {
+            (
+                self.found.item,
+                lince_wire::NodeRef(self.found.node),
+                binding,
+            )
+        })
+    }
+
     /// Rebuilding a row at the same position can replace the handler.
     fn same_target(&self, other: &Self) -> bool {
         self.found.item == other.found.item
             && self.found.node == other.found.node
+            && self.found.button_binding == other.found.button_binding
             && self.visible.zip(other.visible).is_some_and(|(a, b)| {
                 a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= 0.5)
             })
@@ -980,6 +991,7 @@ impl Run<'_> {
         // is asked next: the Stage takes control messages in order and routes a press as it takes
         // it, and the Content thread handles routed input before what is posted to it.
         self.stage_caught_up()?;
+        let mut missed = None;
         for _ in 0..4 {
             // The control's page has finished rebuilding: no reactive work waits, its item is
             // neither waiting for a build nor laid out stale. A press now lands on the page that
@@ -1028,11 +1040,32 @@ impl Run<'_> {
             self.pointer(p, PointerCtl::Motion);
             thread::sleep(Duration::from_millis(40));
             let again = self.one(t)?;
-            if seen.same_target(&again) {
-                return Ok((again, p));
+            if !seen.same_target(&again) {
+                continue;
             }
+            // Scrolling can change the point under the pointer without a new
+            // Content map. Check the last flip before sending a single press.
+            if let Some(expected) = again.button_target() {
+                let (reply, rx) = std::sync::mpsc::channel();
+                self.send(StageCtl::DisplayedControl {
+                    output: 0,
+                    pos: p,
+                    reply,
+                });
+                let actual = rx
+                    .recv_timeout(Duration::from_secs(5))
+                    .map_err(|_| "the Stage did not answer the displayed control probe")?;
+                if actual != Some(expected) {
+                    missed = Some(format!(
+                        "{t} at {p:?} needs {expected:?}, the output shows {actual:?}"
+                    ));
+                    self.send(StageCtl::Redraw { output: 0 });
+                    continue;
+                }
+            }
+            return Ok((again, p));
         }
-        Err(format!("{t} kept moving"))
+        Err(missed.unwrap_or_else(|| format!("{t} kept moving")))
     }
 
     fn hit_turn(&mut self, item: u32) -> Result<(Option<u64>, u64), String> {
@@ -2753,6 +2786,65 @@ mod tests {
         assert_eq!(report["images_landed"], 2);
         assert_eq!(report["mean_image_landing_ms"], 2.5);
         assert!(Sample::start(&s).finish(&s)["mean_image_landing_ms"].is_null());
+    }
+
+    #[test]
+    fn a_button_rebound_at_the_same_place_waits_for_its_displayed_generation() {
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_controls::look;
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(c, block, [800., 480.]);
+        stage.w().add_item(
+            1,
+            "Bench",
+            Rc::new(|w: &mut World, _, root| {
+                look::button(w, root, "Change part value", |_| {});
+            }),
+        );
+        stage.place(1, [0., 0.], [320., 96.], lince_wire::Lod::Live);
+        stage.pump();
+        let read = |w: &World| {
+            let found = find::look(
+                w,
+                &Target {
+                    role: Some(Role::Button),
+                    name: "Change part value".into(),
+                    nth: None,
+                    within: Some("Bench".into()),
+                },
+            )
+            .pop()
+            .unwrap();
+            let at = Some(found.rect);
+            Seen {
+                found,
+                at,
+                visible: at,
+                placed: at,
+                hidden: false,
+            }
+        };
+        let before = read(stage.w());
+        let [x, y, width, height] = before.at.unwrap();
+        let shown = |s: &StageDouble| {
+            s.hit([x + width / 2., y + height / 2.])
+                .map(|(item, node, binding, ..)| (item, node, binding))
+        };
+        assert!(before.button_target().is_some());
+        assert_eq!(shown(&stage), before.button_target());
+        look::make_button(
+            stage.w(),
+            before.found.node,
+            Some("Change part value".into()),
+            |_| {},
+        );
+        let rebound = read(stage.w());
+        assert_eq!(rebound.at, before.at);
+        assert!(!before.same_target(&rebound));
+        assert_ne!(shown(&stage), rebound.button_target());
+        stage.pump();
+        assert!(rebound.same_target(&read(stage.w())));
+        assert_eq!(shown(&stage), rebound.button_target());
     }
 
     /// A press handled and not yet answered: its handler set a signal whose effect rebuilds the

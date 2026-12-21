@@ -2412,6 +2412,17 @@ impl<H: Host> Stage<H> {
                 StageCtl::HitProbe { item, reply } => {
                     let _ = reply.send(self.hit_probe(item));
                 }
+                StageCtl::DisplayedControl { output, pos, reply } => {
+                    let target = match self.press_hit(output as usize, pos) {
+                        Some(input::Hit::Item {
+                            item,
+                            region: Some((node, binding, ..)),
+                            ..
+                        }) => Some((item, node, binding)),
+                        _ => None,
+                    };
+                    let _ = reply.send(target);
+                }
                 StageCtl::ItemBox { item, reply } => {
                     let b = self.item_row(item).map(|row| {
                         let pl = &self.shell.placements;

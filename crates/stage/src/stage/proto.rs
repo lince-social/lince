@@ -351,6 +351,12 @@ pub enum StageCtl {
         item: ItemId,
         reply: mpsc::Sender<crate::stage::HitProbe>,
     },
+    /// Native receiver of a press at this device point in the displayed frame.
+    DisplayedControl {
+        output: u8,
+        pos: [f64; 2],
+        reply: mpsc::Sender<Option<(ItemId, lince_wire::NodeRef, u32)>>,
+    },
     /// An item's placement: its centre (world) and its box size, or `None`.
     ItemBox {
         item: ItemId,

@@ -26282,6 +26282,24 @@
      "tolerance": "exact",
      "evidence": "per-copy counters, emitted changes, event backlog and electrical steps",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Each foreground edit reaches the button and binding displayed for this visit.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/run.rs",
+       "name": "a_button_rebound_at_the_same_place_waits_for_its_displayed_generation"
+      }
+     },
+     "positive": "Show Change part value, bind a different handler to that row, present a frame and inspect the receiver.",
+     "failure": "A new handler at unchanged coordinates must not satisfy the previous visit before the next flip.",
+     "expected": "The old receiver matches initially, differs after rebinding and matches the new binding after presentation.",
+     "independent": "Compare Content's handler generation with the region in the Stage double's last displayed map.",
+     "units": "item, node, generation",
+     "tolerance": "exact identity",
+     "evidence": "Run the packaged Workspace task, including preview and confirm on every R2 edit.",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

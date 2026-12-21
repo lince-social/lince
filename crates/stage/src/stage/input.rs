@@ -3625,16 +3625,18 @@ impl<H: Host> Stage<H> {
         self.world_to_item(row, world)
     }
 
+    pub(super) fn press_hit(&self, o: usize, pos: [f64; 2]) -> Option<Hit> {
+        self.confined_hit(o, pos)
+            .or_else(|| self.hit_displayed(o, pos))
+    }
+
     fn pointer_press(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
         if matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
             return;
         }
         self.cancel_kanban_drag();
         self.seat.drag_button = 0;
-        let Some(hit) = self
-            .confined_hit(o, pos)
-            .or_else(|| self.hit_displayed(o, pos))
-        else {
+        let Some(hit) = self.press_hit(o, pos) else {
             return;
         };
         let view = hit.view();

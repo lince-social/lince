@@ -30,6 +30,8 @@ pub struct Found {
     pub item_title: Arc<str>,
     /// Its row; an item's own group has its root row.
     pub node: NodeIdx,
+    /// A simple button owns its hit. Compound controls may delegate to a child.
+    pub button_binding: Option<u32>,
     /// Where its hit region is: the inner slot and the box in that slot's space.
     pub slot: u32,
     pub rect: [f32; 4],
@@ -110,6 +112,11 @@ fn control(w: &World, n: NodeIdx, target: Option<&Target>) -> Option<Found> {
         item,
         item_title: it.title.clone(),
         node: n,
+        button_binding: (s.role == Role::Button
+            && !s.disabled
+            && w.rows.handlers.get(&n).is_some_and(|h| h.click.is_some())
+            && w.rows.children(n).next().is_none())
+        .then(|| w.rows.ver[n as usize]),
         slot,
         rect,
         viewports,
@@ -139,6 +146,7 @@ fn group(w: &World, item: u32) -> Option<Found> {
         item,
         item_title: it.title.clone(),
         node: it.root,
+        button_binding: None,
         slot,
         rect,
         viewports: Vec::new(),

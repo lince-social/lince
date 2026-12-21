@@ -20,17 +20,42 @@ fn execute(s: &mut Session, stage: Step, version: &str) -> Record {
     review
 }
 
-fn inspect(s: &Session, choice: &Selection, plan: &Plan) {
+fn inspect(s: &Session, choice: &Selection, plan: &Plan, route: &Record) {
     let process = Process::read(s, &choice.process).unwrap();
     let tech = chip::library::Technology::read(s, &process, choice).unwrap();
-    let def = chip::product(STUDY, "layout", "route.def").unwrap();
-    let layout = chip::layout::Layout::read(chip::text(s, &def).unwrap(), &tech, plan).unwrap();
+    let def = route.product_text(s, "layout", "route.def").unwrap();
+    let spef = route.product_text(s, "extraction", "parasitics.spef").unwrap();
+    let routed = route.product_text(s, "layout", "layout.v").unwrap();
+    // The only design here is the synthetic registered adder. Show the
+    // router's actual port directions even if an independent reader fails.
+    println!("Routed interface\n{}", routed.lines().take(14).collect::<Vec<_>>().join("\n"));
+    let layout = chip::layout::Layout::read(def, &tech, plan);
+    let rc = chip::spef::parse(spef);
+    if let Err(reason) = &layout {
+        println!("DEF readback · {reason}");
+        for section in ["COMPONENTS", "PINS", "SPECIALNETS", "NETS"] {
+            if let Some(start) = def.lines().position(|line| line.starts_with(section)) {
+                for line in def.lines().skip(start).take(8) {
+                    println!("{}", line.chars().take(160).collect::<String>());
+                }
+            }
+        }
+    }
+    if let Err(reason) = &rc {
+        println!("SPEF readback · {reason}");
+        let row = reason.split_whitespace().last()
+            .and_then(|n| n.trim_end_matches('.').parse::<usize>().ok())
+            .unwrap_or(1);
+        for (i, line) in spef.lines().enumerate().skip(row.saturating_sub(4)).take(8) {
+            println!("{} {}", i + 1, line.chars().take(160).collect::<String>());
+        }
+    }
+    let layout = layout.unwrap();
     for gate in &plan.gates {
         let trace = layout.describe(gate, &tech).unwrap();
         assert!(trace.contains(&gate.name), "{trace}");
     }
-    let spef = chip::product(STUDY, "extraction", "parasitics.spef").unwrap();
-    let rc = chip::spef::parse(chip::text(s, &spef).unwrap()).unwrap();
+    let rc = rc.unwrap();
     assert!(!rc.is_empty());
     let differences = chip::spef::compare(&layout, &rc);
     assert!(differences.is_empty(), "{differences:?}");
@@ -46,8 +71,7 @@ fn inspect(s: &Session, choice: &Selection, plan: &Plan) {
     // Match the routed Verilog and each buffered path to the logical
     // driver before attributing capacitance or transitions to that net.
     use chip::verification::{connectivity, power};
-    let routed = chip::product(STUDY, "layout", "layout.v").unwrap();
-    connectivity::netlist(chip::text(s, &routed).unwrap(), &layout, &tech).unwrap();
+    connectivity::netlist(routed, &layout, &tech).unwrap();
     let logical = connectivity::correspondence(&layout, plan, &tech).unwrap();
     let tile = Key::new(Native::KIND, "tile")
         .unwrap()
@@ -125,7 +149,9 @@ fn route_and_time_registered_pixels() {
         // Read back physical results independently. A broken contact must
         // not hide a separate constraint failure (or vice versa).
         let physical = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            inspect(s, &choice, &mapping.plan);
+            assert!(chip::text(s, &chip::product(STUDY, "layout", "route.def").unwrap()).is_err());
+            assert!(route.product_text(s, "layout", "mapped.v").is_err());
+            inspect(s, &choice, &mapping.plan, &route);
         }));
         let stage = Step::Timing("tt".into());
         let timing = execute(s, stage.clone(), "3.1.0");
@@ -153,6 +179,7 @@ fn route_and_time_registered_pixels() {
         let why = previous.review(s).unwrap_err();
         assert!(why.contains(&choice.constraints), "{why}");
         assert!(jobs::prepare(s, STUDY, stage).is_err());
+        assert!(route.product_text(s, "layout", "route.def").is_err());
         println!("Constraint edit withdrew the retained timing result · {why}");
     });
 }

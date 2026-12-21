@@ -210,14 +210,80 @@ fn interface(header: &str, declarations: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+/// A routed block can expose the two PDN terminals as top-level inouts
+/// even in a signal-only export. Preserve the raw output and the complete
+/// DEF. Exclude only the kit's declared pair from the timing interface,
+/// only if neither occurs anywhere in the logic. Register all other ports
+/// and connections exactly as written by the router.
+pub(crate) fn timing_netlist<'a>(
+    src: &'a str,
+    kit: &crate::silicon::technology::Kit,
+) -> Result<std::borrow::Cow<'a, str>, String> {
+    use std::borrow::Cow;
+
+    if src.len() > 16 * 1024 * 1024 {
+        return Err("Use a small structural netlist.".into());
+    }
+    if !src.split_whitespace().any(|word| word == "inout") {
+        return Ok(Cow::Borrowed(src));
+    }
+    kit.check()?;
+    let supplies = [kit.routing.power.as_str(), kit.routing.ground.as_str()];
+    let bad = "Only the two unused scalar power and ground terminals may be inouts.";
+    let (header, body) = src.split_once(';').ok_or(bad)?;
+    let (top, ports) = header.split_once('(').ok_or(bad)?;
+    let ports = ports.trim_end().strip_suffix(')').ok_or(bad)?;
+    let mut seen = BTreeSet::new();
+    let mut signals = Vec::new();
+    for name in ports.split(',').map(str::trim) {
+        if supplies.contains(&name) {
+            if !seen.insert(name) {
+                return Err(bad.into());
+            }
+        } else {
+            signals.push(name);
+        }
+    }
+    if seen.len() != 2 {
+        return Err(bad.into());
+    }
+    let header = format!("{top}({})", signals.join(", "));
+    let mut view = format!("{header};");
+    let mut declarations = Vec::new();
+    for part in body.split_inclusive(';') {
+        let line = part.trim().trim_end_matches(';');
+        let mut words = line.split_whitespace();
+        match words.next() {
+            Some("inout") => {
+                let name = words.next().ok_or(bad)?;
+                if words.next().is_some() || !seen.remove(name) {
+                    return Err(bad.into());
+                }
+                continue;
+            }
+            Some("input" | "output") => declarations.push(line),
+            _ => {}
+        }
+        if part.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$')
+            .any(|word| supplies.contains(&word))
+        {
+            return Err(bad.into());
+        }
+        view.push_str(part);
+    }
+    if !seen.is_empty() {
+        return Err(bad.into());
+    }
+    interface(&header, &declarations)?;
+    Ok(Cow::Owned(view))
+}
+
 /// Check that the routed structural Verilog submitted to STA names the
 /// very same physical instances and pins. No behavioral replacements,
 /// assignments, parameters or HDL commands are interpreted here.
 pub fn netlist(src: &str, l: &Layout, t: &Technology) -> Result<(), String> {
-    if src.len() > 16 * 1024 * 1024 {
-        return Err("Use a small structural netlist.".into());
-    }
-    let src = src
+    let signal = timing_netlist(src, &t.kit)?;
+    let src = signal
         .lines()
         .map(|v| v.split("//").next().unwrap_or_default())
         .collect::<Vec<_>>()
@@ -313,6 +379,43 @@ pub fn netlist(src: &str, l: &Layout, t: &Technology) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::interface;
+
+    #[test]
+    fn the_timing_view_separates_only_the_two_unused_process_supplies() {
+        use super::timing_netlist;
+        let kit = crate::silicon::library::template::kit();
+        let raw = "module lince_top (VSS, bias, clk, pixel, VDD, result);
+ inout VDD;
+ input [7:0] bias;
+ input clk;
+ inout VSS;
+ input [7:0] pixel;
+ output [7:0] result;
+ DFF_X1 g0 (.D(pixel[0]), .CK(clk), .Q(p0));
+endmodule";
+        let expected = "module lince_top (bias, clk, pixel, result);
+ input [7:0] bias;
+ input clk;
+ input [7:0] pixel;
+ output [7:0] result;
+ DFF_X1 g0 (.D(pixel[0]), .CK(clk), .Q(p0));
+endmodule";
+        assert_eq!(timing_netlist(raw, &kit).unwrap(), expected);
+        assert_eq!(timing_netlist(expected, &kit).unwrap(), expected);
+        for bad in [
+            raw.replace("VSS", "stray"),
+            raw.replace("VDD,", "VSS,"),
+            raw.replace("inout VDD;", ""),
+            raw.replace("inout VSS", "input VSS"),
+            raw.replace("pixel[0]", "VDD"),
+            raw.replace("7:0", "0:7"),
+            raw.replace("output", "input"),
+            raw.replace("input clk;", "input clk; inout extra;"),
+        ] {
+            assert!(timing_netlist(&bad, &kit).is_err(), "{bad}");
+        }
+    }
+
     #[test]
     fn routed_ports_preserve_bit_order_direction_and_identity() {
         let header =

@@ -121,6 +121,27 @@ impl Record {
         }
         Ok(r)
     }
+    /// Read an output of this job. An editable source at the same path, a
+    /// stale product or bytes from another invocation cannot stand in for it.
+    pub fn product_text<'a>(
+        &self,
+        s: &'a Session,
+        stage: &str,
+        file: &str,
+    ) -> Result<&'a str, String> {
+        let path = product(&self.study, stage, file)?;
+        self.inputs.intact(s)?;
+        let item = s.require_current(&path)?;
+        if self.products.0.get(&path) != Some(&item.digest)
+            || item.role != Role::Derived
+            || item.producer.as_ref() != Some(&self.producer)
+            || item.inputs.iter().ne(self.inputs.0.keys())
+        {
+            return Err(format!("Use the reviewed job's own derived product for {path}."));
+        }
+        std::str::from_utf8(&item.bytes).map_err(|_| format!("Use UTF-8 text for {path}."))
+    }
+
     pub fn carry(&self, s: &Session, dst: &mut Versions) -> Result<(), String> {
         self.inputs.current(s)?;
         self.products.current(s)?;
@@ -218,14 +239,14 @@ impl Request {
                 let route =
                     Self::prepare(s, study, c, plan, inputs.clone(), Step::Route)?.review(s)?;
                 route.carry(s, &mut inputs)?;
+                let netlist = verification::connectivity::timing_netlist(
+                    route.product_text(s, "layout", "layout.v")?, &kit,
+                )?;
                 arguments.extend([
-                    (
-                        "netlist",
-                        member(s, &product(study, "layout", "layout.v")?)?,
-                    ),
+                    ("netlist", netlist.into_owned().into_bytes()),
                     (
                         "spef",
-                        member(s, &product(study, "extraction", "parasitics.spef")?)?,
+                        route.product_text(s, "extraction", "parasitics.spef")?.as_bytes().to_vec(),
                     ),
                     ("script", script::timing(name)?.into_bytes()),
                 ]);

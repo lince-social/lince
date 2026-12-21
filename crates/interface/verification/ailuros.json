@@ -17785,6 +17785,24 @@
      "tolerance": "exact counts, cut from [10, 10] to [50, 50], 0.400000 Ω",
      "evidence": "Inspect the CK tap, n1.G, connected copper and cell checks from the installed controls.",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Keep the router's two unused supply terminals separate from timed data and clock paths.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/src/silicon/verification/connectivity.rs",
+       "name": "the_timing_view_separates_only_the_two_unused_process_supplies"
+      }
+     },
+     "positive": "Compare a routed interface carrying both scalar process rails against the same signal-only interface.",
+     "failure": "Try a renamed, repeated, missing, redirected or connected supply, a spare input and reversed bus or direction.",
+     "expected": "Only the two unreferenced inouts of the selected kit can be excluded from timing. Keep every logic connection and bus position.",
+     "independent": "Compare the exact reconstructed Verilog to a literal module, then alter each boundary separately.",
+     "units": "ports and bits",
+     "tolerance": "Exact role, name, direction and bus order",
+     "evidence": "Both forms yield the same timed logic and every tampered port map is rejected.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."

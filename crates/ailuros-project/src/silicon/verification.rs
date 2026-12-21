@@ -260,12 +260,7 @@ impl Frozen {
             r.carry(s, &mut inputs)?;
             timing.push(r)
         }
-        let read = |stage, file| -> Result<String, String> {
-            let p = product(study, stage, file)?;
-            std::str::from_utf8(s.bytes_of(&p).ok_or_else(|| format!("Missing {p}."))?)
-                .map(str::to_owned)
-                .map_err(|e| e.to_string())
-        };
+        let read = |stage, file| route.product_text(s, stage, file).map(str::to_owned);
         Ok(Self {
             inputs,
             study: study.into(),

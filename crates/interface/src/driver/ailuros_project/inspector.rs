@@ -58,32 +58,14 @@ fn attach(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(reading) = shared.work.reading.borrow().clone() else {
                 return v.say(w, "Nothing has been predicted yet: run the circuit first.");
             };
-            let which = w.get(shared.work.experiment.which());
-            let read = super::operating::Digests::of(shared.session.borrow().sources());
-            let key = format!("{}|{}|{}|{}", at.to_text(), reading.text, which.name(), read.sheet);
-            let result = match lince_ailuros_project::objects::ObjectRef::result(
-                &shared.project,
-                "operating-point",
-                &lince_ailuros_project::session::sha256_hex(key.as_bytes()),
-            ) {
-                Ok(r) => r,
-                Err(why) => return v.say(w, format!("Attach operating point refused: {why}")),
-            };
-            let said = format!(
-                "Attached {} to {} ({}).",
-                reading.text,
-                at.label(),
-                which.name()
-            );
-            *shared.work.attached.borrow_mut() = Some(super::operating::Attached {
-                at,
-                result,
-                reading,
-                which,
-                read,
-            });
-            shared.changed(w);
-            v.say(w, said);
+            let outcome = reading.attach(&mut shared.session.borrow_mut(), &at);
+            match outcome {
+                Ok(said) => {
+                    shared.changed(w);
+                    v.say(w, said);
+                }
+                Err(why) => v.say(w, format!("Attach operating point refused: {why}")),
+            }
         });
     }
     let v = view.clone();
@@ -92,12 +74,7 @@ fn attach(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             return Arc::from("no project opened");
         };
         let _ = w.get(shared.turn);
-        let attached = shared.work.attached.borrow();
-        let Some(attached) = attached.as_ref() else {
-            return Arc::from("no operating point attached");
-        };
-        let now = super::operating::Digests::of(shared.session.borrow().sources());
-        Arc::from(super::operating::text(attached, &now).as_str())
+        Arc::from(super::operating::attached(&shared.session.borrow()))
     });
 }
 
@@ -359,11 +336,10 @@ fn trust(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 .unwrap_or_else(|| "no check has run".to_owned());
             match reading {
                 Some(q) => Arc::from(format!(
-                    "{} · operating point on {} · assumptions: probe loading as typed, the \
-                     authored conductive groups · numerical status: {numerical} · uncertainty: \
-                     unknown, no measured tolerance or temperature coefficient is on file",
-                    q.text,
-                    which.name()
+                    "{} · assumptions: probe loading as typed, the authored conductive groups · \
+                     numerical status: {numerical} · uncertainty: unknown, no measured tolerance \
+                     or temperature coefficient is on file",
+                    q.describe(&shared.session.borrow()),
                 )),
                 None => Arc::from(format!(
                     "untested · nothing has been predicted for {} yet · numerical status: \

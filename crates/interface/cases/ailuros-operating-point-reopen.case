@@ -1,0 +1,38 @@
+# The earlier trace still belongs to the same pin and run. 2 kΩ in parallel with
+# 1 kΩ is 2/3 kΩ so the new divider reading is 5 × (2/3) / (1 + 2/3) = 2 V.
+case ailuros_operating_point_reopen
+after "ailuros_operating_point"
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-operating-point-reopen"
+grant read "ailuros-operating-point/Divider.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-operating-point/Divider.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Divider.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Divider · revision *"
+
+click button "Inspector" in "Ailuros Project"
+wait for label "Attached result" in "Ailuros Project" value "J1.2 (SENSE) reads 1.666667 V (As drawn) · stale after a topology or value edit on the sheet · * run 2"
+wait for label "Experiment setup" in "Ailuros Project" value "*observe J1.2 (SENSE)*meter 1000 Ω input resistance"
+click button "Run native solver" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "run 3 · *"
+expect label "Experiment reading" in "Ailuros Project" number 2 within 0.001
+wait for label "Attached result" in "Ailuros Project" value "J1.2 (SENSE) reads 1.666667 V (As drawn) · stale after a topology or value edit on the sheet · * run 2"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "J1.2"
+click button "Select sheet terminal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected J1.2."
+click button "Attach operating point" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Attached J1.2 (SENSE) reads 2.000000 V (As drawn)."
+wait for label "Attached result" in "Ailuros Project" value "J1.2 (SENSE) reads 2.000000 V* (As drawn) · current: nothing it read has changed · * run 3"

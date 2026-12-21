@@ -99,9 +99,7 @@ pub(crate) struct Work {
     /// The lamps' instant at which the clock was paused.
     pub(crate) paused_at: Cell<Option<u64>>,
     /// The reading adopted from the last landed result, with its unit.
-    pub(crate) reading: RefCell<Option<Quantity>>,
-    /// The reading attached to a terminal with what it read ([`super::operating`]).
-    pub(crate) attached: RefCell<Option<super::operating::Attached>>,
+    pub(crate) reading: RefCell<Option<super::operating::Prediction>>,
     /// How many electrical groups are solving: one per lamp in detail, written from
     /// [`super::lamps::Lamps::solvers`] each time the lamps advance. A second view of a meter adds
     /// none.
@@ -175,7 +173,6 @@ impl Work {
             behind_ns: Cell::new(0),
             paused_at: Cell::new(None),
             reading: RefCell::default(),
-            attached: RefCell::default(),
             solvers,
             edges,
             view_edges,

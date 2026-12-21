@@ -49,7 +49,7 @@ use std::time::Duration;
 
 use lince_ailuros_package::Role;
 use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, Landed, Outcome, Reply, Running};
-use lince_ailuros_project::objects::{ObjectKey, ObjectRef, Quantity};
+use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
 use lince_ailuros_project::power::{PathGraph, saved};
 use lince_ailuros_project::session::{Edit, Session, Started, sha256_hex};
 use lince_content::reactive::{RtExt, Signal};
@@ -461,6 +461,9 @@ pub struct Lead {
 pub struct Parasitics {
     /// The path's name, as the builder selected it.
     pub path: String,
+    /// The traced member and its upstream inputs at selection, even if a later
+    /// extraction happens to give the same resistance.
+    pub basis: String,
     /// The supply side, in order from the source.
     pub supply: Vec<Lead>,
     /// The return side, in order back to the source.
@@ -492,9 +495,18 @@ impl Parasitics {
         };
         Ok(Parasitics {
             path: name.to_owned(),
+            basis: String::new(),
             supply: path.supply.iter().map(&lead).collect::<Result<_, _>>()?,
             returns: path.returns.iter().map(&lead).collect::<Result<_, _>>()?,
         })
+    }
+
+    fn kept(session: &Session, path: &str, graph: &PathGraph) -> Result<Self, String> {
+        let staged = session.require_current(path)?;
+        let mut selected = Self::from_path(path, graph)?;
+        selected.basis = session.derived_versions().remove(path)
+            .unwrap_or_else(|| staged.digest.clone());
+        Ok(selected)
     }
 
     fn line(&self) -> String {
@@ -562,7 +574,7 @@ pub fn select_parasitics(session: &Session, typed: &str) -> Result<Parasitics, S
             .find(|(path, _)| path == typed || path_name(path) == typed)
             .ok_or_else(|| format!("12 keeps no traced path {typed}; it keeps {}", names()))?
     };
-    Parasitics::from_path(path, graph)
+    Parasitics::kept(session, path, graph)
 }
 
 /// What the recipe's parasitics are, said against what 12 keeps now: ideal wires, the selected
@@ -585,7 +597,7 @@ pub fn parasitics_status(session: &Session, setup: &Setup) -> String {
         .traced_paths()
         .into_iter()
         .find(|(path, _)| *path == selected.path)
-        .map(|(path, graph)| Parasitics::from_path(&path, &graph));
+        .map(|(path, graph)| Parasitics::kept(session, &path, &graph));
     match now {
         Some(Ok(now)) if now == *selected => format!("selected from 12 · {}", selected.line()),
         Some(_) => format!(
@@ -1196,7 +1208,7 @@ pub fn save(session: &mut Session, setup: &Setup) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn input_path(digest: &str) -> String {
+pub(crate) fn input_path(digest: &str) -> String {
     format!("experiments/inputs/{digest}.ref")
 }
 
@@ -1374,7 +1386,10 @@ pub fn start_native(session: &mut Session, id: &str) -> Result<NativeStart, Stri
     match session.start_local(spec).map_err(|e| e.to_string())? {
         Started::Reused(result) => Ok(NativeStart::Reused {
             result,
-            trace: traces(session, id)?.pop(),
+            trace: traces(session, id)?.into_iter().rev().find(|t| {
+                t.inputs == trace.inputs && t.experiment == trace.experiment
+                    && t.sheet_digest == trace.sheet_digest && t.conditions == trace.conditions
+            }),
         }),
         Started::Running(running) => Ok(NativeStart::Started(NativeRun {
             id: id.to_owned(),
@@ -2233,7 +2248,9 @@ pub(crate) fn view(
                         // The same recipe and sheet: nothing is solved, the kept answer stands.
                         let said = match trace {
                             Some(t) => {
-                                adopt_reading(&shared, &t);
+                                if let Err(why) = adopt_reading(&shared, &id, &t) {
+                                    return finish(w, &shared, notice, Err(why));
+                                }
                                 format!(
                                     "reused, inputs unchanged · run {} · {} · {:.6} V · {result}",
                                     t.run,
@@ -2241,7 +2258,11 @@ pub(crate) fn view(
                                     t.volts
                                 )
                             }
-                            None => format!("reused, inputs unchanged · {result}"),
+                            None => {
+                                shared.work.reading.borrow_mut().take();
+                                return finish(w, &shared, notice,
+                                    Err(format!("no matching trace for reused result {result}")));
+                            }
                         };
                         return finish(w, &shared, notice, Ok(said));
                     }
@@ -2280,7 +2301,9 @@ pub(crate) fn view(
                         };
                         let said = match landed {
                             Ok(NativeLanded::Kept(t)) => {
-                                adopt_reading(&landing, &t);
+                                if let Err(why) = adopt_reading(&landing, &id, &t) {
+                                    return finish(w, &landing, notice, Err(why));
+                                }
                                 Ok(format!(
                                     "run {} · {} · {:.6} V · kept beside the earlier traces",
                                     t.run,
@@ -3205,13 +3228,13 @@ pub(super) fn quantity(text: &str, unit: &str) -> Result<f64, String> {
     Ok(q.value)
 }
 
-/// A native trace as the adopted reading, for the Inspector's "What did it predict?".
-fn adopt_reading(shared: &Shared, t: &Trace) {
-    *shared.work.reading.borrow_mut() = Some(Quantity {
-        value: t.volts,
-        unit: "V".to_owned(),
-        text: format!("{} reads {:.6} V", t.observed, t.volts),
-    });
+/// The Inspector follows the trace that landed, including when the solver reused it.
+fn adopt_reading(shared: &Shared, id: &str, t: &Trace) -> Result<(), String> {
+    use crate::driver::ailuros_project::operating::Prediction;
+    let mut reading = shared.work.reading.borrow_mut();
+    *reading = None;
+    *reading = Some(Prediction::capture(&shared.session.borrow(), id, t)?);
+    Ok(())
 }
 
 /// The open recipe in one line.
@@ -3317,6 +3340,99 @@ pub(super) mod tests {
         assert_eq!(sheet.choose_pin("VIN", vec![pin("R1.1"), vin.clone()]), Ok(vin.clone()));
         assert!(sheet.choose_pin("VIN", vec![pin("R1.1"), pin("R2.1")]).is_err());
         assert!(sheet.choose_pin("VIN", vec![vin, pin("J1.2")]).is_err());
+    }
+
+    /// Attachments track the recipe and its selected supply path across edits.
+    #[test]
+    fn operating_point_keeps_its_pin_and_only_the_geometry_it_read() {
+        use crate::driver::ailuros_project::operating::{Prediction, attached};
+
+        let mut session = opened(std::path::Path::new(ARCHIVE));
+        let pin = j1_2(&session);
+        let (id, _) = new_experiment(&mut session, "", Some(&pin)).unwrap();
+        let sheet = Sheet::of(&session).unwrap();
+        let mut setup = open(&session, &id).unwrap();
+        setup.reference = Some(sheet.resolve("RET").unwrap());
+        setup.source = Some(SourceSpec { plus: sheet.resolve("VIN").unwrap(), volts: 5. });
+        setup.meter = Some(MeterSpec { load_ohms: None });
+        save(&mut session, &setup).unwrap();
+        let ideal = run_native(&mut session, &id).unwrap();
+        let reading = Prediction::capture(&session, &id, &ideal).unwrap();
+        let mut wrong = pin.clone();
+        if let ObjectKey::SheetPin { pin, .. } = &mut wrong.key {
+            *pin = "1".into();
+        }
+        assert!(reading.attach(&mut session, &wrong).is_err());
+        assert_eq!(attached(&session), "no operating point attached");
+        reading.attach(&mut session, &pin).unwrap();
+        assert!(attached(&session).contains("J1.2 (SENSE) reads 2.500000 V"));
+
+        // Change a cutout, then copper. The ideal sheet solve reads neither.
+        let cutout = |s: &mut Session, mm: u32| {
+            s.stage_source(
+                "mechanical/panel.json",
+                format!(r#"{{"cutout_mm":{mm}}}"#).into_bytes(),
+                Role::Source,
+            ).unwrap();
+        };
+        cutout(&mut session, 9);
+        assert!(attached(&session).contains("current after a purely mechanical edit"));
+        let board = "electronics/path.kicad_pcb";
+        let copper = |s: &mut Session, end: u32| {
+            s.stage_source(
+                board,
+                format!(r#"(kicad_pcb (version 20240108)
+                    (segment (start 1 1) (end {end} 1) (width 0.2) (layer "F.Cu") (net 1)))"#)
+                    .into_bytes(),
+                Role::Source,
+            ).unwrap();
+        };
+        copper(&mut session, 10);
+        assert!(attached(&session).contains("current after a board geometry edit"));
+
+        // Now 12 derives the selected path from this board. A real path segment
+        // on each lead affects the native solve. A retrace or stale extraction
+        // cannot be certified by choosing Attach again.
+        let at = |hole: &str| ObjectRef::new(
+            pin.project.clone(),
+            Vec::new(),
+            Discipline::Bench,
+            ObjectKey::Contact { hole: hole.to_owned() },
+        ).unwrap();
+        let path = saved::path("R2").unwrap();
+        let keep = |s: &mut Session, resistance| {
+            let mut graph = PathGraph::new(5.);
+            graph.push_supply(Segment::measured(at("A1"), RevisionId("r1".into()), resistance));
+            graph.push_return(Segment::measured(at("A3"), RevisionId("r1".into()), 0.1));
+            let bytes = SavedPath::of("R2", &at("A2"), &graph).unwrap().bytes().unwrap();
+            s.stage_derived(&path, bytes, vec![board.to_owned()], saved::PRODUCER.to_owned()).unwrap();
+        };
+        keep(&mut session, 0.1);
+        setup.parasitics = Some(select_parasitics(&session, "R2").unwrap());
+        save(&mut session, &setup).unwrap();
+        assert!(reading.attach(&mut session, &pin).is_err());
+        let solved = run_native(&mut session, &id).unwrap();
+        close(solved.volts, 5000. / 2000.2, 1e-6, "the actual path drops voltage");
+        let physical = Prediction::capture(&session, &id, &solved).unwrap();
+        physical.attach(&mut session, &pin).unwrap();
+        assert!(attached(&session).contains("current: nothing it read has changed"));
+        cutout(&mut session, 12);
+        assert!(attached(&session).contains("current after a purely mechanical edit"));
+        keep(&mut session, 0.3);
+        assert!(attached(&session).contains("needs a new run"));
+        assert!(physical.attach(&mut session, &pin).is_err());
+        keep(&mut session, 0.1);
+        assert!(attached(&session).contains("current after a purely mechanical edit"));
+        copper(&mut session, 20);
+        assert!(session.require_current(&path).is_err());
+        assert!(select_parasitics(&session, "R2").is_err());
+        assert!(attached(&session).contains("needs a new run"));
+        // Re-extract the same resistance over the edited board. Re-selecting
+        // its measured value alone cannot validate the previous solve.
+        keep(&mut session, 0.1);
+        assert!(select_parasitics(&session, "R2").is_ok());
+        assert!(attached(&session).contains("needs a new run"));
+        assert!(physical.attach(&mut session, &pin).is_err());
     }
 
     /// The builder's route on the published divider: select J1.2, New experiment, RET as the

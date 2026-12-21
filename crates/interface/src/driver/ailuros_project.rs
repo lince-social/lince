@@ -89,7 +89,7 @@ mod library;
 #[cfg(test)]
 pub(crate) use library::test_linear_track;
 mod members;
-mod operating;
+pub(crate) mod operating;
 pub(crate) mod kept;
 mod openness;
 pub(crate) mod opening;

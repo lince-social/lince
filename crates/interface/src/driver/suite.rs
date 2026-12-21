@@ -976,6 +976,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-housing.case"),
     ),
     (
+        "ailuros-operating-point.case",
+        include_str!("../../cases/ailuros-operating-point.case"),
+    ),
+    (
+        "ailuros-operating-point-reopen.case",
+        include_str!("../../cases/ailuros-operating-point-reopen.case"),
+    ),
+    (
         "ailuros-blink-room.case",
         include_str!("../../cases/ailuros-blink-room.case"),
     ),
@@ -2609,6 +2617,8 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_operating_point",
+            "ailuros_operating_point_reopen",
             "ailuros_housing",
             "ailuros_system",
             "ailuros_room_copy",
@@ -2835,7 +2845,9 @@ mod tests {
                 "ailuros_observation_reopen",
                 "ailuros_archive",
                 "ailuros_system",
-                "ailuros_housing"
+                "ailuros_housing",
+                "ailuros_operating_point",
+                "ailuros_operating_point_reopen"
             ],
             "the phase journeys and installed studies come last"
         );
@@ -2870,6 +2882,8 @@ mod tests {
             "ailuros_archive",
             "ailuros_system",
             "ailuros_housing",
+            "ailuros_operating_point",
+            "ailuros_operating_point_reopen",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
@@ -3029,6 +3043,7 @@ mod tests {
             ("ailuros_room_copy_reopen", "ailuros_room_copy"),
             ("ailuros_observation_reopen", "ailuros_observation"),
             ("ailuros_fmu_reopen", "ailuros_fmu"),
+            ("ailuros_operating_point_reopen", "ailuros_operating_point"),
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),
             ("ailuros_unpack_reopen", "ailuros_unpack"),

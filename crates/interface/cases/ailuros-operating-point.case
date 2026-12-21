@@ -1,0 +1,110 @@
+# Attach the native observation to the pin that ran. The implementation switch controls
+# the bench and cannot change the source of an archived sheet reading.
+case ailuros_operating_point
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-operating-point"
+grant create "ailuros-operating-point/Divider.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+# Open example makes a deliberate copy of the published divider (J1, R1, R2 on VIN, SENSE, RET).
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Divider"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Divider, linked to the example's revision.*"
+wait for label "Project revision" in "Ailuros Project" value "Divider · *"
+wait for group "New experiment" in "Ailuros Project"
+
+# New experiment on J1.2; RET, the 5 V source on VIN and an ideal meter, each the field's default.
+click field "Experiment terminal" in "Ailuros Project"
+type "J1.2"
+click button "New experiment" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*observe J1.2 (SENSE)*"
+click button "Choose reference" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*reference J1.3 (RET)*"
+click button "Add virtual source" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*source 5 V at J1.1 (VIN)*"
+click button "Add meter" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*meter ideal"
+
+# The ideal probe: 2.500 V, and the source draws 2.500 mA.
+click button "Run native solver" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "run 1 · *"
+expect label "Experiment reading" in "Ailuros Project" number 2.5 within 0.001
+expect label "Trace" #1 in "Ailuros Project" number 2.5 within 0.001
+expect label "Trace" #2 in "Ailuros Project" number 2.5 within 0.001
+
+click button "Run native solver" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "reused, inputs unchanged · run 1 · *2.500000 V*"
+click button "As wired" in "Ailuros Project"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "J1.1"
+click button "Select sheet terminal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected J1.1."
+click button "Inspector" in "Ailuros Project"
+wait for label "Attached result" in "Ailuros Project" value "no operating point attached"
+wait for label "What did it predict?" in "Ailuros Project" value "J1.2 (SENSE) reads 2.500000 V* (As drawn) · current*"
+click button "Attach operating point" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Attach operating point refused: select the terminal that ran · J1.2 (SENSE) reads 2.500000 V"
+wait for label "Attached result" in "Ailuros Project" value "no operating point attached"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "J1.2"
+click button "Select sheet terminal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected J1.2."
+click button "Attach operating point" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Attached J1.2 (SENSE) reads 2.500000 V (As drawn)."
+wait for label "Attached result" in "Ailuros Project" value "J1.2 (SENSE) reads 2.500000 V* (As drawn) · current: nothing it read has changed · * run 1"
+
+# With a 1 kΩ meter the parallel branch is 500 Ω, so 5/3 V. The recipe changed before the sheet.
+click field "Meter input resistance" in "Ailuros Project"
+key Ctrl+A
+type "1 kΩ"
+click button "Add meter" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*meter 1000 Ω input resistance"
+wait for label "Attached result" in "Ailuros Project" value "*2.500000 V (As drawn) · stale after a change to the experiment or meter · * run 1"
+click button "Attach operating point" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Attach operating point refused: stale after a change to the experiment or meter · run the circuit again"
+click button "Run native solver" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "run 2 · *"
+expect label "Experiment reading" in "Ailuros Project" number 1.666667 within 0.001
+wait for label "Attached result" in "Ailuros Project" value "*2.500000 V (As drawn) · stale after a change to the experiment or meter · * run 1"
+click button "Attach operating point" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Attached J1.2 (SENSE) reads 1.666667 V (As drawn)."
+wait for label "Attached result" in "Ailuros Project" value "J1.2 (SENSE) reads 1.666667 V* (As drawn) · current: nothing it read has changed · * run 2"
+
+# A preview changes nothing. Committing the sheet edit must expire the result.
+click field "Part value" in "Ailuros Project"
+key Ctrl+A
+type "2 kΩ"
+click button "Change part value" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "R2: 2 kΩ is 2000 Ω, written to the sheet as Value 2k · shown, not committed*"
+wait for label "Attached result" in "Ailuros Project" value "J1.2 (SENSE) reads 1.666667 V* (As drawn) · current: nothing it read has changed · * run 2"
+click button "Change part value" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "R2 is now 2k on the sheet*"
+wait for label "Attached result" in "Ailuros Project" value "J1.2 (SENSE) reads 1.666667 V (As drawn) · stale after a topology or value edit on the sheet · * run 2"
+click field "Terminal" in "Ailuros Project"
+key Ctrl+A
+type "J1.2"
+click button "Select sheet terminal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected J1.2."
+click button "Attach operating point" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Attach operating point refused: stale after a topology or value edit on the sheet · run the circuit again"
+wait for label "Attached result" in "Ailuros Project" value "J1.2 (SENSE) reads 1.666667 V (As drawn) · stale after a topology or value edit on the sheet · * run 2"
+
+# Save. The reopen is the next case's.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-operating-point"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-operating-point"
+click field "Name" in "File picker"
+type "Divider.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Divider · revision * · digest *"

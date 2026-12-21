@@ -18,8 +18,9 @@
 use std::collections::BTreeMap;
 
 use lince_ailuros_project::bench::Which;
-use lince_ailuros_project::objects::{ObjectRef, Quantity};
-use lince_ailuros_project::session::{Staged, sha256_hex};
+use crate::driver::experiment::selected;
+use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef, Quantity};
+use lince_ailuros_project::session::{Session, Staged, sha256_hex};
 use lince_ailuros_project::study::{Change, Invalidation, invalidates};
 
 /// The digests of what a reading can depend on.
@@ -149,6 +150,154 @@ pub(crate) fn text(attached: &Attached, now: &Digests) -> String {
                 )
             }
         }
+    }
+}
+
+/// The project keeps a link to one immutable trace. Changing the selected pin,
+/// the implementation switch, or the latest run cannot change this link.
+const POINT: &str = "experiments/attached-point.link.json";
+const SCHEMA: &str = "ailuros.attached-operating-point/1";
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Prediction {
+    schema: String,
+    id: String,
+    run: u64,
+    trace: String,
+    board: String,
+    mechanical: String,
+}
+
+fn fingerprint(trace: &selected::Trace) -> Result<String, String> {
+    serde_json::to_vec(trace).map(|bytes| sha256_hex(&bytes)).map_err(|e| e.to_string())
+}
+
+impl Prediction {
+    /// Capture from the archived trace, before the next editor action.
+    pub(crate) fn capture(session: &Session, id: &str, solved: &selected::Trace) -> Result<Self, String> {
+        let trace = selected::traces(session, id)?.into_iter()
+            .find(|t| t.run == solved.run && t.inputs == solved.inputs
+                && t.experiment == solved.experiment)
+            .ok_or("the operating point has no matching saved trace")?;
+        let read = Digests::of(session.sources());
+        Ok(Self {
+            schema: SCHEMA.to_owned(),
+            id: id.to_owned(),
+            run: trace.run,
+            trace: fingerprint(&trace)?,
+            board: read.board,
+            mechanical: read.mechanical,
+        })
+    }
+
+    /// Resolve the pin from the recipe bytes the solver read, even after an edit
+    /// or reopen. The trace archive validates the original inputs and producer.
+    fn resolve(&self, session: &Session) -> Result<Observation, String> {
+        if self.schema != SCHEMA {
+            return Err("unknown operating point link schema".to_owned());
+        }
+        let trace = selected::traces(session, &self.id)?.into_iter()
+            .find(|t| t.run == self.run)
+            .ok_or("the attached run is missing")?;
+        if fingerprint(&trace)? != self.trace {
+            return Err("the attached trace has changed".to_owned());
+        }
+        let recipe = selected::recipe_path(&self.id);
+        let digest = trace.inputs.get(&recipe).ok_or("the original recipe is missing")?;
+        let saved = session.require_current(&selected::input_path(digest))?;
+        let setup = selected::Setup::read(&saved.bytes)?;
+        if setup.id != self.id || setup.conditions() != trace.conditions {
+            return Err("the saved recipe does not match the trace".to_owned());
+        }
+        let at = ObjectRef::new(
+            session.project().clone(),
+            Vec::new(),
+            Discipline::Electronics,
+            ObjectKey::SheetPin {
+                sheet_path: setup.observed.path,
+                symbol: setup.observed.symbol,
+                pin: setup.observed.pin,
+            },
+        ).map_err(|e| e.to_string())?;
+        let result = ObjectRef::result(session.project(), &self.id, &self.trace)
+            .map_err(|e| e.to_string())?;
+        let reading = Quantity::displayed(
+            trace.volts, "V", &format!("{} reads {:.6} V", trace.observed, trace.volts),
+        );
+        let mut now = Digests::of(session.sources());
+        let unchanged = |(path, digest): (&String, &String)| {
+            session.require_current(path).is_ok_and(|s| &s.digest == digest)
+        };
+        // Only the hierarchy members the solver actually read count as sheet inputs.
+        // A meter edit is a separate dependency even if the circuit has not changed.
+        let sheet_changed = !trace.inputs.iter().filter(|(p, _)| *p != &recipe).all(unchanged);
+        now.sheet = if sheet_changed { String::new() } else { trace.sheet_digest.clone() };
+        let read = Digests {
+            sheet: trace.sheet_digest,
+            board: self.board.clone(),
+            mechanical: self.mechanical.clone(),
+            bench: now.bench.clone(),
+        };
+        let point = Attached { at, result, reading, which: Which::AsDrawn, read };
+        let problem = if sheet_changed {
+            Some("stale after a topology or value edit on the sheet")
+        } else if !unchanged((&recipe, digest)) {
+            Some("stale after a change to the experiment or meter")
+        } else if let Some(leads) = setup.parasitics {
+            if selected::select_parasitics(session, &leads.path).as_ref() != Ok(&leads) {
+                Some("needs a new run after a change to the selected physical path or board")
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        Ok(Observation { point, now, problem, parasitics: trace.parasitics })
+    }
+
+    pub(crate) fn describe(&self, session: &Session) -> String {
+        match self.resolve(session) {
+            Ok(o) => {
+                let description = match o.problem {
+                    Some(why) => format!("{} ({}) · {why}", o.point.reading.text, o.point.which),
+                    None => text(&o.point, &o.now),
+                };
+                let path = o.parasitics.map(|p| format!(" · with {p}")).unwrap_or_default();
+                format!("{description}{path} · {} run {}", self.id, self.run)
+            }
+            Err(why) => format!("unverified · {why}"),
+        }
+    }
+
+    pub(crate) fn attach(&self, session: &mut Session, at: &ObjectRef) -> Result<String, String> {
+        let observed = self.resolve(session)?;
+        if &observed.point.at != at {
+            return Err(format!("select the terminal that ran · {}", observed.point.reading.text));
+        }
+        if let Some(why) = observed.problem {
+            return Err(format!("{why} · run the circuit again"));
+        }
+        let bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        super::power::stage(session, POINT, bytes, "Attach operating point")?;
+        Ok(format!("Attached {} ({}).", observed.point.reading.text, observed.point.which))
+    }
+}
+
+struct Observation {
+    point: Attached,
+    now: Digests,
+    problem: Option<&'static str>,
+    parasitics: Option<String>,
+}
+
+pub(crate) fn attached(session: &Session) -> String {
+    let Some(bytes) = session.bytes_of(POINT) else {
+        return "no operating point attached".to_owned();
+    };
+    match serde_json::from_slice::<Prediction>(bytes) {
+        Ok(prediction) => prediction.describe(session),
+        Err(why) => format!("unverified · invalid operating point link · {why}"),
     }
 }
 

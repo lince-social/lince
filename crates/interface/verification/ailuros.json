@@ -7593,6 +7593,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
+    },
+    {
+     "claim": "Preserve the selected pin and sheet solver across a change to the bench view.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_operating_point"
+     },
+     "positive": "Start a native experiment at SENSE, select RET and 5 V at VIN, then reuse the run and vary the meter.",
+     "failure": "Selecting As wired after solving the sheet must not relabel the reading or silently apply it to VIN.",
+     "expected": "Keep the two sheet runs distinct, with 2.5 V ideal and 1.666667 V loaded.",
+     "independent": "Kirchhoff divider with resistance ratio 1 to 1 then 2 to 1.",
+     "units": "V, source and run number",
+     "tolerance": "1 mV and exact source and run identity",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_5E0CM1RKN9J97WNPYFPRE1M6R0"
     }
    ]
   },
@@ -22481,6 +22496,72 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "Attach the selected native trace to its own pin and keep the identity of the circuit that ran.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_operating_point"
+     },
+     "positive": "Run twice to exercise reuse, switch the bench to As wired and attach the As drawn reading to J1.2.",
+     "failure": "Try J1.1, change the meter before attaching, then commit a resistor edit and try to attach the stale voltage again.",
+     "expected": "Refuse all three mismatches. Keep the earlier link stale. A preview alone changes nothing.",
+     "independent": "5 V over equal 1 kΩ legs gives 2.5 V. A 1 kΩ meter across R2 makes the lower resistance 500 Ω and the reading 5/3 V.",
+     "units": "V, pin and run number",
+     "tolerance": "1 mV and exact identity and freshness",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "Recover the actual attached run from a saved project in a new process.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_operating_point_reopen"
+     },
+     "positive": "Open a saved divider after a value edit, recompute and explicitly attach just the new reading.",
+     "failure": "The old run must remain stale across reopen and the next solve until explicit replacement.",
+     "expected": "Read run 2 as stale, keep it through solving, then attach run 3 at 2 V.",
+     "independent": "2 kΩ in parallel with 1 kΩ against a 1 kΩ upper leg gives 5 × 2/5 volts.",
+     "units": "V, run number and validity",
+     "tolerance": "1 mV and exact run identity and validity",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "Track the exact geometry and frozen physical path behind each voltage.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/experiment/selected.rs",
+       "name": "operating_point_keeps_its_pin_and_only_the_geometry_it_read"
+      }
+     },
+     "positive": "Attach ideal and two-lead physical solves on J1.2 and edit an unrelated mechanical cutout.",
+     "failure": "Alter the selected lead resistance and then the copper read by its extraction. Attempt to reattach the earlier run.",
+     "expected": "The cutout preserves both. Only the physical result needs a new run for changed copper or changed extraction.",
+     "independent": "A 5 V series loop of 2000.2 Ω drops 5000/2000.2 V across 1 kΩ. The ideal loop drops 2.5 V there.",
+     "units": "V and dependency state",
+     "tolerance": "1 µV for the physical voltage and exact dependency outcomes",
+     "evidence": "Actions interface test log with item, fixture, revision and assertion outcome",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "Classify topology, contact table and geometry changes at the attached terminal.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/operating.rs",
+       "name": "each_edit_does_to_the_attached_result_what_it_reached"
+      }
+     },
+     "positive": "Keep an ideal reading current across mechanical and board changes.",
+     "failure": "Edit the sheet, an active contact table or physical copper.",
+     "expected": "Sheet and active wiring changes are stale. A physical model needs a new run on changed geometry.",
+     "independent": "The As drawn, As wired and As routed read sets distinguish which model consumed a given input.",
+     "units": "validity by model",
+     "tolerance": "exact",
+     "evidence": "Actions interface test log with the attached-result status assertions",
      "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
     }
    ]

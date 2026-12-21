@@ -730,14 +730,31 @@ fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
     }
 }
 
-/// "Refresh": the active file is read again. Without unsaved edits the document takes what is on
-/// disk; with them, a changed file is a conflict the user settles.
+/// Refresh from the same owner that opened the tab. Only a file on disk has a disk stamp
+/// and a conflict review. Never replace unsaved changes to a project member.
 pub(crate) fn refresh(w: &mut World, k: &Rc<Kept>) {
-    let Some((_, doc)) = k.current(w) else {
+    let Some((tab, doc)) = k.current(w) else {
         return;
     };
     if doc.borrow().saving() {
         return say(w, k, "Waiting for file access; try again shortly");
+    }
+    if editor::is_project_member(&tab.source) {
+        if doc.borrow().dirty() || doc.borrow().conflict() {
+            return say(w, k, "Save or discard your edits before refreshing this project member.");
+        }
+        let owner = w.ext::<editor::OwnDocuments>();
+        match owner.and_then(|owner| (owner.0)(w, &tab.source)) {
+            Some(Ok(text)) => {
+                if doc.borrow().loading() || doc.borrow().text() != text {
+                    editor::fill(w, &doc, &text);
+                }
+                say(w, k, "Read from the open project.")
+            }
+            Some(Err(why)) => say(w, k, &format!("Project member unavailable. {why}")),
+            None => say(w, k, "Open the project to refresh this member."),
+        }
+        return;
     }
     let (k2, d2) = (k.clone(), doc.clone());
     editor::read_disk(w, &doc, move |w, got| match got {
@@ -903,6 +920,27 @@ fn arm(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, want: bool, revision: u64
     k.timers.borrow_mut().insert(source.clone(), (revision, id));
 }
 
+// The worker refuses an entire watch containing even one source outside a grant.
+fn watched_files(tabs: &[Tab]) -> Vec<Arc<str>> {
+    tabs.iter()
+        .filter(|t| place::is_place(&t.source))
+        .map(|t| t.source.clone())
+        .collect()
+}
+
+#[test]
+fn project_tabs_leave_the_watch_for_granted_files_intact() {
+    let file = "file:0123456789abcdef0123456789abcdef/src/main.rs";
+    let tab = |source: &str| Tab {
+        source: Arc::from(source),
+        name: Arc::from("source"),
+    };
+    let member = tab("ailuros:board/logic/samples.sv");
+    assert!(editor::is_project_member(&member.source));
+    assert!(watched_files(std::slice::from_ref(&member)).is_empty());
+    assert_eq!(watched_files(&[member, tab(file)]), [Arc::<str>::from(file)]);
+}
+
 /// What an IDE does whether or not it has rows, made once in its kept scope: it hears the
 /// picker's answers, closes a tab when its save lands, saves by itself, and follows its files on
 /// disk.
@@ -976,7 +1014,7 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
             if let Some(id) = w.peek(k2.watch).flatten() {
                 w.forget_run(id);
             }
-            let files: Vec<Arc<str>> = tabs.iter().map(|t| t.source.clone()).collect();
+            let files = watched_files(&tabs);
             let id = (!files.is_empty())
                 .then(|| w.run(Some(k2.item), None, &IdeRun::Watch { files }.spec()));
             w.set(k2.watch, id);

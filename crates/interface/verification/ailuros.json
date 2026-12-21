@@ -15569,6 +15569,24 @@
      "tolerance": "0.01 px on the return to End, exact box and text",
      "evidence": "Content protocol test with transmitted clip, origin and caret checks",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Leave project members with the project while the IDE still follows granted files",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ide/src/state.rs",
+       "name": "project_tabs_leave_the_watch_for_granted_files_intact"
+      }
+     },
+     "positive": "Open a saved folder source together with a logic project member",
+     "failure": "Ask the disk worker to watch the member and reject the entire set",
+     "expected": "The member alone needs no watch. A mixed tab set watches exactly the granted source",
+     "independent": "Enumerate the sole file grant and the project-owned key separately",
+     "units": "watch targets",
+     "tolerance": "exact set",
+     "evidence": "IDE watch regression and the refresh response of the installed study",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

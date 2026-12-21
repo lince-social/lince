@@ -42,6 +42,66 @@ fn inspect(s: &Session, choice: &Selection, plan: &Plan) {
         rc.len()
     );
     assert!(cap.is_finite() && cap > 0. && resistance.is_finite() && resistance > 0.);
+
+    // Match the routed Verilog and each buffered path to the logical
+    // driver before attributing capacitance or transitions to that net.
+    use chip::verification::{connectivity, power};
+    let routed = chip::product(STUDY, "layout", "layout.v").unwrap();
+    connectivity::netlist(chip::text(s, &routed).unwrap(), &layout, &tech).unwrap();
+    let logical = connectivity::correspondence(&layout, plan, &tech).unwrap();
+    let tile = Key::new(Native::KIND, "tile")
+        .unwrap()
+        .result::<Analysis>(s)
+        .unwrap()
+        .data
+        .report
+        .vectors;
+    let budget = power::Budget {
+        ambient_c: 25.,
+        k_per_w: 30.,
+        power_mw: 10.,
+        output_load_ff: 6.,
+        reserve_percent: 20.,
+        junction_limit_c: 85.,
+    };
+    assert_eq!(plan.clock.output_load_ff, budget.output_load_ff);
+    assert_eq!(plan.clock.period_ns, 10.);
+    let activity = power::activity(&layout, plan, &tech, &rc, &tile, &logical, budget).unwrap();
+    assert_eq!(activity.pairs, 40);
+    assert_eq!(activity.transitions["clk"], 40);
+    // The register latency rotates a repeated tile by one sample. Count
+    // wraparound rises as well as those within the 40 observed pairs.
+    let values: Vec<_> = tile.iter().map(|v| v.pixel.saturating_add(v.bias)).collect();
+    for bit in 0..8 {
+        let mask = 1_u8 << bit;
+        let expected = (0..values.len())
+            .filter(|&i| values[i] & mask == 0 && values[(i + 1) % values.len()] & mask != 0)
+            .count();
+        assert_eq!(activity.transitions[&format!("result[{bit}]")], expected);
+    }
+    let wire_ff: f64 = logical
+        .iter()
+        .map(|(net, signal)| rc[net].capacitance_ff * activity.transitions[signal] as f64)
+        .sum::<f64>()
+        / 40.;
+    assert!(wire_ff > 0.);
+    assert!((activity.with_wires_ff - activity.capacitive_ff - wire_ff).abs() < 1e-6);
+    let [point] = tech.operating.as_slice() else {
+        panic!("expected one TT view")
+    };
+    assert_eq!((point.voltage, point.temperature_c), (1.1, 25.));
+    let heat = activity.solve(&tech.models, point, 10., budget, 85.).unwrap();
+    // fF × V² × 100 MHz, expressed in milliwatts.
+    let delta_mw = wire_ff * 1e-15 * 1.1 * 1.1 * 100e6 * 1e3;
+    assert!((heat.dynamic_mw - heat.before_mw - delta_mw).abs() < 1e-9);
+    let expected_mw = (heat.dynamic_mw + heat.leakage_mw) * 1.2;
+    assert!((heat.reserved_mw - expected_mw).abs() < 1e-9);
+    assert!((heat.junction_c - 25. - 0.03 * expected_mw).abs() < 1e-6);
+    assert!(heat.thermal_margin_c > 0. && heat.power_margin_mw > 0.);
+    println!(
+        "40-pair repeated tile · {wire_ff} fF switched wire · {delta_mw} mW added · {} mW with reserve · {} °C junction. TT study only.",
+        heat.reserved_mw, heat.junction_c
+    );
 }
 
 #[test]

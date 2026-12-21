@@ -472,6 +472,156 @@ fn silicon_review_returns_separate_contact_spacing_and_timing_findings() {
     assert_eq!(plan.equivalence().unwrap(), tight.equivalence().unwrap());
 }
 
+/// Exercise the installed budget arithmetic with explicit synthetic
+/// boundary conditions. The routed-tool check supplies separate DEF, SPEF
+/// and timing evidence. Nothing in this test creates an adoption record.
+#[test]
+fn silicon_review_recomputes_package_timing_supply_and_heat_at_both_corners() {
+    use lince_ailuros_project::silicon::{
+        geometry::Drawing,
+        library::Technology,
+        package::{Bond, Bonds, Computer},
+        verification::{
+            PointReport, Report, inverter,
+            power::{Activity, Budget},
+        },
+    };
+
+    let (mut s, process, mut choice) = example(Terms::Share);
+    let mut tech = Technology::read(&s, &process, &choice).unwrap();
+    let (plan, _) = mapped(&mut s, &process, &choice);
+    let mapped_pairs = plan.equivalence().unwrap();
+    let cold = tech.operating[0].clone();
+    let hot = Conditions {
+        corner: "hot".into(),
+        voltage: 1.2,
+        temperature_c: 85.,
+        ..cold.clone()
+    };
+    choice.corners.push(hot.corner.clone());
+    tech.operating.push(hot);
+    // The input is a 1 pF load plus 1 pF of extracted wiring at 100 MHz.
+    // With temperature-independent leakage, 1 mW at 1 V scales linearly.
+    tech.models.leakage_per_k = 0.;
+    let switching = Activity {
+        pairs: 40,
+        capacitive_ff: 1000.,
+        with_wires_ff: 2000.,
+        leakage_nw: 1e6,
+        transitions: BTreeMap::from([("clk".into(), 40)]),
+    };
+    let budget = Budget {
+        ambient_c: 25.,
+        k_per_w: 30.,
+        power_mw: 2.,
+        output_load_ff: 6.,
+        reserve_percent: 25.,
+        junction_limit_c: 80.,
+    };
+    let drawing = Drawing::exercise(&tech, "INV").unwrap();
+    let mut reports = vec![];
+    for point in &tech.operating {
+        let raw = paths(&plan, "4.0000 slack (MET)")
+            .replacen("corner tt", &format!("corner {}", point.corner), 1);
+        reports.push(PointReport {
+            point: point.clone(),
+            timing: Margins::read(&raw, &point.corner, &plan).unwrap(),
+            heat: Some(switching.solve(&tech.models, point, 10., budget, 85.).unwrap()),
+            inverter: Some(inverter(&tech, &drawing, point, 6.).unwrap()),
+        });
+    }
+    let report = Report {
+        study: "budget".into(),
+        choice,
+        mapped_pairs,
+        nominal_slack_ps: plan.slack_ps,
+        switches: Default::default(),
+        survey: Default::default(),
+        endpoints: Default::default(),
+        signals: Default::default(),
+        activity: Some(switching),
+        corners: reports,
+        issues: vec![],
+        handoffs: vec![],
+    };
+    let mut pins = BTreeMap::new();
+    for (name, ball, delay_ns) in [
+        ("clk", "A1", [0.1, 0.2]),
+        ("result[0]", "A2", [0.5, 0.9]),
+    ] {
+        pins.insert(
+            name.into(),
+            Bond {
+                contact: 1,
+                ball: ball.into(),
+                terminal: name.into(),
+                board_net: name.into(),
+                delay_ns,
+                load_ff: 6.,
+                bond_ohm: 0.,
+            },
+        );
+    }
+    let mut host = Computer {
+        measured: "synthetic".into(),
+        configuration: "fixture".into(),
+        revision: "1".into(),
+        workload: "camera".into(),
+        contacts: Default::default(),
+        pad_volts: [1.05, 1.15],
+        current_a: [0.05, 0.1],
+        ambient_c: [25., 30.],
+        max_amps: 0.102,
+        min_volts: 1.,
+        limit_warning: None,
+        loop_ohm: 10.,
+        bonds: Bonds {
+            module: "camera".into(),
+            package: "fixture".into(),
+            revision: "1".into(),
+            basis: "timing and thermal exercise".into(),
+            pins,
+            additional_skew_ns: 0.1,
+            installed_k_per_w: 1000.,
+            board_loop_ohm: 10.,
+            pad_voltage_run: "pad".into(),
+            computer_current_run: "current".into(),
+            ambient_run: "ambient".into(),
+            recipient: "fixture".into(),
+            accepted: Default::default(),
+        },
+    };
+    let good = host.clone().assess(&report, &tech, 10., budget).unwrap();
+    assert!(good.problems.is_empty(), "{:?}", good.problems);
+    assert_eq!(good.corners.len(), 2);
+    let near = |x: f64, y: f64| assert!((x - y).abs() < 1e-9, "{x} vs {y}");
+    for (row, voltage, mw) in [(&good.corners[0], 1., 1.5), (&good.corners[1], 1.2, 1.86)] {
+        near(row.heat.before_mw, 0.1 * voltage * voltage);
+        near(row.heat.dynamic_mw, 0.2 * voltage * voltage);
+        near(row.heat.leakage_mw, voltage);
+        near(row.heat.reserved_mw, mw);
+        near(row.heat.junction_c, 30. + mw);
+        near(row.heat.thermal_margin_c, 50. - mw);
+        near(row.current_margin_a, 0.002 - mw / 1000.);
+        near(row.low_margin_v, 0.05 - mw / 100.);
+        near(row.high_margin_v, 0.05);
+        let out = |p: &&package::Margin| p.end == "result[0]";
+        near(row.setup.iter().find(out).unwrap().installed_ns, 2.8);
+        near(row.hold.iter().find(out).unwrap().installed_ns, 4.5);
+    }
+    // The die remains unchanged. Only the installed path is marginal.
+    host.pad_volts[0] = 1.016;
+    host.max_amps = 0.1016;
+    host.bonds.installed_k_per_w = 30_000.;
+    host.bonds.pins.get_mut("result[0]").unwrap().delay_ns[1] = 4.;
+    let bad = host.assess(&report, &tech, 10., budget).unwrap();
+    for why in ["hot · low V", "hot · supply A", "hot · junction °C", "hot setup", "tt setup"] {
+        assert!(bad.problems.iter().any(|p| p.starts_with(why)), "{:?}", bad.problems);
+    }
+    assert!(bad.problems.iter().all(|p| !p.starts_with("tt ·")));
+    assert!(report.passed());
+}
+
 #[test]
 fn silicon_review_reads_extracted_units_and_checks_every_endpoint() {
     use lince_ailuros_project::silicon::spef;

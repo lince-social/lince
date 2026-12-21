@@ -17558,6 +17558,24 @@
      "tolerance": "exact",
      "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "A positive die slack is insufficient for a loaded computer. Recalculate rail drop, temperature and package delay over two synthetic operating points.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/silicon_review.rs",
+       "name": "silicon_review_recomputes_package_timing_supply_and_heat_at_both_corners"
+      }
+     },
+     "positive": "Apply the same switched load at 1 V and 1.2 V with a 25 percent reserve and the installed thermal path.",
+     "failure": "Only the host changes. The output path loses setup margin, and the hot corner also fails supply and cooling limits.",
+     "expected": "At 100 MHz the 2 pF switched load and 1 mW per volt leakage yield 1.50 and 1.86 mW with reserve. The original installation reaches 31.50 and 31.86 degrees C with setup and hold margins of 2.8 and 4.5 ns.",
+     "independent": "The test supplies a constant leakage coefficient, known load, path delays, and a 10 ohm loop. The expected current, voltage, power and temperature follow from arithmetic outside the assessor.",
+     "units": "ns, C, A, V, mW",
+     "tolerance": "1e-9 in the stated units",
+     "evidence": "A synthetic computer budget beside the independently routed and timed reference. It carries no fabrication credit.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."

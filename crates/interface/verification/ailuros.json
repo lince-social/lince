@@ -8445,6 +8445,39 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
+    },
+    {
+     "claim": "Check the full signed voltage range on a signal driven while the host is off.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/src/connectors/matching.rs",
+       "name": "powered_down_checks_include_reverse_drive_and_keep_unreadable_ranges_unknown"
+      }
+     },
+     "positive": "Accept both equal endpoints expressed in millivolts.",
+     "failure": "Move the low end past the safe limit and isolation, raise the high end or supply missing limits or incompatible units.",
+     "expected": "Reject excursions and leave comparisons without usable ranges unverified.",
+     "independent": "Compare the two signed endpoints to explicit volt and millivolt values.",
+     "units": "V, mV",
+     "tolerance": "Exact decimal endpoints, inclusive at both ends.",
+     "evidence": "Contact-specific backfeed and isolation verdicts.",
+     "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
+    },
+    {
+     "claim": "Try a reverse signal drive and a competing rail without fitting either candidate.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_swap_polarity"
+     },
+     "positive": "Compare a keyed plug with a shared return and compatible load to a powered-down socket.",
+     "failure": "Apply −401 mV to a pin rated to −100 mV and isolated to −400 mV, then drive V5 from both ends.",
+     "expected": "Show both negative excursions, the competing sources and the intact installed connection.",
+     "independent": "Use the signed contact data entered in the connector editor and the placement name after both previews.",
+     "units": "V, mV, A",
+     "tolerance": "Inclusive signed limits, exact contact identity.",
+     "evidence": "Replacement conditions and the live occurrence connector after each preview.",
+     "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
     }
    ]
   },

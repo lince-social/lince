@@ -844,6 +844,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-connectors.case"),
     ),
     (
+        "ailuros-swap-polarity.case",
+        include_str!("../../cases/ailuros-swap-polarity.case"),
+    ),
+    (
         "ailuros-replacement.case",
         include_str!("../../cases/ailuros-replacement.case"),
     ),

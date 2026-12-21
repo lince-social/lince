@@ -172,6 +172,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         .map(|n| field(w, row, n, 80., 24));
     let row = look::wrap_row(w, section);
     let contacts = field(w, row, "Contacts", 420., 2048);
+    caption(
+        w,
+        section,
+        "For a powered-down swap, state a contact’s own drive with source=200 mV range=-100..300. On the host, give unpowered and isolation limits in volts with both signed bounds.",
+    );
     // The boundary in the mating frame: fastening, volumes, loads and motion.
     let row = look::wrap_row(w, section);
     let fastenings = field(w, row, "Fastening points", 420., 1024);

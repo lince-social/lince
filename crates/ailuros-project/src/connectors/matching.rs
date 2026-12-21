@@ -71,12 +71,34 @@ pub enum Rule {
 /// what a host contact tolerates while its side is off, and what it withstands.
 pub const SWAP_QUANTITIES: [&str; 3] = ["source", "unpowered", "isolation"];
 
-/// A contact's limit of `quantity`, with the most it states in its unit's base.
-fn stated<'a>(c: &'a Contact, quantity: &str) -> Option<(&'a Limit, Decimal, String)> {
-    c.limits
-        .iter()
-        .find(|l| l.quantity == quantity)
-        .and_then(|l| based(l).map(|b| (l, b.highest(), b.unit.to_owned())))
+fn stated<'a>(c: &'a Contact, quantity: &str) -> Option<&'a Limit> {
+    c.limits.iter().find(|l| l.quantity == quantity)
+}
+
+/// Compare the complete signed source window, including negative drive
+/// while the host is off. Unknown ranges and failed conversions are never
+/// evidence of compatibility, even if the two unit strings happen to match.
+fn drive_window(source: &Limit, allowed: &Limit) -> (Verdict, &'static str) {
+    let window = |limit: &Limit| {
+        let v = based(limit)?;
+        if v.unit != "V" {
+            return None;
+        }
+        Some((v.min?, v.max?))
+    };
+    let (Some((lo, hi)), Some((min, max))) = (window(source), window(allowed)) else {
+        return (
+            Verdict::Unverified,
+            "need exact voltage ranges on both sides",
+        );
+    };
+    if compare(lo, min) == Ordering::Less {
+        (Verdict::Violated, "below the permitted lower voltage")
+    } else if compare(hi, max) == Ordering::Greater {
+        (Verdict::Violated, "above the permitted upper voltage")
+    } else {
+        (Verdict::Met, "the entire source range is permitted")
+    }
 }
 
 /// The rule that compares `quantity`, if one does.
@@ -554,12 +576,12 @@ pub(super) fn compare_connectors(
     // most a contact tolerates while its own side is off, and `isolation`, the most it withstands.
     let mut own_source = false;
     for (h, c) in &pairs {
-        let Some((drives, volts, unit)) = stated(c, "source") else {
+        let Some(drives) = stated(c, "source") else {
             continue;
         };
         own_source = true;
         let at = (Some(h.number), Some(c.number));
-        if h.role == Role::Supply && c.role == Role::Supply {
+        if (h.role == Role::Supply && c.role == Role::Supply) || stated(h, "source").is_some() {
             push(
                 format!("competing sources on contact {}", h.number),
                 Verdict::Violated,
@@ -572,38 +594,36 @@ pub(super) fn compare_connectors(
                     h.port
                 ),
             );
-        } else if matches!(c.role, Role::SignalOut | Role::Gpio | Role::StreamOut) {
-            let what = format!("backfeed on contact {}", h.number);
-            match stated(h, "unpowered") {
-                Some((tolerates, most, host_unit)) if host_unit == unit => {
-                    let fits = compare(volts, most) != Ordering::Greater;
-                    push(
-                        what,
-                        if fits { Verdict::Met } else { Verdict::Violated },
-                        physical,
-                        at.0,
-                        at.1,
+        } else {
+            let (verdict, detail) = match stated(h, "unpowered") {
+                Some(tolerates) => {
+                    let (verdict, reason) = drive_window(drives, tolerates);
+                    (
+                        verdict,
                         format!(
                             "the candidate drives {} at {drives} while the host may be off, which \
-                             tolerates {tolerates}{}",
-                            c.port,
-                            if fits { "" } else { ": it would power the host through the pin" }
+                         tolerates {tolerates}: {reason}",
+                            c.port
                         ),
-                    );
+                    )
                 }
-                _ => push(
-                    what,
+                None => (
                     Verdict::Unverified,
-                    physical,
-                    at.0,
-                    at.1,
                     format!(
-                        "the candidate drives {} from its own source ({drives}); the host states \
-                         no unpowered limit there in {unit}, so backfeed is unknown",
+                        "the candidate drives {} from its own source ({drives}) but the host states \
+                     no unpowered limit there",
                         c.port
                     ),
                 ),
-            }
+            };
+            push(
+                format!("backfeed on contact {}", h.number),
+                verdict,
+                physical,
+                at.0,
+                at.1,
+                detail,
+            );
         }
     }
     if own_source {
@@ -632,35 +652,34 @@ pub(super) fn compare_connectors(
         );
     }
     for (h, c) in &pairs {
-        let Some((withstands, most, unit)) = stated(h, "isolation") else {
+        let Some(withstands) = stated(h, "isolation") else {
             continue;
         };
-        let what = format!("isolation on contact {}", h.number);
-        let at = (Some(h.number), Some(c.number));
-        match stated(c, "source") {
-            Some((applies, volts, their)) if their == unit => {
-                let fits = compare(volts, most) != Ordering::Greater;
-                push(
-                    what,
-                    if fits { Verdict::Met } else { Verdict::Violated },
-                    physical,
-                    at.0,
-                    at.1,
-                    format!("the host withstands {withstands}; the candidate applies {applies}"),
-                );
+        let (verdict, detail) = match stated(c, "source") {
+            Some(applies) => {
+                let (verdict, reason) = drive_window(applies, withstands);
+                (
+                    verdict,
+                    format!(
+                        "the host withstands {withstands} and the candidate applies {applies}: {reason}"
+                    ),
+                )
             }
-            _ => push(
-                what,
+            None => (
                 Verdict::Unverified,
-                physical,
-                at.0,
-                at.1,
                 format!(
-                    "the host withstands {withstands}; the candidate states no source it applies \
-                     there in {unit}"
+                    "the host withstands {withstands} but the candidate states no source it applies there"
                 ),
             ),
-        }
+        };
+        push(
+            format!("isolation on contact {}", h.number),
+            verdict,
+            physical,
+            Some(h.number),
+            Some(c.number),
+            detail,
+        );
     }
     // The limits and protocol of every contact pair that mates.
     for (h, c) in pairs.iter().filter(|(h, c)| h.role.takes(c.role)) {
@@ -1491,6 +1510,45 @@ mod swap {
 
     fn verdict(conditions: &[Condition], what: &str) -> Option<Verdict> {
         conditions.iter().find(|c| c.what == what).map(|c| c.verdict)
+    }
+
+    #[test]
+    fn powered_down_checks_include_reverse_drive_and_keep_unreadable_ranges_unknown() {
+        let host = side(
+            Gender::Socket,
+            "1 EN signal-in unpowered=0.3 V range=-0.1..0.3 isolation=0.5 V range=-0.4..0.5; 2 GND return",
+        );
+        let ids = (SlotId::generate(), SlotId::generate());
+        let drive = |rating: &str| {
+            side(
+                Gender::Plug,
+                &format!("1 EN signal-out source={rating}; 2 GND return"),
+            )
+        };
+        let check = |candidate: &Connector, pin, insulation| {
+            let result = compare_connectors(ids.0, &host, ids.1, candidate);
+            assert_eq!(verdict(&result, "backfeed on contact 1"), Some(pin));
+            assert_eq!(verdict(&result, "isolation on contact 1"), Some(insulation));
+            assert_eq!(verdict(&result, "shared reference"), Some(Verdict::Met));
+        };
+        use Verdict::{Met, Unverified, Violated};
+        check(&drive("200 mV range=-100..300"), Met, Met);
+        check(&drive("200 mV range=-101..300"), Violated, Met);
+        check(&drive("200 mV range=-401..300"), Violated, Violated);
+        check(&drive("200 mV range=0..501"), Violated, Violated);
+        check(&drive("0.2 A range=0..0.2"), Unverified, Unverified);
+        let mut incomplete = drive("0.2 V range=0..0.2");
+        incomplete.contacts[0].limits[0].range = None;
+        check(&incomplete, Unverified, Unverified);
+        let other_source = side(
+            Gender::Socket,
+            "1 EN gpio source=0.2 V range=0..0.2; 2 GND return",
+        );
+        let result = compare_connectors(ids.0, &other_source, ids.1, &drive("0.2 V range=0..0.2"));
+        assert_eq!(
+            verdict(&result, "competing sources on contact 1"),
+            Some(Violated)
+        );
     }
 
     /// 12 line 15: a self-powered candidate is checked for backfeed through a signal pin, a

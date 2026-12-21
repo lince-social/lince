@@ -1,0 +1,115 @@
+# A keyed plug still has to be safe with the socket off. Independently
+# compare the low and high drive values to the stated tolerances.
+case ailuros_swap_polarity
+tags ailuros
+timeout 60
+data "ailuros-swap-polarity"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Swap"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Swap · unsaved draft"
+wait for group "Connectors" in "Ailuros Project"
+
+# The host and its socket, with a programmable contact.
+click field "Design name" in "Ailuros Project"
+type "Bench host"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Bench host) has no connector"
+click field "Connector name" in "Ailuros Project"
+type "J1"
+click field "Connector gender" in "Ailuros Project"
+type "socket"
+click field "Keyed" in "Ailuros Project"
+type "yes"
+click field "Frame x (m)" in "Ailuros Project"
+type "0.012"
+click field "Frame y (m)" in "Ailuros Project"
+type "0"
+click field "Frame z (m)" in "Ailuros Project"
+type "0.004"
+click field "Frame turn x (°)" in "Ailuros Project"
+type "0"
+click field "Frame turn y (°)" in "Ailuros Project"
+type "0"
+click field "Frame turn z (°)" in "Ailuros Project"
+type "90"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply order=2 current=1 A range=0..1 voltage=5 V range=4.9..5.1; 2 GND return order=1; 3 EN signal-in order=3 unpowered=0.3 V range=-0.1..0.3 isolation=0.5 V range=-0.4..0.5"
+click field "Evidence source" in "Ailuros Project"
+key Ctrl+A
+type "test envelope"
+click field "Evidence revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "J1 socket keyed *isolation 0.5 V*"
+
+click field "Design name" in "Ailuros Project"
+key Ctrl+A
+type "Reverse drive"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Reverse drive) has no connector"
+click field "Connector name" in "Ailuros Project"
+key Ctrl+A
+type "P1"
+click field "Connector gender" in "Ailuros Project"
+key Ctrl+A
+type "plug"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply current=0.20 A range=0..0.20 voltage=5 V range=4.5..5.5; 2 GND return; 3 EN signal-out source=200 mV range=-401..300"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed *source *"
+
+click field "Design name" in "Ailuros Project"
+key Ctrl+A
+type "Own rail"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Own rail) has no connector"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply current=0.20 A range=0..0.20 voltage=5 V range=4.5..5.5 source=5 V range=4.9..5.1; 2 GND return; 3 EN signal-out source=300 mV range=-100..300"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed *source *"
+
+click field "Design name" in "Ailuros Project"
+key Ctrl+A
+type "Installed"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Installed) has no connector"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply current=0.20 A range=0..0.20 voltage=5 V range=4.5..5.5; 2 GND return; 3 EN signal-out"
+click field "Mates with" in "Ailuros Project"
+key Ctrl+A
+type "Bench host"
+click field "Mates with connector" in "Ailuros Project"
+key Ctrl+A
+type "J1"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed * · P1 plugged into placement * (Bench host) J1*"
+
+click field "Candidate" in "Ailuros Project"
+key Ctrl+A
+type "Reverse drive"
+click button "Try replacement" in "Ailuros Project"
+wait for label "Replacement conditions" in "Ailuros Project" value "*backfeed on contact 3 [physical] violated:*source 200 mV*below the permitted lower voltage*"
+wait for label "Replacement conditions" in "Ailuros Project" value "*isolation on contact 3 [physical] violated:*below the permitted lower voltage*"
+wait for label "Replacement conditions" in "Ailuros Project" value "*shared reference [physical] met:*"
+wait for label "Replacement conditions" in "Ailuros Project" value "*contact order [physical] met:*"
+wait for label "Replacement conditions" in "Ailuros Project" value "*voltage on contact 1 [physical] met:*"
+wait for label "Replacement conditions" in "Ailuros Project" value "*current on contact 1 [physical] met:*"
+
+click field "Candidate" in "Ailuros Project"
+key Ctrl+A
+type "Own rail"
+click button "Try replacement" in "Ailuros Project"
+wait for label "Replacement conditions" in "Ailuros Project" value "*competing sources on contact 1 [physical] violated:*two sources on one rail*"
+wait for label "Replacement conditions" in "Ailuros Project" value "*backfeed on contact 3 [physical] met:*the entire source range is permitted*"
+wait for label "Replacement conditions" in "Ailuros Project" value "*isolation on contact 3 [physical] met:*the entire source range is permitted*"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed * · P1 plugged into placement * (Bench host) J1*"

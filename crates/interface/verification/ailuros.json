@@ -1212,6 +1212,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_55A7S5W9CJV2W1RYABDSGTCJM7"
+    },
+    {
+     "claim": "Show a contact overload and an unknown contact rating in the installed replacement preview.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_connectors"
+     },
+     "positive": "Try a 2.10 A head on the 2.00 A J1 supply, then through an adapter and directly again.",
+     "failure": "A missing adapter J2 rating must be unverified. The 3.00 A shared budget must never hide a violated contact.",
+     "expected": "Show 0.10 A short directly and 0.120 A short with the adapter, identify both endpoints and preserve the existing head.",
+     "independent": "Subtract the host limit from 2.10 A and again from 2.10 A plus the adapter's 0.020 A.",
+     "units": "A",
+     "tolerance": "Exact reported shortfalls and endpoint names",
+     "evidence": "Try replacement, Failed endpoints and Replacement conditions on the installed connector project",
+     "limits": "r_55A7S5W9CJV2W1RYABDSGTCJM7"
     }
    ]
   },
@@ -27267,6 +27282,21 @@
      "tolerance": "exact bounds",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_Q241TH7SQ0EETE9NF48QVVRMBZ"
+    },
+    {
+     "claim": "Check that shaft binding changes the loaded electrical track through the installed control.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_component_behavior"
+     },
+     "positive": "Bind the shaft at half travel, drag to three quarters and type half travel again.",
+     "failure": "Before binding the same gesture cannot change the meter. An unsupported electrical endpoint cannot replace the last reading.",
+     "expected": "At 135° show 5 kΩ on each side and 2 V. At 202.5° show 2.5 and 7.5 kΩ, 3.157895 V and zero wiper imbalance.",
+     "independent": "Multiply travel by 270°. At three quarters the lower 7500 Ω is in parallel with the 10000 Ω meter, so the output is 60/19 V.",
+     "units": "degrees, Ω, V, A",
+     "tolerance": "Exact displayed angles and resistance values, 0.001 V and 0.000001 A",
+     "evidence": "Installed Shaft view, Resistance updates, meter and current balance",
+     "limits": "r_Q241TH7SQ0EETE9NF48QVVRMBZ"
     }
    ]
   },
@@ -28280,6 +28310,21 @@
      "units": "Ω",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
+    },
+    {
+     "claim": "Show the incompatible readings of 1M and preview an explicit resistance without committing it.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_component_behavior"
+     },
+     "positive": "Preview 1 MΩ in the track editor with a 10000 Ω track.",
+     "failure": "Reject 1M without changing the track and show both interpretations.",
+     "expected": "The Lince preview shows 1000000 Ω, the passive SPICE reader 0.001 Ω. The explicit value remains a preview.",
+     "independent": "Compare the mega and milli scale factors of 10⁶ and 10⁻³ directly against the text of the installed preview.",
+     "units": "Ω",
+     "tolerance": "Exact quantities and unchanged 10000 Ω track",
+     "evidence": "Parsed quantity before any commit in the installed Behavior editor",
      "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
     }
    ]

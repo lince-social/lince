@@ -196,6 +196,8 @@ wait for label "Instrument results" in "Ailuros Project" value "circuit revision
 expect label "Instrument loading" in "Ailuros Project" value "swept to 1000: sense with a 1000 Ω meter: 1.666667 V against 2.500000 V ideal*swept to 2000: sense with a 1000 Ω meter: 2.000000 V against 3.333333 V ideal*"
 expect label "Instrument scope" in "Ailuros Project" value "done · trigger 62.5 µs · 64 samples, *sense: * to 1.666667 V, mean 0.833333, 1.666667 peak to peak*"
 expect label "Instrument spectrum" in "Ailuros Project" value "sense through a rectangular window: 16000 Hz sampling, 250 Hz bins, 0.833333 at 0 Hz, largest 1.067881 at 1000 Hz"
+expect label "Instrument spectrum" in "Ailuros Project" painted
+snapshot "swept-divider-spectrum"
 expect label "Trace" in "Ailuros Project" count 4
 
 # Save. The reopen is the next case's.

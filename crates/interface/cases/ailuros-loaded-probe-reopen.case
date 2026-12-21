@@ -98,6 +98,8 @@ click button "Inject drift" in "Ailuros Project"
 click button "Run trial" in "Ailuros Project"
 wait for label "Trial results" in "Ailuros Project" value "base revision *R2 drifted -50 %*1 of 1 assertions passed · at the end sense 2.500000 V (working 3.333333 V)*proposes R2 ohms 2000 → 1000 Ω · press Accept drift"
 expect label "Trial marks" in "Ailuros Project" value "unmarked: the trial ran to its stop time, solved, and every record is whole"
+expect label "Trial results" in "Ailuros Project" painted
+snapshot "drift-before-adoption"
 expect label "Instrument results" in "Ailuros Project" value "*at the end sense 3.333333 V*"
 expect label "Trace" #5 in "Ailuros Project" value "*· current"
 

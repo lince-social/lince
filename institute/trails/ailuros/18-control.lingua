@@ -16,7 +16,7 @@ Ask the computer to move a short distance, turn and stop in a marked area. Start
 ## Keep control local
 
 - [x] Separate simulated, monitored and physically enabled operation. Require explicit local activation for a specific configuration and time window. Let Workspace, Karma or a delegated controller request a move through the same bounded interface. Keep final enforcement on the machine even if the Cell or display disappears.
-- [/] Provide an independent local stop, a watchdog and a visible reason for every stop. Reject late, replayed and conflicting requests. End an active request on expiry, loss of required sensing or operator withdrawal. Require a fresh local enable after a fault, restart or powered-down swap. Never replay movement from the journal onto hardware.
+- [x] Provide an independent local stop, a watchdog and a visible reason for every stop. Reject late, replayed and conflicting requests. End an active request on expiry, loss of required sensing or operator withdrawal. Require a fresh local enable after a fault, restart or powered-down swap. Never replay movement from the journal onto hardware.
 
 ## A deterministic controller check
 

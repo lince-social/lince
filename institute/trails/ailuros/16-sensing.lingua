@@ -3,14 +3,14 @@ Carry the same camera feed from desk to base. Stop capture and power down before
 
 ## Rust implementation in Lince
 
-- [/] Open **Calibrate sensor** on the head bound in 03 and 15. Use its 05 mounting frame. Capture reference points and show clock uncertainty, pose error and freshness next to the feed. Keep projection in a separate stationary mode. Show a local stop control even if the projected view disappears.
-- [/] Use `crates/av/src/feed.rs`, `crates/engine/src/ailuros.rs` and `crates/interface/src/driver/camera_feeds.rs` for leased observations. Associate each sample with sensor, installation, calibration revision, clock mapping and validity bounds. Connect `crates/hand-input` to Workspace input only with a current registration and grant. Save permitted calibration observations under `evidence/` and the selected transform under `assembly/`.
+- [x] Open **Calibrate sensor** on the head bound in 03 and 15. Use its 05 mounting frame. Capture reference points and show clock uncertainty, pose error and freshness next to the feed. Keep projection in a separate stationary mode. Show a local stop control even if the projected view disappears.
+- [x] Use `crates/av/src/feed.rs`, `crates/engine/src/ailuros.rs` and `crates/interface/src/driver/camera_feeds.rs` for leased observations. Associate each sample with sensor, installation, calibration revision, clock mapping and validity bounds. Connect `crates/hand-input` to Workspace input only with a current registration and grant. Save permitted calibration observations under `evidence/` and the selected transform under `assembly/`.
 - [x] Test `sensor_validity` with a virtual clock. Admit 90 ± 5 ms, reject 98 ± 5 ms and revoke the registration mid-drag. Verify cancellation, lease release and absence of live access on reopen.
 
 ## Required for mobility
 
-- [/] Extend Camera feeds and the Ailuros Signal receiver to associate observations with an actual sensor occurrence, calibration, capture time, clock uncertainty, sequence and validity interval. Support a camera alongside temperature, airflow and inertial readings. Preserve raw readings, correction curves, units and uncertainty where retention is authorized.
-- [/] Map device capture times into the receiver's monotonic clock. Bound offset, drift and timestamp error. Require the full estimated age interval to lie within the consumer's validity window. On clock reset, missing bounds or sequence reversal mark the observation unusable for control and explain why. Receiving an old frame again leaves its capture time unchanged.
+- [x] Extend Camera feeds and the Ailuros Signal receiver to associate observations with an actual sensor occurrence, calibration, capture time, clock uncertainty, sequence and validity interval. Support a camera alongside temperature, airflow and inertial readings. Preserve raw readings, correction curves, units and uncertainty where retention is authorized.
+- [x] Map device capture times into the receiver's monotonic clock. Bound offset, drift and timestamp error. Require the full estimated age interval to lie within the consumer's validity window. On clock reset, missing bounds or sequence reversal mark the observation unusable for control and explain why. Receiving an old frame again leaves its capture time unchanged.
 - [x] Keep lens calibration with its camera and mounting pose with the observed installation. Check independent reference points after each exchange. Invalidate the affected transforms on a moved mount or changed lens. Verify the new camera-to-base pose before supplying spatial observations.
 - [x] Reuse observations across views through existing media leases. Give capture, viewing, recording, external inspection and input control separate scopes. Show the active source and stop control on the ordinary display. Keep private Sands outside the projected selection and discard transient frames when their last authorized use ends.
 
@@ -19,8 +19,8 @@ With a synthetic freshness limit of 100 ms, accept 90 ± 5 ms and withhold 98 ±
 ## Stationary projection and hand input
 
 - [x] Enable projection only on a stationary registered assembly. Link measured registration in Workspace to the camera, projector and working surface. Map projected pixels to surface coordinates. Report errors at withheld points in pixels and millimetres. Disable projection and cancel input before travel. At the next desk repeat registration.
-- [/] Connect `crates/hand-input` to ordinary Workspace hit testing, focus and gesture cancellation. Offer a visible pointer and a deliberate selection gesture. Preserve mouse and keyboard access. Explain which observation caused each action in the input trace.
-- [/] Cancel a drag on occlusion, ambiguous hands, stale frames, loss of focus or permission withdrawal. Invalidate the surface mapping when a mount moves or the lens configuration changes. Allow a fresh calibration without rebuilding the sensor project.
+- [x] Connect `crates/hand-input` to ordinary Workspace hit testing, focus and gesture cancellation. Offer a visible pointer and a deliberate selection gesture. Preserve mouse and keyboard access. Explain which observation caused each action in the input trace.
+- [x] Cancel a drag on occlusion, ambiguous hands, stale frames, loss of focus or permission withdrawal. Invalidate the surface mapping when a mount moves or the lens configuration changes. Allow a fresh calibration without rebuilding the sensor project.
 
 Project a Sand onto a table and drag it to three targets near the centre and edges. Compare position error, missed selections, false activations and capture-to-display latency with agreed limits. Shift the mount mid-drag. Require zero accepted selections until recalibration. Revoke input while viewing continues.
 } r_G4FQ6PKW5ZNR8RRW45V62TZWWP

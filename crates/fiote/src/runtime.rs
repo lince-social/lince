@@ -211,7 +211,7 @@ async fn turn(
     // One visual observation belongs to the next inference only. Do not
     // serialize it to chat history, receipts, traces, or compaction input.
     let mut workspace_frame: Option<Message> = None;
-    let mut previous_rejection = None;
+    let mut rejected_changes = std::collections::VecDeque::new();
     let mut force_compact = false;
     let mut overflow_retried = false;
     loop {
@@ -368,17 +368,23 @@ async fn turn(
                     .await;
             }
         }
-        // Some providers kept trying the same invalid copy under fresh
-        // call IDs for minutes. Allow a retry, then stop this reply if
-        // the same change failed in exactly the same way. Record both
-        // results first so the journal has no unfinished calls.
-        let rejected = rejected_change(&messages);
-        if rejected.is_some() && rejected == previous_rejection {
-            return Err(
-                "The same workspace change failed twice. Earlier edits are still in place.".into(),
-            );
+        // A provider can alternate between two invalid versions of an
+        // edit under fresh call IDs. Check after recording both results
+        // so a stopped reply leaves no unfinished calls in the journal.
+        if let Some(rejected) = rejected_change(&messages) {
+            if rejected_changes.contains(&rejected) {
+                return Err(
+                    "The same workspace change failed twice. Earlier edits are still in place."
+                        .into(),
+                );
+            }
+            if rejected_changes.len() == 2 {
+                rejected_changes.pop_front();
+            }
+            rejected_changes.push_back(rejected);
+        } else {
+            rejected_changes.clear();
         }
-        previous_rejection = rejected;
     }
 }
 
@@ -573,6 +579,18 @@ mod workspace_tests {
         assert!(result.contains("call1") && !result.contains("call2"));
         assert!(!result.contains("Plan copy"));
 
+        let alternating = run(
+            &Copies(&["Plan copy", "Copy", "Plan copy", "Plan"]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+        )
+        .await
+        .unwrap_err();
+        assert!(alternating.contains("same workspace change failed twice"));
+        assert!(alternating.contains("call2") && !alternating.contains("call3"));
+
         let shown = run_in_thread(
             &Copies(&["Plan copy", "Plan copy"]),
             "",
@@ -587,7 +605,7 @@ mod workspace_tests {
         assert!(!shown.contains("call1") && !shown.contains("lince_workspace"));
 
         let result = run(
-            &Copies(&["Plan copy", "Copy", "Plan", "Plan"]),
+            &Copies(&["Plan copy", "Copy", "Plan", "Copy", "Plan"]),
             "",
             messages,
             &tools,

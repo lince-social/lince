@@ -135,8 +135,7 @@ def verify(report, root, temperature, instrumented):
             and report["cost"]["binaries"] == dict(candidate_sha256=candidate,
                                                      baseline_sha256=baseline),
             "wrong binary or report revision")
-    require(case["case"] == "ailuros_authoring_cost" and case["passed"]
-            and report["passed"] == 1 and report["failed"] == 0 and not report["stopped"]
+    require(case["case"] == "ailuros_authoring_cost" and not report["stopped"]
             and report["instrumentation"] == ("on" if instrumented else "off"),
             f"{temperature}: incomplete authoring report")
     paired = case["paired"]
@@ -201,6 +200,10 @@ if __name__ == "__main__":
     parser.add_argument("temperature", choices=["warm", "cold"])
     parser.add_argument("instrumentation", choices=["on", "off"])
     args = parser.parse_args()
-    result = verify(json.loads(args.report.read_bytes()), args.report.parent,
-                    args.temperature, args.instrumentation == "on")
-    print(json.dumps(result, indent=2))
+    report = json.loads(args.report.read_bytes())
+    result = verify(report, args.report.parent, args.temperature, args.instrumentation == "on")
+    print(json.dumps(result, indent=2), flush=True)
+    # Preserve the raw checks on a noisy series as well. A successful
+    # reconciliation alone cannot pass a failed or unresolved comparison.
+    require(report["cases"][0]["passed"] and report["passed"] == 1 and report["failed"] == 0
+            and result["comparison"] == "compared", f"{args.temperature}: failed comparison")

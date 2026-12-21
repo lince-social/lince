@@ -1,0 +1,52 @@
+# An ideal 2 A through 0.2 ohm deposits 0.8 J each second. With a 350 ms cutoff
+# that gives 0.280 J or 0.028 K on 10 J/K. No provider, no recording, 13 s origin.
+case ailuros_housing
+tags ailuros-journey
+timeout 180
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Heater"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Heater · unsaved draft"
+
+click button "Inspector" in "Ailuros Project"
+wait for label "External model" in "Ailuros Project" value "No external model selected · native experiments available"
+wait for label "Housing sample" in "Ailuros Project" value "No trace selected"
+click field "FMI origin ns" in "Ailuros Project"
+key Ctrl+A
+type "13000000000"
+click button "Run native housing" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Native housing completed without an FMU"
+wait for label "FMI comparison" in "Ailuros Project" value "Native housing · network solver · insulated body"
+wait for label "Housing sample" in "Ailuros Project" value "14000000000 ns · native 300.080000000 K · 0.800000000 J stored"
+click field "Switch off ms" in "Ailuros Project"
+key Ctrl+A
+type "350"
+wait for label "FMI comparison" in "Ailuros Project" value "Previous native run · inputs changed"
+click button "Run native housing" in "Ailuros Project"
+wait for label "FMI comparison" in "Ailuros Project" value "Native housing · network solver · insulated body"
+wait for label "Housing traces" in "Ailuros Project" value "Teal line · native only · time 13000000000 to 14000000000 ns · switch at 350 ms*12 points*"
+wait for label "Housing sample" in "Ailuros Project" value "14000000000 ns · native 300.028000000 K · 0.280000000 J stored"
+click field "Housing cursor ms" in "Ailuros Project"
+key Ctrl+A
+type "349"
+wait for label "Housing sample" in "Ailuros Project" value "Choose an actual exchange time in milliseconds from the origin"
+click field "Housing cursor ms" in "Ailuros Project"
+key Ctrl+A
+type "350"
+wait for label "Housing sample" in "Ailuros Project" value "13350000000 ns · native 300.028000000 K · 0.280000000 J stored · holding 0.000000000 W"
+click button "Previous exchange" in "Ailuros Project"
+wait for label "Housing sample" in "Ailuros Project" value "13300000000 ns · native 300.024000000 K · 0.240000000 J stored · holding 0.800000000 W"
+click button "Next exchange" in "Ailuros Project"
+click button "Next exchange" in "Ailuros Project"
+wait for label "Housing sample" in "Ailuros Project" value "13400000000 ns · native 300.028000000 K · 0.280000000 J stored · holding 0.000000000 W"
+expect image "Housing temperature over time" in "Ailuros Project" painted
+snapshot "off-grid-exchange"
+click field "Housing capacity J/K" in "Ailuros Project"
+key Ctrl+A
+type "20"
+wait for label "FMI comparison" in "Ailuros Project" value "Previous native run · inputs changed"
+click button "Run native housing" in "Ailuros Project"
+wait for label "Housing sample" in "Ailuros Project" value "13400000000 ns · native 300.014000000 K · 0.280000000 J stored · holding 0.000000000 W"

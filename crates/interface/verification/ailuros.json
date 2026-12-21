@@ -19710,6 +19710,36 @@
      "tolerance": "0.001 K and exact times",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "Run and inspect the native heat model without an archive",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_housing"
+     },
+     "positive": "Compute a held and a switched load from the Inspector and select the graph sample",
+     "failure": "Mark the result as previous on a capacity change and refuse an off-grid cursor",
+     "expected": "Halving the temperature rise after doubling capacity leaves exactly 0.28 J stored",
+     "independent": "Two amperes through 0.2 ohm gives 0.8 W. Heat divided by the stated capacities gives the rise.",
+     "units": "J, ms, K",
+     "tolerance": "nine decimal places as displayed",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "Inspect the external model and connect an authorized port pair through the installed Inspector",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_fmu"
+     },
+     "positive": "Choose the separately supplied FMU and inspect variable metadata before connecting",
+     "failure": "Reject a missing approval, the same variable on both ports and an out-of-range page",
+     "expected": "Show input power in watts, output temperature in kelvin and state support before running",
+     "independent": "Compare names, declared units, starts, capabilities and reference numbers with the XML of the C model.",
+     "units": "variable references, W, K, J/K",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
     }
    ],
    "optional": "An external thermal model is optional for native experiments. Require these checks when the design depends on FMI 3 Co-Simulation."
@@ -19898,6 +19928,21 @@
      "tolerance": "0.001 K and exact final time",
      "evidence": "Owning crate, test target, named result and diagnostic on failure",
      "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "Inspect a saved thermal comparison on an installation without the FMU",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_fmu_reopen"
+     },
+     "positive": "Open only the saved project and step the 100 ms trace around the cutoff",
+     "failure": "A repeat must identify the missing archive",
+     "expected": "Temperature holds at 300.028 K after 350 ms, and neither model is executed by opening",
+     "independent": "An independent recipient receives the project alone. Its 0.28 J endpoint follows from the load and time.",
+     "units": "ns, J, K",
+     "tolerance": "exact nanoseconds, nine decimal places for displayed values",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
     }
    ],
    "optional": "An external thermal model is optional for native experiments. Require these checks when the design depends on FMI 3 Co-Simulation."
@@ -19965,6 +20010,21 @@
      "tolerance": "0.001 K, exact times",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "Run both load histories in the packaged program using a separately built C model",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_fmu"
+     },
+     "positive": "Explicitly authorize a six-run comparison and repeat it",
+     "failure": "Reject launching a changed recipe before running the six reviewed schedules",
+     "expected": "At 100, 50 and 25 ms both models finish at 300.080 K under constant power and 300.028 K for the short pulse",
+     "independent": "The analytic temperature is 300 plus 0.8 times the energized seconds divided by 10. Compare each rate separately.",
+     "units": "ms, J, K",
+     "tolerance": "0.001 K maximum, exact displayed endpoints",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
     }
    ],
    "optional": "An external thermal model is optional for native experiments. Require these checks when the design depends on FMI 3 Co-Simulation."
@@ -20013,6 +20073,36 @@
      "units": "ns",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "Show the switching point between two regular communications",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_housing"
+     },
+     "positive": "Start at 13 s, switch at 350 ms and inspect both neighboring points",
+     "failure": "Refuse a 349 ms sample and never hold nonzero loss past the edge",
+     "expected": "The 100 ms schedule has twelve points including 13.350 s. Loss is zero at and after switch off.",
+     "independent": "At 300 ms the input has supplied 0.24 J. At 350 ms it has supplied 0.28 J. Another 50 ms at zero input leaves 0.28 J.",
+     "units": "ns, W, J, K",
+     "tolerance": "exact nanoseconds, nine decimal places for heat, power and temperature",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "Inspect the 350 ms switch in the C model and native traces together",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_fmu"
+     },
+     "positive": "Choose the fourth of the six traces and step across its extra point",
+     "failure": "Do not advance the held loss through 400 ms",
+     "expected": "Both traces read 300.024 K at 300 ms, then 300.028 K at 350 and 400 ms",
+     "independent": "Multiply 0.8 W by the energized duration and divide joules by 10 J/K.",
+     "units": "ns, W, J, K",
+     "tolerance": "exact nanoseconds, nine decimal places for the displayed trace",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
     }
    ],
@@ -20232,6 +20322,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "Keep local run authorization separate from incorporation rights",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_fmu"
+     },
+     "positive": "Inspect the connection, registration and scheduled points of the excluded model",
+     "failure": "Keep reviewed FMU refuses an archive without an incorporation decision",
+     "expected": "The local archive remains external, the digest and initialization belong to the plan and the approved worker can run",
+     "independent": "The model is supplied only to the producing installation. The one-second trace has 11 held and 12 switched points at 100 ms.",
+     "units": "model identity, right, point counts and milliseconds",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
     }
    ],
@@ -20554,6 +20659,36 @@
      "units": "K, ns",
      "tolerance": "declared repeat bound and exact timestamps",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "Repeat all six traces and preserve the original comparison",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_fmu"
+     },
+     "positive": "Run the approved model twice and inspect the latest repeat",
+     "failure": "Removing local access must disable rerun while keeping repeat and original data",
+     "expected": "The maximum external difference is zero at nine decimal places and every repeat stays within tolerance",
+     "independent": "The same deterministic C model and exact communication schedule are submitted to fresh workers.",
+     "units": "K, J, ns",
+     "tolerance": "0.001 K, 0.001 J and exact timestamps",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "Reopen original and repeat without the external binary",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_fmu_reopen"
+     },
+     "positive": "Inspect all six results, the solver versions and the latest repeat",
+     "failure": "Refuse a repeat on missing model bytes and keep the previous verdict",
+     "expected": "Stored traces remain accessible, identify the model by digest and report no locally selected model",
+     "independent": "Compare both saved loss histories to the integral of 0.8 W over 1.0 or 0.35 seconds.",
+     "units": "K, s, J and identity",
+     "tolerance": "exact displayed endpoints, 0.001 K tolerance",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
     }
    ],

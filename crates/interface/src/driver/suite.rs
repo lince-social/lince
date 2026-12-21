@@ -34,7 +34,9 @@
 //! **`--suite ailuros-provider`** configures external tools the machine has installed outside
 //! Lince (ngspice and Icarus Verilog) through the Tools view: its case's `provider` lines copy them
 //! into the run's HOME and it stops by name where one is missing, so it is never part of `ailuros`
-//! or `all`. `.github/ailuros-installed.sh` runs it in its `provided` mode. **`--suite
+//! or `all`. It also compares the native housing against a separately supplied
+//! insulated_body.fmu and reopens the traces without the model.
+//! `.github/ailuros-installed.sh` runs it in its `provided` mode. **`--suite
 //! ailuros-kicad`** does the same for the builder's own `kicad-cli` and then runs the independent
 //! KiCad check on the published Divider; it needs a reviewed KiCad 10 on PATH (the
 //! `ailuros-tools` nix shell has one).
@@ -902,6 +904,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-tools-provider.case"),
     ),
     (
+        "ailuros-fmu.case",
+        include_str!("../../cases/ailuros-fmu.case"),
+    ),
+    (
+        "ailuros-fmu-reopen.case",
+        include_str!("../../cases/ailuros-fmu-reopen.case"),
+    ),
+    (
         "ailuros-kicad-check.case",
         include_str!("../../cases/ailuros-kicad-check.case"),
     ),
@@ -960,6 +970,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "ailuros-system.case",
         include_str!("../../cases/ailuros-system.case"),
+    ),
+    (
+        "ailuros-housing.case",
+        include_str!("../../cases/ailuros-housing.case"),
     ),
     (
         "ailuros-blink-room.case",
@@ -2595,6 +2609,7 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_housing",
             "ailuros_system",
             "ailuros_room_copy",
             "ailuros_room_copy_reopen",
@@ -2712,6 +2727,8 @@ mod tests {
         let names: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
         // A case that needs separately installed tools runs only where they were installed.
         assert!(!names.contains(&"ailuros_tools_provider"), "{names:?}");
+        assert!(!names.contains(&"ailuros_fmu"), "{names:?}");
+        assert!(!names.contains(&"ailuros_fmu_reopen"), "{names:?}");
         assert!(!names.contains(&"ailuros_package_repeat"), "{names:?}");
         assert!(!names.contains(&"ailuros_kicad_check"), "{names:?}");
         let (whole, _) = select(&all, "all").expect("the whole suite");
@@ -2817,7 +2834,8 @@ mod tests {
                 "ailuros_observation",
                 "ailuros_observation_reopen",
                 "ailuros_archive",
-                "ailuros_system"
+                "ailuros_system",
+                "ailuros_housing"
             ],
             "the phase journeys and installed studies come last"
         );
@@ -2851,6 +2869,7 @@ mod tests {
             "ailuros_observation_reopen",
             "ailuros_archive",
             "ailuros_system",
+            "ailuros_housing",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
@@ -3009,6 +3028,7 @@ mod tests {
             ("ailuros_custom_reopen", "ailuros_custom"),
             ("ailuros_room_copy_reopen", "ailuros_room_copy"),
             ("ailuros_observation_reopen", "ailuros_observation"),
+            ("ailuros_fmu_reopen", "ailuros_fmu"),
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),
             ("ailuros_unpack_reopen", "ailuros_unpack"),

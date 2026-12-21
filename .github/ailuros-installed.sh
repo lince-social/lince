@@ -20,6 +20,8 @@
 #   self-test, which executes the program confined on a known input and compares the answer, at
 #   the versions it states (checked here against what was installed). Until then Lince neither finds nor runs
 #   them: the Ailuros, Edit and store cases pass as in `absent`.
+#   A separate FMU built on the runner exercises the packaged Inspector
+#   and confined worker. A clean recipient gets only the saved project.
 #
 # Each mode runs the Ailuros selection (the fast interface suite tied, the mandatory Protein case,
 # the Ailuros fast cases, the two journeys), the Edit cases and the component store case on the
@@ -101,6 +103,34 @@ root=$unpacked/image
 mkdir "$root"
 container=$(docker create --network none "$image" /bin/true)
 docker export "$container" | tar --no-same-owner --exclude='dev/*' -xf - -C "$root"
+if [[ $mode == provided ]]; then
+    # Compile the independent insulated body on the runner. The isolated
+    # installation receives only its FMU, with the model and sources intact.
+    # Neither the compiler nor this test archive ships in the Lince release.
+    model=crates/worker/tests/fmu
+    cc -shared -fPIC -O1 -o "$unpacked/insulated_body.so" "$model/insulated_body.c"
+    mkdir -p "$root/usr/local/bin"
+    python3 - "$model" "$unpacked/insulated_body.so" "$root/usr/local/bin/insulated_body.fmu" <<'MODEL'
+import hashlib
+import sys
+import zipfile
+from pathlib import Path
+
+source, library, archive = map(Path, sys.argv[1:])
+with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_STORED) as z:
+    for name, path in [
+        ("modelDescription.xml", source / "modelDescription.xml"),
+        ("sources/buildDescription.xml", source / "buildDescription.xml"),
+        ("sources/insulated_body.c", source / "insulated_body.c"),
+        ("binaries/x86_64-linux/insulated_body.so", library),
+    ]:
+        entry = zipfile.ZipInfo(name)
+        entry.external_attr = 0o100644 << 16
+        z.writestr(entry, path.read_bytes())
+    z.writestr(zipfile.ZipInfo("resources/readme.txt"), b"an insulated body")
+print("InsulatedBody FMU SHA-256", hashlib.sha256(archive.read_bytes()).hexdigest())
+MODEL
+fi
 bash .github/ailuros-workers.sh bash "$0" --isolated "$root" "$bin" "$(realpath "$reports")" \
     "$mode" "$providers" "${GITHUB_SHA:-unknown}" <<'INSIDE'
 set -euo pipefail

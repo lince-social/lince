@@ -1,0 +1,103 @@
+# The in-tree C implementation of dT/dt = P/C is built and installed separately.
+# Only the explicit run and repeat may launch it. Two runs at three communication rates
+# exercise all six schedules and compare their values with 0.8 W times 1 or 0.35 s.
+case ailuros_fmu
+tags ailuros-provider
+timeout 180
+recipient
+data "ailuros-fmu"
+provider "insulated_body.fmu"
+grant create "ailuros-fmu/Housing.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Housing"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Housing · unsaved draft"
+
+click button "Inspector" in "Ailuros Project"
+wait for label "External model" in "Ailuros Project" value "No external model selected · native experiments available"
+click button "Add external model" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/tools/insulated_body.fmu"
+key Enter
+wait for label "Chosen" in "File picker" value "insulated_body.fmu"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "External model" in "Ailuros Project" value "InsulatedBody · 1 · FMI 3.0 *insulated_body · SHA-256 *MIT*x86_64-linux · local authorization required*Variable step true*state true · serialization true · rollback unverified*"
+wait for label "External variables" in "Ailuros Project" value "*power [1]*W · start 0*temperature [2]*K · start 300*no direct input*capacity [3]*J/K · start 10*"
+click field "Variable page" in "Ailuros Project"
+key Ctrl+A
+type "2"
+wait for label "External variables" in "Ailuros Project" value "Choose a variable page from 1 to 1"
+click field "Variable page" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Comparison sequence" in "Ailuros Project"
+key Ctrl+A
+type "both"
+click field "FMU parameters" in "Ailuros Project"
+key Ctrl+A
+type "capacity=10"
+click button "Connect external ports" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Connect external ports refused · Use a public approval reference for local execution.*"
+click field "Local execution authority" in "Ailuros Project"
+key Ctrl+A
+type "Insulated body test under MIT"
+click field "FMU power input W" in "Ailuros Project"
+key Ctrl+A
+type "temperature"
+click button "Connect external ports" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Connect external ports refused · Choose distinct scalar power and temperature variables"
+click field "FMU power input W" in "Ailuros Project"
+key Ctrl+A
+type "power"
+click button "Connect external ports" in "Ailuros Project"
+wait for label "External connections" in "Ailuros Project" value "InsulatedBody · 1 · * · x86_64-linux · local use under Insulated body test under MIT*power*temperature*11 point(s) from 0 ns · 300 K · 10 J/K · ±0.001 K*capacity=10*1 · 100 ms · held · 11 points*4 · 100 ms · off at 350 ms · 12 points*6 · 25 ms · off at 350 ms · 41 points"
+wait for label "FMU inventory" in "Ailuros Project" value "fmu-* · decision pending · Archive external*"
+click button "Keep reviewed FMU" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Keep reviewed FMU refused · Review and accept incorporation of fmu-* in Project → Dependencies first"
+click field "Housing capacity J/K" in "Ailuros Project"
+key Ctrl+A
+type "20"
+click button "Authorize and run FMU" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Authorize and run FMU refused · The ports, inputs or reviewed use changed. Connect external ports first."
+click field "Housing capacity J/K" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click button "Authorize and run FMU" in "Ailuros Project"
+wait for label "FMI comparison" in "Ailuros Project" value "Recorded comparison · Archive matched*Original runs*1 · 100 ms · held · 0.800000 J · native 300.080000000 K · FMU 300.080000000 K · final passed*2 · 50 ms · held · 0.800000 J · native 300.080000000 K · FMU 300.080000000 K · final passed*3 · 25 ms · held · 0.800000 J · native 300.080000000 K · FMU 300.080000000 K · final passed*4 · 100 ms · off at 350 ms · 0.280000 J · native 300.028000000 K · FMU 300.028000000 K · final passed*5 · 50 ms · off at 350 ms · 0.280000 J · native 300.028000000 K · FMU 300.028000000 K · final passed*6 · 25 ms · off at 350 ms · 0.280000 J · native 300.028000000 K · FMU 300.028000000 K · final passed*No repeat recorded*Original · Final passed · |Δ| 0.000000000 K · trace passed*±0.001 K*lince-network-solver*lince-worker*"
+click field "Comparison run" in "Ailuros Project"
+key Ctrl+A
+type "4"
+click field "Housing cursor ms" in "Ailuros Project"
+key Ctrl+A
+type "350"
+wait for label "Housing sample" in "Ailuros Project" value "350000000 ns · native 300.028000000 K · external 300.028000000 K · Δ *0.000000000 K · 0.280000000 J stored · holding 0.000000000 W"
+click button "Previous exchange" in "Ailuros Project"
+wait for label "Housing sample" in "Ailuros Project" value "300000000 ns · native 300.024000000 K · external 300.024000000 K · Δ *0.000000000 K · 0.240000000 J stored · holding 0.800000000 W"
+click button "Next exchange" in "Ailuros Project"
+click button "Next exchange" in "Ailuros Project"
+wait for label "Housing sample" in "Ailuros Project" value "400000000 ns · native 300.028000000 K · external 300.028000000 K · Δ *0.000000000 K · 0.280000000 J stored · holding 0.000000000 W"
+click button "Authorize repeat FMU" in "Ailuros Project"
+wait for label "FMI comparison" in "Ailuros Project" value "Recorded comparison*Repeat 1 · within tolerance · FMU max |Δ| 0.000000000 K*Repeat 6 · within tolerance · FMU max |Δ| 0.000000000 K*repeat vs native passed*"
+click field "Comparison trace" in "Ailuros Project"
+key Ctrl+A
+type "repeat"
+wait for label "FMI comparison" in "Ailuros Project" value "*Latest repeat · Final passed · |Δ| 0.000000000 K · trace passed*"
+click button "Remove local FMU" in "Ailuros Project"
+wait for label "FMI comparison" in "Ailuros Project" value "Recorded comparison · Rerun unavailable · add model SHA-256 *Latest repeat · Final passed*"
+
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-fmu"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-fmu"
+click field "Name" in "File picker"
+type "Housing.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"

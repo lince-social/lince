@@ -1,0 +1,50 @@
+# A second installation has the project alone. The external archive is absent and
+# opening the saved results cannot authorize another execution.
+case ailuros_fmu_reopen
+after "ailuros_fmu"
+tags ailuros-provider
+timeout 150
+recipient
+data "ailuros-fmu-reopen"
+grant read "ailuros-fmu/Housing.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-fmu"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-fmu"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Housing.ailuros"
+click row "Housing.ailuros"
+wait for button "Open as project" in "Housing.ailuros"
+click button "Open as project" in "Housing.ailuros"
+wait for label "Project revision" in "Housing.ailuros" value "Housing · revision *"
+wait for label "Ailuros Project notice" in "Housing.ailuros" value "Opened Housing *"
+
+click button "Inspector" in "Housing.ailuros"
+wait for label "External model" in "Housing.ailuros" value "No external model selected · native experiments available"
+wait for label "FMU inventory" in "Housing.ailuros" value "fmu-* · decision pending · Archive external*"
+wait for label "FMI comparison" in "Housing.ailuros" value "Recorded comparison · Rerun unavailable · add model SHA-256 *1 · 100 ms · held · 0.800000 J · native 300.080000000 K · FMU 300.080000000 K · final passed*2 · 50 ms · held · 0.800000 J · native 300.080000000 K · FMU 300.080000000 K · final passed*3 · 25 ms · held · 0.800000 J · native 300.080000000 K · FMU 300.080000000 K · final passed*4 · 100 ms · off at 350 ms · 0.280000 J · native 300.028000000 K · FMU 300.028000000 K · final passed*5 · 50 ms · off at 350 ms · 0.280000 J · native 300.028000000 K · FMU 300.028000000 K · final passed*6 · 25 ms · off at 350 ms · 0.280000 J · native 300.028000000 K · FMU 300.028000000 K · final passed*Repeat 1 · within tolerance*Repeat 6 · within tolerance*Original · Final passed*trace passed*lince-network-solver*lince-worker*"
+click field "Comparison run" in "Housing.ailuros"
+key Ctrl+A
+type "4"
+click field "Housing cursor ms" in "Housing.ailuros"
+key Ctrl+A
+type "350"
+wait for label "Housing sample" in "Housing.ailuros" value "350000000 ns · native 300.028000000 K · external 300.028000000 K · Δ *0.000000000 K · 0.280000000 J stored · holding 0.000000000 W"
+click button "Previous exchange" in "Housing.ailuros"
+wait for label "Housing sample" in "Housing.ailuros" value "300000000 ns · native 300.024000000 K · external 300.024000000 K · Δ *0.000000000 K · 0.240000000 J stored · holding 0.800000000 W"
+click button "Next exchange" in "Housing.ailuros"
+click button "Next exchange" in "Housing.ailuros"
+wait for label "Housing sample" in "Housing.ailuros" value "400000000 ns · native 300.028000000 K · external 300.028000000 K · Δ *0.000000000 K · 0.280000000 J stored · holding 0.000000000 W"
+click field "Comparison trace" in "Housing.ailuros"
+key Ctrl+A
+type "repeat"
+wait for label "FMI comparison" in "Housing.ailuros" value "*Latest repeat · Final passed · |Δ| 0.000000000 K · trace passed*"
+click button "Authorize repeat FMU" in "Housing.ailuros"
+wait for label "Ailuros Project notice" in "Housing.ailuros" value "Authorize repeat FMU refused · Rerun unavailable · add model SHA-256 *"
+wait for label "FMI comparison" in "Housing.ailuros" value "Recorded comparison · Rerun unavailable*Latest repeat · Final passed*"

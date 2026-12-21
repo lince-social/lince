@@ -484,6 +484,51 @@ fn a_reopened_snapshot_rebuilds_its_caches_from_its_own_sources() {
     );
 }
 
+#[test]
+fn a_preview_tracks_every_member_even_when_only_a_reference_role_changes() {
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
+    install_restage(&mut session);
+    let path = "materials/copper.json";
+    let note = "evidence/notes.md";
+    let original = json("ailuros.materials/1", "properties");
+    session
+        .stage_source(path, original.clone(), Role::Source)
+        .unwrap();
+    let edit = Edit::Material {
+        region: ObjectRef::source(session.project(), path).unwrap(),
+        revision: "-r2".into(),
+    };
+    let intact = session.preview(&edit).unwrap();
+    for change in [
+        Some(("one", Role::Reference)),
+        Some(("two", Role::Reference)),
+        Some(("two", Role::Source)),
+        None,
+    ] {
+        let preview = session.preview(&edit).unwrap();
+        if let Some((bytes, role)) = change {
+            session
+                .stage_source(note, bytes.as_bytes().to_vec(), role)
+                .unwrap();
+        } else {
+            session.unstage_source(note).expect("remove the note");
+        }
+        assert!(matches!(
+            session.apply(preview),
+            Err(Error::Refused(reason)) if reason.contains("staged sources changed")
+        ));
+        assert_eq!(session.bytes_of(path), Some(original.as_slice()));
+        assert_eq!(session.journal_sources().unwrap()[path], original);
+    }
+
+    // Restoring the exact graph restores the earlier preview's input.
+    session.apply(intact).expect("the original revision is back");
+    let mut edited = original;
+    edited.extend_from_slice(b"-r2");
+    assert_eq!(session.bytes_of(path), Some(edited.as_slice()));
+    assert_eq!(session.journal_sources().unwrap()[path], edited);
+}
+
 // --- a valid unfamiliar source survives an unrelated edit byte for byte -------------------------
 
 #[test]

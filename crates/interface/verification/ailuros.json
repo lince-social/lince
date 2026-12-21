@@ -486,6 +486,24 @@
      "tolerance": "Exact equality",
      "evidence": "Both journal encodings agree before and after reopen and duplicate requests do not publish another edit.",
      "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "Bind a guarded preview to the complete staged revision, including roles outside the affected paths.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/session.rs",
+       "name": "a_preview_tracks_every_member_even_when_only_a_reference_role_changes"
+      }
+     },
+     "positive": "Return the unchanged source graph to its original revision and apply the original preview.",
+     "failure": "Add, replace, reclassify or remove an unrelated reference between preview and adoption.",
+     "expected": "Refuse each changed graph with the original material intact. Accept the restored graph and publish its one proposed suffix.",
+     "independent": "Compare original and edited bytes in both the opened session and the durable journal root, independent of the preview digest.",
+     "units": "source bytes and adoption decisions",
+     "tolerance": "Exact equality and four refusals",
+     "evidence": "The session integration test reads each publication through the journal.",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
     }
    ]
   },

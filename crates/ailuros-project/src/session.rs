@@ -49,7 +49,7 @@ mod terminals;
 use terminals::sheet_member;
 mod work;
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -440,6 +440,7 @@ pub struct Session {
     review: Review,
     staged: BTreeMap<String, Staged>,
     member_version: u64,
+    preview_revision: OnceCell<RevisionId>,
     drawings: drawings::Drawings,
     entry: String,
     ledger: Ledger,
@@ -644,6 +645,7 @@ impl Session {
         session.entry = manifest.entry.as_str().to_owned();
         session.verify_revision(&revision)?;
         derivation::restore(&mut session.staged)?;
+        session.preview_revision.take();
         // The snapshot's sources become the journal's source root beside the design read from
         // them, so the journal holds one set of sources and every cache below is rebuilt from it.
         session.journal_staged("open")?;
@@ -2059,6 +2061,7 @@ impl Session {
             review: Review::new(),
             staged: BTreeMap::new(),
             member_version: 0,
+            preview_revision: OnceCell::new(),
             drawings: drawings::Drawings::default(),
             entry: String::new(),
             ledger,
@@ -2090,6 +2093,14 @@ impl Session {
         }
     }
 
+    /// The full revision shared by previews and their publication. A direct
+    /// import can change a member outside the edit's write set without a new
+    /// generation. Discard the digest even on a change of role alone.
+    fn preview_revision(&self) -> &RevisionId {
+        self.preview_revision
+            .get_or_init(|| revision_of(&self.project, &self.entry, &self.staged))
+    }
+
     /// Stage one source, assigning it an incremental input slot.
     fn put_staged(&mut self, path: &str, staged: Staged) {
         self.replace_staged(path, staged);
@@ -2101,6 +2112,7 @@ impl Session {
         self.engine.set(slot, Fact(staged.digest.clone()));
         self.review.bind_payload(path, &staged.digest);
         let previous = self.staged.insert(path.to_owned(), staged);
+        self.preview_revision.take();
         self.drawings.changed(path);
         self.member_version = self.member_version.wrapping_add(1);
         previous
@@ -2195,6 +2207,7 @@ impl Session {
             self.engine.set(slot, Fact(String::new()));
         }
         let previous = self.staged.remove(path)?;
+        self.preview_revision.take();
         self.drawings.changed(path);
         self.member_version = self.member_version.wrapping_add(1);
         Some(previous)

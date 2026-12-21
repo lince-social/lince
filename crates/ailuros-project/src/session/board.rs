@@ -350,7 +350,7 @@ impl Session {
         self.pending.borrow_mut().insert(
             token,
             PendingEdit {
-                snapshot: super::revision_of(&self.project, &self.entry, &self.staged),
+                snapshot: self.preview_revision().clone(),
                 edit: Edit::Batch(adds.into_iter().map(Edit::Sheet).collect()),
                 scene: Vec::new(),
                 generation: self.generation,

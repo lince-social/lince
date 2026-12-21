@@ -530,7 +530,7 @@ impl Session {
         self.pending.borrow_mut().insert(
             token,
             PendingEdit {
-                snapshot: super::revision_of(&self.project, &self.entry, &self.staged),
+                snapshot: self.preview_revision().clone(),
                 edit: edit.clone(),
                 scene: ops,
                 generation: self.generation,
@@ -594,7 +594,7 @@ impl Session {
                 }));
             }
         }
-        if pending.snapshot != super::revision_of(&self.project, &self.entry, &self.staged) {
+        if &pending.snapshot != self.preview_revision() {
             return Err(Error::Refused(
                 "The staged sources changed after this preview. Preview the edit again.".into(),
             ));

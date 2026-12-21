@@ -98,6 +98,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      scale_matrix: ${{ steps.select.outputs.scale_matrix }}
       authoring: ${{ steps.select.outputs.authoring }}
       tests: ${{ steps.select.outputs.tests }}
       cad: ${{ steps.select.outputs.cad }}
@@ -171,9 +172,13 @@ jobs:
               drive, features, tests = (list(drive) + ["", "", ""])[:3]
               include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features, "tests": tests,
                               "fallback": "ailuros-" + sibling[g] if g in sibling else ""})
+          # Only these two builds feed the paired comparisons. Let them
+          # release their measurements even while large UI suites run.
+          scales = [row for row in include if row["group"] in ("scale-release", "scale-audit")]
+          include = [row for row in include if row not in scales]
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              scales = [g for g in wanted if g in ("scale-release", "scale-audit")]
-              print("authoring=" + ",".join(scales), file=out)
+              print("authoring=" + ",".join(row["group"] for row in scales), file=out)
+              print(f"scale_matrix={json.dumps({'include': scales})}", file=out)
               print(f"matrix={json.dumps({'include': include})}", file=out)
               print(f"tests={'true' if include else 'false'}", file=out)
               print(f"cad={'true' if 'cad-workers' in wanted else 'false'}", file=out)
@@ -198,7 +203,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    steps:
+    steps: &group_steps
       - uses: actions/checkout@v4
 
       - name: Match release optimization for the clock and heap audit
@@ -513,10 +518,26 @@ jobs:
           status=$RUNNER_TEMP/out/status.txt
           [[ -s $status ]] && ! grep -qv ' 0$' "$status"
 
+  # Use identical steps and failure handling for both matrices. Only
+  # the two optimized binaries are dependencies of the authoring jobs.
+  scale-build:
+    needs: plan
+    permissions:
+      actions: read
+      contents: read
+    if: ${{ needs.plan.outputs.authoring != '' }}
+    name: ${{ matrix.group }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.scale_matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps: *group_steps
+
   # Keep durable saves away from the linker, build cache and their writeback.
   # Both executables and both counter settings use the same machine per cache state.
   authoring:
-    needs: [plan, test]
+    needs: [plan, scale-build]
     if: ${{ !cancelled() && inputs.authoring_baseline != '' && needs.plan.outputs.authoring != '' }}
     permissions:
       actions: read

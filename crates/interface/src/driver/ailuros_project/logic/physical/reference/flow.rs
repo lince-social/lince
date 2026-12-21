@@ -121,16 +121,23 @@ fn route_and_time_registered_pixels() {
         assert_eq!(mapping.pairs, 65536);
         assert_eq!(mapping.plan.equivalence().unwrap(), 65536);
         let route = execute(s, Step::Route, "26Q3");
+        assert_eq!(route.outcome, Outcome::Routed { violations: 0 });
+        // Read back physical results independently. A broken contact must
+        // not hide a separate constraint failure (or vice versa).
+        let physical = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            inspect(s, &choice, &mapping.plan);
+        }));
         let stage = Step::Timing("tt".into());
         let timing = execute(s, stage.clone(), "3.1.0");
-        assert_eq!(route.outcome, Outcome::Routed { violations: 0 });
         let Outcome::Timed(margins) = timing.outcome else {
             panic!("missing timing paths")
         };
         // Two eight-bit input banks, eight result flops and eight output ports.
         assert_eq!((margins.setup.len(), margins.hold.len()), (32, 32));
         assert!(margins.passed(), "{}", margins.describe());
-        inspect(s, &choice, &mapping.plan);
+        if let Err(error) = physical {
+            std::panic::resume_unwind(error);
+        }
         let previous = jobs::prepare(s, STUDY, stage.clone()).unwrap();
         let changed = Clock {
             period_ns: 9.,

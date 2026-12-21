@@ -89,6 +89,12 @@ link_design lince_top
 read_sdc [file join $inputs constraints]
 read_spef [file join $inputs spef]
 set_propagated_clock [all_clocks]
+set ndata [llength [all_inputs -no_clocks]]
+set nresult [llength [get_ports result*]]
+set ncore [llength [get_clocks core]]
+if {{$ndata != 16 || $nresult != 8 || $ncore != 1}} {{
+    error "Expected 16 data inputs, 8 result ports and 1 core clock. Read $ndata, $nresult, $ncore"
+}}
 set f [open timing.rpt w]
 puts $f "corner {corner}"
 close $f

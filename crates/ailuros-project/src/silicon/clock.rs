@@ -25,10 +25,9 @@ impl Default for Clock {
 const ROWS: [(&str, &str); 6] = [
     ("create_clock -name core -period ", " [get_ports clk]"),
     ("set_clock_uncertainty ", " [get_clocks core]"),
-    (
-        "set_input_delay ",
-        " -clock core [get_ports {pixel* bias*}]",
-    ),
+    // Expand every data pin after defining the clock, including routed
+    // Verilog that has flattened one or both of the eight-bit buses.
+    ("set_input_delay ", " -clock core [all_inputs -no_clocks]"),
     ("set_output_delay ", " -clock core [get_ports result*]"),
     ("set_load -min -pin_load ", " [get_ports result*]"),
     ("set_load -max -pin_load ", " [get_ports result*]"),

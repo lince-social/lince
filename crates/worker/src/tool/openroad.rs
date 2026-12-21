@@ -213,8 +213,20 @@ fn validate_timing(name: &str, bytes: &[u8]) -> Result<(), String> {
         return Err(format!("{name} names no corner"));
     }
     if lowered.contains("unconstrained") {
+        // A failed worker cannot publish its report. Retain the bounded
+        // check_setup diagnostic and pin locations for the editor.
+        let detail: String = body
+            .lines()
+            .skip_while(|line| !line.to_ascii_lowercase().contains("unconstrained"))
+            .take_while(|line| !matches!(line.trim(), "setup paths" | "hold paths"))
+            .take(33)
+            .flat_map(|line| line.trim().chars().chain(std::iter::once(' ')))
+            .filter(|c| !c.is_control())
+            .take(768)
+            .collect();
         return Err(format!(
-            "{name} reports an unconstrained required path: a timing pass cannot be read from it"
+            "{name} reports an unconstrained required path. Resolve clock and IO constraints before reading timing. {}",
+            detail.trim()
         ));
     }
     if !lowered.contains("slack") {
@@ -258,6 +270,8 @@ mod tests {
             assert_eq!(adapter.rights.notes, NOTES);
         }
         assert!(validate_timing("timing.rpt", b"corner tt slack 0.12\n").is_ok());
+        let why = validate_timing("timing.rpt", b"corner tt\nWarning: 2 unconstrained endpoints\n  g1/D\n  result[3]\nsetup paths\nslack 9.0\n").unwrap_err();
+        assert!(why.contains("g1/D result[3]") && !why.contains("slack 9.0"));
         assert!(
             validate_timing("timing.rpt", b"corner tt unconstrained path slack 0.1\n").is_err()
         );

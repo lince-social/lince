@@ -209,6 +209,7 @@ fn silicon_review() {
     let layout=request(&s,Step::Route).execute("openroad.flow · synthetic".into(),"ab".repeat(32),|inputs|{
         let files=inputs.into_iter().collect::<BTreeMap<_,_>>();
         let constraints=std::str::from_utf8(&files["constraints"]).unwrap();
+        assert!(constraints.contains("set_input_delay 1 -clock core [all_inputs -no_clocks]"));
         assert!(constraints.contains("set_load -min -pin_load 0 [get_ports result*]"));
         assert!(constraints.contains("set_load -max -pin_load 0.006 [get_ports result*]"));
         assert!(std::str::from_utf8(&files["script"]).unwrap().contains("clock_tree_synthesis"));

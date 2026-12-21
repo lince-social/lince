@@ -15990,6 +15990,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
+    },
+    {
+     "claim": "An installed unit keeps both inspections, the repair interval, drift, wear and the actual uncovered labor and part Needs.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_module_reassignment"
+     },
+     "positive": "Record two visits, draft parts and labor and close a two-hour fitting.",
+     "failure": "A missing drift unit, decreasing cycle count and removal before maintenance are refused.",
+     "expected": "DU-01 has 720 s of service in 7200 s and two repairs. The local drafts show shortages of two sleeves and 60 minutes.",
+     "independent": "The two 360 s service events, clock from 100 to 7300, stock of one against three and 30 out of 90 minutes establish the answers.",
+     "units": "s, h, mm, cycles, Wh, ea, min",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
     }
    ]
   },
@@ -16037,6 +16052,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
+    },
+    {
+     "claim": "The two open projects exchange a recovered unit only after power down, keeping one inspection and no previous enablement.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_module_reassignment"
+     },
+     "positive": "Resolve the receiver once, release with permission for connector only, resume, re-identify and calibrate.",
+     "failure": "Reject a missing placement, duplicate permissions, unpowered preparation omitted, altered permission on resume, early fit, issuer reuse and premature return.",
+     "expected": "The receipt identifies clip-B and exactly the one approved reading. Only the receiver can fit the released serial, and it requires calibration before return.",
+     "independent": "Two distinct fitted intervals and independently typed inspections separate the permitted record from the private note. The new 1 mm pose differs from the initial identity.",
+     "units": "Unix s, inspections, m",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_HCCSBR50S0KXAZW180FQKVSQ0R"
     }
    ]
@@ -20603,6 +20633,72 @@
      "units": "declared physical units",
      "tolerance": "per preregistered limits",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
+     "limits": "r_TPXEDG6H8X1RRS76XVGZ6MP2FA"
+    },
+    {
+     "claim": "Freeze one library revision, its pins and its physical comparison before making synthetic observations.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_component_behavior"
+     },
+     "positive": "Create a 2.5 V requirement and compare a kept reading against the tighter model limit.",
+     "failure": "Refuse a fitting unit as a holdout and keep the changed-load result inconclusive.",
+     "expected": "The same 2.52 V measurement fails the model band, passes the independent requirement, and remains inconclusive with a different load.",
+     "independent": "2.518 to 2.522 V fits within 2.475 to 2.525 V but lies entirely above 2.515 V.",
+     "units": "V, ohms",
+     "tolerance": "0.002 V observation uncertainty, 0.015 V model tolerance, 0.025 V requirement tolerance",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_TPXEDG6H8X1RRS76XVGZ6MP2FA"
+    },
+    {
+     "claim": "An offline recipient retains a discrepant reading, original claim and changed-load result.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_component_behavior_reopen"
+     },
+     "positive": "Reopen the saved knob in another installation and inspect both records.",
+     "failure": "Reject a new claim for the same held-out sample after changing its case and whitespace.",
+     "expected": "Keep the original pin map, variant, instrument, calibration, fitting set and two distinct verdicts. The duplicate sample stays unavailable.",
+     "independent": "The recipient has only the archived variant, claim and observations with a known 20 mV deviation.",
+     "units": "V, ohms",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_TPXEDG6H8X1RRS76XVGZ6MP2FA"
+    },
+    {
+     "claim": "Custom adoption depends on the selected model's retained supplier provenance and pinned bytes.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/src/acceptance/campaign/component/supplier.rs",
+       "name": "custom_checks_the_pinned_selection_before_classifying_the_supplier"
+      }
+     },
+     "positive": "Read the exact mapped terminals and selected source digest.",
+     "failure": "Missing model, duplicate port, absent review and changed source must fail closed.",
+     "expected": "A pinned supplier model still needs an ownership review. Changing its provenance invalidates the digest.",
+     "independent": "A two-terminal 1 kΩ imported resistor is unchanged up to the one edited provenance field.",
+     "units": "file digest, ports",
+     "tolerance": "exact",
+     "evidence": "Rust test in the Ailuros project group",
+     "limits": "r_TPXEDG6H8X1RRS76XVGZ6MP2FA"
+    },
+    {
+     "claim": "A permitted, reproducible supplier conversion requires a second ownership review before Custom adoption.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/library/behavior/import.rs",
+       "name": "a_supplier_model_requires_current_permission_and_a_reproducible_conversion"
+      }
+     },
+     "positive": "Import a pinned two-terminal SPICE response, record the local decision, reproduce and accept the reviewed bytes.",
+     "failure": "Reject an unreviewed source, an edited conversion and an invalidated decision.",
+     "expected": "The project allows local use after review, keeps redistribution denied, and withdraws adoption on revocation.",
+     "independent": "The synthetic catalogue provides independent rights and a fixed 1 kΩ response. One trailing byte distinguishes the changed document from the original conversion.",
+     "units": "ohms, digest, permissions",
+     "tolerance": "exact",
+     "evidence": "Rust interface test using a scratch copy of the catalogue",
      "limits": "r_TPXEDG6H8X1RRS76XVGZ6MP2FA"
     }
    ]

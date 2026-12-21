@@ -159,4 +159,55 @@ key Ctrl+A
 type "A11"
 click button "Compare wiring" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# The retained claim must survive reopening with the exact model and both answers.
+click button "Acceptance" in "Ailuros Project"
+click button "Component claims" in "Ailuros Project"
+click field "Inspect component claim" in "Ailuros Project"
+key Ctrl+A
+type "knob"
+wait for label "Component comparisons" in "Ailuros Project" value "knob · R1 output voltage 2.5 ± 0.025 V*RV_10k revision *1=VIN,2=SENSE,3=RET*DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · fitted on unit 1 · held out unit 2*Predicted 2.5 ± 0.015 V · allowed uncertainty 0.002 V · unloaded DC*A · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · 2.52 ± 0.002 V (*) · model failed · requirement passed*B · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 1 kohm · 5 V at 25 C · 2.52 ± 0.002 V (*) · model inconclusive · requirement inconclusive · instrument, calibration, load or conditions differ from the plan"
+click field "Component claim" in "Ailuros Project"
+key Ctrl+A
+type "repeat"
+click field "Physical requirement" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click field "Variant symbol" in "Ailuros Project"
+key Ctrl+A
+type "RV_10k"
+click field "Agreed instrument" in "Ailuros Project"
+key Ctrl+A
+type "DMM 12"
+click field "Calibration record" in "Ailuros Project"
+key Ctrl+A
+type "cal 4"
+click field "Agreed load" in "Ailuros Project"
+key Ctrl+A
+type "10 Mohm"
+click field "Agreed conditions" in "Ailuros Project"
+key Ctrl+A
+type "5 V at 25 C"
+click field "Fitting sample IDs" in "Ailuros Project"
+key Ctrl+A
+type "unit 3"
+click field "Held-out sample ID" in "Ailuros Project"
+key Ctrl+A
+type "Unit  2"
+click field "Prediction source" in "Ailuros Project"
+key Ctrl+A
+type "unloaded DC"
+click field "Expected reading" in "Ailuros Project"
+key Ctrl+A
+type "2.5"
+click field "Comparison tolerance" in "Ailuros Project"
+key Ctrl+A
+type "0.015"
+click field "Uncertainty budget" in "Ailuros Project"
+key Ctrl+A
+type "0.002"
+click button "Freeze component claim" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "knob already names this sample. Repeat on that claim or reserve a fresh observation."
+expect label "Component comparisons" in "Ailuros Project" painted
+snapshot "retained-disagreement"
 tree

@@ -266,6 +266,103 @@ mod tests {
     use lince_mixed_signal::behavior::{Analysis, Inputs, OccurrenceKey};
     use lince_network_solver::Model;
 
+    /// The supplied package permits local use only. Replace the sample's
+    /// simulation member in a private library copy with a two-terminal
+    /// passive response before the catalogue takes any of its digests.
+    #[test]
+    fn a_supplier_model_requires_current_permission_and_a_reproducible_conversion() {
+        use lince_ailuros_project::{
+            acceptance::campaign::component::supplier,
+            dependencies::{Change, Decision},
+            session::{Edit, sha256_hex},
+            sources::{MODEL_SELECTIONS_PATH, ModelSelection, write_model_selections},
+        };
+        use lince_ecad::catalogue::Fork;
+
+        fn change(s: &mut Session, change: Change) {
+            let preview = s.preview(&Edit::Dependency(change)).unwrap();
+            s.apply(preview).unwrap();
+        }
+
+        const INPUT: &str = ".subckt LED_RED K A\nR1 K A 1k\n.ends LED_RED\n";
+        const PATH: &str = "electronics/parts/Diodes/LED-RED-0603/fork.json";
+        let copy = crate::driver::parts::samples::copy(false).unwrap();
+        std::fs::write(copy.dir.path().join("spice/LED_Red.lib"), INPUT).unwrap();
+        let package = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let mut cat = copy.open().await.unwrap();
+                let row = cat.fetch("Diodes", "LED-RED-0603").await.unwrap();
+                cat.close().await.unwrap();
+                row.package()
+            });
+        drop(copy);
+        let bytes = Fork::new(package).unwrap().save().unwrap();
+        let (mut s, _) = Session::new_project("Adoption", Seed::Sheet).unwrap();
+        s.stage_source(PATH, bytes, Role::Source).unwrap();
+        let mut draft = ComponentDraft::new("Input", "R").unwrap();
+        draft.draw_body("5.08", "10.16").unwrap();
+        draft.add_pin("1", "K", "passive", "left").unwrap();
+        draft.add_pin("2", "A", "passive", "right").unwrap();
+        let output = import(&s, PATH, &draft, "1=K,2=A", behavior::EVALUATORS[0]).unwrap();
+        assert_eq!(output.digest, sha256_hex(INPUT.as_bytes()));
+        let model = output.authored;
+        let selection = ModelSelection {
+            occurrence: "R1".into(),
+            variant: "Input".into(),
+            interface_revision: "1".into(),
+            model: model.definition.id.clone(),
+            model_revision: model.definition.revision.clone(),
+            file: model.file.clone(),
+            digest: sha256_hex(&model.bytes),
+            ports: [("K".into(), "1".into()), ("A".into(), "2".into())].into(),
+            overrides: Default::default(),
+        };
+        s.stage_source(&model.file, model.bytes.clone(), Role::Source).unwrap();
+        s.stage_source(
+            MODEL_SELECTIONS_PATH,
+            write_model_selections(&[selection]).unwrap(),
+            Role::Source,
+        )
+        .unwrap();
+        let review = |s: &Session| {
+            supplier::Review::prepare(s, "accept", &model.file, "response", "Supplier", "Builder")
+        };
+        assert!(review(&s).unwrap_err().contains("Record a decision"));
+        let mut dependency = crate::driver::ailuros_project::openness::declared(
+            "response", "Local simulation only", "prohibited", "1", "check input",
+            "manual measurement", "https://example.invalid/response",
+        )
+        .unwrap();
+        dependency.sha256 = Some(output.digest.clone());
+        dependency.digest_scope = Some("external file".into());
+        dependency.kind = "simulation-model".into();
+        change(&mut s, Change::Add(Box::new(dependency)));
+        let decision = Decision::accept("response", "Reviewer");
+        change(&mut s, Change::Record(Box::new(decision)));
+        assert!(supplier::custom(&s).unwrap_err().contains("Review supplier model"));
+        let mut edited = model.bytes.clone();
+        edited.push(b'\n');
+        s.stage_source(&model.file, edited, Role::Source).unwrap();
+        let refusal = review(&s).unwrap_err();
+        assert!(refusal.contains("does not reproduce"), "{refusal}");
+        s.stage_source(&model.file, model.bytes.clone(), Role::Source).unwrap();
+        let proposal = review(&s).unwrap();
+        assert_eq!(proposal.source_digest, output.digest);
+        assert_eq!(proposal.model_digest, sha256_hex(&model.bytes));
+        assert_eq!(proposal.fork, PATH);
+        assert_eq!(proposal.redistribution, "denied");
+        assert_eq!(proposal.decision_by, "Reviewer");
+        assert_eq!(proposal.by, "Builder");
+        proposal.record(&mut s).unwrap();
+        supplier::custom(&s).unwrap();
+        change(&mut s, Change::Invalidate { item: "response".into() });
+        assert!(review(&s).is_err());
+        assert!(supplier::custom(&s).is_err());
+    }
+
     /// An RC low-pass as a supplier ships it: `1k` is 1 kΩ and `1u` is 1 µF to the SPICE
     /// reader, and `1M` is one milliohm (not a megohm).
     const RC: &str = "* a supplier's low-pass\n.subckt LOWPASS in out gnd\nR1 in mid 1k\nR2 mid \

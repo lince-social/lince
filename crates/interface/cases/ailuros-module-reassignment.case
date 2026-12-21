@@ -1,0 +1,257 @@
+# Two synthetic computers. Require the retained history on the old mount,
+# a single permitted inspection at the receiver and a new calibration before use.
+case ailuros_module_reassignment
+tags ailuros-journey
+timeout 240
+recipient
+data "ailuros-module-reassignment"
+synthetic-campaign
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/synthetic-campaign"
+key Enter
+wait for label "Folder shown" in "File picker" value "*synthetic-campaign"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Archive.ailuros"
+click row "Archive.ailuros"
+wait for button "Open as project" in "Archive.ailuros"
+click button "Open as project" in "Archive.ailuros"
+wait for label "Project revision" in "Archive.ailuros" value "Archive · revision *"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Opened Archive *"
+
+
+click button "Service study" in "Archive.ailuros"
+click button "Maintenance and inspection" in "Archive.ailuros"
+click field "Inspection name" in "Archive.ailuros"
+key Ctrl+A
+type "connector"
+click field "Fitted serial" in "Archive.ailuros"
+key Ctrl+A
+type "DU-01"
+click field "Observed at s" in "Archive.ailuros"
+key Ctrl+A
+type "3700"
+click field "Material revision" in "Archive.ailuros"
+key Ctrl+A
+type "epoxy-A"
+click field "Mount revision" in "Archive.ailuros"
+key Ctrl+A
+type "clip-A"
+click field "Inspection finding" in "Archive.ailuros"
+key Ctrl+A
+type "socket loose"
+click field "Completed repair" in "Archive.ailuros"
+key Ctrl+A
+type "replaced sleeve"
+click field "Service time s" in "Archive.ailuros"
+key Ctrl+A
+type "360"
+click field "Capacity Wh" in "Archive.ailuros"
+key Ctrl+A
+type "8.25"
+click field "Connector cycles" in "Archive.ailuros"
+key Ctrl+A
+type "43"
+click field "Surface loss mm" in "Archive.ailuros"
+key Ctrl+A
+type "0.125"
+click field "Signed drift" in "Archive.ailuros"
+key Ctrl+A
+type "-0.2"
+click button "Keep inspection" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Give both drift and its unit or leave both blank."
+click field "Drift unit" in "Archive.ailuros"
+key Ctrl+A
+type "mm"
+click button "Keep inspection" in "Archive.ailuros"
+wait for label "Inspection by name" in "Archive.ailuros" value "connector · DU-01 · * · at 3700 · material epoxy-A · mount clip-A · socket loose · service 360 s · 43 cycles · 8.25 Wh · 0.125 mm lost · drift -0.2 mm · repaired replaced sleeve"
+click button "Service Needs" in "Archive.ailuros"
+click field "Service task" in "Archive.ailuros"
+key Ctrl+A
+type "inspect second sleeve"
+click field "Minutes required" in "Archive.ailuros"
+key Ctrl+A
+type "90"
+click field "Minutes available" in "Archive.ailuros"
+key Ctrl+A
+type "30"
+click field "Replacement part" in "Archive.ailuros"
+key Ctrl+A
+type "sleeve"
+click field "Pieces needed" in "Archive.ailuros"
+key Ctrl+A
+type "3"
+click field "Pieces on hand" in "Archive.ailuros"
+key Ctrl+A
+type "1"
+click button "Draft service Needs" in "Archive.ailuros"
+wait for label "Needs from inspection" in "Archive.ailuros" value "connector · DU-01*Need sleeve for DU-01 · -2 ea · local draft · 2 ea without an offer*Task DU-01 · socket loose · inspect second sleeve · 1.500 hours*Need DU-01 · socket loose · inspect second sleeve · -60 min · local draft · 60 min without an offer"
+click field "Inspection name" in "Archive.ailuros"
+key Ctrl+A
+type "internal"
+click field "Observed at s" in "Archive.ailuros"
+key Ctrl+A
+type "6400"
+click field "Connector cycles" in "Archive.ailuros"
+key Ctrl+A
+type "42"
+click button "Keep inspection" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "The cumulative cycle count decreased during this fitting."
+click field "Connector cycles" in "Archive.ailuros"
+key Ctrl+A
+type "50"
+click field "Inspection finding" in "Archive.ailuros"
+key Ctrl+A
+type "private return note"
+click field "Completed repair" in "Archive.ailuros"
+key Ctrl+A
+type "added clip"
+click button "Keep inspection" in "Archive.ailuros"
+wait for label "Inspection by name" in "Archive.ailuros" value "internal · DU-01*private return note*50 cycles*repaired added clip"
+click field "Placement number" in "Archive.ailuros"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Archive.ailuros"
+wait for label "Installed unit" in "Archive.ailuros" value "DU-01 since 100 at placement *"
+click field "At instant" in "Archive.ailuros"
+key Ctrl+A
+type "6300"
+click button "Confirm power off" in "Archive.ailuros"
+click button "Remove unit" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "*the removal precedes maintenance on this installation"
+click field "At instant" in "Archive.ailuros"
+key Ctrl+A
+type "7300"
+click button "Remove unit" in "Archive.ailuros"
+wait for label "Physical service" in "Archive.ailuros" value "Unit removed. Power off. Fit a unit by serial."
+wait for label "Lifetime and service by material and mount" in "Archive.ailuros" value "epoxy-A · clip-A · 1 installations, 1 closed · 2.00 h mean observed lifetime · 0.20 h mean service time · 2 repairs over 1.80 h outside service work*DU-01 · * · 7200 s installed · 720 s service · 2 inspections · removed"
+expect label "Lifetime and service by material and mount" in "Archive.ailuros" painted
+snapshot "inspections-after-removal"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Receiver"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Receiver · unsaved draft"
+
+click button "Place in Workspace" in "Ailuros Project"
+click field "Placement number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "no unit installed at placement *"
+front group "Archive.ailuros"
+click button "Reassign recovered module" in "Archive.ailuros"
+wait for label "Receiving computers" in "Archive.ailuros" value "Receiver · *"
+click field "Assignment name" in "Archive.ailuros"
+key Ctrl+A
+type "move"
+click field "Released serial" in "Archive.ailuros"
+key Ctrl+A
+type "DU-01"
+click field "Receiving project ID" in "Archive.ailuros"
+key Ctrl+A
+type "Receiver"
+click field "Destination placement" in "Archive.ailuros"
+key Ctrl+A
+type "2"
+click button "Resolve receiving placement" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "the design has 1 placement(s)*there is no placement 2"
+click field "Destination placement" in "Archive.ailuros"
+key Ctrl+A
+type "1"
+click button "Resolve receiving placement" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Check the receiving project * and placement * before confirming."
+click field "New mount revision" in "Archive.ailuros"
+key Ctrl+A
+type "clip-B"
+click field "Mount sensitivity" in "Archive.ailuros"
+key Ctrl+A
+type "independent"
+click field "Permitted inspection names" in "Archive.ailuros"
+key Ctrl+A
+type "connector,connector"
+click button "Confirm reassignment or resume" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Choose distinct inspections from the recovered module."
+click field "Permitted inspection names" in "Archive.ailuros"
+key Ctrl+A
+type "connector"
+wait for label "Released evidence and access" in "Archive.ailuros" value "move · DU-01 from * at */100/0 → * / * · mount clip-B · calibrate before return · 1 approved inspections · no grants or binding transferred*connector · DU-01 · * · at 3700 · material epoxy-A · mount clip-A · socket loose · service 360 s · 43 cycles · 8.25 Wh · 0.125 mm lost · drift -0.2 mm · repaired replaced sleeve"
+click button "Confirm reassignment or resume" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Confirm power off and clear the destination placement in Physical units."
+front group "Ailuros Project"
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "7100"
+click button "Confirm power off" in "Ailuros Project"
+wait for label "Physical service" in "Ailuros Project" value "Power off confirmed. Remove the installed unit or fit one if empty."
+front group "Archive.ailuros"
+click button "Confirm reassignment or resume" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "move · DU-01 from * at */100/0 → * / * · mount clip-B · calibrate before return · 1 approved inspections · no grants or binding transferred*connector · DU-01 · * · at 3700 · material epoxy-A · mount clip-A · socket loose · service 360 s · 43 cycles · 8.25 Wh · 0.125 mm lost · drift -0.2 mm · repaired replaced sleeve*Record the physical fit*Save both revisions."
+click field "Permitted inspection names" in "Archive.ailuros"
+key Ctrl+A
+type "internal"
+click button "Confirm reassignment or resume" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "Resume with the original mount and permitted inspections. Review the recorded assignment."
+click field "Permitted inspection names" in "Archive.ailuros"
+key Ctrl+A
+type "connector"
+click button "Confirm reassignment or resume" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "move · DU-01 from * at */100/0 → * / * · mount clip-B · calibrate before return · 1 approved inspections · no grants or binding transferred*connector · DU-01 · * · at 3700 · material epoxy-A · mount clip-A · socket loose · service 360 s · 43 cycles · 8.25 Wh · 0.125 mm lost · drift -0.2 mm · repaired replaced sleeve*Save both revisions."
+click field "At instant" in "Archive.ailuros"
+key Ctrl+A
+type "7500"
+click field "Unit serial" in "Archive.ailuros"
+key Ctrl+A
+type "DU-01"
+click button "Install unit" in "Archive.ailuros"
+wait for label "Ailuros Project notice" in "Archive.ailuros" value "*DU-01 was reassigned to *. Confirm a new handoff first."
+wait for label "Design placements" in "Archive.ailuros" value "*0 with a unit installed now"
+front group "Ailuros Project"
+click button "Service study" in "Ailuros Project"
+click button "Reassign recovered module" in "Ailuros Project"
+click field "Assignment name" in "Ailuros Project"
+key Ctrl+A
+type "move"
+wait for label "Released evidence and access" in "Ailuros Project" value "move · DU-01 from * at */100/0 → * / * · mount clip-B · calibrate before return · 1 approved inspections · no grants or binding transferred*connector · DU-01 · * · at 3700 · material epoxy-A · mount clip-A · socket loose · service 360 s · 43 cycles · 8.25 Wh · 0.125 mm lost · drift -0.2 mm · repaired replaced sleeve"
+expect label "Released evidence and access" in "Ailuros Project" painted
+snapshot "only-permitted-visit"
+click field "Unit serial" in "Ailuros Project"
+key Ctrl+A
+type "DU-01"
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "7200"
+click button "Install unit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*fit the recovered unit to its powered-down destination after release"
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "7400"
+click button "Install unit" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "DU-01 since 7400 at placement *"
+click field "Fresh serial" in "Ailuros Project"
+key Ctrl+A
+type "DU-01"
+click button "Identify unit" in "Ailuros Project"
+wait for label "Physical service" in "Ailuros Project" value "Identity confirmed. Return to service is a separate step."
+click button "Return to service" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*Calibrate this recovered module on its new mount."
+click field "Calibrated x (m)" in "Ailuros Project"
+key Ctrl+A
+type "0.001"
+click field "Calibrated y (m)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Calibrated z (m)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Calibrate installation" in "Ailuros Project"
+wait for label "Unit history" in "Ailuros Project" value "DU-01 at * from 7400 · installed now · calibrated at (0.001 m, 0 m, 0 m)"
+click button "Return to service" in "Ailuros Project"
+wait for label "Physical service" in "Ailuros Project" value "Returned to service. No device was enabled."

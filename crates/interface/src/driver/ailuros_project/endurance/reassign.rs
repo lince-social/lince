@@ -42,6 +42,34 @@ fn choices(w: &World, s: &Session) -> String {
         out.join("\n")
     }
 }
+/// A display name or an ordinal can change between visits. Resolve it once
+/// for review and copy the actual identities into the confirmation form.
+fn resolve(
+    w: &World,
+    from: &Session,
+    computer: &str,
+    placement: &str,
+) -> Result<(String, String), String> {
+    let mut matches = open_projects(w).into_iter().filter(|p| {
+        &p.project != from.project()
+            && (p.project.0 == computer || p.session.borrow().display() == computer)
+    });
+    let target = matches.next().ok_or("Open a different receiving project.")?;
+    if matches.next().is_some() {
+        return Err("Choose the project ID, more than one computer has this name.".into());
+    }
+    let s = target.session.borrow();
+    let doc = s.scene();
+    let slot = match doc.placements.keys().find(|id| id.to_string() == placement) {
+        Some(id) => *id,
+        None => super::super::placements::find(doc, placement)?,
+    };
+    if doc.placements[&slot].installed().is_some() {
+        return Err("Choose an empty placement on the receiving computer.".into());
+    }
+    Ok((s.project().0.clone(), slot.to_string()))
+}
+
 fn destination(w: &World, id: &str, source: &Shared) -> Result<Rc<Shared>, String> {
     open_projects(w)
         .into_iter()
@@ -101,24 +129,6 @@ fn ticket(
     [id, serial, to, slot, mount, mode, evidence]: [String; 7],
 ) -> Result<Handoff, String> {
     campaign::name(&id)?;
-    if s.bytes_of(&Handoff::path(&id)).is_some() {
-        let t = transfer::read(s, &id)?;
-        if t.source != s.project().0 || t.serial != serial || t.destination != to || t.slot != slot
-        {
-            return Err(
-                "Resume the exact assignment by serial and destination or choose a new name."
-                    .into(),
-            );
-        }
-        return Ok(t);
-    }
-    let m = s.confirmed_recovery(&serial).map_err(|e| e.to_string())?;
-    let old = m
-        .installation
-        .split('/')
-        .next()
-        .ok_or("Unknown source placement.")?;
-    let (retired, camera) = old_access(w, v, s, &serial, old)?;
     let calibrate = match mode.as_str() {
         "dependent" => true,
         "independent" => false,
@@ -130,6 +140,33 @@ fn ticket(
         .filter(|x| !x.is_empty())
         .map(String::from)
         .collect::<Vec<_>>();
+    if s.bytes_of(&Handoff::path(&id)).is_some() {
+        let t = transfer::read(s, &id)?;
+        if t.source != s.project().0 || t.serial != serial || t.destination != to || t.slot != slot
+        {
+            return Err(
+                "Resume the exact assignment by serial and destination or choose a new name."
+                    .into(),
+            );
+        }
+        if t.mount != mount || t.visits.iter().map(|v| &v.id).ne(allowed.iter()) {
+            return Err(
+                "Resume with the original mount and permitted inspections. Review the recorded assignment."
+                    .into(),
+            );
+        }
+        if calibrate && !t.calibrate {
+            return Err("The recorded assignment does not require calibration. Review the mount before continuing.".into());
+        }
+        return Ok(t);
+    }
+    let m = s.confirmed_recovery(&serial).map_err(|e| e.to_string())?;
+    let old = m
+        .installation
+        .split('/')
+        .next()
+        .ok_or("Unknown source placement.")?;
+    let (retired, camera) = old_access(w, v, s, &serial, old)?;
     Handoff::plan(
         s,
         id,
@@ -193,7 +230,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
         caption(
             w,
             panel,
-            "Open both computer projects. Confirm removal here and power off the empty destination in Physical units. Disable former Karma devices. Choose only inspections permitted for the recipient. Leave the list blank for none.",
+            "Open both computer projects. Confirm removal here and power off the empty destination in Physical units. Disable former Karma devices. Choose only inspections permitted for the recipient. Leave the list blank for none. Resolve a receiving project name and placement number to review their exact IDs.",
         );
         let inputs = fields(
             w,
@@ -209,6 +246,14 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
             ],
         );
         let row = look::wrap_row(w, panel);
+        action(w, row, v, "Resolve receiving placement", move |w, s| {
+            let computer = string(w, inputs[2]);
+            let placement = string(w, inputs[3]);
+            let (project, slot) = resolve(w, s, &computer, &placement)?;
+            w.set_field_text(inputs[2], &project);
+            w.set_field_text(inputs[3], &slot);
+            Ok(format!("Check the receiving project {project} and placement {slot} before confirming."))
+        });
         let view = v.clone();
         look::button(w, row, "Refresh Karma access", move |w| {
             let sub = if let Some(sub) = view.devices.get() {

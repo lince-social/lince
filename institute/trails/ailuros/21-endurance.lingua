@@ -15,8 +15,8 @@ After [20](20-acceptance.lingua), measure what the computer costs to keep workin
 
 ## Design for a second owner
 
-- [x] Attach observed capacity, connector cycles, surface wear, drift and repairs to each physical unit. Compare lifetime and service time across material and mount revisions. Turn inspection findings into service Needs and keep reusable modules in inventory after disassembly.
-- [x] Reassign a recovered module to another computer. Preserve permitted maintenance evidence, remove previous access and require calibration where its new mounting changes the measurement.
+- [/] Attach observed capacity, connector cycles, surface wear, drift and repairs to each physical unit. Compare lifetime and service time across material and mount revisions. Turn inspection findings into service Needs and keep reusable modules in inventory after disassembly.
+- [/] Reassign a recovered module to another computer. Preserve permitted maintenance evidence, remove previous access and require calibration where its new mounting changes the measurement.
 
 ## Evidence
 

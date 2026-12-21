@@ -479,6 +479,136 @@ click button "Portable bench" in "Ailuros Project"
 click button "Keep bench replay" in "Ailuros Project"
 wait for label "Saved bench replay" in "Ailuros Project" value "As wired · 2 controls · 10000 Ω · 1.984127 V · *RV2 position*"
 
+# Reserve a second unit before revealing synthetic readings. An error of 20 mV
+# misses the model band and still satisfies the independent 25 mV requirement.
+click field "Requirement id" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click field "Statement" in "Ailuros Project"
+key Ctrl+A
+type "The unloaded divider output stays near half the supply"
+click field "Quantity" in "Ailuros Project"
+key Ctrl+A
+type "output voltage"
+click field "Unit" in "Ailuros Project"
+key Ctrl+A
+type "V"
+click field "Bound" in "Ailuros Project"
+key Ctrl+A
+type "2.5 ± 0.025"
+click field "Conditions" in "Ailuros Project"
+key Ctrl+A
+type "supply 4.5..5.5 V"
+click field "Method" in "Ailuros Project"
+key Ctrl+A
+type "test"
+click button "Attach requirement" in "Ailuros Project"
+wait for label "Requirement traces" in "Ailuros Project" value "R1 output voltage 2.5 ± 0.025 V · supply 4.5..5.5 V · by test*"
+click button "Acceptance" in "Ailuros Project"
+click button "Component claims" in "Ailuros Project"
+click field "Component claim" in "Ailuros Project"
+key Ctrl+A
+type "knob"
+click field "Physical requirement" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click field "Variant symbol" in "Ailuros Project"
+key Ctrl+A
+type "RV_10k"
+click field "Agreed instrument" in "Ailuros Project"
+key Ctrl+A
+type "DMM 12"
+click field "Calibration record" in "Ailuros Project"
+key Ctrl+A
+type "cal 4"
+click field "Agreed load" in "Ailuros Project"
+key Ctrl+A
+type "10 Mohm"
+click field "Agreed conditions" in "Ailuros Project"
+key Ctrl+A
+type "5 V at 25 C"
+click field "Fitting sample IDs" in "Ailuros Project"
+key Ctrl+A
+type "unit 1"
+click field "Held-out sample ID" in "Ailuros Project"
+key Ctrl+A
+type "UNIT 1"
+click field "Prediction source" in "Ailuros Project"
+key Ctrl+A
+type "unloaded DC"
+click field "Expected reading" in "Ailuros Project"
+key Ctrl+A
+type "2.5"
+click field "Comparison tolerance" in "Ailuros Project"
+key Ctrl+A
+type "0.015"
+click field "Uncertainty budget" in "Ailuros Project"
+key Ctrl+A
+type "0.002"
+click button "Freeze component claim" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Keep fitting and held-out units or settings distinct."
+click field "Held-out sample ID" in "Ailuros Project"
+key Ctrl+A
+type "unit 2"
+click button "Freeze component claim" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Frozen knob · awaiting held-out reading"
+click field "Inspect component claim" in "Ailuros Project"
+key Ctrl+A
+type "knob"
+wait for label "Component comparisons" in "Ailuros Project" value "knob · R1 output voltage 2.5 ± 0.025 V*RV_10k revision *1=VIN,2=SENSE,3=RET*DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · fitted on unit 1 · held out unit 2*Predicted 2.5 ± 0.015 V · allowed uncertainty 0.002 V · unloaded DC*Unrun · no held-out observation."
+click button "Held-out reading" in "Ailuros Project"
+click field "Reading ID" in "Ailuros Project"
+key Ctrl+A
+type "A"
+click field "Observer" in "Ailuros Project"
+key Ctrl+A
+type "Synthetic only"
+click field "Observation time" in "Ailuros Project"
+key Ctrl+A
+type "day one"
+click field "Observed sample ID" in "Ailuros Project"
+key Ctrl+A
+type "unit 1"
+click field "Actual instrument" in "Ailuros Project"
+key Ctrl+A
+type "DMM 12"
+click field "Calibration used" in "Ailuros Project"
+key Ctrl+A
+type "cal 4"
+click field "Applied load" in "Ailuros Project"
+key Ctrl+A
+type "10 Mohm"
+click field "Actual conditions" in "Ailuros Project"
+key Ctrl+A
+type "5 V at 25 C"
+click field "Reading unit" in "Ailuros Project"
+key Ctrl+A
+type "V"
+click field "Measured reading" in "Ailuros Project"
+key Ctrl+A
+type "2.52"
+click field "Absolute uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.002"
+click button "Keep physical reading" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Check the exact agreed plan, sample and unit. Preserve other observations separately."
+click field "Observed sample ID" in "Ailuros Project"
+key Ctrl+A
+type "unit 2"
+click button "Keep physical reading" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "A · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · 2.52 ± 0.002 V (*) · model failed · requirement passed"
+click field "Reading ID" in "Ailuros Project"
+key Ctrl+A
+type "B"
+click field "Applied load" in "Ailuros Project"
+key Ctrl+A
+type "1 kohm"
+click button "Keep physical reading" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "B · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 1 kohm · 5 V at 25 C · 2.52 ± 0.002 V (*) · model inconclusive · requirement inconclusive · instrument, calibration, load or conditions differ from the plan"
+wait for label "Component comparisons" in "Ailuros Project" value "knob · R1 output voltage 2.5 ± 0.025 V*RV_10k revision *1=VIN,2=SENSE,3=RET*DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · fitted on unit 1 · held out unit 2*Predicted 2.5 ± 0.015 V · allowed uncertainty 0.002 V · unloaded DC*A · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · 2.52 ± 0.002 V (*) · model failed · requirement passed*B · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 1 kohm · 5 V at 25 C · 2.52 ± 0.002 V (*) · model inconclusive · requirement inconclusive · instrument, calibration, load or conditions differ from the plan"
+expect label "Component comparisons" in "Ailuros Project" painted
+snapshot "measurement-disagreement"
+
 # Save through the picker. The reopen is the next case's.
 click button "Save revision" in "Ailuros Project"
 wait for field "Name" in "File picker"
@@ -501,4 +631,7 @@ archive "ailuros-behavior/Knob.ailuros" holds "assembly/model-selections.json" v
 archive "ailuros-behavior/Knob.ailuros" holds "experiments/bench/shaft.json" value "*pointer*resistances*upper*typed entry*"
 archive "ailuros-behavior/Knob.ailuros" holds "experiments/bench/shaft.json" value "*pointer*resistances*lower*typed entry*"
 archive "ailuros-behavior/Knob.ailuros" holds "experiments/bench/measurement.json" value "*RV2 position*RV3 position*"
+archive "ailuros-behavior/Knob.ailuros" holds "requirements/component-claims/knob.json" value "*RV_10k*unit 1*unit 2*"
+archive "ailuros-behavior/Knob.ailuros" holds "evidence/component-claims/A.json" value "*knob*unit 2*10 Mohm*2.52*"
+archive "ailuros-behavior/Knob.ailuros" holds "evidence/component-claims/B.json" value "*knob*unit 2*1 kohm*2.52*"
 tree

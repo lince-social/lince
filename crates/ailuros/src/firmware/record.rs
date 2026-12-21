@@ -209,6 +209,28 @@ pub fn staged(
     }
     members.push((controller.path(&format!("{BUILD}{DEBUG_ELF}")), elf.clone()));
     let merged = take(MERGED)?;
+    // A valid digest for each separate output is insufficient: a different
+    // aggregate could otherwise be kept beside the verified images. Re-read
+    // the actual flash map and require the exact three positions and bytes.
+    if merged.len() as u64 > u64::from(record.artifact.flash_bytes)
+        || outputs.get("image.bin").is_some_and(|bytes| bytes != merged)
+    {
+        return Err("The merged flash image differs from the target output or exceeds the board.".into());
+    }
+    let parts = crate::project::c3::split(merged)?;
+    if record.artifact.images.len() != parts.len() {
+        return Err("A target build must keep all three installation images.".into());
+    }
+    for (image, (name, offset, bytes)) in record.artifact.images.iter().zip(parts) {
+        if image.path != name || image.offset != offset || take(name)? != &bytes {
+            return Err(format!("The merged flash image does not match {name} at {offset:#x}."));
+        }
+    }
+    use crate::project::c3::{APPLICATION_OFFSET, PARTITION_TABLE_BYTES, PARTITION_TABLE_OFFSET};
+    let reserved = (PARTITION_TABLE_OFFSET + PARTITION_TABLE_BYTES) as usize..APPLICATION_OFFSET as usize;
+    if merged[reserved].iter().any(|&b| b != 0xff) {
+        return Err("The merged flash image contains data in protected storage.".into());
+    }
     members.push((controller.path(&format!("{BUILD}{MERGED}")), merged.clone()));
     let mut bytes = serde_json::to_vec_pretty(record).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
@@ -224,6 +246,16 @@ pub fn staged(
             "Nothing was staged: a credential never enters the archive. {}",
             found.join("; ")
         ));
+    }
+    if sources.len() != record.sources.len() || sources.is_empty() {
+        return Err("The build did not record the exact set of firmware sources.".into());
+    }
+    let root = controller.path("");
+    for (path, bytes) in sources {
+        let digest = format!("{:x}", sha2::Sha256::digest(bytes));
+        if !path.starts_with(&root) || record.sources.get(path) != Some(&digest) {
+            return Err(format!("{path} does not match the source the build recorded."));
+        }
     }
     Ok(members)
 }
@@ -448,7 +480,13 @@ mod tests {
             (PARTITION_TABLE, vec![0xaa, 0x50]),
             (APPLICATION, vec![0xe9, 2, 3]),
             (DEBUG_ELF, b"\x7fELF test".to_vec()),
-            (MERGED, vec![0xe9, 9, 9]),
+            (MERGED, {
+                let mut map = vec![0xff; 0x10003];
+                map[..2].copy_from_slice(&[0xe9, 1]);
+                map[0x8000..0x8002].copy_from_slice(&[0xaa, 0x50]);
+                map[0x10000..].copy_from_slice(&[0xe9, 2, 3]);
+                map
+            }),
         ]
         .into_iter()
         .map(|(name, bytes)| (name.to_owned(), bytes))
@@ -464,7 +502,10 @@ mod tests {
             revision: Some("rev-7".into()),
             placement: "slot-1".into(),
             folder: "head".into(),
-            sources: BTreeMap::from([("firmware/head/src/main.rs".into(), "ab".into())]),
+            sources: BTreeMap::from([(
+                "firmware/head/src/main.rs".into(),
+                "ef32637cb9c3ec2e3968c9cbdf26a5e9c172be94f88af533e14bd43f892d5297".into(),
+            )]),
             steps: vec![Step {
                 capability: "cargo.build".into(),
                 version: Some("1.93.0".into()),
@@ -502,6 +543,38 @@ mod tests {
             },
         };
         (record, outputs)
+    }
+
+    #[test]
+    fn a_merged_map_and_its_record_must_match_every_frozen_input_and_segment() {
+        let (record, outputs) = build();
+        let mut sources = BTreeMap::from([(
+            "firmware/head/src/main.rs".to_owned(),
+            b"fn main() {}".to_vec(),
+        )]);
+        let accept = |record, sources, outputs| staged(&controller(), record, sources, outputs);
+        accept(&record, &sources, &outputs).unwrap();
+        for address in [0, 0x8000, 0x9000, 0x10001] {
+            let mut wrong = outputs.clone();
+            wrong.get_mut(MERGED).unwrap()[address] ^= 1;
+            let reason = accept(&record, &sources, &wrong).unwrap_err();
+            assert!(reason.contains("merged flash image"), "{address:#x}: {reason}");
+        }
+        let mut wrong = outputs.clone();
+        wrong.insert("image.bin".into(), vec![0xe9]);
+        assert!(accept(&record, &sources, &wrong).is_err());
+        let mut short = record.clone();
+        short.artifact.images.pop();
+        assert!(accept(&short, &sources, &outputs).unwrap_err().contains("all three"));
+        let mut moved = record.clone();
+        moved.artifact.images[2].offset = 0x9000;
+        assert!(accept(&moved, &sources, &outputs).unwrap_err().contains("0x10000"));
+        sources.insert("firmware/head/src/helper.rs".into(), vec![]);
+        assert!(accept(&record, &sources, &outputs).unwrap_err().contains("exact set"));
+        sources.remove("firmware/head/src/helper.rs");
+        sources.get_mut("firmware/head/src/main.rs").unwrap().push(b'\n');
+        let why = accept(&record, &sources, &outputs).unwrap_err();
+        assert!(why.contains("src/main.rs") && why.contains("source"), "{why}");
     }
 
     /// A build's images, ELF and record are staged under the controller's `build/`, the record

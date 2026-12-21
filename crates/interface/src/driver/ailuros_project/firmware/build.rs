@@ -1061,7 +1061,13 @@ mod tests {
             (PARTITION_TABLE, vec![0xaa, 0x50]),
             (APPLICATION, vec![0xe9, 2, 3]),
             (c3::DEBUG_ELF, b"\x7fELF head".to_vec()),
-            (c3::MERGED, vec![0xe9, 9, 9]),
+            (c3::MERGED, {
+                let mut map = vec![0xff; 0x10003];
+                map[..2].copy_from_slice(&[0xe9, 1]);
+                map[0x8000..0x8002].copy_from_slice(&[0xaa, 0x50]);
+                map[0x10000..].copy_from_slice(&[0xe9, 2, 3]);
+                map
+            }),
         ]
         .into_iter()
         .map(|(name, bytes)| (name.to_owned(), bytes))

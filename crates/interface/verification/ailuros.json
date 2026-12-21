@@ -10218,6 +10218,24 @@
      "tolerance": "exact",
      "evidence": "Actions interface tests with explicit stale image and valid alternative",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "A target build keeps precisely the files the job read and the three images that its merged flash map contains.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros/src/firmware/record.rs",
+       "name": "a_merged_map_and_its_record_must_match_every_frozen_input_and_segment"
+      }
+     },
+     "positive": "Read a complete fixture with bootloader, partition table, application, debug ELF and its independent source digest.",
+     "failure": "Change each segment, the output alias or protected storage. Omit or relocate an image and add or edit a source.",
+     "expected": "Only the complete, matching build can be staged.",
+     "independent": "Construct the flash map by hand at offsets 0, 0x8000 and 0x10000. Compare with the three recorded hashes and the independently hashed Rust file.",
+     "units": "bytes, flash offsets and file digests",
+     "tolerance": "exact",
+     "evidence": "Target record test in the project group, including refusal before any member is staged.",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },

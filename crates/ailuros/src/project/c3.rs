@@ -1192,7 +1192,7 @@ const SPANS: [(&str, u32, Option<u32>); 3] = [
 /// reading it at [`SPANS`] is reading that map. The trailing erase pattern of each span is
 /// padding the tool wrote and not content, so it is trimmed: what is recorded is the bytes the
 /// tool actually put there, and the digest of each image is a digest of those bytes.
-fn split(merged: &[u8]) -> Result<Vec<(&'static str, u32, Vec<u8>)>> {
+pub(crate) fn split(merged: &[u8]) -> Result<Vec<(&'static str, u32, Vec<u8>)>> {
     let length = merged.len();
     let mut images = Vec::with_capacity(SPANS.len());
     for (name, offset, bound) in SPANS {

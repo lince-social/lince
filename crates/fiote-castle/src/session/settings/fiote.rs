@@ -681,10 +681,10 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     ..Visual::NONE
                 };
                 // Instructions: as tall as their text, from three lines up to six; past that
-                // they scroll inside their edge, and a line under it says more is below.
+                // they scroll inside their edge. The caret can be at either end.
                 let (parent, layout, visual) = if multiline {
                     let bounded = frame_layout(w, value);
-                    let frame = w.node(value, NodeKind::Scroll, bounded, edge);
+                    let frame = w.node(value, NodeKind::Box, bounded, edge);
                     let three = 3. * look::INPUT * look::INPUT_LINE_HEIGHT;
                     let layout = LayoutStyle {
                         padding: [
@@ -700,8 +700,20 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 } else {
                     (value, field_layout(w, value), edge)
                 };
+                // Keep the focus ring and padding outside the viewport.
+                // Otherwise a sliver of the seventh line shows in the border.
+                let editor = if multiline {
+                    w.node(
+                        parent,
+                        NodeKind::Scroll,
+                        LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y(),
+                        Visual::NONE,
+                    )
+                } else {
+                    parent
+                };
                 let f = w.field(
-                    parent,
+                    editor,
                     layout,
                     visual,
                     look::input_text(),
@@ -726,7 +738,7 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 // tree. Give the text the same lifetime as the overflow.
                 w.effect(move |w| {
                     if w.get(more) {
-                        note(w, cue, "More below: scroll inside Instructions");
+                        note(w, cue, "Scroll inside Instructions to read more");
                     }
                 });
                 only_when(w, cue, move |w| w.get(more));
@@ -754,12 +766,11 @@ fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     LayoutStyle {
         padding: [RING; 4],
         max: [f32::INFINITY, cap.ceil()],
-        ..LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().clip()
+        ..LayoutStyle::column().w(Sizing::Fill(1.)).clip()
     }
 }
 
-/// Measure the editor's wrapped paragraphs. The field box itself is already
-/// clipped to the viewport, and character counts miss real word breaks.
+/// Measure the editor's wrapped paragraphs. Character counts miss real word breaks.
 fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) {
     let item = w.rows.item[frame as usize];
     let edited = w.fields[&field].changed;

@@ -356,7 +356,7 @@ impl Row {
 }
 
 /// What a new thread starts from, kept while the person goes elsewhere.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Fresh {
     text: String,
     /// The Record it goes in; empty for the Fiote's own threads.
@@ -586,7 +586,7 @@ fn quiet_combo(w: &mut World, toggle: NodeIdx) {
         w.set_text(marker, Arc::from(MARKER_GLYPH));
     }
 }
-/// A box that holds a field and its placeholder: the field first, the words over it.
+/// A free box holds a field or its scroll area under the placeholder.
 fn holder(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -599,8 +599,8 @@ fn holder(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 /// Field `field`'s placeholder, `said` in secondary ink where its text starts, while it is empty.
-/// The field is the first child of `holder` ([`holder`]); the words have its padding and an
-/// unseen edge as wide as its own, and take no pointer, so a press reaches the field.
+/// The words share the field's padding and edge width. A press reaches the
+/// field even when its viewport sits between it and the holder.
 fn placeholder(
     w: &mut World,
     holder: NodeIdx,

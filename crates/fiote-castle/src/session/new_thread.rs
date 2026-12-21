@@ -12,7 +12,6 @@ use lince_content::{
     style::Align,
     text::keys::keysym,
     vocab::Mods,
-    world::FieldBinding,
 };
 use lince_controls::icon::Icon;
 
@@ -147,9 +146,13 @@ pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
             settings::parts::watch(&panel, w, &record, false, move |w, reply| {
                 if let Ok(s) = reply {
                     let named = text(&s.visible, "record").to_owned();
-                    w.set(dashboards, Some(s));
                     if asked.is_empty() && !named.is_empty() {
+                        // Directory gives us a root to watch. Its roster has
+                        // no readiness information. Keep the last dashboard
+                        // until InspectDashboard answers for the new root.
                         w.set(root, named);
+                    } else {
+                        w.set(dashboards, Some(s));
                     }
                 }
             });
@@ -695,7 +698,9 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                         .as_ref()
                         .and_then(|s| Lacks::of(&s.visible, id, no_account))
                         .or_else(|| {
-                            (no_account || off).then_some(Lacks {
+                            // A standalone agent can already answer without
+                            // any account configured on this computer.
+                            (ready(id).is_none() && (no_account || off)).then_some(Lacks {
                                 off,
                                 provider: no_account,
                                 model: false,
@@ -936,18 +941,10 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     let style = look::text(look::INPUT, look::INK);
     let pad = FIELD_PAD;
     let layout = LayoutStyle {
-        max: [f32::INFINITY, 160.],
         padding: pad,
         ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
     };
-    let field = w.field(
-        holder,
-        layout,
-        field_look(),
-        style,
-        FieldBinding::Local,
-        true,
-    );
+    let field = look::scrolling_input(w, holder, layout, field_look(), style, 160.);
     follow_height(w, field, layout);
     placeholder(w, holder, field, "Message…", style, pad);
     w.semantics(
@@ -963,8 +960,50 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     if !draft.is_empty() {
         w.set_field_text(field, &draft);
     }
-    let sending = Rc::new(Cell::new(false));
-    let (panel, busy) = (p.clone(), sending.clone());
+    // Either gesture submits the exact draft on screen. A quick return
+    // from setup can precede the first account or readiness response.
+    let pending = w.signal(None::<(String, Fresh)>);
+    let panel = p.clone();
+    let submit = move |w: &mut World| {
+        let typed = w.field_text(field).unwrap_or_default().trim().to_owned();
+        if typed.is_empty() {
+            w.set(panel.status, "Write the first message".into());
+            return;
+        }
+        w.set(pending, Some((typed, panel.fresh.borrow().clone())));
+    };
+    let panel = p.clone();
+    let busy = Rc::new(Cell::new(false));
+    w.effect(move |w| {
+        let Some((typed, fresh)) = w.get(pending) else {
+            return;
+        };
+        let accounts = w.get(panel.accounts);
+        let dashboards = w.get(panel.dashboards);
+        let next = first_message(&fresh, &accounts, dashboards.as_ref().map(|s| &s.visible));
+        if next == FirstMessage::Checking {
+            return;
+        }
+        w.untrack(|w| {
+            w.set(pending, None);
+            // Navigation, typing or changing recipients cancels this
+            // attempt. Finishing setup never sends the saved draft.
+            if busy.get()
+                || w.peek(panel.page) != Some(Page::NewThread)
+                || panel.message.get() != field
+                || *panel.fresh.borrow() != fresh
+                || w.field_text(field).unwrap_or_default().trim() != typed
+            {
+                return;
+            }
+            if let FirstMessage::Connect(id) = next {
+                settings::connect_for(&panel, w, &id);
+            } else {
+                send(&panel, w, field, &busy, fresh, typed);
+            }
+        });
+    });
+    let enter = submit.clone();
     w.rows.handlers.entry(field).or_default().key_mods = Some(Rc::new(
         move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, repeat: bool| {
             if !matches!(ks, keysym::RETURN | KP_ENTER) || mods.has(Mods::SHIFT) {
@@ -973,7 +1012,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
             if repeat || w.fields.get(&field).is_some_and(|f| f.field.is_composing()) {
                 return true;
             }
-            send(&panel, w, field, &busy);
+            enter(w);
             true
         },
     ));
@@ -994,7 +1033,6 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
         LayoutStyle::default().w(Sizing::Fill(1.)),
         Visual::NONE,
     );
-    let (panel, busy) = (p.clone(), sending);
     send_icon(
         w,
         row,
@@ -1003,7 +1041,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
             w.field_value(field)
                 .is_some_and(|(t, _)| !t.trim().is_empty())
         },
-        move |w| send(&panel, w, field, &busy),
+        submit,
     );
     let panel = p.clone();
     w.on_cleanup(move |w| {
@@ -1114,46 +1152,51 @@ fn add_panel(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>
 /// The name of **+** under a message.
 const ADD: &str = "Add to message";
 
-/// With no accounts, use the same Fiote as the inline repair. People
-/// and standalone agents need no provider. A group may include both.
-fn first_connection(p: &Panel, w: &World, fresh: &Fresh) -> Option<String> {
-    if !w.peek(p.accounts)?.as_array()?.is_empty() {
-        return None;
+#[derive(Debug, PartialEq)]
+enum FirstMessage {
+    Checking,
+    Connect(String),
+    Send,
+}
+
+/// People and standalone agents need no provider. A group may include
+/// both. A missing dashboard is not an answer about a single Fiote.
+fn first_message(fresh: &Fresh, accounts: &Value, dashboard: Option<&Value>) -> FirstMessage {
+    if (!fresh.automatic && fresh.to.len() != 1)
+        || accounts.as_array().is_some_and(|a| !a.is_empty())
+    {
+        return FirstMessage::Send;
     }
-    let dashboards = w.peek(p.dashboards).flatten();
-    let data = p.data.borrow();
-    let status = dashboards.as_ref().or(data.as_ref())?;
-    let s = &status.visible;
+    let Some(s) = dashboard else {
+        return FirstMessage::Checking;
+    };
     let id = if fresh.automatic {
         text(&s["intake"], "record")
-    } else if let [id] = fresh.to.as_slice() {
-        id
     } else {
-        return None;
+        &fresh.to[0]
     };
-    let fiote = array(&s["fiotes"])
-        .iter()
-        .find(|f| text(f, "record") == id)?;
-    (fiote["dashboard"]["ready"] == false).then(|| id.to_owned())
+    if ready(s, id) == Some(true)
+        || (!fresh.automatic && !array(&s["fiotes"]).iter().any(|f| text(f, "record") == id))
+    {
+        return FirstMessage::Send;
+    }
+    if !accounts.is_array() {
+        return FirstMessage::Checking;
+    }
+    FirstMessage::Connect(id.to_owned())
 }
 
 /// Creates the thread with its recipients and choices, then shows it; its first message goes
 /// from its composer, once.
-fn send(p: &Rc<Panel>, w: &mut World, field: NodeIdx, busy: &Rc<Cell<bool>>) {
-    let typed = w.field_text(field).unwrap_or_default().trim().to_owned();
-    if typed.is_empty() {
-        w.set(p.status, "Write the first message".into());
-        return;
-    }
-    let fresh = p.fresh.borrow().clone();
-    // Connecting must never send the draft on the person's behalf.
-    if let Some(id) = first_connection(p, w, &fresh) {
-        settings::connect_for(p, w, &id);
-        return;
-    }
-    if busy.replace(true) {
-        return;
-    }
+fn send(
+    p: &Rc<Panel>,
+    w: &mut World,
+    field: NodeIdx,
+    busy: &Rc<Cell<bool>>,
+    fresh: Fresh,
+    typed: String,
+) {
+    busy.set(true);
     let mut recipients: Vec<Value> = fresh
         .to
         .iter()
@@ -1200,4 +1243,54 @@ fn send(p: &Rc<Panel>, w: &mut World, field: NodeIdx, busy: &Rc<Cell<bool>>) {
             p.open_thread(w, text(s, "opened_source"), thread);
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_message_waits_for_the_account_and_the_actual_speaker() {
+        use FirstMessage::*;
+        let dashboard = json!({
+            "intake": {"record":"intake"},
+            "fiotes": [
+                {"record":"design","dashboard":{"ready":false}},
+                {"record":"intake","dashboard":{"ready":false}},
+                {"record":"local","dashboard":{"ready":true}}
+            ]
+        });
+        let mut draft = Fresh {
+            automatic: true,
+            ..Fresh::default()
+        };
+        let empty = json!([]);
+        let selected = Some(&dashboard);
+        assert_eq!(first_message(&draft, &empty, None), Checking);
+        assert_eq!(first_message(&draft, &Value::Null, selected), Checking);
+        assert_eq!(
+            first_message(&draft, &empty, selected),
+            Connect("intake".into())
+        );
+        assert_eq!(
+            first_message(&draft, &json!([{"id":"account"}]), selected),
+            Send
+        );
+
+        draft.automatic = false;
+        draft.to = vec!["design".into()];
+        assert_eq!(
+            first_message(&draft, &empty, selected),
+            Connect("design".into())
+        );
+        for targets in [
+            vec!["local"],
+            vec!["person"],
+            vec!["person", "design"],
+            vec![],
+        ] {
+            draft.to = targets.into_iter().map(String::from).collect();
+            assert_eq!(first_message(&draft, &empty, selected), Send);
+        }
+    }
 }

@@ -102,7 +102,16 @@ tree
 snapshot "details"
 ''')
 
-for theme in ("dark", "light", "moss", "pink"):
+# Logical pixels from the mounted controls in Fiote.md. Check the preset
+# after switching it on an open thread, including the actual Voice hit boxes.
+#                value, six-line field, Voice button, gap below Instructions
+sizes = {
+    "dark": (34, 124, 30, 113),
+    "light": (34, 124, 30, 113),
+    "moss": (38, 125, 30, 116),
+    "pink": (42, 134, 33, 123),
+}
+for theme, (value, six_lines, button, gap) in sizes.items():
     look = (here / f"look-{theme}.case").read_text()
     start = look[:look.index("snapshot")]
     # A Square can respond to a press even when its label is entirely
@@ -118,26 +127,59 @@ for theme in ("dark", "light", "moss", "pink"):
         card = insert(card, f'snapshot "{shot}"', "\n".join(checks))
     write(f"project-{theme}", card)
 
-    settings = start.replace("fiote_look_", "instructions_") + '''click button "Settings" in "Fiote Castle"
+    settings = start.replace("fiote_look_", "instructions_") + f'''expect field "Search" in "Fiote Castle" height {value} within 0.5
+expect combo "In" in "Fiote Castle" height {value} within 0.5
+expect button "To" in "Fiote Castle" height {value} within 0.5
+expect field "Message" in "Fiote Castle" height {value} within 0.5
+click button "Settings" in "Fiote Castle"
 wait for button "Fiotes" in "Fiote Castle"
 click button "Fiotes" in "Fiote Castle"
 wait for button "Lince Fiote" in "Fiote Castle"
 click button "Lince Fiote" in "Fiote Castle"
 wait for field "Instructions" in "Fiote Castle"
 wait rest
+expect field "Name" in "Fiote Castle" height {value} within 0.5
+expect combo "Inherits from" in "Fiote Castle" height {value} within 0.5
+expect combo "Model" in "Fiote Castle" height {value} within 0.5
 click field "Instructions" in "Fiote Castle"
 '''
+    lines = [f"Line {i}" for i in range(1, 8)]
     for label, text in [("narrow", "iiii " * 75), ("wide", "WWWW " * 75),
-                        ("six", r"\n".join(["Line"] * 6)), ("seven", r"\n".join(["Line"] * 7))]:
+                        ("six", r"\n".join(lines[:6])), ("seven", r"\n".join(lines))]:
         hint = "painted" if label in ("wide", "seven") else "showing 0"
         settings += f'''key Ctrl+A
 type "{text}"
 wait for field "Instructions" in "Fiote Castle" value "{text}"
 sleep 0.3
 wait rest
-expect label "More below: scroll inside Instructions" in "Fiote Castle" {hint}
+expect label "Scroll inside Instructions to read more" in "Fiote Castle" {hint}
 tree
 snapshot "{theme}-{label}"
+'''
+        # The editor grows by a line, while the next caption stays at the
+        # edge of the same six-line viewport. A clipped editor fails here.
+        if label == "six":
+            settings += f'''expect field "Instructions" in "Fiote Castle" height {six_lines}
+expect label "Instructions" in "Fiote Castle" above label "Saves as you type" in "Fiote Castle" gap {gap} within 1
+'''
+        if label == "seven":
+            settings += f'''expect field "Instructions" in "Fiote Castle" height {six_lines + 20} within 1.5
+expect label "Instructions" in "Fiote Castle" above label "Scroll inside Instructions to read more" in "Fiote Castle" gap {gap} within 1
+key Ctrl+Home
+wait rest
+snapshot "{theme}-first"
+key Ctrl+End
+wait rest
+snapshot "{theme}-last"
+'''
+    settings += f'''click button "Voice" in "Fiote Castle"
+wait for button "Check microphone (3 seconds)" in "Fiote Castle"
+wait rest
+expect combo "Microphone" in "Fiote Castle" height {value} within 0.5
+expect button "Check microphone (3 seconds)" in "Fiote Castle" height {button} within 0.5
+expect button "Download Speech model" in "Fiote Castle" height {button} within 0.5
+tree
+snapshot "{theme}-voice"
 '''
     write(f"instructions-{theme}", settings)
 

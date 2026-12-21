@@ -19,6 +19,9 @@
 //! program, a selected program that is absent, one of the S3's ESP Rust toolchain
 //! ([`super::own_toolchain`]), and one whose version is not reviewed.
 
+mod registry;
+pub use registry::{Cache, Fetch};
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -103,20 +106,28 @@ const TREE_LIMITS: lince_worker::closure::Limitsx = lince_worker::closure::Limit
 };
 
 /// The project tree the Cargo jobs are handed: exactly what [`tree`] names.
-fn closure_of(root: &Path) -> Result<Closure> {
+fn closure_of(root: &Path, cache: Option<&Cache>) -> Result<(Closure, registry::Registry)> {
+    let files = tree(root, Chip::Esp32C3)?;
+    let lock = files.get("Cargo.lock").ok_or("Missing Cargo.lock.")?;
+    let registry = registry::Registry::read(root, lock, cache)?;
     let mut closure = Closure::new();
-    for (path, bytes) in tree(root, Chip::Esp32C3)? {
+    for (path, bytes) in files {
         closure
             .add_at(&path, bytes)
             .map_err(|e| format!("The firmware tree cannot travel: {}", e.words()))?;
     }
-    Ok(closure)
+    Ok((closure, registry))
 }
 
 /// Runs `root`'s chain, each step its own isolated job, and adopts the image it produced. Any
 /// step that does not complete ends the chain with the worker's own words, and nothing is
 /// adopted.
-pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
+pub fn build(
+    root: &Path,
+    jobs: Jobs,
+    cache: Option<&Cache>,
+    fetch: Fetch,
+) -> Result<(Artifact, Vec<Ran>)> {
     let Jobs {
         tools,
         shim,
@@ -127,7 +138,7 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
     } = jobs;
     let before = crate::project::source_sha384(root)?;
     let steps = plan(root, tools)?;
-    let closure = closure_of(root)?;
+    let (closure, registry) = closure_of(root, cache)?;
     // The worker moves its entire target directory to a new destination.
     // Only the locked registry is reusable. Keep each link private until
     // the exact ELF and image have been checked and adopted into build/.
@@ -135,7 +146,10 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
         .prefix("c3-link-")
         .tempdir_in(scratch)
         .map_err(|e| format!("Prepare a fresh C3 output directory: {e}"))?;
-    let output_root = linked_tree.path().canonicalize().map_err(|e| e.to_string())?;
+    let output_root = linked_tree
+        .path()
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
     let mut ran: Vec<Ran> = Vec::with_capacity(steps.len());
     let mut elf: Option<Vec<u8>> = None;
     let mut outputs: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -148,8 +162,8 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
             .ok_or_else(|| format!("Select the program for {id} in Tools first"))?;
         let refused = |r: tool::Refused| format!("{id} was refused: {}", r.words());
         let prepared = match step {
-            Step::Vendor { into, .. } => {
-                if Path::new(into).exists() {
+            Step::Vendor { .. } => {
+                if registry.ready(fetch)? {
                     ran.push(Ran {
                         capability: id.to_owned(),
                         version: None,
@@ -171,20 +185,21 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
                     &TREE_LIMITS,
                 )
                 .map_err(refused)?
-                    .produces_into(into)
+                .produces_into(registry.directory.clone())
             }
-            Step::Build {
-                target, vendored, ..
-            } => prepare_tree_within(
-                adapter,
-                &closure,
-                BTreeMap::from([("target", target.as_str())]),
-                Some(Path::new(vendored)),
-                scratch,
-                &TREE_LIMITS,
-            )
-            .map_err(refused)?
-            .produces_into(output_root.join(cargo::TARGET_DIR)),
+            Step::Build { target, .. } => {
+                registry.ready(Fetch::Never)?;
+                prepare_tree_within(
+                    adapter,
+                    &closure,
+                    BTreeMap::from([("target", target.as_str())]),
+                    Some(&registry.directory),
+                    scratch,
+                    &TREE_LIMITS,
+                )
+                .map_err(refused)?
+                .produces_into(output_root.join(cargo::TARGET_DIR))
+            }
             Step::Image { chip, .. } => {
                 let linked = elf
                     .as_ref()
@@ -235,7 +250,9 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
     }
     let elf = elf.ok_or("The build step left no linked program")?;
     if before != crate::project::source_sha384(root)? {
-        return Err("Firmware sources or the board changed during compilation. Build again.".into());
+        return Err(
+            "Firmware sources or the board changed during compilation. Build again.".into(),
+        );
     }
     let artifact = adopt_build(root, &outputs, &elf)?;
     if artifact.source_sha384 != before {

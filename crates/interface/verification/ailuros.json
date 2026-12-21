@@ -10287,6 +10287,24 @@
      "tolerance": "exact",
      "evidence": "Target record test in the project group, including refusal before any member is staged.",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Separate the networked Cargo fetch from offline compilation and bind the registry to its lockfile",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros/src/project/c3/chain/registry.rs",
+       "name": "a_session_keeps_only_the_reviewed_packages_across_scratch_builds"
+      }
+     },
+     "positive": "Reuse the versioned esp-hal 1.0.0 directory across two clean staging trees in the same session.",
+     "failure": "Use a missing crate, wrong package checksum, different lock, or unrelated code beside the dependency.",
+     "expected": "Only the exact dependency directory is reused. A missing package is named without a fetch and the session directory is released on close.",
+     "independent": "Compare separate temporary roots, independently written registry checksums and a changed Cargo.lock. The equipped worker also relinks the actual C3 with fetch disabled.",
+     "units": "package names, locked checksums, directory entries and job count",
+     "tolerance": "Exact",
+     "evidence": "Session lifetime, storage and preflight refusals. Real compiler results are retained in firmware_target.",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },

@@ -354,6 +354,7 @@ fn granted_program(
 fn c3_chain(
     root: &std::path::Path,
     tools: &lince_worker::tool::profile::Profile,
+    fetch: project::c3::chain::Fetch,
     cancellation: &Cancellation,
 ) -> Result<(project::Artifact, Vec<project::c3::chain::Ran>), String> {
     let shim = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -370,7 +371,7 @@ fn c3_chain(
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
         });
-        let built = crate::firmware_tools::chain(root, tools, &shim, &cancel);
+        let built = crate::firmware_tools::chain(root, tools, &shim, &cancel, None, fetch);
         finished.store(true, std::sync::atomic::Ordering::Release);
         built
     })
@@ -483,7 +484,7 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 json!({ "pins": profile_pins(&profile), "workflow": if profile.camera.is_some() { "camera" } else { "scalar" }, "status": format!("Editable {} project created. Review board.json and firmware source, then compile.", profile.name) }),
             )
         }
-        "compile" => {
+        op @ ("compile" | "fetch-c3") => {
             // The C3 is the Rust project of Ailuros 14: its Cargo and image steps run as explicit
             // isolated jobs with the tools admitted in Tools, never through the S3's ESP-IDF
             // worker, which refuses it by name.
@@ -493,7 +494,13 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 let tools = crate::firmware_tools::profile(|source| {
                     granted_program(&engine.file_grants, source)
                 })?;
-                let (artifact, ran) = local(move |cancel| c3_chain(&project, &tools, cancel)).await?;
+                let fetch = if op == "fetch-c3" {
+                    project::c3::chain::Fetch::Missing
+                } else {
+                    project::c3::chain::Fetch::Never
+                };
+                let (artifact, ran) =
+                    local(move |cancel| c3_chain(&project, &tools, fetch, cancel)).await?;
                 return Ok(json!({
                     "status": format!(
                         "Firmware built by {} isolated job(s): {}. Artifact {}. Check the selected \
@@ -511,6 +518,9 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                     ),
                     "artifact": artifact
                 }));
+            }
+            if op == "fetch-c3" {
+                return Err("Fetch and build C3 requires an ESP32-C3 project.".into());
             }
             let artifact =
                 local(move |cancel| project::compile(&project, Toolchain::Nix, cancel)).await?;

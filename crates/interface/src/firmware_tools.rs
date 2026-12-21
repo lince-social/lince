@@ -101,6 +101,8 @@ pub(crate) fn chain(
     tools: &Profile,
     shim: &std::path::Path,
     cancel: &lince_worker::Cancel,
+    cache: Option<&lince_ailuros::project::c3::chain::Cache>,
+    fetch: lince_ailuros::project::c3::chain::Fetch,
 ) -> Result<
     (
         lince_ailuros::project::Artifact,
@@ -125,6 +127,8 @@ pub(crate) fn chain(
             cancel,
             store: &mut store,
         },
+        cache,
+        fetch,
     )
 }
 

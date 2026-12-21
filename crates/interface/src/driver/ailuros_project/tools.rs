@@ -295,6 +295,15 @@ fn rights_of(tool: &str) -> String {
 
 /// Always offer the native jobs, even before the first external tool is configured.
 pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
+    runner_with_fetch(w, lince_ailuros::project::c3::chain::Fetch::Never)
+}
+
+/// One local button may authorize the networked vendor step. A stored
+/// recipe, a retry and the general job runner have no such grant.
+pub(super) fn runner_with_fetch(
+    w: &mut World,
+    fetch: lince_ailuros::project::c3::chain::Fetch,
+) -> Box<dyn Jobs> {
     let providers = Providers::of(w);
     // The reference ngspice run (Ailuros 13): the selection resolved to its program through the
     // builder's grant, with the version they stated, or why it cannot run.
@@ -309,7 +318,7 @@ pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
     let cli = providers.get("kicad-cli");
     let kicad = check::installation(w, cli.source.as_deref(), cli.version.as_deref(), cli.digest.as_deref());
     // The pinned firmware chain: cargo and espflash admitted in Tools and the confining shim.
-    let cargo = super::firmware::build::installation(w);
+    let cargo = super::firmware::build::installation(w, fetch);
     let selected = KINDS.into_iter().filter_map(|kind| {
         providers.key(kind).map(|key| (kind, key))
     }).collect();

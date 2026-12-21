@@ -36,7 +36,7 @@ use std::sync::Arc;
 ///
 /// `op` is one of "boards", "ports", "probe", "profile", "binding" (the verified board revision
 /// of a C3 Rust project and its conflicts, explained before compiling), "inspect", "usb-setup",
-/// "export", "compile", "flash", "enroll" (which also prepares the Signal), "prepare", "provision"
+/// "export", "compile", "fetch-c3", "flash", "enroll" (which also prepares the Signal), "prepare", "provision"
 /// (the unit's configuration only), "enable" (the device's access, its own action), "status",
 /// "confirm-pins", "port-review" (an old ESP-IDF project's reviewed Rust port: drivers, logic and
 /// tests it leaves as gaps, and what stays with the device; the folder is only read) and "port"
@@ -698,6 +698,7 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     step(w, row, "Write reviewed Rust port", "port");
     step(w, row, "Check board binding", "binding");
     step(w, row, "Compile firmware", "compile");
+    step(w, row, "Fetch and build C3", "fetch-c3");
     step(w, row, "Install compiled firmware", "flash");
     let row = look::wrap_row(w, frame);
     step(w, row, "Enroll device and prepare Signal", "enroll");

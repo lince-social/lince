@@ -327,6 +327,23 @@ fn firmware_target() {
         ["cargo.vendor", "cargo.build", "espflash.save-image"]
     );
     let started = Instant::now();
+    let absent = c3::chain::build(
+        &root,
+        c3::chain::Jobs {
+            tools: &tools,
+            shim: &shim,
+            scratch: &jobs,
+            budget: &budget,
+            cancel: &cancel,
+            store: &mut store,
+        },
+        None,
+        c3::chain::Fetch::Never,
+    )
+    .expect_err("offline must not implicitly fetch even with a selected provider");
+    assert!(absent.contains("esp-hal-1.0.0"), "{absent}");
+    assert!(!root.join(c3::VENDOR).exists());
+    assert_eq!(budget.free(), free);
     let (artifact, ran) = c3::chain::build(
         &root,
         c3::chain::Jobs {
@@ -337,6 +354,8 @@ fn firmware_target() {
             cancel: &cancel,
             store: &mut store,
         },
+        None,
+        c3::chain::Fetch::Missing,
     )
     .unwrap_or_else(|why| panic!("the chain did not complete: {why}"));
     eprintln!("chain: completed in {:.1} s", started.elapsed().as_secs_f64());
@@ -576,6 +595,8 @@ fn firmware_target() {
             cancel: &cancel,
             store: &mut store,
         },
+        None,
+        c3::chain::Fetch::Never,
     )
     .expect("link the changed board program offline");
     assert_eq!(fs::read(&sentinel).unwrap(), b"unrelated");
@@ -593,6 +614,29 @@ fn firmware_target() {
     assert_eq!(images[1], next[1], "unchanged partition table");
     assert_ne!(images[2], next[2], "the application must drive the moved pin");
     assert!(rebuilt.build.as_ref().unwrap().revision.is_none());
+    // A partially available registry must name the missing package
+    // even if a network-capable vendor job was explicitly selected.
+    let hal = root.join(c3::VENDOR).join("esp-hal-1.0.0");
+    let saved = scratch.path().join("detached-board-layer");
+    fs::rename(&hal, &saved).unwrap();
+    let absent = c3::chain::build(
+        &root,
+        c3::chain::Jobs {
+            tools: &tools,
+            shim: &shim,
+            scratch: &jobs,
+            budget: &budget,
+            cancel: &cancel,
+            store: &mut store,
+        },
+        None,
+        c3::chain::Fetch::Missing,
+    )
+    .expect_err("do not merge or fetch into an existing registry");
+    assert!(absent.contains("esp-hal-1.0.0"), "{absent}");
+    assert!(!hal.exists());
+    assert_eq!(budget.free(), free);
+    fs::rename(saved, hal).unwrap();
     eprintln!("GPIO8 → GPIO9: rebuilt offline and verified the changed application at 0x10000");
 
     eprintln!(

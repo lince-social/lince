@@ -12,7 +12,8 @@
 //! bytes. The runner serves it only once the Tools view has admitted `cargo` and `espflash`
 //! (verified and self-tested) and the confining shim is installed ([`installation`]). The job
 //! writes exactly the frozen sources to a scratch folder and runs the C3 chain there
-//! ([`crate::firmware_tools::chain`]): `cargo.vendor`, then `cargo.build` offline and `--locked`
+//! ([`crate::firmware_tools::chain`]). Only `Fetch and build C3` can start `cargo.vendor`.
+//! Both buttons use the session's locked registry and run `cargo.build` offline and `--locked`
 //! with the pinned toolchain, then `espflash.save-image`, each its own confined job, and the image
 //! adopted with its locked inputs, compiler, debug ELF and board revision
 //! ([`lince_ailuros::project::c3::adopt_build`]).
@@ -33,7 +34,7 @@ use std::sync::{Arc, Mutex};
 
 use lince_ailuros::firmware::record::{self, Record, Step};
 use lince_ailuros::firmware::{self as fw, Controller, Outcome as Result_, Results, Stage};
-use lince_ailuros::project::c3::{self, emulation};
+use lince_ailuros::project::c3::{self, chain::{Cache, Fetch}, emulation};
 use lince_ailuros_project::Error;
 use lince_ailuros_project::jobs::{JobKind, JobSpec, Landed, Outcome, Reply, Running, Tool};
 use lince_ailuros_project::session::{Session, sha256_hex};
@@ -61,11 +62,13 @@ static NEXT: AtomicU64 = AtomicU64::new(1 << 52);
 pub(crate) struct Chain {
     tools: Profile,
     shim: PathBuf,
+    cache: Arc<Cache>,
+    fetch: Fetch,
 }
 
 /// Whether the C3 chain can run here, and why not: `cargo` and `espflash` admitted in Tools and
 /// resolved through their grants, and the confining shim installed.
-pub(crate) fn installation(w: &World) -> Result<Chain, String> {
+pub(crate) fn installation(w: &mut World, fetch: Fetch) -> Result<Chain, String> {
     let tools = crate::firmware_tools::profile(|source| experiment_worker::program_of(w, source))?;
     for capability in CAPABILITIES {
         if tools.provider(capability).is_none() {
@@ -82,6 +85,8 @@ pub(crate) fn installation(w: &World) -> Result<Chain, String> {
     Ok(Chain {
         tools,
         shim: shim.0.clone(),
+        cache: builds(w).cache.clone(),
+        fetch,
     })
 }
 
@@ -361,7 +366,9 @@ fn execute(
             return Outcome::Unavailable(format!("{inside} could not be staged: {e}"));
         }
     }
-    let built = crate::firmware_tools::chain(&root, &chain.tools, &chain.shim, cancel);
+    let built = crate::firmware_tools::chain(
+        &root, &chain.tools, &chain.shim, cancel, Some(&chain.cache), chain.fetch,
+    );
     let (artifact, ran) = match built {
         Ok(built) => built,
         Err(why) => return Outcome::Failed(why),
@@ -597,6 +604,7 @@ fn emulation_members(
 /// The builds this window asked for, by run id, and what each one last said, by project.
 #[derive(Default)]
 struct Builds {
+    cache: Arc<Cache>,
     asked: std::cell::RefCell<HashMap<u64, (Rc<Shared>, Controller, String, Purpose)>>,
     said: std::cell::RefCell<Vec<(lince_ailuros_project::ProjectId, String, String)>>,
 }
@@ -876,7 +884,7 @@ fn stage(
 
 /// Asks the project's job runner for `purpose`'s build of the selected controller, and says what
 /// started or why nothing did.
-fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose) {
+fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose, fetch: Fetch) {
     let Some(shared) = v.shared(w) else {
         return v.say(w, "Open or start a project first.");
     };
@@ -916,7 +924,7 @@ fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose) {
         }
     };
     // Access is rechecked now, at execution: the runner's report is offered again first.
-    let runner = super::super::tools::runner(w);
+    let runner = super::super::tools::runner_with_fetch(w, fetch);
     let started = {
         let mut session = shared.session.borrow_mut();
         session.offer(runner.as_ref());
@@ -928,10 +936,12 @@ fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose) {
             builds(w).asked.borrow_mut().insert(running.id, entry);
             match purpose {
                 Purpose::Target => format!(
-                    "Building {} for its target: its sources, frozen by digest, are vendored, \
-                     built offline and locked with the pinned toolchain, and made an image, each \
-                     step a confined job.",
-                    controller.path("")
+                    "Building {} offline with locked dependencies and the pinned toolchain. {}",
+                    controller.path(""),
+                    match fetch {
+                        Fetch::Never => "This build uses only local packages.",
+                        Fetch::Missing => "A separate Cargo job may first fetch missing packages for this session.",
+                    }
                 ),
                 Purpose::Emulation => format!(
                     "Building {}'s portable half for the Laboratory's RV32I subset in one \
@@ -1009,7 +1019,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Host tests (the controller's own tests, on this computer)");
     let row = look::wrap_row(w, section);
     let v = view.clone();
-    look::button(w, row, "Run host tests", move |w| ask(w, &v, Purpose::HostTests));
+    look::button(w, row, "Run host tests", move |w| ask(w, &v, Purpose::HostTests, Fetch::Never));
     let v = view.clone();
     look::status(w, section, "Host-test record", move |w| {
         status(w, &v, Purpose::HostTests)
@@ -1017,7 +1027,13 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Target build (pinned toolchain, locked, offline, confined)");
     let row = look::wrap_row(w, section);
     let v = view.clone();
-    look::button(w, row, "Build target", move |w| ask(w, &v, Purpose::Target));
+    look::button(w, row, "Build target", move |w| {
+        ask(w, &v, Purpose::Target, Fetch::Never)
+    });
+    let v = view.clone();
+    look::button(w, row, "Fetch and build C3", move |w| {
+        ask(w, &v, Purpose::Target, Fetch::Missing)
+    });
     let v = view.clone();
     look::status(w, section, "Target build record", move |w| {
         status(w, &v, Purpose::Target)
@@ -1025,7 +1041,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Emulation build (the portable half, Laboratory RV32I subset)");
     let row = look::wrap_row(w, section);
     let v = view.clone();
-    look::button(w, row, "Build for emulation", move |w| ask(w, &v, Purpose::Emulation));
+    look::button(w, row, "Build for emulation", move |w| ask(w, &v, Purpose::Emulation, Fetch::Never));
     let v = view.clone();
     look::status(w, section, "Emulation record", move |w| {
         status(w, &v, Purpose::Emulation)

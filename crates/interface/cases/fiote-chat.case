@@ -76,20 +76,37 @@ wait for check "Chat only for Lince Fiote" in "Fiote Castle" unchecked
 key Escape
 wait for button "To" in "Fiote Castle" value "Lince Fiote"
 click field "Message" in "Fiote Castle"
-type "Build a project card here with a note and a button for details."
+type "Make a travel card beside our conversation. Group these five pieces together. Use one editable note saying Lisbon. Give the button called Flight its own label to show or hide, Gate 12. Give a second button called Hotel a separate label to show or hide, Room 4. Use those exact texts."
 key Enter
 wait for button "Allow here" in "Fiote Castle"
 expect field "Editable text in Sand" absent
 click button "Allow here" in "Fiote Castle"
-wait for label "Your project card is ready*" in "Fiote Castle"
+wait for label "Your travel card is ready." in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
+wait for label "1 editable note · 2 toggle buttons · 2 fixed labels" in "Fiote Castle"
 wait for button "Show on canvas" in "Fiote Castle"
 click button "Show on canvas" in "Fiote Castle"
-wait for button "Toggle details" inside
-click button "Toggle details"
-wait for label "Text in Sand" showing 2
-click button "Toggle details"
+wait for button "Flight" inside
+expect button "Hotel" inside
+expect field "Editable text in Sand" value "Lisbon"
+# The two button captions stay visible while both details are hidden.
+expect label "Text in Sand" showing 4
+click button "Flight"
 wait for label "Text in Sand" showing 3
+wait rest
+snapshot "room"
+click button "Hotel"
+wait for label "Text in Sand" showing 2
+click button "Flight"
+wait for label "Text in Sand" showing 3
+wait rest
+snapshot "gate"
+click button "Hotel"
+wait for label "Text in Sand" showing 4
+click field "Editable text in Sand"
+key Ctrl+A
+type "Madrid"
+expect field "Editable text in Sand" value "Madrid"
 wait rest
 snapshot "building"
 
@@ -107,3 +124,24 @@ key Enter
 wait for label "The project is Orion." in "Fiote Castle" count 2
 wait gone button "Stop" in "Fiote Castle"
 wait rest
+
+# The person can keep an edited component directly, even with tools off.
+edit on
+wait for group "Edit panel"
+wait rest
+click group "Editable text"
+wait rest
+key Ctrl+Shift+S
+wait for field "Castle name"
+wait for label "Castle contents" value "5 items*"
+click field "Castle name"
+key Ctrl+A
+type "Travel card"
+key Enter
+wait for button "Add copy"
+wait rest
+snapshot "kept"
+edit off
+wait gone group "Edit panel"
+wait rest
+expect field "Editable text in Sand" count 1

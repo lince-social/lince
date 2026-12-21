@@ -474,6 +474,36 @@ fn project_card(body: &Value, copy: bool) -> Answer {
     if call.is_none() && body["model"] != "workshop:local" {
         return Answer::Fail;
     }
+    if call.is_none() && last_user_text(body).starts_with("Make a travel card") {
+        // A local model used each label's visible words instead of its id.
+        // Require both links in the desktop's readback before reporting success.
+        if pieces.is_empty() {
+            return Answer::Workspace(
+                "travel",
+                json!({"op":"edit","revision":revision,"pieces":[
+                    {"id":"note","kind":"note","text":"Lisbon"},
+                    {"id":"flight","kind":"square","text":"Flight","target":"Gate 12"},
+                    {"id":"gate12","kind":"text","text":"Gate 12"},
+                    {"id":"hotel","kind":"square","text":"Hotel","target":"Room 4"},
+                    {"id":"room4","kind":"text","text":"Room 4"}
+                ]}),
+            );
+        }
+        if result["verified"] == true
+            && pieces.len() == 5
+            && pieces[0]["group"].is_string()
+            && pieces.iter().all(|p| p["group"] == pieces[0]["group"])
+            && pieces
+                .iter()
+                .any(|p| p["id"] == "flight" && p["target"] == "gate12")
+            && pieces
+                .iter()
+                .any(|p| p["id"] == "hotel" && p["target"] == "room4")
+        {
+            return say("Your travel card is ready.");
+        }
+        return Answer::Fail;
+    }
     match call {
         // A real model supplied linked pieces without any coordinates or
         // group. Exercise the desktop's layout and use the returned group.
@@ -542,7 +572,9 @@ fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
             return respond(stream, "400 Bad Request", &error("Chat only offered tools"));
         }
         json!({"role":"assistant","content":"The project is Orion."})
-    } else if request.starts_with("Build a project card") {
+    } else if request.starts_with("Build a project card")
+        || request.starts_with("Make a travel card")
+    {
         match project_card(&body, false) {
             Answer::Workspace(_, request) => {
                 json!({"role":"assistant","content":"","tool_calls":[{"function":{

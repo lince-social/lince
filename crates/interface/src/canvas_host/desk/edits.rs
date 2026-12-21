@@ -62,6 +62,30 @@ fn alias(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A model may say "Gate 12" instead of "gate12". Keep every possible id
+/// literal. For a new button, words that cannot be an id can name exactly
+/// one fixed label created in its group by this same edit. Never search the
+/// canvas, guess between duplicates or relink a person's existing button.
+fn button_target<'a>(button: &'a Piece, batch: &'a [Piece]) -> Option<&'a str> {
+    let target = button.target.as_deref()?;
+    if button.kind.as_deref() != Some("square")
+        || button.group.is_none()
+        || target.trim().is_empty()
+        || alias(target).is_ok()
+    {
+        return Some(target);
+    }
+    let mut labels = batch.iter().filter(|p| {
+        p.group == button.group
+            && p.kind.as_deref() == Some("text")
+            && p.text.as_deref() == Some(target)
+    });
+    match (labels.next(), labels.next()) {
+        (Some(label), None) => Some(&label.id),
+        _ => Some(target),
+    }
+}
+
 // Fiote can already have chosen a name like "copy_3" or "copy_group_1".
 // Keep every original address stable when adding an independent copy.
 fn name_copy(names: &mut BTreeMap<String, Pid>, prefix: &str, pid: Pid) {
@@ -355,7 +379,7 @@ impl Session {
         if pieces.ids.len() > 128 {
             return Err("This sketch already has 128 pieces".into());
         }
-        for c in list {
+        for c in &list {
             let pid = *pieces
                 .ids
                 .get(&c.id)
@@ -417,8 +441,8 @@ impl Session {
                     p.natural[i] = v;
                 }
             }
-            if let Some(g) = c.group {
-                p.group = Some(pieces.groups[&g]);
+            if let Some(g) = &c.group {
+                p.group = Some(pieces.groups[g]);
             }
             let mut changes = Vec::new();
             if let Some(text) = c.text.as_deref() {
@@ -440,8 +464,8 @@ impl Session {
             if new && let Some(area) = d.areas.first_mut() {
                 area.text_size = Some(if k == sands::SQUARE { 14. } else { 16. });
             }
-            if let Some(target) = &c.target {
-                if k != sands::SQUARE || target == "subject" || target == &c.id {
+            if let Some(target) = button_target(c, &list) {
+                if k != sands::SQUARE || target == "subject" || target == c.id {
                     return Err("Link a Square to a different sketch piece".into());
                 }
                 d.local_target = if target.is_empty() {

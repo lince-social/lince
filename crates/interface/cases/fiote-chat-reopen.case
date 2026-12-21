@@ -2,7 +2,7 @@
 case fiote_chat_reopen
 after "fiote_chat"
 tags fiote
-output 1600x900
+output 2200x1300
 timeout 30
 patience 10
 data "fiote-chat"
@@ -11,6 +11,14 @@ relaunch
 wait for group "Fiote Castle"
 wait for field "Thread title" in "Fiote Castle" value "Our project is Orion*"
 wait for button "To" in "Fiote Castle" value "Lince Fiote · Chat only"
+wait for field "Editable text in Sand" value "Madrid"
+click button "Hotel"
+wait for label "Text in Sand" showing 3
+click button "Flight"
+wait for label "Text in Sand" showing 2
+click button "Hotel"
+click button "Flight"
+wait for label "Text in Sand" showing 4
 click button "Thread menu" in "Fiote Castle"
 click button "Thread details" in "Thread menu"
 wait for check "Chat only for Lince Fiote" in "Fiote Castle" checked
@@ -26,3 +34,37 @@ key Ctrl+N
 wait for label "New thread" in "Fiote Castle"
 wait for button "To" in "Fiote Castle" value "Lince Fiote"
 wait for check "Chat only for Lince Fiote" in "Fiote Castle" unchecked
+
+# Place the saved card on the other side of Fiote. The two destinations
+# and four links must work independently, without a running provider.
+camera -760 520
+settle 0.5
+place "Custom Castles"
+wait for button "Add Travel card"
+camera -680 0
+settle 0.5
+click button "Add Travel card"
+wait for label "Added “Travel card”: 5 items" shown
+camera 0 0
+settle 0.5
+wait for field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "Madrid"
+expect field "Editable text in Sand" #2 value "Madrid"
+wait for button "Flight" count 2
+expect button "Hotel" count 2
+expect button "Flight" #1 inside
+expect button "Flight" #2 inside
+expect button "Hotel" #1 inside
+expect button "Hotel" #2 inside
+wait rest
+expect label "Text in Sand" showing 8
+click button "Flight" #1
+click button "Hotel" #2
+wait for label "Text in Sand" showing 6
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "Porto"
+expect field "Editable text in Sand" #1 value "Madrid"
+expect field "Editable text in Sand" #2 value "Porto"
+wait rest
+snapshot "separate"

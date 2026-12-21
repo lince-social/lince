@@ -186,6 +186,79 @@ fn a_missing_toggle_target_can_be_fixed_in_one_retry_without_partial_edits() {
 }
 
 #[test]
+fn two_new_buttons_can_name_their_own_fixed_labels_by_the_exact_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let made = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({
+            "op":"edit","request_id":"travel","pieces":[
+                {"id":"note","kind":"note","text":"Lisbon"},
+                {"id":"flight","kind":"square","text":"Flight","target":"Gate 12"},
+                {"id":"gate12","kind":"text","text":"Gate 12"},
+                {"id":"hotel","kind":"square","text":"Hotel","target":"Room 4"},
+                {"id":"room4","kind":"text","text":"Room 4"}
+            ]
+        }),
+    )
+    .unwrap();
+    assert_eq!(made["verified"], true);
+    assert_eq!(s.receipts.len(), 1);
+    let pieces = made["pieces"].as_array().unwrap();
+    for (button, target) in [("flight", "gate12"), ("hotel", "room4")] {
+        let linked = pieces.iter().find(|p| p["id"] == button).unwrap();
+        assert_eq!(linked["target"], target);
+    }
+}
+
+#[test]
+fn a_button_cannot_guess_between_labels_or_use_another_group_or_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    for (target, labels) in [
+        (
+            "Gate 12",
+            json!([
+                {"id":"a","kind":"text","text":"Gate 12","group":"g"},
+                {"id":"b","kind":"text","text":"Gate 12","group":"g"}
+            ]),
+        ),
+        (
+            "Gate 12",
+            json!([{"id":"a","kind":"text","text":"Gate 12","group":"other"}]),
+        ),
+        (
+            "Gate 12",
+            json!([{"id":"a","kind":"note","text":"Gate 12","group":"g"}]),
+        ),
+        (
+            "Gate 12",
+            json!([{"id":"a","kind":"text","text":"Gate 123","group":"g"}]),
+        ),
+        // Valid ids must keep their usual meaning even if a label has the same text.
+        (
+            "missing",
+            json!([{"id":"a","kind":"text","text":"missing","group":"g"}]),
+        ),
+    ] {
+        let mut pieces = labels.as_array().unwrap().clone();
+        pieces.push(json!({
+            "id":"flight","kind":"square","group":"g","text":"Flight","target":target
+        }));
+        let request = json!({"op":"edit","request_id":"travel","pieces":pieces});
+        let error = change(&mut d, &mut s, &library, request).unwrap_err();
+        assert!(error.contains("id matches the target"), "{error}");
+        assert_eq!(s.inspect(&d.scene).unwrap(), before);
+        assert!(s.receipts.is_empty() && d.scene.groups.is_empty());
+    }
+}
+
+#[test]
 fn linked_squares_need_a_visible_label_before_the_card_reaches_the_canvas() {
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());

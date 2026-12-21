@@ -1145,6 +1145,8 @@ jobs:
         run: python3 .github/ailuros-foreground-test.py
       - name: Refuse omitted, inconsistent or unresolved paired authoring samples
         run: python3 .github/ailuros-authoring-test.py
+      - name: Reject missing, reordered and substituted installed cases
+        run: python3 .github/ailuros-installed-selection.py --self-test
       - name: The checker refuses each graph that breaks a rule
         run: python3 .github/ailuros-graph.py --self-test
       - name: Check the resolved graph
@@ -1265,6 +1267,7 @@ jobs:
           for mode in absent provided; do
             result=0
             wait "${pids[$mode]}" || result=$?
+            python3 .github/ailuros-installed-selection.py "$mode" "$root/$mode/out" "$GITHUB_SHA" || result=1
             echo "installed ($mode) exit $result" | tee -a "$GITHUB_STEP_SUMMARY"
             if (( result != 0 )); then
               echo "::error::installed ($mode) failed with exit $result"

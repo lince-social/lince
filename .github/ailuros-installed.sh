@@ -23,7 +23,7 @@
 #   A separate FMU built on the runner exercises the packaged Inspector
 #   and confined worker. A clean recipient gets only the saved project.
 #
-# Each mode runs the Ailuros selection (the fast interface suite tied, the mandatory Protein case,
+# Each mode runs the ordinary interface suite and the Ailuros selection (the mandatory Protein case,
 # the Ailuros fast cases, the two journeys), the Edit cases and the component store case on the
 # null host (no GPU), after checking the binary is the packaged release build.
 set -euo pipefail
@@ -205,6 +205,9 @@ run() {
         --report "/reports/installed-$MODE-$2-report.json" || status=1
     echo "::endgroup::"
 }
+# Check every interface case in the ordinary selection on the same null
+# host. The desktop release separately renders it on the headless host.
+run --suite all
 # Ailuros through the installed controls, on the bundled evaluators.
 run --suite ailuros
 # The released solid evaluator, packaged beside lince, answering a part (Ailuros 04).

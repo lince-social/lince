@@ -122,6 +122,8 @@ click button "Map pin" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Mapped indicator to GPIO9.*"
 wait for label "Mapped pins" in "Ailuros Project" value "indicator · GPIO9 · output · net RET*sensor · GPIO3 · analog · net SENSE*sensor_present · GPIO4 · input · net VIN"
 wait for label "Wired build check" in "Ailuros Project" value "every pin is on an actual net of the sheet"
+expect label "Mapped pins" in "Ailuros Project" painted
+snapshot "gpio9-on-the-mapped-net"
 click button "Build target" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing was built: no verified board revision yet · record the board in hand and press Bind board."
 
@@ -153,5 +155,7 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "firmware/*/s
 front group "Ailuros Project"
 click button "Build target" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing was built: src/main.rs must have one assignment *let pin_indicator = peripherals.GPIO9; // output*Check the source and pin map."
+expect label "Ailuros Project notice" in "Ailuros Project" painted
+snapshot "source-conflicts-with-pin-map"
 wait for label "Target build" in "Ailuros Project" value "not run · *"
 wait for label "Installation" in "Ailuros Project" value "not run · *"

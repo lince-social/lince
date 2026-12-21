@@ -267,6 +267,23 @@ expect label "Observation source" in "Ailuros Project" value "replay"
 expect label "Observation source" in "Ailuros Project" other "live"
 expect button "Watch live" in "Ailuros Project" enabled
 expect label "What supports it?" in "Ailuros Project" value "*recording*"
+
+# Opening the device chooser does not grant camera or recording access.
+# Check the actual actions again on the recipient's clean installation.
+click button "Bind device" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Choose the unit standing in * from Karma's enrolled devices below. Binding starts a new session and enables nothing."
+expect label "Bound unit" in "Ailuros Project" value "A · synthetic recording only · no device bound"
+click button "Watch live" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Bind a camera to * before watching it."
+wait for label "Capture" in "Ailuros Project" value "not capturing · none · no unit is bound to *"
+click button "Keep sample" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "No sample was kept: none · no unit is bound to *"
+expect label "Retention" in "Ailuros Project" value "Synthetic reference only · no physical samples or access"
+click button "Replay observations" in "Ailuros Project"
+wait for label "Replay rehearsal" in "Ailuros Project" value "Synthetic recording · 1 of 5 accepted · 0 live consumer(s) reached · 0 device action(s) · 0 Karma grant(s) used*sequence 40 · age 90 ms · accept*duplicate*stale*wrong_unit*unbound_session*"
+expect label "Observation source" in "Ailuros Project" value "replay"
+expect label "Observation age" in "Ailuros Project" number 90
+
 # Query the recipient's actual Tools page, with no inherited local installation.
 click button "Tools" in "Ailuros Project"
 wait for group "Tools" in "Ailuros Project"

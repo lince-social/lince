@@ -1500,6 +1500,21 @@
      "tolerance": "exact event order",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
      "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
+    },
+    {
+     "claim": "A reopened placement reports the source and age while Karma offers device choice",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_commodity_reopen"
+     },
+     "positive": "Open Bind device and replay the saved reference on placement 1",
+     "failure": "Opening the device chooser alone cannot start the live viewer",
+     "expected": "A, session 1, replay, 90 ms, no camera bound",
+     "independent": "The stored row was captured at 1000 ms and received at 1090 ms",
+     "units": "ms and identifiers",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
     }
    ]
   },
@@ -1628,6 +1643,21 @@
      "units": "ms and IDs",
      "tolerance": "100 ms and exact identity",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
+     "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
+    },
+    {
+     "claim": "The disconnected rehearsal returns the same decision before and after denied live access",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_commodity_reopen"
+     },
+     "positive": "Reopen and replay both times",
+     "failure": "Duplicate, stale, other unit and wrong session stay out",
+     "expected": "Only sequence 40 of 5 rows qualifies with zero live consumers, actions and grants",
+     "independent": "Filter the five fixed rows by A, session 1, sequence and age at most 100 ms",
+     "units": "rows and grants",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
     }
    ]
@@ -1823,6 +1853,21 @@
      "units": "mm, kg, A, ms",
      "tolerance": "declared instrument uncertainty",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
+     "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
+    },
+    {
+     "claim": "A disconnected rehearsal cannot be kept as a live camera sample",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_commodity_reopen"
+     },
+     "positive": "Replay the saved observation on another installation",
+     "failure": "Try Watch live and Keep sample without enrolling or binding",
+     "expected": "Capture stays stopped and the reference remains synthetic",
+     "independent": "A clean installation has no binding, no camera session and no permission to retain physical samples",
+     "units": "capture and retention state",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
     }
    ]

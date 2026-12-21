@@ -238,6 +238,14 @@ impl OutputDamage {
         self.frames
     }
 
+    /// Predict the minimum redraw before acquiring the next target. Even on
+    /// an up-to-date target the scissors can turn a few small edits into a
+    /// full redraw. Keep the original rectangles for damage history.
+    pub(crate) fn current_draw_is_full(&self) -> bool {
+        self.current.is_full()
+            || (self.current.n > MAX_SCISSORS && self.current.for_drawing(self.bounds).is_full())
+    }
+
     pub fn bounds(&self) -> IRect {
         self.bounds
     }
@@ -446,6 +454,31 @@ mod tests {
         assert_eq!((n, s[0]), (1, IRect::new(0, 0, 610, 510)));
         r.add(IRect::new(1900, 1000, 1910, 1010), 0, OUT);
         assert!(r.for_drawing(OUT).is_full());
+    }
+
+    #[test]
+    fn predict_a_full_redraw_when_scattered_edits_exceed_the_scissor_limit() {
+        let mut damage = OutputDamage::new(1000, 1000);
+        damage.frame_composed();
+        // Four tiny regions can be drawn directly, even this far apart.
+        for (x, y) in [(0, 0), (999, 0), (0, 599), (999, 599)] {
+            damage.add(IRect::new(x, y, x + 1, y + 1), 0);
+        }
+        assert!(!damage.current_draw_is_full());
+        // Five require a bounding box. Exactly 60% is still a partial redraw.
+        damage.add(IRect::new(450, 300, 451, 301), 1);
+        assert!(!damage.current_draw_is_full());
+        assert!(!damage.current.for_drawing(damage.bounds()).is_full());
+        // One more row makes the box 60.1%, despite just six changed pixels.
+        damage.add(IRect::new(500, 600, 501, 601), 2);
+        assert!(damage.current_draw_is_full());
+        assert!(damage.current.for_drawing(damage.bounds()).is_full());
+        assert!(!damage.current.is_full(), "prediction must preserve the precise history");
+        damage.frame_composed();
+        assert!(!damage.current_draw_is_full(), "ignore the last frame's damage");
+        assert!(damage.for_age(2).for_drawing(damage.bounds()).is_full());
+        damage.add_full();
+        assert!(damage.current_draw_is_full());
     }
 
     #[test]

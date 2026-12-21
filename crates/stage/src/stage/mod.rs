@@ -1463,7 +1463,7 @@ impl<H: Host> Stage<H> {
         let spatial = spatial::output_is_spatial(&self.spatial, out);
         let class = if spatial {
             FrameClass::Spatial
-        } else if out.damage.current.is_full() {
+        } else if out.damage.current_draw_is_full() {
             FrameClass::FullFlat
         } else if self.continuous(o) {
             out.last_class

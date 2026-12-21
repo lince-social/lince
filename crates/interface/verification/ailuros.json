@@ -23642,6 +23642,24 @@
      "tolerance": "Exact command indices and an unchanged stream and cache",
      "evidence": "Stage command counts before and after moving each frame plus rendered workspace deadlines",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Budget the regions a flat frame will actually redraw",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/stage/src/scene/damage.rs",
+       "name": "predict_a_full_redraw_when_scattered_edits_exceed_the_scissor_limit"
+      }
+     },
+     "positive": "Predict the redraw after four, five and six scattered one-pixel edits",
+     "failure": "Do not schedule the 60.1 percent bounding rectangle as a small update or discard the original regions",
+     "expected": "At 60 percent the new frame remains partial. Above 60 percent arm a full redraw with its existing lead estimate.",
+     "independent": "The fifth and sixth rectangles span 1000 by 600 and 1000 by 601 pixels respectively on a 1000 by 1000 output.",
+     "units": "device pixels and frame class",
+     "tolerance": "exact",
+     "evidence": "Stage damage test and Ailuros foreground callback trace",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

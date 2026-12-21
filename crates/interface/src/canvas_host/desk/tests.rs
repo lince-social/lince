@@ -508,6 +508,62 @@ fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
 }
 
 #[test]
+fn an_automatic_list_keeps_each_button_with_its_note_even_across_columns() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    for (title, wraps) in [(56, false), (100, true)] {
+        let (mut d, mut s) = setup();
+        // A local model sent both notes first and gave both buttons the
+        // same caption. The target determines which button goes where.
+        change(
+            &mut d,
+            &mut s,
+            &library,
+            json!({
+                "op":"edit","request_id":"shopping","pieces":[
+                    {"kind":"text","id":"title","text":"Shopping","height":title},
+                    {"kind":"note","id":"milk","text":"Milk"},
+                    {"kind":"note","id":"apples","text":"Apples"},
+                    {"kind":"square","id":"second","text":"Buy","target":"apples"},
+                    {"kind":"square","id":"first","text":"Buy","target":"milk"}
+                ]
+            }),
+        )
+        .unwrap();
+        let at = |id: &str| d.scene.placements[&s.pieces.ids[id]].pos.to_units();
+        for (note, button) in [("milk", "first"), ("apples", "second")] {
+            assert_eq!(at(note)[0], at(button)[0]);
+            assert_eq!(at(button)[1] - at(note)[1], 112. / 2. + 16. + 56. / 2.);
+        }
+        assert_eq!(at("milk")[0] < at("apples")[0], wraps);
+        if !wraps {
+            assert_eq!(at("milk")[0], at("apples")[0]);
+            assert!(at("first")[1] < at("apples")[1]);
+        }
+    }
+}
+
+#[test]
+fn a_list_with_explicit_positions_keeps_its_requested_order_and_spacing() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    change(&mut d, &mut s, &library, json!({
+        "op":"edit","request_id":"positioned","pieces":[
+            {"kind":"note","group":"list","id":"milk","x":0,"y":-90,"text":"Milk"},
+            {"kind":"note","group":"list","id":"apples","x":0,"y":90,"text":"Apples"},
+            {"kind":"square","group":"list","id":"first","x":240,"y":-90,"text":"Buy","target":"milk"},
+            {"kind":"square","group":"list","id":"second","x":240,"y":90,"text":"Buy","target":"apples"}
+        ]
+    })).unwrap();
+    let at = |id: &str| d.scene.placements[&s.pieces.ids[id]].pos.to_units();
+    for (note, button) in [("milk", "first"), ("apples", "second")] {
+        assert_eq!(at(note)[1], at(button)[1]);
+        assert_eq!(at(button)[0] - at(note)[0], 240.);
+    }
+}
+
+#[test]
 fn automatic_rows_wrap_and_leave_earlier_components_and_explicit_coordinates_alone() {
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());

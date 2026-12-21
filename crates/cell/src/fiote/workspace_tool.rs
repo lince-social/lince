@@ -147,7 +147,8 @@ fn describe_empty_sketch(answer: &mut Value) {
              {{\"op\":\"edit\",\"revision\":\"{revision}\",\"pieces\":[\
              {{\"id\":\"item\",\"kind\":\"note\",\"text\":\"Tea\"}},\
              {{\"id\":\"done\",\"kind\":\"square\",\"text\":\"Buy tea\",\"target\":\"item\"}}]}}. \
-             Use the requested words. For another item, repeat the pair with new ids. \
+             Use the requested words. For another item, repeat the pair with new ids \
+             and give its button a distinct label. Omit blank fixed labels. \
              Use note for each editable value. Use text for a fixed label, including one \
              a button toggles. The square's text is its button label. Omit positions for \
              automatic layout. No Record, schema or file lookup is needed."
@@ -213,7 +214,7 @@ impl fiote::tools::Tool for Desktop {
 
 For edit only, send op, revision and pieces. Create a card in one edit, e.g. {"op":"edit","revision":"...","pieces":[{"id":"memo","kind":"note","text":"Observation"},{"id":"toggle","kind":"square","text":"Details","target":"info"},{"id":"info","kind":"text","text":"More information"}]}. Use short ids. Only notes are editable. For an editable list use one note per item. A square toggles a note or a label by id, otherwise it is inert. Empty target clears a link. For updates omit kind and only send changed fields.
 
-Omit x, y and group for automatic layout in reading order near the conversation. For custom placement use the same group and centre coordinates around (0,0), y increasing down. Initial area 360 × 480. Default sizes: note 280 × 112, text 240 × 56, square 144 × 56. Allow gaps and space for wrapped text.
+Omit x, y and group for automatic layout in reading order near the conversation. For lists with one toggle per note, each button goes below its note. For custom placement use the same group and centre coordinates around (0,0), y increasing down. Initial area 360 × 480. Default sizes: note 280 × 112, text 240 × 56, square 144 × 56. Allow gaps and space for wrapped text.
 
 Edits stay on the canvas automatically. Only if the person asks to save a reusable component, inspect again and save the current group with {"op":"save","revision":"...","group":"...","name":"..."}. Only if asked for a copy, send the returned if_copy_requested object directly as the next call: {"op":"add","revision":"...","name":"..."}. Never include pieces in save or add. To undo an edit, send undo with its receipt and the latest revision."#.into(),
             schema: schema(),

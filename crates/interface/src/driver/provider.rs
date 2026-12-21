@@ -399,8 +399,8 @@ fn editable_list(body: &Value, said: &str) -> Answer {
             "make_shopping",
             json!({"op":"edit","revision":revision,"pieces":[
                 {"kind":"note","id":"first","text":"Milk"},
-                {"kind":"square","id":"b1","text":"Toggle item 1","target":"first"},
                 {"kind":"note","id":"second","text":"Apples"},
+                {"kind":"square","id":"b1","text":"Toggle item 1","target":"first"},
                 {"kind":"square","id":"b2","text":"Toggle item 2","target":"second"}
             ]}),
         ),

@@ -195,27 +195,84 @@ fn free_near(scene: &Scene, ws: Pid, [x, y]: [f64; 2], size: [f64; 2]) -> [f64; 
     }
 }
 
+/// A list has one toggle per editable item in the same group. Match the
+/// actual links, even when several buttons have the same caption. Leave
+/// mixed cards, shared targets and unrelated groups in their supplied order.
+fn list_buttons(pieces: &[Piece]) -> Option<BTreeMap<&str, usize>> {
+    let group = pieces.first()?.group.as_ref()?;
+    let mut notes = BTreeSet::new();
+    let mut buttons = BTreeMap::new();
+    for (i, piece) in pieces.iter().enumerate() {
+        if piece.group.as_ref() != Some(group) {
+            return None;
+        }
+        match piece.kind.as_deref()? {
+            "note" => {
+                notes.insert(piece.id.as_str());
+            }
+            "square" => {
+                if buttons.insert(piece.target.as_deref()?, i).is_some() {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+    }
+    (notes.len() >= 2 && notes.iter().eq(buttons.keys())).then_some(buttons)
+}
+
 /// Give a new, unpositioned sketch real positions in the journal. Otherwise
 /// the display separates overlapping pieces but inspection, saving and later
 /// edits still see every centre at the origin.
-fn arrange(scene: &Scene, ws: Pid, origin: [f64; 2], ops: &mut [SceneOp]) -> Result<(), String> {
+fn arrange(
+    scene: &Scene,
+    ws: Pid,
+    origin: [f64; 2],
+    pieces: &[Piece],
+    ops: &mut [SceneOp],
+) -> Result<(), String> {
     const GAP: f64 = 16.;
+    const HEIGHT: f64 = 480.;
+    let mut placed: Vec<_> = ops
+        .iter_mut()
+        .filter_map(|op| match op {
+            SceneOp::AddPlacement(item) => Some(&mut item.placement),
+            _ => None,
+        })
+        .collect();
+    if placed.len() != pieces.len() {
+        return Err("Automatic layout needs one new placement per piece".into());
+    }
+    let buttons = list_buttons(pieces);
     let mut stack = Vec::new();
     let mut columns: Vec<[f64; 2]> = Vec::new();
-    for op in ops {
-        let SceneOp::AddPlacement(item) = op else {
+    for (i, piece) in pieces.iter().enumerate() {
+        if buttons.is_some() && piece.kind.as_deref() == Some("square") {
             continue;
-        };
-        let [width, height] = item.placement.natural.map(f64::from);
-        if columns.last().is_none_or(|c| c[1] + GAP + height > 480.) {
-            columns.push([0., 0.]);
         }
-        let index = columns.len() - 1;
-        let column = &mut columns[index];
-        let top = if column[1] == 0. { 0. } else { column[1] + GAP };
-        column[0] = column[0].max(width);
-        column[1] = top + height;
-        stack.push((&mut item.placement, index, top + height / 2.));
+        let button = buttons
+            .as_ref()
+            .and_then(|b| b.get(piece.id.as_str()))
+            .copied();
+        // Reserve the complete pair before wrapping. Oversize controls
+        // still get individual columns, as do other tall pieces.
+        let pair_height =
+            button.map(|b| f64::from(placed[i].natural[1]) + GAP + f64::from(placed[b].natural[1]));
+        for part in std::iter::once(i).chain(button) {
+            let [width, height] = placed[part].natural.map(f64::from);
+            let needed = pair_height
+                .filter(|h| part == i && *h <= HEIGHT)
+                .unwrap_or(height);
+            if columns.last().is_none_or(|c| c[1] + GAP + needed > HEIGHT) {
+                columns.push([0., 0.]);
+            }
+            let index = columns.len() - 1;
+            let column = &mut columns[index];
+            let top = if column[1] == 0. { 0. } else { column[1] + GAP };
+            column[0] = column[0].max(width);
+            column[1] = top + height;
+            stack.push((part, index, top + height / 2.));
+        }
     }
     let width = columns.iter().map(|c| c[0] + GAP).sum::<f64>() - GAP;
     let height = columns.iter().map(|c| c[1]).fold(0., f64::max);
@@ -232,7 +289,7 @@ fn arrange(scene: &Scene, ws: Pid, origin: [f64; 2], ops: &mut [SceneOp]) -> Res
         if (x - origin[0]).abs() > 32768. || (y - origin[1]).abs() > 32768. {
             return Err("Create a smaller sketch near the workspace".into());
         }
-        piece.pos = WorldPos::from_units([x, y, 0.]);
+        placed[piece].pos = WorldPos::from_units([x, y, 0.]);
     }
     Ok(())
 }
@@ -563,7 +620,7 @@ impl Session {
             }
         }
         if automatic {
-            arrange(scene, self.grant.ws, self.origin, &mut ops)?;
+            arrange(scene, self.grant.ws, self.origin, &list, &mut ops)?;
         }
         Ok(ops)
     }

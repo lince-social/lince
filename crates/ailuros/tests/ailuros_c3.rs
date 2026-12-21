@@ -1815,3 +1815,27 @@ fn the_inspector_rebinds_every_c3_adapter_without_rewriting_user_code() {
         assert!(c3::pins::check(duplicate.as_bytes(), &new).is_err());
     }
 }
+
+#[test]
+fn a_comment_or_an_inactive_block_cannot_bind_a_physical_gpio() {
+    let folder = tempfile::tempdir().unwrap();
+    c3::export(folder.path(), profile::C3_BOARD).unwrap();
+    let pins = c3::bindings(folder.path()).unwrap();
+    let source = fs::read_to_string(folder.path().join("src/main.rs")).unwrap();
+    let expected = "let pin_indicator = peripherals.GPIO8; // output";
+    assert!(source.contains(expected));
+    for replacement in [
+        format!("/*\n{expected}\n*/\nlet pin_indicator = peripherals . GPIO9;"),
+        format!("let _example = r#\"\n{expected}\n\"#;\nlet pin_indicator = peripherals . GPIO9;"),
+        format!("#[cfg(any())]\n{expected}\nlet pin_indicator = peripherals . GPIO9;"),
+        format!("if false {{\n{expected}\n}}\nlet pin_indicator = peripherals . GPIO9;"),
+        format!("{expected}\nlet other = peripherals . GPIO10;"),
+        format!("{expected}\nlet pin_indicator = pin_sensor_present;"),
+    ] {
+        let changed = source.replace(expected, &replacement);
+        assert!(c3::pins::check(changed.as_bytes(), &pins).is_err(), "{replacement}");
+        assert!(c3::pins::remap(changed.as_bytes(), &pins, &pins).is_err());
+    }
+    let annotated = format!("{source}\n/* peripherals.GPIO9 */\nconst NOTE: &str = \"peripherals.GPIO8\";\n");
+    assert_eq!(c3::pins::remap(annotated.as_bytes(), &pins, &pins).unwrap(), annotated.as_bytes());
+}

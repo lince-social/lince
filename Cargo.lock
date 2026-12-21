@@ -7009,6 +7009,7 @@ dependencies = [
  "lince-network-solver",
  "lince-wire",
  "lince-worker",
+ "proc-macro2",
  "rustix 1.1.6",
  "serde",
  "serde_json",

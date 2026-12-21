@@ -10185,6 +10185,24 @@
      "tolerance": "exact",
      "evidence": "Interface test records accepted and refused target requests on the built-in divider.",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Check real Rust peripheral bindings before editing or compiling a verified board",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros/tests/ailuros_c3.rs",
+       "name": "a_comment_or_an_inactive_block_cannot_bind_a_physical_gpio"
+      }
+     },
+     "positive": "Check the generated sensor project with comments and string literals that mention unrelated pads.",
+     "failure": "Leave the apparent assignment in a block comment, a raw string, a conditional or an inner scope. Introduce an extra peripheral or shadow the binding.",
+     "expected": "Refuse the mismatched adapter and preserve the original bytes of an annotated valid project.",
+     "independent": "Compare the required source line with Rust tokens in the actual entry point and independently vary the numeric GPIO and scope.",
+     "units": "GPIO numbers and declaration counts",
+     "tolerance": "Exact",
+     "evidence": "Unchanged bytes and pre-compile pin refusals in a generated C3 project. This checks the supplied binding convention only.",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },

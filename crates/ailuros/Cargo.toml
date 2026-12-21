@@ -10,6 +10,8 @@ lince-journal = { path = "../journal" }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+# Check the adapter's actual Rust bindings without expanding macros.
+proc-macro2 = { version = "=1.0.107", default-features = false }
 sha2.workspace = true
 url = "=2.5.8"
 serialport = { version = "=4.10.1", default-features = false }

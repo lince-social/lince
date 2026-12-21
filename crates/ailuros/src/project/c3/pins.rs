@@ -33,6 +33,103 @@ fn unique(source: &str, expected: &str) -> Result<()> {
     Ok(())
 }
 
+/// A comment or example can contain the expected line verbatim. Inspect
+/// Rust tokens as well as the editable lines, without expanding macros or
+/// running a compiler. The supplied adapter takes each GPIO once in main.
+fn active_bindings(source: &str, pins: &PinBindings) -> Result<bool> {
+    use proc_macro2::{Delimiter, TokenStream, TokenTree};
+    use std::collections::BTreeSet;
+
+    fn ident(t: &TokenTree, s: &str) -> bool {
+        matches!(t, TokenTree::Ident(i) if i == s)
+    }
+    fn punct(t: &TokenTree, c: char) -> bool {
+        matches!(t, TokenTree::Punct(p) if p.as_char() == c)
+    }
+    let program: TokenStream = source
+        .parse()
+        .map_err(|_| "Review the Rust syntax in src/main.rs before mapping pins.")?;
+    let mut pending = vec![(program, true, false)];
+    let mut mapped = BTreeSet::new();
+    let mut gpio_reads = 0;
+    let mut adc = false;
+    let mut alias = false;
+    let mut entries = 0;
+    while let Some((stream, root, main)) = pending.pop() {
+        let tokens: Vec<_> = stream.into_iter().collect();
+        let mut entry = false;
+        for (i, t) in tokens.iter().enumerate() {
+            if root && ident(t, "fn") {
+                entry = tokens.get(i + 1).is_some_and(|v| ident(v, "main"));
+            }
+            if let TokenTree::Group(group) = t {
+                let body = entry && group.delimiter() == Delimiter::Brace;
+                if body {
+                    entries += 1;
+                    entry = false;
+                }
+                pending.push((group.stream(), false, body));
+            }
+            if i > 0
+                && punct(&tokens[i - 1], '.')
+                && let TokenTree::Ident(id) = t
+                && id.to_string().trim_start_matches("r#").starts_with("GPIO")
+            {
+                gpio_reads += 1;
+            }
+            adc |= ident(t, "SensorPad");
+            if root && ident(t, "as") && tokens.get(i + 1).is_some_and(|v| ident(v, "SensorPad")) {
+                let sensor = pins
+                    .by_signal
+                    .get("sensor")
+                    .ok_or("The ADC needs a sensor pin.")?;
+                if alias || i == 0 || !ident(&tokens[i - 1], &format!("GPIO{}", sensor.gpio)) {
+                    return Err("The SensorPad alias does not match the selected GPIO.".into());
+                }
+                alias = true;
+            }
+            if !main || !ident(t, "let") {
+                continue;
+            }
+            let Some(TokenTree::Ident(binding)) = tokens.get(i + 1) else {
+                continue;
+            };
+            let word = binding.to_string();
+            let Some(name) = word.trim_start_matches("r#").strip_prefix("pin_") else {
+                continue;
+            };
+            let expected = pins
+                .by_signal
+                .get(name)
+                .ok_or_else(|| format!("Unmapped Rust binding pin_{name}."))?;
+            let conditional = i > 0
+                && matches!(&tokens[i - 1], TokenTree::Group(g) if g.delimiter() == Delimiter::Bracket);
+            let valid = tokens.get(i + 2..i + 7).is_some_and(|tail| {
+                punct(&tail[0], '=')
+                    && ident(&tail[1], "peripherals")
+                    && punct(&tail[2], '.')
+                    && ident(&tail[3], &format!("GPIO{}", expected.gpio))
+                    && punct(&tail[4], ';')
+            });
+            if conditional || !valid || !mapped.insert(name.to_owned()) {
+                return Err(format!(
+                    "Check the unconditional binding for pin_{name} in main."
+                ));
+            }
+        }
+    }
+    if (!pins.is_empty() && entries != 1)
+        || mapped.len() != pins.by_signal.len()
+        || gpio_reads != mapped.len()
+    {
+        return Err("Every GPIO in src/main.rs needs one named pin assignment inside main.".into());
+    }
+    if adc != alias {
+        return Err("The sensor ADC needs its SensorPad import.".into());
+    }
+    Ok(adc)
+}
+
 /// Check the bytes entering Cargo, including edits made outside the Inspector.
 /// This is a check of the supplied board adapter's binding convention, not
 /// proof of the behavior of arbitrary Rust code.
@@ -42,7 +139,7 @@ pub fn check(main: &[u8], pins: &PinBindings) -> Result<()> {
     for (name, pin) in &pins.by_signal {
         unique(source, &declaration(name, pin)?)?;
     }
-    if source.contains("as SensorPad;") || source.contains("AdcPin<SensorPad") {
+    if active_bindings(source, pins)? {
         let sensor = pins
             .by_signal
             .get("sensor")
@@ -51,14 +148,6 @@ pub fn check(main: &[u8], pins: &PinBindings) -> Result<()> {
             return Err("The sensor pad must be analog.".into());
         }
         unique(source, &sensor_type(sensor))?;
-    }
-    let assignments = source
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.starts_with("//") && line.contains("peripherals.GPIO"))
-        .count();
-    if assignments != pins.by_signal.len() {
-        return Err("Every GPIO in src/main.rs needs one named pin assignment.".into());
     }
     Ok(())
 }

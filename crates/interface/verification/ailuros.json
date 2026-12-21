@@ -21132,6 +21132,24 @@
      "tolerance": "exact",
      "evidence": "Rust interface test using a scratch copy of the catalogue",
      "limits": "r_TPXEDG6H8X1RRS76XVGZ6MP2FA"
+    },
+    {
+     "claim": "Keep typed uncertainty endpoints exact even at a one-sided limit.",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/src/acceptance/campaign/component.rs",
+       "name": "an_exact_component_interval_touches_a_limit_without_crossing_it"
+      }
+     },
+     "positive": "Compare 0.1 ± 0.2 against a maximum of 0.3, and the corresponding negative reading against a minimum of -0.30.",
+     "failure": "A reading at 0.3 with uncertainty 1e-18 straddles the maximum. A point at 0.300000000000000001 lies outside it. Reject negative uncertainty and unsupported decimals.",
+     "expected": "Both touching intervals pass, the overlap is inconclusive and the outside point fails. The held-out interval is 2.518 to 2.522 V.",
+     "independent": "Add and subtract signed integers at a common decimal scale. The upper endpoint for 0.3 ± 1e-18 exceeds the limit by one unit of the last place.",
+     "units": "V",
+     "tolerance": "Exact decimal endpoints, no tolerance beyond the agreed interval",
+     "evidence": "Closed endpoints, one-sided bounds and exact interval text in the original and reopened project",
+     "limits": "r_TPXEDG6H8X1RRS76XVGZ6MP2FA"
     }
    ]
   },

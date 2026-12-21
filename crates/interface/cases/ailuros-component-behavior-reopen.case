@@ -166,7 +166,7 @@ click button "Component claims" in "Ailuros Project"
 click field "Inspect component claim" in "Ailuros Project"
 key Ctrl+A
 type "knob"
-wait for label "Component comparisons" in "Ailuros Project" value "knob · R1 output voltage 2.5 ± 0.025 V*RV_10k revision *1=VIN,2=SENSE,3=RET*DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · fitted on unit 1 · held out unit 2*Predicted 2.5 ± 0.015 V · allowed uncertainty 0.002 V · unloaded DC*A · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · 2.52 ± 0.002 V (*) · model failed · requirement passed*B · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 1 kohm · 5 V at 25 C · 2.52 ± 0.002 V (*) · model inconclusive · requirement inconclusive · instrument, calibration, load or conditions differ from the plan"
+wait for label "Component comparisons" in "Ailuros Project" value "knob · R1 output voltage 2.5 ± 0.025 V*RV_10k revision *1=VIN,2=SENSE,3=RET*DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · fitted on unit 1 · held out unit 2*Predicted 2.5 ± 0.015 V · allowed uncertainty 0.002 V · unloaded DC*A · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 10 Mohm · 5 V at 25 C · 2.52 ± 0.002 V (2.518…2.522) · model failed · requirement passed*B · unit 2 · Synthetic only · day one · DMM 12 · calibration cal 4 · load 1 kohm · 5 V at 25 C · 2.52 ± 0.002 V (2.518…2.522) · model inconclusive · requirement inconclusive · instrument, calibration, load or conditions differ from the plan"
 click field "Component claim" in "Ailuros Project"
 key Ctrl+A
 type "repeat"

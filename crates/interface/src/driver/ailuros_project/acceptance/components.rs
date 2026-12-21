@@ -2,11 +2,8 @@ use super::*;
 use lince_ailuros_project::acceptance::campaign::component::{
     self as model, Claim, Reading, Setup, Variant, supplier,
 };
-fn value(s: &str, field: &str) -> Result<f64, String> {
-    s.parse()
-        .ok()
-        .filter(|v: &f64| v.is_finite())
-        .ok_or_else(|| format!("{field} needs a finite number in the requirement unit."))
+fn value(s: &str, field: &str) -> Result<lince_ailuros_project::connectors::Exact, String> {
+    model::amount(s).ok_or_else(|| format!("{field} needs an exact decimal in the requirement unit."))
 }
 
 fn setup([instrument, calibration, load, conditions]: [String; 4]) -> Setup {

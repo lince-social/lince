@@ -1,7 +1,8 @@
 //! Freeze a physical assertion on one orderable variant before revealing
 //! results. Each comparison has an immutable basis and its own measured data.
 use super::{Entry, Link, Role, Session, ids, keep, label, name, read, sha256_hex};
-use crate::requirements::Requirement;
+use crate::{connectors::Exact, requirements::Requirement};
+use lince_scene::doc::Decimal;
 use lince_ecad::kicad::{
     component::{MODEL_DIGEST_PROPERTY, MODEL_PINS_PROPERTY, MODEL_PROPERTY},
     symbol::SymbolLibrary,
@@ -134,9 +135,9 @@ pub struct Claim {
     pub fit: Vec<String>,
     pub held_out: String,
     pub prediction_source: String,
-    pub prediction: f64,
-    pub tolerance: f64,
-    pub uncertainty: f64,
+    pub prediction: Exact,
+    pub tolerance: Exact,
+    pub uncertainty: Exact,
 }
 fn normalized(s: &str) -> String {
     s.split_whitespace()
@@ -169,7 +170,7 @@ impl Claim {
                 "Choose a requirement with a physical test as its verification method.".into(),
             );
         }
-        bounds(r)?;
+        r.bound.interval()?;
         if self.fit.len() > 256 || !r.traces.is_empty() || !r.evidence.is_empty() {
             return Err(
                 "Freeze the single physical criterion separately from any observations.".into(),
@@ -182,19 +183,9 @@ impl Claim {
                 return Err("Keep fitting and held-out units or settings distinct.".into());
             }
         }
-        if !self.prediction.is_finite()
-            || !self.tolerance.is_finite()
-            || self.tolerance < 0.
-            || !self.uncertainty.is_finite()
-            || self.uncertainty < 0.
-            || ![
-                self.prediction - self.tolerance,
-                self.prediction + self.tolerance,
-            ]
-            .into_iter()
-            .all(f64::is_finite)
-        {
-            return Err("Use a finite prediction, nonnegative tolerance and absolute uncertainty in the requirement unit.".into());
+        interval(self.prediction, self.tolerance)?;
+        if self.uncertainty.0.mantissa < 0 || self.uncertainty.0.scale > lince_scene::doc::MAX_SCALE {
+            return Err("Give a nonnegative uncertainty in the requirement unit.".into());
         }
         Ok(())
     }
@@ -252,10 +243,10 @@ impl Claim {
                 self.fit.join(", ")
             },
             self.held_out,
-            self.prediction,
-            self.tolerance,
+            self.prediction.0,
+            self.tolerance.0,
             self.requirement.unit,
-            self.uncertainty,
+            self.uncertainty.0,
             self.requirement.unit,
             self.prediction_source
         )
@@ -263,27 +254,81 @@ impl Claim {
 }
 
 use crate::check::Status;
-fn bounds(r: &Requirement) -> Result<[f64; 2], String> {
-    let (a, b) = r.bound.interval()?;
-    let parse = |s: String| {
-        s.parse::<f64>()
-            .ok()
-            .filter(|v| v.is_finite())
-            .ok_or("Physical bound is outside the supported range.")
+type Limits = (Option<Decimal>, Option<Decimal>);
+
+/// Interpret the original entry before converting it to any machine quantity.
+/// Preserve decimal places in the evidence, including exponent notation.
+pub fn amount(s: &str) -> Option<Exact> {
+    let text = s.trim();
+    let (number, exponent) = match text.split_once(['e', 'E']) {
+        Some((n, e)) => (n, e.parse::<i16>().ok()?),
+        None => (text, 0),
     };
-    let lo = a
-        .map(|v| parse(v.to_string()))
-        .transpose()?
-        .unwrap_or(f64::NEG_INFINITY);
-    let hi = b
-        .map(|v| parse(v.to_string()))
-        .transpose()?
-        .unwrap_or(f64::INFINITY);
-    if lo > hi {
-        return Err("Reversed physical requirement bound.".into());
+    let (sign, digits) = match number.as_bytes().first()? {
+        b'-' => ("-", &number[1..]),
+        b'+' => ("", &number[1..]),
+        _ => ("", number),
+    };
+    if !digits.as_bytes().first()?.is_ascii_digit() && !digits.starts_with('.') {
+        return None;
     }
-    Ok([lo, hi])
+    if digits == "." || digits.matches('.').count() > 1 {
+        return None;
+    }
+    let leading = if digits.starts_with('.') { "0" } else { "" };
+    let mut value = crate::scene::parse_decimal(&format!(
+        "{sign}{leading}{}",
+        digits.strip_suffix('.').unwrap_or(digits)
+    ))?;
+    let scale = i16::from(value.scale).checked_sub(exponent)?;
+    if scale < 0 {
+        let power = u32::try_from(scale.checked_neg()?).ok()?;
+        value.mantissa = value.mantissa.checked_mul(10i128.checked_pow(power)?)?;
+        value.scale = 0;
+    } else {
+        value.scale = u8::try_from(scale).ok()?;
+    }
+    (value.scale <= lince_scene::doc::MAX_SCALE).then_some(Exact(value))
 }
+
+/// Compare at the finer scale. Rounding to binary here could turn an overlap
+/// at a closed endpoint into an apparent pass.
+fn order(a: Decimal, b: Decimal) -> Result<std::cmp::Ordering, String> {
+    let scale = a.scale.max(b.scale);
+    let units = |n: Decimal| n.rescale(scale).map(|v| v.mantissa)
+        .ok_or("The component comparison exceeds the exact decimal range.");
+    Ok(units(a)?.cmp(&units(b)?))
+}
+
+fn interval(center: Exact, radius: Exact) -> Result<[Decimal; 2], String> {
+    let limits = crate::requirements::Bound::Within {
+        nominal: center,
+        minus: radius,
+        plus: radius,
+    };
+    match limits.interval()? {
+        (Some(low), Some(high)) => Ok([low, high]),
+        _ => Err("A physical reading needs two finite endpoints.".into()),
+    }
+}
+
+fn assess([a, b]: [Decimal; 2], (low, high): Limits) -> Result<Status, String> {
+    let mut overlap = false;
+    if let Some(min) = low {
+        if order(b, min)?.is_lt() {
+            return Ok(Status::Failed);
+        }
+        overlap |= order(a, min)?.is_lt();
+    }
+    if let Some(max) = high {
+        if order(a, max)?.is_gt() {
+            return Ok(Status::Failed);
+        }
+        overlap |= order(b, max)?.is_gt();
+    }
+    Ok(if overlap { Status::Inconclusive } else { Status::Passed })
+}
+
 pub fn open(s: &Session, id: &str) -> Result<(Claim, Link), String> {
     name(id)?;
     let (claim, digest) = read::<Claim>(s, &Claim::path(id), AGREED, Role::Source)?;
@@ -310,14 +355,14 @@ pub struct Reading {
     pub sample: String,
     pub actual: Setup,
     pub unit: String,
-    pub value: f64,
-    pub uncertainty: f64,
+    pub value: Exact,
+    pub uncertainty: Exact,
 }
 impl Reading {
     pub fn path(id: &str) -> String {
         format!("{OBSERVED}{id}.json")
     }
-    fn check(&self, c: &Claim, key: &Link) -> Result<[f64; 2], String> {
+    fn check(&self, c: &Claim, key: &Link) -> Result<[Decimal; 2], String> {
         name(&self.id)?;
         label("operator", &self.operator)?;
         label("time of observation", &self.recorded)?;
@@ -330,38 +375,31 @@ impl Reading {
         {
             return Err("Check the exact agreed plan, sample and unit. Preserve other observations separately.".into());
         }
-        let [lo, hi] = [self.value - self.uncertainty, self.value + self.uncertainty];
-        if !lo.is_finite() || !hi.is_finite() || self.uncertainty < 0. {
-            return Err("Supply a finite measurement and nonnegative absolute uncertainty.".into());
-        }
-        Ok([lo, hi])
+        interval(self.value, self.uncertainty)
     }
     pub fn compare(&self, c: &Claim, link: &Link) -> Result<Comparison, String> {
         c.validate()?;
-        let interval = self.check(c, link)?;
+        let measured = self.check(c, link)?;
         let reason = if self.actual != c.setup {
             Some("instrument, calibration, load or conditions differ from the plan")
-        } else if self.uncertainty > c.uncertainty {
+        } else if order(self.uncertainty.0, c.uncertainty.0)?.is_gt() {
             Some("instrument uncertainty exceeds the agreed budget")
         } else {
             None
         };
-        let against = |[low, high]: [f64; 2]| {
+        let [low, high] = interval(c.prediction, c.tolerance)?;
+        let against = |limits| {
             if reason.is_some() {
-                Status::Inconclusive
-            } else if interval[0] >= low && interval[1] <= high {
-                Status::Passed
-            } else if interval[1] < low || interval[0] > high {
-                Status::Failed
+                Ok(Status::Inconclusive)
             } else {
-                Status::Inconclusive
+                assess(measured, limits)
             }
         };
         Ok(Comparison {
-            interval,
+            interval: measured,
             reason,
-            prediction: against([c.prediction - c.tolerance, c.prediction + c.tolerance]),
-            requirement: against(bounds(&c.requirement)?),
+            prediction: against((Some(low), Some(high)))?,
+            requirement: against(c.requirement.bound.interval()?)?,
         })
     }
     fn review(&self, s: &Session) -> Result<Comparison, String> {
@@ -376,7 +414,7 @@ impl Reading {
     }
 }
 pub struct Comparison {
-    pub interval: [f64; 2],
+    pub interval: [Decimal; 2],
     pub reason: Option<&'static str>,
     pub prediction: Status,
     pub requirement: Status,
@@ -391,8 +429,8 @@ impl Comparison {
             r.operator,
             r.recorded,
             r.actual.text(),
-            r.value,
-            r.uncertainty,
+            r.value.0,
+            r.uncertainty.0,
             r.unit,
             self.prediction.id(),
             self.requirement.id(),
@@ -452,6 +490,30 @@ mod tests {
     use crate::{acceptance::Method, requirements::Bound};
 
     #[test]
+    fn an_exact_component_interval_touches_a_limit_without_crossing_it() {
+        let quantity = |text| amount(text).unwrap();
+        let verdict = |value, radius, bound| {
+            let range = interval(quantity(value), quantity(radius)).unwrap();
+            let expected = Bound::parse(bound).unwrap().interval().unwrap();
+            assess(range, expected).unwrap()
+        };
+
+        // Closed limits. Even a positive uncertainty smaller than a binary
+        // floating point step can move an endpoint across a boundary.
+        assert_eq!(verdict("0.1", ".2", "<= 0.3"), Status::Passed);
+        assert_eq!(verdict("-1e-1", "0.2", ">= -0.30"), Status::Passed);
+        assert_eq!(verdict("0.3", "1e-18", "<= 0.3"), Status::Inconclusive);
+        assert_eq!(verdict("0.300000000000000001", "0", "<= 0.3"), Status::Failed);
+        assert_eq!(verdict("0.4", "0.1", "0.2 ± 0.1"), Status::Inconclusive);
+        let ends = interval(quantity("2.52"), quantity("0.002")).unwrap();
+        assert_eq!(ends.map(|v| v.to_string()), ["2.518", "2.522"]);
+        assert!(interval(quantity("1"), quantity("-0.1")).is_err());
+        for bad in ["", ".", "1.2.", "--1", "NaN", "1e39", "1e-39", "1e", "1E2e3"] {
+            assert!(amount(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
     fn a_reserved_component_interval_is_not_a_prediction() {
         let plan = Claim {
             id: "divider".into(),
@@ -485,9 +547,9 @@ mod tests {
             fit: vec!["unit 1".into()],
             held_out: "unit 2".into(),
             prediction_source: "nominal divider".into(),
-            prediction: 2.5,
-            tolerance: 0.015,
-            uncertainty: 0.002,
+            prediction: amount("2.5").unwrap(),
+            tolerance: amount("0.015").unwrap(),
+            uncertainty: amount("0.002").unwrap(),
         };
         let link = Link {
             id: plan.id.clone(),
@@ -501,26 +563,26 @@ mod tests {
             sample: "unit 2".into(),
             actual: plan.setup.clone(),
             unit: "V".into(),
-            value: 2.510,
-            uncertainty: 0.002,
+            value: amount("2.510").unwrap(),
+            uncertainty: amount("0.002").unwrap(),
         };
         for (value, requirement, model) in [
-            (2.510, Status::Passed, Status::Passed),
-            (2.520, Status::Passed, Status::Failed),
-            (2.530, Status::Failed, Status::Failed),
-            (2.525, Status::Inconclusive, Status::Failed),
+            ("2.510", Status::Passed, Status::Passed),
+            ("2.520", Status::Passed, Status::Failed),
+            ("2.530", Status::Failed, Status::Failed),
+            ("2.525", Status::Inconclusive, Status::Failed),
         ] {
-            r.value = value;
+            r.value = amount(value).unwrap();
             let c = r.compare(&plan, &link).unwrap();
             assert_eq!((c.requirement, c.prediction), (requirement, model));
         }
-        r.value = 2.5;
-        r.uncertainty = 0.003;
+        r.value = amount("2.5").unwrap();
+        r.uncertainty = amount("0.003").unwrap();
         assert_eq!(
             r.compare(&plan, &link).unwrap().requirement,
             Status::Inconclusive
         );
-        r.uncertainty = 0.001;
+        r.uncertainty = amount("0.001").unwrap();
         r.actual.load = "1 kΩ".into();
         assert_eq!(
             r.compare(&plan, &link).unwrap().requirement,

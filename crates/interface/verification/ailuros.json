@@ -969,6 +969,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "The editor can convert B43 on an untouched protoboard without leaving a second project or disturbing any authored source.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/schema1.rs",
+       "name": "a_bench_conversion_replaces_only_the_untouched_editor_seed_in_one_edit"
+      }
+     },
+     "positive": "Preview B43 from a new protoboard, answer all six questions, adopt into a blank project of the same or a different name, then undo and redo.",
+     "failure": "Modify one byte of the sheet, library or project after preview. Also try unanswered questions, a sheet-first project and a repeat conversion.",
+     "expected": "Only the untouched bench converts. Its entry and contacts survive, precisely one project and sheet remain, and undo restores every staged member.",
+     "independent": "Read every staged member before and after. Compare the complete maps across refusal, undo and redo, plus the original JSON against the independent B43 fixture.",
+     "units": "project files, questions, staged bytes and circuit counts",
+     "tolerance": "exact",
+     "evidence": "the protected sources, adopted paths, B43 original and both journal directions",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
     }
    ]
   },

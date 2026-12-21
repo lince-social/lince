@@ -378,6 +378,15 @@ impl Session {
         bytes: &BTreeMap<String, Staged>,
         ops: &[DocOp],
     ) -> Vec<ObjectRef> {
+        self.stale_after_retiring(bytes, ops, &[])
+    }
+
+    pub(super) fn stale_after_retiring(
+        &self,
+        bytes: &BTreeMap<String, Staged>,
+        ops: &[DocOp],
+        retired: &[String],
+    ) -> Vec<ObjectRef> {
         let after: Document;
         let doc = if ops.is_empty() {
             self.store.document()
@@ -392,8 +401,17 @@ impl Session {
             .tracked
             .iter()
             .filter(|(_, tracked)| {
-                tracked.read.keys().any(|path| bytes.contains_key(path))
+                tracked.read.keys().any(|path| bytes.contains_key(path) || retired.contains(path))
                     || tracked.fields.iter().any(|(object, digest)| {
+                        if !retired.is_empty() {
+                            let removed = match &object.key {
+                                ObjectKey::Source { path } => retired.contains(path),
+                                key => self.path_of(key).is_some_and(|p| retired.contains(&p)),
+                            };
+                            if removed {
+                                return true;
+                            }
+                        }
                         self.field_affected(object, bytes, ops)
                             && self.field_digest(object, bytes, doc) != *digest
                     })

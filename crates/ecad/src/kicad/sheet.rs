@@ -1359,7 +1359,10 @@ pub fn blank(project: &str) -> (ProjectFile, SheetFile) {
 /// A blank project from an explicit identity source, which makes the authored
 /// bytes reproducible.
 pub fn blank_seeded(project: &str, ids: &mut Identities) -> (ProjectFile, SheetFile) {
-    let root = ids.next();
+    blank_root(project, ids.next())
+}
+
+fn blank_root(project: &str, root: String) -> (ProjectFile, SheetFile) {
     let text = format!(
         "(kicad_sch (version {SHEET_VERSION}) (generator \"{GENERATOR}\")\n  (uuid \"{root}\") (paper \"A4\")\n  (lib_symbols)\n  (sheet_instances (path \"/\" (page \"1\"))))\n"
     );
@@ -1376,7 +1379,16 @@ pub fn blank_seeded(project: &str, ids: &mut Identities) -> (ProjectFile, SheetF
 /// Every file a blank project needs, keyed by project-relative path: the project,
 /// the root sheet and both library tables. No board.
 pub fn blank_files(project: &str, ids: &mut Identities) -> Result<BTreeMap<String, Vec<u8>>> {
-    let (mut file, sheet) = blank_seeded(project, ids);
+    blank_files_for_root(project, &ids.next())
+}
+
+/// Reconstruct the exact empty editor seed with a known sheet identity.
+/// Comparing all five members protects even changes outside the drawn circuit.
+pub fn blank_files_for_root(project: &str, root: &str) -> Result<BTreeMap<String, Vec<u8>>> {
+    if !crate::kicad::is_uuid(root) {
+        return Err("A blank sheet needs a valid root UUID".into());
+    }
+    let (mut file, sheet) = blank_root(project, root.to_owned());
     let symbols = SymbolLibrary::blank("Ailuros.kicad_sym")?;
     let sym_table = LibraryTable::blank(TableKind::Symbol);
     let fp_table = LibraryTable::blank(TableKind::Footprint);

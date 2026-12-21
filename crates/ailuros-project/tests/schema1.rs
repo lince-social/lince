@@ -205,6 +205,59 @@ fn an_answered_conversion_is_adopted_with_its_original() {
 }
 
 #[test]
+fn a_bench_conversion_replaces_only_the_untouched_editor_seed_in_one_edit() {
+    use lince_ailuros_project::session::Edit;
+    for name in ["Head", "b43"] {
+        let (mut session, _) = Session::new_for_editor(None, name, Seed::Protoboard).unwrap();
+        let before = session.sources().clone();
+        let sheet = format!("electronics/{name}.kicad_sch");
+        let project = format!("electronics/{name}.kicad_pro");
+        let pending = session.preview_schema1("b43", B43, &BTreeMap::new()).unwrap();
+        assert_eq!((pending.placements, pending.terminals, pending.nets), (6, 12, 5));
+        assert_eq!(pending.questions.len(), 6);
+        assert!(pending.drawn.iter().any(|note| note.contains(&sheet) && note.contains(&project)));
+        assert!(session.accept_schema1(&pending).is_err());
+        assert_eq!(session.sources(), &before);
+        let conversion = session.preview_schema1("b43", B43, &values()).unwrap();
+        for path in [sheet.as_str(), project.as_str(), "electronics/Ailuros.kicad_sym", "bench/layout.json"] {
+            let stale = session.accept_schema1(&conversion).unwrap();
+            let mut bytes = before[path].bytes.clone();
+            bytes.push(b'\n');
+            let change = session.preview(&Edit::Source { path: path.to_owned(), bytes }).unwrap();
+            session.apply(change).unwrap();
+            let protected = session.sources().clone();
+            assert!(session.apply(stale).is_err());
+            assert!(session.accept_schema1(&conversion).is_err());
+            assert!(session.preview_schema1("b43", B43, &values()).is_err());
+            assert_eq!(session.sources(), &protected);
+            session.undo().unwrap();
+            assert_eq!(session.sources(), &before);
+        }
+        let preview = session.accept_schema1(&conversion).unwrap();
+        assert!(preview.sources.contains(&sheet) && preview.sources.contains(&project));
+        session.apply(preview).unwrap();
+        assert_eq!(session.entry(), "bench/layout.json");
+        for path in ["bench/layout.json", "bench/contacts.csv"] {
+            assert_eq!(session.sources()[path], before[path]);
+        }
+        for suffix in ["kicad_sch", "kicad_pro"] {
+            let files: Vec<_> = session.sources().keys()
+                .filter(|p| p.ends_with(suffix)).cloned().collect();
+            assert_eq!(files, [format!("electronics/b43.{suffix}")]);
+        }
+        assert_eq!(session.bytes_of("electronics/schema1/b43.json"), Some(B43));
+        let converted = session.sources().clone();
+        assert!(session.preview_schema1("b43", B43, &values()).is_err());
+        session.undo().unwrap();
+        assert_eq!(session.sources(), &before);
+        session.redo().unwrap();
+        assert_eq!(session.sources(), &converted);
+    }
+    let (sheet, _) = Session::new_for_editor(None, "Head", Seed::Sheet).unwrap();
+    assert!(sheet.preview_schema1("b43", B43, &values()).is_err());
+}
+
+#[test]
 fn a_conversion_never_fills_a_gap_silently() {
     let session = bench_only();
     // An answer for a placement the original lacks, and a blank one, are refused by name.

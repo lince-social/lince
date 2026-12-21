@@ -338,6 +338,8 @@ pub(super) struct PendingEdit {
     pub(super) generation: Generation,
     /// The sources it restages, with their new bytes.
     pub(super) bytes: BTreeMap<String, Staged>,
+    /// The untouched editor seed replaced by this conversion, if renamed.
+    pub(super) retired: Vec<String>,
     /// The digest each affected source carried when the preview read it.
     pub(super) base: BTreeMap<String, String>,
     /// The objects it targets.
@@ -392,6 +394,26 @@ impl Session {
     /// [`Session::apply`] must match. Nothing is published and nothing is staged: the bytes are
     /// computed and held aside until the matching `apply`.
     pub fn preview(&self, edit: &Edit) -> Result<Preview, Error> {
+        self.preview_sources(edit, Vec::new())
+    }
+
+    /// Only a fresh schema 1 conversion can retire the editor's exact
+    /// blank project. A same-name conversion writes those paths in place.
+    pub(crate) fn preview_conversion(
+        &self,
+        files: BTreeMap<String, Vec<u8>>,
+    ) -> Result<Preview, Error> {
+        let retired = self.blank_bench_circuit().into_iter().flatten()
+            .filter(|path| !files.contains_key(path))
+            .collect();
+        let edits = files.into_iter()
+            .filter(|(path, bytes)| self.bytes_of(path) != Some(bytes.as_slice()))
+            .map(|(path, bytes)| Edit::Source { path, bytes })
+            .collect();
+        self.preview_sources(&Edit::Batch(edits), retired)
+    }
+
+    fn preview_sources(&self, edit: &Edit, retired: Vec<String>) -> Result<Preview, Error> {
         let (mut bytes, ops) = match edit {
             Edit::Stock(cut) => {
                 let path = crate::stock::PATH;
@@ -479,7 +501,7 @@ impl Session {
         }
         // Exactly the sources this edit restages, and nothing else: an edit of the board must not
         // be allowed to claim the sheet changed merely because they share a directory.
-        let sources: BTreeSet<String> = bytes.keys().cloned().collect();
+        let sources: BTreeSet<String> = bytes.keys().chain(&retired).cloned().collect();
         let mut base = BTreeMap::new();
         let mut conflicts = Vec::new();
         for path in &sources {
@@ -495,8 +517,11 @@ impl Session {
                 base.insert(path.clone(), staged.digest.clone());
             }
         }
-        let targets = self.targets_of(edit)?;
-        let stale = self.stale_after(&bytes, &ops);
+        let mut targets = self.targets_of(edit)?;
+        for path in &retired {
+            targets.push(ObjectRef::source(&self.project, path)?);
+        }
+        let stale = self.stale_after_retiring(&bytes, &ops, &retired);
         let changes = targets
             .iter()
             .map(|object| Change {
@@ -518,6 +543,7 @@ impl Session {
                 scene: ops,
                 generation: self.generation,
                 bytes,
+                retired,
                 base,
                 targets: targets.clone(),
                 stale: stale.clone(),
@@ -772,7 +798,8 @@ impl Session {
             pending
                 .bytes
                 .iter()
-                .map(|(path, staged)| (path.as_str(), Some(staged))),
+                .map(|(path, staged)| (path.as_str(), Some(staged)))
+                .chain(pending.retired.iter().map(|path| (path.as_str(), None))),
         )?;
         let guard = Guard::of(&journal, self.store.seen());
         self.store
@@ -783,6 +810,10 @@ impl Session {
         self.store.commit()?;
         let mut before = BTreeMap::new();
         let mut after = BTreeMap::new();
+        for path in pending.retired {
+            let previous = self.drop_staged(&path);
+            before.insert(path, previous);
+        }
         for (path, staged) in pending.bytes {
             after.insert(path.clone(), Undoable::identity(&staged));
             let previous = self.replace_staged(&path, staged);

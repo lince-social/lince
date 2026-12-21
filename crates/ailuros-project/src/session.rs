@@ -526,6 +526,30 @@ impl Session {
         Self::start_in(home, name, first, first == Seed::Protoboard)
     }
 
+    /// An empty editor seed is disposable only on a pristine protoboard.
+    /// Recreate it with its actual UUID. Even a comment in one library,
+    /// a changed project setting or one extra member protects the project.
+    pub(crate) fn blank_bench_circuit(&self) -> Option<[String; 2]> {
+        if self.entry() != "bench/layout.json" {
+            return None;
+        }
+        let name = &self.project().0;
+        let sheet = format!("electronics/{name}.kicad_sch");
+        let root = lince_ecad::kicad::sheet::SheetFile::parse(&sheet, self.bytes_of(&sheet)?).ok()?;
+        let files = lince_ecad::kicad::sheet::blank_files_for_root(name, root.uuid()).ok()?;
+        let (_, mut seed) = seed_sources(name, Seed::Protoboard).ok()?;
+        seed.extend(files.into_iter().map(|(p, bytes)| (format!("electronics/{p}"), bytes)));
+        let current = self.sources().iter().filter(|(p, _)| {
+            p.starts_with("bench/") || p.starts_with("electronics/")
+        });
+        if current.count() != seed.len() || !seed.iter().all(|(path, bytes)| {
+            self.sources().get(path).is_some_and(|m| m.role == Role::Source && &m.bytes == bytes)
+        }) {
+            return None;
+        }
+        Some([format!("electronics/{name}.kicad_pro"), sheet])
+    }
+
     fn start_in(
         home: Option<&Path>,
         name: &str,

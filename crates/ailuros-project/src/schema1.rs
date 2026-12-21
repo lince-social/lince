@@ -50,7 +50,7 @@ use lince_ecad::kicad::{
 use lince_ecad::{Document, Id, Part, Point, Role, Side};
 
 use crate::objects::{Discipline, ObjectKey, ObjectRef, Resolved};
-use crate::session::{Edit, Preview, Session};
+use crate::session::{Preview, Session};
 use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId};
 
@@ -128,8 +128,9 @@ impl Session {
     /// Preview the conversion of the schema 1 design `original` into this project's KiCad project
     /// `name`, writing each answered value. Nothing is staged.
     ///
-    /// Refused when this revision already carries a KiCad project or library, when the original
-    /// is not schema 1, or when the written project does not read back as the original.
+    /// Refused for an existing KiCad project or library beyond the untouched
+    /// protoboard seed, when the original is not schema 1, or when the
+    /// written project does not read back as the original.
     pub fn preview_schema1(
         &self,
         name: &str,
@@ -150,19 +151,26 @@ impl Session {
                 })
             })
             .collect();
-        if let Some(first) = taken.first() {
+        let blank = self.blank_bench_circuit();
+        if let Some(first) = taken.first().filter(|_| blank.is_none()) {
             return Err(Error::Unsupported {
                 what: "schema 1 conversion".to_owned(),
                 reason: format!(
-                    "this revision already carries {first}; a conversion starts the KiCad project \
-                     and its library, so it is offered only to a project that has neither"
+                    "this revision already carries {first}. A conversion needs a project without \
+                     a KiCad circuit or the untouched circuit of a new protoboard."
                 ),
             });
         }
-        preview(name, original, answers).map_err(|reason| Error::Unsupported {
+        let mut converted = preview(name, original, answers).map_err(|reason| Error::Unsupported {
             what: "schema 1 conversion".to_owned(),
             reason,
-        })
+        })?;
+        if let Some([project, sheet]) = blank {
+            converted.drawn.push(format!(
+                "Accept replaces the empty protoboard project {project} and {sheet} and its blank library"
+            ));
+        }
+        Ok(converted)
     }
 
     /// The edit that adopts `conversion`: one batch writing every KiCad file and the original.
@@ -180,13 +188,7 @@ impl Session {
                 asked.join("; ")
             )));
         }
-        self.preview(&Edit::Batch(
-            fresh
-                .files
-                .into_iter()
-                .map(|(path, bytes)| Edit::Source { path, bytes })
-                .collect(),
-        ))
+        self.preview_conversion(fresh.files)
     }
 }
 

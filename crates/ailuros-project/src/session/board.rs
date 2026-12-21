@@ -355,6 +355,7 @@ impl Session {
                 scene: Vec::new(),
                 generation: self.generation,
                 bytes,
+                retired: Vec::new(),
                 // Every sheet the board was derived from must still be the one the preview read.
                 base: self
                     .staged

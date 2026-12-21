@@ -3,7 +3,7 @@ Ask the computer to move a short distance, turn and stop in a marked area. Start
 
 ## Rust implementation in Lince
 
-- [x] Start from 17 with a virtual base. Open **Controller** on the pod pair. Edit limits and inspect encoder observations, request age and state transitions on the same timeline. Keep simulation, monitoring and local activation visibly separate. Default to simulation after loading or replacing a pod.
+- [/] Start from 17 with a virtual base. Open **Controller** on the pod pair. Edit limits and inspect encoder observations, request age and state transitions on the same timeline. Keep simulation, monitoring and local activation visibly separate. Default to simulation after loading or replacing a pod.
 - [x] Place the shared `no_std` controller logic under `firmware/` in the Rust project from 14. Separate its clocked update over samples and limits from the board driver. Use the same logic in host tests and the target build. Extend `crates/ailuros` device integration and `lince-ailuros-project` simulation bindings with distinct destinations. Keep local stop and watchdog enforcement independent of an open Workspace.
 - [x] Test `motion_expiry` with the command sequence below. Observe stopping at 100 ms and no automatic resume at 110 ms. Inject a delayed command and exchange a pod. No persisted or simulated request may reach a physical output. Require separate restrained and floor evidence for actual stopping.
 
@@ -15,7 +15,7 @@ Ask the computer to move a short distance, turn and stop in a marked area. Start
 
 ## Keep control local
 
-- [x] Separate simulated, monitored and physically enabled operation. Require explicit local activation for a specific configuration and time window. Let Workspace, Karma or a delegated controller request a move through the same bounded interface. Keep final enforcement on the machine even if the Cell or display disappears.
+- [/] Separate simulated, monitored and physically enabled operation. Require explicit local activation for a specific configuration and time window. Let Workspace, Karma or a delegated controller request a move through the same bounded interface. Keep final enforcement on the machine even if the Cell or display disappears.
 - [x] Provide an independent local stop, a watchdog and a visible reason for every stop. Reject late, replayed and conflicting requests. End an active request on expiry, loss of required sensing or operator withdrawal. Require a fresh local enable after a fault, restart or powered-down swap. Never replay movement from the journal onto hardware.
 
 ## A deterministic controller check

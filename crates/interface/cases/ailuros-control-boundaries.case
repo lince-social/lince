@@ -1,0 +1,103 @@
+# Exercise the ordinary stop and simulation controls on an unbound placement.
+# No monitoring, activation, capture or device access.
+case ailuros_control_boundaries
+tags ailuros-journey
+timeout 180
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Virtual rover"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Virtual rover · unsaved draft"
+
+# Start without a physical source or a camera grant.
+click button "Place in Workspace" in "Ailuros Project"
+wait for label "Design placements" in "Ailuros Project" value "1 placement(s) of 1 design revision(s) · 0 with a unit installed now"
+click field "Placement number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "no unit installed at placement *"
+click button "Calibrate sensor" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Calibrate sensor: no unit is bound to *. Bind device there first (03): a calibration belongs to the unit bound at a placement"
+wait for label "Calibration" in "Ailuros Project" value "not calibrating · select a placement bound to a camera and press Calibrate sensor"
+click field "Reference at (mm)" in "Ailuros Project"
+key Ctrl+A
+type "10, 20, 0"
+click field "Reference pixel (px)" in "Ailuros Project"
+key Ctrl+A
+type "320, 240"
+click button "Capture reference point" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Capture reference point: not calibrating · select a placement bound to a camera and press Calibrate sensor"
+click button "Grant hand input" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Grant hand input: not calibrating · select a placement bound to a camera and press Calibrate sensor"
+wait for label "Local stop" in "Ailuros Project" value "Stop calibration capture, in this ordinary panel, ends capture whether or not any projected view is shown · nothing is capturing"
+click button "Stop calibration capture" in "Ailuros Project"
+expect button "Stop calibration capture" in "Ailuros Project" painted
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing is capturing in this view. Hand input stopped: no drag cancelled, 0 control lease(s) given back*"
+
+# Controller studies record simulated requests. Loading a study cannot open a port.
+wait for label "Local controller report" in "Ailuros Project" value "Simulation · no port open."
+click field "Controller name" in "Ailuros Project"
+key Ctrl+A
+type "turn"
+click field "Timing ns" in "Ailuros Project"
+key Ctrl+A
+type "10000000,50000000"
+click button "Save Controller" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Controller refused · Enter period, request age, observation age and watchdog in ns."
+wait for label "Controller variants" in "Ailuros Project" value "Choose a name and save the inputs."
+click field "Timing ns" in "Ailuros Project"
+key Ctrl+A
+type "10000000,50000000,100000000,30000000"
+click field "Limits m/s, rad/s, m/s²" in "Ailuros Project"
+key Ctrl+A
+type "0.2,1,0.5"
+click button "Save Controller" in "Ailuros Project"
+wait for label "Controller variants" in "Ailuros Project" value "Saved · turn · change name to save another variant"
+click field "Limits m/s, rad/s, m/s²" in "Ailuros Project"
+key Ctrl+A
+type "0.3,1,0.5"
+click button "Run Controller" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Controller refused · Inputs changed. Save or reload Controller before running."
+click button "Load Controller" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Loaded Controller · turn"
+wait for field "Limits m/s, rad/s, m/s²" in "Ailuros Project" value "0.2,1,0.5"
+click button "Run Controller" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Controller refused · Save the powered study named ‘first’ before continuing."
+wait for label "Local controller report" in "Ailuros Project" value "Simulation · no port open."
+
+# Even correctly formed manual commands are refused and consumed in simulation.
+click field "Forward mm/s" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click field "Turn left rad/s" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Lease ns" in "Ailuros Project"
+key Ctrl+A
+type "10000000"
+click button "Request Workspace move" in "Ailuros Project"
+expect button "Request Workspace move" in "Ailuros Project" painted
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Activate the physical controller and hold the local enable first."
+wait for field "Forward mm/s" in "Ailuros Project" value ""
+wait for field "Turn left rad/s" in "Ailuros Project" value ""
+wait for field "Lease ns" in "Ailuros Project" value ""
+wait for label "Local controller report" in "Ailuros Project" value "Simulation · no port open."
+click field "Forward mm/s" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click field "Turn left rad/s" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Lease ns" in "Ailuros Project"
+key Ctrl+A
+type "10000000"
+click button "Request delegated move" in "Ailuros Project"
+expect button "Request delegated move" in "Ailuros Project" painted
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Activate the physical controller and hold the local enable first."
+wait for field "Forward mm/s" in "Ailuros Project" value ""
+wait for field "Turn left rad/s" in "Ailuros Project" value ""
+wait for field "Lease ns" in "Ailuros Project" value ""
+wait for label "Local controller report" in "Ailuros Project" value "Simulation · no port open."

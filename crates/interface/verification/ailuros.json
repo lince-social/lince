@@ -10338,6 +10338,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "An unbound placement cannot calibrate from typed points. Its local stop remains available without a projected view.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_control_boundaries"
+     },
+     "positive": "Place one design, enter surveyed and pixel coordinates, invoke the ordinary stop.",
+     "failure": "Calibrate and capture before a unit, session or frame is available.",
+     "expected": "The placement is unbound, capture is refused and the visible stop reports zero leases and no drag.",
+     "independent": "A new placement has neither an installation nor a live source. Coordinates alone provide no observation.",
+     "units": "placements, camera sessions, control leases",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ]
   },
@@ -10730,6 +10745,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "Calibration and control privileges remain separate in an installed panel.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_control_boundaries"
+     },
+     "positive": "Inspect and press the local stop on the ordinary display.",
+     "failure": "Attempt to grant hand input at an unbound placement.",
+     "expected": "No input grant, no capture and no lease to release.",
+     "independent": "A new scratch profile has no registration or active view of a camera.",
+     "units": "control leases, drags",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ]
@@ -11910,6 +11940,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "The installed Controller editor saves limits and reloads them only as a simulation recipe.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_control_boundaries"
+     },
+     "positive": "Save the four clock limits and a speed cap, change the cap and reload the named variant.",
+     "failure": "Omit observation and watchdog bounds, run unsaved inputs or run a variant missing its powered base.",
+     "expected": "No incomplete variant, the saved speed cap returns, the missing pair is named and the report stays in simulation.",
+     "independent": "A saved speed of 0.2 m/s differs from the unsaved 0.3 m/s. This empty project contains no powered model.",
+     "units": "m/s, rad/s, m/s², ns",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
     }
    ]
   },
@@ -12314,6 +12359,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "A loaded simulation never authorizes a live request.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_control_boundaries"
+     },
+     "positive": "Inspect the controller report after loading a recipe with simulated requests.",
+     "failure": "Enter explicit Workspace and delegate commands without activation.",
+     "expected": "Both commands are refused. The input fields clear each time and the port stays closed.",
+     "independent": "Project data and typed commands supply neither a controller connection nor a local enable window.",
+     "units": "mm/s, rad/s, ns, open ports",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
     }
    ]

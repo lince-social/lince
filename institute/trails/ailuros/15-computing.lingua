@@ -4,8 +4,8 @@ Begin with purchased modules on a desk. In Custom move the computer to the wheel
 ## Rust implementation in Lince
 
 - [/] Join the inventory from 03 to the power limits in 12 and device identities in 14. Add **System** and **Plan exchange** to the assembly. Show the current host, installed modules, service assignments and proposed replacement. Preview unavailable functions before taking a unit offline.
-- [x] Extend the device and service owners in `crates/engine` and `crates/cell`. Coordinate a consistent backup with `crates/store` and `crates/journal`. Persist the transfer ID, writer generation, verified snapshot and retirement state independently of the portable design. Put desired capabilities and permitted observations in the project. Keep personal data, live credentials and recovery media outside it.
-- [x] Test `module_transfer` with two scratch Cells. Interrupt before and after retiring the writer. Show which copy may accept edits, recover the last acknowledged save and reject a late write from the retired host.
+- [/] Extend the device and service owners in `crates/engine` and `crates/cell`. Coordinate a consistent backup with `crates/store` and `crates/journal`. Persist the transfer ID, writer generation, verified snapshot and retirement state independently of the portable design. Put desired capabilities and permitted observations in the project. Keep personal data, live credentials and recovery media outside it.
+- [/] Test `module_transfer` with two scratch Cells. Interrupt before and after retiring the writer. Show which copy may accept edits, recover the last acknowledged save and reject a late write from the retired host.
 
 ## Choose the processor deliberately
 
@@ -16,17 +16,17 @@ Record the actual extensions, ABI, boot chain, OS, graphics and media drivers. B
 ## Discover what is present
 
 - [/] Describe a host, removable storage, display, sensor head, network adapter and drive controllers as independently replaceable parts. Record processor architecture, usable memory, boot dependencies, storage capacity, drivers, link capabilities and which parts can keep running when the host stops.
-- [x] Extend the device inventory behind Karma and the Cell with discovery over a local wired link and an authorized network link. Reconcile each observed device with the intended assembly by identity and port. Show missing, unexpected, incompatible and duplicate devices. A familiar connector or network address conveys no permission.
+- [/] Extend the device inventory behind Karma and the Cell with discovery over a local wired link and an authorized network link. Reconcile each observed device with the intended assembly by identity and port. Show missing, unexpected, incompatible and duplicate devices. A familiar connector or network address conveys no permission.
 - [/] Let a person assign services to a host or controller, preview contention for memory, bandwidth, storage, power and cooling, then inspect startup order. Show where the Cell, Workspace, media processing and device loops actually run. Expose failed dependencies and keep independent functions available offline.
 
 ## Replace a part with the power off
 
-- [x] Stop affected services, block new writes and flush the scene journal and backend store. Capture a consistent backup including snapshots, journal tails, Record changes, model assets and Signal history. Record revisions, lengths and digests in a JSON inventory. Exclude credentials, pending commands and active grants. Verify recovery on a private copy.
-- [x] For a host or storage move, persist the outgoing Cell writer's retirement before shutdown. Power off for every physical exchange. On restart compare the observed inventory with the proposal. Restore transferred data into an isolated location, replay the journals and verify that the last committed revisions and asset digests match.
-- [x] Grant the next writer generation once, after verifying retirement. Reject updates from an older generation even after reconnect. Keep both copies read-only if ownership is uncertain. Require fresh device identification, calibration checks and explicit permission before enabling services.
-- [x] Before retirement, cancel a failed transfer and resume the original. After retirement, require a new generation even for return to the original host. If the new host accepted edits, transfer the latest verified state back. Never promote an old backup silently over newer work.
+- [/] Stop affected services, block new writes and flush the scene journal and backend store. Capture a consistent backup including snapshots, journal tails, Record changes, model assets and Signal history. Record revisions, lengths and digests in a JSON inventory. Exclude credentials, pending commands and active grants. Verify recovery on a private copy.
+- [/] For a host or storage move, persist the outgoing Cell writer's retirement before shutdown. Power off for every physical exchange. On restart compare the observed inventory with the proposal. Restore transferred data into an isolated location, replay the journals and verify that the last committed revisions and asset digests match.
+- [/] Grant the next writer generation once, after verifying retirement. Reject updates from an older generation even after reconnect. Keep both copies read-only if ownership is uncertain. Require fresh device identification, calibration checks and explicit permission before enabling services.
+- [/] Before retirement, cancel a failed transfer and resume the original. After retirement, require a new generation even for return to the original host. If the new host accepted edits, transfer the latest verified state back. Never promote an old backup silently over newer work.
 
 ## Evidence
 
-- [x] Interrupt the copy, then interrupt ownership transfer after retirement. Require at most one writer throughout recovery. Save another edit on the new host and recover it on return. Try a duplicate identity, a missing driver and a slower link. Explain the degraded functions and verify zero inherited permissions and zero drive commands on discovery.
+- [/] Interrupt the copy, then interrupt ownership transfer after retirement. Require at most one writer throughout recovery. Save another edit on the new host and recover it on return. Try a duplicate identity, a missing driver and a slower link. Explain the degraded functions and verify zero inherited permissions and zero drive commands on discovery.
 } r_CPMMB5NYFSKN25P5ZGKBGQNR5B

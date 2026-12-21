@@ -131,6 +131,7 @@ with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_STORED) as z:
 print("InsulatedBody FMU SHA-256", hashlib.sha256(archive.read_bytes()).hexdigest())
 MODEL
 fi
+install -m644 .github/ailuros-transfer.py "$root/transfer.py"
 bash .github/ailuros-workers.sh bash "$0" --isolated "$root" "$bin" "$(realpath "$reports")" \
     "$mode" "$providers" "${GITHUB_SHA:-unknown}" <<'INSIDE'
 set -euo pipefail
@@ -215,5 +216,11 @@ run --suite components
 if [[ $MODE == provided ]]; then
     run --suite ailuros-provider
 fi
+# Separate invocations on disjoint directories. A retired writer cannot be
+# brought back by an unrelated command or by confirming a shutdown on the same boot.
+echo "::group::$MODE: packaged Cell transfer"
+python3 /transfer.py > "/reports/installed-$MODE-transfer.json" || status=1
+cat "/reports/installed-$MODE-transfer.json"
+echo "::endgroup::"
 exit $status
 INSIDE

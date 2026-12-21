@@ -545,6 +545,7 @@ fn print_help() {
     println!("closing the window keeps the Cell running (recover it from the tray).");
     println!();
     println!("  lince geist [--directory PATH] [--stream]   Read behavior requests from stdin");
+    println!("  lince --directory PATH --module-transfer status   Inspect a stopped Cell and its exchange options");
     println!("Options:");
     println!("  lan --help            Prepare an independent LAN with local DNS and DHCP");
     println!("  radio --help          Exchange small private notes over Meshtastic");

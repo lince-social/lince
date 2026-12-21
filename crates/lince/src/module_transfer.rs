@@ -17,7 +17,7 @@ pub async fn dispatch(args: &[String], root: &Path) -> io::Result<()> {
     if verb == "status" {
         println!("{}", exchange::status(root)?);
         println!(
-            "Use the source directory with --directory and specify --exchange-with <destination> --transfer-id <id> for retire or cancel. Power off both machines before moving hardware. On the replacement use restore --powered-off, then activate. Keep both directories mounted for each operation. For return use --proposal <JSON> from the current writer. Before retirement only, cancel --destination-offline works with disconnected media."
+            "Keep --directory <source> and --exchange-with <destination> in the same order throughout the move. Use prepare --proposal <JSON>, then retire or cancel with --transfer-id <id>. Before retirement only, cancel --destination-offline works with disconnected media. Power off before moving hardware. On the replacement mount both directories, keep the same transfer ID and use restore --powered-off, then activate. To return before activation use return --proposal <JSON>. After activation use return with the accepted transfer ID and the latest writer as source to capture a fresh save."
         );
         return Ok(());
     }

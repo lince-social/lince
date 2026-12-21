@@ -26,6 +26,25 @@ else
 fi
 trap 'rm -rf -- "$scratch"' EXIT
 export TMPDIR=$scratch
+# The runner exposes two hardware threads of each core. Keep both
+# versions on the same set of physical cores, one thread per core, even
+# when a fresh profile is launched for each of the ten processes.
+cpus=$(python3 - <<'PY'
+from pathlib import Path
+import os
+cores = {}
+for cpu in sorted(os.sched_getaffinity(0)):
+    topology = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology")
+    siblings = (topology / "thread_siblings_list").read_text().strip()
+    cores.setdefault(siblings, cpu)
+print(",".join(map(str, cores.values())))
+PY
+)
+{
+    taskset -pc $$
+    lscpu -p=CPU,CORE,SOCKET
+    printf 'authoring cpus %s\n' "$cpus"
+} >> "$out/authoring-storage.log"
 # Do this once before the process starts, never between warm-up and
 # measurement or during a pair. Include the baseline download volume.
 sync -f "$program"
@@ -45,6 +64,6 @@ printf '%q ' "$@" >> "$out/authoring-storage.log"
 printf '\n' >> "$out/authoring-storage.log"
 record before
 status=0
-"$@" || status=$?
+taskset --cpu-list "$cpus" "$@" || status=$?
 record after
 exit "$status"

@@ -154,13 +154,22 @@ jobs:
           unknown = sorted(set(wanted) - set(groups) - separate)
           if unknown:
               raise SystemExit(f"Unknown groups: {unknown}; known: {sorted([*groups, *separate])}")
+          # Reuse compiled dependencies only. Cargo still resolves the complete
+          # feature graph and each group builds its own binaries and runs its tests.
+          # Try a sibling when the runner has evicted this group's own inputs.
+          sibling = {
+              "cases": "interface", "interface": "cases", "scale": "cases",
+              "scale-audit": "scale-release", "scale-release": "installed",
+              "engine": "karma", "karma": "engine", "cell": "owners",
+          }
           include = []
           for g in wanted:
               if g in separate:
                   continue
               packages, args, apt, *drive = groups[g]
               drive, features, tests = (list(drive) + ["", "", ""])[:3]
-              include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features, "tests": tests})
+              include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features, "tests": tests,
+                              "fallback": "ailuros-" + sibling[g] if g in sibling else ""})
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print(f"matrix={json.dumps({'include': include})}", file=out)
               print(f"tests={'true' if include else 'false'}", file=out)
@@ -224,6 +233,7 @@ jobs:
         id: cache
         with:
           scope: ailuros-${{ matrix.group }}
+          fallback-scope: ${{ matrix.fallback }}
 
       - name: Build and run the tests
         working-directory: ${{ env.BUILD_ROOT }}
@@ -422,6 +432,14 @@ jobs:
               > "$out/$label.log" 2>&1 || status=$?
             if [[ -s $out/$label-report.json ]]; then
               jq '.cases[].paired.comparison' "$out/$label-report.json" | tee -a "$out/$label.log"
+              # Totals can be stable while one edit is slower. Name all
+              # recurring flags here, including those on noisy attempts.
+              jq -r '.cases[].paired.comparison.authoring.repeated_increases[]?' \
+                "$out/$label-report.json" | while read -r metric; do
+                  echo "::warning title=$label::Review $metric above 10% in multiple paired series"
+                  printf -- '- %s needs review for `%s` above 10%% in multiple paired series\n' \
+                    "$label" "$metric" >> "$GITHUB_STEP_SUMMARY"
+                done
             else
               status=1
               tail -c 3000 "$out/$label.log"

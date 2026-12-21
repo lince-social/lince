@@ -53,6 +53,29 @@ impl Output<'_> {
     }
 }
 
+/// Keep the provider's tool names in the journal. The thread shows what
+/// the Fiote did, without copying private Record text into a step title.
+fn step_title<'a>(name: &'a str, arguments: &Value) -> &'a str {
+    match name {
+        "lince_workspace" => workspace_tool::title(arguments),
+        "lince_describe" => "Check available fields and actions",
+        "lince_query" => "Search Records",
+        "lince_read_record" => "Read a Record",
+        "lince_edit_text" => "Edit Record text",
+        "lince_action" => "Run a Lince action",
+        "lince_release_reads" => "Close Record snapshots",
+        "lince_fiotes" => "Find available Fiotes",
+        "lince_delegate" => "Ask another Fiote",
+        "lince_handoffs" => "Check delegated work",
+        "lince_instructions" => "Read instructions",
+        "lince_message" => "Write a reply",
+        "lince_read_tool_output" => "Read more of a result",
+        "lince_sync_status" => "Check sync status",
+        "lince_geist" => "Work on a behavior",
+        _ => name,
+    }
+}
+
 #[async_trait::async_trait]
 impl TextOutput for Output<'_> {
     async fn tool_pending(&self, call: &fiote::provider::ToolCall) -> Result<(), String> {
@@ -62,10 +85,7 @@ impl TextOutput for Output<'_> {
             save(path, &journal)?;
         }
         if let Some(timeline) = &self.timeline {
-            let title = match call.name.as_str() {
-                "lince_workspace" => workspace_tool::title(&call.arguments),
-                name => name,
-            };
+            let title = step_title(&call.name, &call.arguments);
             let input = match call.name.as_str() {
                 "create_file" | "write_file" | "edit_file" | "read_file" | "list_directory" => {
                     serde_json::json!({"path": call.arguments["path"]})
@@ -183,6 +203,15 @@ impl TextOutput for Output<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn step_titles_distinguish_canvas_work_from_reading_records() {
+        let args = serde_json::json!({"op":"inspect","record_uid":"private"});
+        assert_eq!(step_title("lince_workspace", &args), "Check the workspace");
+        assert_eq!(step_title("lince_read_record", &args), "Read a Record");
+        assert_eq!(step_title("custom_lookup", &args), "custom_lookup");
+    }
+
     #[tokio::test]
     async fn active_turn_checkpoint_restores_archived_context_without_losing_receipts() {
         let root = tempfile::tempdir().unwrap();

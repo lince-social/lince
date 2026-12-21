@@ -1482,8 +1482,9 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
         "the manifest's folder is read-only, so the target directory is in staging"
     );
 
-    // Only Cargo build and test run what they write. Every adapter but the Cargo
-    // capabilities is given no environment at all. A vendor job has one of its own — a Cargo home
+    // Only Cargo build and test run what they write. The silicon tools have a fixed
+    // thread limit and two private folders. Other non-Cargo tools have no fixed
+    // environment. A vendor job has one of its own — a Cargo home
     // inside staging is what keeps a registry token out of reach — and it is not a build's: it
     // carries no CARGO_NET_OFFLINE, because fetching is the whole of what it does. The image
     // step and ngspice receive only a new empty home inside their own staging tree.
@@ -1495,6 +1496,19 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
             continue;
         }
         if adapter.id == "cargo.vendor" {
+            continue;
+        }
+        if matches!(adapter.id, "openroad.flow" | "opensta.timing") {
+            assert!(!adapter.needs_network());
+            assert_eq!(tool::environment(adapter), [("OMP_NUM_THREADS", "2")]);
+            assert_eq!(
+                tool::staging_environment(adapter),
+                [("HOME", "home"), ("TMPDIR", "tmp")]
+            );
+            let readable = declared_readable(adapter);
+            for host in ["/bin/sh", "/tmp", "/home", "/root", "/etc/passwd"] {
+                assert!(!readable.contains(&host), "{} grants {host}", adapter.id);
+            }
             continue;
         }
         assert!(tool::environment(adapter).is_empty(), "{}", adapter.id);

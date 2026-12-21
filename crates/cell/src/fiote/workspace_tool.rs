@@ -25,8 +25,8 @@ fn schema() -> Value {
                 "properties":{
                     "id":{"type":"string"},
                     "kind":{"type":"string","enum":["note","text","square"],"description":"New pieces only. A note is a text box the person can type in. Text is a fixed title or label. A square is a shape or a button, never a text input."},
-                    "text":{"type":"string"},
-                    "target":{"type":"string","description":"Id of the piece this square toggles."},
+                    "text":{"type":"string","description":"Visible words. A button needs its own text for its label. Use the wording the person requested."},
+                    "target":{"type":"string","description":"Id of the piece this square toggles. Put the visible button label in text."},
                     "group":{"type":"string"},
                     "x":{"type":"number"},"y":{"type":"number"},
                     "width":{"type":"number"},"height":{"type":"number"},
@@ -135,7 +135,8 @@ fn describe_empty_sketch(answer: &mut Value) {
              and kind \"note\" for each box the person can type in. A button that shows and \
              hides a label needs two pieces in that same array: \
              {{\"id\":\"button\",\"kind\":\"square\",\"text\":\"…\",\"target\":\"detail\"}} and \
-             {{\"id\":\"detail\",\"kind\":\"text\",\"text\":\"…\"}}. Use the requested wording. \
+             {{\"id\":\"detail\",\"kind\":\"text\",\"text\":\"…\"}}. Set text on both pieces. \
+             The square's text is the button label. Use the requested wording. \
              Omit positions for automatic layout. No Record, schema or file lookup is needed."
         )
         .into();

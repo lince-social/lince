@@ -462,6 +462,19 @@ impl Session {
                     changes.push((sands::key::LOCAL_TARGET.into(), None));
                 }
             }
+            // A provider sent a valid link and no caption. The result was an
+            // empty rectangle with no way to tell what pressing it would do.
+            if k == sands::SQUARE
+                && d.local_target.is_some()
+                && (new || c.target.is_some() || c.text.is_some())
+                && d.areas.first().is_none_or(|a| a.text.trim().is_empty())
+            {
+                return Err(
+                    "The button needs a visible label. Nothing changed. Retry the whole edit \
+                     with the requested label in the square's text and the other piece's id in target."
+                        .into(),
+                );
+            }
             for (key, v) in sands::sand_settings(&d) {
                 if new
                     || (&*key == sands::key::AREAS && c.text.is_some())

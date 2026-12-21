@@ -186,6 +186,52 @@ fn a_missing_toggle_target_can_be_fixed_in_one_retry_without_partial_edits() {
 }
 
 #[test]
+fn linked_squares_need_a_visible_label_before_the_card_reaches_the_canvas() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    let mut request = json!({
+        "op":"edit", "request_id":"card", "revision":before["revision"],
+        "pieces":[
+            {"kind":"note","id":"note_call_nora","text":"Call Nora"},
+            {"kind":"text","id":"detail","text":"Next review on Friday"},
+            {"kind":"square","id":"button","target":"detail"}
+        ]
+    });
+    for label in [None, Some("   ")] {
+        if let Some(label) = label {
+            request["pieces"][2]["text"] = json!(label);
+        }
+        let error = change(&mut d, &mut s, &library, request.clone()).unwrap_err();
+        assert!(error.contains("visible label") && error.contains("square's text"));
+        assert_eq!(s.inspect(&d.scene).unwrap(), before);
+        assert!(s.receipts.is_empty() && d.scene.groups.is_empty());
+    }
+    request["pieces"][2]["text"] = json!("Details");
+    let made = change(&mut d, &mut s, &library, request).unwrap();
+    assert_eq!(made["verified"], true);
+    assert_eq!(s.sketch().len(), 3);
+    let labelled = s.inspect(&d.scene).unwrap();
+    let mut clear = json!({
+        "op":"edit", "request_id":"clear", "revision":made["revision"],
+        "pieces":[{"id":"button","text":""}]
+    });
+    let error = change(&mut d, &mut s, &library, clear.clone()).unwrap_err();
+    assert!(error.contains("visible label"));
+    assert_eq!(s.inspect(&d.scene).unwrap(), labelled);
+    // A plain shape can be blank. It cannot become a button without a label.
+    clear["pieces"][0]["target"] = json!("");
+    let plain = change(&mut d, &mut s, &library, clear).unwrap();
+    let relink = json!({
+        "op":"edit", "request_id":"relink", "revision":plain["revision"],
+        "pieces":[{"id":"button","target":"detail"}]
+    });
+    let error = change(&mut d, &mut s, &library, relink).unwrap_err();
+    assert!(error.contains("visible label"));
+}
+
+#[test]
 fn adding_a_copy_preserves_the_original_piece_and_group_names() {
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());
@@ -196,7 +242,7 @@ fn adding_a_copy_preserves_the_original_piece_and_group_names() {
         &library,
         json!({"op":"edit","request_id":"make","pieces":[
             {"kind":"note","id":"copy_3","group":"copy_group_1","text":"Buy apples"},
-            {"kind":"square","id":"toggle","group":"copy_group_1","target":"copy_3"}
+            {"kind":"square","id":"toggle","text":"Toggle note","group":"copy_group_1","target":"copy_3"}
         ]}),
     )
     .unwrap();

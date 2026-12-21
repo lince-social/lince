@@ -32,6 +32,7 @@ pub struct Segmenter {
     voiced: usize,
     speech: usize,
     silence: usize,
+    continuous: bool,
     dropping: bool,
 }
 
@@ -51,7 +52,17 @@ impl Segmenter {
             voiced: 0,
             speech: 0,
             silence: 0,
+            continuous: false,
             dropping: false,
+        }
+    }
+
+    /// A discussion can outlast one ASR window. Keep the voice detector
+    /// running across windows instead of dropping an entire long speech.
+    pub fn continuous() -> Self {
+        Self {
+            continuous: true,
+            ..Self::new(0)
         }
     }
 
@@ -93,6 +104,15 @@ impl Segmenter {
                 self.silence = 0;
             } else {
                 self.silence += 1;
+            }
+            if self.continuous && utterance.len() >= MAX_UTTERANCE {
+                self.speech = 0;
+                self.next += 1;
+                return Some(Event::Utterance {
+                    id: self.next,
+                    generation: self.generation,
+                    samples: std::mem::take(utterance),
+                });
             }
             if utterance.len() >= MAX_UTTERANCE {
                 self.utterance = None;
@@ -158,6 +178,19 @@ mod tests {
             events.extend(segmenter.frame(&frame, voiced));
         }
         events
+    }
+
+    #[test]
+    fn continuous_capture_splits_long_speech_and_preserves_the_tail() {
+        let mut segmenter = Segmenter::continuous();
+        let mut events = feed(&mut segmenter, true, 25_000);
+        assert!(segmenter.capturing());
+        events.extend(feed(&mut segmenter, false, 1_000));
+        assert!(
+            matches!(&events[..], [Event::Utterance {samples:first,..},Event::Utterance {samples:last,..}]
+            if first.len()==MAX_UTTERANCE && last.len()>4*16_000)
+        );
+        assert!(!segmenter.capturing());
     }
 
     #[test]

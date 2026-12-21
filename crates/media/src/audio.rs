@@ -7,7 +7,7 @@ use crate::{MediaError, Result};
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const FRAME_SAMPLES: usize = 480;
 pub const QUEUE_FRAMES: usize = 6;
-pub const MAX_AUDIO_TRACKS: usize = 10;
+pub const MAX_AUDIO_TRACKS: usize = 16;
 
 #[derive(Clone)]
 pub struct AudioFrame(pub [f32; FRAME_SAMPLES]);

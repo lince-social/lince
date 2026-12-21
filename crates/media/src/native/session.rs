@@ -1,7 +1,7 @@
 // non-lean-yet
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -18,10 +18,22 @@ use super::{
 };
 use crate::{
     MediaError, Result,
+    audio::{AudioFrame, FRAME_SAMPLES},
     video::{LatestVideo, VideoFrame},
 };
 
+/// A microphone frame after echo cancellation (local) or decoding (peer).
+/// Shared program sound and synthetic voices must never activate a Fiote.
+pub struct UtteranceFrame {
+    pub participant: String,
+    pub pcm: [i16; FRAME_SAMPLES],
+}
+
 pub enum Command {
+    Monitor(Option<mpsc::SyncSender<UtteranceFrame>>),
+    /// Mono PCM at 24 kHz, from local synthesis or the live model.
+    Speak(Vec<i16>),
+    Interrupt,
     Attendance(Vec<(String, bool)>),
     Signal {
         peer: String,
@@ -91,6 +103,9 @@ impl Session {
                         speaker.set_volume(1.0);
                         let mut worker = Worker {
                             sources: Sources::default(),
+                            monitor: None,
+                            spoken: VecDeque::new(),
+                            next_voice: Instant::now(),
                             network,
                             peers: BTreeMap::new(),
                             microphone: None,
@@ -190,6 +205,9 @@ struct Connection {
 
 struct Worker {
     sources: Sources,
+    monitor: Option<mpsc::SyncSender<UtteranceFrame>>,
+    spoken: VecDeque<i16>,
+    next_voice: Instant,
     network: Network,
     peers: BTreeMap<String, Connection>,
     microphone: Option<AudioCapture>,
@@ -286,6 +304,18 @@ impl Worker {
                 if let Some(signal) = connection.peer.signal(signal).await? {
                     self.emit(Event::Signal { peer, signal })?;
                 }
+            }
+            Command::Monitor(sender) => self.monitor = sender,
+            Command::Speak(samples) => {
+                if self.spoken.len().saturating_add(samples.len()) > 24_000 * 90 {
+                    return Err(MediaError("Fiote voice queue is full".into()));
+                }
+                self.spoken.extend(samples);
+            }
+            Command::Interrupt => {
+                self.spoken.clear();
+                self.sources.set_enabled(Source::Fiote, false);
+                self.speaker.remove("local/fiote");
             }
             Command::Capture(command) => {
                 let result = self.capture(command);
@@ -402,6 +432,24 @@ impl Worker {
             };
             self.echo.speaker(&frame)?;
         }
+        if !self.spoken.is_empty() && Instant::now() >= self.next_voice {
+            let mut pcm = [0i16; FRAME_SAMPLES];
+            for pair in pcm.chunks_exact_mut(2) {
+                pair.fill(self.spoken.pop_front().unwrap_or_default());
+            }
+            // Pace the extra Opus track independently of microphone ownership.
+            self.next_voice = self
+                .next_voice
+                .max(Instant::now() - Duration::from_millis(8))
+                + Duration::from_millis(10);
+            self.sources.set_enabled(Source::Fiote, true);
+            self.sources.audio(Source::Fiote, pcm).await?;
+            self.speaker.add("local/fiote")?;
+            self.speaker.push(
+                "local/fiote",
+                AudioFrame(pcm.map(|v| f32::from(v) / 32768.)),
+            )?;
+        }
         for source in [Source::Microphone, Source::SharedAudio] {
             for _ in 0..3 {
                 let input = if source == Source::Microphone {
@@ -418,6 +466,14 @@ impl Worker {
                             } else {
                                 frame.pcm()
                             };
+                            if source == Source::Microphone
+                                && let Some(tx) = &self.monitor
+                            {
+                                let _ = tx.try_send(UtteranceFrame {
+                                    participant: "local".into(),
+                                    pcm: samples,
+                                });
+                            }
                             self.sources.audio(source, samples).await?;
                         }
                     }
@@ -487,6 +543,14 @@ impl Worker {
                         if !connection.audio.contains(&id) {
                             self.speaker.add(&id)?;
                             connection.audio.push(id.clone());
+                        }
+                        if source == Source::Microphone
+                            && let Some(tx) = &self.monitor
+                        {
+                            let _ = tx.try_send(UtteranceFrame {
+                                participant: key.clone(),
+                                pcm: frame.pcm(),
+                            });
                         }
                         self.speaker.push(&id, frame)?;
                     }

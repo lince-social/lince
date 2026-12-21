@@ -3,6 +3,7 @@
 pub mod acp;
 pub mod adapters;
 pub mod auth;
+pub mod call;
 pub mod chatgpt;
 pub mod check;
 pub mod connection;

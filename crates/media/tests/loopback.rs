@@ -34,6 +34,7 @@ async fn loopback(network: Network) {
         for source in [
             Source::Microphone,
             Source::SharedAudio,
+            Source::Fiote,
             Source::Camera,
             Source::Screen,
         ] {
@@ -73,7 +74,7 @@ async fn loopback(network: Network) {
         let image = VideoFrame::new(160, 90, [230, 20, 30, 255].repeat(160 * 90)).unwrap();
         let mut tick = tokio::time::interval(Duration::from_millis(10));
         let mut sent = 0;
-        let mut heard = [false; 2];
+        let mut heard = [false; 3];
         let mut seen = [false; 2];
         let screen = VideoFrame::new(160, 90, [20, 30, 230, 255].repeat(160 * 90)).unwrap();
         loop {
@@ -85,6 +86,7 @@ async fn loopback(network: Network) {
             });
             sender.audio(Source::Microphone, samples).await.unwrap();
             sender.audio(Source::SharedAudio, samples).await.unwrap();
+            sender.audio(Source::Fiote, samples).await.unwrap();
             if sent % 10 == 0 {
                 sender.video(Source::Camera, &image).unwrap();
                 sender.video(Source::Screen, &screen).unwrap();
@@ -103,6 +105,9 @@ async fn loopback(network: Network) {
                     Received::Audio(frame) if source == Source::SharedAudio => {
                         heard[1] |= frame.0.iter().any(|sample| sample.abs() > 0.01);
                     }
+                    Received::Audio(frame) if source == Source::Fiote => {
+                        heard[2] |= frame.0.iter().any(|sample| sample.abs() > 0.01);
+                    }
                     Received::Video(frame) if source == Source::Screen => {
                         let rgba = frame.rgba();
                         seen[1] = rgba[2] > 180 && rgba[0] < 60 && rgba[1] < 70;
@@ -110,13 +115,14 @@ async fn loopback(network: Network) {
                     _ => {}
                 }
             }
-            if heard == [true; 2] && seen == [true; 2] {
+            if heard == [true; 3] && seen == [true; 2] {
                 break;
             }
         }
         sender.set_enabled(Source::Microphone, false);
         sender.set_enabled(Source::Camera, false);
         assert!(!sender.enabled(Source::Microphone));
+        assert!(sender.enabled(Source::Fiote));
         assert!(sender.enabled(Source::SharedAudio) && sender.enabled(Source::Screen));
     })
     .await

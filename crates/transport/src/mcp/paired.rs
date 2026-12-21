@@ -263,3 +263,73 @@ pub(super) async fn connect(id: &str, token: &Secret) -> Result<UnixStream, Stri
     }
     Ok(stream)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn pairing_rejects_wrong_credentials_before_the_mcp_handshake_and_stops_on_revoke() {
+        let token = crate::mcp::new_token().unwrap();
+        assert!(valid_token(&token.0));
+        assert!(!valid_token(&token.0[1..]));
+        assert!(!valid_token(&" ".repeat(TOKEN_BYTES)));
+        let endpoint = Endpoint {
+            engine: Arc::new(Engine::open_memory().await.unwrap()),
+            client: Client {
+                id: nucleus::new_uid("mcp"),
+                name: "reviewer".into(),
+                permissions: Permissions {
+                    read: true,
+                    write: false,
+                    karma: false,
+                    manage_commands: false,
+                    execute_commands: false,
+                    records: None,
+                },
+            },
+            token,
+            activity: Arc::default(),
+            closed: CancellationToken::new(),
+        };
+        for accept in [false, true] {
+            let (mut client, server) = UnixStream::pair().unwrap();
+            let request = async {
+                let mut bytes = endpoint.token.0.as_bytes().to_vec();
+                if !accept {
+                    bytes[0] ^= 1;
+                }
+                client.write_all(&bytes).await.unwrap();
+                if accept {
+                    assert_eq!(client.read_u8().await.unwrap(), 1);
+                    endpoint.closed.cancel();
+                } else {
+                    assert!(client.read_u8().await.is_err());
+                }
+            };
+            timeout(Duration::from_secs(3), async {
+                tokio::join!(endpoint.serve(server), request);
+            })
+            .await
+            .unwrap();
+        }
+        let state = endpoint.activity.snapshot();
+        assert_eq!(state["events"][0][1], "Authentication");
+        assert_eq!(state["events"][0][2], false);
+        assert!(!state.to_string().contains(&endpoint.token.0));
+    }
+
+    #[test]
+    fn activity_shows_only_the_latest_operations() {
+        let log = Activity::default();
+        for i in 0..40 {
+            log.record(&format!("event {i}"), true);
+        }
+        let state = log.snapshot();
+        let events = state["events"].as_array().unwrap();
+        assert_eq!(events.len(), 32);
+        assert_eq!(events[0][1], "event 39");
+        assert_eq!(events[31][1], "event 8");
+        assert_eq!(state["connections"], 0);
+    }
+}

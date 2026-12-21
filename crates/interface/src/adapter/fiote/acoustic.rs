@@ -2,7 +2,7 @@ use super::*;
 use cell::fiote_communication::speech::{segment, wake};
 use std::collections::VecDeque;
 
-pub(super) struct Gate {
+pub(in crate::adapter) struct Gate {
     detector: wake::Detector,
     segmenter: segment::Segmenter,
     history: VecDeque<f32>,
@@ -14,7 +14,7 @@ pub(super) struct Gate {
 }
 
 impl Gate {
-    pub(super) fn new(profile: wake::Profile, generation: u64) -> Result<Self, String> {
+    pub(in crate::adapter) fn new(profile: wake::Profile, generation: u64) -> Result<Self, String> {
         Ok(Self {
             detector: wake::Detector::new(profile)?,
             segmenter: segment::Segmenter::new(generation),
@@ -49,7 +49,7 @@ impl Gate {
         self.segmenter = segment::Segmenter::new(self.generation);
     }
 
-    pub(super) fn push(&mut self, samples: &[f32]) -> Result<Vec<Event>, String> {
+    pub(in crate::adapter) fn push(&mut self, samples: &[f32]) -> Result<Vec<Event>, String> {
         if samples.len() > 16_000
             || samples
                 .iter()
@@ -65,7 +65,7 @@ impl Gate {
         {
             self.close();
             events.push(Event::Notice(
-                "Wake request window expired; say Hey Fiote again. Nothing was sent.".into(),
+                "Wake request window expired. Say your phrase again. Nothing was sent.".into(),
             ));
         }
         for part in samples.chunks(160) {
@@ -82,7 +82,7 @@ impl Gate {
                 self.window = Some(Instant::now() + Duration::from_secs(10));
                 self.segmenter = segment::Segmenter::new(self.generation);
                 events.push(Event::Notice(
-                    "Heard Hey Fiote. Start one request within ten seconds, then pause when finished. Requests longer than twenty seconds are refused.".into(),
+                    "Heard your wake phrase. Start one request within ten seconds, then pause when finished. Requests longer than twenty seconds are refused.".into(),
                 ));
                 let keep = (self.total.saturating_sub(detection.end_sample) as usize)
                     .min(self.history.len());

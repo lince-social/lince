@@ -28,6 +28,7 @@ mod activations;
 mod agents;
 mod assignments;
 mod behavior;
+mod call;
 mod connections;
 mod context;
 pub(crate) mod credentials;
@@ -114,6 +115,7 @@ struct Login {
 #[derive(Clone)]
 pub struct Host {
     agents: Arc<agents::Agents>,
+    call_epoch: Arc<AtomicU64>,
     preparation: Arc<Mutex<()>>,
     profile_lock: Arc<Mutex<()>>,
     assignments: Arc<Mutex<assignments::Queue>>,
@@ -306,6 +308,7 @@ impl Host {
         std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
         let host = Self {
             agents: Default::default(),
+            call_epoch: Default::default(),
             preparation: Arc::new(Mutex::new(())),
             profile_lock: Arc::new(Mutex::new(())),
             assignments: Arc::new(Mutex::new(assignments::Queue::load(&directory)?)),
@@ -745,6 +748,7 @@ impl Host {
     /// end with them) and a browser sign-in still waiting. Accounts stay signed in: no credential
     /// is touched.
     async fn stop_all_inner(&self) {
+        self.call_epoch.fetch_add(1, Ordering::AcqRel);
         if let Err(error) = store::sqlx::query("UPDATE fiote_activation SET state = 'cancelled', detail = 'Stopped by the person' WHERE state IN ('queued','waiting')").execute(&self.engine.store.pool).await {
             tracing::warn!(%error, "Could not stop pending activations");
         }

@@ -2,6 +2,66 @@
 
 <a id="stage-0"></a>
 
+## Verify both coding rounds on the next build
+
+**No build or test run was requested for these changes.** The earlier results below predate the MCP pairing work in `2b927c4ba` and the call changes in this revision. Keep the checks open until there is evidence for the exact binary. Record the commit, platform, models, enabled inputs and outputs, result and log or capture for each check. Keep credentials and private conversation content out of the evidence.
+
+### Previous round and shared features
+
+- [ ] Run the [Fiote suite](../../../.github/test-fiote.sh) for this commit in the existing Fiote workflow. Check the Cell, Castle, interface, coverage, compile and example jobs. The new tests include selected Record writes, Karma authorization, pairing, call routing, audio transport and simulated Realtime replies. A main push alone does not dispatch that workflow.
+- [ ] Repeat the [ten existing checks](#remaining) for account setup, providers, threads, components and speech. Include a non-OpenAI provider, a real agent program, switching models, restarting the Cell and reopening a component offline.
+- [ ] In a disposable Unix Cell, pair Codex through **Fiote → Settings → MCP**. Try a second client with JSON. Verify the advertised permissions and private configuration, restart the Cell, edit access, reject stale revisions, disconnect, reconnect and revoke a live client. Check that activity excludes prompts, tool arguments, results and tokens.
+- [ ] Have both native Fiote and the paired client set up a harmless Command with a Frequency and Karma Rule. Verify a real local completion, cancellation, failure and retry against the same status Records. Check Protein quantities `0`, `1` and `-1`, receipt reuse and preservation of prior evidence. Repeat with restricted grants and prove that a saved rule cannot bypass them. Follow the [personal workflow](#personal-workflow) for installation-specific work.
+
+### Fiotes in calls
+
+Use two devices with this build and a scratch Cell on each. Install the local recognizer and spoken voice needed under **Fiote → Settings → Voice**. Start a thread call and open **Call Fiotes**. Permissions last for this call and cover later invitations. The name and announced inputs and outputs are visible to other participants. Model choices, wake phrases and a separate call role are saved locally per Fiote.
+
+- [ ] Invite and remove guests. Withhold permission on one device, allow on both, add a late joiner, withdraw during a reply, use Stop everything, leave and rejoin. Verify that processing pauses, playback stops and temporary context clears. Confirm ordinary mute, video, sharing and Leave still work independently.
+- [ ] Test the default local transcription path with a configured provider. Try Phonon-2 and both Moonshine sizes. Compare name addressing, a custom alias such as “banana split”, an alias followed by a pause, a wrong speaker and an expired request. Try the shared recorded sound separately. Check the ten-second request window and optional twenty-second follow-ups. Open discussion sends every eligible turn for a decision. Verify silence on a pass.
+- [ ] Try chat input with spoken output, speech with chat replies, both outputs and silent notes. Verify no replay of old messages, agent posts, shared program audio or generated speech. Check interruptions, overlapping speakers, a muted host, long speech and a slow model. Check request-only, recent (three minutes) and call context. Each retained buffer is bounded to 64 KiB. Save a transcript deliberately and confirm leaving does not save one.
+- [ ] In **Model → Multimodal**, set a full Chat Completions URL supporting WAV `input_audio` or a Realtime WebSocket URL supporting 24 kHz PCM. Choose the model served there. Use HTTP or WS on loopback, HTTPS or WSS elsewhere. Supply only the name of an optional `LINCE_CALL_…` key variable. Try a local model and a cloud endpoint. Check missing credentials, unsupported inputs, timeouts and cancellation. Audio goes in utterances. Realtime opens a socket per activated turn and can return voice. HTTP returns text for local speech synthesis.
+- [ ] Verify camera and screen separately with a vision-capable model. Each permitted source contributes at most one recent still per request. Check that stopped shares and disabled inputs stay out of requests. Confirm the provider gets no private prompt, tool grants or personal thread history. Only the local **Run privately with tools** button should start a separate tool-enabled task from explicitly typed text.
+- [ ] Host three Fiotes on one device. Give a cloud Fiote audio off, a local multimodal Fiote its own endpoint, and a transcriber both reply channels off. Enable **Handoffs** at both ends. Ask the transcriber “Hey Ada, summarize this question” and inspect the text received by Ada. Check a reply beginning with `@name`, ambiguous names, disabled handoffs and a cycle. Each responding Fiote gets at most one turn per chain. A relay carries the request text and leaves the sender’s raw audio and earlier notes behind.
+
+<a id="personal-workflow"></a>
+
+## Personal workflow · Handoff for the agent setting up test rounds
+
+**I want to decide when we work together.** When I call you back, read the completed local and GitHub Actions results, explain every problem you found and discuss the fixes with me. Apply the changes we agree on. Set up the next round, tell me where I can see it finish, then stop. Leave the work to my installed Lince and GitHub Actions. No agent session should stay open to wait, poll, download builds or start another fix cycle.
+
+### Set up my Cell once
+
+This setup is still to be done in my own Cell. Keep the scripts, GitHub integration, Protein view, any custom component and any future agent skill local to my installation. They need no dedicated Fiote feature. The [Stage 0 status](#stage-0-status) and test instructions below describe the project being tested.
+
+1. **Connect the agent.** Fiote can use its native tools with any tool-capable provider. For Codex or another external client, use a Unix build containing `2b927c4ba` or later. In **Fiote → Settings → MCP → Pair an agent**, give each client its own name. Copy TOML for Codex or JSON for a compatible client. Keep the key private, put the updated `lince` on the client's PATH and keep the Cell open. Pairing is independent of the model and thread. Confirm access with `lince_describe` before writing. The pairing code was pushed without a runtime trial.
+2. **Agree on access.** A client setting up the full cycle needs All Records, Read Records, Change Records, Manage Karma and Frequencies, Manage Commands and Execute Commands. Execution lets programs run on the chosen host. A reviewer can instead have read access to selected status Records. Git access, coding tools, workspace permissions and GitHub authentication are separate. Use approved Lince tools for live data. Never edit the owner's database, configuration or Park files directly.
+3. **Choose the inputs with me.** Record the checkout, branch, execution Cell, required suites, binary source, evidence directory, polling interval and timeout. Decide whether I will supply the binary or a local Command should fetch the exact artifact. Inspect existing Records, Commands, Frequencies and Rules first. Reuse their UIDs and current revisions so a second setup cannot double the work.
+
+### Wire one round
+
+Use `lince_describe` for the current Action schemas. Query `frequency` and `karma_rule` through Protein and inspect saved programs with `inspect-karma-commands`. The relevant writes are `save-karma-command`, `create-frequency`, `save-karma-rule` and `save-protein`. Record their IDs so either Fiote or Codex can pick up the same setup.
+
+- **Give each attempt an identity.** For example, create a parent Record `@fiote-17` and one child per required check, such as `@fiote-17-local` and `@fiote-17-actions`. Start each quantity at `0`. Keep the full commit SHA, run ID and attempt, binary identity, timestamps and evidence paths with the round. Give retries fresh directories under `target/` and keep earlier evidence. Store scripts outside `target/`.
+- **Start Actions once.** Use the [Fiote workflow](../../../.github/workflows/fiote.yml) on a `fiote-*` push or dispatch it explicitly on `main`. The optimized desktop trial is a separate dispatch. Match the run to the intended SHA. If the run ID is still pending when you stop, leave a Command to find it by workflow, ref and SHA. Have Lince fetch the matching artifact only if we chose automatic download.
+- **Start the local suite once.** Save an ordinary Command that runs the [binary suite](#run) from the matching checkout with the matching test agent. For example, use `bash .github/test-fiote.sh binary "$bin" --agent "$peer" --out "$out"`. Trigger it explicitly with `run-karma-command` or have a Karma rule call `run(@runner)` when the verified binary arrives. Use a per-attempt lock and a completion file so repeated ticks cannot relaunch it. Keep the installed scheduler separate from the candidate. Use scratch HOME and XDG directories for tests, keep credentials out of the child environment and logs, and run any local Cargo commands through a Nix shell.
+- **Collect the evidence.** Save exit status, stdout, stderr, `fiote-cases.json`, `fiote-pictures.json` and pictures. Keep the Actions URL, job conclusions, logs and artifact names alongside them. Use a Frequency for short status checks. A shell script or `awk` can read local results, and `gh run view` can read the pinned Actions run. Keep diagnostic text separate from the numeric result.
+- **Publish the result.** Have each status Command print exactly one number and exit successfully when it has classified the check, even for a failed test. Use `query_command(@reader)` for a fresh reading. A Karma rule should carry that value into the corresponding Record's quantity, including zero. A failed query can leave an old Signal intact. Surface stale checks, missing evidence, cancelled runs and timeouts as problems with a reason. If a build fails, mark dependent tests blocked so they cannot wait forever.
+
+| Quantity | Individual check | Whole round |
+| --- | --- | --- |
+| `0` | Waiting or running | At least one required check is still pending |
+| `-1` | Failed, blocked or inconclusive | All checks ended and at least one needs attention |
+| `1` | Passed with evidence | Every required check passed |
+
+**Show me when to call you.** Save a Protein that lists the current round and its checks with readable names, quantities and links or paths to evidence. Use Karma to update the parent, stop polling finished checks and optionally notify me once when the parent leaves zero. Check for pending work first. A local failure while Actions runs leaves the parent at `0`. Both `-1` and `1` mean **ready for review**.
+
+**Hand it back.** Demonstrate a pass, a failure and a retry without overwriting earlier evidence. Leave me the Protein name, how to pause the Rules and a short message I can reuse. Disconnecting an MCP client leaves saved automations running.
+
+> Round 17 is ready. Read its Records, local reports, pictures and Actions logs for the recorded SHA. Summarize failures, skipped checks and missing evidence. Discuss fixes with me before editing. After the agreed fixes, schedule the next round and stop.
+
+## Stage 0 status
+
 **21 December 2026 · Stage 0.** [Try a card beside Fiote](30-Direction.md) or see [the desktop build and results](#results). A local model made an editable card and answered a question after a restart. The repeatable Actions cases use a loopback provider. The owner's [signed-in trial](30-Direction.md#doit) is still separate. F1–F3 landed in main with `7c1e8680c`. This branch continues F4. The earlier Phase 0 in Design.md describes the workspace features already built.
 
 [Fixes and remaining tasks](#remaining) · [Start testing](#run) · [Verification queue](#queue) · [Record results](#results) · [Previous evidence](#evidence) · [Code map](#code)

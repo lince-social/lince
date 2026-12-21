@@ -30,7 +30,7 @@ pub struct Profile {
 impl Profile {
     pub fn enroll(recordings: &[Vec<f32>]) -> Result<Self, String> {
         if !(3..=8).contains(&recordings.len()) {
-            return Err("Record between three and eight local examples of Hey Fiote.".into());
+            return Err("Record between three and eight local examples of the same wake phrase.".into());
         }
         let mut references = Vec::new();
         let mut end_padding = Vec::new();

@@ -1,13 +1,13 @@
 //! The Cell that received the request owns its assistant, credentials, speech and sessions.
-mod acoustic;
+pub(in crate::adapter) mod acoustic;
 mod entry;
 mod setup;
 pub(super) use entry::Entries;
-use listening::Event;
+pub(in crate::adapter) use listening::Event;
 use std::time::Instant;
 mod audio;
 mod listening;
-mod speaking;
+pub(in crate::adapter) mod speaking;
 use super::{Adapter, runs::Outcome};
 use crate::bus::{MutationId, Reply};
 pub(super) use audio::{Input as SpeechInput, Voice, encode as encode_speech};

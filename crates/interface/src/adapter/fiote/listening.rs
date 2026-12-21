@@ -19,7 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) enum Event {
+pub(in crate::adapter) enum Event {
     Notice(String),
     Segment {
         generation: u64,

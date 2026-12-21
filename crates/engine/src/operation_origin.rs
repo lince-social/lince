@@ -149,3 +149,66 @@ pub(crate) fn component_origin() -> Option<nucleus::component::composition::Orig
         })
         .ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nucleus::karma::{Consequence, Consequences};
+
+    #[tokio::test]
+    async fn mcp_cannot_defer_ungranted_actions_by_adding_a_rule() {
+        let engine = crate::Engine::open_memory().await.unwrap();
+        let mut client = ExternalAgent {
+            id: nucleus::new_uid("mcp"),
+            write: false,
+            manage_commands: false,
+            execute_commands: false,
+        };
+        let target = nucleus::new_uid("r");
+        let check = async |client: &ExternalAgent, effect: Consequence| {
+            let effects = Consequences::new(vec![effect]).unwrap();
+            let result = client
+                .scope(engine.validate_automatic_rule(&target, &effects, None, None))
+                .await;
+            assert!(external_agent().is_none());
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("cannot schedule that consequence")
+            );
+        };
+        check(
+            &client,
+            Consequence::SetQuantity {
+                value: Some(store::exact::one()),
+            },
+        )
+        .await;
+        check(
+            &client,
+            Consequence::InvokeCommand {
+                command: "@test".into(),
+            },
+        )
+        .await;
+        client.execute_commands = true;
+        check(
+            &client,
+            Consequence::RunCommand {
+                command: "test".into(),
+            },
+        )
+        .await;
+        client.manage_commands = true;
+        client.write = true;
+        check(
+            &client,
+            Consequence::RunAction {
+                action: "{}".into(),
+            },
+        )
+        .await;
+        check(&client, Consequence::ActivateFiote).await;
+    }
+}

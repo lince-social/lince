@@ -51,8 +51,9 @@ case "${1:-}" in
             connection_check_requires_login_and_never_sends_a_prompt
         run cargo test --locked -p lince-boards --test threads
         run cargo test --locked -p lince-fiote-castle
-        run cargo test --locked -p engine --lib presence
-        run cargo test --locked -p transport --lib
+        run cargo test --locked -p engine --lib -- presence operation_origin::tests::
+        run cargo test --locked -p engine --test calls call_fiote
+        run cargo test --locked -p transport --features mcp --lib
         run cargo test --locked -p transport --test session fiote_writing
         run cargo test --locked -p protein --lib
         # Keyboard focus the Castle relies on (Tab, Shift+Tab as ISO_Left_Tab).
@@ -61,8 +62,11 @@ case "${1:-}" in
         ;;
     interface)
         run python3 -B .github/scripts/geist_inventory_cases.py PrivateButton
+        run cargo test --locked -p lince-media-components --lib calls::fiotes::
+        run cargo test --locked -p lince-media --features native --lib native::sources::
+        run cargo test --locked -p lince-media --features native --test loopback opus_and_av1_cross_native_peers_without_internet_or_capture
         run cargo test --locked -p lince-interface --lib -- \
-            geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote driver::case::tests:: driver::provider::tests::
+            geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote driver::case::tests:: driver::provider::tests:: adapter::media::calls::agents::
         ;;
     cases|desktop)
         mkdir -p fiote-out

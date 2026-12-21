@@ -74,6 +74,28 @@ impl Drop for Running {
 }
 
 impl Host {
+    /// Share the selected recognizer when possible. A call may also select a
+    /// different installed model without changing dictation preferences.
+    pub fn call_recognizer(
+        &self,
+        id: Option<ModelId>,
+    ) -> Result<Arc<speech::recognition::Recognizer>, String> {
+        let id = id.unwrap_or_else(|| self.local.selection());
+        let engine = if id == self.local.selection() {
+            self.local.clone()
+        } else {
+            Arc::new(speech::recognition::Recognizer::selected(self.models.clone(), id)?)
+        };
+        if !engine.present() {
+            return Err(format!("Install {} under Fiote → Settings → Voice first.", id.label()));
+        }
+        Ok(engine)
+    }
+
+    pub fn call_wake(&self) -> Option<speech::wake::Profile> {
+        self.wake_profile.lock().ok()?.clone()
+    }
+
     pub fn open(path: PathBuf) -> Result<Self, String> {
         Self::open_with_credentials(path, None)
     }

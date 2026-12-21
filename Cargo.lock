@@ -7391,6 +7391,7 @@ dependencies = [
  "tempfile",
  "tokenizers",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "tract-onnx",
  "url",
  "uuid",

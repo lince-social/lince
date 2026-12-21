@@ -1,3 +1,4 @@
+pub mod fiotes;
 use lince_content::{
     bus::MutationId,
     image::ImageFit,
@@ -204,6 +205,7 @@ impl PartialEq for Tile {
 }
 #[derive(Clone)]
 pub struct Controls {
+    pub fiotes: Option<fiotes::Controls>,
     pub send: Arc<dyn Fn(Command) -> bool + Send + Sync>,
     pub devices: Vec<(String, Command)>,
     pub tiles: Vec<Tile>,
@@ -530,8 +532,11 @@ impl Panel {
                     w,
                     rows,
                     move |w| read.controls(w).map(|c| c.participants).unwrap_or_default(),
-                    |w, parent, name| look::label(w, parent, look::BODY, look::INK, name),
+                    |w, parent, name| look::paragraph(w, parent, look::BODY, look::INK, name),
                 );
+                if !preview {
+                    fiotes::show(w, root, p.clone());
+                }
                 let tiles = look::column(w, root, 4.);
                 let read = p.clone();
                 let panel = p.clone();

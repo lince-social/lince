@@ -49,8 +49,23 @@ impl Host {
         {
             return Err("The voice conversation no longer belongs to its Fiote.".into());
         }
+        self.with_voice_provider(&conversation.target, |provider| async move {
+            fiote::communication::decision::dialogue::classify(provider.as_ref(), dialogue, text)
+                .await
+        })
+        .await
+    }
+
+    pub(super) async fn with_voice_provider<T, F>(
+        &self,
+        target: &str,
+        work: impl FnOnce(Arc<dyn Provider>) -> F,
+    ) -> Result<T, String>
+    where
+        F: std::future::Future<Output = Result<T, String>>,
+    {
         let mut configuration = self
-            .load(&conversation.target)?
+            .load(target)?
             .ok_or("Configure the Fiote connection first.")?;
         if !configuration.settings.enabled || configuration.agent.is_some() {
             return Err("Continuous voice needs a local decision model or an enabled native provider connection.".into());
@@ -99,9 +114,7 @@ impl Host {
                 )?
             }
         };
-        let result =
-            fiote::communication::decision::dialogue::classify(provider.as_ref(), dialogue, text)
-                .await;
+        let result = work(provider).await;
         if let Some(adapter) = adapter {
             self.credentials
                 .refreshed(slot, adapter.credential().await, key)

@@ -54,7 +54,7 @@ impl Default for Track {
 }
 
 struct State {
-    tracks: [Track; 4],
+    tracks: [Track; 5],
     devices: usize,
     failure: Option<MediaError>,
     started: Instant,
@@ -286,6 +286,23 @@ impl SourceReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn interrupting_a_fiote_discards_its_packets_without_opening_the_microphone() {
+        let sources = Sources::default();
+        let reader = sources.reader();
+        sources.set_enabled(Source::Fiote, true);
+        sources
+            .audio(Source::Fiote, [500; FRAME_SAMPLES])
+            .await
+            .unwrap();
+        assert_eq!(reader.packets(Source::Fiote, 0).len(), 1);
+        assert!(reader.packets(Source::Microphone, 0).is_empty());
+        assert!(!sources.enabled(Source::Microphone));
+        sources.set_enabled(Source::Fiote, false);
+        sources.set_enabled(Source::Fiote, true);
+        assert!(reader.packets(Source::Fiote, 0).is_empty());
+    }
 
     #[tokio::test]
     async fn muted_sources_discard_audio_and_do_not_affect_shared_audio() {

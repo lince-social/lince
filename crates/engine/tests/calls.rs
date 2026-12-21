@@ -669,3 +669,75 @@ async fn guest_input_and_window_shares_are_bounded_and_relayed_to_the_admitted_h
         "the guest sees the shared window, its rate, lifetime and who operates it"
     );
 }
+
+#[tokio::test]
+async fn call_fiote_announcements_and_consent_belong_to_each_joined_device() {
+    let (engine, _wire, _, thread, people) = fixture().await;
+    let id = call(&engine, &thread, &people[0], "a", Operation::Start)
+        .await
+        .unwrap()
+        .call
+        .unwrap();
+    let join = || Operation::Join { call: id.clone() };
+    let tracks = |labels, allowed| Operation::Tracks {
+        call: id.clone(),
+        tracks: Tracks {
+            fiotes: labels,
+            allow_fiotes: allowed,
+            ..Default::default()
+        },
+    };
+    for labels in [
+        vec!["".into()],
+        vec!["x".repeat(513)],
+        vec!["a\nb".into()],
+        vec!["fiote".into(); 7],
+    ] {
+        assert!(
+            call(&engine, &thread, &people[0], "a", tracks(labels, true))
+                .await
+                .is_err()
+        );
+    }
+    call(
+        &engine,
+        &thread,
+        &people[0],
+        "a",
+        tracks(vec!["Ada · reads chat".into()], true),
+    )
+    .await
+    .unwrap();
+    let snapshot = call(&engine, &thread, &people[1], "b", join())
+        .await
+        .unwrap();
+    assert!(
+        snapshot
+            .participants
+            .iter()
+            .any(|p| p.identity.device == "a"
+                && p.tracks.allow_fiotes
+                && p.tracks.fiotes == ["Ada · reads chat"])
+    );
+    assert!(
+        snapshot
+            .participants
+            .iter()
+            .any(|p| p.identity.device == "b" && !p.tracks.allow_fiotes)
+    );
+    let snapshot = call(&engine, &thread, &people[1], "b", tracks(vec![], true))
+        .await
+        .unwrap();
+    assert!(snapshot.participants.iter().all(|p| p.tracks.allow_fiotes));
+    let snapshot = call(&engine, &thread, &people[1], "b", tracks(vec![], false))
+        .await
+        .unwrap();
+    assert_eq!(
+        snapshot
+            .participants
+            .iter()
+            .filter(|p| p.tracks.allow_fiotes)
+            .count(),
+        1
+    );
+}

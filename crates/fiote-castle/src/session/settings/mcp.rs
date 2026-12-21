@@ -218,6 +218,16 @@ fn permission(w: &mut World, parent: NodeIdx, name: &str, initial: bool) -> Sign
     value
 }
 
+fn record_scope(all: bool, selection: &str) -> Option<Vec<String>> {
+    (!all).then(|| {
+        selection
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
+    })
+}
+
 fn form(w: &mut World, parent: NodeIdx, page: &Rc<Page>, client: &Value) {
     let new = client.is_null();
     let settings = &client["permissions"];
@@ -291,14 +301,7 @@ fn form(w: &mut World, parent: NodeIdx, page: &Rc<Page>, client: &Value) {
         move |w| {
             let mut request = request.clone();
             let all = w.get(all);
-            let selection = (!all).then(|| {
-                w.field_text(records)
-                    .unwrap_or_default()
-                    .split(|c: char| c.is_whitespace() || c == ',')
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>()
-            });
+            let selection = record_scope(all, w.field_text(records).unwrap_or_default());
             request["name"] = w.field_text(name).unwrap_or_default().into();
             request["permissions"] = json!({
                 "records":selection, "read":w.get(read), "write":w.get(write),
@@ -316,4 +319,34 @@ fn form(w: &mut World, parent: NodeIdx, page: &Rc<Page>, client: &Value) {
             );
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selected_records_never_expand_to_all_when_the_field_is_empty() {
+        assert_eq!(record_scope(false, " , "), Some(Vec::new()));
+        assert_eq!(
+            record_scope(false, "@status, @build   @cases"),
+            Some(vec![
+                "@status".to_string(),
+                "@build".to_string(),
+                "@cases".to_string()
+            ])
+        );
+        assert_eq!(record_scope(true, "@ignored"), None);
+    }
+
+    #[test]
+    fn edits_and_copies_carry_the_revision_of_the_displayed_pairing() {
+        let client = json!({"id":"pair","revision":7,"name":"Editor","activity":{"events":[]}});
+        for op in ["update", "enable", "copy", "revoke"] {
+            assert_eq!(
+                change(&client, op),
+                json!({"id":"pair","revision":7,"op":op})
+            );
+        }
+    }
 }

@@ -366,7 +366,7 @@ impl Controller {
         state.last_activity = None;
         state.status.stage = ListeningStage::Waiting;
         state.status.detail = match mode {
-            ListeningMode::Wake => "Waiting for Hey Fiote using your local acoustic references. Start a request within ten seconds after activation, then pause when finished. Requests longer than twenty seconds are refused. Only woken requests are transcribed; activation grants no extra authority.",
+            ListeningMode::Wake => "Waiting for your wake phrase using your local acoustic references. Start a request within ten seconds after activation, then pause when finished. Requests longer than twenty seconds are refused. Only woken requests are transcribed; activation grants no extra authority.",
             ListeningMode::Addressed => "Addressed listening enabled. Say Hey Fiote or clearly address the chosen/default Fiote by name. Speech is processed locally; listening stops when this view closes.",
             ListeningMode::Model => "General listening enabled for this application session; only locally admitted requests can be sent.",
         }.into();
@@ -677,7 +677,7 @@ async fn run(
         return Ok(Outcome {
             stage: ListeningStage::Waiting,
             detail:
-                "Waiting for an acoustic Hey Fiote activation. No speech was transcribed or sent."
+                "Waiting for your recorded wake phrase. No speech was transcribed or sent."
                     .into(),
             receipt: None,
             unsent: None,

@@ -24,6 +24,12 @@ pub struct Tracks {
     pub camera: bool,
     pub screen: bool,
     pub shared_audio: bool,
+    /// Agents hosted by this device. No provider secrets or prompts cross the wire.
+    #[serde(default)]
+    pub fiotes: Vec<String>,
+    /// Applies only to this device in the current call.
+    #[serde(default)]
+    pub allow_fiotes: bool,
     /// The screen source is one Park window, published under its guest media grant (stage 026,
     /// R0284): what both sides' call panels show of the stream. Absent from older peers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,13 +143,13 @@ impl Signal {
     fn valid(&self) -> bool {
         match self {
             Self::Offer(sdp) | Self::Answer(sdp) => {
-                sdp.len() <= 65_536 && sdp.matches("m=").count() <= 4
+                sdp.len() <= 65_536 && sdp.matches("m=").count() <= 5
             }
             Self::Candidate {
                 mid,
                 line,
                 candidate,
-            } => mid.len() <= 64 && (0..4).contains(line) && candidate.len() <= 4096,
+            } => mid.len() <= 64 && (0..5).contains(line) && candidate.len() <= 4096,
             Self::Input(events) => {
                 (1..=MAX_INPUT_EVENTS).contains(&events.len())
                     && events.iter().all(InputEvent::valid)
@@ -651,6 +657,13 @@ impl Engine {
         let polling = matches!(request.operation, Operation::Poll { .. });
         match request.operation {
             Operation::Tracks { tracks, .. } => {
+                if tracks.fiotes.len() > 6
+                    || tracks.fiotes.iter().any(|label| {
+                        label.trim().is_empty() || label.len() > 512 || label.chars().any(char::is_control)
+                    })
+                {
+                    return Err(denied("Invalid call Fiote announcement"));
+                }
                 if tracks
                     .window
                     .as_ref()

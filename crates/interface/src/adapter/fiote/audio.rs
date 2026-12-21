@@ -191,7 +191,7 @@ impl Voice {
                 note(
                     &ctx,
                     if example {
-                        "Say Hey Fiote now"
+                        "Say your wake phrase now"
                     } else {
                         "Speak normally for the microphone check"
                     },

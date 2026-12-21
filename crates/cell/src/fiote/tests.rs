@@ -5,6 +5,7 @@ use fiote::provider::{Reply, ToolCall, ToolDefinition};
 use serde_json::json;
 use transport::{ClientMessage, LaneHub, ServerMessage, Session};
 
+mod calls_and_pairings;
 mod entry;
 mod faces;
 mod handoff;

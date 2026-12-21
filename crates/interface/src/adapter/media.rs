@@ -232,9 +232,9 @@ impl Adapter {
                     })
                     .transpose()
             })();
-            let engine = self.runtime.engine.clone();
+            let cell = self.runtime.clone();
             self.runs.start(id, false, move |ctx| {
-                Box::pin(async move { calls::run(engine, who?, ctx).await })
+                Box::pin(async move { calls::run(cell, who?, ctx).await })
             });
             return true;
         }

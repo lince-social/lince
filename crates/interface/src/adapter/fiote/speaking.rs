@@ -14,7 +14,7 @@ use std::{
     },
     time::Duration,
 };
-fn chunks(markdown: &str) -> Result<VecDeque<String>, String> {
+pub(in crate::adapter) fn chunks(markdown: &str) -> Result<VecDeque<String>, String> {
     use pulldown_cmark::{Event, Parser, Tag, TagEnd};
     if markdown.len() > 262_144 {
         return Err(
@@ -153,41 +153,11 @@ pub(super) async fn read(
     audio.set_output(output);
     for (index, text) in chunks.into_iter().enumerate() {
         ensure_active(ctx)?;
-        let id = nucleus::new_uid("speech");
-        let mut job = Job {
-            host: host.clone(),
-            id: Some(id.clone()),
-        };
         note(
             ctx,
             &format!("Preparing spoken reply · {} of {total}", index + 1),
         );
-        let mut s = host
-            .handle(Request::Voice {
-                request: voice::Request::Speak {
-                    job: id.clone(),
-                    text,
-                },
-            })
-            .await?;
-        let clip = loop {
-            if let Some(j) = &s.voice.job
-                && j.id == id
-                && !j.pending
-            {
-                if let Some(e) = &j.error {
-                    return Err(e.clone());
-                }
-                break clip(j.audio.as_ref().ok_or("Voice returned no audio")?)?;
-            }
-            tokio::time::sleep(Duration::from_millis(150)).await;
-            s = host
-                .handle(Request::Voice {
-                    request: voice::Request::Poll { job: id.clone() },
-                })
-                .await?;
-        };
-        job.id = None;
+        let clip = synthesize(&host, text).await?;
         let duration = Duration::from_secs_f64(clip.samples.len() as f64 / clip.rate as f64);
         let (tx, rx) = tokio::sync::oneshot::channel();
         ensure_active(ctx)?;
@@ -220,4 +190,42 @@ pub(super) async fn read(
         }
     }
     Ok(Feedback::Note("Finished reading the reply".into()))
+}
+
+pub(in crate::adapter) async fn synthesize(
+    host: &Arc<Host>,
+    text: String,
+) -> Result<lince_av::audio::Clip, String> {
+    let id = nucleus::new_uid("speech");
+    let mut job = Job {
+        host: host.clone(),
+        id: Some(id.clone()),
+    };
+    let mut s = host
+        .handle(Request::Voice {
+            request: voice::Request::Speak {
+                job: id.clone(),
+                text,
+            },
+        })
+        .await?;
+    let clip = loop {
+        if let Some(j) = &s.voice.job
+            && j.id == id
+            && !j.pending
+        {
+            if let Some(e) = &j.error {
+                return Err(e.clone());
+            }
+            break clip(j.audio.as_ref().ok_or("Voice returned no audio")?)?;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        s = host
+            .handle(Request::Voice {
+                request: voice::Request::Poll { job: id.clone() },
+            })
+            .await?;
+    };
+    job.id = None;
+    Ok(clip)
 }

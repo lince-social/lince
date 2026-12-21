@@ -1,3 +1,4 @@
+mod agents;
 use super::{Outcome, RunCtx, devices, tiles::Tiles};
 use crate::bus::{Progress, Reply};
 use crate::media::guests;
@@ -332,7 +333,7 @@ fn capture(cmd: Command) -> Result<Capture, &'static str> {
 }
 
 pub(super) async fn run(
-    engine: Arc<engine::Engine>,
+    cell: cell::CellRuntime,
     who: Option<(String, String, Intent, Option<Vec<Command>>)>,
     ctx: RunCtx,
 ) -> Outcome {
@@ -350,7 +351,7 @@ pub(super) async fn run(
             ..Default::default()
         });
         let me = Participant {
-            engine,
+            engine: cell.engine.clone(),
             thread,
             person,
             device: nucleus::new_uid("call-device"),
@@ -407,6 +408,7 @@ pub(super) async fn run(
     };
     let mut last = None;
     let mut poll = Instant::now();
+    let mut agents = agents::Room::new(&cell, joined.as_ref()).await;
     let mut probe_at = None;
     let mut links = BTreeMap::new();
     let mut timer = tokio::time::interval(Duration::from_millis(66));
@@ -416,6 +418,7 @@ pub(super) async fn run(
             _ = timer.tick() => {}
             Some(command) = commands.recv() => {
                 if matches!(command, Command::Leave | Command::End) {
+                    drop(agents.take());
                     drop(in_call.take());
                     drop(session.take());
                     drop(lease.take());
@@ -492,7 +495,7 @@ pub(super) async fn run(
             if !s.active() {
                 return Err("Media stopped. Join again to reconnect".into());
             }
-            let operated = sharing
+            let operated = !tracks.fiotes.is_empty() || sharing
                 .as_ref()
                 .is_some_and(|s| !s.share.controllers.is_empty());
             let every = if operated {
@@ -528,6 +531,8 @@ pub(super) async fn run(
                             camera,
                             screen,
                             shared_audio,
+                            fiotes: tracks.fiotes.clone(),
+                            allow_fiotes: tracks.allow_fiotes,
                             window: sharing.as_ref().filter(|_| screen).map(|s| s.share.clone()),
                         };
                         if microphone {
@@ -636,7 +641,13 @@ pub(super) async fn run(
                     cur.frames.publish(frame);
                 }
             }
+            if let Some(room) = &mut agents {
+                room.update(s, j, &mut participants, &mut tracks).await?;
+            }
             for (key, frame) in s.frames() {
+                if let Some(room) = &mut agents {
+                    room.picture(&key, &frame);
+                }
                 tiles.frame(key, frame)?;
             }
             tiles.retain(|name| {
@@ -669,6 +680,7 @@ pub(super) async fn run(
                 screen: local.screen,
                 shared_audio: local.shared_audio,
                 window: None,
+                ..Default::default()
             };
             if local.microphone {
                 mic_opened = true;
@@ -724,6 +736,17 @@ pub(super) async fn run(
                 )
             })
             .collect::<Vec<_>>();
+        let mut members = members;
+        if participants.participants.iter().any(|p| !p.tracks.fiotes.is_empty()) {
+            for (label, p) in members.iter_mut().zip(&participants.participants) {
+                label.push_str(if p.tracks.allow_fiotes { " · allows Fiotes" } else { " · Fiotes paused" });
+            }
+        }
+        for member in &participants.participants {
+            for agent in &member.tracks.fiotes {
+                members.push(format!("Fiote · {agent} · hosted by {}", member.name));
+            }
+        }
         let choices = choices(&local.devices);
         let message = if session.is_some() {
             format!(
@@ -746,6 +769,7 @@ pub(super) async fn run(
             members.clone(),
             operable.clone(),
             screens.iter().map(|t| t.serial).collect::<Vec<_>>(),
+            agents.as_ref().map(|a| a.revision),
         );
         if last.as_ref() != Some(&signature) {
             last = Some(signature);
@@ -753,6 +777,7 @@ pub(super) async fn run(
                 note: Some(message.into()),
                 partial: Some(Reply::new(Controls {
                     send: emitter.clone(),
+                    fiotes: agents.as_ref().map(|a| a.controls.clone()),
                     devices: choices,
                     participants: members,
                     operable,

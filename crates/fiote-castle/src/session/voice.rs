@@ -825,11 +825,11 @@ fn saved_endpoint(
 /// Hey Fiote: recorded examples, 0 of 3, with Record, Save and Discard; a reference to import,
 /// check or clear; and what listening waits for.
 fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
-    let s = section(w, body, "Hey Fiote");
+    let s = section(w, body, "Wake phrase");
     note(
         w,
         s,
-        "Record three examples of you saying “Hey Fiote”, then save them.",
+        "Record the same short phrase three times, then save it. Try “Hey Fiote” or “banana split”.",
     );
     // Each value: its words on the caption's line, its buttons under them, so the buttons of
     // both lines start at one edge.
@@ -887,7 +887,7 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let defaults = p.defaults;
     let modes: [(&str, &str); 3] = [
         ("Addressed", "Requests addressed to a Fiote"),
-        ("Wake", "The phrase “Hey Fiote”"),
+        ("Wake", "Your recorded phrase"),
         ("Model", "The local speech check"),
     ];
     combo(

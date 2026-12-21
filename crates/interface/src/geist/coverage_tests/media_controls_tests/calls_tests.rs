@@ -119,6 +119,7 @@ pub(super) fn conference(cases:&mut Cases) {
         ("Camera",C::Camera("cam".into())),("Screen",C::Screen(Some(4))),("Application",C::Application(71)),
     ];
     let mut controls = calls::Controls {
+        fiotes:None,
         devices:devices.iter().map(|(name,op)|(name.to_string(),op.clone())).collect(),
         tiles:vec![calls::Tile {name:tile.into(),serial:1,source:MediaSource::new([16,16],|| None)}],
         operable:vec![],participants:vec!["Test guest".into()],

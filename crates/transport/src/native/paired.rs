@@ -213,3 +213,174 @@ impl Client {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reader() -> Permissions {
+        Permissions {
+            read: true,
+            write: false,
+            karma: false,
+            manage_commands: false,
+            execute_commands: false,
+            records: None,
+        }
+    }
+
+    #[test]
+    fn selected_records_bound_both_protein_and_status_writes() {
+        let id = nucleus::new_uid("r");
+        let outside = nucleus::new_uid("r");
+        let mut p = Permissions {
+            write: true,
+            records: Some(vec![id.clone()]),
+            ..reader()
+        };
+        p.validate().unwrap();
+        let mut query: Protein = serde_json::from_value(json!({"source":"record"})).unwrap();
+        query.filter.push(Predicate::UidEq(outside.clone()));
+        p.restrict(&mut query).unwrap();
+        assert_eq!(
+            query.filter,
+            vec![
+                Predicate::UidEq(outside.clone()),
+                Predicate::Any(vec![Predicate::UidEq(id.clone())])
+            ]
+        );
+        assert!(
+            query
+                .fields
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|f| f == "quantity")
+        );
+        query.fields = Some(vec!["extensions".into()]);
+        assert!(p.restrict(&mut query).is_err());
+        query.source = Source::Auth;
+        assert!(reader().restrict(&mut query).is_err());
+        for value in [-1., 0., 1.] {
+            p.authorize(&Action::SetQuantity {
+                target: id.clone(),
+                value,
+            })
+            .unwrap();
+            assert!(
+                p.authorize(&Action::SetQuantity {
+                    target: outside.clone(),
+                    value
+                })
+                .is_err()
+            );
+        }
+        assert!(!p.allows("create-record"));
+        p.karma = true;
+        assert!(p.validate().is_err());
+        p.karma = false;
+        p.records = Some(vec![]);
+        assert!(p.validate().is_err());
+    }
+
+    #[test]
+    fn setup_and_execution_have_distinct_grants() {
+        let mut p = reader();
+        assert!(p.tool(Kind::Query));
+        assert!(!p.tool(Kind::Edit));
+        assert!(!p.allows("save-karma-command"));
+        p.manage_commands = true;
+        assert!(p.allows("save-karma-command"));
+        assert!(!p.allows("save-karma-rule"));
+        p.karma = true;
+        assert!(p.allows("save-karma-rule"));
+        assert!(p.allows("save-karma-frequency"));
+        assert!(!p.allows("run-karma-command"));
+        p.execute_commands = true;
+        p.write = true;
+        p.validate().unwrap();
+        assert!(p.allows("run-karma-command"));
+        assert!(!p.allows("unknown-action"));
+        assert!(!p.tool(Kind::Geist));
+        assert!(!p.tool(Kind::Delegate));
+        assert!(
+            p.authorize(&Action::CreateRecord {
+                kind: RecordKind::Person,
+                slug: None,
+                head: "P".into(),
+                body: String::new(),
+                quantity: 1.
+            })
+            .is_err()
+        );
+        p.read = false;
+        assert!(p.validate().is_err());
+    }
+
+    #[cfg(all(feature = "mcp", unix))]
+    #[tokio::test]
+    async fn a_paired_agent_can_move_a_selected_status_record_through_a_round() {
+        use std::sync::Arc;
+        let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
+        let create = async |name: &str| {
+            engine
+                .act(
+                    Action::CreateRecord {
+                        slug: None,
+                        kind: RecordKind::Plain,
+                        head: name.into(),
+                        body: "round".into(),
+                        quantity: 0.,
+                    },
+                    None,
+                )
+                .await
+                .unwrap()
+                .created
+                .unwrap()
+        };
+        let status = create("Tests").await;
+        let other = create("Private").await;
+        let client = Client {
+            id: nucleus::new_uid("mcp"),
+            name: "automation".into(),
+            permissions: Permissions {
+                write: true,
+                records: Some(vec![status.clone()]),
+                ..reader()
+            },
+        };
+        let session = super::super::NativeTools::paired(engine.clone(), client);
+        let mut tools = fiote::tools::Registry::default();
+        session.register(&mut tools);
+        assert!(tools.definitions().iter().all(|d| !matches!(
+            d.name.as_str(),
+            "lince_geist" | "lince_message" | "lince_delegate"
+        )));
+        let blocked = tools
+            .run("lince_read_record", json!({"record_uid":other}))
+            .await;
+        assert_eq!(blocked["ok"], false, "{blocked}");
+        for (round, value) in [1., 0., -1.].into_iter().enumerate() {
+            let read = tools
+                .run("lince_read_record", json!({"record_uid":status}))
+                .await;
+            assert_eq!(read["ok"], true, "{read}");
+            let args = json!({"request_id":format!("status-{round}"),"read_ids":[read["result"]["read_id"]],
+                "action":serde_json::to_string(&Action::SetQuantity{target:status.clone(),value}).unwrap()});
+            let changed = tools.run("lince_action", args.clone()).await;
+            assert_eq!(changed["ok"], true, "{changed}");
+            assert_eq!(tools.run("lince_action", args).await, changed);
+            let row = store::records::get(&engine.store.pool, &status)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(row.quantity_f64(), value);
+        }
+        session.close().await;
+        let closed = tools
+            .run("lince_read_record", json!({"record_uid":status}))
+            .await;
+        assert_eq!(closed["ok"], false);
+    }
+}

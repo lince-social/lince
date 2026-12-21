@@ -103,14 +103,16 @@ pub enum Source {
     SharedAudio,
     Camera,
     Screen,
+    Fiote,
 }
 
 impl Source {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Microphone,
         Self::SharedAudio,
         Self::Camera,
         Self::Screen,
+        Self::Fiote,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -118,10 +120,11 @@ impl Source {
             Self::SharedAudio => "shared-audio",
             Self::Camera => "camera",
             Self::Screen => "screen",
+            Self::Fiote => "fiote",
         }
     }
     pub(crate) fn audio(self) -> bool {
-        matches!(self, Self::Microphone | Self::SharedAudio)
+        matches!(self, Self::Microphone | Self::SharedAudio | Self::Fiote)
     }
 }
 
@@ -268,10 +271,10 @@ pub struct Peer {
     candidates: usize,
     local_candidates: Vec<Candidate>,
     restarting: bool,
-    sent: [u64; 4],
+    sent: [u64; 5],
     video_sync: [VideoSync; 2],
-    audio: [OpusDecoder; 2],
-    received: [VecDeque<AudioFrame>; 2],
+    audio: [OpusDecoder; 3],
+    received: [VecDeque<AudioFrame>; 3],
     video: Option<VideoReceiver>,
 }
 
@@ -306,13 +309,14 @@ impl Peer {
             candidates: 0,
             local_candidates,
             restarting: false,
-            sent: [0; 4],
+            sent: [0; 5],
             video_sync: Default::default(),
             audio: [
                 OpusDecoder::new(48_000, 1).map_err(error)?,
                 OpusDecoder::new(48_000, 1).map_err(error)?,
+                OpusDecoder::new(48_000, 1).map_err(error)?,
             ],
-            received: [VecDeque::new(), VecDeque::new()],
+            received: Default::default(),
             video: None,
         })
     }
@@ -329,7 +333,10 @@ impl Peer {
     pub fn poll_track(&mut self) -> Option<(Source, Received)> {
         for (index, queue) in self.received.iter_mut().enumerate() {
             if let Some(frame) = queue.pop_front() {
-                return Some((Source::ALL[index], Received::Audio(frame)));
+                return Some((
+                    [Source::Microphone, Source::SharedAudio, Source::Fiote][index],
+                    Received::Audio(frame),
+                ));
             }
         }
         if let Some(video) = &self.video {
@@ -387,7 +394,7 @@ impl Peer {
             } => {
                 if candidate.len() > 4096
                     || mid.len() > 64
-                    || !(0..4).contains(&line)
+                    || !(0..5).contains(&line)
                     || self.candidates >= MAX_SIGNALS
                 {
                     return Err(MediaError("Invalid or excessive network candidates".into()));
@@ -551,7 +558,12 @@ impl Peer {
                     let Some(index) = self.mids.iter().position(|mid| *mid == data.mid) else {
                         continue;
                     };
-                    if index < 2 {
+                    if Source::ALL[index].audio() {
+                        let index = if index == Source::Fiote as usize {
+                            2
+                        } else {
+                            index
+                        };
                         if data.data.len() > 1275 {
                             continue;
                         }
@@ -628,10 +640,12 @@ fn description(sdp: &str) -> Result<Vec<Mid>> {
             candidates += 1;
         }
     }
-    if kinds != ["audio", "audio", "video", "video"] || mids.len() != 4 || candidates > MAX_SIGNALS
+    if kinds != ["audio", "audio", "video", "video", "audio"]
+        || mids.len() != 5
+        || candidates > MAX_SIGNALS
     {
         return Err(MediaError(
-            "Calls require two audio and two video sources".into(),
+            "Calls require three audio and two video sources".into(),
         ));
     }
     Ok(mids)

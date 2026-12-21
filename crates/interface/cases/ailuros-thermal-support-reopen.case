@@ -1,0 +1,63 @@
+# Reopen the four designs and rerun the air design with only a recipient grant.
+case ailuros_thermal_support_reopen
+after "ailuros_thermal_support"
+tags ailuros-journey
+timeout 150
+recipient
+data "ailuros-thermal-support-reopen"
+grant read "ailuros-thermal-support/Supports.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-thermal-support"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-thermal-support"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Supports.ailuros"
+click row "Supports.ailuros"
+wait for button "Open as project" in "Supports.ailuros"
+click button "Open as project" in "Supports.ailuros"
+wait for label "Project revision" in "Supports.ailuros" value "Supports · revision *"
+wait for label "Ailuros Project notice" in "Supports.ailuros" value "Opened Supports *"
+
+click button "Load Spatial support" in "Supports.ailuros"
+wait for label "Spatial support result" in "Supports.ailuros" value "Saved first*rigid reference *-0.010000*loaded displacement *-0.030000*occurrence #1 *in assembly axes*"
+click button "Load Heat network" in "Supports.ailuros"
+wait for label "Heat network result" in "Supports.ailuros" value "Saved first*sample 60/60*60.00000 s*applied 2.00000 W*body bottom 294.35000*mean 294.35000*top 294.35000 K*stored 120.000000 J*"
+click button "Load Warm clearance" in "Supports.ailuros"
+wait for label "Warm clearance result" in "Supports.ailuros" value "Saved first*heat first body last*mean 294.350000 K*warm ok · pass*warm tight · fail*warm limit · uncertain*"
+click field "Warm clearance name" in "Supports.ailuros"
+key Ctrl+A
+type "spring"
+click button "Load Warm clearance" in "Supports.ailuros"
+wait for label "Warm clearance result" in "Supports.ailuros" value "Saved spring*heat first body last*support translation *-0.0300000*warm ok · pass*warm tight · fail*warm limit · uncertain*"
+click field "Warm clearance name" in "Supports.ailuros"
+key Ctrl+A
+type "sink"
+click button "Load Warm clearance" in "Supports.ailuros"
+wait for label "Warm clearance result" in "Supports.ailuros" value "Saved sink*heat linked body last*warm ok · uncertain*nonuniform*"
+click button "Load Vent comparison" in "Supports.ailuros"
+wait for label "Vent comparison result" in "Supports.ailuros" value "Saved first*Heat network cooled*blocked · fresh 0.000000 L/s*applied 1.00000 W*body bottom 293.44802*stored 29.962983 J*original · fresh 0.016390 L/s*applied 1.00000 W*body bottom 293.44418*stored 29.891235 J*replacement · fresh 0.003689 L/s*applied 1.00000 W*body bottom 293.44715*stored 29.946712 J*"
+click field "Warm clearance name" in "Supports.ailuros"
+key Ctrl+A
+type "air"
+click button "Load Warm clearance" in "Supports.ailuros"
+wait for label "Warm clearance result" in "Supports.ailuros" value "Saved air*vents first original body last*warm ok · uncertain*nonuniform*"
+expect button "Run Warm clearance" in "Supports.ailuros" painted
+snapshot "reopened-clearance"
+click field "Heated occurrence" in "Supports.ailuros"
+key Ctrl+A
+type "3"
+click field "Warm gap requirements" in "Supports.ailuros"
+key Ctrl+A
+type "self 3 0.1"
+click button "Save Warm clearance" in "Supports.ailuros"
+wait for label "Ailuros Project notice" in "Supports.ailuros" value "Warm clearance refused · Give a requirement and a different obstacle"
+click button "Load Warm clearance" in "Supports.ailuros"
+click button "Run Warm clearance" in "Supports.ailuros"
+wait for label "Ailuros Project notice" in "Supports.ailuros" value "Warm clearance complete."
+wait for label "Warm clearance result" in "Supports.ailuros" value "Saved air*vents first original body last*warm ok · uncertain*nonuniform*"

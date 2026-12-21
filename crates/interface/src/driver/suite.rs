@@ -1012,6 +1012,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-coupled-reopen.case"),
     ),
     (
+        "ailuros-thermal-support.case",
+        include_str!("../../cases/ailuros-thermal-support.case"),
+    ),
+    (
+        "ailuros-thermal-support-reopen.case",
+        include_str!("../../cases/ailuros-thermal-support-reopen.case"),
+    ),
+    (
         "ailuros-blink-room.case",
         include_str!("../../cases/ailuros-blink-room.case"),
     ),
@@ -2645,6 +2653,8 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_thermal_support",
+            "ailuros_thermal_support_reopen",
             "ailuros_coupled",
             "ailuros_coupled_reopen",
             "ailuros_board_routing",
@@ -2889,7 +2899,9 @@ mod tests {
                 "ailuros_control_boundaries",
                 "ailuros_board_routing",
                 "ailuros_coupled",
-                "ailuros_coupled_reopen"
+                "ailuros_coupled_reopen",
+                "ailuros_thermal_support",
+                "ailuros_thermal_support_reopen"
             ],
             "the phase journeys and installed studies come last"
         );
@@ -2933,6 +2945,8 @@ mod tests {
             "ailuros_board_routing",
             "ailuros_coupled",
             "ailuros_coupled_reopen",
+            "ailuros_thermal_support",
+            "ailuros_thermal_support_reopen",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
@@ -3094,6 +3108,7 @@ mod tests {
             ("ailuros_fmu_reopen", "ailuros_fmu"),
             ("ailuros_operating_point_reopen", "ailuros_operating_point"),
             ("ailuros_coupled_reopen", "ailuros_coupled"),
+            ("ailuros_thermal_support_reopen", "ailuros_thermal_support"),
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),
             ("ailuros_unpack_reopen", "ailuros_unpack"),

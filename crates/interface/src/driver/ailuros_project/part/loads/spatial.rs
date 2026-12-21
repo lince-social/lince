@@ -323,7 +323,9 @@ impl Study<12> for Spatial {
                 .map_err(|_| "Give a mode count from 0 to 12")?,
             ..Default::default()
         };
-        c.frame = (!frame.is_empty()).then_some(frame);
+        c.frame = (!frame.is_empty())
+            .then(|| occurrence_input(&s, &frame))
+            .transpose()?;
         c.reaction = (!reaction.is_empty())
             .then(|| Pick::parse(&reaction))
             .transpose()?;
@@ -368,8 +370,9 @@ impl Study<12> for Spatial {
         let q = orientation(s, c)?;
         let detail = describe(&field.data, query)?;
         let global = if let Some(slot) = &c.frame {
+            let number = member(s, slot)?.number;
             format!(
-                " · occurrence {slot} in assembly axes · displacement {:.6?} mm · reaction {:.5?} N",
+                " · occurrence #{number} [{slot}] in assembly axes · displacement {:.6?} mm · reaction {:.5?} N",
                 lince_scene::doc::rotate(q, field.data.mean_loaded_mm),
                 lince_scene::doc::rotate(q, field.data.reaction_n)
             )
@@ -388,7 +391,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, editor: 
         Spatial(editor.clone()),
         &[
             "Use the open prism or give its path. Assign isotropic youngs_modulus, poisson_ratio in 1 and density. Use left, right, front, back, bottom or top, or a full reference.",
-            "Enter total force and gravity as x,y,z. Give an occurrence slot for assembly axes or leave it blank for part axes. A reaction sample replaces manual force and uses the same site and time fields as Loads and heat.",
+            "Enter total force and gravity as x,y,z. Give an occurrence number or slot for assembly axes or leave it blank for part axes. A reaction sample replaces manual force and uses the same site and time fields as Loads and heat.",
             "Use rigid or three total spring stiffnesses in N/mm along part axes. For contact enter bonded or a friction coefficient to check compression and sticking at each support node.",
             "Inspect node N for displacement, cell N for stress and strain, or mode 1 N for the first shape at node N. Node and cell indices start at 0, x first. Modes use lumped masses at refinement 0 or 1.",
         ],

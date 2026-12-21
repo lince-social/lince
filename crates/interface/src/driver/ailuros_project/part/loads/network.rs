@@ -58,7 +58,9 @@ pub(super) fn parse(
             return Err("Give region, part or @slot, initial K, cells".into());
         };
         studies::name(name)?;
-        let slot = path.strip_prefix('@').map(str::to_owned);
+        let slot = path.strip_prefix('@')
+            .map(|entry| occurrence_input(s, entry))
+            .transpose()?;
         let path = if let Some(id) = &slot {
             member(s, id)?.design
         } else if path.starts_with("mechanical/") {
@@ -316,6 +318,9 @@ pub(super) fn report(t: &Trace, query: &str) -> Result<String, String> {
         frame.balance_w
     )];
     let query = words.next();
+    if words.next().is_some() {
+        return Err("Choose one region or path after the sample".into());
+    }
     if let Some(path) = query
         && let Some(w) = frame.paths_w.get(path)
     {
@@ -489,7 +494,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         view,
         Thermal,
         &[
-            "Separate rows with semicolons. Each region takes a name, part or @occurrence, initial K and cells. Example · body mount 293.15 4",
+            "Separate rows with semicolons. Each region takes a name, part or @occurrence number or slot, initial K and cells. Example · body @1 293.15 4",
             "Connect two ends with conductance W/K and area mm². Example · body.top sink.bottom 2 50. Unconnected sides are insulated.",
             "For an exposed end give film coefficient W/(m² K) and emissivity. Example · sink.top 12 0.5. The ambient also sets enclosure K.",
             "Heat input takes owner, region or end, and watts or a held loss sample. Example · board/U1 body.top 2. Use a board total or individual parts.",
@@ -670,6 +675,7 @@ mod tests {
                 .unwrap()
                 .contains("30.00000 s")
         );
+        assert!(Thermal.inspect(&s, &c, &f, "30 a b").is_err());
         entries[3].push_str("; board b 3");
         assert!(parse(&s, entries).err().unwrap().contains("twice"));
     }

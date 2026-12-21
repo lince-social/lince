@@ -524,6 +524,22 @@ fn solve_oriented(
     })
 }
 
+// Assembly displays one-based occurrence numbers. Resolve them at the editor
+// boundary only. A saved recipe always names the slot, even if the row is
+// later renumbered or another copy of the same part occupies that row.
+fn occurrence_input(s: &Session, entry: &str) -> Result<String, String> {
+    if let Ok(number) = entry.strip_prefix('#').unwrap_or(entry).parse::<usize>() {
+        let doc = s.scene();
+        let root = model::assembly(doc)?.ok_or("Add an assembly occurrence first")?;
+        return model::members(doc, root)
+            .into_iter()
+            .find(|m| m.number == number)
+            .map(|m| m.slot.to_string())
+            .ok_or_else(|| format!("Occurrence {entry} is missing. Pick a new occurrence."));
+    }
+    Ok(member(s, entry)?.slot.to_string())
+}
+
 fn member(s: &Session, slot: &str) -> Result<model::Member, String> {
     let doc = s.scene();
     let root = model::assembly(doc)?.ok_or("Add an assembly occurrence first")?;
@@ -828,7 +844,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, editor: 
     );
     let row = look::wrap_row(w, section);
     let col = look::column(w, row, 2.);
-    caption(w, col, "Mount occurrence · blank for part alone");
+    caption(w, col, "Mount occurrence · number or slot, blank for part alone");
     let occurrence = field(w, col, "Mount occurrence", "", 190.);
     let (v, ed) = (view.clone(), editor.clone());
     look::button(w, row, "Use picked occurrence", move |w| {
@@ -942,7 +958,9 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, editor: 
                     let mut r = recipe(&part, &b, fields.map(|f| look::field_text(w, f)))?;
                     sites::set(&mut r, links.map(|f| look::field_text(w, f)))?;
                     let slot = look::field_text(w, occurrence);
-                    r.occurrence = (!slot.trim().is_empty()).then(|| slot.trim().to_owned());
+                    r.occurrence = (!slot.trim().is_empty())
+                        .then(|| occurrence_input(&shared.session.borrow(), slot.trim()))
+                        .transpose()?;
                     sites::read(&shared.session.borrow(), &b, &r, &mut Inputs::default())?;
                     Ok(r)
                 });

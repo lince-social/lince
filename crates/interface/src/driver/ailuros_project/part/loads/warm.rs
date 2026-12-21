@@ -426,7 +426,7 @@ fn parse(
     s: &Session,
     [slot, source, datum, temp, uncertainty, rules, support]: [String; 7],
 ) -> Result<Config, String> {
-    let _ = member(s, &slot)?;
+    let slot = occurrence_input(s, &slot)?;
     let uncertainty_k = forms::number(&uncertainty)?;
     if uncertainty_k < 0. || !matches!(datum.as_str(), "bottom" | "top") {
         return Err("Choose a datum face and give nonnegative temperature uncertainty".into());
@@ -441,13 +441,13 @@ fn parse(
                         .into(),
                 ),
             };
+        let obstacle = occurrence_input(s, obstacle)?;
         if label.is_empty() || obstacle == slot {
             return Err("Give a requirement and a different obstacle".into());
         }
-        member(s, obstacle)?;
         Ok(Rule {
             label: label.into(),
-            obstacle: obstacle.into(),
+            obstacle,
             minimum_mm,
         })
     })?;
@@ -560,8 +560,8 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
         Warm,
         &[
             "Free expansion from the bottom or top centre of one prism. Surrounding parts stay at reference temperature. A nonuniform profile needs a bending review.",
-            "Use an occurrence slot and mount, heat name region step, or vents name variant region step. Use last for the final sample. Assign thermal_expansion in ppm/K or 1/K.",
-            "For each gap give a label, obstacle slot and minimum mm or @requirement-id and slot. Separate rows with semicolons. Inspect filters by label or result.",
+            "Use an occurrence number or slot and mount, heat name region step, or vents name variant region step. Use last for the final sample. Assign thermal_expansion in ppm/K or 1/K.",
+            "For each gap give a label, obstacle number or slot and minimum mm or @requirement-id and occurrence. Separate rows with semicolons. Inspect filters by label or result.",
             "A saved Spatial support on a fixed neighbour can translate the datum by its mean loaded-face displacement. This assumes a rigid connection without tilt.",
         ],
         [
@@ -652,6 +652,46 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
 mod tests {
     use super::super::tests::{PART, apply, project};
     use super::*;
+    #[test]
+    fn numbered_study_entries_pin_the_slot_when_an_occurrence_is_replaced() {
+        let (mut s, _, _) = project();
+        let add = |s: &mut Session, z: &str| {
+            let d = |text| lince_ailuros_project::scene::parse_decimal(text).unwrap();
+            let (ops, slot) =
+                model::add_occurrence(s.scene(), PART, [d("0"), d("0"), d(z)], d("0")).unwrap();
+            apply(s, Edit::Scene(ops));
+            slot.to_string()
+        };
+        let mount = add(&mut s, "0");
+        let cap = add(&mut s, "5.5");
+        assert_eq!(occurrence_input(&s, "#1").unwrap(), mount);
+        assert_eq!(occurrence_input(&s, &cap).unwrap(), cap);
+        assert!(occurrence_input(&s, "0").is_err());
+        assert!(occurrence_input(&s, "3").is_err());
+        let input = |gap: &str| {
+            ["1", "mount", "bottom", "293.15", "0", gap, ""].map(str::to_owned)
+        };
+        let design = parse(&s, input("limit 2 0.49")).unwrap();
+        assert_eq!(design.slot, mount);
+        assert_eq!(design.rules[0].obstacle, cap);
+        assert!(parse(&s, input(&format!("self {mount} 0.1"))).is_err());
+        let heat = network::parse(
+            &s,
+            ["body @2 293.15 4", "", "", "board body 1", "293.15", "1,60"]
+                .map(str::to_owned),
+        )
+        .unwrap();
+        assert_eq!(heat.parts[0].slot.as_deref(), Some(cap.as_str()));
+        assert!(member(&s, "2").is_err());
+        s.undo().unwrap();
+        let replacement = add(&mut s, "5.5");
+        assert_ne!(cap, replacement);
+        assert_eq!(occurrence_input(&s, "2").unwrap(), replacement);
+        assert!(parse(&s, Warm.fields(&design)).is_err());
+        assert!(network::assemble(&s, &heat, &mut Inputs::default()).is_err());
+        assert_eq!(member(&s, &mount).unwrap().number, 1);
+    }
+
     #[test]
     fn warm_clearance_in_the_solved_assembly() {
         let (mut s, _, _) = project();

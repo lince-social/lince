@@ -1,0 +1,410 @@
+# The mount is 100 × 8 × 5 mm at 50 GPa. A 200 N compression gives 5 MPa and 0.010 mm shortening.
+# A 10,000 N/mm support adds 0.020 mm travel. Gravity on 10 g adds 0.0981 N.
+# The insulated plate stores 2 W × 60 s. Its 100 J/K capacity gives a rise of 1.2 K.
+# A 5 mm thickness at 10 ppm/K grows 0.000060 mm. Its initial gap to the third copy is 0.500000 mm.
+# For each slab take capacities [12.5,25,25,25,12.5] J/K and four links of 0.64 W/K.
+# Join the ends with 2 W/K. Solve the resulting line by elimination at 1 s steps.
+# Vents use a 1 Pa fan with 1000 Pa s/m³ slope. Each slit has resistance 12 μ L/(w h³).
+# For 64 slices the integral of the parabolic profile has factor 4095/4096.
+# At the exposed bottom add 0.008 + 0.8 × 1200 × flow W/K to the first diagonal.
+case ailuros_thermal_support
+tags ailuros-journey
+timeout 360
+recipient
+data "ailuros-thermal-support"
+grant create "ailuros-thermal-support/Supports.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Supports"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Supports · unsaved draft"
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "mount"
+click button "New part" in "Ailuros Project"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "100 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "5 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 4000 within 0.01
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "alloy"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "synthetic control"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "2500"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "kg/m3"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "25"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "youngs_modulus"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "GPa"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.5"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "thermal_conductivity"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "W/(m K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "specific_heat"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "10000"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "J/(kg K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "poisson_ratio"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "thermal_expansion"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "ppm/K"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.1"
+click button "Add property" in "Ailuros Project"
+click button "Start material" in "Ailuros Project"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "alloy@1"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/mount.json · alloy@1*"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/mount.json"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 1 (mechanical/mount.json)*"
+# Frame centre is (60,0) and the radius is sqrt(220² + 8² + 5²) / 2.
+# At 128 px / radius the part centres lie 69.75 px to either side of (240,160).
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "120, 0, 0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 2 (mechanical/mount.json)*"
+click button "Assembly overhead" in "Ailuros Project"
+click button "Frame assembly" in "Ailuros Project"
+drag image "Assembly view" in "Ailuros Project" from 170 160 to 171 160
+drag image "Assembly view" in "Ailuros Project" from 310 160 to 311 160
+wait for label "Picked faces" in "Ailuros Project" value "First face: occurrence 1 (mechanical/mount.json) body top at * · second face: occurrence 2 (mechanical/mount.json) body top at *"
+click button "Mate" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mated occurrence 1 * to occurrence 2 * as fixed*"
+# The second copy is inverted, occupying z=5..10. The third is a separate cap.
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, 10.5"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 3 (mechanical/mount.json)*"
+# Compression on a compliant seat. The opposite force would separate it.
+click field "Face force N" in "Ailuros Project"
+key Ctrl+A
+type "-200,0,0"
+click field "Fastening N/mm" in "Ailuros Project"
+key Ctrl+A
+type "10000,10000,10000"
+click field "Seat contact" in "Ailuros Project"
+key Ctrl+A
+type "0.3"
+click field "Mode count" in "Ailuros Project"
+key Ctrl+A
+type "4"
+click field "Support occurrence" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Inspect support mesh" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "grid *volume 4000.000 mm³*left*right*40.0000 mm²"
+click button "Save Spatial support" in "Ailuros Project"
+click button "Run Spatial support" in "Ailuros Project"
+wait for label "Spatial support result" in "Ailuros Project" value "Saved first*part axes*0.010000 kg*rigid reference *-0.010000*loaded displacement *-0.030000*reaction *200.00000*undamped modes*Hz*cell 0*stress xx yy zz xy yz xz *-5.000000*MPa*strain *-0.0001000*occurrence #1 *in assembly axes*"
+click field "Spatial support inspect" in "Ailuros Project"
+key Ctrl+A
+type "mode 1 2"
+wait for label "Spatial support result" in "Ailuros Project" value "Saved first*Mode 1*Hz*node 2*part axes*relative to peak*residual*"
+click field "Spatial support inspect" in "Ailuros Project"
+key Ctrl+A
+type "node 0"
+wait for label "Spatial support result" in "Ailuros Project" value "Saved first*node 0*displacement*reaction*"
+click field "Face force N" in "Ailuros Project"
+key Ctrl+A
+type "200,0,0"
+click button "Run Spatial support" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Spatial support refused*Inputs changed*"
+click button "Save Spatial support" in "Ailuros Project"
+click button "Run Spatial support" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*separate*"
+click button "Undo" in "Ailuros Project"
+click button "Load Spatial support" in "Ailuros Project"
+wait for label "Spatial support result" in "Ailuros Project" value "Stale result · recipe changed. Repeat the study."
+click button "Run Spatial support" in "Ailuros Project"
+wait for label "Spatial support result" in "Ailuros Project" value "Saved first*rigid reference *-0.010000*loaded displacement *-0.030000*"
+click field "Spatial support name" in "Ailuros Project"
+key Ctrl+A
+type "gravity"
+click field "Face force N" in "Ailuros Project"
+key Ctrl+A
+type "0,0,0"
+click field "Gravity m/s²" in "Ailuros Project"
+key Ctrl+A
+type "0,0,-9.81"
+click field "Seat contact" in "Ailuros Project"
+key Ctrl+A
+type "bonded"
+click field "Fastening N/mm" in "Ailuros Project"
+key Ctrl+A
+type "rigid"
+click field "Mode count" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Save Spatial support" in "Ailuros Project"
+click button "Run Spatial support" in "Ailuros Project"
+wait for label "Spatial support result" in "Ailuros Project" value "Saved gravity*0.010000 kg*reaction *0.09810* N*"
+expect button "Run Spatial support" in "Ailuros Project" painted
+snapshot "spatial-support"
+# Physical occurrences distinguish the mount and the cap even with a common design.
+click field "Heat regions" in "Ailuros Project"
+key Ctrl+A
+type "body @2 293.15 4"
+click field "Region sources" in "Ailuros Project"
+key Ctrl+A
+type "board body 2"
+click button "Save Heat network" in "Ailuros Project"
+click button "Run Heat network" in "Ailuros Project"
+wait for label "Heat network result" in "Ailuros Project" value "Saved first*sample 60/60*60.00000 s*applied 2.00000 W*body bottom 294.35000*mean 294.35000*top 294.35000 K*stored 120.000000 J*"
+click field "Heat network inspect" in "Ailuros Project"
+key Ctrl+A
+type "30 body"
+wait for label "Heat network result" in "Ailuros Project" value "Saved first*sample 30/60*mean 293.75000*stored 60.000000 J*"
+click field "Heat network inspect" in "Ailuros Project"
+key Ctrl+A
+type "61"
+wait for label "Heat network result" in "Ailuros Project" value "Choose a sample below 61"
+click field "Heat network inspect" in "Ailuros Project"
+key Ctrl+A
+type "last"
+click field "Heated occurrence" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Temperature field" in "Ailuros Project"
+key Ctrl+A
+type "heat first body last"
+click field "Expansion datum" in "Ailuros Project"
+key Ctrl+A
+type "top"
+click field "Temperature error K" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Warm gap requirements" in "Ailuros Project"
+key Ctrl+A
+type "ok 3 0.49; tight 3 0.49999; limit 3 0.49994"
+click button "Save Warm clearance" in "Ailuros Project"
+click button "Run Warm clearance" in "Ailuros Project"
+wait for label "Warm clearance result" in "Ailuros Project" value "Saved first*heat first body last*mean 294.350000 K*warm ok · pass*warm tight · fail*warm limit · uncertain*"
+click button "Save thermal revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-thermal-support"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-thermal-support"
+click field "Name" in "File picker"
+type "Supports.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+wait for label "Save replies" in "Ailuros Project" number 1
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Supports · revision * · digest *"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+click field "New thermal design" in "Ailuros Project"
+key Ctrl+A
+type "first"
+click field "Alternate study" in "Ailuros Project"
+key Ctrl+A
+type "first"
+click button "Alternate support" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Choose an unused name*"
+click field "New thermal design" in "Ailuros Project"
+key Ctrl+A
+type "spring"
+click field "Alternate study" in "Ailuros Project"
+key Ctrl+A
+type "first"
+click button "Alternate support" in "Ailuros Project"
+click button "Run Warm clearance" in "Ailuros Project"
+wait for label "Warm clearance result" in "Ailuros Project" value "Saved spring*heat first body last*support translation *-0.0300000*warm ok · pass*warm tight · fail*warm limit · uncertain*"
+click button "Save thermal revision" in "Ailuros Project"
+wait for label "Save replies" in "Ailuros Project" number 2
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Supports · revision * · digest *"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+click field "Warm clearance name" in "Ailuros Project"
+key Ctrl+A
+type "first"
+click button "Load Warm clearance" in "Ailuros Project"
+click field "Heat network name" in "Ailuros Project"
+key Ctrl+A
+type "linked"
+click field "Heat regions" in "Ailuros Project"
+key Ctrl+A
+type "body @2 293.15 4; base @1 293.15 4"
+click field "Thermal contacts" in "Ailuros Project"
+key Ctrl+A
+type "body.top base.top 2 800"
+click field "Region sources" in "Ailuros Project"
+key Ctrl+A
+type "board/U1 body 2; board base 3"
+click button "Save Heat network" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Heat network refused*twice*"
+click field "Region sources" in "Ailuros Project"
+key Ctrl+A
+type "board/U1 body 2"
+click button "Save Heat network" in "Ailuros Project"
+click button "Run Heat network" in "Ailuros Project"
+wait for label "Heat network result" in "Ailuros Project" value "Saved linked*sample 60/60*applied 2.00000 W*base bottom*stored 13.301156 J*body bottom 294.34188*stored 106.698844 J*body.top>base.top · 0.32612 W*loss over run*"
+click field "Heat network inspect" in "Ailuros Project"
+key Ctrl+A
+type "30 body.top>base.top"
+wait for label "Heat network result" in "Ailuros Project" value "Saved linked*sample 30/60*body.top>base.top · 0.2310359 W*"
+click field "Heat network inspect" in "Ailuros Project"
+key Ctrl+A
+type "30 body extra"
+wait for label "Heat network result" in "Ailuros Project" value "Choose one region or path after the sample"
+click field "Heat network inspect" in "Ailuros Project"
+key Ctrl+A
+type "last"
+click field "New thermal design" in "Ailuros Project"
+key Ctrl+A
+type "sink"
+click field "Alternate study" in "Ailuros Project"
+key Ctrl+A
+type "linked body last"
+click button "Alternate spreader" in "Ailuros Project"
+click button "Run Warm clearance" in "Ailuros Project"
+wait for label "Warm clearance result" in "Ailuros Project" value "Saved sink*heat linked body last*warm ok · uncertain*nonuniform*"
+click button "Save thermal revision" in "Ailuros Project"
+wait for label "Save replies" in "Ailuros Project" number 3
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Supports · revision * · digest *"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+# Same heat source and air. Change only the outlet geometry.
+click field "Heat network name" in "Ailuros Project"
+key Ctrl+A
+type "cooled"
+click field "Heat regions" in "Ailuros Project"
+key Ctrl+A
+type "body @2 293.15 4"
+click field "Thermal contacts" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+click field "Surface losses" in "Ailuros Project"
+key Ctrl+A
+type "body.bottom 10 0"
+click field "Region sources" in "Ailuros Project"
+key Ctrl+A
+type "board body 1"
+click field "Heat time" in "Ailuros Project"
+key Ctrl+A
+type "1,30"
+click field "Heat network inspect" in "Ailuros Project"
+key Ctrl+A
+type "last"
+click button "Save Heat network" in "Ailuros Project"
+click button "Run Heat network" in "Ailuros Project"
+wait for label "Heat network result" in "Ailuros Project" value "Saved cooled*sample 30/30*applied 1.00000 W*body.bottom to ambient*W*loss over run*"
+click field "Vent heat study" in "Ailuros Project"
+key Ctrl+A
+type "cooled"
+click field "Fluid assumptions" in "Ailuros Project"
+key Ctrl+A
+type "0.00002,1.2,1000"
+click field "Vent passages" in "Ailuros Project"
+key Ctrl+A
+type "fan base ambient box 100 100 2 100 1 1; exhaust pod box ambient 100 100 2 100"
+click field "Block passage" in "Ailuros Project"
+key Ctrl+A
+type "exhaust"
+click field "Replace module" in "Ailuros Project"
+key Ctrl+A
+type "pod"
+click field "Replacement passages" in "Ailuros Project"
+key Ctrl+A
+type "new spare box ambient 100 100 1 100"
+click field "Intake cooling" in "Ailuros Project"
+key Ctrl+A
+type "fan body.bottom 0.8"
+click button "Save Vent comparison" in "Ailuros Project"
+click button "Run Vent comparison" in "Ailuros Project"
+wait for label "Vent comparison result" in "Ailuros Project" value "Saved first*Heat network cooled*blocked · fresh 0.000000 L/s*applied 1.00000 W*body bottom 293.44802*stored 29.962983 J*original · fresh 0.016390 L/s*applied 1.00000 W*body bottom 293.44418*stored 29.891235 J*replacement · fresh 0.003689 L/s*applied 1.00000 W*body bottom 293.44715*stored 29.946712 J*"
+expect button "Run Vent comparison" in "Ailuros Project" painted
+snapshot "vents"
+click field "New thermal design" in "Ailuros Project"
+key Ctrl+A
+type "air"
+click field "Alternate study" in "Ailuros Project"
+key Ctrl+A
+type "first original body last"
+click button "Alternate vent" in "Ailuros Project"
+click button "Run Warm clearance" in "Ailuros Project"
+wait for label "Warm clearance result" in "Ailuros Project" value "Saved air*vents first original body last*warm ok · uncertain*nonuniform*"
+expect button "Run Warm clearance" in "Ailuros Project" painted
+snapshot "warm-gap"
+click button "Save thermal revision" in "Ailuros Project"
+wait for label "Save replies" in "Ailuros Project" number 4
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Supports · revision * · digest *"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"

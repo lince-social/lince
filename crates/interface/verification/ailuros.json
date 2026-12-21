@@ -3873,6 +3873,21 @@
      "tolerance": "0.000001 mm location and exact identity",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Select supports, heat inputs and faces of numbered occurrences in a fixed assembly",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_thermal_support"
+     },
+     "positive": "Pick opposite copies, solve the joint, load the plate and check the mesh and reactions",
+     "failure": "A missing occurrence, inverted support, unresolved link or unmeasured field fails",
+     "expected": "A 4000 cubic millimetre support has 40 square millimetres of loaded area, reacts with 200 N and weighs 0.09810 N",
+     "independent": "Multiply 100 by 8 by 5 for volume and 0.010 kg by 9.81 for weight",
+     "units": "mm², mm³ and N",
+     "tolerance": "exact displayed precision",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
     }
    ]
   },
@@ -3938,6 +3953,54 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Bind saved fields to immutable occurrence identities through a rejected and undone load",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_thermal_support"
+     },
+     "positive": "Change traction after a solve, refuse unsaved inputs and rerun after undoing the failed seat",
+     "failure": "Showing a stale displacement as current or running different inputs fails",
+     "expected": "The opposite traction separates the seat. Undo leaves the failed attempt visible until a new solve recovers 0.030000 mm compression",
+     "independent": "Add the 0.010 mm axial compression to the 200 N divided by 10000 N/mm spring movement",
+     "units": "mm and run state",
+     "tolerance": "exact displayed precision",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Reopen the stored assembly, field records and study variants without the original session",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_thermal_support_reopen"
+     },
+     "positive": "Follow a read grant to the final package, inspect both rigid and spring results and repeat the saved vent clearance",
+     "failure": "A lost attempt, missing result, wrong installation path or hidden stale input fails",
+     "expected": "The selected support is still the first occurrence with axial compression 0.010000 mm and total displacement 0.030000 mm",
+     "independent": "Read the stored results through an independent recipient and compare them to load, area and stiffness",
+     "units": "mm and saved study states",
+     "tolerance": "exact displayed precision",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Resolve occurrence numbers only while accepting typed study inputs",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/part/loads/warm.rs",
+       "name": "numbered_study_entries_pin_the_slot_when_an_occurrence_is_replaced"
+      }
+     },
+     "positive": "Add two instances of the same prism, bind heat and a clearance to their numbers and replace the second instance",
+     "failure": "A removed slot must stay unresolved even when an identical design takes the old row",
+     "expected": "The new number 2 is selectable but the original heat and clearance references both refuse it",
+     "independent": "Compare against the slot allocated by each independent scene edit. Check two spellings of the same part cannot define a self gap",
+     "units": "occurrence numbers, slot identities and refusals",
+     "tolerance": "exact",
+     "evidence": "Interface regression log for numbered study bindings",
      "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
     }
    ]
@@ -4068,6 +4131,21 @@
      "tolerance": "1e−8 J",
      "evidence": "Original face mapping and stale result",
      "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Inspect support mesh cells, modal vectors and reactions on the installed assembly",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_thermal_support"
+     },
+     "positive": "Inspect a prism with bonded and compliant connections, the first displacement node, a stress cell and a mode",
+     "failure": "A mislabeled face, missing mode, wrong area or lost reaction fails",
+     "expected": "Left support, 40 square millimetres on the right, 0.010000 kg and a first mode with a residual",
+     "independent": "Area is 8 times 5. Density is 2500 kilograms per cubic metre over four cubic centimetres",
+     "units": "mm², kg, Hz and N",
+     "tolerance": "exact displayed geometry and mass",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
     }
    ]
   },
@@ -4130,6 +4208,21 @@
      "units": "Hz",
      "tolerance": "predeclared combined uncertainty",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Compare a seated mount to the rigid reference, then apply pure gravity",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_thermal_support"
+     },
+     "positive": "Run a 200 N compressive load on 10000 N/mm fastening and try to pull the seat apart",
+     "failure": "Separation treated as sticking, a stale result or an ignored weight fails",
+     "expected": "Negative 5 MPa axial stress, negative 0.0001000 strain, 0.030000 mm total compression, then 0.09810 N supported weight",
+     "independent": "Divide load by 40 square millimetres and stress by 50 GPa. Add the spring movement separately",
+     "units": "MPa, strain, mm and N",
+     "tolerance": "exact displayed precision",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
     }
    ]
@@ -4197,6 +4290,21 @@
      "tolerance": "0.1% relative",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Run single and linked heat networks through the project controls",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_thermal_support"
+     },
+     "positive": "Use 2 W for 60 seconds, inspect the midpoint, couple the second physical copy and select a contact path",
+     "failure": "Reject overlapping board totals, two simultaneous filters or a sample outside the trace",
+     "expected": "The insulated body stores 120 J. At 60 seconds the linked bodies hold 106.698844 and 13.301156 J. The link passes 0.2310359 W at 30 seconds",
+     "independent": "Solve the ten-node line by tridiagonal elimination with 12.5 and 25 J/K capacities, 0.64 W/K per segment and 2 W/K at the joint",
+     "units": "J, K and W",
+     "tolerance": "exact displayed precision",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
     }
    ]
   },
@@ -4260,6 +4368,21 @@
      "tolerance": "declared measurement bounds",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
      "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Compare the original outlet, a blockage and a replacement against the same recorded watt",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_thermal_support"
+     },
+     "positive": "Attach air cooling to the exposed plate bottom and compare all three 30 second records",
+     "failure": "A missing variant, altered heat input or a changed channel law fails",
+     "expected": "Blocked flow is zero. The original passes 0.016390 L/s and the replacement 0.003689 L/s with retained heats of 29.891235 and 29.946712 J",
+     "independent": "Use the parabolic slit integral with the 64-interval trapezoid factor, linear fan slope and single-pass heat capacity at the first node",
+     "units": "L/s, W, K and J",
+     "tolerance": "exact displayed precision",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
     }
    ]
   },
@@ -4307,6 +4430,36 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Carry heat and fixed support results into gap decisions and save four separate revisions",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_thermal_support"
+     },
+     "positive": "Place the plate 0.5 mm below the cap and branch into spring, spreader and vent designs",
+     "failure": "Refuse replacing a named design and avoid claiming clearance for an unresolved temperature gradient",
+     "expected": "A 1.2 K rise leaves a nominal 0.499940 mm gap. Limits at 0.49, 0.49999 and 0.49994 pass, fail and remain uncertain",
+     "independent": "Apply 10 ppm/K to 5 mm with one percent uncertainty and add the distinct support displacement",
+     "units": "mm, K, save replies and classifications",
+     "tolerance": "exact classifications and displayed precision",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
+    },
+    {
+     "claim": "Keep the baseline and all three thermal alternatives available after save and reopen",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_thermal_support_reopen"
+     },
+     "positive": "Check four named alternatives, use a self obstacle and restore the vent alternative",
+     "failure": "A self gap must be refused and a nonuniform field must require review after a repeat",
+     "expected": "Baseline and spring retain three distinct gap outcomes. The spreader and vent require bending review. The saved vent result can be recomputed",
+     "independent": "The cap starts 0.5 mm away and uniform strain closes 0.000060 mm. Nonuniform fields do not justify a uniform growth guarantee",
+     "units": "design names and classifications",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_NHMVSX24ZP1C3B0HDR907RWT43"
     }
    ]

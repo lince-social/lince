@@ -238,6 +238,31 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     }
 }
 
+/// A thread can belong to one Fiote and ask another to answer. Use the
+/// actual failed participant for a repair, even if Automatic has since
+/// changed. With several failures the general button has no unique target.
+fn provider_recipient(s: &Value) -> Option<String> {
+    let (people, chosen) = addressable(s);
+    let mut failed = people
+        .iter()
+        .filter(|p| p.fiote() && p.activity == "failed");
+    if let Some(first) = failed.next() {
+        return failed.next().is_none().then(|| first.id.clone());
+    }
+    let mut recipients = chosen.iter().filter(|(_, always)| *always);
+    let (id, _) = recipients.next()?;
+    if recipients.next().is_some() {
+        return None;
+    }
+    if id == AUTOMATIC {
+        return s["intake"]["record"].as_str().map(str::to_owned);
+    }
+    people
+        .iter()
+        .any(|p| p.fiote() && p.id == *id)
+        .then(|| id.clone())
+}
+
 /// No account yet (Fiote.md, Conversation, Moments): the portrait, "Connect a provider to talk
 /// with Fiote" and **Connect a provider**, then "You can write to people without one". The
 /// composer under it works. Nothing once an account exists; an Off Fiote says so on the next
@@ -282,7 +307,16 @@ fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             let buttons = w.node(moment, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
             let q = p.clone();
             let connect = main_button(w, buttons, "Connect a provider", move |w| {
-                settings::connect(&q, w)
+                let recipient = q
+                    .data
+                    .borrow()
+                    .as_ref()
+                    .and_then(|s| provider_recipient(&s.visible));
+                if let Some(id) = recipient {
+                    settings::connect_for(&q, w, &id);
+                } else {
+                    settings::connect(&q, w);
+                }
             });
             w.part_key(connect, "geist-authority");
             look::paragraph(
@@ -1108,7 +1142,29 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::moving;
+    use super::{moving, provider_recipient};
+
+    #[test]
+    fn a_provider_repair_follows_the_reply_even_after_automatic_changes() {
+        let mut state = serde_json::json!({
+            "intake":{"record":"first"},
+            "recipients":[{"id":"automatic","mode":"always"}],
+            "participants":[
+                {"id":"first","name":"Design","kind":"fiote"},
+                {"id":"second","name":"Design","kind":"fiote"},
+                {"id":"friend","kind":"person"}
+            ]
+        });
+        assert_eq!(provider_recipient(&state).as_deref(), Some("first"));
+        state["recipients"][0]["id"] = "friend".into();
+        assert_eq!(provider_recipient(&state), None);
+        state["recipients"][0]["id"] = "first".into();
+        assert_eq!(provider_recipient(&state).as_deref(), Some("first"));
+        state["participants"][1]["activity"] = "failed".into();
+        assert_eq!(provider_recipient(&state).as_deref(), Some("second"));
+        state["participants"][0]["activity"] = "failed".into();
+        assert_eq!(provider_recipient(&state), None);
+    }
 
     #[test]
     fn a_workspace_decision_leaves_other_speakers_visible_and_both_replies_stoppable() {

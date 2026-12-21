@@ -3,8 +3,8 @@
 //! own threads; one line per Fiote in To with its model and thinking for this thread, or "Lince
 //! picks who answers" in their place while Automatic is chosen; then To, with faces and names,
 //! which opens the picker; then the message, with + and Send under it, as in a conversation.
-//! Enter creates the thread and sends the text once, as any message. Leaving creates nothing and
-//! keeps the draft.
+//! Enter creates the thread and sends the text once. If Automatic first needs an account,
+//! it opens the same provider setup as the inline button. Leaving keeps the draft.
 use super::*;
 use lince_content::{
     bus::{FieldId, SubDemand, SubId},
@@ -919,7 +919,7 @@ fn nobody_answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, first: &str, no
     let (q, record) = (p.clone(), first.to_owned());
     let b = if no_account {
         plain(w, line, "Connect a provider", move |w| {
-            settings::connect(&q, w)
+            settings::connect_for(&q, w, &record)
         })
     } else {
         plain(w, line, "Choose a model", move |w| {
@@ -1114,6 +1114,29 @@ fn add_panel(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>
 /// The name of **+** under a message.
 const ADD: &str = "Add to message";
 
+/// With no accounts, use the same Fiote as the inline repair. People
+/// and standalone agents need no provider. A group may include both.
+fn first_connection(p: &Panel, w: &World, fresh: &Fresh) -> Option<String> {
+    if !w.peek(p.accounts)?.as_array()?.is_empty() {
+        return None;
+    }
+    let dashboards = w.peek(p.dashboards).flatten();
+    let data = p.data.borrow();
+    let status = dashboards.as_ref().or(data.as_ref())?;
+    let s = &status.visible;
+    let id = if fresh.automatic {
+        text(&s["intake"], "record")
+    } else if let [id] = fresh.to.as_slice() {
+        id
+    } else {
+        return None;
+    };
+    let fiote = array(&s["fiotes"])
+        .iter()
+        .find(|f| text(f, "record") == id)?;
+    (fiote["dashboard"]["ready"] == false).then(|| id.to_owned())
+}
+
 /// Creates the thread with its recipients and choices, then shows it; its first message goes
 /// from its composer, once.
 fn send(p: &Rc<Panel>, w: &mut World, field: NodeIdx, busy: &Rc<Cell<bool>>) {
@@ -1123,6 +1146,11 @@ fn send(p: &Rc<Panel>, w: &mut World, field: NodeIdx, busy: &Rc<Cell<bool>>) {
         return;
     }
     let fresh = p.fresh.borrow().clone();
+    // Connecting must never send the draft on the person's behalf.
+    if let Some(id) = first_connection(p, w, &fresh) {
+        settings::connect_for(p, w, &id);
+        return;
+    }
     if busy.replace(true) {
         return;
     }

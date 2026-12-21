@@ -252,11 +252,11 @@ impl Lacks {
         };
         // One step at a time: a provider first; its page (model, On) once one is connected.
         if self.provider {
-            let q = p.clone();
+            let (q, record) = (p.clone(), id.to_owned());
             add(
                 w,
                 "Connect a provider",
-                Rc::new(move |w: &mut World| settings::connect(&q, w)),
+                Rc::new(move |w: &mut World| settings::connect_for(&q, w, &record)),
             );
             return;
         }

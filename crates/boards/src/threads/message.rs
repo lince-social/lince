@@ -309,10 +309,20 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
         Visual::NONE,
     );
     w.effect(move |w| {
-        if &*s.text(w, r, s.f.state) == "interrupted"
-            && !(s.single && s.text(w, r, s.f.body).ends_with("Stopped by you."))
-        {
-            kit::label(w, state_line, 12.0, kit::INK, "Interrupted");
+        if &*s.text(w, r, s.f.state) == "interrupted" {
+            // In Fiote, a failed reply already ends with its explanation.
+            // Keep the generic marker for an abrupt interruption with none.
+            let explained = s.single && {
+                let body = s.text(w, r, s.f.body);
+                let end = body.rsplit("\n\n").next().unwrap_or_default();
+                end == "Stopped by you."
+                    || end.starts_with("Fiote could not answer: ")
+                    || end.starts_with("Fiote could not start: ")
+                    || end.starts_with("Fiote stopped: ")
+            };
+            if !explained {
+                kit::label(w, state_line, 12.0, kit::INK, "Interrupted");
+            }
         }
         let delivery = s.text(w, r, s.f.delivery);
         if private && !delivery.is_empty() {

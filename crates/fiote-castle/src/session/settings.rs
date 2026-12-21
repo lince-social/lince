@@ -307,8 +307,10 @@ pub(super) fn open_account_of(p: &Rc<Panel>, w: &mut World, fiote: &str) {
 
 /// Opens Connect a provider for Fiote `record`: what it connects goes to that Fiote, which it
 /// turns on, and then the page it was opened from shows again.
-fn connect_for(p: &Rc<Panel>, w: &mut World, record: &str) {
-    p.settings.for_fiote.replace(Some(record.to_owned()));
+pub(super) fn connect_for(p: &Rc<Panel>, w: &mut World, record: &str) {
+    p.settings
+        .for_fiote
+        .replace((!record.is_empty()).then(|| record.to_owned()));
     open_connect(p, w);
 }
 

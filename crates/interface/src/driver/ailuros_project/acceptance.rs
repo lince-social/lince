@@ -511,6 +511,19 @@ fn samples(text: &str) -> Result<Vec<Sample>, String> {
         })
         .collect()
 }
+/// Pin both the members present at measurement and the complete fitted
+/// configuration. An added module is also a change.
+fn same_configuration(s: &Session, p: &Plan) -> Result<(), String> {
+    let now = build(s, p.build.configuration.clone())?;
+    if now.units != p.build.units
+        || now.firmware != p.build.firmware
+        || now.inputs != p.build.inputs
+    {
+        return Err("The built configuration changed. Freeze new criteria.".into());
+    }
+    Ok(())
+}
+
 fn scope(
     w: &mut World,
     s: &Session,
@@ -523,13 +536,7 @@ fn scope(
     if correction::same_limit(s, &p)? {
         correction::required(s, &p)?;
     }
-    let now = build(s, p.build.configuration.clone())?;
-    if now.units != p.build.units
-        || now.firmware != p.build.firmware
-        || now.inputs != p.build.inputs
-    {
-        return Err("The built configuration changed. Freeze new criteria.".into());
-    }
+    same_configuration(s, &p)?;
     let inputs = values(w, fields);
     name(&inputs[0])?;
     if s.bytes_of(&Run::path(&inputs[0])).is_some() {

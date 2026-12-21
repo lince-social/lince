@@ -15,6 +15,15 @@ pub(super) fn example() -> Session {
 
 const BOARD: &str = "electronics/divider.kicad_pcb";
 
+/// An inspected and accepted release for the independent repair report.
+pub(in super::super) fn accepted_board() -> Session {
+    let mut session = example();
+    let prepared = prepare(&session, "board", None, "m").expect("prepared");
+    inspect(&mut session, &prepared);
+    accepted::accept(&mut session, &prepared, "2026-12-18T12:00:00Z").expect("accepted");
+    session
+}
+
 /// The board delivery presents every section together, reads the accepted layout back from its
 /// own IPC-2581C bytes, and writes nothing; no material and no recorded inspection block it.
 #[test]

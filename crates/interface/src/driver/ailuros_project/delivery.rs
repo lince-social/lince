@@ -1589,4 +1589,4 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -66,7 +66,13 @@ fn release(s: &Session) -> Result<delivery::accepted::Record, String> {
     }
     Ok(record)
 }
-fn verified(s: &Session, r: &Rebuild) -> Result<Pins, String> {
+struct Verified {
+    pins: Pins,
+    independence: Vec<String>,
+    open: Vec<String>,
+}
+
+fn verified(s: &Session, r: &Rebuild) -> Result<Verified, String> {
     name(&r.id)?;
     for (field, v) in [
         ("a clean installation", &r.installation),
@@ -132,7 +138,7 @@ fn verified(s: &Session, r: &Rebuild) -> Result<Pins, String> {
     let (station, now) = at.build.unit(&at.sensor)?;
     if seat != station
         || now.serial == was.serial
-        || now.exchange != was.exchange.saturating_add(1)
+        || was.exchange.checked_add(1) != Some(now.exchange)
         || at.workload != head.workload
     {
         return Err(
@@ -156,6 +162,12 @@ fn verified(s: &Session, r: &Rebuild) -> Result<Pins, String> {
     {
         return Err("Finish the observed head exchange in Physical units.".into());
     }
+    // Reconciliation deliberately allows historical installations to be
+    // inspected. A new capability claim must still describe the assembly
+    // and firmware that actually passed the held-out trial.
+    h.build.current(s)?;
+    same_configuration(s, &h)?;
+    sequence::ready(s, &h)?;
     let release = release(s)?;
     let (_, blocks) = reconcile(s, &h)?;
     if !blocks.is_empty() {
@@ -197,6 +209,9 @@ fn verified(s: &Session, r: &Rebuild) -> Result<Pins, String> {
     keys.insert(r.firmware.clone());
     keys.extend(release.files.into_iter().map(|f| f.path));
     keys.extend(h.build.inputs.keys().cloned());
+    if let Some(guard) = &h.safety {
+        keys.extend(guard.pins.keys().cloned());
+    }
     keys.extend(
         s.sources()
             .keys()
@@ -205,7 +220,8 @@ fn verified(s: &Session, r: &Rebuild) -> Result<Pins, String> {
             })
             .cloned(),
     );
-    keys.iter()
+    let pins = keys
+        .iter()
         .map(|path| {
             Ok((
                 path.clone(),
@@ -216,7 +232,56 @@ fn verified(s: &Session, r: &Rebuild) -> Result<Pins, String> {
                     .clone(),
             ))
         })
-        .collect()
+        .collect::<Result<Pins, String>>()?;
+    let pair = repaired
+        .repeat
+        .as_ref()
+        .ok_or("Missing the replacement placement.")?;
+    let serial = |p: &Plan| {
+        p.build
+            .units
+            .get(&pair.left)
+            .map(|u| u.serial.clone())
+            .ok_or_else(|| "Missing the left pod.".to_owned())
+    };
+    let independence = vec![
+        format!(
+            "{} · installation {} · builder {} · delivery {}",
+            r.id, r.installation, r.builder, release.digest
+        ),
+        format!(
+            "Builder observations · {} · {} · {}",
+            r.attestations.join(", "),
+            r.work,
+            r.repair
+        ),
+        format!(
+            "Earlier repair {} · before head exchange {} · desk {} · mobile {} · repair {} · held-out repeat {}",
+            r.original, r.old_head, desk.id, mobile.id, repeat.id, r.held
+        ),
+        format!(
+            "Replaced {} at {} with {} · recovered firmware {}",
+            serial(&course)?,
+            pair.left,
+            serial(&repaired)?,
+            r.firmware
+        ),
+        format!(
+            "Projection · {}",
+            r.projection
+                .as_ref()
+                .map_or_else(|| "untested".into(), |p| p.join(", "))
+        ),
+        format!(
+            "Reviewed dependency decisions · {}",
+            s.verified_review().items().join(", ")
+        ),
+    ];
+    Ok(Verified {
+        pins,
+        independence,
+        open: checked.open,
+    })
 }
 fn keep_repair(
     s: &mut Session,
@@ -259,7 +324,7 @@ fn keep_repair(
         attestations: events.split_whitespace().map(str::to_string).collect(),
         pins: Pins::new(),
     };
-    r.pins = verified(s, &r)?;
+    r.pins = verified(s, &r)?.pins;
     let path = format!("{ROOT}{}.json", r.id);
     keep(s, &path, SCHEMA, Role::Evidence, &r)?;
     Ok(format!("Retained independent repair evidence in {path}"))
@@ -303,14 +368,17 @@ fn compile_report(s: &Session, id: &str) -> Result<(Report, Vec<String>), String
     name(id)?;
     let path = format!("{ROOT}{id}.json");
     let (r, _) = read::<Rebuild>(s, &path, SCHEMA, Role::Evidence)?;
-    if r.id != id || verified(s, &r)? != r.pins {
+    let Verified {
+        mut pins,
+        independence,
+        mut open,
+    } = verified(s, &r)?;
+    if r.id != id || pins != r.pins {
         return Err(
             "Revisit the independent repair after a change to its evidence, release or inventory."
                 .into(),
         );
     }
-    let release = release(s)?;
-    let mut review = review(s)?;
     let sw = s.check(None).map_err(|e| e.to_string())?;
     let mut checks = std::collections::BTreeSet::new();
     for finding in &sw.findings {
@@ -319,8 +387,7 @@ fn compile_report(s: &Session, id: &str) -> Result<(Report, Vec<String>), String
     }
     let mut simulations = vec![];
     let mut observations = vec![];
-    let mut inputs = r.pins;
-    inputs.insert(path.clone(), s.sources()[&path].digest.clone());
+    pins.insert(path.clone(), s.sources()[&path].digest.clone());
     for id in ids(s, RUNS) {
         let (trial, p) = observation(s, id)?;
         let d = decide(&p, Some(&trial));
@@ -365,39 +432,14 @@ fn compile_report(s: &Session, id: &str) -> Result<(Report, Vec<String>), String
             item.product_g,
             stock::PATH
         ));
-        inputs.insert(stock::PATH.into(), s.sources()[stock::PATH].digest.clone());
+        pins.insert(stock::PATH.into(), s.sources()[stock::PATH].digest.clone());
     }
     if manufactured.is_empty() {
-        review.open.push(
+        open.push(
             "No manufactured lot recorded. Delivery files describe intended parts only.".into(),
         )
     }
-    let independence = vec![
-        format!(
-            "{} · installation {} · builder {} · delivery {}",
-            r.id, r.installation, r.builder, release.digest
-        ),
-        format!(
-            "Builder observations · {} · {} · {}",
-            r.attestations.join(", "),
-            r.work,
-            r.repair
-        ),
-        format!(
-            "Earlier repair {} · held-out repeat {} · recovered firmware {}",
-            r.original, r.held, r.firmware
-        ),
-        format!(
-            "Projection · {}",
-            r.projection
-                .map_or_else(|| "untested".into(), |p| p.join(", "))
-        ),
-        format!(
-            "Reviewed dependency decisions · {}",
-            s.verified_review().items().join(", ")
-        ),
-    ];
-    inputs.extend(
+    pins.extend(
         sw.read
             .into_iter()
             .filter(|(p, _)| !p.ends_with(".capabilities.json")),
@@ -410,14 +452,57 @@ fn compile_report(s: &Session, id: &str) -> Result<(Report, Vec<String>), String
         manufactured,
         observations,
         independence,
-        open: review.open,
+        open,
     };
-    Ok((report, inputs.into_keys().collect()))
+    Ok((report, pins.into_keys().collect()))
 }
 
 fn destination(id: &str) -> String {
     format!("release/{id}.capabilities.json")
 }
+fn publish(s: &mut Session, id: &str) -> Result<String, String> {
+    let (report, inputs) = compile_report(s, id)?;
+    let path = destination(id);
+    if s.bytes_of(&path).is_some() {
+        return Err("Preserve the published report and select a new reproduction.".into());
+    }
+    s.stage_derived(
+        &path,
+        serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?,
+        inputs,
+        "ailuros-acceptance/1".into(),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(format!("Published in the project at {path}"))
+}
+
+fn saved(s: &Session, id: &str) -> Result<String, String> {
+    let path = destination(id);
+    let Some(bytes) = s.bytes_of(&path) else {
+        return Ok(format!(
+            "Independent repairs · {}",
+            ids(s, ROOT).collect::<Vec<_>>().join(", ")
+        ));
+    };
+    let report: Report = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    if report.schema != REPORT {
+        return Err("Unsupported capability report.".into());
+    }
+    let inspected = lince_ailuros_project::session::revision_except(
+        s.project(),
+        s.entry(),
+        s.sources(),
+        Some(&path),
+    );
+    if inspected.0 != report.revision || s.stale_derivations().contains_key(&path) {
+        return Ok(format!(
+            "Earlier revision · review the changed project before using this report.\n{}",
+            report.text()
+        ));
+    }
+    Ok(report.text())
+}
+
 pub(super) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
     section(
         w,
@@ -461,39 +546,18 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
             });
             action(w, row, v, "Publish capability report", move |w, s| {
                 let id = string(w, f[0]);
-                let (report, inputs) = compile_report(s, &id)?;
-                let path = destination(&id);
-                if s.bytes_of(&path).is_some() {
-                    return Err(
-                        "Preserve the published report and select a new reproduction.".into(),
-                    );
-                }
-                s.stage_derived(
-                    &path,
-                    serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?,
-                    inputs,
-                    "ailuros-acceptance/1".into(),
-                )
-                .map_err(|e| e.to_string())?;
-                Ok(format!("Published in the project at {path}"))
+                publish(s, &id)
             });
             show(w, body, v, "Saved capability report", move |w, s| {
                 let id = string(w, f[0]);
-                let Some(bytes) = s.bytes_of(&destination(&id)) else {
-                    return Ok(format!(
-                        "Independent repairs · {}",
-                        ids(s, ROOT).collect::<Vec<_>>().join(", ")
-                    ));
-                };
-                let report: Report = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-                if report.schema != REPORT {
-                    return Err("Unsupported capability report.".into());
-                }
-                Ok(report.text())
+                saved(s, &id)
             });
         },
     )
 }
+
+#[cfg(test)]
+mod reproduction;
 
 #[cfg(test)]
 mod tests {

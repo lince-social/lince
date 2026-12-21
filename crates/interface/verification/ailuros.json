@@ -15960,6 +15960,24 @@
      "tolerance": "frozen limits",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
      "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Publish and reopen the capability report for a complete synthetic independent repair.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/acceptance/capability/reproduction.rs",
+       "name": "publish_the_recorded_repair_chain_and_keep_it_historical_when_the_unit_changes"
+      }
+     },
+     "positive": "Accept an inspected board. Reopen the archive in a separate session, exchange the head, repeat the pod repair with a different serial and firmware, then record the held-out run.",
+     "failure": "Reject a repeated operator, the same head on both sides, missing offline observations, overwriting a report and using a stale trial after another exchange.",
+     "expected": "Trace the two replacements, drawing, interrupted controller, firmware and decisions to the published report. With no cut, manufactured lots stay open. A later fitting keeps the earlier report readable and cannot qualify a fresh one.",
+     "independent": "Read both 6 ± 0.2 mm traces against the frozen 10 mm upper limit. The left serial progresses from left0 to left1 to left2. No observation covers left3. All records are synthetic.",
+     "units": "mm, serials, stored paths, status and report text",
+     "tolerance": "Exact revision links, eligibility and saved text. No real-world claim.",
+     "evidence": "Inspect project records after reopening both archives. Preserve bytes on refusal and label the earlier revision.",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
     }
    ]
   },

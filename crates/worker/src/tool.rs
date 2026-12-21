@@ -528,7 +528,11 @@ pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'stat
         // Resolving ~ without HOME can invoke a host account lookup through
         // a socket. No account service, network or startup file is granted.
         id if id == ngspice::BATCH.id || kicad::engine(adapter).is_some() => &[("HOME", "home")],
-        id if id == openroad::FLOW.id || id == openroad::TIMING.id => {
+        // The embedded Python runtime can expand "~" while locating user
+        // packages even with the user site disabled. Avoid querying the host
+        // account service, which needs a socket.
+        id if id == openroad::FLOW.id || id == openroad::TIMING.id
+            || id == fpga::SYNTH.id || id == fpga::ROUTE.id => {
             &[("HOME", "home"), ("TMPDIR", "tmp")]
         }
         _ => &[],
@@ -1733,7 +1737,8 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
         .iter()
         .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
         .collect();
-    if (adapter.id == openroad::FLOW.id || adapter.id == openroad::TIMING.id)
+    if (adapter.id == openroad::FLOW.id || adapter.id == openroad::TIMING.id
+        || adapter.id == fpga::SYNTH.id)
         && let Some(tcl) = openroad::tcl_runtime(&readable)
     {
         env.push(("TCL_LIBRARY".into(), tcl.display().to_string()));
@@ -1956,9 +1961,16 @@ pub fn interpret(
             {
                 return Outcome2::Failed(format!(
                     "{} exited {status}, and this invocation does not signal its findings that \
-                     way{}",
+                     way{}{}",
                     adapter.program,
-                    last_words(&report.stderr, report.stderr_truncated)
+                    last_words("error output", &report.stderr, report.stderr_truncated),
+                    // These tools also emit Tcl, mapping and route failures
+                    // on stdout. A failed exit still adopts no reports.
+                    if matches!(adapter.id, "openroad.flow" | "opensta.timing" | "yosys.synthesize" | "nextpnr.ice40") {
+                        last_words("standard output", &report.stdout, report.stdout_truncated)
+                    } else {
+                        String::new()
+                    }
                 ));
             }
             // A verdict the Record reads from standard output: the shim captured it to a file, and
@@ -2014,10 +2026,10 @@ pub const CAPTURE_LINES: usize = 64;
 /// says why it stopped.
 pub const FAILURE_LINES: usize = 24;
 
-/// What a failed tool said last, for its failure: the final [`FAILURE_LINES`] of its captured error
-/// output, or nothing when it said nothing. A capture cut at [`MAX_CAPTURE`] is named as cut, since
+/// What a failed tool said last, for its failure: the final [`FAILURE_LINES`] of a captured
+/// stream, or nothing when it said nothing. A capture cut at [`MAX_CAPTURE`] is named as cut, since
 /// its end is then not the tool's last word.
-fn last_words(bytes: &[u8], truncated: bool) -> String {
+fn last_words(stream: &str, bytes: &[u8], truncated: bool) -> String {
     let text = String::from_utf8_lossy(bytes);
     let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
     if lines.is_empty() {
@@ -2025,7 +2037,7 @@ fn last_words(bytes: &[u8], truncated: bool) -> String {
     }
     let shown = &lines[lines.len().saturating_sub(FAILURE_LINES)..];
     format!(
-        "; its error output{} ends:\n{}",
+        "; its {stream}{} ends:\n{}",
         if truncated {
             format!(" (cut at {MAX_CAPTURE} bytes)")
         } else {
@@ -2224,6 +2236,11 @@ mod tests {
         let said = captured("standard output", b"v(sense) = 2.5\n", false);
         assert_eq!(said, ["standard output: v(sense) = 2.5"]);
         let many: String = (0..CAPTURE_LINES + 5).map(|i| format!("line {i}\n")).collect();
+        let tail = last_words("standard output", many.as_bytes(), true);
+        assert!(tail.contains("standard output (cut at"));
+        assert!(tail.contains(&format!("line {}", CAPTURE_LINES + 4)));
+        assert_eq!(tail.lines().count(), 1 + FAILURE_LINES.min(CAPTURE_LINES + 5));
+        assert_eq!(last_words("error output", b"", false), "");
         let shown = captured("error output", many.as_bytes(), true);
         assert_eq!(shown.len(), CAPTURE_LINES + 2, "the lines, a count, a cut");
         assert!(shown[CAPTURE_LINES].contains("5 further line(s)"));

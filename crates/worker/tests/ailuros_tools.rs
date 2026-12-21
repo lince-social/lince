@@ -1512,6 +1512,18 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
             continue;
         }
         assert!(tool::environment(adapter).is_empty(), "{}", adapter.id);
+        if matches!(adapter.id, "yosys.synthesize" | "nextpnr.ice40") {
+            assert!(!adapter.needs_network());
+            assert_eq!(
+                tool::staging_environment(adapter),
+                [("HOME", "home"), ("TMPDIR", "tmp")]
+            );
+            let paths = declared_readable(adapter);
+            for host in ["/bin/sh", "/home", "/root", "/tmp", "/etc/passwd"] {
+                assert!(!paths.contains(&host), "{} grants {host}", adapter.id);
+            }
+            continue;
+        }
         if matches!(adapter.id, "icarus.compile" | "icarus.elaborate") {
             assert!(!adapter.needs_network());
             assert_eq!(tool::staging_environment(adapter), [("TMPDIR", "tmp")]);

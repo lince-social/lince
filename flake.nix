@@ -1551,7 +1551,17 @@
           # circuit comparisons. The adapter checks the exact tool versions.
           devShells.ailuros-fpga = pkgs.mkShell {
             packages = with pkgs; [
-              yosys
+              # Yosys also embeds Tcl. Keep the pinned executable and its
+              # data files together when selecting the same offline runtime.
+              (pkgs.replaceDirectDependencies {
+                drv = pkgs.yosys;
+                replacements = [
+                  {
+                    oldDependency = pkgs.tcl;
+                    newDependency = import ./institute/packaging/linux/ailuros-tcl.nix { inherit pkgs; };
+                  }
+                ];
+              })
               nextpnr
               icestorm
             ];

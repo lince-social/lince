@@ -3,6 +3,37 @@
 use super::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, no_diagnostics, supported};
 use crate::limits::{Limits, Requirement};
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// The reviewed Yosys and nextpnr packages embed CPython, even for a
+/// script-free invocation. CPython imports encodings during startup. Locate
+/// only the standard library beside the libpython the ELF loader selected.
+/// Never search PATH, the builder's Python installation or an environment.
+pub(super) fn python_runtime(loaded: &[PathBuf]) -> Option<(PathBuf, PathBuf)> {
+    loaded.iter().find_map(|file| {
+        if file.file_name()? != "libpython3.13.so.1.0" {
+            return None;
+        }
+        let lib = file.parent()?;
+        let root = lib.parent()?;
+        let (hash, patch) = root.file_name()?.to_str()?.split_once("-python3-3.13.")?;
+        if root.parent()? != Path::new("/nix/store")
+            || lib.file_name()? != "lib"
+            || hash.len() != 32
+            || !hash.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            || patch.is_empty()
+            || !patch.bytes().all(|b| b.is_ascii_digit())
+        {
+            return None;
+        }
+        let scripts = lib.join("python3.13");
+        let codec = scripts.join("encodings/__init__.py");
+        if !codec.is_file() || codec.canonicalize().ok()? != codec {
+            return None;
+        }
+        Some((root.to_owned(), scripts))
+    })
+}
 
 pub const SYNTH: Adapter = Adapter {
     id: "yosys.synthesize",

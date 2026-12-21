@@ -1739,6 +1739,19 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
         env.push(("TCL_LIBRARY".into(), tcl.display().to_string()));
         readable.push(tcl);
     }
+    if matches!(adapter.id, "yosys.synthesize" | "nextpnr.ice40")
+        && let Some((root, scripts)) = fpga::python_runtime(&readable)
+    {
+        // Pin imports to the selected tool's runtime. Never import from
+        // user site-packages, write bytecode or prepend the working directory.
+        env.extend([
+            ("PYTHONHOME".into(), root.display().to_string()),
+            ("PYTHONNOUSERSITE".into(), "1".into()),
+            ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
+            ("PYTHONSAFEPATH".into(), "1".into()),
+        ]);
+        readable.push(scripts);
+    }
     // Both Cargo steps ask the selected `cargo`'s own `rustc` (a build compiles with it, a fetch
     // asks it `-vV` before it reads the lockfile), never whichever one `PATH` finds: that program
     // and its toolchain's `lib/` are granted, and `RUSTC` names it. See `cargo::toolchain`.

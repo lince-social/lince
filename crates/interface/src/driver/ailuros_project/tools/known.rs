@@ -103,8 +103,21 @@ impl Known {
             Known::Sta(program) => silicon::timing(&program, shim),
             Known::Route(program) => fpga_route(&program, shim),
             Known::Pack(program) => {
-                let result = confined("icepack.bitstream", vec![("routed.asc", b".device 8k\n".to_vec())],
-                    BTreeMap::new(), &program, shim)?;
+                // A device header alone leaves IceStorm's sleep setting uninitialized.
+                // Supply one complete zeroed IO tile and one zeroed logic tile.
+                let blank = format!(
+                    ".device 8k\n.io_tile 0 1\n{}.logic_tile 1 1\n{}",
+                    format!("{}\n", "0".repeat(18)).repeat(16),
+                    format!("{}\n", "0".repeat(54)).repeat(16),
+                );
+                tool::fpga::routing(blank.as_bytes())?;
+                let result = confined(
+                    "icepack.bitstream",
+                    vec![("routed.asc", blank.into_bytes())],
+                    BTreeMap::new(),
+                    &program,
+                    shim,
+                )?;
                 tool::fpga::bitstream(result.get("design.bin").ok_or("Missing HX8K image.")?)?;
                 Ok("Blank HX8K image carries the iCE40 sync word.".into())
             }

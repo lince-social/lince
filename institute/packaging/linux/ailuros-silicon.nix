@@ -39,6 +39,10 @@ pkgs.writeShellApplication {
     for tool in openroad sta; do
       program=$work/$tool
       install -m 0700 "$sourceDir/bin/.$tool-wrapped" "$program"
+      # Both upstream executables name the unversioned Tcl symlink.
+      # Bind that exact dependency to the reviewed 8.6 runtime.
+      patchelf --print-needed "$program" | grep -Fx 'libtcl.so'
+      patchelf --replace-needed libtcl.so libtcl8.6.so "$program"
       patchelf --print-needed "$program" | grep -Fx 'libtcl8.6.so'
       prior=$(patchelf --print-rpath "$program")
       [[ -n $prior ]]

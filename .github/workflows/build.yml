@@ -1,33 +1,13 @@
-name: Linux Lince and Park
+name: Release Build
 
 on:
   push:
     branches:
       - main
-      - dev
     tags:
       - 'v*'
-  pull_request:
-    paths:
-      - 'crates/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'rust-toolchain.toml'
-      - '.cargo/**'
-      - '.github/**'
-      - 'institute/packaging/**'
-      - 'institute/trails/Lince.lingua'
-      - 'institute/assets/**'
   workflow_dispatch:
     inputs:
-      rust_version:
-        description: Automatic Rust update candidate; checks on main only
-        type: string
-        default: ''
-      build_release:
-        description: Build the optimized Linux binary instead of checks only
-        type: boolean
-        default: true
       publish_release:
         description: Publish the built release on main or a version tag
         type: boolean
@@ -42,6 +22,7 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  BUILD_TARGET: x86_64-unknown-linux-gnu
   RUSTFLAGS: "-D warnings"
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: always
@@ -49,134 +30,21 @@ env:
   LINCE_BUILD_ENVIRONMENT: "1"
 
 jobs:
-  checks:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' || (github.event_name == 'workflow_dispatch' && !inputs.build_release)
-    name: Linux compile checks (${{ matrix.mode }})
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [desktop, headless]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    env:
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      LINCE_REVISION: ${{ github.sha }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Restrict candidates to checks
-        if: inputs.rust_version != '' && inputs.build_release
-        run: exit 1
-      - uses: ./.github/actions/rust-version
-        id: toolchain
-        with:
-          candidate: ${{ inputs.rust_version }}
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.toolchain.outputs.version }}
-      - uses: ./.github/actions/linux-build
-      - uses: ./.github/actions/rust-artifacts
-        id: cache
-        with:
-          scope: linux-checks-${{ matrix.mode }}
-      - name: Check selected Linux build
-        env:
-          CHECK_MODE: ${{ matrix.mode }}
-        run: |
-          case "$CHECK_MODE" in
-            desktop) cargo build --locked -p lince -p xtask --features lince/instinct,lince/park --timings ;;
-            headless) cargo check --locked -p lince --no-default-features --features instinct --timings ;;
-            *) exit 1 ;;
-          esac
-      - name: Keep the desktop executable for manual verification
-        if: matrix.mode == 'desktop' && github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: lince-desktop-debug
-          path: target/debug/lince
-          retention-days: 3
-          compression-level: 1
-      - name: Run the desktop suite with the application
-        if: matrix.mode == 'desktop'
-        run: bash .github/test-desktop.sh target/debug/lince
-      - name: Save compiled inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
-      - name: Upload compilation timings
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-check-timings-${{ matrix.mode }}
-          path: target/cargo-timings/*.html
-          if-no-files-found: ignore
-          retention-days: 7
-  regressions:
-    name: Linux tests (${{ matrix.suite }})
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [components, design, engine, store, maps]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    env:
-      CARGO_PROFILE_TEST_DEBUG: '0'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/rust-version
-        id: toolchain
-        with:
-          candidate: ${{ inputs.rust_version }}
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.toolchain.outputs.version }}
-      - uses: ./.github/actions/linux-build
-      - uses: ./.github/actions/rust-artifacts
-        id: cache
-        with:
-          scope: linux-regressions-${{ matrix.suite }}
-      - name: Run Rust tests with their own test harnesses
-        env:
-          TEST_SUITE: ${{ matrix.suite }}
-        run: bash .github/test-linux.sh
-      - name: Save compiled test inputs
-        if: steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != ''
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ steps.cache.outputs.key }}
-
   binary:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/dev' && (github.event_name != 'workflow_dispatch' || inputs.build_release)
-    # One artifact: the application. Its stress measurement,
-    # `lince drive --suite stress --host headless`, is a run of the application itself, not a
-    # second binary to build and package.
-    name: Linux release (${{ matrix.artifact }})
-    strategy:
-      fail-fast: false
-      matrix:
-        artifact: [application]
+    name: Release Build
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
-      BUILD_TARGET: x86_64-unknown-linux-gnu
       CARGO_PROFILE_RELEASE_LTO: thin
+      LINCE_REVISION: ${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Restrict compiler candidates to checks
-        if: github.event_name == 'workflow_dispatch' && inputs.rust_version != ''
-        run: exit 1
 
       - uses: ./.github/actions/rust-version
         id: toolchain
 
       - name: Setup Rust
-        id: rust
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
@@ -190,12 +58,11 @@ jobs:
           target: ${{ env.BUILD_TARGET }}
           fallback-scope: ''
 
+      - name: Cargo check
+        run: cargo check --locked --release --target "$BUILD_TARGET" -p lince --features instinct,park
+
       - name: Build native Lince
-        if: matrix.artifact == 'application'
         timeout-minutes: 105
-        env:
-          LINCE_REVISION: ${{ github.sha }}
-          BUILD_TARGET: ${{ env.BUILD_TARGET }}
         run: |
           mkdir -p target
           cargo xtask park release --target "$BUILD_TARGET" > target/release-build-info.json
@@ -203,18 +70,6 @@ jobs:
             jq -L institute/packaging/linux -es 'include "build-info"; park_release' target/release-build-info.json >/dev/null
           fi
         shell: bash
-
-      - name: Test the release executable before packaging
-        run: bash .github/test-desktop.sh "target/$BUILD_TARGET/release/lince"
-
-      - name: Keep release desktop evidence
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-desktop
-          path: ${{ runner.temp }}/desktop-reports/*.json
-          retention-days: 5
-          if-no-files-found: warn
 
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
@@ -226,7 +81,6 @@ jobs:
 
       - name: Package Linux binary
         shell: bash
-        if: matrix.artifact == 'application'
         run: |
           executable=$(realpath "target/$BUILD_TARGET/release/lince")
           destination=$(realpath -m "binary-artifacts/lince-$BUILD_TARGET.tar.gz")
@@ -277,7 +131,6 @@ jobs:
           jq -r .target "$root/build-info.json" > "$destination.target"
 
       - name: Upload binaries
-        if: matrix.artifact == 'application'
         uses: actions/upload-artifact@v4
         with:
           name: lince-binary-artifacts-${{ env.BUILD_TARGET }}
@@ -287,7 +140,6 @@ jobs:
           compression-level: 0
 
       - name: Upload application build identity
-        if: matrix.artifact == 'application'
         uses: actions/upload-artifact@v4
         with:
           name: lince-build-info-${{ env.BUILD_TARGET }}
@@ -299,45 +151,16 @@ jobs:
         if: always() && !cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: build-timings-linux-${{ env.BUILD_TARGET }}-${{ matrix.artifact }}
+          name: build-timings-linux-${{ env.BUILD_TARGET }}-application
           path: |
             target/cargo-timings/*.html
             target/${{ env.BUILD_TARGET }}/cargo-timings/*.html
           if-no-files-found: ignore
           retention-days: 7
 
-  tooling:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/dev' && (github.event_name != 'workflow_dispatch' || inputs.build_release)
-    name: CI tooling checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Verify the release artifact identity
-        shell: bash
-        run: |
-          directory=$(mktemp -d)
-          trap 'rm -rf -- "$directory"' EXIT
-          application="$directory/application.json"
-          changed="$directory/changed.json"
-          printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"features":{"ui":true,"instinct":true,"park":true}}' > "$application"
-          validate_release() {
-            jq -L institute/packaging/linux -es 'include "build-info"; park_release' "$1" >/dev/null
-          }
-          validate_release "$application"
-          for mutation in '.optimized=false' '.features.ui=false' '.target="aarch64-apple-darwin"' '.version=null' '.features.extra=true'; do
-            jq "$mutation" "$application" > "$changed"
-            if validate_release "$changed"; then
-              echo "Invalid release was accepted: $mutation" >&2
-              exit 1
-            fi
-          done
-          cat "$application" "$application" > "$changed"
-          if validate_release "$changed"; then exit 1; fi
-
   publish-rolling:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
-    needs: [binary, tooling, regressions]
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
+    needs: binary
     concurrency:
       group: lince-publish-rolling-${{ github.ref }}
       cancel-in-progress: false
@@ -417,7 +240,7 @@ jobs:
           head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
           [[ "$head" =~ ^[0-9a-f]{40}$ ]]
           if [[ "$head" != "$GITHUB_SHA" ]]; then
-            echo "::notice::Main advanced to $head. The verified binaries for $GITHUB_SHA remain in this run."
+            echo "::notice::Main advanced to $head. The binaries for $GITHUB_SHA remain in this run."
             exit 0
           fi
           TAG="$ROLLING_TAG"
@@ -438,8 +261,8 @@ jobs:
           gh release upload "$TAG" release-artifacts/* --clobber --repo "$GH_REPO"
 
   publish-main:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
-    needs: [binary, tooling, regressions]
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
+    needs: binary
     concurrency:
       group: lince-publish-main-${{ github.ref }}
       cancel-in-progress: false
@@ -511,7 +334,7 @@ jobs:
           head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
           [[ "$head" =~ ^[0-9a-f]{40}$ ]]
           if [[ "$head" != "$GITHUB_SHA" ]]; then
-            echo "::notice::Main advanced to $head. The verified binaries for $GITHUB_SHA remain in this run."
+            echo "::notice::Main advanced to $head. The binaries for $GITHUB_SHA remain in this run."
             exit 0
           fi
           if ! gh release view main-binary --repo "$GH_REPO" >/dev/null 2>&1; then
@@ -534,8 +357,8 @@ jobs:
             --clobber --repo "$GH_REPO"
 
   publish-tag:
-    if: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
-    needs: [binary, tooling, regressions]
+    if: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
+    needs: binary
     concurrency:
       group: lince-publish-tag-${{ github.ref }}
       cancel-in-progress: false

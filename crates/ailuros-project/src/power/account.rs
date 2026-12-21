@@ -1247,7 +1247,7 @@ pub fn account_with(
         })
         .collect();
     let source_watts = supply.volts * on.source_amps;
-    let conduction_w: f64 = pieces.iter().map(|p| p.watts).sum();
+    let conduction_w = pieces.iter().fold(0.0, |total, piece| total + piece.watts);
 
     // Idle: every load at its idle draw, every converter at its own.
     let mut waits: Vec<String> = Vec::new();
@@ -1506,8 +1506,9 @@ impl Account {
     /// The `Energy and losses` line: what the source delivers, where it goes, idle, startup and
     /// usable energy.
     pub fn energy_line(&self) -> String {
-        let loads: f64 = self.loads.iter().map(|l| l.watts).sum();
-        let conversion: f64 = self.converters.iter().map(|c| c.loss_w).sum();
+        // An absent branch contributes +0 W. The floating-point Sum identity is -0.0.
+        let loads = self.loads.iter().fold(0.0, |total, load| total + load.watts);
+        let conversion = self.converters.iter().fold(0.0, |total, c| total + c.loss_w);
         let each: Vec<String> = self
             .converters
             .iter()
@@ -1777,6 +1778,7 @@ mod tests {
         let u2 = &a.converters[0];
         assert!(close(u2.in_amps, 0.205) && close(u2.in_volts, 4.9415));
         assert!(close(u2.loss_w, 4.9415 * 0.205 - 0.66));
+        assert!(a.energy_line().contains(" · conversion 0.3530 W (U2 0.3530 W"));
         assert!(close(u2.idle_w.unwrap(), 4.9415 * 0.005));
         assert!(close(a.conduction_w, 0.0463825));
         // Every watt the battery delivers is a load's, a converter's or a conductor's.
@@ -1914,6 +1916,8 @@ mod tests {
         assert!(close(volts(&a, "U1"), u1_volts), "{} against {u1_volts}", volts(&a, "U1"));
         assert!(close(volts(&a, "U2"), u2_volts));
         assert!(close(a.conduction_w, conduction));
+        assert!(a.converters.is_empty());
+        assert!(a.energy_line().contains(" · conversion 0.0000 W · conduction "));
         assert_eq!(a.pieces.len(), 10, "three VIN branches, five GND track pieces, two barrels");
 
         // Each element names the routes and returns it covers and the revision it rests on.

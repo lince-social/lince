@@ -23,7 +23,7 @@ fn schema() -> Value {
             "pieces":{"type":"array","description":"For edit, send an array of objects. Give each editable item its own note. Save takes the current group as it stands.","items":{
                 "type":"object","additionalProperties":false,"required":["id"],
                 "properties":{
-                    "id":{"type":"string"},
+                    "id":{"type":"string","description":"Use 1–64 ASCII letters, digits, - or _ without spaces. Use the same id in target. Keep the person's wording and spaces in text."},
                     "kind":{"type":"string","enum":["note","text","square"],"description":"New pieces only. Use note for every value the person can edit, including an item that a button hides. Text is a fixed title or label. A square is a shape or a button."},
                     "text":{"type":"string","description":"Visible words. A button needs its own text for its label. Use the wording the person requested."},
                     "target":{"type":"string","description":"ID of the note or label this square shows and hides. Put the visible button label in text."},
@@ -142,16 +142,15 @@ fn describe_empty_sketch(answer: &mut Value) {
         && let Some(revision) = answer["revision"].as_str()
     {
         answer["new_component"] = format!(
-            "For a requested new component here, call lince_workspace with op \"edit\", \
-             revision \"{revision}\" and all the pieces together. Each item the person wants \
-             to edit needs kind \"note\", even if they also want to hide it. Put each note \
-             next to its button in the array and target the note's id. Give the buttons \
-             distinct labels unless the person specified the wording. Use kind \"text\" \
-             for fixed labels. To show and hide a fixed label, include both pieces: \
-             {{\"id\":\"button\",\"kind\":\"square\",\"text\":\"…\",\"target\":\"detail\"}} and \
-             {{\"id\":\"detail\",\"kind\":\"text\",\"text\":\"…\"}}. Set text on both pieces. \
-             The square's text is the button label. Use the requested wording. \
-             Omit positions for automatic layout. No Record, schema or file lookup is needed."
+            "To put a new component here, send all pieces in one edit. \
+             Example for one editable item and its button: \
+             {{\"op\":\"edit\",\"revision\":\"{revision}\",\"pieces\":[\
+             {{\"id\":\"item\",\"kind\":\"note\",\"text\":\"Tea\"}},\
+             {{\"id\":\"done\",\"kind\":\"square\",\"text\":\"Buy tea\",\"target\":\"item\"}}]}}. \
+             Use the requested words. For another item, repeat the pair with new ids. \
+             Use note for each editable value. Use text for a fixed label, including one \
+             a button toggles. The square's text is its button label. Omit positions for \
+             automatic layout. No Record, schema or file lookup is needed."
         )
         .into();
     }
@@ -216,7 +215,7 @@ For edit only, send op, revision and pieces. Create a card in one edit, e.g. {"o
 
 Omit x, y and group for automatic layout in reading order near the conversation. For custom placement use the same group and centre coordinates around (0,0), y increasing down. Initial area 360 × 480. Default sizes: note 280 × 112, text 240 × 56, square 144 × 56. Allow gaps and space for wrapped text.
 
-To keep an existing component, inspect again. Save the current group with {"op":"save","revision":"...","group":"...","name":"..."}. Only if asked for a copy, send the returned if_copy_requested object directly as the next call: {"op":"add","revision":"...","name":"..."}. Never include pieces in save or add. To undo an edit, send undo with its receipt and the latest revision."#.into(),
+Edits stay on the canvas automatically. Only if the person asks to save a reusable component, inspect again and save the current group with {"op":"save","revision":"...","group":"...","name":"..."}. Only if asked for a copy, send the returned if_copy_requested object directly as the next call: {"op":"add","revision":"...","name":"..."}. Never include pieces in save or add. To undo an edit, send undo with its receipt and the latest revision."#.into(),
             schema: schema(),
         }
     }
@@ -241,7 +240,7 @@ To keep an existing component, inspect again. Save the current group with {"op":
                 answer["on_canvas"] = controls.into();
                 // Keep the revision available to the next tool, including
                 // an explicitly requested copy after a successful save.
-                answer["reply_guidance"] = "When the requested work is done, tell the person what they can use in one short sentence. Keep revisions, IDs, coordinates and receipts out of the reply.".into();
+                answer["reply_guidance"] = "The changes are already on the canvas. Save a Custom Castle or add a copy only if the person explicitly asked. Once the requested work is done, stop using tools and tell the person what they can use in one short sentence. Leave out revisions, IDs, coordinates and receipts.".into();
             }
         }
         Ok(answer)
@@ -291,9 +290,14 @@ mod tests {
         let mut answer = json!({"revision":"revision-from-desktop","pieces":[]});
         describe_empty_sketch(&mut answer);
         let tip = answer["new_component"].as_str().unwrap();
-        assert!(tip.contains("edit") && tip.contains("revision-from-desktop"));
-        assert!(tip.contains("kind \"note\"") && tip.contains("target the note's id"));
-        assert!(tip.contains(r#""target":"detail""#) && tip.contains(r#""id":"detail""#));
+        let example = &tip[tip.find('{').unwrap()..=tip.rfind('}').unwrap()];
+        let edit: Value = serde_json::from_str(example).unwrap();
+        assert!(request(&edit).is_ok());
+        assert_eq!(edit["op"], "edit");
+        assert_eq!(edit["revision"], answer["revision"]);
+        assert_eq!(edit["pieces"][0]["kind"], "note");
+        assert_eq!(edit["pieces"][1]["kind"], "square");
+        assert_eq!(edit["pieces"][1]["target"], edit["pieces"][0]["id"]);
         assert_eq!(answer["pieces"], json!([]));
         let mut existing = json!({"revision":"seen","pieces":[{"id":"subject"}]});
         describe_empty_sketch(&mut existing);

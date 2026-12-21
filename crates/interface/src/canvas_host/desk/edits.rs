@@ -349,7 +349,11 @@ impl Session {
         let mut ops = Vec::new();
         let mut seen = BTreeSet::new();
         for c in &list {
-            alias(&c.id)?;
+            alias(&c.id).map_err(|_| {
+                "A piece has an invalid name. Nothing changed. Retry the whole edit \
+                 with 1–64 ASCII letters, digits, - or _ in each id. Use that id without \
+                 spaces in target too. Keep the requested words and spaces in text."
+            })?;
             if !seen.insert(&c.id) {
                 return Err("Provide each piece once".into());
             }

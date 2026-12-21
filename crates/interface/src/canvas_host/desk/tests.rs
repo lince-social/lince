@@ -186,6 +186,29 @@ fn a_missing_toggle_target_can_be_fixed_in_one_retry_without_partial_edits() {
 }
 
 #[test]
+fn the_words_on_a_label_may_contain_spaces_even_when_its_id_cannot() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    let error = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({
+            "op":"edit","request_id":"travel","pieces":[
+                {"id":"flight","kind":"square","text":"Flight","target":"Gate 12"},
+                {"id":"Gate 12","kind":"text","text":"Gate 12"}
+            ]
+        }),
+    )
+    .unwrap_err();
+    assert!(error.contains("without spaces in target") && error.contains("spaces in text"));
+    assert_eq!(s.inspect(&d.scene).unwrap(), before);
+    assert!(s.receipts.is_empty() && d.scene.groups.is_empty());
+}
+
+#[test]
 fn two_new_buttons_can_name_their_own_fixed_labels_by_the_exact_words() {
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());

@@ -86,6 +86,28 @@ key Ctrl+A
 type "0.01"
 click field "Inspection observed" in "Ailuros Project"
 key Ctrl+A
+# A 0.01 mm uncertainty takes the first interval just past 1.08 mm.
+# The next observation touches both closed limits exactly.
+type "1.070000000000000001, 1, 1, 0.4"
+click button "Record inspection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded drills in evidence/inspection/drills.json: inconclusive within ±0.01 mm*"
+wait for label "Delivery blocked" in "Ailuros Project" value "*drills: inconclusive within ±0.01 mm*"
+expect label "Delivery blocked" in "Ailuros Project" painted
+snapshot "drill-uncertainty"
+click field "Inspection time" in "Ailuros Project"
+key Ctrl+A
+type "1734000001001"
+click field "Inspection observed" in "Ailuros Project"
+key Ctrl+A
+type "1.07, 1, 1, 0.33"
+click button "Record inspection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded drills in evidence/inspection/drills.000002.json: 4 drill(s), each within ±0.08 mm*the step holds."
+wait for label "Delivery blocked" in "Ailuros Project" value "publishable: nothing blocks this delivery"
+click field "Inspection time" in "Ailuros Project"
+key Ctrl+A
+type "1734000001002"
+click field "Inspection observed" in "Ailuros Project"
+key Ctrl+A
 type "1, 1, 1, 0.4"
 click button "Record inspection" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded drills in *the step holds."

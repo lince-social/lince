@@ -17,22 +17,28 @@ pub(super) fn judge_with(
     expected: &Expected,
     setup: &Setup,
 ) -> Result<Judged, String> {
-    let nominal = judge(id, observed, expected)?;
     setup.validate(unit(id))?;
+    let e = setup.uncertainty;
+    if id == "drills" {
+        return drills(observed, expected, decimal(e)?);
+    }
+    let nominal = judge(id, observed, expected)?;
     if matches!(&nominal, Judged::Fails(_)) {
         return Ok(nominal);
     }
-    let e = setup.uncertainty;
     let conclusive = match id {
-        "fit" => numbers(observed)?.iter().all(|v| *v > e),
-        "drills" => {
-            let mut got = numbers(observed)?;
-            got.sort_by(f64::total_cmp);
-            let mut want = expected.drills.clone();
-            want.sort_by(f64::total_cmp);
-            got.into_iter()
-                .zip(want)
-                .all(|(a, b)| a > e && (a - b).abs() + e <= DRILL_TOLERANCE_MM)
+        "fit" => {
+            let radius = decimal(e)?;
+            let mut clear = true;
+            for gap in numbers(observed, true)? {
+                let scale = gap.scale.max(radius.scale);
+                if gap.rescale(scale).ok_or(RANGE)?.mantissa
+                    <= radius.rescale(scale).ok_or(RANGE)?.mantissa
+                {
+                    clear = false;
+                }
+            }
+            clear
         }
         "continuity" | "faces" => e == 0.,
         _ => false,

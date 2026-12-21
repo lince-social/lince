@@ -14291,6 +14291,21 @@
      "tolerance": "Exact retained evidence flags and missing path",
      "evidence": "The separate histories and the current delivery's inspection list.",
      "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
+    },
+    {
+     "claim": "Block a workshop delivery on an inconclusive drill and accept a new inspection exactly within both limits.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_workshop_delivery"
+     },
+     "positive": "Submit a 1.07 mm hole and 0.33 mm via with 0.01 mm uncertainty.",
+     "failure": "The previous reading extends just beyond 1.08 mm and must not clear publication.",
+     "expected": "Keep the first inspection, publish only after a second record holds, then verify the nominal readings and export.",
+     "independent": "At ±0.08 mm the 1 mm hole admits 1.08 mm and the 0.4 mm via admits 0.32 mm. Both limits are inclusive.",
+     "units": "mm and inspection sequence",
+     "tolerance": "Exact endpoint verdicts and consecutive records",
+     "evidence": "The installed notices identify each record and the delivery panel blocks and releases the same proposal.",
+     "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
     }
    ],
    "release": "custom"
@@ -14593,6 +14608,24 @@
      "units": "drills and islands",
      "tolerance": "Exact counts and release decision",
      "evidence": "Owning crate, test target, named result and diagnostic on failure",
+     "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
+    },
+    {
+     "claim": "Classify a finished diameter by its whole decimal uncertainty interval. Treat continuity readings as exact counts.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "drill_tolerance_and_inspection_counts_use_the_exact_typed_endpoints"
+      }
+     },
+     "positive": "Accept measurements exactly at the two tolerance limits, including a reading with 0.01 mm uncertainty.",
+     "failure": "Refuse gaps, non-integral counts, extra units and underflow. Block readings past either limit even by one part in 10^18.",
+     "expected": "The interval from 1.06 to 1.08 mm clears the 1 mm hole. Increasing both bounds by 10^-18 mm is inconclusive.",
+     "independent": "Subtract and add 0.08 mm to the plated diameter and compare the lower and upper bounds independently.",
+     "units": "mm and groups",
+     "tolerance": "Inclusive ±0.08 mm, exact counts and endpoint classification",
+     "evidence": "Check the typed observations, persisted inspection record and release evidence after both readings.",
      "limits": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76"
     }
    ],

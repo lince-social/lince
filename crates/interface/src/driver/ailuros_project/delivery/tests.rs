@@ -310,6 +310,61 @@ fn an_inspection_entry_is_judged_against_its_acceptance() {
     assert!(judge(inspection::FIRMWARE, "booted", &expected).is_err(), "never typed");
 }
 
+#[test]
+fn drill_tolerance_and_inspection_counts_use_the_exact_typed_endpoints() {
+    use super::inspection::{Expected, Judged, judge, read_setup};
+
+    let e = Expected {
+        groups: 3,
+        drills: vec![1., 0.4],
+        ..Expected::default()
+    };
+    for within in ["1.08 mm, 0.32", "0.48, .92", "4e-1, 1.080000000000000000"] {
+        assert!(
+            matches!(judge("drills", within, &e), Ok(Judged::Meets(_))),
+            "{within}"
+        );
+    }
+    for outside in ["1.080000000000000001, 0.4", "0.319999999999999999, 1"] {
+        assert!(
+            matches!(judge("drills", outside, &e), Ok(Judged::Fails(_))),
+            "{outside}"
+        );
+    }
+    for malformed in ["1, ,0.4", "1 mm mm, 0.4", "1, 1e-400"] {
+        assert!(judge("drills", malformed, &e).is_err(), "{malformed}");
+    }
+    for invalid in ["3.000000000000000001, 0", "3 mm, 0", "3, 1e-400"] {
+        assert!(judge("continuity", invalid, &e).is_err(), "{invalid}");
+    }
+    let read = |error: &str| read_setup("micrometer", "drills", "1734000000000", error, "mm");
+    assert_eq!(read("1e-2").unwrap().uncertainty, 0.01);
+    assert!(read("0.0100000000000000001").is_err());
+    assert!(read("1e-400").is_err());
+
+    let mut s = example();
+    let delivery = prepare(&s, "board", None, "m").unwrap();
+    let mut setup = read("0.01").unwrap();
+    for (i, (observed, verdict)) in [
+        ("1.070000000000000001,1,1,0.4", "inconclusive"),
+        ("1.07,1,1,0.33", "the step holds"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        setup.at_unix_ms += 1;
+        let said = inspection::record(&mut s, &delivery, "drills", observed, &setup).unwrap();
+        assert!(said.contains(verdict), "{said}");
+        let checked = current(&s, &delivery);
+        let drill = checked
+            .inspection
+            .iter()
+            .find(|step| step.id == "drills")
+            .unwrap();
+        assert_eq!(drill.evidence.is_some(), i == 1);
+    }
+}
+
 fn setup(step:&str) -> lince_ailuros_project::study::measurement::Setup {
     lince_ailuros_project::study::measurement::Setup::read(
         "synthetic inspection bench","reference board","1734000000000",

@@ -1495,7 +1495,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 Some(prepared) => {
                     let mut session = shared.session.borrow_mut();
                     let [device,config,time,error]=records::values(w,[device,settings,time,error]);
-                    lince_ailuros_project::study::measurement::Setup::read(
+                    inspection::read_setup(
                         &device,&config,&time,&error,inspection::unit(id.trim())
                     ).and_then(|setup|inspection::record(&mut session, &prepared, &id, &text,&setup))
                 }

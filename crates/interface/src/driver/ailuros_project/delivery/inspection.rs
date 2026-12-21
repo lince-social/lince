@@ -34,6 +34,8 @@ use std::collections::BTreeSet;
 
 use lince_ailuros_package::Role;
 use lince_ailuros_project::objects::ObjectRef;
+use lince_ailuros_project::scene::parse_amount;
+use lince_scene::doc::Decimal;
 use lince_ailuros_project::release::{self, Side, SourceCheck};
 use lince_ailuros_project::session::Session;
 
@@ -48,7 +50,10 @@ pub(crate) const NOT_RECORDED: &str = "no recorded observation";
 /// How far a finished drill may be from its drilled diameter, in mm: the ±0.08 mm (about ±3 mil)
 /// finished-hole tolerance plated holes are commonly fabricated to. Stated in the step's
 /// acceptance, so the recipient judges by the same number.
-pub(crate) const DRILL_TOLERANCE_MM: f64 = 0.08;
+pub(crate) const DRILL_TOLERANCE_MM: Decimal = Decimal {
+    mantissa: 8,
+    scale: 2,
+};
 
 /// What a step's observation is judged against, reconstructed from the accepted layout.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -77,28 +82,123 @@ pub(crate) fn path(id: &str) -> String {
     format!("{INSPECTION}{id}.json")
 }
 
-/// The numbers of a comma separated entry, each optionally in mm.
-fn numbers(text: &str) -> Result<Vec<f64>, String> {
+/// A drill or clearance may carry mm. Counts are unitless. Keep each
+/// observation as entered until the decision has been made.
+fn numbers(text: &str, mm: bool) -> Result<Vec<Decimal>, String> {
     text.split([',', ';'])
         .map(str::trim)
-        .filter(|item| !item.is_empty())
         .map(|item| {
-            let number = item.trim_end_matches("mm").trim();
-            number
-                .parse::<f64>()
-                .ok()
-                .filter(|value| value.is_finite())
-                .ok_or_else(|| format!("{item:?} is not a number"))
+            let number = if mm {
+                item.strip_suffix("mm").unwrap_or(item)
+            } else {
+                item
+            };
+            parse_amount(number).ok_or_else(|| format!("{item:?} is not an exact number"))
         })
         .collect()
 }
 
-/// A whole, non-negative count.
-fn count(value: f64, what: &str) -> Result<usize, String> {
-    if value < 0.0 || value.fract() != 0.0 {
-        return Err(format!("{what} is a whole count, and {value} is not"));
+fn count(value: Decimal, what: &str) -> Result<usize, String> {
+    value
+        .rescale(0)
+        .and_then(|integer| usize::try_from(integer.mantissa).ok())
+        .ok_or_else(|| format!("{what} is a whole count, and {value} is not"))
+}
+
+fn decimal(value: f64) -> Result<Decimal, String> {
+    parse_amount(&value.to_string()).ok_or_else(|| "Measurement exceeds the decimal range.".into())
+}
+
+/// Acquisition records store a numerical uncertainty. Do not let a rounded
+/// or underflowed value clear a step when the typed interval would not.
+pub(super) fn read_setup(
+    device: &str,
+    config: &str,
+    at: &str,
+    uncertainty: &str,
+    unit: &str,
+) -> Result<Setup, String> {
+    let setup = Setup::read(device, config, at, uncertainty, unit)?;
+    let saved = decimal(setup.uncertainty)?;
+    if parse_amount(uncertainty).and_then(|n| n.rescale(saved.scale)) != Some(saved) {
+        return Err("The inspection cannot store this uncertainty exactly.".into());
     }
-    Ok(value as usize)
+    Ok(setup)
+}
+
+const RANGE: &str = "The inspection exceeds the exact decimal range.";
+
+/// Use one common scale for the ordering, the signed distances to each
+/// intended diameter, and the entire uncertainty interval. The specification
+/// includes both endpoints of the finished-hole tolerance.
+fn drills(text: &str, expected: &Expected, radius: Decimal) -> Result<Judged, String> {
+    let shape = "drills takes each finished diameter in mm, such as \"1, 1, 1, 0.4\"";
+    let got = numbers(text, true).map_err(|why| format!("{why}: {shape}"))?;
+    if let Some(bad) = got.iter().find(|d| d.mantissa <= 0) {
+        return Err(format!(
+            "a finished diameter is positive, and {bad} mm is not"
+        ));
+    }
+    let want = expected
+        .drills
+        .iter()
+        .copied()
+        .map(decimal)
+        .collect::<Result<Vec<_>, _>>()?;
+    if got.len() != want.len() {
+        return Ok(Judged::Fails(format!(
+            "observed {} drill(s) where the delivery has {}",
+            got.len(),
+            want.len()
+        )));
+    }
+    if want.iter().any(|v| v.mantissa <= 0) {
+        return Err("The intended drill diameter must be positive.".into());
+    }
+    let scale = got
+        .iter()
+        .chain(&want)
+        .fold(DRILL_TOLERANCE_MM.scale.max(radius.scale), |scale, n| {
+            scale.max(n.scale)
+        });
+    let scaled = |n: Decimal| n.rescale(scale).map(|x| x.mantissa).ok_or(RANGE);
+    let sorted = |values: Vec<Decimal>| -> Result<Vec<i128>, String> {
+        let mut values = values
+            .into_iter()
+            .map(scaled)
+            .collect::<Result<Vec<_>, _>>()?;
+        values.sort_unstable();
+        Ok(values)
+    };
+    let tolerance = scaled(DRILL_TOLERANCE_MM)?;
+    let error = scaled(radius)?;
+    let mm = |mantissa| Decimal { mantissa, scale };
+    let mut off = Vec::new();
+    let mut uncertain = false;
+    for (a, b) in sorted(got)?.into_iter().zip(sorted(want)?) {
+        // Both diameters are positive, so their difference fits in i128.
+        let distance = (a - b).abs();
+        if distance > tolerance {
+            off.push(format!("{} mm where {} mm is drilled", mm(a), mm(b)));
+        } else if a <= error || error > tolerance - distance {
+            uncertain = true;
+        }
+    }
+    Ok(if !off.is_empty() {
+        Judged::Fails(format!(
+            "outside ±{DRILL_TOLERANCE_MM} mm: {}",
+            off.join(", ")
+        ))
+    } else if uncertain {
+        Judged::Fails(format!(
+            "inconclusive within ±{radius} mm. Refine the measurement"
+        ))
+    } else {
+        Judged::Meets(format!(
+            "{} drill(s), each within ±{DRILL_TOLERANCE_MM} mm of its diameter",
+            expected.drills.len()
+        ))
+    })
 }
 
 /// The face a typed word names.
@@ -134,7 +234,7 @@ pub(crate) fn judge(id: &str, observed: &str, expected: &Expected) -> Result<Jud
                     expected.groups
                 )
             };
-            let found = numbers(observed).map_err(|why| format!("{why}: {}", shape()))?;
+            let found = numbers(observed, false).map_err(|why| format!("{why}: {}", shape()))?;
             let [groups, joins] = found.as_slice() else {
                 return Err(shape());
             };
@@ -198,52 +298,16 @@ pub(crate) fn judge(id: &str, observed: &str, expected: &Expected) -> Result<Jud
                 ))
             })
         }
-        "drills" => {
-            let shape = "drills takes each finished diameter in mm, such as \"1, 1, 1, 0.4\"";
-            let mut got = numbers(observed).map_err(|why| format!("{why}: {shape}"))?;
-            if got.is_empty() {
-                return Err(shape.to_owned());
-            }
-            if let Some(bad) = got.iter().find(|d| **d <= 0.0) {
-                return Err(format!("a finished diameter is positive, and {bad} mm is not"));
-            }
-            let mut want = expected.drills.clone();
-            got.sort_by(f64::total_cmp);
-            want.sort_by(f64::total_cmp);
-            if got.len() != want.len() {
-                return Ok(Judged::Fails(format!(
-                    "observed {} drill(s) where the delivery has {}",
-                    got.len(),
-                    want.len()
-                )));
-            }
-            let off: Vec<String> = got
-                .iter()
-                .zip(&want)
-                .filter(|(g, w)| (*g - *w).abs() > DRILL_TOLERANCE_MM)
-                .map(|(g, w)| format!("{g} mm where {w} mm is drilled"))
-                .collect();
-            Ok(if off.is_empty() {
-                Judged::Meets(format!(
-                    "{} drill(s), each within ±{DRILL_TOLERANCE_MM} mm of its diameter",
-                    got.len()
-                ))
-            } else {
-                Judged::Fails(format!(
-                    "outside ±{DRILL_TOLERANCE_MM} mm: {}",
-                    off.join(", ")
-                ))
-            })
-        }
+        "drills" => drills(observed, expected, Decimal { mantissa: 0, scale: 0 }),
         "fit" => {
             let shape = "fit takes the gap on each side of the plug in mm, such as \"0.4, 0.6\"";
-            let gaps = numbers(observed).map_err(|why| format!("{why}: {shape}"))?;
+            let gaps = numbers(observed, true).map_err(|why| format!("{why}: {shape}"))?;
             if gaps.len() < 2 {
                 return Err(shape.to_owned());
             }
             let closed: Vec<String> = gaps
                 .iter()
-                .filter(|gap| **gap <= 0.0)
+                .filter(|gap| gap.mantissa <= 0)
                 .map(|gap| format!("{gap} mm"))
                 .collect();
             Ok(if closed.is_empty() {

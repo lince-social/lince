@@ -256,39 +256,9 @@ impl Claim {
 use crate::check::Status;
 type Limits = (Option<Decimal>, Option<Decimal>);
 
-/// Interpret the original entry before converting it to any machine quantity.
-/// Preserve decimal places in the evidence, including exponent notation.
+/// A physical claim stores the exact typed value, including its scale.
 pub fn amount(s: &str) -> Option<Exact> {
-    let text = s.trim();
-    let (number, exponent) = match text.split_once(['e', 'E']) {
-        Some((n, e)) => (n, e.parse::<i16>().ok()?),
-        None => (text, 0),
-    };
-    let (sign, digits) = match number.as_bytes().first()? {
-        b'-' => ("-", &number[1..]),
-        b'+' => ("", &number[1..]),
-        _ => ("", number),
-    };
-    if !digits.as_bytes().first()?.is_ascii_digit() && !digits.starts_with('.') {
-        return None;
-    }
-    if digits == "." || digits.matches('.').count() > 1 {
-        return None;
-    }
-    let leading = if digits.starts_with('.') { "0" } else { "" };
-    let mut value = crate::scene::parse_decimal(&format!(
-        "{sign}{leading}{}",
-        digits.strip_suffix('.').unwrap_or(digits)
-    ))?;
-    let scale = i16::from(value.scale).checked_sub(exponent)?;
-    if scale < 0 {
-        let power = u32::try_from(scale.checked_neg()?).ok()?;
-        value.mantissa = value.mantissa.checked_mul(10i128.checked_pow(power)?)?;
-        value.scale = 0;
-    } else {
-        value.scale = u8::try_from(scale).ok()?;
-    }
-    (value.scale <= lince_scene::doc::MAX_SCALE).then_some(Exact(value))
+    crate::scene::parse_amount(s).map(Exact)
 }
 
 /// Compare at the finer scale. Rounding to binary here could turn an overlap

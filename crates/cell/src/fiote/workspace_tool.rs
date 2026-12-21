@@ -147,8 +147,10 @@ fn describe_empty_sketch(answer: &mut Value) {
              {{\"op\":\"edit\",\"revision\":\"{revision}\",\"pieces\":[\
              {{\"id\":\"item\",\"kind\":\"note\",\"text\":\"Tea\"}},\
              {{\"id\":\"done\",\"kind\":\"square\",\"text\":\"Buy tea\",\"target\":\"item\"}}]}}. \
-             Use the requested words. For another item, repeat the pair with new ids \
-             and give its button a distinct label. Omit blank fixed labels. \
+             Use the requested words. Hiding an editable item takes just the note and \
+             its button. Omit placeholders and status labels unless requested. For each \
+             additional item, repeat the pair with new ids. When choosing button labels \
+             yourself, give each one a distinct name. \
              Use note for each editable value. Use text for a fixed label, including one \
              a button toggles. The square's text is its button label. Omit positions for \
              automatic layout. No Record, schema or file lookup is needed."
@@ -296,6 +298,7 @@ mod tests {
         assert!(request(&edit).is_ok());
         assert_eq!(edit["op"], "edit");
         assert_eq!(edit["revision"], answer["revision"]);
+        assert_eq!(edit["pieces"].as_array().unwrap().len(), 2);
         assert_eq!(edit["pieces"][0]["kind"], "note");
         assert_eq!(edit["pieces"][1]["kind"], "square");
         assert_eq!(edit["pieces"][1]["target"], edit["pieces"][0]["id"]);

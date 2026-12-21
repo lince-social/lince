@@ -286,3 +286,77 @@ fn edit_and_restore_check_the_root_once_and_wait_for_durable_sources() {
     assert_eq!(store.sources_at(after.seq).unwrap(), Some(new));
     assert_eq!(store.sources_at(restore.seq).unwrap(), Some(old));
 }
+
+/// Several copied boards share their bytes, even across a group boundary.
+/// Block one staging path in the first group. A retry after reopening must
+/// recover the old edit and publish the entire set exactly once.
+#[test]
+fn a_grouped_source_write_keeps_both_receipts_exact_after_a_staging_failure() {
+    use lince_journal::model::tree::Revision;
+
+    let dir = tempdir().unwrap();
+    let mut store = ModelStore::create_dir(dir.path(), Document::new()).unwrap();
+    let board = "electronics/divider.kicad_pcb";
+    let first = store
+        .accept_sourced(
+            &edit("original", Vec::new()),
+            &Guard::default(),
+            &[change(board, Some(b"original"))],
+        )
+        .unwrap()
+        .receipt;
+    let mut members = vec![change(board, Some(b"moved"))];
+    let mut expected = files(&[(board, b"moved")]);
+    for i in 0..18 {
+        let path = format!("copies/{i}/divider.kicad_pcb");
+        members.push(change(&path, Some(b"identical")));
+        expected.insert(Text::from(path), b"identical".to_vec());
+    }
+    let next = edit("copies", Vec::new());
+    let chunks = dir.path().join("chunks");
+    let blocked = chunks.join(format!(
+        "{}.tmp",
+        Revision(sources::blob_hash(b"identical"))
+    ));
+    std::fs::create_dir(&blocked).unwrap();
+    assert!(matches!(
+        store.accept_sourced(&next, &Guard::default(), &members),
+        Err(Refusal::Disk(_))
+    ));
+    assert_eq!(store.sources(), first.sources);
+    assert_eq!(store.next_seq(), first.seq + 1);
+    assert!(blocked.is_dir());
+    let moved = Revision(sources::blob_hash(b"moved"));
+    assert!(!chunks.join(format!("{moved}.tmp")).exists());
+    std::fs::remove_dir(&blocked).unwrap();
+    drop(store);
+    let (mut store, _) = ModelStore::open_dir(dir.path()).unwrap();
+    let original = files(&[(board, b"original")]);
+    assert_eq!(store.sources_at(first.seq).unwrap(), Some(original.clone()));
+    assert_eq!(store.sources_at(first.seq + 1).unwrap(), None);
+    let second = store
+        .accept_sourced(&next, &Guard::default(), &members)
+        .unwrap();
+    assert_eq!(second.receipt.seq, first.seq + 1);
+    assert!(!second.replayed);
+    assert!(
+        store
+            .accept_sourced(&next, &Guard::default(), &members)
+            .unwrap()
+            .replayed
+    );
+    drop(store);
+    let (store, _) = ModelStore::open_dir(dir.path()).unwrap();
+    assert_eq!(store.sources_at(first.seq).unwrap(), Some(original));
+    assert_eq!(
+        store.sources_at(second.receipt.seq).unwrap(),
+        Some(expected)
+    );
+    assert!(std::fs::read_dir(chunks).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".tmp")
+    }));
+}

@@ -16,6 +16,15 @@ pub trait Chunks: Send + 'static {
     fn get(&self, hash: &Hash) -> io::Result<Vec<u8>>;
     /// Stores a chunk atomically; one already stored is left as it is.
     fn put(&mut self, hash: &Hash, bytes: &[u8]) -> io::Result<()>;
+    /// Stage a group of chunks before the caller's directory sync. The
+    /// caller must wait for that sync before publishing a reference to any
+    /// member, including on a retry after an error.
+    fn put_all(&mut self, chunks: &[(Hash, Vec<u8>)]) -> io::Result<()> {
+        for (hash, bytes) in chunks {
+            self.put(hash, bytes)?;
+        }
+        Ok(())
+    }
     /// Makes the chunks stored so far durable, with their names.
     fn sync(&mut self) -> io::Result<()>;
 }
@@ -29,6 +38,34 @@ pub struct DirChunks {
 
 fn hex(hash: &Hash) -> String {
     super::tree::Revision(*hash).to_string()
+}
+
+struct Pending {
+    file: File,
+    name: Unpublished,
+    path: PathBuf,
+}
+
+/// A failed write, data sync or rename also drops the other pending
+/// members of the group. A crash is handled by DirChunks::open.
+struct Unpublished(PathBuf);
+
+impl Drop for Unpublished {
+    fn drop(&mut self) {
+        if !self.0.as_os_str().is_empty() {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+}
+
+impl Pending {
+    fn finish(mut self) -> io::Result<()> {
+        self.file.sync_data()?;
+        drop(self.file);
+        fs::rename(&self.name.0, self.path)?;
+        self.name.0.clear();
+        Ok(())
+    }
 }
 
 impl DirChunks {
@@ -52,6 +89,26 @@ impl DirChunks {
     fn path(&self, hash: &Hash) -> PathBuf {
         self.dir.join(hex(hash))
     }
+
+    fn stage(&self, hash: &Hash, bytes: &[u8]) -> io::Result<Option<Pending>> {
+        let path = self.path(hash);
+        if path.is_file() {
+            return Ok(None);
+        }
+        let temp = path.with_extension("tmp");
+        let file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&temp)?;
+        let mut chunk = Pending {
+            file,
+            name: Unpublished(temp),
+            path,
+        };
+        chunk.file.write_all(bytes)?;
+        Ok(Some(chunk))
+    }
 }
 
 impl Chunks for DirChunks {
@@ -64,20 +121,34 @@ impl Chunks for DirChunks {
     }
 
     fn put(&mut self, hash: &Hash, bytes: &[u8]) -> io::Result<()> {
-        let path = self.path(hash);
-        if path.is_file() {
-            return Ok(());
+        if let Some(pending) = self.stage(hash, bytes)? {
+            pending.finish()?;
         }
-        let temp = self.dir.join(format!("{}.tmp", hex(hash)));
-        let mut file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&temp)?;
-        file.write_all(bytes)?;
-        file.sync_data()?;
-        drop(file);
-        fs::rename(temp, path)
+        Ok(())
+    }
+
+    fn put_all(&mut self, chunks: &[(Hash, Vec<u8>)]) -> io::Result<()> {
+        // A board edit normally adds a source blob and its new root. Give
+        // the filesystem both writes before the first data sync. Keep the
+        // number of open handles bounded during a multi-file import.
+        const BATCH: usize = 8;
+        let mut pending = Vec::with_capacity(chunks.len().min(BATCH));
+        for group in chunks.chunks(BATCH) {
+            for (i, (hash, bytes)) in group.iter().enumerate() {
+                // Equal members share a temporary name. A previous group
+                // has already renamed it by the time we stage this group.
+                if group[..i].iter().any(|(earlier, _)| earlier == hash) {
+                    continue;
+                }
+                if let Some(chunk) = self.stage(hash, bytes)? {
+                    pending.push(chunk);
+                }
+            }
+            for chunk in pending.drain(..) {
+                chunk.finish()?;
+            }
+        }
+        Ok(())
     }
 
     fn sync(&mut self) -> io::Result<()> {

@@ -886,11 +886,10 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             Some(checked) => checked,
             None => self.source_files().map_err(Refusal::Disk)?,
         };
-        let (next, blobs) = sources::apply(current, changes);
+        let (next, mut blobs) = sources::apply(current, changes);
         let (root, root_bytes) = sources::root_chunk(&next);
-        for (hash, chunk) in blobs.iter().chain([(root, root_bytes)].iter()) {
-            self.chunks.put(hash, chunk).map_err(Refusal::Disk)?;
-        }
+        blobs.push((root, root_bytes));
+        self.chunks.put_all(&blobs).map_err(Refusal::Disk)?;
         self.chunks.sync().map_err(Refusal::Disk)?;
         let staged = self.stage(edit, digest, None, Some(root))?;
         if let Err(e) = self.storage.append(&staged.bytes) {

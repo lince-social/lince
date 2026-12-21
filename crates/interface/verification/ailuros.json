@@ -26540,6 +26540,24 @@
      "tolerance": "0.001 mm, exact counts and revision identity",
      "evidence": "Check each output and both invalidations separately from the elapsed and CPU measurements.",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Keep durable source publication and retry semantics through the grouped writes used by the timed project edits.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/journal/tests/source_roots.rs",
+       "name": "a_grouped_source_write_keeps_both_receipts_exact_after_a_staging_failure"
+      }
+     },
+     "positive": "Publish a board change and eighteen copied members. Retry the acknowledged edit and reopen the journal.",
+     "failure": "Refuse one write in the first group and require the old receipt and its bytes to survive a reopen before retry.",
+     "expected": "No sequence advance on refusal. A single publication gives the exact new bytes at all nineteen paths and preserves the first revision.",
+     "independent": "Block the second temporary path on disk. Compare both reopened revisions with the original byte literals and independent path list.",
+     "units": "receipt sequence, names, bytes",
+     "tolerance": "exact revisions and payloads, no temporary names after recovery",
+     "evidence": "Read back each receipt separately after reopening. The authoring benchmark includes file and directory syncs.",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

@@ -4,7 +4,7 @@
 //! again: snapshots share every chunk they have in common.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use super::codec::Hash;
@@ -88,14 +88,45 @@ impl DirChunks {
 
     fn stage(&self, hash: &Hash, bytes: &[u8]) -> io::Result<Option<Pending>> {
         let path = self.path(hash);
-        if path.is_file() {
-            return Ok(None);
+        match fs::symlink_metadata(&path) {
+            Ok(entry) => {
+                // Undo often reuses both an old blob and its root. A file
+                // with the right name can have been damaged in the meantime.
+                // Check it against the exact proposed bytes before publishing
+                // a receipt. Never overwrite the old revision on a mismatch.
+                let damaged = || {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "the bytes of {} disagree with the proposed revision",
+                            path.display()
+                        ),
+                    )
+                };
+                if !entry.is_file() || entry.len() != bytes.len() as u64 {
+                    return Err(damaged());
+                }
+                let mut file = File::open(&path)?;
+                let mut buffer = [0; 8192];
+                for expected in bytes.chunks(buffer.len()) {
+                    let part = &mut buffer[..expected.len()];
+                    file.read_exact(part)?;
+                    if part != expected {
+                        return Err(damaged());
+                    }
+                }
+                if file.read(&mut buffer[..1])? != 0 {
+                    return Err(damaged());
+                }
+                return Ok(None);
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
         }
         let temp = path.with_extension("tmp");
         let file = OpenOptions::new()
-            .create(true)
+            .create_new(true)
             .write(true)
-            .truncate(true)
             .open(&temp)?;
         let mut chunk = Pending {
             file,

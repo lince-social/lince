@@ -954,6 +954,24 @@
      "tolerance": "set equality",
      "evidence": "Reader version, exported netlist and original input hashes",
      "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "Do not accept a restored source set if a previous blob or root has the expected name and size but different bytes.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/journal/tests/source_roots.rs",
+       "name": "restoring_sources_refuses_a_damaged_blob_or_root_before_issuing_a_receipt"
+      }
+     },
+     "positive": "Restore the original board after moving it and reopen the journal.",
+     "failure": "Independently alter the last byte of the original 20,000-byte board blob and its source root. Neither restoration may issue a receipt or replace the damaged file.",
+     "expected": "Each mismatch leaves the moved files and sequence intact. The intact retry consumes exactly one sequence number and recovers the original board.",
+     "independent": "Compare the bytes saved before the first move, the moved board and the reopened receipt against the inputs.",
+     "units": "bytes and journal sequence",
+     "tolerance": "Exact byte and receipt equality",
+     "evidence": "The failed restore, preserved current source set, single retry and durable reopen.",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
     }
    ]
   },

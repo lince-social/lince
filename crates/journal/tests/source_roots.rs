@@ -424,3 +424,58 @@ fn publishing_and_undoing_members_matches_the_explicit_source_changes_byte_for_b
     assert_eq!(moved, files(&[("a", &changed), ("b", &original)]));
     assert_eq!(editor.sources_at(receipts[2].seq).unwrap(), Some(BTreeMap::new()));
 }
+
+/// Undo can refer to an old file and root that both still exist. A matching
+/// filename and length do not suffice to make those bytes a valid revision.
+#[test]
+fn restoring_sources_refuses_a_damaged_blob_or_root_before_issuing_a_receipt() {
+    use lince_journal::model::tree::Revision;
+
+    let dir = tempdir().unwrap();
+    let mut store = ModelStore::create_dir(dir.path(), Document::new()).unwrap();
+    let guard = Guard::default();
+    let name = "electronics/divider.kicad_pcb";
+    let board = vec![b'A'; 20_000];
+    let restore = [(name, Some(board.as_slice()))];
+    let original = store
+        .accept_members(&edit("before", vec![]), &guard, &restore)
+        .unwrap()
+        .receipt;
+    let current = store
+        .accept_members(&edit("move", vec![]), &guard, &[(name, Some(b"after"))])
+        .unwrap()
+        .receipt;
+    let undo = edit("undo", vec![]);
+    let chunks = dir.path().join("chunks");
+    for hash in [sources::blob_hash(&board), original.sources.unwrap()] {
+        let path = chunks.join(Revision(hash).to_string());
+        let saved = std::fs::read(&path).unwrap();
+        let mut damaged = saved.clone();
+        *damaged.last_mut().unwrap() ^= 1;
+        std::fs::write(&path, &damaged).unwrap();
+        assert!(matches!(
+            store.accept_members(&undo, &guard, &restore),
+            Err(Refusal::Disk(e)) if e.kind() == std::io::ErrorKind::InvalidData
+        ));
+        assert_eq!(std::fs::read(&path).unwrap(), damaged);
+        assert_eq!(store.sources(), current.sources);
+        assert_eq!(store.next_seq(), current.seq + 1);
+        assert!(store.receipt("undo").is_none());
+        assert_eq!(
+            store.sources_at(current.seq).unwrap(),
+            Some(files(&[(name, b"after")]))
+        );
+        std::fs::write(&path, saved).unwrap();
+    }
+    let restored = store.accept_members(&undo, &guard, &restore).unwrap();
+    assert!(!restored.replayed);
+    assert_eq!(restored.receipt.seq, current.seq + 1);
+    assert_eq!(restored.receipt.sources, original.sources);
+    drop(store);
+    let (store, opened) = ModelStore::open_dir(dir.path()).unwrap();
+    assert!(opened.notices.is_empty());
+    assert_eq!(
+        store.sources_at(restored.receipt.seq).unwrap(),
+        Some(files(&[(name, &board)]))
+    );
+}

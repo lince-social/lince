@@ -1196,6 +1196,9 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.installed == 'true' }}
     name: installed
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     # Build and paired installation steps retain their individual time limits.
     timeout-minutes: 350
@@ -1204,6 +1207,8 @@ jobs:
       CARGO_PROFILE_RELEASE_LTO: thin
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/rust-version
         id: toolchain
       - uses: dtolnay/rust-toolchain@master
@@ -1245,6 +1250,7 @@ jobs:
           install -Dm755 "$kernel" "$root/lince/bin/lince-cad-brepkit"
           tar -I 'gzip -1' -cf "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" -C "$root" lince
       - name: Upload the installed release for headless GPU checks
+        id: uploaded
         uses: actions/upload-artifact@v4
         with:
           name: ailuros-release
@@ -1256,10 +1262,30 @@ jobs:
       # Each has a private filesystem, scratch profile and delegated cgroup.
       # These are functional null-host checks. Timed comparisons run elsewhere.
       - name: Download the packaged release for both installations
-        uses: actions/download-artifact@v4
-        with:
-          name: ailuros-release
-          path: ${{ runner.temp }}/retest
+        shell: bash
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.uploaded.outputs.artifact-id }}
+          ZIP_SHA256: ${{ steps.uploaded.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ $ARTIFACT_ID =~ ^[0-9]+$ && $ZIP_SHA256 =~ ^[0-9a-f]{64}$ ]]
+          root=$RUNNER_TEMP/retest
+          mkdir -p "$root"
+          # The artifact can be finalized before it is available to read.
+          # Always retry the same object. A different archive must fail.
+          for delay in 0 2 4 8 16 32; do
+            sleep "$delay"
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$root/release.part"; then
+              mv "$root/release.part" "$root/release.zip"
+              break
+            fi
+            echo "::warning::Unable to download packaged release $ARTIFACT_ID after waiting ${delay}s"
+          done
+          printf '%s  %s\n' "$ZIP_SHA256" "$root/release.zip" | sha256sum --check --strict
+          archive=lince-$BUILD_TARGET.tar.gz
+          unzip -p "$root/release.zip" "$archive" > "$root/$archive"
       - name: Prepare isolated installations
         shell: bash
         run: |

@@ -3,7 +3,7 @@ Choose one small block verified in [22](22-logic.lingua). Move from the package 
 
 ## Rust implementation in Lince
 
-- [x] Only after 22 justifies a chip study, offer **Physical design** for a verified block. Select the process and allowed library views, set clock constraints, inspect a path from logic to geometry and return a timing or layout finding to its source. Keep this optional for a Custom machine built with purchased chips.
+- [/] Only after 22 justifies a chip study, offer **Physical design** for a verified block. Select the process and allowed library views, set clock constraints, inspect a path from logic to geometry and return a timing or layout finding to its source. Keep this optional for a Custom machine built with purchased chips.
 - [x] Add process and job adapters in `lince-ailuros-project`. Invoke OpenROAD and OpenSTA as reviewed `lince-worker` jobs. Record hashes and rights for the process kit, libraries, rules and corners with the design. Separate editable constraints under `logic/` from generated layout, extracted data and verification reports. Enforce permitted contents when creating `release/`.
 - [x] Test `silicon_review` on the registered adder below with an authorized test library. Change a constraint and invalidate dependent timing evidence. Remove the process kit, reopen and identify exactly which checks are unavailable. Verify that a restricted input cannot silently enter a shared package or support an independent release.
 

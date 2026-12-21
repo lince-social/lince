@@ -274,6 +274,7 @@ fn mounted() -> StageDouble {
     panel.restore(
         d.w(),
         "",
+        "",
         false,
         r#"{"automatic":"local","last_to":{"":["automatic"]}}"#,
     );

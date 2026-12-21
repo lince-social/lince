@@ -24,7 +24,7 @@ const COMPACT: [f32; 2] = [420., 520.];
 pub const ENTRY: store::Entry = store::Entry {
     kind: KIND,
     name: "Fiote Castle",
-    description: "See your Fiotes, follow their work in Record threads, and configure their connections.",
+    description: "Chat with agents, follow threads, connect providers and build components here.",
     size: SIZE,
     group: lince_workspace::model::StoreGroup::Castles,
 };

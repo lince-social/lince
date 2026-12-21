@@ -9,13 +9,37 @@ limit 360
 provider scripted
 data "fiote-ollama"
 
-place "Fiote Castle"
+# Start on the desktop and find the Castle as someone new to Fiote would.
+hover button "Show controls"
+wait for button "Edit mode"
+click button "Edit mode"
+wait for group "Edit panel"
+wait for button "Sand store"
+click button "Sand store"
+wait for field "Filter Sand store"
+click field "Filter Sand store"
+key Ctrl+A
+type "chat"
+wait for button "Fiote Castle"
+key Ctrl+A
+type "fiote"
+wait for button "Fiote Castle" inside
+wait rest
+snapshot "store"
+click button "Fiote Castle"
+wait for button "Done editing"
+click button "Done editing"
+wait gone group "Edit panel"
 wait for button "Thread 1*" in "Fiote Castle"
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-click button "Providers" in "Fiote Castle"
-wait for button "Add" in "Fiote Castle"
-click button "Add" in "Fiote Castle"
+
+# Connecting from the draft must return to the same message and recipient.
+wait for button "Connect a provider for Lince Fiote" in "Fiote Castle" inside
+click field "Message" in "Fiote Castle"
+type "Build a project card here with a note and a button for details."
+wait for field "Message" in "Fiote Castle" value "Build a project card here with a note and a button for details."
+wait rest
+snapshot "draft"
+click button "Connect a provider for Lince Fiote" in "Fiote Castle"
 wait for field "Search providers" in "Fiote Castle"
 click field "Search providers" in "Fiote Castle"
 type "ollama"
@@ -30,23 +54,12 @@ key Ctrl+A
 type "{ollama}"
 click button "Connect" in "Fiote Castle"
 wait gone field "Ollama server" in "Fiote Castle"
-wait for button "Ollama · 127.0.0.1:*" in "Fiote Castle"
-click button "Ollama · 127.0.0.1:*" in "Fiote Castle"
-wait for button "Send a test message" in "Fiote Castle"
-expect any "No key needed*" in "Fiote Castle" shown
-expect button "Replace key" in "Fiote Castle" absent
-click button "Send a test message" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "Completed model response:*"
-expect button "Log out" in "Fiote Castle" absent
-expect button "Sign in again" in "Fiote Castle" absent
-expect button "Replace key" in "Fiote Castle" absent
-wait rest
-snapshot "tested"
-
-key Ctrl+N
+wait for field "Message" in "Fiote Castle" value "Build a project card here with a note and a button for details."
+expect button "Connect a provider for Lince Fiote" in "Fiote Castle" absent
 wait for field "Message" in "Fiote Castle" focused
 expect button "To" in "Fiote Castle" value "Automatic"
-type "Build a project card here with a note and a button for details."
+wait rest
+snapshot "ready"
 key Enter
 wait for label "Lince Fiote asks to create, edit and save sketches*" in "Fiote Castle"
 wait for button "Allow here" in "Fiote Castle"
@@ -81,3 +94,25 @@ type "Write to Nora"
 wait for field "Editable text in Sand" value "Write to Nora"
 wait rest
 snapshot "edited"
+
+# Return through account management. A server with no key should never
+# offer to replace one, even after answering an actual test message.
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+wait for button "Ollama · 127.0.0.1:*" in "Fiote Castle"
+click button "Ollama · 127.0.0.1:*" in "Fiote Castle"
+wait for button "Send a test message" in "Fiote Castle"
+expect any "No key needed*" in "Fiote Castle" shown
+expect button "Replace key" in "Fiote Castle" absent
+click button "Send a test message" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Completed model response:*"
+expect button "Log out" in "Fiote Castle" absent
+expect button "Sign in again" in "Fiote Castle" absent
+expect button "Replace key" in "Fiote Castle" absent
+wait rest
+snapshot "tested"
+click button "← Build a project card*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+wait for label "Your project card is ready*" in "Fiote Castle"
+wait rest

@@ -432,6 +432,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "Commit changed and restored source members against a single verified journal root.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/journal/tests/source_roots.rs",
+       "name": "edit_and_restore_check_the_root_once_and_wait_for_durable_sources"
+      }
+     },
+     "positive": "Edit a contact file, remove a second member and restore both with fresh journal receipts.",
+     "failure": "Refuse duplicate paths and a damaged source root, then inject a failing directory sync before the first commit.",
+     "expected": "No acknowledgement on refusal. Each successful edit reads one verified root, syncs the chunks and keeps every revision recoverable.",
+     "independent": "Reopen the disk journal and read all three revisions against the original byte strings. Count root reads and syncs at the storage boundary.",
+     "units": "root reads, syncs, sequence numbers and bytes",
+     "tolerance": "one read and one chunk sync per accepted change, exact content",
+     "evidence": "Actions journal integration test log and paired authoring samples for edit and undo",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
     }
    ]
   },

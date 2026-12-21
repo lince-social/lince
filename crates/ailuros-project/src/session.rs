@@ -2061,12 +2061,18 @@ impl Session {
 
     /// Stage one source, assigning it an incremental input slot.
     fn put_staged(&mut self, path: &str, staged: Staged) {
+        self.replace_staged(path, staged);
+    }
+
+    /// The caller can put the displaced member straight into its undo record.
+    fn replace_staged(&mut self, path: &str, staged: Staged) -> Option<Staged> {
         let slot = self.slot_of(path);
         self.engine.set(slot, Fact(staged.digest.clone()));
         self.review.bind_payload(path, &staged.digest);
-        self.staged.insert(path.to_owned(), staged);
+        let previous = self.staged.insert(path.to_owned(), staged);
         self.drawings.changed(path);
         self.member_version = self.member_version.wrapping_add(1);
+        previous
     }
 
     /// The journal changes that make its source root hold each `(path, member)` as given: new or
@@ -2078,26 +2084,24 @@ impl Session {
         members: impl Iterator<Item = (&'a str, Option<&'a Staged>)>,
     ) -> Result<Vec<SourceChange>, Error> {
         let root = self.store.source_files()?;
-        let mut changes = Vec::new();
-        for (path, member) in members {
-            if self.staged.get(path).is_some_and(|old|old.role == Role::Evidence && Some(old) != member) {
+        Ok(blobs::differences(&root, self.journal_members(members)?))
+    }
+
+    /// Validate evidence before giving the journal the proposed source bytes.
+    /// Generated outputs stay outside the journal, including on undo.
+    fn journal_members<'a>(
+        &self,
+        members: impl Iterator<Item = (&'a str, Option<&'a Staged>)>,
+    ) -> Result<Vec<(&'a str, Option<&'a [u8]>)>, Error> {
+        members.map(|(path, member)| {
+            if self.staged.get(path).is_some_and(|old| {
+                old.role == Role::Evidence && Some(old) != member
+            }) {
                 return Err(Error::Refused(format!("{path} is immutable physical evidence.")));
             }
-            let key = lince_scene::model::Text::from(path);
-            match member.filter(|staged| staged.role != Role::Derived) {
-                Some(staged) => {
-                    if root.get(&key) != Some(&blobs::blob_hash(&staged.bytes)) {
-                        changes.push((key, Some(staged.bytes.clone())));
-                    }
-                }
-                None => {
-                    if root.contains_key(&key) {
-                        changes.push((key, None));
-                    }
-                }
-            }
-        }
-        Ok(changes)
+            let bytes = member.filter(|s| s.role != Role::Derived).map(|s| s.bytes.as_slice());
+            Ok((path, bytes))
+        }).collect()
     }
 
     /// Records in the journal every source member staged outside an edit — a project's first
@@ -2111,13 +2115,13 @@ impl Session {
             .filter(|path| !self.staged.contains_key(&***path))
             .map(|path| path.to_string())
             .collect();
-        let changes = self.source_changes(
+        let members = self.journal_members(
             self.staged
                 .iter()
                 .map(|(path, staged)| (path.as_str(), Some(staged)))
                 .chain(gone.iter().map(|path| (path.as_str(), None))),
         )?;
-        self.journal_changes(why, &changes)
+        self.journal_changes(why, &blobs::differences(&root, members))
     }
 
     /// One journal record of `changes` alone, with no scene op; nothing when there are none.

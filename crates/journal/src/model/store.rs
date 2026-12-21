@@ -812,6 +812,36 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         guard: &Guard,
         changes: &[SourceChange],
     ) -> Result<Accepted, Refusal> {
+        self.accept_changes(edit, guard, changes, None)
+    }
+
+    /// Publish a guarded edit and the affected files, omitting unchanged
+    /// files. Read and check the current root once for both operations.
+    /// No cached root or preview survives the exclusive store borrow.
+    /// The affected paths are the sorted keys of the editor's change set.
+    pub fn accept_members(
+        &mut self,
+        edit: &Edit,
+        guard: &Guard,
+        members: &[(&str, Option<&[u8]>)],
+    ) -> Result<Accepted, Refusal> {
+        if members.windows(2).any(|pair| pair[0].0 >= pair[1].0)
+            || members.iter().any(|(p, _)| p.is_empty() || p.chars().any(char::is_control))
+        {
+            return Err(Refusal::Request);
+        }
+        let current = self.source_files().map_err(Refusal::Disk)?;
+        let changes = sources::differences(&current, members.iter().copied());
+        self.accept_changes(edit, guard, &changes, Some(current))
+    }
+
+    fn accept_changes(
+        &mut self,
+        edit: &Edit,
+        guard: &Guard,
+        changes: &[SourceChange],
+        current: Option<SourceRoot>,
+    ) -> Result<Accepted, Refusal> {
         if changes.is_empty() {
             return self.accept_guarded(edit, guard);
         }
@@ -852,8 +882,11 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             });
         }
         self.check(guard)?;
-        let current = self.source_files().map_err(Refusal::Disk)?;
-        let (next, blobs) = sources::apply(&current, changes);
+        let current = match current {
+            Some(checked) => checked,
+            None => self.source_files().map_err(Refusal::Disk)?,
+        };
+        let (next, blobs) = sources::apply(current, changes);
         let (root, root_bytes) = sources::root_chunk(&next);
         for (hash, chunk) in blobs.iter().chain([(root, root_bytes)].iter()) {
             self.chunks.put(hash, chunk).map_err(Refusal::Disk)?;

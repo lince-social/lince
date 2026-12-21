@@ -581,7 +581,7 @@ impl Session {
                 "The staged sources changed after this preview. Preview the edit again.".into(),
             ));
         }
-        self.publish(&pending)
+        self.publish(pending)
     }
 
     /// Undo the complete edit: restore every source it touched and publish one guarded edit.
@@ -751,11 +751,7 @@ impl Session {
     }
 
     /// Stage the pending bytes and publish one guarded journal edit.
-    fn publish(&mut self, pending: &PendingEdit) -> Result<Applied, Error> {
-        let mut before: BTreeMap<String, Option<Staged>> = BTreeMap::new();
-        for path in pending.bytes.keys() {
-            before.insert(path.clone(), self.staged.get(path).cloned());
-        }
+    fn publish(&mut self, pending: PendingEdit) -> Result<Applied, Error> {
         // A recovered draft can restart the in-memory generation. Journal
         // request IDs must stay unique across that boundary (including undo).
         let request = Text::from(format!(
@@ -764,7 +760,7 @@ impl Session {
             self.store.next_seq(),
             pending.edit.field()
         ));
-        let ops = pending.scene.clone();
+        let ops = pending.scene;
         let undo_ops = inverses(&ops);
         let journal = JournalEdit {
             request,
@@ -772,7 +768,7 @@ impl Session {
             ops,
         };
         // The scene ops and the bytes of every source they restage, in one journal record.
-        let changes = self.source_changes(
+        let members = self.journal_members(
             pending
                 .bytes
                 .iter()
@@ -780,15 +776,19 @@ impl Session {
         )?;
         let guard = Guard::of(&journal, self.store.seen());
         self.store
-            .accept_sourced(&journal, &guard, &changes)
+            .accept_members(&journal, &guard, &members)
             .map_err(|refusal| {
                 Error::Refused(format!("the journal refused the edit: {refusal:?}"))
             })?;
         self.store.commit()?;
-        for (path, staged) in &pending.bytes {
-            self.put_staged(path, staged.clone());
+        let mut before = BTreeMap::new();
+        let mut after = BTreeMap::new();
+        for (path, staged) in pending.bytes {
+            after.insert(path.clone(), Undoable::identity(&staged));
+            let previous = self.replace_staged(&path, staged);
+            before.insert(path, previous);
         }
-        if pending.bytes.keys().any(|p| super::review_document(p)) {
+        if before.keys().any(|p| super::review_document(p)) {
             self.review = self.rebuild_review();
         }
         self.generation = self.generation.next();
@@ -797,14 +797,14 @@ impl Session {
         }
         let applied = Applied {
             generation: self.generation,
-            changed: pending.targets.clone(),
-            stale: pending.stale.clone(),
+            changed: pending.targets,
+            stale: pending.stale,
         };
         self.undo.push(Undoable {
             applied: applied.clone(),
             before,
-            after: pending.bytes.iter().map(|(p, m)| (p.clone(), Undoable::identity(m))).collect(),
-            edit: pending.edit.clone(),
+            after,
+            edit: pending.edit,
             scene: undo_ops,
         });
         self.redo.clear();
@@ -826,7 +826,7 @@ impl Session {
         }
         // The journal takes the scene ops and the restored files first; nothing is restaged and
         // the undo record is unchanged if it refuses them.
-        let changes = self.source_changes(
+        let members = self.journal_members(
             undoable
                 .before
                 .iter()
@@ -846,31 +846,27 @@ impl Session {
         };
         let guard = Guard::of(&journal, self.store.seen());
         self.store
-            .accept_sourced(&journal, &guard, &changes)
+            .accept_members(&journal, &guard, &members)
             .map_err(|refusal| {
                 Error::Refused(format!("the journal refused the undo: {refusal:?}"))
             })?;
         self.store.commit()?;
         undoable.scene = inverses(&journal.ops);
-        let mut swapped: BTreeMap<String, Option<Staged>> = BTreeMap::new();
-        for (path, previous) in &undoable.before {
-            swapped.insert(path.clone(), self.staged.get(path).cloned());
-            match previous {
-                Some(staged) => self.put_staged(path, staged.clone()),
-                None => {
-                    self.drop_staged(path);
+        // Swap only after the journal has committed. The next guard must see
+        // the exact restored state, including absence when undoing a creation.
+        undoable.after.clear();
+        for (path, previous) in &mut undoable.before {
+            *previous = match previous.take() {
+                Some(staged) => {
+                    undoable.after.insert(path.clone(), Undoable::identity(&staged));
+                    self.replace_staged(path, staged)
                 }
-            }
+                None => self.drop_staged(path),
+            };
         }
-        if swapped.keys().any(|p| super::review_document(p)) {
+        if undoable.before.keys().any(|p| super::review_document(p)) {
             self.review = self.rebuild_review();
         }
-        // The redo guard expects the state just restored, including an
-        // absent member when undo removed a creation.
-        undoable.after = undoable.before.iter().filter_map(|(path, prior)| {
-            Some((path.clone(), Undoable::identity(prior.as_ref()?)))
-        }).collect();
-        undoable.before = swapped;
         self.generation = self.generation.next();
         for target in &undoable.applied.stale {
             self.ledger.advance(target);

@@ -189,3 +189,100 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
     assert!(store.blob(&blob).is_err(), "a damaged blob is never returned");
     assert!(store.sources_at(second.seq).is_err());
 }
+
+/// Each publication checks the source root on disk exactly once. A failed
+/// directory sync must leave both the receipt and the old sources intact.
+#[test]
+fn edit_and_restore_check_the_root_once_and_wait_for_durable_sources() {
+    use lince_journal::DirStorage;
+    use lince_journal::model::chunks::{Chunks, DirChunks};
+    use lince_journal::model::codec::Hash;
+    use std::io;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct Probe {
+        roots: AtomicUsize,
+        syncs: AtomicUsize,
+        refuse_sync: AtomicBool,
+        corrupt: AtomicBool,
+    }
+    struct Disk(DirChunks, Arc<Probe>);
+    impl Chunks for Disk {
+        fn has(&self, hash: &Hash) -> bool {
+            self.0.has(hash)
+        }
+        fn get(&self, hash: &Hash) -> io::Result<Vec<u8>> {
+            let mut chunk = self.0.get(hash)?;
+            if chunk.first() == Some(&sources::SOURCES) {
+                self.1.roots.fetch_add(1, Ordering::Relaxed);
+                if self.1.corrupt.load(Ordering::Relaxed) {
+                    chunk.pop();
+                }
+            }
+            Ok(chunk)
+        }
+        fn put(&mut self, hash: &Hash, bytes: &[u8]) -> io::Result<()> {
+            self.0.put(hash, bytes)
+        }
+        fn sync(&mut self) -> io::Result<()> {
+            self.1.syncs.fetch_add(1, Ordering::Relaxed);
+            if self.1.refuse_sync.load(Ordering::Relaxed) {
+                return Err(io::Error::other("injected directory sync failure"));
+            }
+            self.0.sync()
+        }
+    }
+
+    let dir = tempdir().unwrap();
+    let probe = Arc::new(Probe::default());
+    let mut store = ModelStore::create(
+        DirStorage::open(dir.path()).unwrap(),
+        Disk(DirChunks::open(&dir.path().join("chunks")).unwrap(), probe.clone()),
+        Document::new(),
+    ).unwrap();
+    let guard = Guard::default();
+    let first: &[(&str, Option<&[u8]>)] = &[
+        ("bench/contacts.csv", Some(b"W1,A1,A2")),
+        ("bench/layout.json", Some(b"{}")),
+    ];
+    let changed: &[(&str, Option<&[u8]>)] = &[
+        ("bench/contacts.csv", Some(b"W1,A1,B2")),
+        ("bench/layout.json", None),
+    ];
+    let start = store.accept_members(&edit("before", vec![]), &guard, first).unwrap().receipt;
+    let seq = store.next_seq();
+    let publish = edit("change", vec![]);
+    assert!(matches!(
+        store.accept_members(&publish, &guard, &[first[0], changed[0]]),
+        Err(Refusal::Request)
+    ));
+    probe.corrupt.store(true, Ordering::Relaxed);
+    assert!(matches!(store.accept_members(&publish, &guard, changed), Err(Refusal::Disk(_))));
+    probe.corrupt.store(false, Ordering::Relaxed);
+    probe.refuse_sync.store(true, Ordering::Relaxed);
+    assert!(matches!(store.accept_members(&publish, &guard, changed), Err(Refusal::Disk(_))));
+    assert_eq!(store.next_seq(), seq);
+    assert_eq!(store.sources(), start.sources);
+
+    probe.refuse_sync.store(false, Ordering::Relaxed);
+    probe.roots.store(0, Ordering::Relaxed);
+    probe.syncs.store(0, Ordering::Relaxed);
+    let after = store.accept_members(&publish, &guard, changed).unwrap().receipt;
+    assert_ne!(after.sources, start.sources);
+    assert_eq!(probe.roots.load(Ordering::Relaxed), 1);
+    let restore = store.accept_members(&edit("restore", vec![]), &guard, first).unwrap().receipt;
+    assert_eq!(restore.sources, start.sources);
+    assert_eq!(probe.roots.load(Ordering::Relaxed), 2);
+    assert_eq!(probe.syncs.load(Ordering::Relaxed), 2);
+    drop(store);
+
+    let (store, opened) = ModelStore::open_dir(dir.path()).unwrap();
+    assert!(opened.notices.is_empty());
+    let old = files(&[("bench/contacts.csv", b"W1,A1,A2"), ("bench/layout.json", b"{}")]);
+    let new = files(&[("bench/contacts.csv", b"W1,A1,B2")]);
+    assert_eq!(store.sources_at(start.seq).unwrap(), Some(old.clone()));
+    assert_eq!(store.sources_at(after.seq).unwrap(), Some(new));
+    assert_eq!(store.sources_at(restore.seq).unwrap(), Some(old));
+}

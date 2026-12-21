@@ -119,9 +119,29 @@ pub fn read_blob(
     Ok(bytes)
 }
 
-/// `root` with `changes` applied, and the blob chunks the changed files need.
-pub fn apply(root: &SourceRoot, changes: &[SourceChange]) -> (SourceRoot, Vec<(Hash, Vec<u8>)>) {
-    let mut next = root.clone();
+/// Compare the proposed members with a checked root. The caller supplies each
+/// path once. Leave equal bytes alone and keep an absent file absent.
+pub fn differences<'a>(
+    root: &SourceRoot,
+    members: impl IntoIterator<Item = (&'a str, Option<&'a [u8]>)>,
+) -> Vec<SourceChange> {
+    let mut changes = Vec::new();
+    for (path, bytes) in members {
+        let key = Text::from(path);
+        match bytes {
+            Some(bytes) if root.get(&key) != Some(&blob_hash(bytes)) => {
+                changes.push((key, Some(bytes.to_vec())));
+            }
+            None if root.contains_key(&key) => changes.push((key, None)),
+            _ => {}
+        }
+    }
+    changes
+}
+
+/// Apply the changes to the decoded root in memory. The stored root and all
+/// earlier receipts stay immutable.
+pub fn apply(mut next: SourceRoot, changes: &[SourceChange]) -> (SourceRoot, Vec<(Hash, Vec<u8>)>) {
     let mut blobs = Vec::new();
     for (path, bytes) in changes {
         match bytes {

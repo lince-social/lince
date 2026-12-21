@@ -99,7 +99,7 @@ case "${1:-}" in
         test -x "$peer"
         bash .github/test-desktop.sh --image-only
         python3 -B institute/trails/design/evidence/fiote/review.py "$scratch/review"
-        cp institute/trails/design/evidence/fiote/program{,-reopen,-login,-login-reopen}.case.in "$scratch/review/"
+        cp institute/trails/design/evidence/fiote/program{,-reopen,-login,-login-reopen,-narrow}.case.in "$scratch/review/"
         mkdir -p fiote-pictures
         docker run --rm --network none --user "$(id -u):$(id -g)" \
             --env RUST_MIN_STACK --env "FIOTE_BINARY=$binary" \
@@ -113,24 +113,27 @@ case "${1:-}" in
                 export XDG_RUNTIME_DIR="$HOME/run" XDG_CACHE_HOME="$HOME/cache"
                 export XDG_STATE_HOME="$HOME/state" XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data"
                 mkdir -m 700 "$XDG_RUNTIME_DIR"
-                mkdir "$HOME/agent-work" "$HOME/agent-login"
+                mkdir "$HOME/agent-work" "$HOME/agent-login" "$HOME/agent-narrow"
                 for part in program program-reopen; do
                     sed "s|@work@|$HOME/agent-work|g" "/review/$part.case.in" > "$HOME/$part.case"
                 done
                 for part in program-login program-login-reopen; do
                     sed "s|@work@|$HOME/agent-login|g" "/review/$part.case.in" > "$HOME/$part.case"
                 done
+                sed "s|@work@|$HOME/agent-narrow|g" /review/program-narrow.case.in > "$HOME/program-narrow.case"
                 dpkg-query -W mesa-vulkan-drivers
                 "$FIOTE_BINARY" drive --host headless --patient --pictures /pictures \
                     /review/setup.case /cases/fiote-{frame,drafts,retry,accounts,services}.case /cases/fiote-ollama{,-reopen}.case \
                     /cases/fiote-chat{,-reopen}.case "$HOME"/program{,-reopen}.case \
-                    "$HOME"/program-login{,-reopen}.case \
+                    "$HOME"/program-login{,-reopen}.case "$HOME/program-narrow.case" \
                     /cases/fiote-shopping{,-reopen}.case \
                     /cases/fiote-workspace{,-reopen}.case /cases/fiote-packing{,-reopen}.case /review/project-*.case \
                     /review/instructions-*.case /review/{compact,wide,narrow-chat,narrow-models,narrow-sketch,two-sketches,override,protein}.case \
                     /cases/protein-filter.case /review/stream.case > /pictures/fiote-pictures.json
                 test "$(cat "$HOME/agent-work/hello.txt")" = "Hello from the agent"
                 test "$(grep -cx session/prompt "$HOME/agent-work/requests")" = 5
+                test "$(grep -cx session/prompt "$HOME/agent-narrow/requests")" = 1
+                test ! -e "$HOME/agent-narrow/hello.txt"
                 grep -qx session/load "$HOME/agent-work/requests"
                 grep -q "\"choice\":\"right\"" "$HOME/agent-work/answer"
                 test ! -e "$HOME/agent-login/signin"

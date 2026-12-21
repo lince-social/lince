@@ -990,6 +990,24 @@
      "tolerance": "Exact byte and receipt equality",
      "evidence": "The failed restore, preserved current source set, single retry and durable reopen.",
      "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "Publish none of a group of staged model chunks if a later data sync fails.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/journal/src/model/chunks.rs",
+       "name": "a_late_data_sync_failure_leaves_no_chunk_of_the_group_published"
+      }
+     },
+     "positive": "Repeat the two-file write and sync after a failed attempt.",
+     "failure": "Make the second descriptor refuse the data sync after both writes succeeded.",
+     "expected": "Neither hash nor either temporary file exists after the refusal. Retrying publishes both original byte strings.",
+     "independent": "Use a real Linux file descriptor that rejects data sync, inspect both directory entries directly and read the recovered files.",
+     "units": "file names and bytes",
+     "tolerance": "Exact absence or byte equality",
+     "evidence": "A model storage test checks directory state and readback after failure and retry.",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
     }
    ]
   },

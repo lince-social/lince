@@ -53,6 +53,11 @@ fn read(path: &str, bytes: &[u8]) -> Result<&'static str, Error> {
             read_csv(text).map_err(|why| refuse(format!("not a coupon table: {why}")))?;
             Ok("coupon table")
         }
+        "json" if stem.ends_with(".elastic") => {
+            lince_specimen::properties::predict::record::ElasticRecord::read(bytes)
+                .map_err(|why| refuse(format!("invalid elastic evidence: {why}")))?;
+            Ok("elastic evidence")
+        }
         "json" if stem.ends_with(".fit") => {
             Fit::from_json(bytes).map_err(|why| refuse(format!("not a coupon fit: {why}")))?;
             Ok("coupon fit")

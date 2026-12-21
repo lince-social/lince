@@ -626,7 +626,7 @@ pub fn property_of(
                 "{region} is assigned {}, which the document does not hold",
                 a.identity()
             )),
-            Some(m) => coupon_gate(m, property, direction, at, query_at(m, property, direction, at)),
+            Some(m) => coupon_gate(m, property, direction, at, material::value_at(m, property, direction, at)),
         },
     };
     PropertyOf {
@@ -659,31 +659,35 @@ fn answering(m: &MaterialRevision, property: &str, direction: Option<[f64; 3]>) 
 /// part": a value a specimen computation estimated ([`Source::Specimen`]) answers for a region only
 /// when the same revision holds a measured `<name>.coupon` that agrees with it within twice
 /// their combined uncertainty at the same operating point. Any other value passes unchanged.
-fn coupon_gate(
+pub(super) fn coupon_gate(
     m: &MaterialRevision,
     property: &str,
     direction: Option<[f64; 3]>,
     at: OperatingPoint,
     answer: Answer,
 ) -> Answer {
-    let Answer::Value {
-        value, uncertainty, ..
-    } = &answer
-    else {
+    let Answer::Value { .. } = &answer else {
         return answer;
     };
     let name = answering(m, property, direction);
     let Some(estimate) = m.properties.get(&name) else {
         return answer;
     };
-    if !matches!(estimate.source, Source::Specimen { .. }) {
-        return answer;
-    }
-    let coupon_name = format!("{name}.coupon");
     let refused = |reason: String| Answer::Unavailable {
         property: name.clone(),
         reason,
     };
+    if !matches!(estimate.source, Source::Specimen { .. }) {
+        if let (Some(members), Some(pin)) = (&m.project_evidence, m.evidence_sha256.get(&name))
+            && members.get(&name) != Some(pin)
+        {
+            return refused(format!(
+                "missing or changed measurement at {}", estimate.source.evidence()
+            ));
+        }
+        return answer;
+    }
+    let coupon_name = format!("{name}.coupon");
     let Some(coupon) = m.properties.get(&coupon_name) else {
         return refused(format!(
             "{name} is estimated from the specimen run {}; it is not applied to a manufactured \
@@ -697,23 +701,66 @@ fn coupon_gate(
             coupon.source.word()
         ));
     }
-    let measured = match query_at(m, &coupon_name, None, at) {
-        Answer::Value {
-            value, uncertainty, ..
-        } => (value, uncertainty.unwrap_or(0.)),
-        Answer::Unavailable { reason, .. } => {
-            return refused(format!(
-                "the coupon evidence {coupon_name} does not hold here ({reason}), so the \
-                 estimate is not applied"
-            ));
+    if coupon.source.evidence().trim() == estimate.source.evidence().trim() {
+        return refused(format!(
+            "{coupon_name} cites the specimen run itself. Supply independent coupon evidence."
+        ));
+    }
+    if let Some(members) = &m.project_evidence {
+        for (field, witness) in [(&name, estimate), (&coupon_name, coupon)] {
+            let path = witness.source.evidence();
+            let Some(pin) = m.evidence_sha256.get(field) else {
+                return refused(format!("{field} has no recorded digest for {path}"));
+            };
+            match members.get(field) {
+                None => return refused(format!("{field} requires the project evidence {path}")),
+                Some(digest) if digest != pin => {
+                    return refused(format!("{path} has changed since {field} was accepted"));
+                }
+                _ => {}
+            }
+        }
+    }
+    if m.evidence_sha256.get(&name).is_some_and(|hash| {
+        m.evidence_sha256.get(&coupon_name) == Some(hash)
+    }) {
+        return refused(format!("{coupon_name} copies the specimen run. Supply independent coupon evidence."));
+    }
+    let measured = material::value_at(m, &coupon_name, None, at);
+    let normalize = |answer: &Answer| -> Result<(f64, f64, &'static str)> {
+        match answer {
+            Answer::Value { value, unit, uncertainty: Some(bound) } => {
+                let (si, dimension) = to_si(*value, unit)?;
+                let (bound, _) = to_si(*bound, unit)?;
+                Ok((si, bound, dimension))
+            }
+            Answer::Value { .. } => Err("supply a measurement uncertainty".into()),
+            Answer::Unavailable { reason, .. } => Err(reason.clone()),
         }
     };
-    let allowed = 2. * uncertainty.unwrap_or(0.).hypot(measured.1);
-    if (value - measured.0).abs() > allowed {
+    let (value, uncertainty, unit) = match normalize(&answer) {
+        Ok(result) => result,
+        Err(why) => return refused(format!("{name}: {why}")),
+    };
+    let (observed, bound, measured_unit) = match normalize(&measured) {
+        Ok(result) => result,
+        Err(reason) => return refused(format!(
+            "the coupon evidence {coupon_name} does not hold here ({reason}), so the \
+             estimate is not applied"
+        )),
+    };
+    if measured_unit != unit {
+        return refused(format!("{coupon_name} is in {measured_unit}, but {name} needs {unit}"));
+    }
+    let allowed = 2. * uncertainty.hypot(bound);
+    if !allowed.is_finite() {
+        return refused(format!("{coupon_name}: combined uncertainty exceeds the numerical range"));
+    }
+    if (value - observed).abs() > allowed {
         return refused(format!(
-            "the coupons measure {} where the specimen estimate is {value}, more than twice \
-             their combined uncertainty ({allowed}) apart: the estimate is not applied",
-            measured.0
+            "the coupons measure {observed} {unit} where the specimen estimate is {value} {unit}, \
+             more than twice their combined uncertainty ({allowed} {unit}) apart: \
+             the estimate is not applied"
         ));
     }
     answer
@@ -933,7 +980,8 @@ pub fn mass(
     if !(volume_m3.is_finite() && volume_m3 > 0.) {
         return Err("the part has no measured volume".to_owned());
     }
-    match query(m, "density", None, at_k) {
+    let at = OperatingPoint::at(at_k);
+    match coupon_gate(m, "density", None, at, material::value_at(m, "density", None, at)) {
         Answer::Unavailable { reason, .. } => Err(format!("no density: {reason}")),
         Answer::Value {
             value,

@@ -143,6 +143,7 @@ use lince_world::cad::history as cad;
 use super::super::{Castle, Shared, caption};
 use super::{Editor, current, field, status};
 pub(crate) mod layups;
+mod elastic;
 mod paths;
 mod revisions;
 pub(crate) mod stock;
@@ -206,12 +207,55 @@ fn show_draft(w: &mut World, m: &Materials) {
     w.set(m.basis_text, Arc::from(basis.as_str()));
 }
 
+fn recorded_digest(
+    session: &Session,
+    property: &lince_specimen::properties::material::Property,
+) -> Option<String> {
+    let path = property.source.evidence();
+    let file = session.sources().get(path)?;
+    if path.ends_with(".elastic.json") {
+        let recorded = predict::record::ElasticRecord::read(&file.bytes).ok()?;
+        if !recorded.confirms(property).ok()? {
+            return None;
+        }
+    }
+    (path.starts_with("evidence/") && !file.bytes.is_empty()
+        && file.role != lince_ailuros_package::Role::Derived)
+        .then(|| file.digest.clone())
+}
+
+fn pin_source(session: &Session, draft: &mut MaterialRevision, name: &str) -> Result<(), String> {
+    let property = draft.properties.get(name).ok_or("Missing property")?;
+    if !matches!(property.source, Source::Measured { .. } | Source::Specimen { .. }) {
+        return Ok(());
+    }
+    let path = property.source.evidence();
+    let digest = recorded_digest(session, property).ok_or_else(|| {
+        format!("{name} needs a matching original record under evidence/. Check {path}")
+    })?;
+    draft.pin_evidence(name, &digest)
+}
+
+/// Bind estimates to this project's actual members before any calculation.
+/// A recipient may lack the original observation or hold a different one.
+pub(crate) fn project_library(session: &Session) -> Result<Library, String> {
+    let mut library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+    bind_evidence(session, &mut library);
+    Ok(library)
+}
+
+fn bind_evidence(session: &Session, library: &mut Library) {
+    for material in library.materials.values_mut().flatten() {
+        material.bind_evidence(|property| recorded_digest(session, property));
+    }
+}
+
 /// The material and revision assigned to `region` (a part, `mechanical/<part>.json`), as
 /// `materials/library.json` holds it now, with the finish the part is delivered in: the treatment
 /// of the lot that revision is linked to (`none` for untreated stock), or `None` when the revision
 /// links no grade. `None` when the part has no material or the document does not read.
 pub(crate) fn material_of(session: &Session, region: &str) -> Option<MaterialUse> {
-    let library = Library::read_or_empty(session.bytes_of(library::PATH)).ok()?;
+    let library = project_library(&session).ok()?;
     let assigned = library.assigned(region)?;
     let finish = library
         .revision(assigned)
@@ -235,7 +279,7 @@ pub(crate) fn property_of(
     direction: Option<[f64; 3]>,
     at: OperatingPoint,
 ) -> PropertyOf {
-    let resolved = Library::read_or_empty(session.bytes_of(library::PATH)).and_then(|library| {
+    let resolved = project_library(&session).and_then(|library| {
         let local = layups::local_axis(session, region, direction)?;
         Ok(library::property_of(&library, region, property, local, at))
     });
@@ -294,30 +338,7 @@ fn direction(text: &str) -> Result<Option<[f64; 3]>, String> {
 }
 
 /// A temperature as typed: kelvin (`293.15`, `293.15 K`) or Celsius (`20 °C`, `20 C`).
-/// `Crystal constants`: a cubic grain's `C11, C12, C44` in `GPa` or `Pa`, such as
-/// `168.4, 121.4, 75.4 GPa`.
-fn crystal(text: &str) -> Result<lince_specimen::properties::elastic::Stiffness, String> {
-    let t = text.trim();
-    let (numbers, unit) = if let Some(n) = t.strip_suffix("GPa") {
-        (n, "GPa")
-    } else if let Some(n) = t.strip_suffix("Pa") {
-        (n, "Pa")
-    } else {
-        return Err(format!("{text:?}: give C11, C12, C44 with their unit, GPa or Pa"));
-    };
-    let values = numbers
-        .split(',')
-        .map(|n| {
-            n.trim()
-                .parse::<f64>()
-                .map_err(|_| format!("{text:?}: {:?} is no number", n.trim()))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let [c11, c12, c44] = values[..] else {
-        return Err(format!("{text:?}: a cubic grain states three constants, C11, C12, C44"));
-    };
-    lince_specimen::properties::elastic::Stiffness::cubic(c11, c12, c44, unit)
-}
+use predict::record::crystal;
 
 /// `Grain size`: a length in `µm`, `um`, `mm` or `m`.
 fn metres(text: &str) -> Result<f64, String> {
@@ -469,7 +490,7 @@ fn volume_m3(session: &Session, path: &str) -> Result<f64, String> {
 /// adopted through-thickness stack as a replacement for the bulk assignment.
 /// Add interval radii conservatively, including repeated lots.
 pub(crate) fn mass_of(session: &Session, path: &str, at_k: f64) -> Result<(f64, f64, String), String> {
-    let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+    let library = project_library(&session)?;
     let stacks = layups::active(session, path)?;
     let mut total = (0., 0.);
     let mut notes = Vec::new();
@@ -704,6 +725,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                         },
                     })?,
                 }
+                pin_source(&shared.session.borrow(), &mut draft, name.trim())?;
                 // Entered again without an axis or a curve, the value is isotropic and constant:
                 // nothing of an earlier entry lingers.
                 match axis {
@@ -750,6 +772,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     let grain_field = field(w, crystal_row, "Grain size", "50 µm", 70.);
     caption(w, crystal_row, "Specimen run");
     let run_field = wide(w, crystal_row, "Specimen run", 220.);
+    elastic::controls(w, section, view, &m, [constants_field, grain_field, run_field]);
     {
         let (v, m) = (view.clone(), m.clone());
         look::button(w, crystal_row, "Predict moduli", move |w| {
@@ -777,6 +800,18 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     return Err("the specimen run does not read".into());
                 };
                 let stiffness = crystal(&constants)?;
+                let grain_m = metres(&grain)?;
+                if run.ends_with(".elastic.json") {
+                    use predict::record::ElasticRecord;
+                    let session = shared.session.borrow();
+                    let bytes = session.bytes_of(&run).ok_or("Missing grain record")?;
+                    if !matches!(ElasticRecord::read(bytes)?,
+                        ElasticRecord::Grain { constants: original, grain_m: length, .. }
+                            if original == constants.trim() && length == grain_m)
+                    {
+                        return Err("Crystal constants or grain size differ from the specimen run".into());
+                    }
+                }
                 let valid_k = (kelvin(&from)?, kelvin(&to)?);
                 let predicted = predict::elastic(
                     &stiffness,
@@ -784,11 +819,12 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     &run,
                     &revision,
                     valid_k,
-                    metres(&grain)?,
+                    grain_m,
                 )?;
                 let mut said = Vec::new();
                 for imported in &predicted {
                     draft.accept_imported(imported)?;
+                    pin_source(&shared.session.borrow(), &mut draft, &imported.si.name)?;
                     draft.directions.remove(&imported.si.name);
                     draft.relations.remove(&imported.si.name);
                     said.push(format!(
@@ -1283,7 +1319,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                 let (first, second) = pair(&text(w, pair_field))?;
                 let at_k = kelvin(&text(w, at_field))?;
                 let session = shared.session.borrow();
-                let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+                let library = project_library(&session)?;
                 let found = library.friction(&first, &second, at_k)?;
                 Ok(found
                     .iter()
@@ -1329,7 +1365,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     },
                 };
                 let session = shared.session.borrow();
-                let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+                let library = project_library(&session)?;
                 Ok(library::select(&library, &selection).summary())
             })();
             let said = chosen.unwrap_or_else(|why| format!("Refused: {why}."));
@@ -1401,7 +1437,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             Err(why) => return why,
         };
         let session = shared.session.borrow();
-        let library = match Library::read_or_empty(session.bytes_of(library::PATH)) {
+        let library = match project_library(&session) {
             Ok(library) => library,
             Err(why) => return format!("{} does not read: {why}", library::PATH),
         };
@@ -1438,7 +1474,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             Err(why) => return why,
         };
         let session = shared.session.borrow();
-        let library = match Library::read_or_empty(session.bytes_of(library::PATH)) {
+        let library = match project_library(&session) {
             Ok(library) => library,
             Err(why) => return format!("{} does not read: {why}", library::PATH),
         };
@@ -1521,7 +1557,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             let made = (|| -> Result<(String, Vec<Change>), String> {
                 let path = target(&shared, &e, &part)?;
                 let session = shared.session.borrow();
-                let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+                let library = project_library(&session)?;
                 let assigned = library
                     .assigned(&path)
                     .ok_or_else(|| format!("{path} has no material to remove a property from"))?
@@ -1626,7 +1662,7 @@ fn tracked_text(w: &mut World, f: NodeIdx) -> String {
 /// The steady heat study of the part at `path`, at `at_k`: each material input it reads, or the
 /// first one the assigned revision lacks, named ([`lince_world::study::inputs`]).
 fn thermal_study(session: &Session, path: &str, at_k: f64) -> String {
-    let library = match Library::read_or_empty(session.bytes_of(library::PATH)) {
+    let library = match project_library(&session) {
         Ok(library) => library,
         Err(why) => return format!("{} does not read: {why}", library::PATH),
     };
@@ -1685,7 +1721,7 @@ fn test_band(text: &str) -> Result<(f64, f64), String> {
 /// set against `band`: the coupons' volume and density, the band rounded outwards, and whether it
 /// fits the test band, overlaps it (uncertain: no pass) or misses it.
 fn density_check(session: &Session, path: &str, band: (f64, f64)) -> Result<String, String> {
-    let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+    let library = project_library(&session)?;
     let assigned = library
         .assigned(path)
         .ok_or_else(|| format!("{path} has no material assigned"))?;
@@ -1977,6 +2013,12 @@ fn take_in(
         };
         for imported in &read.imported {
             draft.accept_imported(imported)?;
+            if let Source::Measured { coupon } = &imported.si.source {
+                let (_, bytes) = read.files.iter().find(|(path, _)| path == coupon)
+                    .ok_or_else(|| format!("Missing imported coupon {coupon}"))?;
+                let hash = lince_ailuros_project::session::sha256_hex(bytes);
+                draft.pin_evidence(&imported.si.name, &hash)?;
+            }
         }
         if let Some(stated) = &read.grade {
             if let Some(linked) = &draft.grade
@@ -2061,7 +2103,7 @@ fn publish_with(
     changes: &[Change],
     evidence: &[(String, Vec<u8>)],
 ) -> bool {
-    let read = Library::read_or_empty(shared.session.borrow().bytes_of(library::PATH));
+    let read = project_library(&shared.session.borrow());
     let mut library = match read {
         Ok(library) => library,
         Err(why) => {
@@ -2075,6 +2117,7 @@ fn publish_with(
             return false;
         }
     }
+    bind_evidence(&shared.session.borrow(), &mut library);
     let bytes = library.write();
     let document = Edit::Source {
         path: library::PATH.to_owned(),
@@ -2131,7 +2174,7 @@ fn preview(
         let assigned = Assigned::parse(typed)?;
         let at_k = kelvin(at)?;
         let session = shared.session.borrow();
-        let mut library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+        let mut library = project_library(&session)?;
         if library.assigned(&path) == Some(&assigned) {
             return Err(format!("{path} already has {}", assigned.identity()));
         }
@@ -2181,6 +2224,82 @@ fn accept(w: &mut World, view: &Rc<Castle>, m: &Rc<Materials>) {
 mod tests {
     use super::*;
     use lince_specimen::properties::material::query;
+
+    #[test]
+    fn a_part_needs_independent_current_coupon_bytes_in_compatible_units() {
+        use lince_ailuros_package::Role;
+        use lince_ailuros_project::session::Seed;
+
+        const RUN: &str = "evidence/elastic-run.txt";
+        const OBS: &str = "evidence/tension.tsv";
+        const REGION: &str = "mechanical/bar.json";
+        const PROP: &str = "youngs_modulus";
+        const COUPON: &str = "youngs_modulus.coupon";
+        let home = tempfile::tempdir().unwrap();
+        let (mut s, _) = Session::new_project_in(home.path(), "Elastic", Seed::Sheet).unwrap();
+        let constants = "120, 40, 40 GPa";
+        let observations = b"sample\tYoung GPa\tuncertainty GPa\nA\t102\t1.1\n";
+        let write = |s: &mut Session, path: &str, bytes: &[u8]| {
+            s.stage_source(path, bytes.to_vec(), Role::Source).unwrap();
+        };
+        write(&mut s, RUN, constants.as_bytes());
+        write(&mut s, OBS, observations);
+        write(&mut s, "evidence/copy.txt", constants.as_bytes());
+
+        // Isotropic cubic solid: lambda = mu = 40 GPa gives E = 100 GPa.
+        let predicted = predict::elastic(
+            &crystal(constants).unwrap(), constants, RUN, "1", (280., 320.), 30e-6,
+        ).unwrap();
+        let build = |s: &mut Session, path: &str, value: f64, unit: &str| {
+            let mut m = MaterialRevision::new("alloy", "1").unwrap();
+            for p in &predicted {
+                m.accept_imported(p).unwrap();
+                pin_source(s, &mut m, &p.si.name).unwrap();
+            }
+            m.accept(library::entered(
+                COUPON, value, unit, Some(1.1), (280., 320.),
+                Source::Measured { coupon: path.to_owned() }, "1",
+            ).unwrap()).unwrap();
+            pin_source(s, &mut m, COUPON).unwrap();
+            let mut lib = Library::default();
+            lib.apply(&Change::Start(m)).unwrap();
+            lib.apply(&Change::Assign {
+                region: REGION.into(), assigned: Assigned::parse("alloy@1").unwrap(),
+            }).unwrap();
+            write(s, library::PATH, &lib.write());
+        };
+        let read = |s: &Session| property_of(s, REGION, PROP, None, OperatingPoint::at(293.15));
+        for (path, value, unit, problem) in [
+            (RUN, 102., "GPa", "itself"),
+            ("evidence/copy.txt", 102., "GPa", "copies"),
+            (OBS, 100e9, "kg/m3", "needs Pa"),
+            (OBS, 103., "GPa", "more than twice"),
+        ] {
+            build(&mut s, path, value, unit);
+            let result = read(&s);
+            assert!(result.answer.value().is_none() && result.summary().contains(problem),
+                "{}", result.summary());
+        }
+        build(&mut s, OBS, 102., "GPa");
+        assert!((read(&s).answer.value().unwrap() - 100e9).abs() < 1.);
+        // Studies read the same project-bound material as the part inspector.
+        let study = |s: &Session| {
+            let lib = project_library(s).unwrap();
+            let m = lib.revision(lib.assigned(REGION).unwrap()).unwrap();
+            query(m, PROP, None, 293.15)
+        };
+        assert_eq!(study(&s), read(&s).answer);
+        write(&mut s, OBS, b"changed test record");
+        let measured = property_of(&s, REGION, COUPON, None, OperatingPoint::at(293.15));
+        assert!(measured.answer.value().is_none() && measured.summary().contains("changed measurement"));
+        assert!(read(&s).summary().contains("has changed"));
+        assert!(study(&s).value().is_none());
+        write(&mut s, OBS, observations);
+        assert!(study(&s).value().is_some());
+        assert!(s.unstage_source(RUN).is_some());
+        assert!(read(&s).summary().contains("requires the project evidence"));
+        assert!(study(&s).value().is_none());
+    }
 
     #[test]
     fn a_coupon_verdict_needs_the_same_measurements_and_cannot_replace_a_failed_study() {

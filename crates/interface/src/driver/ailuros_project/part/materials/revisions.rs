@@ -118,7 +118,7 @@ fn proposal(
     if old == new {
         return Err("Choose a different revision".into());
     }
-    let mut library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+    let mut library = super::project_library(&session)?;
     let uses = library
         .assignments
         .iter()

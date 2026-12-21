@@ -12,7 +12,6 @@ use lince_ailuros_project::{
 };
 use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
 use lince_controls::look;
-use lince_specimen::properties::library::{Library, PATH};
 use std::{collections::BTreeMap, rc::Rc, sync::Arc};
 
 pub(super) fn inputs(base: Circuit, source: Option<&Source>, fork: Option<&Fork>) -> String {
@@ -76,7 +75,7 @@ impl Target {
         for fork in forks.iter_mut().flatten() {
             if let Some(strip) = fork.strip {
                 if library.is_none() {
-                    library = Some(Library::read_or_empty(session.bytes_of(PATH))?);
+                    library = Some(crate::driver::ailuros_project::part::materials::project_library(&session)?);
                 }
                 *fork = strip_fork(
                     library.as_ref().unwrap(),
@@ -115,7 +114,7 @@ pub(super) fn current_strips(session: &Session, lamps: &Lamps) -> Result<(), Str
         };
         let Some(strip) = fork.strip else { continue };
         if library.is_none() {
-            library = Some(Library::read_or_empty(session.bytes_of(PATH))?);
+            library = Some(crate::driver::ailuros_project::part::materials::project_library(&session)?);
         }
         let now = strip_fork(
             library.as_ref().unwrap(),

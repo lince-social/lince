@@ -1,0 +1,42 @@
+# Recheck the grain and the coupon against the actual archive in a new installation.
+case ailuros_elastic_evidence_reopen
+after "ailuros_elastic_evidence"
+tags ailuros-journey
+timeout 150
+recipient
+data "ailuros-elastic-evidence-reopen"
+grant read "ailuros-elastic-evidence/Grains.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-elastic-evidence"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-elastic-evidence"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Grains.ailuros"
+click row "Grains.ailuros"
+wait for button "Open as project" in "Grains.ailuros"
+click button "Open as project" in "Grains.ailuros"
+wait for label "Project revision" in "Grains.ailuros" value "Grains · revision *"
+click field "Material part" in "Grains.ailuros"
+key Ctrl+A
+type "plate"
+click field "Queried property" in "Grains.ailuros"
+key Ctrl+A
+type "youngs_modulus"
+click button "Query property" in "Grains.ailuros"
+wait for label "Property answer" in "Grains.ailuros" value "mechanical/plate.json · polygrain@1 · 100000000000 ± * Pa"
+click field "Queried property" in "Grains.ailuros"
+key Ctrl+A
+type "youngs_modulus.coupon"
+click button "Query property" in "Grains.ailuros"
+wait for label "Property answer" in "Grains.ailuros" value "mechanical/plate.json · polygrain@1 · 102000000000 ± 1100000000 Pa"
+click field "Queried property" in "Grains.ailuros"
+key Ctrl+A
+type "shear_modulus"
+click button "Query property" in "Grains.ailuros"
+wait for label "Property answer" in "Grains.ailuros" value "*shear_modulus unavailable:*independent coupon evidence*"

@@ -109,7 +109,7 @@ fn prepare(session: &Session, part: &str, fields: [String; 6]) -> Result<Cut, St
     } else {
         format!("{part}#{}", scope.trim())
     };
-    let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+    let library = super::project_library(&session)?;
     let material = library
         .assigned(&region)
         .ok_or_else(|| format!("Assign {region} first"))?

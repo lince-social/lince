@@ -321,7 +321,7 @@ pub(super) fn bind(
     dimensions: [f64; 4],
 ) -> Result<(Edit, String), String> {
     let mut links = read(s)?;
-    let lib = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    let lib = super::project_library(s)?;
     if let Some((part, _)) = region.split_once('#') {
         layups::active(s, part)?;
     }
@@ -356,7 +356,7 @@ pub(super) fn propagate(
     if links.targets.is_empty() {
         return Ok(());
     }
-    let old = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    let old = super::project_library(s)?;
     let mut set = ChangeSet::start(s)?;
     for (key, link) in &mut links.targets {
         if old.assigned(&link.region) == lib.assigned(&link.region) {
@@ -381,7 +381,7 @@ pub(super) fn status(s: &Session) -> Result<String, String> {
     if links.targets.is_empty() {
         return Ok("No linked conductors".into());
     }
-    let lib = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    let lib = super::project_library(s)?;
     let power = PowerRecord::read(s.bytes_of(record::PATH)).map_err(|e| e.to_string())?;
     let mut lines = Vec::new();
     for (name, link) in links.targets {
@@ -444,7 +444,7 @@ pub(super) fn controls(
             let dims = lamps::strip_dimensions(&look::field_text(w, dims))?;
             let session = shared.session.borrow();
             let (edit, report) = bind(&session, target.trim(), &region, dims)?;
-            let lib = Library::read_or_empty(session.bytes_of(library::PATH))?;
+            let lib = super::project_library(&session)?;
             let assigned = lib
                 .assigned(&region)
                 .ok_or("Assign a material first")?

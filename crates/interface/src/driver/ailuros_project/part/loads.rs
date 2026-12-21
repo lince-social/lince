@@ -12,7 +12,9 @@ use super::super::{
 };
 use super::*;
 use lince_ailuros_project::session::{Session, sha256_hex};
-use lince_specimen::properties::library::{self, Library};
+use lince_specimen::properties::library;
+#[cfg(test)]
+use lince_specimen::properties::library::Library;
 use lince_specimen::properties::material::MaterialRevision;
 use lince_world::elasticity::study::{Mount, axial};
 use lince_world::steady_heat::{self, Face};
@@ -244,7 +246,7 @@ pub(super) fn material_frame(
     part: &str,
     built: &Built,
 ) -> Result<(MaterialRevision, [f64; 3], String), String> {
-    let lib = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    let lib = materials::project_library(s)?;
     let stacks = materials::layups::active(s, part)?;
     let (key, axis) = if stacks.is_empty() {
         (part.to_owned(), [1., 0., 0.])

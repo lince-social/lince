@@ -701,9 +701,7 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     let material = look::field_text(w, strip_material);
                     super::lamps::strip_dimensions(&look::field_text(w, strip)).and_then(|dims| {
                         let session = shared.session.borrow();
-                        let library = lince_specimen::properties::library::Library::read_or_empty(
-                            session.bytes_of(lince_specimen::properties::library::PATH),
-                        )?;
+                        let library = crate::driver::ailuros_project::part::materials::project_library(&session)?;
                         super::lamps::strip_fork(&library, &material, dims, base).map(Some)
                     })
                 }

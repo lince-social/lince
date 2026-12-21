@@ -3297,9 +3297,7 @@ pub(crate) fn resume_room(
     };
     let resolve = |fork: &Fork| -> Result<Fork, String> {
         let session = shared.session.borrow();
-        let library = lince_specimen::properties::library::Library::read_or_empty(
-            session.bytes_of(lince_specimen::properties::library::PATH),
-        )?;
+        let library = crate::driver::ailuros_project::part::materials::project_library(&session)?;
         let strip = fork.strip.ok_or("not a strip")?;
         strip_fork(&library, &fork.revision, strip, circuit)
     };

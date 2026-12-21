@@ -1,7 +1,7 @@
 //! Keep evidence for every override, and never count a measured parent
 //! alongside the leaf masses that it replaces.
 use super::*;
-use lince_specimen::properties::library::{self, Library};
+use lince_specimen::properties::library;
 use lince_world::cad::{history as cad, moments};
 use std::collections::BTreeSet;
 
@@ -153,7 +153,7 @@ fn derived(s: &Session, path: &str, inputs: &mut Inputs) -> Result<MassPropertie
         if layers.last().is_none_or(|l| (l.z_mm[1] - (hi - lo)).abs() > 1e-6) {
             return Err("Match the layup thickness to the accepted solid before deriving inertia".into());
         }
-        let lib = Library::read_or_empty(s.bytes_of(library::PATH))?;
+        let lib = materials::project_library(s)?;
         let mut first = 0.;
         let mut second = 0.;
         let mut total = 0.;

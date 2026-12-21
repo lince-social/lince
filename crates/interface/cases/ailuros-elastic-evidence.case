@@ -1,0 +1,128 @@
+# E = 100 GPa for lambda = mu = 40 GPa. Independently, 2040 N over 20 mm² at 0.001 strain gives 102 GPa.
+case ailuros_elastic_evidence
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-elastic-evidence"
+grant create "ailuros-elastic-evidence/Grains.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Grains"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Grains*"
+
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "polygrain"
+click field "Material revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Crystal constants" in "Ailuros Project"
+key Ctrl+A
+type "120, 40, 40 GPa"
+click field "Grain size" in "Ailuros Project"
+key Ctrl+A
+type "30 um"
+click button "Elastic evidence" in "Ailuros Project"
+click field "Grain record name" in "Ailuros Project"
+key Ctrl+A
+type "grain-one"
+click field "Specimen reference" in "Ailuros Project"
+key Ctrl+A
+type "cubic specimen simulation S3"
+click button "Keep grain record" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Grain record evidence/materials/grain-one.elastic.json · choose Predict moduli"
+click field "Grain size" in "Ailuros Project"
+key Ctrl+A
+type "50 um"
+click button "Predict moduli" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: Crystal constants or grain size differ from the specimen run. Nothing is predicted."
+click field "Grain size" in "Ailuros Project"
+key Ctrl+A
+type "30 um"
+click button "Predict moduli" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Predicted, not accepted: youngs_modulus 1.0000e11 ± * Pa*Hill averages*"
+wait for label "Material draft" in "Ailuros Project" value "polygrain@1 · *Hill average*Voigt*Reuss*length scale: grains of 3.000e-5 m*"
+
+# A run cannot supply its own confirmation. An incomplete coupon cannot verify it either.
+click field "Tensile sample id" in "Ailuros Project"
+key Ctrl+A
+type "grain-one"
+click button "Record tensile coupon" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Use a separate tensile coupon and specimen run"
+click field "Tensile sample id" in "Ailuros Project"
+key Ctrl+A
+type "bar-a"
+click field "Gauge length mm" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click field "Tensile width mm" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click field "Tensile thickness mm" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Force increment N" in "Ailuros Project"
+key Ctrl+A
+type "2040"
+click field "Extension increment mm" in "Ailuros Project"
+key Ctrl+A
+type "0.1"
+click field "Modulus uncertainty GPa" in "Ailuros Project"
+key Ctrl+A
+type "1.1"
+click button "Record tensile coupon" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Identify the tensile coupon and instrument calibration"
+click field "Tensile calibration" in "Ailuros Project"
+key Ctrl+A
+type "force F3 and extensometer E8"
+click button "Record tensile coupon" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded evidence/materials/bar-a.elastic.json · 102.000000 GPa · added to the material draft"
+wait for label "Material draft" in "Ailuros Project" value "*youngs_modulus.coupon*evidence/materials/bar-a.elastic.json*"
+click field "Extension increment mm" in "Ailuros Project"
+key Ctrl+A
+type "0.2"
+click button "Record tensile coupon" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "evidence/materials/bar-a.elastic.json already keeps other evidence*"
+click button "Start material" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "no material entered"
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "polygrain@1"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · polygrain@1 · mass unavailable*"
+click field "Queried property" in "Ailuros Project"
+key Ctrl+A
+type "youngs_modulus"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "mechanical/plate.json · polygrain@1 · 100000000000 ± * Pa"
+click field "Operating temperature" in "Ailuros Project"
+key Ctrl+A
+type "310 K"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "*youngs_modulus unavailable: the coupon evidence youngs_modulus.coupon does not hold here*"
+click field "Queried property" in "Ailuros Project"
+key Ctrl+A
+type "shear_modulus"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "*shear_modulus unavailable:*independent coupon evidence*"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-elastic-evidence"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-elastic-evidence"
+click field "Name" in "File picker"
+type "Grains.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+archive "ailuros-elastic-evidence/Grains.ailuros" holds "evidence/materials/grain-one.elastic.json" value "*cubic specimen simulation S3*120, 40, 40 GPa*"
+archive "ailuros-elastic-evidence/Grains.ailuros" holds "evidence/materials/bar-a.elastic.json" value "*bar-a*force F3 and extensometer E8*2040*0.1*1.1*"
+archive "ailuros-elastic-evidence/Grains.ailuros" holds "materials/library.json" value "*evidence_sha256*youngs_modulus.coupon*"

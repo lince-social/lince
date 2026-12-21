@@ -3294,6 +3294,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Start a material from a real grain record with an independently measured property and assign it to the plate.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_elastic_evidence"
+     },
+     "positive": "Predict a cubic aggregate for a 30 µm grain, measure a separate bar, and accept the revised plate.",
+     "failure": "Change the grain size, reuse a run, omit calibration, overwrite evidence, ask at another temperature and request an unmeasured shear modulus.",
+     "expected": "Show Hill, Voigt, Reuss and the length scale, retain both records and return 100 GPa only for the corroborated property and temperature.",
+     "independent": "Use the isotropic solution for equal Lamé coefficients, recover 102 GPa from the force, area and extension and inspect the archive independently.",
+     "units": "Pa, K and named files",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
     }
    ]
   },
@@ -3356,6 +3371,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Return explicit unavailability for a derived property without the required independent evidence after a fresh reopen.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_elastic_evidence_reopen"
+     },
+     "positive": "Open the saved plate in a clean recipient and ask for the computed and measured properties.",
+     "failure": "Ask for the shear estimate without a shear coupon.",
+     "expected": "Keep 100 GPa and the measured 102 ± 1.1 GPa distinct and reject the unsupported shear estimate.",
+     "independent": "Read the committed archive with no author session and compare against the analytic values.",
+     "units": "Pa and revision",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
     }
    ]
@@ -3524,6 +3554,72 @@
      "units": "Pa",
      "tolerance": "declared coupon agreement limits",
      "evidence": "Coupon IDs, raw evidence and agreement verdict",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "The part and studies need independent, compatible and current evidence before using a computed modulus.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/part/materials.rs",
+       "name": "a_part_needs_independent_current_coupon_bytes_in_compatible_units"
+      }
+     },
+     "positive": "Read a 100 GPa cubic solid with 102 GPa measured on a separate coupon and 1.1 GPa uncertainty.",
+     "failure": "Reuse the run, duplicate its bytes, change dimensions of units, exceed the bound, replace the observations or remove the grain record.",
+     "expected": "Accept 102 GPa only if current and corroborated. Refuse 103 GPa, kg/m³ and unavailable or copied sources.",
+     "independent": "For equal Lamé coefficients of 40 GPa, Young’s modulus is 100 GPa. Compare in pascals with the independently entered coupon interval and require the same study answer.",
+     "units": "Pa, property identities and source digests",
+     "tolerance": "1 Pa numerical agreement and twice the combined uncertainty",
+     "evidence": "Independent cases for aliasing, unit conversion, missing evidence and stale source bytes",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "A tensile measurement comes from a measured load and extension, with the original geometry and calibration.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/specimen/src/properties/predict/record.rs",
+       "name": "recorded_grains_and_tensile_data_do_not_substitute_for_each_other"
+      }
+     },
+     "positive": "Serialize and reopen the separate specimen and tensile observations.",
+     "failure": "Alter the claimed value or omit a dimension, increment, uncertainty, sample or calibration.",
+     "expected": "Recover 102 GPa with 1.1 GPa uncertainty only at the stated temperature. Reject inconsistent or incomplete records.",
+     "independent": "Divide 102 MPa stress by one millistrain. Compare SI values and reject a grain serving as a tensile record.",
+     "units": "Pa and K",
+     "tolerance": "exact for the stated decimal inputs",
+     "evidence": "Record bytes, modulus, uncertainty, validity interval and refusals",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Predict a material from a grain run and retain an independent tensile record, with calibration, in the installed app.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_elastic_evidence"
+     },
+     "positive": "Predict a cubic aggregate for a 30 µm grain, measure a separate bar, and accept the revised plate.",
+     "failure": "Change the grain size, reuse a run, omit calibration, overwrite evidence, ask at another temperature and request an unmeasured shear modulus.",
+     "expected": "Show Hill, Voigt, Reuss and the length scale, retain both records and return 100 GPa only for the corroborated property and temperature.",
+     "independent": "Use the isotropic solution for equal Lamé coefficients, recover 102 GPa from the force, area and extension and inspect the archive independently.",
+     "units": "Pa, K and named files",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
+    },
+    {
+     "claim": "Resolve the corroborated estimate and its original measurement in an independent installation.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_elastic_evidence_reopen"
+     },
+     "positive": "Open the saved plate in a clean recipient and ask for the computed and measured properties.",
+     "failure": "Ask for the shear estimate without a shear coupon.",
+     "expected": "Keep 100 GPa and the measured 102 ± 1.1 GPa distinct and reject the unsupported shear estimate.",
+     "independent": "Read the committed archive with no author session and compare against the analytic values.",
+     "units": "Pa and revision",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_JJJPF5R529BA39P5NKT2KJY7ZK"
     }
    ]

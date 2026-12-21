@@ -15,6 +15,8 @@
 //! An estimate is never applied to a manufactured part on its own: [`super::library::property_of`]
 //! answers it for a region only beside an agreeing measured `<name>.coupon` in the same revision.
 
+pub mod record;
+
 use super::elastic::{Moduli, Stiffness};
 use super::material::{Imported, OriginalValue, Property, Source};
 use crate::Result;
@@ -42,7 +44,7 @@ pub fn elastic(
     if constants.trim().is_empty() {
         return Err("state the grain's elastic constants as the specimen gives them".into());
     }
-    if !(grain_m.is_finite() && grain_m > 0.) {
+    if !((grain_m * GRAINS_ACROSS).is_finite() && grain_m > 0.) {
         return Err(format!("{grain_m} m is no grain size"));
     }
     let bounds = stiffness.random_aggregate()?;

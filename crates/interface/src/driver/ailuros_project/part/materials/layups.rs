@@ -279,7 +279,7 @@ fn estimate(library: &Library, area: f64, fields: &Fields) -> Result<Estimate, S
 /// Never silently use the old area or axes of a missing or renamed target.
 pub(crate) fn active(s: &Session, path: &str) -> Result<BTreeMap<String, Vec<Layer>>, String> {
     let book = read(s)?;
-    let library = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    let library = super::project_library(s)?;
     let mut result = BTreeMap::new();
     let mut keys = std::collections::BTreeSet::new();
     if let Some(scopes) = book.parts.get(path) {
@@ -322,7 +322,7 @@ pub(super) fn local_axis(
 
 fn clear(s: &Session, path: &str, scope: &str) -> Result<Edit, String> {
     let mut book = read(s)?;
-    let mut library = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    let mut library = super::project_library(s)?;
     book.parts.get_mut(path).and_then(|p| p.get_mut(scope))
         .and_then(|set| set.active.take()).ok_or("No active layup on that target")?;
     let prefix = format!("{path}#{scope}");
@@ -340,7 +340,7 @@ fn clear(s: &Session, path: &str, scope: &str) -> Result<Edit, String> {
 
 fn proposal(s: &Session, path: &str, fields: Fields, adopt: bool) -> Result<Edit, String> {
     let mut book = read(s)?;
-    let mut library = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    let mut library = super::project_library(s)?;
     let scope = fields[0].trim().to_string();
     let name = fields[1].trim().to_string();
     if name.is_empty() || name.chars().any(char::is_control) || name != fields[1]
@@ -508,7 +508,7 @@ pub(super) fn revise(
 
 fn summary(s: &Session) -> Result<String, String> {
     let book = read(s)?;
-    let library = Library::read_or_empty(s.bytes_of(library::PATH))?;
+    let library = super::project_library(s)?;
     let mut lines = Vec::new();
     for (path, scopes) in book.parts {
         for (scope, set) in scopes {

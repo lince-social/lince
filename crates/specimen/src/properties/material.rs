@@ -364,6 +364,11 @@ pub struct MaterialRevision {
     /// The value each imported property was converted from, exactly as it was supplied, with its
     /// preparation, orientation and limits. A property entered in SI has none.
     pub originals: BTreeMap<String, OriginalValue>,
+    /// Digest of the original project member for each locally witnessed value.
+    pub evidence_sha256: BTreeMap<String, String>,
+    /// Actual member digests at this project revision. Standalone specimen
+    /// research can inspect an estimate without applying it to a part.
+    pub(super) project_evidence: Option<BTreeMap<String, String>>,
     /// The grade and lot of stock this revision describes, when one is linked.
     pub grade: Option<Grade>,
 }
@@ -380,6 +385,8 @@ impl MaterialRevision {
             relations: BTreeMap::new(),
             directions: BTreeMap::new(),
             originals: BTreeMap::new(),
+            evidence_sha256: BTreeMap::new(),
+            project_evidence: None,
             grade: None,
         })
     }
@@ -425,7 +432,38 @@ impl MaterialRevision {
     pub fn accept(&mut self, property: Property) -> Result<()> {
         property.validate()?;
         self.originals.remove(&property.name);
+        self.evidence_sha256.remove(&property.name);
         self.properties.insert(property.name.clone(), property);
+        Ok(())
+    }
+
+    /// Attach a read-only view of the evidence available in this project.
+    /// The snapshot is never serialized or used to replace a recorded pin.
+    pub fn bind_evidence(&mut self, digest: impl Fn(&Property) -> Option<String>) {
+        let observed = !self.evidence_sha256.is_empty()
+            || self.properties.values().any(|p| matches!(p.source, Source::Specimen { .. }));
+        self.project_evidence = observed
+            .then(|| self.properties.values().filter_map(|p| {
+                if !matches!(p.source, Source::Measured { .. } | Source::Specimen { .. }) {
+                    return None;
+                }
+                digest(p).map(|hash| (p.name.clone(), hash))
+            }).collect());
+    }
+
+    /// Bind one measured or computed property to the exact project evidence
+    /// read when the property was entered. Replacing a value clears its pin.
+    pub fn pin_evidence(&mut self, name: &str, digest: &str) -> Result<()> {
+        let Some(p) = self.properties.get(name) else {
+            return Err(format!("{name}: no property to bind to this evidence"));
+        };
+        if !matches!(p.source, Source::Measured { .. } | Source::Specimen { .. })
+            || digest.len() != 64
+            || !digest.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+        {
+            return Err(format!("{name}: expected a measured or specimen source and its SHA-256"));
+        }
+        self.evidence_sha256.insert(name.to_owned(), digest.to_owned());
         Ok(())
     }
 
@@ -465,6 +503,7 @@ impl MaterialRevision {
     pub fn remove(&mut self, name: &str) -> Option<Property> {
         self.relations.remove(name);
         self.originals.remove(name);
+        self.evidence_sha256.remove(name);
         self.properties.remove(name)
     }
 
@@ -491,6 +530,7 @@ impl MaterialRevision {
                 .collect(),
             directions: self.directions.clone(),
             originals: self.originals.clone(),
+            evidence_sha256: self.evidence_sha256.clone(),
             grade: self.grade.clone(),
         };
         serde_json::to_vec(&wire).unwrap_or_default()
@@ -520,6 +560,9 @@ pub fn from_json(bytes: &[u8]) -> Result<MaterialRevision> {
     }
     for (name, axis) in &wire.directions {
         material.direct_exactly(name, *axis)?;
+    }
+    for (name, digest) in wire.evidence_sha256 {
+        material.pin_evidence(&name, &digest)?;
     }
     for (name, original) in wire.originals {
         if !material.properties.contains_key(&name) {
@@ -607,6 +650,22 @@ pub fn query(
 /// property. The property's validity interval gates both, and its stated pressures, when it has
 /// them, gate it the same way.
 pub fn query_at(
+    m: &MaterialRevision,
+    property: &str,
+    direction: Option<[f64; 3]>,
+    at: OperatingPoint,
+) -> Answer {
+    let raw = value_at(m, property, direction, at);
+    if m.project_evidence.is_some() {
+        super::library::coupon_gate(m, property, direction, at, raw)
+    } else {
+        raw
+    }
+}
+
+/// Resolve a single value. The coupon gate uses this for the witness itself
+/// so an untrusted chain of ".coupon" names cannot recurse.
+pub(super) fn value_at(
     m: &MaterialRevision,
     property: &str,
     direction: Option<[f64; 3]>,
@@ -1083,6 +1142,8 @@ struct WireMaterial {
     directions: BTreeMap<String, [f64; 3]>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     originals: BTreeMap<String, OriginalValue>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    evidence_sha256: BTreeMap<String, String>,
     /// Absent when no grade is linked, so a revision saved before grades existed reads back byte
     /// for byte.
     #[serde(default, skip_serializing_if = "Option::is_none")]

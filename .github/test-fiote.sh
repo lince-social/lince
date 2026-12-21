@@ -77,10 +77,11 @@ case "${1:-}" in
         fi
         # The null host draws nothing: every wait and expectation but `painted`.
         run bash -c 'TMPDIR="$HOME" "$1" drive --keep --host null --suite fiote > fiote-out/fiote-cases.json' bash "$binary"
-        # Publish only the example that the offline restart loaded from Custom Castles.
+        # Publish only the two examples reloaded from Custom Castles offline.
         # The EXIT trap removes the rest of the disposable workspace.
         if (( ${#failed[@]} == 0 )); then
             run cp -- "$scratch"/lince-drive-*/home/fiote-workspace/custom-castles/project-plan-*.castle fiote-out/project-plan.castle
+            run cp -- "$scratch"/lince-drive-*/home/fiote-packing/custom-castles/road-trip-*.castle fiote-out/road-trip.castle
         fi
         ;;
     pictures)
@@ -104,7 +105,7 @@ case "${1:-}" in
                 dpkg-query -W mesa-vulkan-drivers
                 "$FIOTE_BINARY" drive --host headless --patient --pictures /pictures \
                     /review/setup.case /cases/fiote-{frame,drafts,retry,accounts}.case /cases/fiote-ollama{,-reopen}.case \
-                    /cases/fiote-workspace{,-reopen}.case /cases/fiote-packing.case /review/project-*.case \
+                    /cases/fiote-workspace{,-reopen}.case /cases/fiote-packing{,-reopen}.case /review/project-*.case \
                     /review/instructions-*.case /review/{compact,wide,override,protein}.case \
                     /cases/protein-filter.case /review/stream.case > /pictures/fiote-pictures.json
             '

@@ -223,6 +223,48 @@ fn adding_a_copy_preserves_the_original_piece_and_group_names() {
 }
 
 #[test]
+fn fiote_checks_the_saved_source_when_a_copy_repeats_the_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"edit","request_id":"make","pieces":[
+            {"kind":"note","id":"note","group":"sketch","text":"Call Nora on Monday"},
+            {"kind":"note","id":"second","group":"other","text":"Unrelated"}
+        ]}),
+    )
+    .unwrap();
+    let saved = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"save","request_id":"save","name":"Nora plan","group":"sketch"}),
+    )
+    .unwrap();
+    let before = d.version;
+    let mut copy = saved["if_copy_requested"].clone();
+    copy["request_id"] = "copy".into();
+    for group in [json!("other"), json!("missing"), Value::Null] {
+        copy["group"] = group;
+        let error = change(&mut d, &mut s, &library, copy.clone()).unwrap_err();
+        assert!(error.contains("does not match the saved Castle"), "{error}");
+        assert_eq!(d.version, before);
+        assert_eq!(s.sketch().len(), 2);
+    }
+    copy["group"] = "sketch".into();
+    let copied = change(&mut d, &mut s, &library, copy.clone()).unwrap();
+    assert_eq!(copied["verified"], true);
+    assert_eq!(s.sketch().len(), 3);
+    let after = d.version;
+    let replay = change(&mut d, &mut s, &library, copy).unwrap();
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(d.version, after);
+}
+
+#[test]
 fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());

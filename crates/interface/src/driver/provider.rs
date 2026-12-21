@@ -411,7 +411,8 @@ fn packing_list(body: &Value, said: &str) -> Answer {
         ),
         "read_again" if pieces.len() == 3 => Answer::Workspace(
             "copy_list",
-            json!({"op":"add","name":"Road trip","revision":revision}),
+            // Local models sometimes repeat the exact source group on add.
+            json!({"op":"add","name":"Road trip","revision":revision,"group":pieces[0]["group"]}),
         ),
         "copy_list" if result["verified"] == true && pieces.len() == 6 => {
             Answer::Reply(vec!["Road trip was copied.".into()], Duration::ZERO)

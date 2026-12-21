@@ -574,8 +574,14 @@ impl Session {
                 })
                 && work.live()
         })?;
-        self.files
-            .insert(name.to_string(), (entry.file.to_string(), digest));
+        self.files.insert(
+            name.to_string(),
+            SavedCastle {
+                file: entry.file.to_string(),
+                digest,
+                source_group: *g,
+            },
+        );
         let revision = self.revision(scene);
         // A copy refers to its source by the exact public name. Return the
         // optional next request so a model needn't invent a destination name.
@@ -593,9 +599,10 @@ impl Session {
         scene: &Scene,
         library: &castles::Library,
         pieces: &mut Pieces,
-        name: &str,
+        request: &Value,
     ) -> Result<Vec<SceneOp>, String> {
-        let (file, digest) = self.files.get(name).ok_or_else(|| {
+        let name = request["name"].as_str().ok_or("Choose a saved name")?;
+        let saved = self.files.get(name).ok_or_else(|| {
             // Never guess a source or reveal names from the wider library.
             let mut names = self.files.keys();
             if let (Some(saved), None) = (names.next(), names.next()) {
@@ -604,8 +611,15 @@ impl Session {
                 "Choose a Castle saved in this conversation".to_owned()
             }
         })?;
-        let c = library.load(file)?;
-        if &blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0)) != digest {
+        // A provider can repeat the source group from save. Check it against
+        // this file before creating a new, independent group for the copy.
+        if let Some(group) = request.get("group")
+            && group.as_str().and_then(|g| self.pieces.groups.get(g)) != Some(&saved.source_group)
+        {
+            return Err("That group does not match the saved Castle. Check the source.".into());
+        }
+        let c = library.load(&saved.file)?;
+        if blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0)) != saved.digest {
             return Err("The Castle file changed. Review it by hand.".into());
         }
         let (items, groups, _) = castles::instantiate(&c.scene);
@@ -679,12 +693,7 @@ impl Session {
         } else {
             let ops = match op {
                 "edit" => self.plan(scene, &mut pieces, r["pieces"].clone())?,
-                "add" => self.copy(
-                    scene,
-                    library,
-                    &mut pieces,
-                    r["name"].as_str().ok_or("Choose a saved name")?,
-                )?,
+                "add" => self.copy(scene, library, &mut pieces, r)?,
                 "undo" => {
                     let id = r["receipt"].as_str().ok_or("Choose the edit receipt")?;
                     let prev = self

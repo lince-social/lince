@@ -7,6 +7,7 @@ timeout 35
 patience 12
 limit 270
 provider scripted
+data "fiote-packing"
 
 place "Fiote Castle"
 wait for group "Fiote Castle"

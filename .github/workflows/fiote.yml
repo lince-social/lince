@@ -77,7 +77,7 @@ jobs:
           path: fiote-out/fiote-cases.json
           if-no-files-found: ignore
           retention-days: 7
-      - name: Keep the interface, example card and case report for local testing
+      - name: Keep the interface, saved examples and case report for local testing
         if: matrix.part == 'cases' && !cancelled()
         uses: actions/upload-artifact@v4
         with:
@@ -86,7 +86,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
           compression-level: 1
-      - name: Draw the project card in four presets and check an offline copy
+      - name: Draw the card in four presets and reopen both examples offline
         if: matrix.part == 'cases'
         run: bash .github/test-fiote.sh pictures
       - name: Keep Fiote pictures and the drawing report
@@ -146,8 +146,9 @@ jobs:
       - name: Preserve the executable bit in the test bundle
         run: |
           cd fiote-out
-          sha256sum lince project-plan.castle build-info.json fiote-cases.json > SHA256SUMS
-          tar -czf ../fiote-desktop.tar.gz lince project-plan.castle build-info.json fiote-cases.json SHA256SUMS
+          files=(lince project-plan.castle road-trip.castle build-info.json fiote-cases.json)
+          sha256sum "${files[@]}" > SHA256SUMS
+          tar -czf ../fiote-desktop.tar.gz "${files[@]}" SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: fiote-desktop-test-${{ github.sha }}

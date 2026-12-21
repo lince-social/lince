@@ -93,11 +93,16 @@ struct Receipt {
     created: BTreeMap<Pid, blake3::Hash>,
     undone: bool,
 }
+struct SavedCastle {
+    file: String,
+    digest: blake3::Hash,
+    source_group: Pid,
+}
 struct Session {
     grant: Grant,
     origin: [f64; 2],
     pieces: Pieces,
-    files: BTreeMap<String, (String, blake3::Hash)>,
+    files: BTreeMap<String, SavedCastle>,
     receipts: BTreeMap<String, Receipt>,
 }
 

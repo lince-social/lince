@@ -33,7 +33,7 @@ fn schema() -> Value {
                     "tone":{"type":"string","enum":["ink","paper","accent"]}
                 }
             }},
-            "group":{"type":"string","description":"For save, the group returned for the pieces."},
+            "group":{"type":"string","description":"For save, the group returned for the pieces. Optional on add, where it must match the saved source."},
             "name":{"type":"string","description":"For save, the requested Custom Castle name. For add, the exact saved name with nothing appended."},
             "receipt":{"type":"string","description":"For undo, the edit receipt."},
             "page":{"type":"string","description":"For navigate, a listed page."},
@@ -88,7 +88,9 @@ fn request(arguments: &Value) -> Result<Value, String> {
             }
             (true, &["group", "name"])
         }
-        Some("add") if supplied("name") => (true, &["name"]),
+        Some("add") if supplied("name") && (!fields.contains_key("group") || supplied("group")) => {
+            (true, &["name", "group"])
+        }
         Some("undo") => (true, &["receipt"]),
         Some("edit" | "add") => return Err(BUILD.into()),
         _ => {
@@ -297,6 +299,9 @@ mod tests {
         for wrong in [
             json!({"op":"create","pieces":[]}),
             json!({"op":"add","name":"Notes","pieces":[{"kind":"note","id":"n"}]}),
+            json!({"op":"add","name":"Notes","group":"sketch","pieces":[]}),
+            json!({"op":"add","name":"Notes","group":null}),
+            json!({"op":"add","name":"Notes","group":" "}),
             json!({"op":"add","name":" "}),
             json!({"op":"add"}),
         ] {
@@ -309,6 +314,8 @@ mod tests {
         assert_eq!(valid["op"], "add");
         assert_eq!(valid["name"], "Notes");
         assert_eq!(valid["revision"], "seen");
+        let copy = json!({"op":"add","revision":"seen","name":"Notes","group":"sketch"});
+        assert_eq!(request(&copy).unwrap()["group"], "sketch");
     }
 
     #[test]

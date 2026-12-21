@@ -1643,6 +1643,19 @@ impl Lamps {
         index
     }
 
+    /// One placement has one simulation instant. Building an electrical
+    /// group takes wall time, which must not stagger the copies' phases.
+    pub(crate) fn place_batch(&mut self, now: u64, timed: bool, count: u64) -> Result<(), String> {
+        let before = self.len();
+        for _ in 0..count {
+            if let Err(why) = self.place_at(now, timed) {
+                self.retire_from(before);
+                return Err(why);
+            }
+        }
+        Ok(())
+    }
+
     /// One more lamp for a copy placed at `now`: timed when the room's behavior is pinned to the
     /// timed light, and in detail otherwise.
     pub(crate) fn place_at(&mut self, now: u64, timed: bool) -> Result<usize, String> {
@@ -3773,6 +3786,40 @@ mod tests {
         lamps.stop(replacement, 600 * MS).unwrap();
         assert_eq!(lamps.next_due(), None);
         assert_eq!(lamps.live_timers(), 0);
+    }
+
+    #[test]
+    fn one_placement_sets_one_epoch_and_keeps_the_phase_through_conversion() {
+        let start = 123_456_789;
+        let mut room = Lamps::new(Circuit::BLINK);
+        room.place_batch(start, false, 4).unwrap();
+        for copy in 0..4 {
+            room.time(copy, start + 73 * MS).unwrap();
+        }
+        let due = room.next_due().unwrap();
+        assert!(due > start + 73 * MS);
+        assert_eq!(room.advance(due - 1).unwrap(), 0);
+        assert_eq!(room.advance(due).unwrap(), 4);
+        assert!((0..4).all(|i| room.on(i) == Some(false) && room.edges(i) == Some(1)));
+        assert_eq!(room.live_timers(), 4);
+
+        let mut timed = Lamps::new(Circuit::BLINK);
+        timed.place_batch(start, true, 256).unwrap();
+        let later = start + 17 * MS;
+        timed.place_batch(later, true, 1).unwrap();
+        let deadline = start + 500 * MS;
+        assert_eq!(timed.advance(deadline - 1).unwrap(), 0);
+        for batch in 1..=4 {
+            let reached = timed.advance_bounded(deadline, BATCH).unwrap();
+            assert_eq!(reached.emitted, 64);
+            assert_eq!(reached.backlog, 256 - batch * 64);
+            assert_eq!(timed.edges(256), Some(0));
+        }
+        assert!((0..256).all(|i| timed.edges(i) == Some(1)));
+        assert_eq!(timed.advance(later + 500 * MS).unwrap(), 1);
+        assert_eq!(timed.edges(256), Some(1));
+        assert_eq!(timed.events(), 257);
+        assert_eq!(timed.steps(), 0);
     }
 
     /// The room: 256 copies, all on at time zero, each changes 120 times in `0 < t ≤ 60 s` and

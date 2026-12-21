@@ -136,8 +136,19 @@ pub(crate) fn mixed(start: Option<Background>, end: Option<Background>) -> Value
     let steady = |room: Background| {
         // The 256 identical timers start together. A snapshot may land
         // between two of the scheduler's 64-event batches at one deadline.
-        room.copies == 256 && room.timers == 256 && room.solvers == 0 && room.running && room.observed
-            && room.most_edges.checked_sub(room.least_edges).is_some_and(|d| d <= 1)
+        if room.copies != 256 || room.timers != 256 || room.solvers != 0
+            || !room.running || !room.observed || room.backlog > room.copies
+        {
+            return false;
+        }
+        // A shared deadline can be partially delivered, but its remaining
+        // copies must still be due. Disallow staggered or invented counts.
+        let full = room.edges / 256;
+        let part = (room.edges % 256) as usize;
+        room.least_edges == full
+            && room.most_edges == full + u64::from(part != 0)
+            && part.is_multiple_of(super::lamps::BATCH)
+            && (room.backlog == (256 - part) % 256 || room.backlog == 256)
     };
     let pair = start.zip(end);
     let edges = pair.and_then(|(a, b)| b.edges.checked_sub(a.edges));
@@ -146,7 +157,15 @@ pub(crate) fn mixed(start: Option<Background>, end: Option<Background>) -> Value
     let passed = pair.is_some_and(|(a, b)| {
         steady(a) && steady(b) && a.steps == b.steps
             && edges.is_some_and(|n| n > 0) && events == edges
-            && simulated.is_some_and(|ns| ns > 0)
+            && simulated.is_some_and(|ns| {
+                // The timed Blink lamp has one deadline every 500 ms. The
+                // snapshots can straddle a partial batch at either end.
+                const HALF: u64 = 500_000_000;
+                ns > 0 && b.least_edges >= a.least_edges
+                    && b.most_edges >= a.most_edges
+                    && b.least_edges.saturating_sub(a.most_edges) >= (ns / HALF).saturating_sub(1)
+                    && b.most_edges - a.least_edges <= ns.div_ceil(HALF) + 1
+            })
     });
     json!({
         "start": start, "end": end, "edges": edges, "timer_events": events,
@@ -367,6 +386,25 @@ mod tests {
             edges: 64, timer_events: 64, least_edges: 0, backlog: 192, ..end
         }));
         assert!(!compare(Background { least_edges: 0, most_edges: 2, ..end }));
+        assert!(!compare(Background {
+            edges: 515, timer_events: 515, least_edges: 2, most_edges: 3,
+            simulated_ns: 1_500_000_100, ..end
+        }));
+        assert!(!compare(Background {
+            edges: 64, timer_events: 64, least_edges: 0, backlog: 0, ..end
+        }));
+        assert!(!compare(Background { simulated_ns: 25_000_000_100, ..end }));
+        assert!(!compare(Background {
+            edges: 12_800, timer_events: 12_800, least_edges: 50, most_edges: 50, ..end
+        }));
+        let measured = Background {
+            edges: 12_800, timer_events: 12_800, least_edges: 50, most_edges: 50,
+            simulated_ns: 25_000_000_100, ..end
+        };
+        assert!(compare(measured));
+        assert!(compare(Background {
+            edges: 12_864, timer_events: 12_864, most_edges: 51, backlog: 192, ..measured
+        }));
         assert!(!compare(Background { timer_events: 257, ..end }));
         assert!(!compare(Background { simulated_ns: 100, ..end }));
         assert!(!compare(Background { steps: 26, ..end }));

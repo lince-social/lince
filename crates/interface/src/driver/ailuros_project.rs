@@ -270,18 +270,14 @@ pub(crate) fn duplicate(w: &mut World, shared: &Rc<Shared>, count: u64) -> Strin
     // keep the same order. Every lamp is made first and the scene edit is sent only when all of
     // them were: a refused lamp leaves no placement in the design, and a refused scene edit
     // leaves no lamp without a copy.
-    let before = shared.work.lamps.borrow().len();
-    for _ in 0..count {
-        let made = shared
-            .work
-            .lamps
-            .borrow_mut()
-            .place_at(lamps::now(shared), timed);
-        if let Err(why) = made {
-            shared.work.lamps.borrow_mut().retire_from(before);
+    let before = {
+        let mut lamps = shared.work.lamps.borrow_mut();
+        let before = lamps.len();
+        if let Err(why) = lamps.place_batch(lamps::now(shared), timed, count) {
             return format!("No copy was placed: {why}");
         }
-    }
+        before
+    };
     // The placements: one guarded scene edit of the session's design, every copy a placement of
     // one shared definition (`placements::place_copies`).
     let (definition, placed) = match placements::place_copies(shared, "Lamp", count) {

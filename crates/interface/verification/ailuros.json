@@ -24554,6 +24554,24 @@
      "tolerance": "exact classification of every incomplete interval",
      "evidence": "Interval records, comparison reasons and Rust test result at the named revision",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Each placement starts together, including the 256 timers in a mixed measurement.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/lamps.rs",
+       "name": "one_placement_sets_one_epoch_and_keeps_the_phase_through_conversion"
+      }
+     },
+     "positive": "Hand off four active circuits as one group. Deliver a second room's 256 timed edges in bounded batches.",
+     "failure": "Observe just before the first deadline and keep a separately placed lamp 17 ms behind.",
+     "expected": "No early edges, all four conversions together and four batches of 64. The later copy only fires on its own deadline.",
+     "independent": "Compare the observed first electrical handoff and timed deliveries with one common start and an explicit 500 ms half period.",
+     "units": "ns, changes and pending timer events",
+     "tolerance": "exact",
+     "evidence": "per-copy counters, emitted changes, event backlog and electrical steps",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

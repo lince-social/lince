@@ -2831,3 +2831,39 @@ fn a_split_symbol_with_stacked_pads_partitions_as_kicad_derives() {
         BTreeSet::from([set(&["U1.1", "U1.2"]), set(&["U1.3", "U1.5", "U1.EP"])])
     );
 }
+
+/// Line numbers count LF bytes before the offset, including in CRLF input.
+/// Check every byte boundary, including those inside a multibyte character.
+#[test]
+fn board_locations_follow_the_current_bytes_after_rewrite_or_refusal() {
+    use lince_ecad::kicad::sexpr::{Atom, Node};
+
+    let check = |source: &Source| {
+        let mut line = 1;
+        for (offset, byte) in source.bytes().iter().enumerate() {
+            assert_eq!(source.line_of(offset), line, "byte {offset}");
+            line += usize::from(*byte == b'\n');
+        }
+        assert_eq!(source.line_of(source.bytes().len()), line);
+        assert_eq!(source.line_of(usize::MAX), line);
+        let at = source.child_named(0, "segment").unwrap();
+        assert_eq!(source.where_is(at), format!("board.kicad_pcb:{line}"));
+    };
+    let input = format!(
+        "(kicad_pcb\r\n(footprint \"Ω\"\n{}(pad \"1\"))\n{}(segment))",
+        "\r\n".repeat(512),
+        " ".repeat(767)
+    );
+    let mut source = Source::parse("board.kicad_pcb", input.as_bytes()).unwrap();
+    check(&source);
+    let old = source.clone();
+    let part = source.child_named(0, "footprint").unwrap();
+    assert!(source.splice(part, &Node::Atom(Atom::symbol(")"))).is_err());
+    assert_eq!(source.bytes(), input.as_bytes());
+    check(&source);
+    let one = Source::parse("one", b"(footprint \"B\")").unwrap();
+    source.splice(part, one.root()).unwrap();
+    check(&source);
+    check(&old);
+    assert_eq!(source.line_of(usize::MAX), 3);
+}

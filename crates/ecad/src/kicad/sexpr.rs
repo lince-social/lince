@@ -171,6 +171,9 @@ pub struct Source {
     bytes: Vec<u8>,
     root: Node,
     spans: Vec<Location>,
+    // Repeated line lookups during board and footprint reading must not
+    // rescan every earlier construct. Rebuilt with the tree on a rewrite.
+    newlines: std::sync::OnceLock<Box<[u32]>>,
 }
 
 impl Source {
@@ -209,6 +212,7 @@ impl Source {
             bytes: bytes.to_vec(),
             root,
             spans,
+            newlines: Default::default(),
         })
     }
 
@@ -252,10 +256,25 @@ impl Source {
 
     /// 1-based line number of a byte offset.
     pub fn line_of(&self, offset: usize) -> usize {
-        1 + self.bytes[..offset.min(self.bytes.len())]
-            .iter()
-            .filter(|b| **b == b'\n')
-            .count()
+        // One cumulative count per complete block, independent of the
+        // number and length of lines. MAX_BYTES bounds every count.
+        const BLOCK: usize = 256;
+        let count = |part: &[u8]| part.iter().filter(|b| **b == b'\n').count();
+        let end = offset.min(self.bytes.len());
+        let blocks = end / BLOCK;
+        if blocks == 0 {
+            return 1 + count(&self.bytes[..end]);
+        }
+        let lines = self.newlines.get_or_init(|| {
+            self.bytes
+                .chunks_exact(BLOCK)
+                .scan(0u32, |sum, part| {
+                    *sum += count(part) as u32;
+                    Some(*sum)
+                })
+                .collect()
+        });
+        1 + lines[blocks - 1] as usize + count(&self.bytes[blocks * BLOCK..end])
     }
     /// `file:line` for a node, for error messages that have to be actionable.
     pub fn where_is(&self, index: usize) -> String {

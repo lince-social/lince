@@ -220,6 +220,103 @@ impl Provider for Gate {
 }
 
 #[tokio::test]
+async fn chat_only_withholds_tools_for_one_speaker_in_one_thread() {
+    struct Probe;
+    #[async_trait::async_trait]
+    impl Provider for Probe {
+        async fn complete(
+            &self,
+            prompt: &str,
+            messages: &[Message],
+            definitions: &[ToolDefinition],
+        ) -> Result<Reply, String> {
+            let mut calls = Vec::new();
+            let text = if definitions.is_empty() && prompt.contains("Chat only is on") {
+                match messages.last() {
+                    // Try a real native tool despite the empty list. It must
+                    // be absent from dispatch as well as the request.
+                    Some(Message::User(_)) => {
+                        calls.push(ToolCall {
+                            id: "unsolicited".into(),
+                            name: "lince_describe".into(),
+                            arguments: json!({}),
+                            signatures: None,
+                        });
+                        ""
+                    }
+                    Some(Message::Tool { result, .. }) if result["ok"] == false => "Blocked.",
+                    _ => return Err("Unexpected tool result.".into()),
+                }
+            } else if definitions.iter().any(|tool| tool.name == "lince_describe") {
+                "Tools available."
+            } else {
+                return Err("Unexpected tools.".into());
+            };
+            Ok(Reply {
+                text: text.into(),
+                calls,
+                replay: Vec::new(),
+                usage: None,
+            })
+        }
+    }
+
+    let (mut host, _, _root, design, other) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    Arc::get_mut(&mut host).unwrap().provider = Some(Arc::new(Probe));
+    let (thread, _) = host
+        .new_thread(
+            None,
+            "Conversation".into(),
+            vec![always(&design), always(&research)],
+            vec![ThreadChoice {
+                fiote: design.clone(),
+                chat_only: true,
+                ..ThreadChoice::default()
+            }],
+        )
+        .await
+        .unwrap();
+    let kept = host.thread_choice(&thread, &design).unwrap().unwrap();
+    assert!(kept.chat_only && !kept.account.is_empty());
+    assert_eq!(kept.model, "test-model");
+    assert!(
+        !host
+            .thread_choice(&thread, &research)
+            .unwrap()
+            .unwrap()
+            .chat_only
+    );
+    host.set_recipients(&other, vec![always(&design)])
+        .await
+        .unwrap();
+    let mut session = local(&host);
+    session.handle(send(&thread, "Ask both")).await;
+    settle(&host).await;
+    let seen = rows(&host, &thread).await;
+    assert!(seen.iter().any(|r| r.body == "Blocked."));
+    assert!(seen.iter().any(|r| r.body == "Tools available."));
+    session.handle(send(&other, "Ask separately")).await;
+    settle(&host).await;
+    assert_eq!(rows(&host, &other).await[0].body, "Tools available.");
+    host.thread_choose(
+        &thread,
+        ThreadChoice {
+            chat_only: false,
+            ..kept
+        },
+    )
+    .await
+    .unwrap();
+    host.set_recipients(&thread, vec![always(&design)])
+        .await
+        .unwrap();
+    session.handle(send(&thread, "Ask again")).await;
+    settle(&host).await;
+    assert_eq!(rows(&host, &thread).await[0].body, "Tools available.");
+}
+
+#[tokio::test]
 async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     let (host, _, _root, design, thread) = fixture(false).await;
     let research = add_fiote(&host, &design, "Research").await;
@@ -862,6 +959,7 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
         model: config.settings.model.clone(),
         reasoning: config.settings.reasoning.clone(),
         fast: config.settings.fast,
+        chat_only: false,
     };
     assert!(!started.model.is_empty());
     assert_eq!(status.thread_choices, vec![started.clone()]);

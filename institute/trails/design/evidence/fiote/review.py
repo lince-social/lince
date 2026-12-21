@@ -102,6 +102,34 @@ tree
 snapshot "details"
 ''')
 
+# At 420 px the provider address used to run across the dropdown arrow.
+# Exercise the same model and switch checks as the full-size conversation.
+chat, marker, _ = (cases / "fiote-chat.case").read_text().partition('# Model reset')
+assert marker
+chat = (chat.replace("case fiote_chat", "case narrow_chat")
+        .replace('data "fiote-chat"', 'data "narrow-chat"')
+        .replace("output 1600x900", "output 2000x1100"))
+chat = insert(chat, 'wait for button "Thread 1*" in "Fiote Castle"', '''wait rest
+edit on
+wait for group "Edit panel"
+settle 1
+drag group "Fiote Castle" from 878 658 to 418 518 over 0.45
+settle 1
+click button "Done editing"
+wait gone group "Edit panel"
+wait rest
+expect group "Fiote Castle" width 420 within 2
+expect group "Fiote Castle" height 520 within 2''')
+write("narrow-chat", chat + '''click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for check "Chat only for Lince Fiote" in "Fiote Castle" checked
+expect check "Chat only for Lince Fiote" in "Fiote Castle" inside
+expect combo "Model for Lince Fiote" in "Fiote Castle" height 34 within 0.5
+wait rest
+tree
+snapshot "details"
+''')
+
 # The live access text gets longer while sharing. Both actions must still fit
 # under a narrow title and disappear when the person takes access back.
 start, marker, _ = (cases / "fiote-ollama.case").read_text().partition('snapshot "locate"')

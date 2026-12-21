@@ -33,7 +33,8 @@ pub async fn probe(profile: &Profile, catalog: &Catalog, credential: Option<&Sec
 fn record_models(check: &mut Check, selected: &str, models: &[Model]) -> String {
     check.capabilities.settings = Support::Supported;
     let detail = if models.is_empty() {
-        "The provider returned an empty model list.".into()
+        "The provider returned an empty model list. Install or enable a model, then check again."
+            .into()
     } else if selected.is_empty() {
         match models.len() {
             1 => "Found one model. This check sent no message.".into(),

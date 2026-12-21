@@ -480,6 +480,7 @@ fn project_card(body: &Value, copy: bool) -> Answer {
         ),
         Some("make_card") | None
             if result["verified"] == true
+                && result["reply_guidance"].is_string()
                 && pieces.len() == 4
                 && pieces[0]["group"].is_string()
                 && pieces.iter().all(|p| {
@@ -526,7 +527,13 @@ fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
     if model != "workshop:local" {
         return respond(stream, "400 Bad Request", &error("Unexpected local model"));
     }
-    let message = if last_user_text(&body).starts_with("Build a project card") {
+    let request = last_user_text(&body);
+    let message = if request == "Our project is Orion. What is our project called?" {
+        if !body["tools"].is_null() && !body["tools"].as_array().is_some_and(Vec::is_empty) {
+            return respond(stream, "400 Bad Request", &error("Chat only offered tools"));
+        }
+        json!({"role":"assistant","content":"The project is Orion."})
+    } else if request.starts_with("Build a project card") {
         match project_card(&body, false) {
             Answer::Workspace(_, request) => {
                 json!({"role":"assistant","content":"","tool_calls":[{"function":{

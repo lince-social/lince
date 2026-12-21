@@ -278,7 +278,7 @@ pub struct Recipient {
     pub mode: RecipientMode,
 }
 
-/// The account, model, thinking and speed one Fiote uses in one thread.
+/// The model settings and tool access one Fiote uses in one thread.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThreadChoice {
     pub fiote: String,
@@ -292,6 +292,16 @@ pub struct ThreadChoice {
     pub reasoning: Option<String>,
     #[serde(default)]
     pub fast: bool,
+    /// Answer from the conversation with no tools available to the model.
+    #[serde(default)]
+    pub chat_only: bool,
+}
+
+impl ThreadChoice {
+    /// A thread can turn tools off independently of the Fiote's model settings.
+    pub fn uses_own_model(&self) -> bool {
+        self.account.is_empty() && self.model.is_empty() && self.reasoning.is_none() && !self.fast
+    }
 }
 
 /// Which threads the sidebar asks for.

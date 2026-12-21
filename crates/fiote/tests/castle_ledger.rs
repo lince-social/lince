@@ -349,7 +349,7 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.ThreadChoose",
         Control(
             "Use Fiote's settings again",
-            "… → Thread details → Who answers (model, thinking and speed too)",
+            "… → Thread details → Who answers (model, thinking, speed and Chat only)",
         ),
     ),
     (

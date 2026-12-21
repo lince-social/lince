@@ -1,0 +1,99 @@
+# The server refuses the first question if any tool is offered. The
+# second request can succeed only with the real workspace tool restored.
+case fiote_chat
+tags fiote design
+output 1600x900
+timeout 40
+patience 12
+limit 420
+provider scripted
+data "fiote-chat"
+
+place "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+wait for button "Connect a provider for Lince Fiote" in "Fiote Castle"
+click button "Connect a provider for Lince Fiote" in "Fiote Castle"
+wait for field "Search providers" in "Fiote Castle"
+click field "Search providers" in "Fiote Castle"
+type "ollama"
+wait for button "Ollama" in "Fiote Castle"
+click button "Ollama" in "Fiote Castle"
+wait for field "Ollama server" in "Fiote Castle"
+click field "Ollama server" in "Fiote Castle"
+key Ctrl+A
+type "{ollama}"
+click button "Connect" in "Fiote Castle"
+wait gone field "Ollama server" in "Fiote Castle"
+wait for button "To" in "Fiote Castle" value "Automatic"
+click button "To" in "Fiote Castle"
+wait for button "Automatic" in "To" checked
+click button "Lince Fiote" in "To"
+wait for button "Lince Fiote" in "To" checked
+key Escape
+wait gone button "Automatic" in "To"
+wait for check "Chat only for Lince Fiote" in "Fiote Castle" unchecked
+wait for combo "Model for Lince Fiote" in "Fiote Castle" value "workshop:local*"
+expect combo "Model for Lince Fiote" in "Fiote Castle" height 34 within 0.5
+expect check "Chat only for Lince Fiote" in "Fiote Castle" height 30 within 0.5
+click check "Chat only for Lince Fiote" in "Fiote Castle"
+wait for check "Chat only for Lince Fiote" in "Fiote Castle" checked
+expect check "Chat only for Lince Fiote" in "Fiote Castle" inside
+click field "Message" in "Fiote Castle"
+type "Our project is Orion. What is our project called?"
+wait rest
+snapshot "choose"
+key Enter
+wait for label "The project is Orion." in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait for button "To" in "Fiote Castle" value "Lince Fiote · Chat only"
+expect button "Allow here" in "Fiote Castle" absent
+expect field "Editable text in Sand" absent
+wait rest
+snapshot "answer"
+
+# Model reset leaves Chat only on. Only changing the checkbox restores tools.
+click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for check "Chat only for Lince Fiote" in "Fiote Castle" checked
+wait for button "Use Fiote's settings again" in "Fiote Castle"
+click button "Use Fiote's settings again" in "Fiote Castle"
+wait gone button "Use Fiote's settings again" in "Fiote Castle"
+expect check "Chat only for Lince Fiote" in "Fiote Castle" checked
+wait rest
+snapshot "details"
+click check "Chat only for Lince Fiote" in "Fiote Castle"
+wait for check "Chat only for Lince Fiote" in "Fiote Castle" unchecked
+key Escape
+wait for button "To" in "Fiote Castle" value "Lince Fiote"
+click field "Message" in "Fiote Castle"
+type "Build a project card here with a note and a button for details."
+key Enter
+wait for button "Allow here" in "Fiote Castle"
+expect field "Editable text in Sand" absent
+click button "Allow here" in "Fiote Castle"
+wait for label "Your project card is ready*" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait for button "Show on canvas" in "Fiote Castle"
+click button "Show on canvas" in "Fiote Castle"
+wait for button "Toggle details" inside
+click button "Toggle details"
+wait for label "Text in Sand" showing 2
+click button "Toggle details"
+wait for label "Text in Sand" showing 3
+wait rest
+snapshot "building"
+
+# An existing workspace grant must not override the choice for this thread.
+click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for check "Chat only for Lince Fiote" in "Fiote Castle" unchecked
+click check "Chat only for Lince Fiote" in "Fiote Castle"
+wait for check "Chat only for Lince Fiote" in "Fiote Castle" checked
+key Escape
+wait for button "To" in "Fiote Castle" value "Lince Fiote · Chat only"
+click field "Message" in "Fiote Castle"
+type "Our project is Orion. What is our project called?"
+key Enter
+wait for label "The project is Orion." in "Fiote Castle" count 2
+wait gone button "Stop" in "Fiote Castle"
+wait rest

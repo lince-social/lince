@@ -229,6 +229,11 @@ To keep an existing component, inspect again. Save the current group with {"op":
             };
             if let Some(controls) = outcome {
                 answer["on_canvas"] = controls.into();
+                // Small models sometimes read a successful edit back as
+                // a receipt. Keep the revision available for the next tool.
+                if op == Some("edit") {
+                    answer["reply_guidance"] = "When the requested work is done, tell the person how to use the controls in one short sentence. Keep revisions, IDs, coordinates and receipts out of the reply.".into();
+                }
             }
         }
         Ok(answer)

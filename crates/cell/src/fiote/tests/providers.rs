@@ -466,6 +466,8 @@ async fn named_endpoint() -> String {
                         "200 OK",
                         r#"{"object":"list","data":[{"id":"brisk-1","object":"model","name":"Scripted Brisk"},{"id":"careful-2","object":"model","display_name":"Scripted Careful"},{"id":"plain-3","object":"model"}]}"#,
                     )
+                } else if bytes.starts_with(b"GET /api/tags ") {
+                    ("200 OK", r#"{"models":[]}"#)
                 } else {
                     ("404 Not Found", r#"{"error":"not_found"}"#)
                 };
@@ -773,6 +775,34 @@ async fn connecting_an_endpoint_needs_no_model_and_keeps_the_fiote_on() {
         .filter(|account| account.provider_label == label)
         .collect();
     assert_eq!(listed.len(), 1, "{listed:?}");
+}
+
+#[tokio::test]
+async fn an_empty_ollama_lists_no_choices_and_does_not_replace_the_working_model() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let before = selected_model(&host, &record);
+    let endpoint = named_endpoint().await;
+    let status = host
+        .handle(Request::Connect {
+            record: record.clone(),
+            provider: "ollama".into(),
+            auth_method: "default".into(),
+            endpoint: endpoint.trim_end_matches("v1/").into(),
+            api_key: None,
+        })
+        .await
+        .unwrap();
+    let saved = status.saved.unwrap();
+    assert!(saved.contains("Ollama is running but has no models"));
+    assert!(saved.contains("Install a model") && saved.contains("Connect again"));
+    let account = status
+        .accounts
+        .iter()
+        .find(|a| a.provider_label.starts_with("Ollama"))
+        .unwrap();
+    assert!(account.models.is_empty() && account.used_by.is_empty());
+    assert_eq!(status.settings.model, "test-model");
+    assert_eq!(selected_model(&host, &record), before);
 }
 
 /// An endpoint that cannot list models is kept for the Fiote to use later; the Fiote keeps what

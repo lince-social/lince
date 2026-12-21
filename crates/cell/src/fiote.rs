@@ -1835,7 +1835,7 @@ impl Host {
             store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
                 .await
                 .map_err(|error| error.to_string())?;
-        if let Some(policy) = &laboratory {
+        let chat_only = if let Some(policy) = &laboratory {
             if policy["record"] != record.uid {
                 return Err("Laboratory thread belongs to another Fiote.".into());
             }
@@ -1843,10 +1843,11 @@ impl Host {
                 .map_err(|_| "Invalid Laboratory connection settings.")?;
             config.agent = None;
             self.catalog.validate(&mut config.settings)?;
+            false
         } else {
             self.apply_thread_choice(thread, &record.uid, &mut config)
-                .await?;
-        }
+                .await?
+        };
         if self.record(&config.author).await?.kind != RecordKind::Person.as_str() {
             return Err("Fiote's author must be a Person or Agent Record.".into());
         }
@@ -1879,9 +1880,13 @@ impl Host {
                 content: content.to_vec(),
             }
         });
-        let system = self.session_instructions(&record.uid, thread).await?;
+        let system = self
+            .reply_instructions(&record.uid, thread, chat_only)
+            .await?;
+        let in_thread = laboratory.is_none();
+        let with_tools = in_thread && !chat_only;
         let mut tools = Registry::default();
-        if laboratory.is_none()
+        if with_tools
             && let Some((directory, _)) = self.effective_working_directory(&record.uid).await?
         {
             tools.register_workspace(&directory)?;
@@ -1899,11 +1904,7 @@ impl Host {
         .with_instructions(system.clone());
         let native = native.with_fiote_service(Arc::new(self.clone()));
         native.register(&mut tools);
-        if laboratory.is_none()
-            && forwarded.is_none()
-            && task.is_none()
-            && self.engine.workspace_attached()
-        {
+        if with_tools && forwarded.is_none() && task.is_none() && self.engine.workspace_attached() {
             tools.register(workspace_tool::Desktop {
                 engine: self.engine.clone(),
                 agent: config.author.clone(),
@@ -1912,12 +1913,14 @@ impl Host {
                 thread: thread.into(),
             });
         }
-        let laboratory_tools = laboratory.as_ref().map(|_| Registry::default());
+        // Output still uses the native message writer. Give the model a separate,
+        // empty registry so an unsolicited tool call cannot dispatch anything.
+        let no_tools = (!with_tools).then(Registry::default);
         self.save_context(
             thread,
             &record.uid,
             &[],
-            laboratory_tools.as_ref().unwrap_or(&tools),
+            no_tools.as_ref().unwrap_or(&tools),
         )
         .await?;
         let driver = self.catalog.driver(&config.settings.provider).cloned();
@@ -2114,7 +2117,7 @@ impl Host {
                 tools: &tools,
                 message: &reply,
                 text: Default::default(),
-                timeline: laboratory_tools.is_none().then(|| timeline::Timeline {
+                timeline: in_thread.then(|| timeline::Timeline {
                     root: reply.clone(),
                     engine: timeline_engine,
                     tools: &tools,
@@ -2131,13 +2134,14 @@ impl Host {
                     }),
                 }),
             };
+            let model_tools = no_tools.as_ref().unwrap_or(&tools);
             let result = match attached {
                 Ok(()) if output.timeline.is_some() => {
                     fiote::runtime::run_in_thread(
                         provider.as_ref(),
                         &system,
                         messages,
-                        &tools,
+                        model_tools,
                         receiver,
                         &output,
                     )
@@ -2148,7 +2152,7 @@ impl Host {
                         provider.as_ref(),
                         &system,
                         messages,
-                        laboratory_tools.as_ref().unwrap_or(&tools),
+                        model_tools,
                         receiver,
                         &output,
                     )

@@ -29,7 +29,7 @@ use lince_controls::look;
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     rc::Rc,
     sync::Arc,
 };
@@ -368,6 +368,9 @@ struct Fresh {
     ready: bool,
     /// One choice per Fiote: `fiote::config::ThreadChoice`.
     choices: BTreeMap<String, Value>,
+    /// Only for this draft. Remembering the last model must never copy this
+    /// setting into a different thread.
+    chat_only: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -924,6 +927,91 @@ fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'stat
         },
     );
     n
+}
+
+/// A model an account offers here.
+#[derive(Clone)]
+struct ModelOffer {
+    account: String,
+    model: String,
+    name: String,
+    levels: Vec<String>,
+    fast: bool,
+}
+
+/// Every model this computer's accounts offer.
+fn thread_models(accounts: &Value) -> Vec<ModelOffer> {
+    let mut out = Vec::new();
+    for a in array(accounts) {
+        for m in array(&a["models"]) {
+            let model = text(m, "id").to_owned();
+            let name = match text(m, "name") {
+                "" => model.clone(),
+                name => name.to_owned(),
+            };
+            out.push(ModelOffer {
+                account: text(a, "id").to_owned(),
+                name: format!("{name} · {}", text(a, "provider_label")),
+                levels: array(&m["reasoning"])
+                    .iter()
+                    .filter_map(|r| r.as_str().map(str::to_owned))
+                    .collect(),
+                fast: m["fast"] == true,
+                model,
+            });
+        }
+    }
+    out
+}
+
+/// Keep long account names and addresses clear of the marker. The dropdown,
+/// its accessible value and the tooltip still have the full account name.
+fn thread_model_combo(w: &mut World, combo: NodeIdx, selected: Option<&ModelOffer>) {
+    quiet_combo(w, combo);
+    if let Some(offer) = selected {
+        look::tip(w, combo, &offer.name, false);
+    }
+    let caption = w.rows.children(combo).next();
+    if let Some(caption) = caption {
+        w.effect(move |w| {
+            w.track_theme();
+            let font = w.theme_of(w.rows.item[combo as usize]).font();
+            w.set_layout(
+                caption,
+                LayoutStyle::default()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fixed(
+                        (look::BODY * look::LINE_HEIGHT * font).ceil(),
+                    ))
+                    .clip(),
+            );
+        });
+    }
+}
+
+/// Only the native model connection can withhold tools from a reply.
+fn uses_model(accounts: &Value, fiote: &str) -> bool {
+    array(accounts).iter().any(|account| {
+        text(account, "route") == "model" && array(&account["used_by"]).iter().any(|id| id == fiote)
+    })
+}
+
+fn chat_only_button(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    on: bool,
+    toggle: impl Fn(&mut World) + 'static,
+) {
+    let n = settings::parts::switch_as(
+        w,
+        parent,
+        &format!("{} {name}", look::tr(look::Tr::FioteChatOnlyFor)),
+        Some(look::tr(look::Tr::FioteChatOnly)),
+        move |_| on,
+        toggle,
+    );
+    look::tip(w, n, look::tr(look::Tr::FioteChatOnlyHelp), false);
 }
 
 fn workspace_scope(shares_view: bool) -> &'static str {

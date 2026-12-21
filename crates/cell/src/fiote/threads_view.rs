@@ -1082,13 +1082,25 @@ impl Host {
         // A thread keeps what each Fiote it addresses starts with, until someone changes it in
         // the thread: later changes to the Fiote leave it alone.
         for recipient in &recipients {
-            if recipient.id == "automatic"
-                || choices.iter().any(|choice| choice.fiote == recipient.id)
-                || !self.is_fiote(&recipient.id).await?
-            {
+            if recipient.id == "automatic" || !self.is_fiote(&recipient.id).await? {
                 continue;
             }
-            if let Some(own) = self.own_choice(&recipient.id)? {
+            if let Some(choice) = choices
+                .iter_mut()
+                .find(|choice| choice.fiote == recipient.id)
+            {
+                // Turning on Chat only before the first message still keeps the
+                // starting account, model, thinking and speed.
+                if choice.chat_only
+                    && choice.uses_own_model()
+                    && let Some(own) = self.own_choice(&recipient.id)?
+                {
+                    *choice = ThreadChoice {
+                        chat_only: true,
+                        ..own
+                    };
+                }
+            } else if let Some(own) = self.own_choice(&recipient.id)? {
                 choices.push(own);
             }
         }
@@ -1198,6 +1210,12 @@ impl Host {
         if !self.is_fiote(&choice.fiote).await? {
             return Err("Choose a Fiote for these choices.".into());
         }
+        if choice.chat_only && self.load(&choice.fiote)?.is_some_and(|c| c.agent.is_some()) {
+            return Err(
+                "Chat only requires a model account. An agent program manages its own tools."
+                    .into(),
+            );
+        }
         if choice.model.len() > 256 || choice.account.len() > 2048 {
             return Err("Choose an account and model from the lists.".into());
         }
@@ -1235,10 +1253,7 @@ impl Host {
         self.checked_thread(thread).await?;
         self.checked_choice(&choice).await?;
         // Nothing chosen returns the Fiote to its own settings in this thread.
-        let reset = choice.account.is_empty()
-            && choice.model.is_empty()
-            && choice.reasoning.is_none()
-            && !choice.fast;
+        let reset = choice.uses_own_model() && !choice.chat_only;
         change(&self.standing_path(), |standing: &mut Standing| {
             let choices = standing.choices.entry(thread.into()).or_default();
             choices.retain(|kept| kept.fiote != choice.fiote);

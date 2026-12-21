@@ -556,7 +556,7 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             return (Vec::new(), Vec::new());
         };
         let (people, chosen) = addressable(&s.visible);
-        let to: Vec<Addressed> = chosen
+        let mut to: Vec<Addressed> = chosen
             .into_iter()
             .filter_map(|(id, always)| {
                 let person = people.iter().find(|p| p.id == id).cloned()?;
@@ -564,13 +564,23 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             })
             .collect();
         // Who is linked with @ in the message hears it too, this time.
-        let extra: Vec<Person> = people
+        let mut extra: Vec<Person> = people
             .iter()
             .filter(|p| p.id != AUTOMATIC)
             .filter(|p| mentioned.iter().any(|m| m.eq_ignore_ascii_case(&p.name)))
             .filter(|p| !to.iter().any(|a| a.always && a.person.id == p.id))
             .cloned()
             .collect();
+        // Only annotate the displayed recipients, after resolving mentions by name.
+        for person in to.iter_mut().map(|a| &mut a.person).chain(&mut extra) {
+            if array(&s.visible["thread_choices"])
+                .iter()
+                .any(|choice| text(choice, "fiote") == person.id && choice["chat_only"] == true)
+            {
+                person.name.push_str(" · ");
+                person.name.push_str(look::tr(look::Tr::FioteChatOnly));
+            }
+        }
         (to, extra)
     });
     // As New thread's To: one composer everywhere, 4 above the message.
@@ -1091,15 +1101,12 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
             {
                 let key = one.key.clone();
                 let show = show.clone();
-                let n = plain(w, slot, "Show on canvas", move |w| show(w, item, &key));
+                let n = plain(w, slot, look::tr(look::Tr::FioteShowCanvas), move |w| {
+                    show(w, item, &key)
+                });
                 w.part_key(n, "geist-authority");
                 w.rows.handlers.entry(n).or_default().keep_selection = true;
-                look::tip(
-                    w,
-                    n,
-                    "Bring the sketch and this conversation into view.",
-                    false,
-                );
+                look::tip(w, n, look::tr(look::Tr::FioteShowCanvasHelp), false);
             }
         });
     });

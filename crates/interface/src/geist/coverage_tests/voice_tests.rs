@@ -57,9 +57,13 @@ fn open_section(d: &mut StageDouble, label: &str) {
 }
 
 fn protected(d: &mut StageDouble, label: &str) {
+    protected_control(d, Role::Button, label);
+}
+
+fn protected_control(d: &mut StageDouble, role: Role, label: &str) {
     let node = d
-        .find(Role::Button, label)
-        .unwrap_or_else(|| panic!("No protected voice button {label}"));
+        .find(role, label)
+        .unwrap_or_else(|| panic!("No protected Fiote control {label}"));
     let w = d.w();
     let mut root = node;
     let mut restore = Vec::new();
@@ -110,6 +114,28 @@ fn protected(d: &mut StageDouble, label: &str) {
 fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
     use lince_content::bus::Progress;
     use lince_fiote_castle::session::{PREFIX, Status, WATCH};
+    let account = |d: &mut StageDouble, value: Value| {
+        let request = d
+            .w()
+            .store
+            .out
+            .drain(..)
+            .filter_map(|row| match row {
+                Bus::Run { id, spec, .. } if *spec == *format!("{PREFIX}\"Accounts\"") => Some(id),
+                _ => None,
+            })
+            .last()
+            .unwrap();
+        reply(
+            d.w(),
+            request,
+            Reply::new(Arc::new(Status {
+                visible: json!({"accounts":[value]}),
+                tokens: BTreeMap::new(),
+            })),
+        );
+        d.pump();
+    };
     for thread_tools in [true, false] {
         let (content, block) =
             headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
@@ -120,6 +146,7 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             .w()
             .within(scope, |w| Panel::new(w, ITEM, "reference", "thread", VIEW));
         if thread_tools {
+            let panel = panel.clone();
             d.w().add_item(
                 ITEM,
                 "Conversation",
@@ -149,27 +176,11 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             click(&mut d, "Providers");
             // Providers lists this computer's accounts; an agent program's own fields are under
             // its account's Advanced.
-            let accounts = d
-                .w()
-                .store
-                .out
-                .drain(..)
-                .filter_map(|row| match row {
-                    Bus::Run { id, spec, .. } if *spec == *format!("{PREFIX}\"Accounts\"") => Some(id),
-                    _ => None,
-                })
-                .last()
-                .unwrap();
-            reply(
-                d.w(),
-                accounts,
-                Reply::new(Arc::new(Status {
-                    visible: json!({"accounts":[{"id":"agent-program","route":"harness",
-                        "provider_label":"Synthetic agent","used_by":["reference"],"state":"ready"}]}),
-                    tokens: BTreeMap::new(),
-                })),
+            account(
+                &mut d,
+                json!({"id":"agent-program","route":"harness",
+                        "provider_label":"Synthetic agent","used_by":["reference"],"state":"ready"}),
             );
-            d.pump();
             click(&mut d, "Synthetic agent");
             open_section(&mut d, "Advanced for this account");
         }
@@ -251,6 +262,29 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
                 .iter()
                 .any(|row| matches!(row, Bus::Run { .. }))
         );
+        if !thread_tools {
+            // Enabling tools for the next reply is the person's decision,
+            // even with a handle obtained before the guard was installed.
+            panel.open_new(d.w());
+            d.pump();
+            account(
+                &mut d,
+                json!({"id":"local","route":"model",
+                        "provider_label":"Local model","used_by":["reference"],"state":"ready"}),
+            );
+            protected_control(&mut d, Role::CheckBox, "Chat only for Design");
+            d.resize(ITEM, [420., 520.]);
+            d.w()
+                .set_language(lince_content::lang::Language::PortugueseBrazil);
+            d.pump();
+            let label = "Só conversa para Design";
+            protected_control(&mut d, Role::CheckBox, label);
+            let node = d.find(Role::CheckBox, label).unwrap();
+            let [x, y, width, height] = d.node_rect(node).unwrap();
+            assert!(x >= 0. && x + width <= 420.);
+            assert!(height >= 30. && y >= 0. && y + height <= 520.);
+            d.w().set_language(lince_content::lang::Language::English);
+        }
     }
 }
 
@@ -592,6 +626,8 @@ fn fiote_switching_accounts_keeps_a_late_check_on_its_own_account() {
         ]}),
     );
     click(&mut d, "First account");
+    protected(&mut d, "Check");
+    protected(&mut d, "Send a test message");
     click(&mut d, "Check");
     let inspect = pending(&mut d, "\"operation\":\"inspect\"");
     answer(

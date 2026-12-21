@@ -1,0 +1,28 @@
+# A new process keeps the choice with the speaker in the original thread.
+case fiote_chat_reopen
+after "fiote_chat"
+tags fiote
+output 1600x900
+timeout 30
+patience 10
+data "fiote-chat"
+
+relaunch
+wait for group "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Our project is Orion*"
+wait for button "To" in "Fiote Castle" value "Lince Fiote · Chat only"
+click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for check "Chat only for Lince Fiote" in "Fiote Castle" checked
+key Escape
+wait for field "Message" in "Fiote Castle"
+click button "Thread 1*" in "Fiote Castle"
+wait for button "To" in "Fiote Castle" value "Development Fiote"
+click button "Our project is Orion*" in "Fiote Castle"
+wait for button "To" in "Fiote Castle" value "Lince Fiote · Chat only"
+wait rest
+snapshot "returned"
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for button "To" in "Fiote Castle" value "Lince Fiote"
+wait for check "Chat only for Lince Fiote" in "Fiote Castle" unchecked

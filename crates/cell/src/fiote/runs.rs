@@ -453,24 +453,30 @@ impl Host {
         Ok(Automatic::Unable(intake.record, reason))
     }
 
-    /// Fiote `fiote`'s choices for `thread` over its own settings: account, model, thinking and
-    /// speed. An agent program takes only the model.
+    /// Apply this speaker's settings and return whether it must answer without tools.
+    /// Read both from the same snapshot, even if the person changes them during a turn.
     pub(super) async fn apply_thread_choice(
         &self,
         thread: &str,
         fiote: &str,
         config: &mut Configuration,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let Some(choice) = self.thread_choice(thread, fiote)? else {
-            return Ok(());
+            return Ok(false);
         };
         if let Some(agent) = &mut config.agent {
+            if choice.chat_only {
+                return Err("Chat only requires a model account. Turn it off in Thread details before using an agent program.".into());
+            }
             if !choice.model.is_empty() {
                 agent
                     .options
                     .insert("model".into(), serde_json::Value::String(choice.model));
             }
-            return Ok(());
+            return Ok(false);
+        }
+        if choice.uses_own_model() {
+            return Ok(choice.chat_only);
         }
         if !choice.account.is_empty() && choice.account != credentials::slot(&config.settings) {
             let account = self.account_settings(&choice.account).await?.ok_or(
@@ -488,7 +494,8 @@ impl Host {
             config.settings.reasoning = choice.reasoning;
         }
         config.settings.fast = choice.fast;
-        self.catalog.validate(&mut config.settings)
+        self.catalog.validate(&mut config.settings)?;
+        Ok(choice.chat_only)
     }
 
     /// The settings of a model account, by its credential slot, as a Fiote saved or uses them.

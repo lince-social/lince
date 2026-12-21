@@ -252,6 +252,7 @@ impl Host {
             model,
             reasoning: config.settings.reasoning.clone(),
             fast: config.settings.fast,
+            chat_only: false,
         }))
     }
 
@@ -813,6 +814,11 @@ impl Host {
                 return Err("This account is no longer on this computer.".into());
             }
             self.save_profile_check(record, &profile, &check)?;
+        }
+        // A running Ollama can be empty. Its page cannot offer a model
+        // yet, even if this account has a model left over from a prior run.
+        if settings.provider.0 == "ollama" && check.ready && listed(&check).is_empty() {
+            return Ok("Ollama is running but has no models. Install a model on this server, then click Connect again.".into());
         }
         // An account that listed no model is kept for later; any other refusal is said as is.
         match self.use_account(record, &account, "").await {

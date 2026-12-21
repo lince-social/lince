@@ -189,7 +189,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     w.part_key(fields, "geist-authority");
     let changed = w.signal(());
     within(p, w, fields, changed);
-    answers(p, w, page, changed);
+    answers(p, w, page, changed, narrow);
     // To directly above the message, as in a conversation's composer.
     let composer = w.node(
         page,
@@ -623,31 +623,18 @@ fn choice(
     line
 }
 
-/// Every model this computer's accounts offer: (account, model, its name).
-fn offered(accounts: &Value) -> Vec<(String, String, String)> {
-    let mut out = Vec::new();
-    for a in array(accounts) {
-        for m in array(&a["models"]) {
-            let id = text(m, "id");
-            let name = match text(m, "name") {
-                "" => id,
-                name => name,
-            };
-            out.push((
-                text(a, "id").to_owned(),
-                id.to_owned(),
-                format!("{name} · {}", text(a, "provider_label")),
-            ));
-        }
-    }
-    out
-}
-
 /// Above To: one line per Fiote in To with its model and thinking in this thread, another model
 /// from the accounts, and "Use for {name} from now on" once one is chosen; a Fiote that cannot
 /// answer is marked with its repair. With Automatic, "Lince picks who answers" in their place
 /// (or "A local model picks who answers" when one decides).
-fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
+fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, narrow: Memo<bool>) {
+    // Keep the picker wide enough for the model and its account. When the
+    // sidebar takes most of that room, give the picker the next line.
+    let item = p.item;
+    let stacked = w.memo(move |w| {
+        let sidebar = if w.read(narrow) { 0. } else { SIDEBAR };
+        w.item_size(item)[0] - sidebar < 600.
+    });
     let lines = look::stack(w, parent);
     w.part_key(lines, "geist-authority");
     let (panel, accounts, defaults) = (p.clone(), p.accounts, p.defaults);
@@ -663,7 +650,8 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
             .map(|s| fiotes(&s.visible))
             .unwrap_or_default();
         let fresh = panel.fresh.borrow().clone();
-        let all = offered(&accounts);
+        let all = thread_models(&accounts);
+        let stacked = w.read(stacked);
         let no_account = accounts.as_array().is_some_and(Vec::is_empty);
         w.untrack(|w| {
             if fresh.automatic {
@@ -742,50 +730,56 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                     Visual::NONE,
                 );
                 faces::face(w, line, id, &name, "", 0, true, 20.);
+                let speaker = w.node(
+                    line,
+                    NodeKind::Box,
+                    LayoutStyle::column()
+                        .w(if stacked { Sizing::Fill(1.) } else { Sizing::Fixed(124.) })
+                        .clip(),
+                    Visual::NONE,
+                );
                 words(
                     w,
-                    line,
-                    LayoutStyle::default().min_w(96.),
+                    speaker,
+                    LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                     look::text(look::BODY, look::INK),
                     &name,
                 );
                 let choice = fresh.choices.get(id);
-                // Until another is chosen for this thread, the Fiote's own.
                 let own = own(&accounts, dashboards.as_deref(), id);
-                let model = choice
-                    .map(|c| text(c, "model"))
-                    .or(own.as_ref().map(|(_, m)| m.as_str()))
-                    .unwrap_or("");
-                let thinking = choice
-                    .and_then(|c| c["reasoning"].as_str())
-                    .unwrap_or("Automatic");
-                let said = format!(
-                    "{} · {thinking}",
-                    if model.is_empty() { "its model" } else { model }
-                );
-                if all.is_empty() {
+                let selected = choice
+                    .map(|c| (text(c, "account"), text(c, "model")))
+                    .or_else(|| own.as_ref().map(|(a, m)| (a.as_str(), m.as_str())));
+                let at = selected.and_then(|(account, model)| {
+                    all.iter().position(|o| o.account == account && o.model == model)
+                });
+                let thinking = choice.and_then(|c| c["reasoning"].as_str());
+                if thinking.is_some() || at.is_some_and(|i| !all[i].levels.is_empty()) {
                     words(
                         w,
-                        line,
+                        speaker,
+                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                        look::text(look::SMALL, SECONDARY),
+                        &format!("{} thinking", thinking.unwrap_or("Automatic")),
+                    );
+                }
+                let model_row = if stacked { one } else { line };
+                if all.is_empty() {
+                    let model = selected.map(|(_, model)| model).filter(|m| !m.is_empty());
+                    words(
+                        w,
+                        model_row,
                         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                         look::text(look::BODY, SECONDARY),
-                        &said,
+                        model.unwrap_or("Its model"),
                     );
                 } else {
                     let names: Vec<Arc<str>> =
-                        all.iter().map(|(.., n)| Arc::from(n.as_str())).collect();
-                    let at = match choice {
-                        Some(c) => all
-                            .iter()
-                            .position(|(a, m, _)| text(c, "account") == a && text(c, "model") == m),
-                        None => own.as_ref().and_then(|(oa, om)| {
-                            all.iter().position(|(a, m, _)| a == oa && m == om)
-                        }),
-                    };
+                        all.iter().map(|o| Arc::from(o.name.as_str())).collect();
                     let (q, fiote, list) = (panel.clone(), id.clone(), all.clone());
                     let combo = lince_controls::dropdown(
                         w,
-                        line,
+                        model_row,
                         lince_controls::DropdownDef {
                             name: &format!("Model for {name}"),
                             placeholder: "Its model",
@@ -793,24 +787,31 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                         move |_| names.clone(),
                         move |_| at,
                         move |w, i| {
-                            if let Some((account, model, _)) = list.get(i) {
+                            if let Some(offer) = list.get(i) {
                                 q.fresh.borrow_mut().choices.insert(
                                     fiote.clone(),
-                                    json!({"fiote":fiote,"account":account,"model":model,
+                                    json!({"fiote":fiote,"account":offer.account,"model":offer.model,
                                         "reasoning":null,"fast":false}),
                                 );
                                 w.notify(changed.id);
                             }
                         },
                     );
-                    quiet_combo(w, combo);
-                    words(
-                        w,
-                        line,
-                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-                        look::text(look::SMALL, SECONDARY),
-                        &format!("{thinking} thinking"),
-                    );
+                    thread_model_combo(w, combo, at.and_then(|i| all.get(i)));
+                }
+                let chat_only = fresh.chat_only.contains(id);
+                if chat_only || uses_model(&accounts, id) {
+                    let (q, fiote) = (panel.clone(), id.clone());
+                    chat_only_button(w, line, &name, chat_only, move |w| {
+                        let mut draft = q.fresh.borrow_mut();
+                        if chat_only {
+                            draft.chat_only.remove(&fiote);
+                        } else {
+                            draft.chat_only.insert(fiote.clone());
+                        }
+                        drop(draft);
+                        w.notify(changed.id);
+                    });
                 }
                 if let Some(c) = choice.filter(|c| !text(c, "model").is_empty()) {
                     let (account, model) =
@@ -1186,6 +1187,24 @@ fn first_message(fresh: &Fresh, accounts: &Value, dashboard: Option<&Value>) -> 
     FirstMessage::Connect(id.to_owned())
 }
 
+/// Include only speakers who are still selected. An absent model lets
+/// the Cell keep the Fiote's own settings when the thread starts.
+fn thread_choices(fresh: &Fresh) -> Vec<Value> {
+    fresh
+        .to
+        .iter()
+        .filter_map(|id| {
+            let choice = fresh.choices.get(id).cloned();
+            if !fresh.chat_only.contains(id) {
+                return choice;
+            }
+            let mut choice = choice.unwrap_or_else(|| json!({"fiote":id}));
+            choice["chat_only"] = true.into();
+            Some(choice)
+        })
+        .collect()
+}
+
 /// Creates the thread with its recipients and choices, then shows it; its first message goes
 /// from its composer, once.
 fn send(
@@ -1205,12 +1224,7 @@ fn send(
     if fresh.automatic {
         recipients = vec![json!({"id":AUTOMATIC,"mode":"always"})];
     }
-    let choices: Vec<Value> = fresh
-        .choices
-        .iter()
-        .filter(|(id, _)| fresh.to.contains(id))
-        .map(|(_, c)| c.clone())
-        .collect();
+    let choices = thread_choices(&fresh);
     w.set(p.status, "Starting the thread…".into());
     let busy = busy.clone();
     let source = fresh.source.clone();
@@ -1231,6 +1245,7 @@ fn send(
                 let mut fresh = p.fresh.borrow_mut();
                 fresh.text.clear();
                 fresh.choices.clear();
+                fresh.chat_only.clear();
                 fresh.ready = false;
             }
             if w.rows.is_live(field) {
@@ -1248,6 +1263,28 @@ fn send(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_only_applies_to_the_selected_speaker_and_leaves_saved_models_alone() {
+        let mut draft = Fresh {
+            to: vec!["design".into(), "review".into()],
+            chat_only: BTreeSet::from(["design".into(), "removed".into()]),
+            ..Fresh::default()
+        };
+        assert_eq!(
+            thread_choices(&draft),
+            vec![json!({"fiote":"design","chat_only":true})]
+        );
+        let model = json!({"fiote":"design","model":"brisk"});
+        draft.choices.insert("design".into(), model.clone());
+        assert_eq!(
+            thread_choices(&draft),
+            vec![json!({"fiote":"design","model":"brisk","chat_only":true})]
+        );
+        assert_eq!(draft.choices["design"], model);
+        draft.chat_only.clear();
+        assert_eq!(thread_choices(&draft), vec![model]);
+    }
 
     #[test]
     fn first_message_waits_for_the_account_and_the_actual_speaker() {

@@ -966,7 +966,7 @@ pub(in crate::session) fn toggle(
 }
 
 /// `words`: fixed words, or none for "On" or "Off".
-fn switch_as(
+pub(in crate::session) fn switch_as(
     w: &mut World,
     parent: NodeIdx,
     name: &str,

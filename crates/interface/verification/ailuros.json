@@ -15258,6 +15258,60 @@
      "tolerance": "zero automatic restarts",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
      "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Use the simulated controller response for each fault required by the mobile acceptance review.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/power/drive/powered/controller/faults.rs",
+       "name": "fault_matrix_rejects_fresh_motion_after_recovery"
+      }
+     },
+     "positive": "Start on a working pair, inject each fault and recover the input at 70 ms.",
+     "failure": "Drop the link, substitute an unknown pod, or expire its calibration at 40 ms. A fresh request on recovery must not run.",
+     "expected": "The first affected tick is Stopping with the corresponding reason. Both duties remain zero with no restart.",
+     "independent": "The injected tick is fixed by the 10 ms clock. The test checks all later ticks in addition to the recorded summary.",
+     "units": "ns, duty fraction, restarts",
+     "tolerance": "exact",
+     "evidence": "Controller trace or interval assertions in the interface tests. No hardware stop is claimed.",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Transport actual stopping evidence separately from simulated fault states.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/power/drive/powered/controller/trials.rs",
+       "name": "stopping_intervals_include_uncertainty_and_every_restart"
+      }
+     },
+     "positive": "Evaluate three margins around a 10 mm stopping trace with known accuracy.",
+     "failure": "Retain the extra motion after rest even when the initial trace appears to pass.",
+     "expected": "The 11, 10 and 9 mm margins give passed, inconclusive and failed decisions respectively. The later movement counts as a restart.",
+     "independent": "Calculate the accepted interval from the distance and accuracy in the synthetic instrument readings.",
+     "units": "mm, restarts",
+     "tolerance": "exact",
+     "evidence": "Controller trace or interval assertions in the interface tests. No hardware stop is claimed.",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Require observations on both sides of the recorded recovery when checking that the powered pair stayed at rest.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/power/drive/powered/controller/trials.rs",
+       "name": "recovery_requires_observations_before_and_after"
+      }
+     },
+     "positive": "Put recovery at 25 ns with two later observations at rest.",
+     "failure": "Omit the recovery time, give only one later observation at 31 ns recovery, then record a further millimetre of travel.",
+     "expected": "Missing or insufficient evidence is inconclusive. Two settled readings pass. Renewed travel fails.",
+     "independent": "The ordered sample times supply the bounds for a recovery decision.",
+     "units": "ns, observations",
+     "tolerance": "exact",
+     "evidence": "Controller trace or interval assertions in the interface tests. No hardware stop is claimed.",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
     }
    ]
   },

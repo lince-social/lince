@@ -113,29 +113,7 @@ fn protected_control(d: &mut StageDouble, role: Role, label: &str) {
 #[test]
 fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
     use lince_content::bus::Progress;
-    use lince_fiote_castle::session::{PREFIX, Status, WATCH};
-    let account = |d: &mut StageDouble, value: Value| {
-        let request = d
-            .w()
-            .store
-            .out
-            .drain(..)
-            .filter_map(|row| match row {
-                Bus::Run { id, spec, .. } if *spec == *format!("{PREFIX}\"Accounts\"") => Some(id),
-                _ => None,
-            })
-            .last()
-            .unwrap();
-        reply(
-            d.w(),
-            request,
-            Reply::new(Arc::new(Status {
-                visible: json!({"accounts":[value]}),
-                tokens: BTreeMap::new(),
-            })),
-        );
-        d.pump();
-    };
+    use lince_fiote_castle::session::{Status, WATCH};
     for thread_tools in [true, false] {
         let (content, block) =
             headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
@@ -146,7 +124,6 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             .w()
             .within(scope, |w| Panel::new(w, ITEM, "reference", "thread", VIEW));
         if thread_tools {
-            let panel = panel.clone();
             d.w().add_item(
                 ITEM,
                 "Conversation",
@@ -176,7 +153,7 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             click(&mut d, "Providers");
             // Providers lists this computer's accounts; an agent program's own fields are under
             // its account's Advanced.
-            account(
+            show_account(
                 &mut d,
                 json!({"id":"agent-program","route":"harness",
                         "provider_label":"Synthetic agent","used_by":["reference"],"state":"ready"}),
@@ -262,30 +239,75 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
                 .iter()
                 .any(|row| matches!(row, Bus::Run { .. }))
         );
-        if !thread_tools {
-            // Enabling tools for the next reply is the person's decision,
-            // even with a handle obtained before the guard was installed.
-            panel.open_new(d.w());
-            d.pump();
-            account(
-                &mut d,
-                json!({"id":"local","route":"model",
-                        "provider_label":"Local model","used_by":["reference"],"state":"ready"}),
-            );
-            protected_control(&mut d, Role::CheckBox, "Chat only for Design");
-            d.resize(ITEM, [420., 520.]);
-            d.w()
-                .set_language(lince_content::lang::Language::PortugueseBrazil);
-            d.pump();
-            let label = "Só conversa para Design";
-            protected_control(&mut d, Role::CheckBox, label);
-            let node = d.find(Role::CheckBox, label).unwrap();
-            let [x, y, width, height] = d.node_rect(node).unwrap();
-            assert!(x >= 0. && x + width <= 420.);
-            assert!(height >= 30. && y >= 0. && y + height <= 520.);
-            d.w().set_language(lince_content::lang::Language::English);
-        }
     }
+}
+
+fn show_account(d: &mut StageDouble, value: Value) {
+    use lince_fiote_castle::session::{PREFIX, Status};
+    let request = d
+        .w()
+        .store
+        .out
+        .drain(..)
+        .filter_map(|row| match row {
+            Bus::Run { id, spec, .. } if *spec == *format!("{PREFIX}\"Accounts\"") => Some(id),
+            _ => None,
+        })
+        .last()
+        .unwrap();
+    reply(
+        d.w(),
+        request,
+        Reply::new(Arc::new(Status {
+            visible: json!({"accounts":[value]}),
+            tokens: BTreeMap::new(),
+        })),
+    );
+    d.pump();
+}
+
+// An external program manages its own tools. Mount a separate model-backed
+// draft here so its speaker is independent of the agent settings fixture.
+#[test]
+fn fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread() {
+    use lince_content::lang::Language;
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut d = StageDouble::new(content, block, [480., 580.]);
+    install(d.w());
+    let scope = d.w().kept_scope(ITEM);
+    let panel = d
+        .w()
+        .within(scope, |w| Panel::new(w, ITEM, "Design", "", VIEW));
+    panel.restore(
+        d.w(),
+        "",
+        "",
+        false,
+        r#"{"include":"list","include_list":["Design"]}"#,
+    );
+    d.w().add_item(ITEM, "Fiote", panel.builder());
+    d.place(ITEM, [0., 0.], [420., 520.], Lod::Live);
+    d.attach();
+    d.pump();
+    show_account(
+        &mut d,
+        json!({"id":"local","route":"model",
+            "provider_label":"Local model","used_by":["Design"],"state":"ready"}),
+    );
+    for (language, label) in [
+        (Language::English, "Chat only for Design"),
+        (Language::PortugueseBrazil, "Só conversa para Design"),
+    ] {
+        d.w().set_language(language);
+        d.pump();
+        protected_control(&mut d, Role::CheckBox, label);
+        let node = d.find(Role::CheckBox, label).unwrap();
+        let [x, y, width, height] = d.node_rect(node).unwrap();
+        assert!(x >= 0. && x + width <= 420.);
+        assert!(height >= 30. && y >= 0. && y + height <= 520.);
+    }
+    d.w().set_language(Language::English);
 }
 
 fn mounted() -> StageDouble {

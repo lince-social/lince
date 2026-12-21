@@ -41,6 +41,19 @@ click field "Editable text in Sand" #1
 key Ctrl+A
 type "Oat milk"
 wait for field "Editable text in Sand" #1 value "Oat milk"
+
+# The provider tries to resend the old list with a fresh revision, then
+# changes only the second item. Both buttons must still work afterwards.
+click field "Message" in "Fiote Castle"
+type "On my shopping list change Apples to Plums. Keep my other edit."
+key Enter
+wait for label "I changed Apples to Plums." in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+expect field "Editable text in Sand" #1 value "Oat milk"
+expect field "Editable text in Sand" #2 value "Plums"
+wait rest
+snapshot "revised"
+
 click button "Toggle item 1"
 wait for field "Editable text in Sand" showing 1
 wait rest

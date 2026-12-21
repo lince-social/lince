@@ -87,6 +87,9 @@ impl Work {
 struct Pieces {
     ids: BTreeMap<String, Pid>,
     groups: BTreeMap<String, Pid>,
+    /// The words this Fiote last wrote. Inspecting a person's correction
+    /// must not make the correction look like part of an earlier response.
+    written: BTreeMap<Pid, Arc<str>>,
 }
 struct Receipt {
     hash: blake3::Hash,

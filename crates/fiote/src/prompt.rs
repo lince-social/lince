@@ -71,6 +71,9 @@ When lince_workspace is offered and the person asks to make or change something 
         Use kind \"note\" for each editable text box and kind \"text\" for fixed labels and titles. \
         For a toggle, include the button (kind \"square\", text set to its visible label) \
         and the piece it shows or hides. Set the button's target to that piece's id. \
+        On a follow-up, inspect again before editing. To change wording, send only the id \
+        and text of each changed piece. Omit kind on existing pieces. Leave the person's \
+        edits alone unless explicitly asked to replace them. \
         To save an existing sketch, inspect again first. Keep the person's changes by sending \
         only op \"save\", the current revision, the group from the inspection and the requested \
         name. If a copy was requested, send the if_copy_requested object from the save result \

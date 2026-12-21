@@ -150,6 +150,76 @@ fn a_new_sketch_stays_beside_the_centre_castle_and_copies_use_free_space() {
 }
 
 #[test]
+fn a_second_inspection_does_not_authorize_restoring_old_note_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let original = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({
+            "op":"edit","request_id":"list","pieces":[
+                {"id":"milk","kind":"note","text":"Milk"},
+                {"id":"fruit","kind":"note","text":"Apples"},
+                {"id":"buy","kind":"square","target":"fruit","text":"Buy apples"}
+            ]
+        }),
+    )
+    .unwrap();
+    let pid = s.pieces.ids["milk"];
+    let mut note = sands::sand_def(sands::EDITABLE, &saved(&d.scene, pid).unwrap().settings);
+    note.areas[0].text = "Oat milk".into();
+    let (key, value) = sands::sand_settings(&note)
+        .into_iter()
+        .find(|(k, _)| &**k == sands::key::AREAS)
+        .unwrap();
+    d.scene
+        .apply(&SceneOp::Setting {
+            pid,
+            key,
+            value: Some(value),
+        })
+        .unwrap();
+    let current = s.inspect(&d.scene).unwrap();
+    assert_ne!(current["revision"], original["revision"]);
+    let piece = |v: &Value, id: &str| {
+        v["pieces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(piece(&current, "milk")["edited_since_write"], true);
+    // Even with a fresh revision, the provider can resend its earlier list.
+    let mut edit = json!({"op":"edit","request_id":"rename","revision":current["revision"],"pieces":[
+        {"id":"fruit","text":"Pears"},
+        {"id":"buy","text":"Buy pears"},
+        {"id":"milk","text":"Milk"}
+    ]});
+    let why = change(&mut d, &mut s, &library, edit.clone()).unwrap_err();
+    assert!(why.contains("edited_since_write") && !why.contains("Oat milk"));
+    assert_eq!(s.inspect(&d.scene).unwrap(), current);
+    edit["pieces"].as_array_mut().unwrap().pop();
+    let renamed = change(&mut d, &mut s, &library, edit).unwrap();
+    assert_eq!(piece(&renamed, "fruit")["text"], "Pears");
+    assert_eq!(piece(&renamed, "buy")["text"], "Buy pears");
+    assert_eq!(piece(&renamed, "buy")["target"], "fruit");
+    assert_eq!(piece(&renamed, "milk")["text"], "Oat milk");
+    assert_eq!(piece(&renamed, "milk")["edited_since_write"], true);
+    let mut replace = json!({"op":"edit","request_id":"replace","pieces":[
+        {"id":"milk","text":"Tea","from_text":"Milk"}
+    ]});
+    assert!(change(&mut d, &mut s, &library, replace.clone()).is_err());
+    replace["pieces"][0]["from_text"] = "Oat milk".into();
+    let done = change(&mut d, &mut s, &library, replace).unwrap();
+    assert_eq!(piece(&done, "milk")["text"], "Tea");
+    assert!(piece(&done, "milk").get("edited_since_write").is_none());
+}
+
+#[test]
 fn a_missing_toggle_target_can_be_fixed_in_one_retry_without_partial_edits() {
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());

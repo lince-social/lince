@@ -356,7 +356,9 @@ fn editable_list(body: &Value, said: &str) -> Answer {
         return Answer::Fail;
     };
     if last["role"] == "user" {
-        let id = if said.contains("shopping list") {
+        let id = if said.contains("shopping list") && said.contains("plums") {
+            "read_groceries"
+        } else if said.contains("shopping list") {
             "read_shopping"
         } else if said.contains("save the packing list") {
             "read_changes"
@@ -372,19 +374,24 @@ fn editable_list(body: &Value, said: &str) -> Answer {
     let result = &response["result"];
     let revision = &result["revision"];
     let call = last["tool_call_id"].as_str().unwrap_or_default();
-    if call == "wrong_name"
-        && response["ok"] == false
-        && response["error"]
-            .as_str()
-            .is_some_and(|e| e.contains(r#""Road trip""#))
-    {
+    if response["ok"] == false {
+        let error = response["error"].as_str().unwrap_or_default();
         let Some(assistant) = messages.iter().rev().nth(1) else {
             return Answer::Fail;
         };
         let previous = &assistant["tool_calls"][0]["function"]["arguments"];
-        return match serde_json::from_str(previous.as_str().unwrap_or("")) {
-            Ok(request) => Answer::Workspace("repeat_name", request),
-            Err(_) => Answer::Fail,
+        let Ok(request) = serde_json::from_str::<Value>(previous.as_str().unwrap_or("")) else {
+            return Answer::Fail;
+        };
+        return match call {
+            "wrong_name" if error.contains(r#""Road trip""#) => {
+                Answer::Workspace("repeat_name", request)
+            }
+            "resend_list" if error.contains("edited_since_write") => Answer::Workspace(
+                "update_fruit",
+                json!({"op":"edit","revision":request["revision"],"pieces":[{"id":"second","text":"Plums"}]}),
+            ),
+            _ => Answer::Fail,
         };
     }
     if response["ok"] != true || !revision.is_string() {
@@ -406,6 +413,30 @@ fn editable_list(body: &Value, said: &str) -> Answer {
         ),
         "make_shopping" if result["on_canvas"] == "2 editable notes · 2 toggle buttons" => {
             Answer::Reply(vec!["Your shopping list is ready.".into()], Duration::ZERO)
+        }
+        // A model inspected again but still sent the original contents of
+        // both notes. The next edit must succeed at this same revision.
+        "read_groceries"
+            if pieces.iter().any(|p| {
+                p["id"] == "first" && p["text"] == "Oat milk" && p["edited_since_write"] == true
+            }) =>
+        {
+            Answer::Workspace(
+                "resend_list",
+                json!({"op":"edit","revision":revision,"pieces":[
+                    {"id":"second","text":"Plums"},{"id":"first","text":"Milk"}
+                ]}),
+            )
+        }
+        "update_fruit"
+            if pieces
+                .iter()
+                .any(|p| p["id"] == "first" && p["text"] == "Oat milk")
+                && pieces
+                    .iter()
+                    .any(|p| p["id"] == "second" && p["text"] == "Plums") =>
+        {
+            Answer::Reply(vec!["I changed Apples to Plums.".into()], Duration::ZERO)
         }
         "read_canvas" if pieces.is_empty() => Answer::Workspace(
             "make_list",

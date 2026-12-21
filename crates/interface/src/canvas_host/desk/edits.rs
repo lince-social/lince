@@ -41,6 +41,7 @@ struct Piece {
     id: String,
     kind: Option<String>,
     text: Option<String>,
+    from_text: Option<String>,
     x: Option<f64>,
     y: Option<f64>,
     width: Option<f32>,
@@ -48,6 +49,25 @@ struct Piece {
     group: Option<String>,
     target: Option<String>,
     tone: Option<String>,
+}
+
+impl Pieces {
+    fn remember_note(&mut self, scene: &Scene, pid: Pid) {
+        let Some(item) = saved(scene, pid) else {
+            return;
+        };
+        if kind(&item.placement) == Some(sands::EDITABLE)
+            && let Some(first) = sands::sand_def(sands::EDITABLE, &item.settings)
+                .areas
+                .first()
+        {
+            self.written.insert(pid, first.text.clone());
+        }
+    }
+
+    fn edited_since_write(&self, pid: Pid, text: &str) -> bool {
+        self.written.get(&pid).is_some_and(|last| &**last != text)
+    }
 }
 
 fn alias(name: &str) -> Result<(), String> {
@@ -361,6 +381,9 @@ impl Session {
                 let area = d.areas.first();
                 piece["text"] = json!(area.map(|a| &*a.text));
                 piece["user_can_type"] = json!(area.is_some_and(|a| a.editable));
+                if area.is_some_and(|a| self.pieces.edited_since_write(pid, &a.text)) {
+                    piece["edited_since_write"] = json!(true);
+                }
                 piece["target"] = json!(d.local_target.and_then(|t| {
                     self.pieces
                         .ids
@@ -416,7 +439,11 @@ impl Session {
             }
             if c.kind.is_some() {
                 if c.id == "subject" || pieces.ids.contains_key(&c.id) {
-                    return Err("For an existing id omit kind".into());
+                    return Err(
+                        "This edit tried to recreate an existing piece. Nothing changed. Retry the whole edit \
+                         using the same id for each piece to change. Omit kind for existing pieces. \
+                         For new wording send just id and text. Leave out unchanged pieces and keep the person's edits.".into()
+                    );
                 }
                 pieces.ids.insert(c.id.clone(), Pid::generate());
             }
@@ -484,6 +511,28 @@ impl Session {
                 .ok_or("Choose a native Sand")?
                 .to_owned();
             let mut d = sands::sand_def(&k, &n.settings);
+            // The revision protects concurrent edits. A provider can also
+            // inspect again, then resend its entire *old* list with that new
+            // revision. Replacing a correction requires the current words.
+            let current = d.areas.first().map_or("", |a| &*a.text);
+            if let Some(expected) = c.from_text.as_deref() {
+                if new || k != sands::EDITABLE || c.text.is_none() || expected != current {
+                    return Err(
+                        "The note does not match the proposed replacement. Nothing changed. Retry the whole edit \
+                         after inspecting. Use from_text only with text on an existing editable note. \
+                         It must match the current words exactly.".into()
+                    );
+                }
+            } else if !new
+                && c.text.as_deref().is_some_and(|v| v != current)
+                && pieces.edited_since_write(pid, current)
+            {
+                return Err(
+                    "A note was edited on the canvas. Nothing changed. Retry the whole edit \
+                     leaving out notes marked edited_since_write. Only if the person asked to replace \
+                     one, include its exact current text in from_text and the new words in text.".into()
+                );
+            }
             let mut pos = p.pos.to_units();
             for (i, v) in [c.x, c.y].into_iter().enumerate() {
                 if let Some(v) = v {
@@ -815,6 +864,9 @@ impl Session {
                         .ids
                         .retain(|_, pid| check.placements.contains_key(pid));
                     pieces
+                        .written
+                        .retain(|pid, _| check.placements.contains_key(pid));
+                    pieces
                         .groups
                         .retain(|_, pid| check.groups.contains_key(pid));
                     undo = Some(id);
@@ -829,11 +881,15 @@ impl Session {
                 changes.append(&mut inverse);
                 inverse = changes;
                 match op {
-                    SceneOp::Setting { pid, .. } => {
+                    SceneOp::Setting { pid, key, .. } => {
                         refresh.insert(*pid);
+                        if &**key == sands::key::AREAS {
+                            pieces.remember_note(&after, *pid);
+                        }
                     }
                     SceneOp::AddPlacement(n) => {
                         created.insert(n.placement.pid, fingerprint(&after, n.placement.pid));
+                        pieces.remember_note(&after, n.placement.pid);
                     }
                     _ => {}
                 }

@@ -3915,6 +3915,18 @@ mod tests {
         assert_ne!(revision_of(&session, CARD_BOARD), stamp, "a new draft of the board");
         assert_eq!(copper_of(&session), ROUTED, "a hole joins and parts no copper");
         let holed = board_in(&session);
+        let hole = holed.placements().iter().find(|p| p.reference() == Some("H1")).unwrap();
+        let source = holed.source();
+        let properties = source.children_named(hole.node, "property");
+        assert_eq!(properties.len(), 2);
+        for index in properties {
+            let property = source.node(index).unwrap();
+            assert_eq!(property.child("hide").unwrap().text(1), Some("yes"));
+            let font = property.child("effects").unwrap().child("font").unwrap();
+            assert_eq!(font.child("size").unwrap().text(1), Some("1"));
+            assert_eq!(font.child("size").unwrap().text(2), Some("1"));
+            assert_eq!(font.child("thickness").unwrap().text(1), Some("0.15"));
+        }
         let drawn = frame::frame(&holed).unwrap_or_else(|e| panic!("{e}"));
         assert!(drawn.holes.iter().any(|h| !h.plated && h.at == [36_000_000, 21_000_000]));
         let check = |board: &BoardFile, corners: usize, cutouts: usize| {

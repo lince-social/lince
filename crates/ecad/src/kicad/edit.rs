@@ -1649,6 +1649,28 @@ pub fn differing_definitions(
     out
 }
 
+/// A generated property needs an actual stroke size. A mounting hole has
+/// no component body to mark. Its reference remains available to editors
+/// without printing a legend across the drill.
+fn placement_property(key: &str, text: &str, layer: &str, mechanical: bool) -> Node {
+    let number = |s: &str| Node::Atom(Atom::number(s));
+    let mut fields = vec![
+        Node::Atom(Atom::string(key)),
+        Node::Atom(Atom::string(text)),
+        Node::list("at", vec![number("0"), number("0"), number("0")]),
+        Node::list("layer", vec![Node::Atom(Atom::string(layer))]),
+    ];
+    if mechanical {
+        fields.push(Node::list("hide", vec![Node::Atom(Atom::symbol("yes"))]));
+    }
+    let font = Node::list("font", vec![
+        Node::list("size", vec![number("1"), number("1")]),
+        Node::list("thickness", vec![number("0.15")]),
+    ]);
+    fields.push(Node::list("effects", vec![font]));
+    Node::list("property", fields)
+}
+
 /// Turn one edit into the byte rewrites that express it.
 fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Result<Vec<Rewrite>> {
     let at = |index: usize| source.where_is(index);
@@ -2060,22 +2082,12 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                 anchor.push(Node::Atom(Atom::number(mdeg_to_deg(*rotation_mdeg))));
             }
             items.push(Node::list("at", anchor));
-            for (key, text) in [("Reference", reference), ("Value", value)] {
-                items.push(Node::list(
-                    "property",
-                    vec![
-                        Node::Atom(Atom::string(key)),
-                        Node::Atom(Atom::string(text.clone())),
-                        Node::list("at", vec![num(0), num(0), Node::Atom(Atom::number("0"))]),
-                        Node::list(
-                            "layer",
-                            vec![Node::Atom(Atom::string(match key {
-                                "Reference" => format!("{}.SilkS", side_prefix(*side)),
-                                _ => format!("{}.Fab", side_prefix(*side)),
-                            }))],
-                        ),
-                    ],
-                ));
+            let mechanical = pads.iter().all(|p| {
+                p.kind == crate::kicad::footprint::PadKind::NpThruHole && p.number.is_empty()
+            });
+            for (key, text, suffix) in [("Reference", reference, "SilkS"), ("Value", value, "Fab")] {
+                let layer = format!("{}.{suffix}", side_prefix(*side));
+                items.push(placement_property(key, text, &layer, mechanical));
             }
             if let Some(path) = path {
                 items.push(Node::list(
@@ -3532,18 +3544,7 @@ fn library_placement(board: &Source, change: &Change) -> Result<Node> {
         ("Value", value, "F.Fab"),
     ] {
         if !named.contains(key) {
-            items.insert(
-                5,
-                Node::list(
-                    "property",
-                    vec![
-                        Node::Atom(Atom::string(key)),
-                        Node::Atom(Atom::string(text.clone())),
-                        Node::list("at", vec![num(0), num(0), Node::Atom(Atom::number("0"))]),
-                        Node::list("layer", vec![Node::Atom(Atom::string(layer))]),
-                    ],
-                ),
-            );
+            items.insert(5, placement_property(key, text, layer, false));
         }
     }
     if let Some(path) = path {

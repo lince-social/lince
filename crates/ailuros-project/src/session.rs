@@ -501,11 +501,7 @@ impl Session {
     /// tables, no board — *before any component exists*, which is what makes the first save a real
     /// revision rather than a placeholder.
     pub fn new_project(name: &str, first: Seed) -> Result<(Session, Opened), Error> {
-        let home = scratch_home(name)?;
-        Session::new_project_in(&home, name, first).map(|(mut session, opened)| {
-            session.owns_home = true;
-            (session, opened)
-        })
+        Self::start_in(None, name, first, false)
     }
 
     /// [`Session::new_project`] with an explicit journal home the caller owns.
@@ -514,17 +510,48 @@ impl Session {
         name: &str,
         first: Seed,
     ) -> Result<(Session, Opened), Error> {
+        Self::start_in(Some(home), name, first, false)
+    }
+
+    /// Start in the requested editor. A new protoboard needs its own
+    /// circuit for seat and wire edits. Keep the layout as the entry point
+    /// and put all the empty members in the first journal root together.
+    /// Importers use the single-source constructor above, since their
+    /// incoming KiCad project already supplies the sheet and libraries.
+    pub fn new_for_editor(
+        home: Option<&Path>,
+        name: &str,
+        first: Seed,
+    ) -> Result<(Session, Opened), Error> {
+        Self::start_in(home, name, first, first == Seed::Protoboard)
+    }
+
+    fn start_in(
+        home: Option<&Path>,
+        name: &str,
+        first: Seed,
+        with_circuit: bool,
+    ) -> Result<(Session, Opened), Error> {
         if name.trim().is_empty() {
             return Err(Error::Refused("a project needs a name".to_owned()));
         }
+        let owns_home = home.is_none();
+        let dir = match home {
+            Some(home) => home.to_owned(),
+            None => scratch_home(name)?,
+        };
         let mut session = Session::empty(
             ProjectId(name.to_owned()),
             name,
-            home,
+            &dir,
             Limits::DEFAULT,
             Document::new(),
         )?;
-        let (entry, members) = seed_sources(name, first)?;
+        session.owns_home = owns_home;
+        let (entry, mut members) = seed_sources(name, first)?;
+        if with_circuit {
+            members.extend(seed_sources(name, Seed::Sheet)?.1);
+        }
         for (path, bytes) in members {
             session.put_staged(&path, Staged::new(bytes, Role::Source));
         }

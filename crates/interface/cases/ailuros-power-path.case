@@ -1,0 +1,243 @@
+# Synthetic 12 power_path. A1 at 110 mΩ plus nine 10 mΩ segments gives 0.20 Ω.
+# At 2 A, V=5−IR falls to 4.60 V and I²R is 0.80 W. Replacing A1 with
+# 10 mΩ halves both the drop and the heating. No physical current is drawn.
+case ailuros_power_path
+tags ailuros-journey
+timeout 240
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Harness"
+click button "Add" in "Ailuros Project"
+click button "Add experiment" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Harness · unsaved draft"
+
+# A two-pin connector, first for the source and then for the test load.
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · *"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Draw body" in "Ailuros Project"
+click button "Add pin" in "Ailuros Project"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click button "Add pad" in "Ailuros Project"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 VIN → pad 1 · pin 2 RET → pad 2"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "1.27"
+click button "Measured outline" in "Ailuros Project"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol J1_Test (2 pins)*"
+
+click button "Add" in "Ailuros Project"
+click button "Add sheet" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Seeded * empty, valid source(s) for the sheet editor: *electronics/Harness.kicad_sch*"
+wait for group "Sheet" in "Ailuros Project"
+click button "Add" in "Ailuros Project"
+click button "Add protoboard" in "Ailuros Project"
+wait for group "Bench" in "Ailuros Project"
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "*420 holes*"
+
+click button "Part J1_Test · project library Ailuros" in "Ailuros Project"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "A1"
+key Enter
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted J1_Test as J1: pin 1 → A1, pin 2 → A2"
+
+click button "Part J1_Test · project library Ailuros" in "Ailuros Project"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "A6"
+key Enter
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted J1_Test as J2: pin 1 → A6, pin 2 → A7"
+
+click button "Hole C1" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Wire started at C1.*"
+click button "Hole C6" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+
+click button "Hole C2" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Wire started at C2.*"
+click button "Hole C7" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+
+# The source is J1.1 to J1.2. J2 draws the two amps through both jumpers.
+click button "Inspector" in "Ailuros Project"
+click field "Supply source" in "Ailuros Project"
+key Ctrl+A
+type "Synthetic 5 V source"
+click button "State supply" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Supply stated: 5 V from J1.1 back to J1.2*"
+click button "Hole A6" in "Ailuros Project"
+click field "Load return pin" in "Ailuros Project"
+key Ctrl+A
+type "J2.2"
+click field "Demand (A)" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Least rail (V)" in "Ailuros Project"
+key Ctrl+A
+type "4.7"
+click field "Load source" in "Ailuros Project"
+key Ctrl+A
+type "Synthetic constant current"
+click button "State load" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Load J2 stated: 2 A in at J2.1, out at J2.2, at least 4.7 V*"
+
+click field "Contact source" in "Ailuros Project"
+key Ctrl+A
+type "Virtual contact fixture"
+click field "Contact resistance (Ω)" in "Ailuros Project"
+key Ctrl+A
+type "0.11"
+click button "Hole A1" in "Ailuros Project"
+click button "Set estimated contact resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Contact A1: none stated → 0.11 Ω (estimated)."
+click field "Contact resistance (Ω)" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
+click button "Hole C1" in "Ailuros Project"
+click button "Set measured contact resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Contact C1: none stated → 0.01 Ω (measured)."
+click button "Hole C6" in "Ailuros Project"
+click button "Set measured contact resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Contact C6: none stated → 0.01 Ω (measured)."
+click button "Hole A6" in "Ailuros Project"
+click button "Set measured contact resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Contact A6: none stated → 0.01 Ω (measured)."
+click button "Hole A7" in "Ailuros Project"
+click button "Set measured contact resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Contact A7: none stated → 0.01 Ω (measured)."
+click button "Hole C7" in "Ailuros Project"
+click button "Set measured contact resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Contact C7: none stated → 0.01 Ω (measured)."
+click button "Hole C2" in "Ailuros Project"
+click button "Set measured contact resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Contact C2: none stated → 0.01 Ω (measured)."
+click button "Hole A2" in "Ailuros Project"
+click button "Set measured contact resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Contact A2: none stated → 0.01 Ω (measured)."
+
+click field "Conductor resistance (Ω)" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
+click field "Conductor source" in "Ailuros Project"
+key Ctrl+A
+type "Virtual lead fixture"
+click field "Jumper or cable" in "Ailuros Project"
+key Ctrl+A
+type "W1"
+click button "Set measured conductor resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "jumper W1: none stated → 0.01 Ω (measured)."
+click field "Jumper or cable" in "Ailuros Project"
+key Ctrl+A
+type "W2"
+click button "Set measured conductor resistance" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "jumper W2: none stated → 0.01 Ω (measured)."
+
+click button "Hole A7" in "Ailuros Project"
+click button "Trace supply and return" in "Ailuros Project"
+wait for label "Round trip" in "Ailuros Project" value "J2 · supply * · return * · loop 0.2000 Ω · 2.0000 A · 4.6000 V at the load · 0.8000 W in the loop"
+wait for label "Simultaneous consumers" in "Ailuros Project" value "1 drawing at once*2 A at contact A6*"
+wait for label "Worst margin" in "Ailuros Project" value "*4.6000 V at the load against at least 4.7 V · margin -0.1000 V · fail"
+
+# Replace exactly one element. A1 dissipates 4 × 110 mΩ before and 4 × 10 mΩ after.
+click field "Element (hole, jumper, cable or copper id)" in "Ailuros Project"
+key Ctrl+A
+type "A1"
+click field "Measured (Ω)" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
+click field "Resistance measurement source" in "Ailuros Project"
+key Ctrl+A
+type "Virtual contact fixture after cleaning"
+click button "Replace estimate with measurement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*0.11 Ω * left the voltage drop and 0.11 Ω * left the I²R heat*0.01 Ω measured stands in their place*"
+wait for label "Round trip" in "Ailuros Project" value "J2 · supply * · return * · loop 0.1000 Ω · 2.0000 A · 4.8000 V at the load · 0.4000 W in the loop"
+wait for label "Worst margin" in "Ailuros Project" value "*4.8000 V at the load against at least 4.7 V · margin +0.1000 V · pass"
+wait for label "Losses moved" in "Ailuros Project" value "*contact A1 0.4400 W → 0.0400 W ← moved*"
+expect button "Replace estimate with measurement" in "Ailuros Project" painted
+
+# A wrong element must leave the prediction alone.
+click field "Element (hole, jumper, cable or copper id)" in "Ailuros Project"
+key Ctrl+A
+type "D25"
+click button "Replace estimate with measurement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "the traced round trip has no element *D25*"
+wait for label "Round trip" in "Ailuros Project" value "J2 · supply * · return * · loop 0.1000 Ω · 2.0000 A · 4.8000 V at the load · 0.4000 W in the loop"
+
+# Lift the return. No fresh verdict is possible until the path closes again.
+click button "Hole A2" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lifted. Undo seats the lead again."
+wait for label "Worst margin" in "Ailuros Project" value "stale: bench/contacts.csv changed*no fresh verdict*"
+click button "Hole A6" in "Ailuros Project"
+click button "Trace supply and return" in "Ailuros Project"
+wait for label "Round trip" in "Ailuros Project" value "J2 · open: *J1.2*the prior prediction is kept and no fresh verdict is given*4.8000 V at the load · 0.4000 W in the loop"
+wait for label "Worst margin" in "Ailuros Project" value "*no fresh verdict: the round trip is open"
+click button "Undo" in "Ailuros Project"
+click button "Hole A7" in "Ailuros Project"
+click button "Trace supply and return" in "Ailuros Project"
+wait for label "Round trip" in "Ailuros Project" value "J2 · supply * · return * · loop 0.1000 Ω · 2.0000 A · 4.8000 V at the load · 0.4000 W in the loop"
+wait for label "Worst margin" in "Ailuros Project" value "*margin +0.1000 V · pass"
+
+# Rise time is R C ln(7/3). The two default periods use 2×900 + 6×2700 J.
+click field "Experiment" in "Ailuros Project"
+key Ctrl+A
+type "Harness"
+click field "Link" in "Ailuros Project"
+key Ctrl+A
+type "SDA"
+click field "Pull-up (Ω)" in "Ailuros Project"
+key Ctrl+A
+type "1000"
+click field "Line capacitance (pF)" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click field "Rise limit (ns)" in "Ailuros Project"
+key Ctrl+A
+type "120"
+click button "Set timing limit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "SDA*84.73 ns · at most 120.00 ns · pass*"
+click field "Line capacitance (pF)" in "Ailuros Project"
+key Ctrl+A
+type "200"
+click button "Set timing limit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "SDA*169.46 ns · at most 120.00 ns · fail*"
+click button "Remove timing limit" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "SDA: the rise limit is removed*"
+click button "Set source schedule" in "Ailuros Project"
+wait for label "Experiment timing and schedule" in "Ailuros Project" value "experiments/Harness.power.json*169.46 ns · no limit stated · margin unknown*2 interval(s), 18000 J (5 Wh)*"

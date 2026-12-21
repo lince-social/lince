@@ -155,6 +155,42 @@ fn pod_inputs(kg: f64) -> [String; 14] {
     v
 }
 #[test]
+fn restoring_a_saved_motion_run_publishes_its_own_receipt() {
+    use lince_ailuros_project::study::portable::Attempt;
+    let mut session = project();
+    let level = key("level").unwrap();
+    let config = parse(&session, inputs()).unwrap();
+    apply(&mut session, level.edit(&config).unwrap());
+    let solve = Motion.prepare(&session, level.clone(), config).unwrap();
+    let first = Attempt::start(&mut session, "motion", "level").unwrap();
+    solve().unwrap().stage(&mut session).unwrap();
+    first.end(&mut session, true).unwrap();
+    let initial = level.result::<Timeline>(&session).unwrap().data;
+    let original = session.require_current(&level.output()).unwrap().digest.clone();
+
+    let job = replay::restore(&session, level.clone(), "", "50").unwrap();
+    let second = Attempt::start(&mut session, "motion", "level").unwrap();
+    assert!(level.result::<Timeline>(&session).is_err());
+    job().unwrap().stage(&mut session).unwrap();
+    assert!(level.result::<Timeline>(&session).is_err());
+    second.end(&mut session, true).unwrap();
+    let restored = level.result::<Timeline>(&session).unwrap().data;
+    assert_eq!(restored.samples, initial.samples);
+    assert_eq!(restored.samples.len(), 201);
+    assert!(restored.report.contains("Restored level at 500000000 ns · 201 ordered samples identical"));
+    assert_ne!(session.require_current(&level.output()).unwrap().digest, original);
+
+    // A different command sequence cannot replace the pivot or the level trace.
+    let mut turns = inputs();
+    turns[8] = "0 0 0;1 -0.5 0.5".into();
+    let pivot = record(&mut session, "pivot", turns);
+    let before = session.require_current(&pivot.output()).unwrap().digest.clone();
+    assert!(replay::restore(&session, pivot.clone(), "level", "50").is_err());
+    assert_eq!(session.require_current(&pivot.output()).unwrap().digest, before);
+    assert_eq!(level.result::<Timeline>(&session).unwrap().data.samples, initial.samples);
+}
+
+#[test]
 fn base_motion() {
     use std::f64::consts::PI;
     for step in [10, 5] {

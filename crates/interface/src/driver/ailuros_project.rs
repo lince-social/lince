@@ -1583,20 +1583,22 @@ fn open_example(w: &mut World, view: &Rc<Castle>, typed: &str, study: bool) -> R
     ))
 }
 
-/// Starts a project with one valid, empty source for `first` and nothing else.
+/// Starts an empty project for the first editor, including the circuit a protoboard needs.
 pub(crate) fn start(w: &mut World, view: &Rc<Castle>, name: &str, first: Seed) {
     let name = if name.trim().is_empty() {
         "Untitled project"
     } else {
         name.trim()
     };
-    let made = match drafts::home_for(name) {
-        Ok(Some(home)) => Session::new_project_in(&home, name, first).inspect_err(|_| {
-            drafts::discard(&home);
-        }),
-        Ok(None) => Session::new_project(name, first),
+    let home = match drafts::home_for(name) {
+        Ok(home) => home,
         Err(why) => return view.say(w, format!("The project was not started: {why}")),
     };
+    let made = Session::new_for_editor(home.as_deref(), name, first).inspect_err(|_| {
+        if let Some(dir) = &home {
+            drafts::discard(dir);
+        }
+    });
     match made {
         Ok((session, opened)) => {
             let shared = install(w, view, session, opened.project.clone());
@@ -2522,66 +2524,71 @@ fn joinable(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// Seeds one empty, valid source for `seed`.
-///
-/// With no project open this starts one. With a project already open the seed is staged through
-/// `Session::stage_source`, which is the path the session itself names for "adding the first
-/// `bench/contacts.csv` to a project that had only a sheet": a *first* source of a discipline is a
-/// staging, and an *edit* of one that exists goes through `preview`/`apply`. A discipline that
-/// already has a source is told so and named, never overwritten.
-///
-/// **Add protoboard creates the blank circuit when none is selected**, as the project commands
-/// require: the KiCad project, its root sheet and the project-local library tables are authored by
-/// `lince_ecad::kicad::sheet::blank_files` first, and then the empty board and its empty contact
-/// table. Every document is valid and empty. No example part is ever added.
+/// Add the first document of this kind. A library, board or measured
+/// contact under the same directory is not a sheet. The circuit and
+/// bench members must publish together and preserve existing libraries.
+fn add_editor(session: &mut Session, seed: Seed) -> Result<Vec<String>, String> {
+    use lince_ailuros_project::session::Edit;
+    let prefix = objects::directory(discipline_of_seed(seed));
+    let mut has_sheet = false;
+    let mut existing = Vec::new();
+    for path in session.sources().keys() {
+        let sheet = path.starts_with("electronics/") && path.ends_with(".kicad_sch");
+        has_sheet |= sheet;
+        let present = match seed {
+            Seed::Sheet => sheet,
+            Seed::Protoboard => matches!(path.as_str(), "bench/layout.json" | "bench/contacts.csv"),
+            _ => path.starts_with(prefix),
+        };
+        if present {
+            existing.push(path.as_str());
+        }
+    }
+    if !existing.is_empty() {
+        return Err(format!(
+            "This project already has a {} source ({}). Edit it with the {} editor; Add seeds \
+             a first source and never replaces one.",
+            seed_name(seed),
+            existing.join(", "),
+            seed_name(seed)
+        ));
+    }
+
+    let members = seed_members(&session.project().0, seed, has_sheet)?;
+    if !matches!(seed, Seed::Component | Seed::Sheet | Seed::Protoboard) {
+        // The other editors seed one standalone document.
+        let [(path, bytes)]: [(String, Vec<u8>); 1] = members.try_into().map_err(|_| "Expected a single source.")?;
+        session.stage_source(&path, bytes, lince_ailuros_package::Role::Source)
+            .map_err(|e| refusal("Add", &e))?;
+        return Ok(vec![path]);
+    }
+    let mut edits = Vec::new();
+    let mut staged = Vec::new();
+    for (path, bytes) in members {
+        if let Some(file) = session.sources().get(&path) {
+            // The library editor can have already created its own symbol
+            // library and tables. Their exact bytes belong to the builder.
+            if file.role != lince_ailuros_package::Role::Source {
+                return Err(format!("{path} is already occupied by a different kind of member."));
+            }
+            continue;
+        }
+        staged.push(path.clone());
+        edits.push(Edit::Source { path, bytes });
+    }
+    let preview = session.preview(&Edit::Batch(edits)).map_err(|e| refusal("Add", &e))?;
+    session.apply(preview).map_err(|e| refusal("Add", &e))?;
+    Ok(staged)
+}
+
 fn add(w: &mut World, view: &Rc<Castle>, name: &str, seed: Seed) {
     let Some(shared) = view.shared(w) else {
         return start(w, view, name, seed);
     };
-    let project = shared.project.0.clone();
-    let existing: Vec<String> = {
-        let session = shared.session.borrow();
-        let prefix = objects::directory(discipline_of_seed(seed));
-        session
-            .sources()
-            .keys()
-            .filter(|path| path.starts_with(prefix))
-            .cloned()
-            .collect()
-    };
-    if !existing.is_empty() {
-        return view.say(
-            w,
-            format!(
-                "This project already has a {} source ({}). Edit it with the {} editor; Add seeds \
-                 a first source and never replaces one.",
-                seed_name(seed),
-                existing.join(", "),
-                seed_name(seed)
-            ),
-        );
-    }
-    let has_circuit = shared
-        .session
-        .borrow()
-        .sources()
-        .keys()
-        .any(|path| path.starts_with("electronics/"));
-    let members = match seed_members(&project, seed, has_circuit) {
-        Ok(members) => members,
+    let staged = match add_editor(&mut shared.session.borrow_mut(), seed) {
+        Ok(paths) => paths,
         Err(why) => return view.say(w, why),
     };
-    let mut staged: Vec<String> = Vec::new();
-    {
-        let mut session = shared.session.borrow_mut();
-        for (path, bytes) in members {
-            if let Err(e) = session.stage_source(&path, bytes, lince_ailuros_package::Role::Source)
-            {
-                return view.say(w, refusal("Add", &e));
-            }
-            staged.push(path);
-        }
-    }
     *shared.work.contents.borrow_mut() = project::staged_contents(&shared.session.borrow());
     shared.changed(w);
     view.say(
@@ -3168,6 +3175,71 @@ mod tests {
                 .any(|s| std::str::from_utf8(&s.bytes).is_ok_and(|t| t.contains("\"J1\""))),
             "a blank design is never populated with the example's parts"
         );
+    }
+
+    #[test]
+    fn a_protoboard_started_from_add_has_an_empty_circuit_in_its_first_revision() {
+        let (mut session, _) = Session::new_for_editor(None, "Fresh", Seed::Protoboard).unwrap();
+        assert_eq!(session.entry(), "bench/layout.json");
+        assert_eq!(session.bytes_of("bench/contacts.csv"), Some(b"part,pin,socket\n".as_slice()));
+        let sheet = "electronics/Fresh.kicad_sch";
+        assert!(session.bytes_of(sheet).is_some());
+        assert!(session.bytes_of("electronics/Fresh.kicad_pro").is_some());
+        let first = session.journal_sources().unwrap();
+        assert_eq!(first.len(), 7);
+        assert!(!first.keys().any(|k| k.ends_with(".kicad_pcb")));
+        assert!(add_editor(&mut session, Seed::Sheet).is_err());
+        assert!(add_editor(&mut session, Seed::Protoboard).is_err());
+        assert_eq!(session.journal_sources().unwrap(), first);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Fresh.ailuros");
+        session.save_revision(&path, Expectation::absent()).unwrap();
+        let opened = validated(std::fs::read(path).unwrap(), "Fresh.ailuros").unwrap();
+        assert_eq!(opened.session.entry(), "bench/layout.json");
+        assert_eq!(opened.session.bytes_of(sheet), session.bytes_of(sheet));
+        assert!(opened.session.bytes_of("electronics/Fresh.kicad_pro").is_some());
+    }
+
+    #[test]
+    fn a_library_and_replay_do_not_block_the_first_sheet_or_protoboard() {
+        use lince_ailuros_package::Role;
+        let example = validated(EXAMPLE.to_vec(), EXAMPLE_NAME).unwrap();
+        let library = "electronics/Ailuros.kicad_sym";
+        let symbols = example.session.bytes_of(library).unwrap();
+        for explicit in [false, true] {
+            let (mut session, _) = Session::new_project("Harness", Seed::Experiment).unwrap();
+            for path in [library, "electronics/fp-lib-table", "electronics/sym-lib-table"] {
+                let bytes = example.session.bytes_of(path).unwrap();
+                session.stage_source(path, bytes.to_vec(), Role::Source).unwrap();
+            }
+            let replay = "bench/replays/independent/freshness.csv";
+            session.stage_source(replay, b"reference".to_vec(), Role::Reference).unwrap();
+            let before = session.journal_sources().unwrap();
+            if explicit {
+                assert_eq!(add_editor(&mut session, Seed::Sheet).unwrap().len(), 2);
+            }
+            let first = session.journal_sources().unwrap();
+            let added = add_editor(&mut session, Seed::Protoboard).unwrap();
+            assert_eq!(added.len(), if explicit { 2 } else { 4 });
+            assert_eq!(session.bytes_of(library), Some(symbols));
+            assert!(session.bytes_of("electronics/Harness.kicad_sch").is_some());
+            assert!(session.bytes_of("electronics/Harness.kicad_pro").is_some());
+            assert!(session.bytes_of("bench/layout.json").is_some());
+            assert!(session.bytes_of("bench/contacts.csv").is_some());
+            assert_eq!(session.bytes_of(replay), Some(b"reference".as_slice()));
+            assert!(add_editor(&mut session, Seed::Sheet).is_err());
+            assert!(add_editor(&mut session, Seed::Protoboard).is_err());
+            let both = session.journal_sources().unwrap();
+            session.undo().unwrap();
+            assert_eq!(session.journal_sources().unwrap(), first);
+            if explicit {
+                session.undo().unwrap();
+                assert_eq!(session.journal_sources().unwrap(), before);
+                session.redo().unwrap();
+            }
+            session.redo().unwrap();
+            assert_eq!(session.journal_sources().unwrap(), both);
+        }
     }
 
     /// A seeded protoboard is one the bench's own writer reads back: its layout types as the

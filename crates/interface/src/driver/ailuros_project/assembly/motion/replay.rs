@@ -166,13 +166,18 @@ pub(super) fn controls<const N: usize>(w: &mut World, view: &Rc<Castle>, form: &
             let text = forms::text(w, query);
             restore(
                 &shared.session.borrow(),
-                k,
+                k.clone(),
                 forms::text(w, source).trim(),
                 text.split_whitespace().next().unwrap_or("last"),
-            )
+            ).map(|job| (k, job))
         });
         match result {
-            Ok(job) => studies::jobs::submit(w, &v, &shared, Motion::TITLE, Motion::BUDGET_MS, job),
+            // A replay writes a new timeline, even when all samples agree.
+            // Record the new receipt after checking the checkpoint, exactly
+            // as Run does. A refused checkpoint leaves the prior run current.
+            Ok((key, job)) => studies::jobs::submit_study(
+                w, &v, &shared, Motion::TITLE, Motion::BUDGET_MS, key, job,
+            ),
             Err(e) => v.say(w, format!("Restore refused · {e}")),
         }
     });

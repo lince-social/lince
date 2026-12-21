@@ -1,0 +1,119 @@
+# Synthetic 08 base_motion. With a 20 N weight at 50 mm over a 200 mm
+# wheelbase the caster carries 5 N. Symmetry leaves 7.5 N at each wheel.
+# 2πr is 314.159265 mm. A 100π mm difference over 200 mm turns through π/2.
+case ailuros_base_motion
+tags ailuros-journey
+timeout 240
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Rover"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Rover · unsaved draft"
+
+# Create the rigid base and put a single occurrence at the assembly origin.
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "rover"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "rover · mechanical/rover.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "420 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "210 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 882000 within 0.01
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/rover.json"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 1 (mechanical/rover.json)*"
+
+# Both wheels and the free caster ride on the same rigid body. The weight is 20 N.
+wait for group "Motion study" in "Ailuros Project"
+click field "Motion study name" in "Ailuros Project"
+key Ctrl+A
+type "level"
+click field "Left wheel" in "Ailuros Project"
+key Ctrl+A
+type "#1 0,100,0"
+click field "Right wheel" in "Ailuros Project"
+key Ctrl+A
+type "#1 0,-100,0"
+click field "Caster" in "Ailuros Project"
+key Ctrl+A
+type "#1 200,0,0"
+click field "Wheel radius mm" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click field "Prescribed turns" in "Ailuros Project"
+key Ctrl+A
+type "0 0 0;1 1 1;2 1 1"
+click field "Measured bodies" in "Ailuros Project"
+key Ctrl+A
+type "#1 2.038735983690112,0.001 50,0,5 0.01,0.04,0.049,0,0,0 synthetic-scale"
+click button "Save Motion study" in "Ailuros Project"
+click button "Run Motion study" in "Ailuros Project"
+wait for label "Motion study result" in "Ailuros Project" value "Saved level · *step 200/200 · 2000000000 ns · axle [314.15927, 0.00000] mm · heading 0.0000000 rad*left, right, caster [7.50000, 7.50000, 5.00000] N · at rest*Ideal rolling*"
+click field "Motion study inspect" in "Ailuros Project"
+key Ctrl+A
+type "0"
+wait for label "Motion study result" in "Ailuros Project" value "*step 0/200 · 0 ns*left, right, caster [7.50000, 7.50000, 5.00000] N*"
+click field "Motion study inspect" in "Ailuros Project"
+key Ctrl+A
+type "50"
+wait for label "Motion study result" in "Ailuros Project" value "*step 50/200 · 500000000 ns · axle [157.07963, 0.00000] mm*left, right, caster [7.50000, 7.50000, 5.00000] N · moving*"
+click button "Next instant" in "Ailuros Project"
+wait for label "Motion study result" in "Ailuros Project" value "*step 51/200 · 510000000 ns*"
+click button "Previous instant" in "Ailuros Project"
+wait for label "Motion study result" in "Ailuros Project" value "*step 50/200 · 500000000 ns*"
+click button "Restore motion checkpoint" in "Ailuros Project"
+wait for label "Motion study result" in "Ailuros Project" value "*Restored level at 500000000 ns · 201 ordered samples identical*"
+expect button "Restore motion checkpoint" in "Ailuros Project" painted
+click button "Pause at rest" in "Ailuros Project"
+wait for label "Motion study result" in "Ailuros Project" value "*step * · at rest*"
+click field "Motion study inspect" in "Ailuros Project"
+key Ctrl+A
+type "grip 100"
+wait for label "Motion study result" in "Ailuros Project" value "*Friction prediction at 1000000000 ns*wheel vs body*traction*slip*contact forces*impulses*sensor direction*half step 5000000 ns*ideal half-step axle [314.159265, 0.000000] mm*"
+
+# Run the turn from a fresh zero pose. A checkpoint of the straight drive must be refused.
+click field "Motion study name" in "Ailuros Project"
+key Ctrl+A
+type "pivot"
+click field "Motion study inspect" in "Ailuros Project"
+key Ctrl+A
+type "last"
+click field "Prescribed turns" in "Ailuros Project"
+key Ctrl+A
+type "0 0 0;1 -0.5 0.5"
+click button "Save Motion study" in "Ailuros Project"
+click button "Run Motion study" in "Ailuros Project"
+wait for label "Motion study result" in "Ailuros Project" value "Saved pivot · *step 100/100 · 1000000000 ns · axle [0.00000, 0.00000] mm · heading 1.5707963 rad*left, right, caster [7.50000, 7.50000, 5.00000] N*"
+click field "Checkpoint name" in "Ailuros Project"
+key Ctrl+A
+type "level"
+click field "Motion study inspect" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click button "Restore motion checkpoint" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Restore refused · this checkpoint*"
+wait for label "Motion study result" in "Ailuros Project" value "Saved pivot · *step 50/100 · 500000000 ns*heading 0.7853982 rad*"
+click field "Motion study name" in "Ailuros Project"
+key Ctrl+A
+type "level"
+click button "Load Motion study" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Loaded Motion study · level"
+click field "Motion study inspect" in "Ailuros Project"
+key Ctrl+A
+type "last"
+wait for label "Motion study result" in "Ailuros Project" value "Saved level · *axle [314.15927, 0.00000] mm*Restored level at 500000000 ns · 201 ordered samples identical*"

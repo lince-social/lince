@@ -126,6 +126,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
+    },
+    {
+     "claim": "Preserve components and prior reference data when adding the first sheet",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project.rs",
+       "name": "a_library_and_replay_do_not_block_the_first_sheet_or_protoboard"
+      }
+     },
+     "positive": "Start with an experiment, a project library and a replay, then add a sheet and a board together or separately",
+     "failure": "A second seed cannot overwrite an existing drawing or erase the library",
+     "expected": "One edit per addition. Undo and redo restore the complete source map",
+     "independent": "Compare the original library bytes and every member before addition and after undo against the journal",
+     "units": "source paths and bytes",
+     "tolerance": "byte exact",
+     "evidence": "Journal captures before and after each edit",
+     "limits": "r_PSW6W77EZ3N5N2T7MEK8MNJ2VN"
     }
    ]
   },
@@ -4320,6 +4338,21 @@
      "tolerance": "0.5 mm stop allowance",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
+    },
+    {
+     "claim": "Inspect the saved trajectory of a base built in the installed editor",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_base_motion"
+     },
+     "positive": "Add one rigid occurrence and inspect level travel and rest",
+     "failure": "A stationary pivot cannot borrow a different run’s motion checkpoint",
+     "expected": "7.5, 7.5 and 5 N. One turn advances 100π mm and the pivot turns left by π/2 rad",
+     "independent": "Take moments of 20 N at 50 mm about the axle, then divide differential travel by the 200 mm track",
+     "units": "N, mm and rad",
+     "tolerance": "0.01 N, 0.1 mm and 0.001 rad",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
     }
    ]
   },
@@ -4404,6 +4437,24 @@
      "tolerance": "exact identity and sample order",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
+    },
+    {
+     "claim": "Bind checkpoint replay to the saved worker attempt and timeline",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/assembly/motion/tests.rs",
+       "name": "restoring_a_saved_motion_run_publishes_its_own_receipt"
+      }
+     },
+     "positive": "Start and finish two corresponding attempts around the original and restored results",
+     "failure": "A pending attempt and an unrelated input sequence must not authorize a result",
+     "expected": "The new digest becomes current only upon completion. All 201 samples stay identical",
+     "independent": "Compare to the uninterrupted samples and stored digest. Distinguish the pivot’s recipe from straight travel",
+     "units": "samples and revision identifiers",
+     "tolerance": "exact",
+     "evidence": "Attempt boundaries, current digests and ordered timeline",
+     "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
     }
    ]
   },
@@ -4469,6 +4520,21 @@
      "units": "N",
      "tolerance": "0.01 N and exact original bytes",
      "evidence": "Parent and branch traces, old checkpoint and refusal",
+     "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
+    },
+    {
+     "claim": "Replay a saved base motion through the installed worker",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_base_motion"
+     },
+     "positive": "Restore the straight run at 500 ms and inspect the full saved trace",
+     "failure": "Reject a checkpoint from the straight run on the separate pivot",
+     "expected": "201 ordered samples identical. The original remains readable after refusal",
+     "independent": "Two seconds divided into ten millisecond steps give 201 endpoint-inclusive samples",
+     "units": "samples and ns",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
     }
    ]
@@ -4632,6 +4698,21 @@
      "tolerance": "0.01 N",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
+    },
+    {
+     "claim": "Inspect contact prediction alongside ideal motion",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_base_motion"
+     },
+     "positive": "Read wheel and body travel, traction, contact forces and sensor direction at 1 s",
+     "failure": "Require a ground result rather than accepting the ideal path alone",
+     "expected": "A separate prediction and 5 ms refinement with ideal axle x at 314.159265 mm",
+     "independent": "A 50 mm radius wheel travels 100π mm per turn regardless of the refinement of the ideal path",
+     "units": "ns and mm",
+     "tolerance": "exact step time, 0.1 mm ideal position",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
     }
    ]
   },
@@ -4697,6 +4778,21 @@
      "units": "J",
      "tolerance": "positive and exact final state",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
+    },
+    {
+     "claim": "Pause, step and reload the same commands",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_base_motion"
+     },
+     "positive": "Step from sample 50 to 51 and back and pause at the first following rest",
+     "failure": "A mismatched checkpoint must preserve both variants",
+     "expected": "500 then 510 then 500 ms, with a stationary interval following the turn",
+     "independent": "One index is 10 ms. The commanded wheel angles stop changing after one second",
+     "units": "time and step index",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_1Y41XPKVV5M8GG7E33DMKFJSBY"
     }
    ]
@@ -6921,6 +7017,21 @@
      "tolerance": "0.1%",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
+    },
+    {
+     "claim": "Trace both leads from a placed load in the installed Inspector",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_power_path"
+     },
+     "positive": "Author a pair of two-terminal connectors, state the path, margins and schedule",
+     "failure": "Lift the return lead and request another trace",
+     "expected": "One two-amp consumer, a negative then positive 100 mV margin, and only a historical prediction with the return open",
+     "independent": "Solve 5 V minus 2 A times the loop resistance, then subtract the 4.7 V limit",
+     "units": "A, Ω, V and W",
+     "tolerance": "one displayed digit at 0.0001 V and W",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
     }
    ]
   },
@@ -6968,6 +7079,21 @@
      "units": "Ω, V, W",
      "tolerance": "0.1%",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
+    },
+    {
+     "claim": "Replace the estimated contact once in voltage and heating",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_power_path"
+     },
+     "positive": "Substitute a measured 10 mΩ at A1 for 110 mΩ",
+     "failure": "A hole outside the traced loop must leave the calculation unchanged",
+     "expected": "A1 loss falls from 0.4400 to 0.0400 W while the loop falls from 0.2000 to 0.1000 Ω",
+     "independent": "Seven other contacts and two wires contribute 90 mΩ. The loss at A1 is four times its resistance",
+     "units": "Ω and W",
+     "tolerance": "0.0001 in the displayed units",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
     }
    ]
@@ -7052,6 +7178,21 @@
      "units": "V and W",
      "tolerance": "Match the hand calculation within the test bounds",
      "evidence": "Owning crate, test target, named result and diagnostic on failure",
+     "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
+    },
+    {
+     "claim": "Open and reclose the actual return after replacing a contact",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_power_path"
+     },
+     "positive": "Change A1 and reopen the circuit by lifting J1.2, then undo and retrace",
+     "failure": "The prior 4.80 V cannot authorize an open path",
+     "expected": "4.60 then 4.80 V and 0.80 then 0.40 W, an open path, a fresh pass only after repair",
+     "independent": "At two amperes the drop is 2R and loop heating is 4R, where R is 0.20 or 0.10 Ω",
+     "units": "V and W",
+     "tolerance": "0.0001 and exact verdicts",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
     }
    ]
@@ -7184,6 +7325,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
+    },
+    {
+     "claim": "Keep the stated source budget beside the link timing",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_power_path"
+     },
+     "positive": "Set the 15 and 45 minute source intervals alongside one rise limit",
+     "failure": "Fail twice the line capacitance, then remove the limit and show unknown",
+     "expected": "18000 J or 5 Wh in two intervals. Rise times 84.73 and 169.46 ns",
+     "independent": "Add 2×900 and 6×2700 J. The 30 to 70 percent time is RC ln(7/3)",
+     "units": "J, Wh and ns",
+     "tolerance": "0.01 ns and exact energy",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
     }
    ]
@@ -24809,6 +24965,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
+    },
+    {
+     "claim": "Start an editable bench directly from Add",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project.rs",
+       "name": "a_protoboard_started_from_add_has_an_empty_circuit_in_its_first_revision"
+      }
+     },
+     "positive": "Create an empty bench, save and reopen its first revision",
+     "failure": "Refuse duplicate sheet or board additions",
+     "expected": "Two bench documents and five KiCad members, with no PCB or example parts",
+     "independent": "The empty KiCad project requires the project file, root sheet, symbol library and two tables. The bench requires a layout and contact table",
+     "units": "members",
+     "tolerance": "exact",
+     "evidence": "Journal, inventory and reopened sheet checks",
      "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
     }
    ]

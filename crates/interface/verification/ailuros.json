@@ -10203,6 +10203,24 @@
      "tolerance": "Exact",
      "evidence": "Unchanged bytes and pre-compile pin refusals in a generated C3 project. This checks the supplied binding convention only.",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Retire a target on a change to the fitted pad but preserve it after an unrelated footprint edit",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/firmware/board.rs",
+       "name": "target_evidence_tracks_the_fitted_footprint_and_its_tables"
+      }
+     },
+     "positive": "Resolve J1 from the fitted symbol, footprint and both tables. Edit an unrelated resistor and then resize the first J1 pad.",
+     "failure": "Assign a two-pad resistor footprint to the three-pin J1 while keeping its symbol unchanged.",
+     "expected": "Only changes to the used footprint retire the combined target digest. Both target build and controller configuration refuse a missing pad.",
+     "independent": "The divider fixture has three J1 pins and a two-contact resistor. The Rust project stays byte-identical.",
+     "units": "paths and target digest",
+     "tolerance": "exact file set and identity changes",
+     "evidence": "The hardware check uses the project inputs and grants Cargo only firmware.",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },
@@ -13706,6 +13724,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
+    },
+    {
+     "claim": "Replace one drive and regenerate the limits for its measured inertia",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/power/drive/powered/controller/limits.rs",
+       "name": "replacement_drive_recomputes_stopping_distance_and_closes_on_unknown_limits"
+      }
+     },
+     "positive": "Keep the left pod. Replace the right pod and triple its wheel inertia from 0.001 to 0.003 kg m².",
+     "failure": "Remove each time, motion and protection bound separately, then collapse one workspace dimension.",
+     "expected": "Only the right pod identity changes. Speed and acceleration fall, the new profile retains the set ages and limits, and every missing bound refuses calculation.",
+     "independent": "For the 1 kg chassis and 49.9 mm minimum radius use effective mass 1 + 0.004/0.0499² and delay 0.11 s under 0.2 N braking.",
+     "units": "m, s, kg and N",
+     "tolerance": "absolute stopping error below 1e-9 m",
+     "evidence": "The generated controller profile and the drive replacement exercise software limits only.",
      "limits": "r_YXVNY1D9YS7GDY0D9H4T83762B"
     }
    ]

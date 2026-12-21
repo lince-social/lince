@@ -40,6 +40,17 @@ use lince_controls::look;
 use super::{Castle, Shared, caption, describe, group, row_button};
 
 mod board;
+
+/// Validate the physical assignment and keep every board input that the
+/// paired controller uses, even though only firmware is sent to Cargo.
+pub(super) fn verified_wiring<'a>(
+    session: &'a Session,
+    controller: &Controller,
+) -> Result<Vec<&'a str>, String> {
+    board::ready_for_target(session, controller)?;
+    Ok(board::wiring_inputs(session, controller))
+}
+
 pub(crate) mod build;
 pub(super) mod knob;
 pub(super) mod on_circuit;

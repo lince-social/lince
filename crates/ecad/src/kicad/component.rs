@@ -2698,6 +2698,16 @@ pub fn local_part(
     lib_id: &str,
     footprint: &str,
 ) -> Result<crate::Part> {
+    local_part_with_sources(files, lib_id, footprint).map(|(part, _, _)| part)
+}
+
+/// The same projection with the exact project-local symbol and footprint files
+/// selected by the two library tables. A leaded part can have no footprint.
+pub fn local_part_with_sources(
+    files: &BTreeMap<String, Vec<u8>>,
+    lib_id: &str,
+    footprint: &str,
+) -> Result<(crate::Part, String, Option<String>)> {
     if footprint.trim().is_empty() {
         let (nickname, name) = split_id(lib_id)?;
         let file = own_library(files, TableKind::Symbol, nickname)?;
@@ -2705,7 +2715,7 @@ pub fn local_part(
         let symbol = library
             .symbol(name)
             .ok_or_else(|| format!("{file} has no symbol {name}"))?;
-        return lead_part(lib_id, symbol, &file);
+        return Ok((lead_part(lib_id, symbol, &file)?, file, None));
     }
     let (symbol_nickname, symbol_name) = split_id(lib_id)?;
     let (footprint_nickname, footprint_name) = split_id(footprint)?;
@@ -2754,8 +2764,9 @@ pub fn local_part(
             findings.join("; ")
         ));
     }
-    library::import(&manifest, symbol_text, footprint_text)
-        .map_err(|why| format!("{symbol_name} cannot be placed on a board: {why}"))
+    let part = library::import(&manifest, symbol_text, footprint_text)
+        .map_err(|why| format!("{symbol_name} cannot be placed on a board: {why}"))?;
+    Ok((part, symbol_file, Some(footprint_file)))
 }
 
 /// A leaded part with no footprint, `lib_id`, from its library symbol alone (`file`): each

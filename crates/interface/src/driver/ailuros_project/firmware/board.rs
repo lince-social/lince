@@ -49,7 +49,7 @@ use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
-use lince_ecad::kicad::component::local_parts;
+use lince_ecad::kicad::component::{local_part, local_part_with_sources};
 use lince_scene::ids::SlotId;
 
 use super::super::{Castle, Shared, caption, group};
@@ -130,6 +130,20 @@ fn revision_of(session: &Session, controller: &Controller) -> Result<Option<Revi
     }
 }
 
+/// Follow the library names on this sheet occurrence. An equally named
+/// symbol in a different library cannot stand in for the one fitted.
+fn fitted_part(session: &Session, symbol: &str) -> Result<(String, String), String> {
+    let parts = super::super::circuit::sheet(session)?.parts()?;
+    let mut found = parts.into_iter().filter(|part| part.reference == symbol);
+    let part = found
+        .next()
+        .ok_or_else(|| format!("No sheet part named {symbol}."))?;
+    if found.next().is_some() {
+        return Err(format!("More than one sheet part is named {symbol}."));
+    }
+    Ok((part.symbol, part.footprint))
+}
+
 /// One source assignment followed to its connector.
 #[derive(Clone, Debug, PartialEq)]
 struct Hop {
@@ -183,48 +197,24 @@ fn follow(
         })?
         .clone();
     let mut conflicts = Vec::new();
-    // The pads, from the project library part of the symbol.
-    let lib_id = match sheet.parts() {
-        Ok(parts) => parts
-            .into_iter()
-            .find(|p| p.reference == symbol)
-            .map(|p| p.symbol),
+    // Match both qualified identifiers, including the footprint the
+    // occurrence actually uses. A library default can differ from it.
+    let pads: Vec<String> = match fitted_part(session, symbol).and_then(|(lib, footprint)| {
+        local_part(
+            &super::super::circuit::kicad_files(session),
+            &lib,
+            &footprint,
+        )
+    }) {
+        Ok(part) => part
+            .terminals
+            .values()
+            .find(|t| t.pin == package_pin || t.pins.contains(&package_pin))
+            .map(|t| t.pads().into_iter().map(str::to_owned).collect())
+            .unwrap_or_default(),
         Err(why) => {
-            conflicts.push(format!(
-                "The pads of {} are not known: the sheet's parts do not read ({why})",
-                symbol
-            ));
-            None
-        }
-    };
-    let pads: Vec<String> = match lib_id {
-        None => Vec::new(),
-        Some(lib_id) => {
-            let name = lib_id.rsplit_once(':').map_or(lib_id.as_str(), |(_, name)| name);
-            let part = local_parts(&super::super::circuit::kicad_files(session))
-                .into_iter()
-                .find(|(symbol, _)| symbol == name)
-                .map(|(_, part)| part);
-            match part {
-                Some(Ok(part)) => part
-                    .terminals
-                    .values()
-                    .find(|t| t.pin == package_pin || t.pins.contains(&package_pin))
-                    .map(|t| t.pads().into_iter().map(str::to_owned).collect())
-                    .unwrap_or_default(),
-                Some(Err(why)) => {
-                    conflicts.push(format!("{}'s part reaches no pad: {why}", symbol));
-                    Vec::new()
-                }
-                None => {
-                    conflicts.push(format!(
-                        "{} is {lib_id}, which is not a part of the project library, so its pads \
-                         are not known",
-                        symbol
-                    ));
-                    Vec::new()
-                }
-            }
+            conflicts.push(format!("{symbol}'s part reaches no pad: {why}"));
+            Vec::new()
         }
     };
     if pads.is_empty() && conflicts.is_empty() {
@@ -260,7 +250,17 @@ fn follow(
         .into_iter()
         .filter(|c| bound.connector.as_ref().is_none_or(|name| *name == c.name))
         .collect();
-    let contact = match (own.as_slice(), pads.first()) {
+    // Stacked pins share a logical terminal, but its first pad need
+    // not be the contact of the selected package pin.
+    let landed = pads
+        .iter()
+        .find(|name| name.as_str() == package_pin.as_str());
+    if landed.is_none() && !pads.is_empty() {
+        conflicts.push(format!(
+            "No pad of {symbol} matches package pin {package_pin}."
+        ));
+    }
+    let contact = match (own.as_slice(), landed) {
         ([], _) => {
             conflicts.push(match &bound.connector {
                 Some(name) => format!("The controller's design has no connector {name}"),
@@ -442,12 +442,34 @@ pub(super) fn wiring_inputs<'a>(session: &'a Session, controller: &Controller) -
     if session.bytes_of(&controller.path(REVISION)).is_none() {
         return Vec::new();
     }
-    session.sources().keys().map(String::as_str).filter(|path| {
-        matches!(*path, connectors::PATH | lince_ailuros_project::scene::PATH | lince_ailuros::firmware::PATH)
-            || (path.starts_with("electronics/")
-                && (path.ends_with(".kicad_sch") || path.ends_with(".kicad_sym")
-                    || path.ends_with("/sym-lib-table")))
-    }).collect()
+    let mut bound_files =
+        std::collections::BTreeSet::from(["electronics/sym-lib-table".to_owned()]);
+    if let Ok(Some(bound)) = revision_of(session, controller)
+        && let Some(reference) = &bound.symbol
+        && let Ok((symbol, footprint)) = fitted_part(session, reference)
+    {
+        let files = super::super::circuit::kicad_files(session);
+        if let Ok((_, lib, pads)) = local_part_with_sources(&files, &symbol, &footprint) {
+            bound_files.insert(format!("electronics/{lib}"));
+            if let Some(path) = pads {
+                bound_files.insert("electronics/fp-lib-table".to_owned());
+                bound_files.insert(format!("electronics/{path}"));
+            }
+        }
+    }
+    session
+        .sources()
+        .keys()
+        .map(String::as_str)
+        .filter(|path| {
+            matches!(
+                *path,
+                connectors::PATH | lince_ailuros_project::scene::PATH | lince_ailuros::firmware::PATH
+            ) || (path.starts_with("electronics/")
+                && (path.ends_with(".kicad_sch") || path.ends_with(".kicad_pro")))
+                || bound_files.contains(*path)
+        })
+        .collect()
 }
 
 /// What the answers say before `Bind board`.
@@ -724,8 +746,17 @@ mod tests {
         }
     }
 
-    #[test]
-    fn target_request_checks_the_sheet_and_rejects_a_late_connector_change() {
+    fn stage_test_pins(session: &mut Session, controller: &Controller, pins: &PinBindings) {
+        let bytes = pins.bytes(lince_ailuros::profile::Chip::Esp32C3).unwrap();
+        stage_in(session, vec![(controller.path("pins.json"), bytes)], "Map pin").unwrap();
+    }
+
+    fn bound_divider() -> (
+        Session,
+        Controller,
+        PinBindings,
+        lince_scene::ids::RevisionId,
+    ) {
         use super::super::build;
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).unwrap();
         let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();
@@ -738,10 +769,6 @@ mod tests {
         define(&mut session, design, "1 IO4 gpio; 2 IO3 gpio; 3 IO8 gpio");
         let controller = super::super::add_in(&mut session, slot, &slot.to_string(), "Monitor").unwrap();
         let mut pins = lince_ailuros::project::c3::starter_bindings();
-        let set = |s: &mut Session, p: &PinBindings| {
-            let bytes = p.bytes(lince_ailuros::profile::Chip::Esp32C3).unwrap();
-            stage_in(s, vec![(controller.path("pins.json"), bytes)], "Map pin").unwrap();
-        };
         // Use the example only for the pin, pad and net identities. No hardware is connected.
         let sheet = Sheet::of(&session).unwrap();
         for (signal, number) in [("sensor", 2), ("sensor_present", 1), ("indicator", 3)] {
@@ -751,11 +778,85 @@ mod tests {
             pins.by_signal.get_mut(signal).unwrap().net = Some(label.into());
         }
         assert_eq!(pins.by_signal["sensor"].net.as_deref(), Some("SENSE"));
-        set(&mut session, &pins);
+        stage_test_pins(&mut session, &controller, &pins);
         assert_eq!(build::spec(&session, &controller).unwrap_err(), NOT_BOUND);
         bind_in(&mut session, &controller, &typed(
             "4 1 GPIO4 VDD3P3_CPU J1.1; 3 2 GPIO3 VDD3P3_CPU J1.2; 8 3 GPIO8 VDD3P3_CPU J1.3",
         )).unwrap();
+        (session, controller, pins, design)
+    }
+
+    #[test]
+    fn target_evidence_tracks_the_fitted_footprint_and_its_tables() {
+        use super::super::build;
+        let (mut session, controller, _, _) = bound_divider();
+        let source = super::super::sources_now(&session, &controller);
+        let frozen = build::target_digest(&session, &controller, &source);
+        let used = super::super::verified_wiring(&session, &controller).unwrap();
+        let pads = "electronics/Ailuros.pretty/J1_Test.kicad_mod";
+        let other = "electronics/Ailuros.pretty/R_Test.kicad_mod";
+        for path in [
+            "electronics/sym-lib-table",
+            "electronics/fp-lib-table",
+            "electronics/Ailuros.kicad_sym",
+            "electronics/divider.kicad_sch",
+            "electronics/divider.kicad_pro",
+            pads,
+        ] {
+            assert!(used.contains(&path), "{path}");
+        }
+        assert!(!used.contains(&other));
+        let mut unrelated = session.bytes_of(other).unwrap().to_vec();
+        unrelated.push(b'\n');
+        stage_in(&mut session, vec![(other.into(), unrelated)], "R1 package").unwrap();
+        assert_eq!(build::target_digest(&session, &controller, &source), frozen);
+
+        // The pads still connect. A change to their size alone must retire
+        // the prior board evidence, even with byte-identical Rust sources.
+        let before = std::str::from_utf8(session.bytes_of(pads).unwrap()).unwrap();
+        let resized = before.replacen("(size 1.8 1.8)", "(size 1.9 1.9)", 1);
+        assert_ne!(resized, before);
+        stage_in(
+            &mut session,
+            vec![(pads.into(), resized.into_bytes())],
+            "J1 pad",
+        )
+        .unwrap();
+        assert_eq!(super::super::sources_now(&session, &controller), source);
+        assert_ne!(build::target_digest(&session, &controller, &source), frozen);
+        assert!(
+            build::spec(&session, &controller)
+                .unwrap()
+                .read
+                .keys()
+                .all(|p| p.starts_with("firmware/"))
+        );
+
+        // The symbol library still suggests J1_Test. The actual occurrence
+        // now chooses a resistor footprint, with no pad for the third pin.
+        let sheet = "electronics/divider.kicad_sch";
+        let before = std::str::from_utf8(session.bytes_of(sheet).unwrap()).unwrap();
+        let replaced = before.replacen(
+            r#""Footprint" "Ailuros:J1_Test""#,
+            r#""Footprint" "Ailuros:R_Test""#,
+            1,
+        );
+        assert_ne!(replaced, before);
+        stage_in(
+            &mut session,
+            vec![(sheet.into(), replaced.into_bytes())],
+            "Swap footprint",
+        )
+        .unwrap();
+        let why = build::spec(&session, &controller).unwrap_err();
+        assert!(why.contains("J1") && why.contains("no pad"), "{why}");
+        assert!(super::super::verified_wiring(&session, &controller).is_err());
+    }
+
+    #[test]
+    fn target_request_checks_the_sheet_and_rejects_a_late_connector_change() {
+        use super::super::build;
+        let (mut session, controller, mut pins, design) = bound_divider();
         let accepted = build::spec(&session, &controller).unwrap();
         assert!(accepted.read.keys().all(|p| p.starts_with("firmware/")));
         let source = super::super::sources_now(&session, &controller);
@@ -772,7 +873,7 @@ mod tests {
         // An existing name on a different pad and an absent name are distinct errors.
         for (name, why) in [("VIN", "but J1 pin 2 is on SENSE"), ("MISSED", "which the sheet does not have")] {
             pins.by_signal.get_mut("sensor").unwrap().net = Some(name.into());
-            set(&mut session, &pins);
+            stage_test_pins(&mut session, &controller, &pins);
             let refusal = build::spec(&session, &controller).unwrap_err();
             assert!(refusal.contains(why), "{name}: {refusal}");
         }

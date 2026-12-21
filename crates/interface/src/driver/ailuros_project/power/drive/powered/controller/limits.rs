@@ -146,12 +146,8 @@ fn installation(
     }
     let nets = crate::driver::ailuros_project::circuit::net_names(s)?;
     fw::wired(&target, &pins, Some(&nets))?;
-    for path in s
-        .sources()
-        .keys()
-        .filter(|p| p.starts_with("electronics/") && p.ends_with(".kicad_sch"))
-    {
-        read.add(s, path)?
+    for path in crate::driver::ailuros_project::firmware::verified_wiring(s, c)? {
+        read.add(s, path)?;
     }
     read.add(s, &c.path(lince_ailuros::project::revision::REVISION))?;
     let fixed = fw::motion_bindings();
@@ -517,6 +513,64 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, v: &Rc<Castle>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn replacement_drive_recomputes_stopping_distance_and_closes_on_unknown_limits() {
+        let (mut plan, mut model) = super::super::tests::fixture();
+        let choice = Choice {
+            adopted: "first".into(),
+            paths: "pair".into(),
+            folder: "head".into(),
+            window: 1_000_000_000,
+            brake_n: 0.2,
+            basis: "fixture".into(),
+        };
+        let mut pods = [0, 1].map(|i| Pod {
+            serial: format!("pod-{i}"),
+            sign: if i == 0 { 1 } else { -1 },
+            gear: 1.,
+            radius: 50.,
+            ticks: 4096,
+            tolerance: 0.1,
+            revision: "1".into(),
+        });
+        let before = calculate(&choice, &plan, &model, &pods, 1.5, 31, true).unwrap();
+        pods[1].serial = "replacement".into();
+        pods[1].revision = "2".into();
+        model.rig.base.spin[1] = 0.003;
+        model.rig.axle.wheels[1].inertia = 0.003;
+        let next = calculate(&choice, &plan, &model, &pods, 1.5, 32, true).unwrap();
+        assert_eq!(next.pod_ids[0], before.pod_ids[0]);
+        assert_ne!(next.pod_ids[1], before.pod_ids[1]);
+        assert_ne!(next.source().unwrap(), before.source().unwrap());
+        let mass = 1. + (0.001 + 0.003) / (0.0499 * 0.0499);
+        let [speed, _, accel] = next.motion;
+        assert!(speed < before.motion[0] && accel < before.motion[2]);
+        assert!((0.11 * speed + speed * speed * mass / 0.4 - 0.05).abs() < 1e-9);
+        let allowed = next.profile().unwrap().limits;
+        assert_eq!(
+            (allowed.command_age_ns, allowed.sensor_age_ns),
+            (50_000_000, 100_000_000)
+        );
+        assert_eq!((allowed.current_a, allowed.temperature_k), (0.75, 340.));
+        assert_eq!(allowed.workspace_m, [-1., -1., 1., 1.]);
+        let refused = |p: &Plan| calculate(&choice, p, &model, &pods, 1.5, 33, true).is_err();
+        for i in 0..4 {
+            let age = std::mem::take(&mut plan.timing[i]);
+            assert!(refused(&plan), "timing {i}");
+            plan.timing[i] = age;
+        }
+        for i in 0..3 {
+            let cap = std::mem::take(&mut plan.motion[i]);
+            assert!(refused(&plan), "motion {i}");
+            plan.motion[i] = cap;
+            let value = std::mem::take(&mut plan.protection[i]);
+            assert!(refused(&plan), "protection {i}");
+            plan.protection[i] = value;
+        }
+        plan.zone[2] = plan.zone[0];
+        assert!(refused(&plan));
+    }
+
     #[test]
     fn operating_limits_recompute_after_payload_and_refuse_unknown_calibration() {
         let (p, mut m) = super::super::tests::fixture();

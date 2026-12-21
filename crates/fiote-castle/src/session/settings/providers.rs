@@ -923,8 +923,10 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             }
         });
     });
-    chatgpt(p, w, body);
-    services(p, w, body);
+    let chosen = w.signal(None::<Value>);
+    let choosing = w.memo(move |w| w.get(chosen).is_none());
+    chatgpt(p, w, body, choosing);
+    services(p, w, body, chosen);
     let panel = p.clone();
     let row = buttons(w, body);
     let open = action(w, row, MORE, move |w| {
@@ -933,18 +935,17 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     wanted(p, w, MORE, open);
 }
 
-fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx, choosing: Memo<bool>) {
     let s = section(w, body, "");
     let login = p.settings.login;
     let panel = p.clone();
     w.effect(move |w| {
         let pending = w.get(login);
+        let main = pending.is_none() && w.read(choosing);
         w.untrack(|w| {
             let Some((record, url)) = pending else {
                 let p = panel.clone();
-                // The page's main button, as wide as its words.
-                let row = main_buttons(w, s);
-                primary(w, row, "Continue with ChatGPT", move |w| {
+                let start = move |w: &mut World| {
                     let record = target(&p, w);
                     let mut settings = settings_of(&p, w, &record);
                     let all = w.untrack(|w| w.get(p.settings.accounts));
@@ -959,7 +960,15 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                     settings["model"] = "".into();
                     settings["account"] = "".into();
                     browser(&p, w, record, settings);
-                });
+                };
+                // Once a service is chosen, Connect is the one main action.
+                if main {
+                    let row = main_buttons(w, s);
+                    primary(w, row, "Continue with ChatGPT", start);
+                } else {
+                    let row = buttons(w, s);
+                    action(w, row, "Continue with ChatGPT", start);
+                }
                 return;
             };
             words(w, s, "Finish in your browser");
@@ -992,7 +1001,7 @@ const SHOWN: usize = 8;
 
 /// Services with a key and local models in one search field. Nothing is listed until something is
 /// typed; choosing one asks only what it needs.
-fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<Value>>) {
     let s = section(w, body, "Services and local models");
     let accounts = p.settings.accounts;
     let count = w.memo(move |w| {
@@ -1008,7 +1017,6 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         }
     });
     let list = super::parts::list(w, s);
-    let chosen = w.signal(None::<Value>);
     let query = typed(w, search);
     // A different search starts a new choice. Discard the previous
     // connection form, including any key typed for that provider.
@@ -1020,23 +1028,47 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     only_when(w, list, move |w| !w.read(query).is_empty());
     // The services, kept while the answer stays the same: a new Accounts reply does not
     // rebuild the rows under a press.
-    let services = w.memo(move |w| json!({"providers": w.get(accounts)["providers"].clone()}));
+    let results = w.memo(move |w| {
+        let query = w.read(query);
+        if query.is_empty() {
+            return Vec::new();
+        }
+        array(&w.get(accounts)["providers"])
+            .iter()
+            .filter(|d| {
+                searchable(d)
+                    && (service(text(d, "label")).to_lowercase().contains(&query)
+                        || text(d, "id").to_lowercase().contains(&query))
+            })
+            .cloned()
+            .collect::<Vec<Value>>()
+    });
+    // Enter in Search opens one unambiguous result. Sending a key or
+    // connecting to a server takes a separate action in the chosen form.
+    look::on_submit(w, search, move |w| {
+        let query = w.read(query);
+        let matches = w.read(results);
+        let pick = if let [only] = matches.as_slice() {
+            Some(only)
+        } else {
+            let mut exact = matches.iter().filter(|d| {
+                service(text(d, "label")).to_lowercase() == query
+                    || text(d, "id").to_lowercase() == query
+            });
+            exact.next().filter(|_| exact.next().is_none())
+        };
+        if let Some(pick) = pick {
+            w.set(chosen, Some(pick.clone()));
+        }
+    });
     w.effect(move |w| {
-        let all = w.read(services);
+        let matches = w.read(results);
         let query = w.read(query);
         let picked = w.get(chosen);
         w.untrack(|w| {
             if query.is_empty() {
                 return;
             }
-            let matches: Vec<&Value> = array(&all["providers"])
-                .iter()
-                .filter(|d| {
-                    searchable(d)
-                        && (service(text(d, "label")).to_lowercase().contains(&query)
-                            || text(d, "id").to_lowercase().contains(&query))
-                })
-                .collect();
             if matches.is_empty() {
                 let said = in_list(w, list);
                 note(
@@ -1046,7 +1078,7 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 );
             }
             for d in matches.iter().take(SHOWN) {
-                let pick = (*d).clone();
+                let pick = d.clone();
                 row(
                     w,
                     list,
@@ -1100,11 +1132,14 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 .unwrap_or(Value::Null);
             let name = service(text(&d, "label"));
             let key = (text(&method, "kind") == "api_key").then(|| {
-                let value = line(w, form, "Key");
-                secret(w, value, &format!("{name} key"))
+                let value = look::column(w, form, 4.);
+                let label = format!("{name} key");
+                words(w, value, &label);
+                secret(w, value, &label)
             });
             let address = (text(&d, "id") == "ollama").then(|| {
-                let value = line(w, form, "Server");
+                let value = look::column(w, form, 4.);
+                words(w, value, "Ollama server");
                 let server = field(w, value, "Ollama server", text(&d, "endpoint"), 4096);
                 note(
                     w,
@@ -1114,8 +1149,11 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 server
             });
             let p = panel.clone();
-            let row = buttons(w, form);
-            action(w, row, "Connect", move |w| {
+            let row = main_buttons(w, form);
+            let connect = Rc::new(move |w: &mut World| {
+                if p.settings.connecting.get() {
+                    return;
+                }
                 let typed = key.map(|k| look::field_text(w, k)).unwrap_or_default();
                 if let Some(k) = key {
                     w.set_field_text(k, "");
@@ -1125,6 +1163,14 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                     .unwrap_or_else(|| d["endpoint"].clone());
                 connect_with(&p, w, text(&d, "id"), text(&method, "id"), endpoint, typed);
             });
+            if let Some(input) = key.or(address) {
+                let submit = connect.clone();
+                look::on_submit(w, input, move |w| submit(w));
+                if w.stage_focus == Some(panel.item) {
+                    w.focus_field(input);
+                }
+            }
+            primary(w, row, "Connect", move |w| connect(w));
         });
     });
 }
@@ -1153,6 +1199,7 @@ fn connect_with(
         other => other.to_string(),
     };
     let action = p.settings.begin_provider_action();
+    p.settings.connecting.set(true);
     w.set(note, "Saving…".into());
     let panel = p.clone();
     ask(
@@ -1175,6 +1222,7 @@ fn connection_result(p: &Rc<Panel>, w: &mut World, action: u64, reply: super::pa
     if p.settings.provider_action.get() != action {
         return;
     }
+    p.settings.connecting.set(false);
     said(w, p.settings.note, &reply, "Connected.");
     if reply.is_ok_and(|s| text(&s.visible, "saved").starts_with("Saved")) {
         connected(p, w);
@@ -1217,6 +1265,9 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let panel = p.clone();
     let row = buttons(w, s);
     action(w, row, "Connect endpoint", move |w| {
+        if panel.settings.connecting.get() {
+            return;
+        }
         let url = look::field_text(w, endpoint);
         if url.trim().is_empty() {
             w.set(panel.settings.note, "Enter the endpoint URL first.".into());
@@ -1292,13 +1343,12 @@ mod tests {
     use crate::session::test_stage;
     use lince_content::rows::Role;
 
-    #[test]
-    fn a_late_connection_cannot_replace_the_next_service_or_its_input() {
+    fn service_stage(size: [f32; 2]) -> (lince_content::harness::StageDouble, Rc<Panel>) {
         let host = Rc::new(std::cell::OnceCell::new());
         let mounted = host.clone();
-        let mut stage =
+        let stage =
             test_stage(
-                [880., 660.],
+                size,
                 Rc::new(move |w, item, root| {
                     let p = Panel::new(w, item, "design", "", "");
                     w.set(p.settings.providers, Providers::Connect);
@@ -1310,27 +1360,86 @@ mod tests {
                     assert!(mounted.set(p).is_ok());
                 }),
             );
-        let panel = host.get().unwrap();
+        (stage, host.get().unwrap().clone())
+    }
+
+    #[test]
+    fn a_short_form_discards_a_submitted_key_and_accepts_a_retry() {
+        let (mut stage, panel) = service_stage([420., 520.]);
         let search = stage.find(Role::TextInput, "Search providers").unwrap();
-        stage.w().set_field_text(search, "ollama");
+        stage.click(Role::TextInput, "Search providers").unwrap();
+        stage.w().set_field_text(search, "cloud");
         stage.pump();
-        stage.click(Role::Button, "Ollama").unwrap();
+        stage.press(lince_content::text::keys::keysym::RETURN);
         stage.pump();
+        let key = stage.find(Role::TextInput, "Ollama Cloud key").unwrap();
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(key));
+        assert!(stage.w().rows.semantics[&key].secret);
+        assert!(!panel.settings.connecting.get());
+        stage.w().set_field_text(key, "first-draft");
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.pump();
+        assert_eq!(stage.w().field_text(key), Some(""));
+        let action = panel.settings.provider_action.get();
+        assert!(panel.settings.connecting.get());
+        connection_result(&panel, stage.w(), action, Err("Check your key.".into()));
+        stage.pump();
+        assert!(!panel.settings.connecting.get());
+        stage.w().set_field_text(key, "second-draft");
         stage.click(Role::Button, "Connect").unwrap();
         stage.pump();
+        assert_ne!(panel.settings.provider_action.get(), action);
+        assert!(panel.settings.connecting.get());
+        assert_eq!(stage.w().field_text(key), Some(""));
+    }
+
+    #[test]
+    fn a_late_connection_cannot_replace_the_next_service_or_its_input() {
+        let (mut stage, panel) = service_stage([880., 660.]);
+        let search = stage.find(Role::TextInput, "Search providers").unwrap();
+        stage.click(Role::TextInput, "Search providers").unwrap();
+        stage.w().set_field_text(search, "ollam");
+        stage.pump();
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.pump();
+        assert!(stage.find(Role::TextInput, "Ollama server").is_none());
+        assert!(stage.find(Role::TextInput, "Ollama Cloud key").is_none());
+        stage.w().set_field_text(search, "ollama");
+        stage.pump();
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.pump();
+        let server = stage.find(Role::TextInput, "Ollama server").unwrap();
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(server));
+        assert!(stage.find(Role::Label, "Ollama server").is_some());
+        let connect = stage.find(Role::Button, "Connect").unwrap();
+        let browser = stage.find(Role::Button, "Continue with ChatGPT").unwrap();
+        let w = stage.w();
+        assert!(w.styles.v(w.rows.vstyle[connect as usize]).border > 0.);
+        assert_eq!(w.styles.v(w.rows.vstyle[browser as usize]).border, 0.);
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.pump();
         let action = panel.settings.provider_action.get();
+        assert!(panel.settings.connecting.get());
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.click(Role::Button, "Connect").unwrap();
+        stage.pump();
+        assert_eq!(panel.settings.provider_action.get(), action);
         let status = stage.find(Role::Label, "Connect status").unwrap();
         assert_eq!(stage.w().rows.text[&status].text.as_ref(), "Saving…");
         stage.click(Role::Button, "Ollama Cloud").unwrap();
         stage.pump();
         let key = stage.find(Role::TextInput, "Ollama Cloud key").unwrap();
+        assert!(!panel.settings.connecting.get());
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(key));
+        assert!(stage.find(Role::Label, "Ollama Cloud key").is_some());
+        assert!(stage.find(Role::Label, "Ollama server").is_none());
         stage.w().set_field_text(key, "draft");
         let saved = crate::session::Status {
             visible: json!({"saved":"Saved.","accounts":[{"id":"local"}]}),
             tokens: BTreeMap::new(),
         };
         for reply in [Err("No models".into()), Ok(Arc::new(saved))] {
-            connection_result(panel, stage.w(), action, reply);
+            connection_result(&panel, stage.w(), action, reply);
             stage.pump();
             assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
             assert_eq!(

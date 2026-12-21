@@ -60,6 +60,8 @@ pub(super) struct State {
     providers: Signal<Providers>,
     /// Only the last operation on the current provider page owns its status.
     pub(super) provider_action: Cell<u64>,
+    /// Enter and a click on Connect submit the same form.
+    connecting: Cell<bool>,
     /// The Fiote whose page is open on Fiotes.
     open: Signal<Option<String>>,
     /// The last Accounts answer: accounts, providers and provider diagnostics.
@@ -109,6 +111,7 @@ impl State {
         Self {
             providers: w.signal(Providers::List),
             provider_action: Cell::new(0),
+            connecting: Cell::new(false),
             open: w.signal(None),
             accounts: w.signal(Arc::new(Value::Null)),
             list: w.signal(None),
@@ -141,6 +144,7 @@ impl State {
     }
 
     pub(super) fn begin_provider_action(&self) -> u64 {
+        self.connecting.set(false);
         let next = self.provider_action.get().wrapping_add(1);
         self.provider_action.set(next);
         next

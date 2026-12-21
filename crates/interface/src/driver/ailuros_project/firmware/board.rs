@@ -409,6 +409,45 @@ fn explain(
     Ok(found)
 }
 
+/// The Cargo worker can read the frozen firmware tree. It cannot see
+/// the project's net list, library pads or connector assignments. Check
+/// those while the project is open, before dispatch and before adoption.
+pub(super) fn ready_for_target(session: &Session, controller: &Controller) -> Result<(), String> {
+    let (target, _, pins) = target_and_pins(session, controller)?;
+    if pins.nets().is_empty() && revision_of(session, controller)?.is_none() {
+        // The unbound starter is still useful for a bench build. The
+        // resulting artifact has no board revision and cannot be installed.
+        return Ok(());
+    }
+    if target.transport == "wired" {
+        let nets = super::super::circuit::net_names(session)?;
+        pins.wired(&nets)?;
+    }
+    let local = controller.placement.rsplit('/').next().unwrap_or_default();
+    let slot = session.scene().placements.keys().copied()
+        .find(|slot| slot.to_string() == local)
+        .ok_or("The controller placement is absent from this project.")?;
+    let conflicts = explain(session, session.project(), slot, controller)?;
+    if !conflicts.is_empty() {
+        return Err(conflicts.join(" · "));
+    }
+    Ok(())
+}
+
+/// These local inputs support a board assignment, but are not compiler
+/// inputs. Only their identities and digests enter the build history.
+pub(super) fn wiring_inputs<'a>(session: &'a Session, controller: &Controller) -> Vec<&'a str> {
+    if session.bytes_of(&controller.path(REVISION)).is_none() {
+        return Vec::new();
+    }
+    session.sources().keys().map(String::as_str).filter(|path| {
+        matches!(*path, connectors::PATH | lince_ailuros_project::scene::PATH | lince_ailuros::firmware::PATH)
+            || (path.starts_with("electronics/")
+                && (path.ends_with(".kicad_sch") || path.ends_with(".kicad_sym")
+                    || path.ends_with("/sym-lib-table")))
+    }).collect()
+}
+
 /// What the answers say before `Bind board`.
 const NOT_BOUND: &str = "no verified board revision yet · record the board in hand and press Bind \
                          board";
@@ -680,6 +719,60 @@ mod tests {
             buses: String::new(),
             source: "board silkscreen".into(),
             evidence_revision: "1".into(),
+        }
+    }
+
+    #[test]
+    fn target_request_checks_the_sheet_and_rejects_a_late_connector_change() {
+        use super::super::build;
+        let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).unwrap();
+        let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();
+        let project = session.project().clone();
+        let (design, placed) =
+            super::super::super::placements::place_in(&mut session, &project, None, "Fixture", 1)
+                .unwrap();
+        let ObjectKey::Definition(design) = design.key else { panic!("design") };
+        let ObjectKey::Placement(slot) = placed[0].key else { panic!("slot") };
+        define(&mut session, design, "1 IO4 gpio; 2 IO3 gpio; 3 IO8 gpio");
+        let controller = super::super::add_in(&mut session, slot, &slot.to_string(), "Monitor").unwrap();
+        let mut pins = lince_ailuros::project::c3::starter_bindings();
+        let set = |s: &mut Session, p: &PinBindings| {
+            let bytes = p.bytes(lince_ailuros::profile::Chip::Esp32C3).unwrap();
+            stage_in(s, vec![(controller.path("pins.json"), bytes)], "Map pin").unwrap();
+        };
+        // Use the example only for the pin, pad and net identities. No hardware is connected.
+        let sheet = Sheet::of(&session).unwrap();
+        for (signal, number) in [("sensor", 2), ("sensor_present", 1), ("indicator", 3)] {
+            let terminal = sheet.resolve(&format!("J1.{number}")).unwrap();
+            let display = sheet.display(&terminal);
+            let label = display.rsplit_once('(').unwrap().1.strip_suffix(')').unwrap();
+            pins.by_signal.get_mut(signal).unwrap().net = Some(label.into());
+        }
+        assert_eq!(pins.by_signal["sensor"].net.as_deref(), Some("SENSE"));
+        set(&mut session, &pins);
+        assert_eq!(build::spec(&session, &controller).unwrap_err(), NOT_BOUND);
+        bind_in(&mut session, &controller, &typed(
+            "4 1 GPIO4 VDD3P3_CPU J1.1; 3 2 GPIO3 VDD3P3_CPU J1.2; 8 3 GPIO8 VDD3P3_CPU J1.3",
+        )).unwrap();
+        let accepted = build::spec(&session, &controller).unwrap();
+        assert!(accepted.read.keys().all(|p| p.starts_with("firmware/")));
+        let source = super::super::sources_now(&session, &controller);
+        let frozen = build::target_digest(&session, &controller, &source);
+        // The compiler files have not changed, but the installed contact no longer qualifies.
+        define(&mut session, design, "1 IO4 gpio; 2 IO3 gpio voltage=1.8 V range=0..1.8; 3 IO8 gpio");
+        assert_eq!(source, super::super::sources_now(&session, &controller));
+        assert_ne!(frozen, build::target_digest(&session, &controller, &source));
+        let refusal = build::spec(&session, &controller).unwrap_err();
+        assert!(refusal.contains("rated 1.8 V"), "{refusal}");
+        build::host_tests_spec(&session, &controller).unwrap();
+        define(&mut session, design, "1 IO4 gpio; 2 IO3 gpio; 3 IO8 gpio");
+        build::spec(&session, &controller).unwrap();
+        // An existing name on a different pad and an absent name are distinct errors.
+        for (name, why) in [("VIN", "but J1 pin 2 is on SENSE"), ("MISSED", "which the sheet does not have")] {
+            pins.by_signal.get_mut("sensor").unwrap().net = Some(name.into());
+            set(&mut session, &pins);
+            let refusal = build::spec(&session, &controller).unwrap_err();
+            assert!(refusal.contains(why), "{name}: {refusal}");
         }
     }
 

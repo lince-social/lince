@@ -1088,6 +1088,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-module-reassignment.case"),
     ),
     (
+        "ailuros-firmware-pins.case",
+        include_str!("../../cases/ailuros-firmware-pins.case"),
+    ),
+    (
         "ailuros-blink-room.case",
         include_str!("../../cases/ailuros-blink-room.case"),
     ),
@@ -2728,6 +2732,7 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_firmware_pins",
             "ailuros_module_reassignment",
             "ailuros_component_behavior", "ailuros_component_behavior_reopen",
             "ailuros_service_options",
@@ -3010,7 +3015,8 @@ mod tests {
                 "ailuros_member_inventory",
                 "ailuros_member_inventory_reopen",
                 "ailuros_service_options",
-                "ailuros_module_reassignment"
+                "ailuros_module_reassignment",
+                "ailuros_firmware_pins"
             ],
             "the phase journeys and installed studies come last"
         );
@@ -3072,6 +3078,7 @@ mod tests {
             "ailuros_member_inventory_reopen",
             "ailuros_service_options",
             "ailuros_module_reassignment",
+            "ailuros_firmware_pins",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");

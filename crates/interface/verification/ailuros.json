@@ -9639,6 +9639,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Generate a C3 project from the Inspector, resolve pin names on the real sheet, and edit the entry point in the IDE.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_firmware_pins"
+     },
+     "positive": "Define a GPIO connector, create the 15 files, select the target, bind all three nets, replace a source line, save and refresh.",
+     "failure": "Refuse a plain design, duplicate firmware, GPIO collision, missing net and absent board revision.",
+     "expected": "The project gets exactly one source edit and five separate unrun results. Neither rejected build starts a worker.",
+     "independent": "Divider has SENSE, VIN and RET. It has no RET_typo. The generated project carries the ESP32-C3 target and no installation record.",
+     "units": "GPIO numbers, named nets, source files and edit counts",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },
@@ -10133,6 +10148,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "The target request and its result depend on the actual pin, library pad, sheet and installed connector.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/firmware/board.rs",
+       "name": "target_request_checks_the_sheet_and_rejects_a_late_connector_change"
+      }
+     },
+     "positive": "Bind the three monitor contacts on J1 to the named divider nets.",
+     "failure": "Change just a connector to 1.8 V, then assign an existing wrong net and one missing net.",
+     "expected": "Reject every conflict before dispatch, invalidate a running target result and keep host tests available.",
+     "independent": "The compiler receives only firmware files. The 3.3 V domain exceeds the changed 1.8 V contact. J1.2 carries SENSE, not VIN.",
+     "units": "signals, package pins, net names and V",
+     "tolerance": "exact",
+     "evidence": "Interface test records accepted and refused target requests on the built-in divider.",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]

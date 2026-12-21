@@ -1,0 +1,147 @@
+# Ailuros 14. A synthetic controller borrows the divider sheet for name checks.
+# The schematic alone grants no installation or board approval.
+case ailuros_firmware_pins
+tags ailuros-journey
+timeout 210
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Monitor"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Monitor*"
+
+click field "Design name" in "Ailuros Project"
+key Ctrl+A
+type "Monitor"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Monitor) has no connector"
+click button "Add Rust firmware" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "No firmware was added: * is not a controller: no connector of its design has a gpio contact.*"
+wait for label "Firmware project" in "Ailuros Project" value "none · * has no Rust firmware*"
+
+click field "Connector name" in "Ailuros Project"
+key Ctrl+A
+type "JCTRL"
+click field "Connector gender" in "Ailuros Project"
+key Ctrl+A
+type "socket"
+click field "Keyed" in "Ailuros Project"
+key Ctrl+A
+type "yes"
+click field "Frame x (m)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Frame y (m)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Frame z (m)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Frame turn x (°)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Frame turn y (°)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Frame turn z (°)" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 IO3 gpio; 2 IO4 gpio; 3 IO9 gpio; 4 GND return"
+click field "Evidence source" in "Ailuros Project"
+key Ctrl+A
+type "monitor fixture"
+click field "Evidence revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "JCTRL socket keyed *"
+click button "Add Rust firmware" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added a Rust firmware project for * in firmware/*/: a no_std Cargo project for the ESP32-C3 with a wired starter pin map. Nothing was compiled, installed or enrolled."
+wait for label "Firmware project" in "Ailuros Project" value "firmware/*/ · 15 file(s) · board esp32-c3-devkitm-1 · chip esp32c3 · target riscv32imc-unknown-none-elf · wired transport"
+click button "Add Rust firmware" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "No firmware was added: This controller already has Rust firmware in firmware/*"
+wait for button "Select target" in "Ailuros Project" value "esp32c3 · esp32c3 · riscv32imc-unknown-none-elf"
+click button "Select target" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "firmware/*/ now targets esp32c3. Results from before this change are stale."
+wait for label "Wired build check" in "Ailuros Project" value "not ready · A wired build needs every pin on an actual net: *indicator*GPIO8*names no net*sensor*GPIO3*names no net*sensor_present*GPIO4*names no net"
+
+# Exercise the net-name check in isolation. Every contact below is an input.
+# Checking a sheet name confers no electrical rating or permission to write a board.
+click field "Firmware net" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Map pin" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mapped sensor to GPIO3.*"
+click field "Signal" in "Ailuros Project"
+key Ctrl+A
+type "sensor_present"
+click field "GPIO" in "Ailuros Project"
+key Ctrl+A
+type "4"
+click field "Pin role" in "Ailuros Project"
+key Ctrl+A
+type "input"
+click field "Firmware net" in "Ailuros Project"
+key Ctrl+A
+type "VIN"
+click button "Map pin" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mapped sensor_present to GPIO4.*"
+click field "Signal" in "Ailuros Project"
+key Ctrl+A
+type "indicator"
+click field "Firmware net" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Map pin" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The pin map was not changed: *both claim GPIO4*"
+wait for label "Mapped pins" in "Ailuros Project" value "indicator · GPIO8 · output · no net*sensor · GPIO3 · analog · net SENSE*sensor_present · GPIO4 · input · net VIN"
+click field "GPIO" in "Ailuros Project"
+key Ctrl+A
+type "9"
+click field "Firmware net" in "Ailuros Project"
+key Ctrl+A
+type "RET_typo"
+click button "Map pin" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mapped indicator to GPIO9.*"
+wait for label "Wired build check" in "Ailuros Project" value "not ready · *indicator*GPIO9*RET_typo*which the sheet does not have"
+click button "Build target" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing was built: *indicator*GPIO9*RET_typo*which the sheet does not have."
+click field "Firmware net" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Map pin" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mapped indicator to GPIO9.*"
+wait for label "Mapped pins" in "Ailuros Project" value "indicator · GPIO9 · input · net RET*sensor · GPIO3 · analog · net SENSE*sensor_present · GPIO4 · input · net VIN"
+wait for label "Wired build check" in "Ailuros Project" value "every pin is on an actual net of the sheet"
+click button "Build target" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing was built: no verified board revision yet · record the board in hand and press Bind board."
+
+wait for label "Host tests" in "Ailuros Project" value "not run · *"
+wait for label "Target build" in "Ailuros Project" value "not run · *"
+wait for label "Simulation" in "Ailuros Project" value "not run · *"
+wait for label "Installation" in "Ailuros Project" value "not run · *"
+wait for label "Enrollment" in "Ailuros Project" value "not run · *"
+
+click button "Edit in IDE · main.rs" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened firmware/*/src/main.rs in the IDE, read from this project with no file grant.*"
+wait for button "Save" in "IDE Castle"
+front group "IDE Castle"
+click button "Find" in "IDE Castle"
+click field "Find text" in "IDE Castle"
+key Ctrl+A
+type "The board shell for"
+click field "Replacement text" in "IDE Castle"
+key Ctrl+A
+type "The monitor shell for"
+click button "Replace all" in "IDE Castle"
+wait for label "IDE status" in "IDE Castle" value "Replaced 1"
+click button "Save" in "IDE Castle"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Staged firmware/*/src/main.rs from the IDE as one edit: Undo takes it back. Save revision writes it into the project file."
+click button "Refresh file" in "IDE Castle"
+wait for label "IDE status" in "IDE Castle" value "Read from the open project."
+click button "Save" in "IDE Castle"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "firmware/*/src/main.rs is unchanged*"
+front group "Ailuros Project"

@@ -584,7 +584,15 @@ fn results(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             if let Some(line) = device_evidence(&shared.session.borrow(), &controller, stage) {
                 return Arc::from(line);
             }
-            let now = sources_now(&shared.session.borrow(), &controller);
+            let now = {
+                let session = shared.session.borrow();
+                let source = sources_now(&session, &controller);
+                if stage == Stage::TargetBuild {
+                    build::target_digest(&session, &controller, &source)
+                } else {
+                    source
+                }
+            };
             let kept = firmware(w);
             let results = kept.results.borrow();
             let line = results

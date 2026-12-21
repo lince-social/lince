@@ -130,10 +130,25 @@ impl Purpose {
     }
 }
 
+/// A new pad assignment, connector or sheet can invalidate a wired build
+/// even when none of the files sent to the compiler changed.
+pub(super) fn target_digest(session: &Session, controller: &Controller, firmware: &str) -> String {
+    let local = super::board::wiring_inputs(session, controller);
+    if local.is_empty() {
+        return firmware.to_owned();
+    }
+    fw::sources(
+        std::iter::once(("firmware", firmware.as_bytes())).chain(
+            local.into_iter().map(|path| (path, session.sources()[path].digest.as_bytes())),
+        ),
+    )
+}
+
 /// The build of `controller` as the session stands: every source frozen by digest and carried as
 /// text, with the project's identity and revision. Refused when a source is not text or carries
 /// a credential.
 pub(crate) fn spec(session: &Session, controller: &Controller) -> Result<JobSpec, String> {
+    super::board::ready_for_target(session, controller)?;
     job(session, controller, Purpose::Target)
 }
 
@@ -754,10 +769,15 @@ fn landed(w: &mut World, reply: Reply) {
             let staged = {
                 let mut session = shared.session.borrow_mut();
                 let files = sources(&session, &controller);
-                members(&controller, &files, outputs).and_then(|(record, members)| {
-                    stage(&mut session, &record, members)?;
-                    Ok(record)
-                })
+                let now = super::sources_now(&session, &controller);
+                if target_digest(&session, &controller, &now) != digest {
+                    Err("The firmware or its board connections changed during the build.".to_owned())
+                } else {
+                    members(&controller, &files, outputs).and_then(|(record, members)| {
+                        stage(&mut session, &record, members)?;
+                        Ok(record)
+                    })
+                }
             };
             match staged {
                 Ok(record) => (
@@ -832,7 +852,16 @@ fn stage(
     record: &Record,
     members: Vec<(String, Vec<u8>)>,
 ) -> Result<(), String> {
-    let inputs: Vec<String> = record.sources.keys().cloned().collect();
+    if record.project != session.project().to_string() {
+        return Err("The target record belongs to another project.".into());
+    }
+    let controller = Controller {
+        placement: record.placement.clone(),
+        folder: record.folder.clone(),
+    };
+    super::board::ready_for_target(session, &controller)?;
+    let mut inputs: Vec<String> = record.sources.keys().cloned().collect();
+    inputs.extend(super::board::wiring_inputs(session, &controller).into_iter().map(str::to_owned));
     let producer = format!(
         "lince C3 chain: {}",
         record
@@ -877,7 +906,15 @@ fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose) {
         Ok(asked) => asked,
         Err(why) => return v.say(w, format!("Nothing was built: {why}.")),
     };
-    let digest = super::sources_now(&shared.session.borrow(), &controller);
+    let digest = {
+        let session = shared.session.borrow();
+        let source = super::sources_now(&session, &controller);
+        if purpose == Purpose::Target {
+            target_digest(&session, &controller, &source)
+        } else {
+            source
+        }
+    };
     // Access is rechecked now, at execution: the runner's report is offered again first.
     let runner = super::super::tools::runner(w);
     let started = {
@@ -925,6 +962,15 @@ fn status(w: &mut World, v: &Castle, purpose: Purpose) -> Arc<str> {
         return Arc::from("none · select a controller with Rust firmware");
     };
     let key = said_key(&controller, purpose);
+    if purpose == Purpose::Target {
+        let session = shared.session.borrow();
+        let path = controller.path(record::FILE);
+        if session.bytes_of(&path).is_some()
+            && let Err(why) = session.require_current(&path)
+        {
+            return Arc::from(why);
+        }
+    }
     if let Some((_, _, said)) = builds(w)
         .said
         .borrow()

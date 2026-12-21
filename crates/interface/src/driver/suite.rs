@@ -904,6 +904,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-tools-provider.case"),
     ),
     (
+        "ailuros-physical-provider.case",
+        include_str!("../../cases/ailuros-physical-provider.case"),
+    ),
+    (
         "ailuros-fmu.case",
         include_str!("../../cases/ailuros-fmu.case"),
     ),
@@ -2848,6 +2852,7 @@ mod tests {
         let names: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
         // A case that needs separately installed tools runs only where they were installed.
         assert!(!names.contains(&"ailuros_tools_provider"), "{names:?}");
+        assert!(!names.contains(&"ailuros_physical_provider"), "{names:?}");
         assert!(!names.contains(&"ailuros_fmu"), "{names:?}");
         assert!(!names.contains(&"ailuros_fmu_reopen"), "{names:?}");
         assert!(!names.contains(&"ailuros_package_repeat"), "{names:?}");

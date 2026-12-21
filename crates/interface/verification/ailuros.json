@@ -16101,6 +16101,21 @@
      "tolerance": "exact",
      "evidence": "Project import, native job and independent VCD read through the input-pin and result tracks.",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Review the registered alternative alongside the fitted camera",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_physical_provider"
+     },
+     "positive": "Save measured and exhaustive variants and compare them with real Icarus tools in the installed editor.",
+     "failure": "Withhold the chip controls when only the combinational trace exists.",
+     "expected": "Both independent comparisons pass and PX-03 stays fitted.",
+     "independent": "Use the 40 packed samples and the two 8-bit input spaces, including unknown and high impedance probes.",
+     "units": "pairs and edge latency",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."
@@ -16186,6 +16201,39 @@
      "tolerance": "Exact vector and timestamp, including the first overflow and unknown states",
      "evidence": "Provider versions and digests, source and VCD hashes, comparison and first difference in icarus-reference.log",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Keep target implementation distinct from a verified simulation",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_physical_provider"
+     },
+     "positive": "Bind the fitted module, save separate testbench and design members, verify Icarus and read the independent trace.",
+     "failure": "Ask to synthesize before selecting Yosys. Do not report a hardware result.",
+     "expected": "The trace remains current, while synthesis has no report.",
+     "independent": "Read the result at 511 ns with a 1 ps clock tick and compare the 8-bit value to saturating addition.",
+     "units": "fs per tick and binary value",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Check real Yosys LUT mapping under the reviewed profile",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/fpga.rs",
+       "name": "xor_cell_with_yosys"
+      }
+     },
+     "positive": "Pass a two-input XOR through the selected iCE40 synthesizer.",
+     "failure": "Fail a missing or incorrect lookup table count.",
+     "expected": "Exactly one SB_LUT4 implements XOR.",
+     "independent": "The four-entry exclusive-or truth table fits in one four-input lookup table.",
+     "units": "cells",
+     "tolerance": "exact counts and format checks",
+     "evidence": "The Actions FPGA reference log records executable digests, tool results and the first failing comparison.",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."
@@ -16252,6 +16300,21 @@
      "units": "8-bit counts and ns",
      "tolerance": "Exact vector and timestamp, including the first overflow and unknown states",
      "evidence": "Provider versions and digests, source and VCD hashes, comparison and first difference in icarus-reference.log",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Read the carry boundary without a synthesis provider",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_physical_provider"
+     },
+     "positive": "Select the camera and compare every 8-bit pair in Icarus, then inspect its VCD cursor.",
+     "failure": "Attempt synthesis without a provider and read the same sample again.",
+     "expected": "At tick 511000, tb.dut.result remains 11111111. Synthesis is unavailable.",
+     "independent": "The raster order gives 1 and 255 at index 511. Saturation gives 255 and truncation would give zero.",
+     "units": "vectors, ticks and bits",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
@@ -16581,6 +16644,42 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Place and route a known XOR on the HX8K",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/fpga.rs",
+       "name": "xor_pads_with_nextpnr"
+      }
+     },
+     "positive": "Confine a three-pin, one-gate netlist and explicit package constraints.",
+     "failure": "Reject a missing route, bad timing table or missing IO.",
+     "expected": "Three IOs and at least one logic cell are occupied.",
+     "independent": "The two named inputs and one output require three distinct IO sites.",
+     "units": "occupied cells",
+     "tolerance": "exact counts and format checks",
+     "evidence": "The Actions FPGA reference log records executable digests, tool results and the first failing comparison.",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Bind the full registered netlist to CT256 pins and measured timing",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/fpga.rs",
+       "name": "registered_ice40_build_repeats_without_adopting_unwired_hardware"
+      }
+     },
+     "positive": "Elaborate, synthesize, route and convert the verified registered adder with actual offline tools.",
+     "failure": "Reject incomplete registers, missing package pins, missing timing, crossings, negative slack or a changed constraint.",
+     "expected": "All 24 data registers, 25 IO sites and the one 25 MHz clock are present. The clock edit invalidates the configuration.",
+     "independent": "Two eight-bit input banks, one eight-bit output bank, and one additional clock pin fix these counts.",
+     "units": "registers, pins, MHz and ns",
+     "tolerance": "exact identity and counts, nonnegative reported slack",
+     "evidence": "The Actions FPGA reference log records executable digests, tool results and the first failing comparison.",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."
@@ -16663,6 +16762,42 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Check the offline configuration converter independently",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/fpga.rs",
+       "name": "empty_image_with_icepack"
+      }
+     },
+     "positive": "Use the selected IceStorm release to convert an empty educational HX8K device.",
+     "failure": "Reject missing, truncated or malformed images and a missing configuration sync word.",
+     "expected": "The configuration includes the iCE40 sync word and meets the binary size bounds.",
+     "independent": "Compare the leading bytes against the expected 7e aa 99 7e marker.",
+     "units": "bytes and sync word",
+     "tolerance": "exact counts and format checks",
+     "evidence": "The Actions FPGA reference log records executable digests, tool results and the first failing comparison.",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Demand a fresh byte-identical build and keep the physical machine unapproved",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/physical/reference/fpga.rs",
+       "name": "registered_ice40_build_repeats_without_adopting_unwired_hardware"
+      }
+     },
+     "positive": "Regenerate the image from the saved, clocked design, technology files and constraints in fresh confined jobs.",
+     "failure": "A successful image does not authorize the 25 unwired connections. A changed clock withdraws the build.",
+     "expected": "The independent image has the exact same bytes and SHA-256. Adoption fails and PX-03 stays fitted.",
+     "independent": "Repeat from source through conversion with seed one. Check the device connections independently of the image.",
+     "units": "bytes, digest and unmapped pins",
+     "tolerance": "exact identity and counts, nonnegative reported slack",
+     "evidence": "The Actions FPGA reference log records executable digests, tool results and the first failing comparison.",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."
@@ -16744,6 +16879,21 @@
      "units": "samples, pairs and edges",
      "tolerance": "exact",
      "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Open and withdraw physical design for the exact pair of reviewed studies",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_physical_provider"
+     },
+     "positive": "Verify the exhaustive and registered pixel traces and accept the matching measured tile for a chip review.",
+     "failure": "Decline an absent registered report and hide physical design on selection of an unreviewed study.",
+     "expected": "Physical design names the measured and exhaustive studies, disappears on a mismatched selection and is restored for the original pair.",
+     "independent": "The recorded tile, the independent full Icarus trace and the registered one-edge check are separately required.",
+     "units": "study names, pairs and edges",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],

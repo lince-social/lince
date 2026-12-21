@@ -929,9 +929,12 @@ jobs:
       - name: Verify the buffer and route the registered pixel adder with OpenROAD and OpenSTA
         if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}
         run: bash .github/ailuros-silicon.sh
+      - name: Map, route and rebuild the registered pixel adder offline on iCE40
+        if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}
+        run: bash .github/ailuros-fpga.sh
       - name: Report any refused simulator calls
         if: failure()
-        run: sudo journalctl -k --grep='(type=1326|SECCOMP).*comm="(ngspice|iverilog|ivl|ivlpp|vvp|openroad|sta|sh|dash)"' --no-pager || true
+        run: sudo journalctl -k --grep='(type=1326|SECCOMP).*comm="(ngspice|iverilog|ivl|ivlpp|vvp|openroad|sta|yosys|nextpnr-ice40|icepack|sh|dash)"' --no-pager || true
       - name: Upload the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

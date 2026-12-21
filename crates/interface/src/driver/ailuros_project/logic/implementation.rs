@@ -1,6 +1,6 @@
 //! Reproducible design-only jobs. Physical programming is outside every
 //! invocation in this module. Each job owns a separate receipt and outputs.
-mod adoption;
+pub(super) mod adoption;
 mod pins;
 mod registered;
 use super::super::tools::External;

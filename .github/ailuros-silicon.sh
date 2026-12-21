@@ -50,7 +50,8 @@ version=${version%%-*}
 bash .github/ailuros-workers.sh env LINCE_SILICON_BIN="$scratch/bin" \
     LINCE_SILICON_KIT="$scratch/kit" LINCE_ICARUS_VERSION="$version" "$harness" \
     --ignored driver::ailuros_project::tools::known::silicon::tests:: \
-    driver::ailuros_project::logic::physical::reference:: \
+    driver::ailuros_project::logic::physical::reference::registered_handoff_with_icarus \
+    driver::ailuros_project::logic::physical::reference::flow:: \
     --test-threads=1 --show-output 2>&1 | tee -a "$log"
 grep -F 'registered_handoff_with_icarus ... ok' "$log"
 grep -F 'route_and_time_registered_pixels ... ok' "$log"

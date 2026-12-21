@@ -47,7 +47,7 @@ impl External {
     }
     #[cfg(test)]
     pub(in crate::driver::ailuros_project) fn icarus_reference(id: &str) -> Self {
-        assert!(matches!(id, "icarus.compile" | "icarus.simulate"));
+        assert!(matches!(id, "icarus.compile" | "icarus.simulate" | "icarus.elaborate"));
         let version = std::env::var("LINCE_ICARUS_VERSION").expect("Icarus package version");
         Self::reference(id, PathBuf::from("/usr/bin"), version)
     }
@@ -64,6 +64,30 @@ impl External {
         let digest = blake3::hash(&std::fs::read(&path).unwrap()).to_hex().to_string();
         let shim = std::env::var_os("LINCE_BOUNDED_WORKER").expect("bounded worker").into();
         Self { adapter, program: known::Program { path, version }, digest, shim }
+    }
+
+    #[cfg(test)]
+    pub(in crate::driver::ailuros_project) fn fpga_reference(id: &str) -> Self {
+        let (location, version) = match id {
+            "yosys.synthesize" => ("LINCE_YOSYS_BIN", "0.62"),
+            "nextpnr.ice40" => ("LINCE_NEXTPNR_BIN", "0.10"),
+            "icepack.bitstream" => ("LINCE_ICEPACK_BIN", "f31c39cc2eadd0ab7f29f34becba1348ae9f8721"),
+            _ => panic!("unexpected FPGA stage {id}"),
+        };
+        let bin = PathBuf::from(std::env::var_os(location).expect(location));
+        Self::reference(id, bin, version.into())
+    }
+
+    #[cfg(test)]
+    pub(in crate::driver::ailuros_project) fn check_fpga(&self) -> Result<String, String> {
+        let test = match self.adapter.id {
+            "yosys.synthesize" => known::Known::Yosys(self.program.clone()),
+            "nextpnr.ice40" => known::Known::Route(self.program.clone()),
+            "icepack.bitstream" => known::Known::Pack(self.program.clone()),
+            _ => return Err("Select a synthesis, routing or conversion tool.".into()),
+        };
+        self.fingerprint()?;
+        test.run(&self.shim)
     }
 
     pub fn pin(&self) -> String {

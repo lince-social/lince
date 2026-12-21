@@ -3,7 +3,11 @@
 use super::*;
 use lince_ailuros_project::logic::{self as policy, Choice, Programming, Rebuild};
 
-fn rebuild(w: &mut World, s: &Session, id: String) -> Result<Job, String> {
+pub(in crate::driver::ailuros_project::logic) fn rebuild(
+    s: &Session,
+    id: String,
+    mut select: impl FnMut(&'static str) -> Result<External, String>,
+) -> Result<Job, String> {
     let k = Key::new(Native::KIND, &id)?;
     let c = k.read::<Spec>(s)?;
     let mut inputs = k.inputs(s, [])?;
@@ -48,9 +52,9 @@ fn rebuild(w: &mut World, s: &Session, id: String) -> Result<Job, String> {
     if pins != bytes(s, &id, "applied.pcf.txt")? {
         return Err("Reapply the updated package pins.".into());
     }
-    let synth = External::select(w, "yosys.synthesize")?;
-    let place = External::select(w, "nextpnr.ice40")?;
-    let pack = External::select(w, "icepack.bitstream")?;
+    let synth = select("yosys.synthesize")?;
+    let place = select("nextpnr.ice40")?;
+    let pack = select("icepack.bitstream")?;
     for (stage, tool) in [
         ("synthesis", &synth),
         ("routing", &place),
@@ -133,7 +137,9 @@ fn rebuild(w: &mut World, s: &Session, id: String) -> Result<Job, String> {
     }))
 }
 
-fn choice(s: &Session, id: String, observation: String) -> Result<(Choice, String), String> {
+pub(in crate::driver::ailuros_project::logic) fn choice(
+    s: &Session, id: String, observation: String,
+) -> Result<(Choice, String), String> {
     let k = Key::new(Native::KIND, &id)?;
     let c = k.read::<Spec>(s)?;
     let mut inputs = k.inputs(s, [])?;
@@ -202,7 +208,7 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, form: form
                 return view.say(w, "Open the project first.");
             };
             let id = string(w, form.id);
-            let task = rebuild(w, &shared.session.borrow(), id);
+            let task = rebuild(&shared.session.borrow(), id, |adapter| External::select(w, adapter));
             match task {
                 Err(e) => view.say(w, e),
                 Ok(job) => {

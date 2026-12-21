@@ -1,0 +1,182 @@
+# A fitted camera supplies the measured tile. The registered design can be
+# considered for a chip only after the exhaustive and clocked comparisons.
+case ailuros_physical_provider
+tags ailuros-provider
+timeout 300
+recipient
+data "ailuros-physical-provider"
+provider "iverilog"
+provider "vvp"
+synthetic-pixels
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/synthetic-pixels"
+key Enter
+wait for label "Folder shown" in "File picker" value "*synthetic-pixels"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Pixels.ailuros"
+click row "Pixels.ailuros"
+wait for button "Open as project" in "Pixels.ailuros"
+click button "Open as project" in "Pixels.ailuros"
+wait for label "Project revision" in "Pixels.ailuros" value "Pixels · revision *"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Opened Pixels *"
+
+click field "Placement number" in "Pixels.ailuros"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Pixels.ailuros"
+wait for label "Installed unit" in "Pixels.ailuros" value "PX-03 since 100 at placement *"
+click button "Logic study" in "Pixels.ailuros"
+click button "Use selected module" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "camera · * · sample in *offset in *corrected out *"
+click button "Edit SystemVerilog in IDE" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Opened logic/correct_pixel.sv. Save in IDE to stage the design in this project."
+wait for button "Save" in "IDE Castle"
+front group "IDE Castle"
+click button "Save" in "IDE Castle"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "logic/correct_pixel.sv is unchanged*"
+front group "Pixels.ailuros"
+wait for label "SystemVerilog interface" in "Pixels.ailuros" value "pixel · input · 8 bits*bias · input · 8 bits*result · output · 8 bits*"
+click field "Workload run" in "Pixels.ailuros"
+key Ctrl+A
+type "pixels"
+click field "Purchased host serial" in "Pixels.ailuros"
+key Ctrl+A
+type "PX-03"
+click field "Assembly ports" in "Pixels.ailuros"
+key Ctrl+A
+type "sample,offset,corrected"
+click field "Vectors" in "Pixels.ailuros"
+key Ctrl+A
+type "measured"
+click field "Energy boundary" in "Pixels.ailuros"
+key Ctrl+A
+type "whole module"
+click button "Save Logic study" in "Pixels.ailuros"
+wait for label "Logic study variants" in "Pixels.ailuros" value "Saved · first · change name to save another variant"
+click button "Run Logic study" in "Pixels.ailuros"
+wait for label "Logic study result" in "Pixels.ailuros" value "Saved first · native-sv-pixel/1 · Workload tile 8x5 · Synthetic camera interval · 400 ns · Synthetic recorder · boundary whole module*Purchased reference PX-03 stays fitted at *Experimental simulation only.*pixel → camera.sample*in · 8 bits*bias → camera.offset*in · 8 bits*result → camera.corrected*out · 8 bits*40 vectors · 0 differences · ±0 counts · 0–390 ns*Every vector agrees.*"
+
+# Use the same serial, bus mapping, energy boundary and source in both studies.
+click field "Logic study name" in "Pixels.ailuros"
+key Ctrl+A
+type "exhaustive"
+click field "Vectors" in "Pixels.ailuros"
+key Ctrl+A
+type "all"
+click button "Save Logic study" in "Pixels.ailuros"
+wait for label "Logic study variants" in "Pixels.ailuros" value "Saved · exhaustive*"
+click button "Run Logic study" in "Pixels.ailuros"
+wait for label "Logic study result" in "Pixels.ailuros" value "Saved exhaustive*65536 vectors · 0 differences · ±0 counts · 0–65535 ns*Every vector agrees.*"
+
+click button "Tools" in "Pixels.ailuros"
+wait for group "Tools" in "Pixels.ailuros"
+# Icarus: iverilog compiles and vvp runs, so its self-test needs both verified.
+click button "Select iverilog for job.icarus-simulate" in "Pixels.ailuros"
+wait for label "Local installation" in "Pixels.ailuros" value "iverilog · none selected"
+click field "Installation version" in "Pixels.ailuros"
+key Ctrl+A
+type "12.0"
+click button "Select local installation" in "Pixels.ailuros"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/tools/bin/iverilog"
+key Enter
+wait for label "Chosen" in "File picker" value "iverilog"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Local installation" in "Pixels.ailuros" value "iverilog · iverilog, granted through the file picker"
+click field "Reference digest" in "Pixels.ailuros"
+key Ctrl+A
+digest "tools/bin/iverilog"
+click button "Verify provider" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "The selected iverilog bytes match the stated reference*"
+click button "Run self-test" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "The iverilog self-test failed: select and verify vvp as well*"
+wait for label "Tool availability" in "Pixels.ailuros" value "iverilog · * · self-test failed at *: select and verify vvp as well* · the selected iverilog installation has not passed its self-test since it changed"
+
+click button "Select vvp for icarus.simulate" in "Pixels.ailuros"
+wait for label "Local installation" in "Pixels.ailuros" value "vvp · none selected"
+wait for label "Tool availability" in "Pixels.ailuros" value "vvp · serves icarus.simulate · runs what iverilog compiled · versions 12.0, 13.0 · *"
+click button "Select local installation" in "Pixels.ailuros"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/tools/bin/vvp"
+key Enter
+wait for label "Chosen" in "File picker" value "vvp"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Local installation" in "Pixels.ailuros" value "vvp · vvp, granted through the file picker"
+click field "Reference digest" in "Pixels.ailuros"
+key Ctrl+A
+digest "tools/bin/vvp"
+click button "Verify provider" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "The selected vvp bytes match the stated reference*"
+click button "Run self-test" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "vvp 12.0 passed its self-test for icarus.simulate, and iverilog and vvp ran the adder: 3 + 4 = 7, then 20 + 22 = 42.*"
+wait for label "Tool availability" in "Pixels.ailuros" value "vvp · * · self-test passed at * · available for dispatch"
+
+click button "Select iverilog for job.icarus-simulate" in "Pixels.ailuros"
+click button "Run self-test" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "iverilog 12.0 passed its self-test for icarus.elaborate, icarus.compile, and iverilog and vvp ran the adder: 3 + 4 = 7, then 20 + 22 = 42.*"
+wait for label "Tool availability" in "Pixels.ailuros" value "iverilog · * · provider selected locally · verified true · self-test passed at * · available for dispatch"
+click button "Tools" in "Pixels.ailuros"
+
+click button "Simulation and synthesis" in "Pixels.ailuros"
+click button "Edit simulation bench" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Opened logic/exhaustive/tb.sv. Save in IDE to stage the design in this project."
+wait for button "Save" in "IDE Castle"
+front group "IDE Castle"
+click button "Save" in "IDE Castle"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "logic/exhaustive/tb.sv is unchanged*"
+front group "Pixels.ailuros"
+click button "Compare with Icarus" in "Pixels.ailuros"
+wait for label "Simulation evidence" in "Pixels.ailuros" value "icarus · current*65536 vectors · 0 differences*X/Z propagation observed*Rust saturating addition agrees.*"
+# At 511 ns the pair is 1 and 255. A lost carry would produce 00000000.
+click field "VCD tick" in "Pixels.ailuros"
+key Ctrl+A
+type "511000"
+wait for label "VCD cursor" in "Pixels.ailuros" value "Current inputs · 1000 fs/tick · tb.dut.result at tick 511000 = 11111111*"
+click button "Synthesize for iCE40" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Synthesize for iCE40 unavailable · no local yosys installation has been selected here · previous evidence remains readable."
+wait for label "Synthesis evidence" in "Pixels.ailuros" value "synthesis · no report, claim open."
+wait for label "Simulation evidence" in "Pixels.ailuros" value "icarus · current*65536 vectors · 0 differences*X/Z propagation observed*Rust saturating addition agrees.*"
+wait for label "VCD cursor" in "Pixels.ailuros" value "Current inputs · 1000 fs/tick · tb.dut.result at tick 511000 = 11111111*"
+click button "Simulation and synthesis" in "Pixels.ailuros"
+
+click button "Chip study eligibility" in "Pixels.ailuros"
+click field "Measured study" in "Pixels.ailuros"
+key Ctrl+A
+type "first"
+click field "Why study a chip" in "Pixels.ailuros"
+key Ctrl+A
+type "Compare a clocked pixel pipeline with the fitted camera"
+click button "Review logic handoff" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "registered · no report, claim open."
+expect button "Run Physical design" in "Pixels.ailuros" absent
+click button "FPGA implementation" in "Pixels.ailuros"
+click button "Compare registered IO" in "Pixels.ailuros"
+wait for label "Registered IO evidence" in "Pixels.ailuros" value "registered · current*65536 pairs · 0 differences · one edge latency · X startup and X/Z probes true*"
+click button "FPGA implementation" in "Pixels.ailuros"
+click button "Review logic handoff" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Registered block verified. Physical design is available."
+wait for field "Measured logic" in "Pixels.ailuros" value "first"
+wait for field "Exhaustive logic" in "Pixels.ailuros" value "exhaustive"
+wait for button "Run Physical design" in "Pixels.ailuros"
+
+# No saved project edit occurs here. Selecting a different study must hide
+# the old authorization, and returning to the reviewed pair restores it.
+click field "Measured study" in "Pixels.ailuros"
+key Ctrl+A
+type "unreviewed"
+expect button "Run Physical design" in "Pixels.ailuros" absent
+click field "Measured study" in "Pixels.ailuros"
+key Ctrl+A
+type "first"
+wait for button "Run Physical design" in "Pixels.ailuros"
+wait for label "Installed unit" in "Pixels.ailuros" value "PX-03 since 100 at placement *"

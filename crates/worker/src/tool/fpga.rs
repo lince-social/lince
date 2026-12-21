@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 pub const SYNTH: Adapter = Adapter {
     id: "yosys.synthesize",
     program: "yosys",
-    reviewed: &["0.52"],
+    reviewed: &["0.52", "0.62"],
     arguments: &[
         Arg::Word("-Q"),
         Arg::Word("-p"),
@@ -87,7 +87,7 @@ pub const TARGET: &str = "iCE40HX8K-CT256";
 pub const ROUTE: Adapter = Adapter {
     id: "nextpnr.ice40",
     program: "nextpnr-ice40",
-    reviewed: &["0.8"],
+    reviewed: &["0.8", "0.10"],
     arguments: &[
         Arg::Word("--hx8k"),
         Arg::Word("--package"),

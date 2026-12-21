@@ -462,45 +462,57 @@ pub(super) fn eligibility(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: form
                 ("Why study a chip", "", 350.),
             ],
         );
-        let state = w.signal(Arc::<str>::from(""));
+        // Authorize the exact handoff reviewed by the designer. Selecting a
+        // different study or replacing an upstream input hides the controls
+        // until the reviewed evidence matches again. No tool runs on a read.
+        let state = w.signal(None::<Rc<(Case, Inputs)>>);
+        let selected = move |w: &mut World| Case {
+            measured: string(w, work),
+            verified: string(w, f.id),
+            reason: string(w, reason),
+        };
         let view = v.clone();
         let row = look::wrap_row(w, panel);
         look::button(w, row, "Review logic handoff", move |w| {
             let Some(shared) = view.shared(w) else {
                 return view.say(w, "Open the project first.");
             };
-            let case = Case {
-                measured: string(w, work),
-                verified: string(w, f.id),
-                reason: string(w, reason),
-            };
-            let result = case
-                .check(&shared.session.borrow())
-                .and_then(|_| serde_json::to_string(&case).map_err(|e| e.to_string()));
+            let case = selected(w);
+            let result = case.check(&shared.session.borrow());
             match result {
-                Ok(encoded) => {
-                    w.set(state, Arc::from(encoded));
-                    view.say(
-                        w,
-                        "Registered block verified. Physical design is available.",
-                    )
+                Ok(proof) => {
+                    w.set(state, Some(Rc::new((case, proof.inputs))));
+                    view.say(w, "Registered block verified. Physical design is available.")
                 }
                 Err(e) => {
-                    w.set(state, Arc::from(""));
+                    w.set(state, None);
                     view.say(w, e)
                 }
             }
         });
+        let current = v.clone();
         let view = v.clone();
         look::keyed(
             w,
             panel,
-            move |w| vec![w.get(state)],
-            move |w, parent, key| {
-                let host = look::column(w, parent, look::CASTLE_GAP);
-                if let Ok(case) = serde_json::from_str::<Case>(key) {
-                    controls(w, host, &view, &case)
+            move |w| {
+                let Some(reviewed) = w.get(state) else {
+                    return Vec::new();
+                };
+                let Some(shared) = current.shared(w) else {
+                    return Vec::new();
+                };
+                let _ = w.get(shared.turn);
+                let (case, inputs) = reviewed.as_ref();
+                if &selected(w) == case && inputs.ensure(&shared.session.borrow()).is_ok() {
+                    vec![case.clone()]
+                } else {
+                    Vec::new()
                 }
+            },
+            move |w, parent, case| {
+                let host = look::column(w, parent, look::CASTLE_GAP);
+                controls(w, host, &view, case);
                 host
             },
         )

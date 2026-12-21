@@ -36,10 +36,15 @@ pub type SourceChange = (Text, Option<Vec<u8>>);
 
 /// The chunk that holds `bytes` as a source blob, and its name.
 pub fn blob_chunk(bytes: &[u8]) -> (Hash, Vec<u8>) {
+    let chunk = tagged_blob(bytes);
+    (tree::digest(&chunk), chunk)
+}
+
+fn tagged_blob(bytes: &[u8]) -> Vec<u8> {
     let mut chunk = Vec::with_capacity(bytes.len() + 1);
     chunk.push(BLOB);
     chunk.extend_from_slice(bytes);
-    (tree::digest(&chunk), chunk)
+    chunk
 }
 
 /// The blob hash `bytes` are stored under, without building the chunk twice for a caller that
@@ -53,7 +58,9 @@ pub fn blob_hash(bytes: &[u8]) -> Hash {
 
 /// The chunk that holds `root`, and its name.
 pub fn root_chunk(root: &SourceRoot) -> (Hash, Vec<u8>) {
-    let mut chunk = vec![SOURCES];
+    // At least one byte of length and 32 digest bytes per path.
+    let mut chunk = Vec::with_capacity(2 + 33 * root.len());
+    chunk.push(SOURCES);
     let mut w = Writer { buf: &mut chunk };
     w.var(root.len() as u64);
     for (path, hash) in root {
@@ -80,18 +87,16 @@ pub fn read_root(
         }
         let n = r.count(33)?;
         let mut root = SourceRoot::new();
-        let mut last: Option<Text> = None;
         for _ in 0..n {
             let path = r.text()?;
             let blob = get_hash(&mut r)?;
             // Ascending and unique, as written: a root reads one way only.
-            if last.as_ref().is_some_and(|last| *last >= path) {
+            if root.last_key_value().is_some_and(|(last, _)| *last >= path) {
                 return Err(DecodeError::Tag {
                     what: "source root order",
                     tag: 0,
                 });
             }
-            last = Some(path.clone());
             root.insert(path, blob);
         }
         r.finish()?;
@@ -127,16 +132,45 @@ pub fn differences<'a>(
 ) -> Vec<SourceChange> {
     let mut changes = Vec::new();
     for (path, bytes) in members {
-        let key = Text::from(path);
         match bytes {
-            Some(bytes) if root.get(&key) != Some(&blob_hash(bytes)) => {
-                changes.push((key, Some(bytes.to_vec())));
+            Some(bytes) if root.get(path) != Some(&blob_hash(bytes)) => {
+                changes.push((Text::from(path), Some(bytes.to_vec())));
             }
-            None if root.contains_key(&key) => changes.push((key, None)),
+            None if root.contains_key(path) => changes.push((Text::from(path), None)),
             _ => {}
         }
     }
     changes
+}
+
+pub(super) type Prepared = (SourceRoot, Vec<(Hash, Vec<u8>)>);
+
+/// Prepare a sorted, unique set of borrowed members against a checked root.
+/// Hash each candidate once. Copy changed bytes directly into their final
+/// chunk, including on undo. A deletion has no blob but still needs a root.
+pub(super) fn prepare_members(
+    mut root: SourceRoot,
+    members: &[(&str, Option<&[u8]>)],
+) -> Option<Prepared> {
+    let mut blobs = Vec::new();
+    let mut removed = false;
+    for &(path, bytes) in members {
+        if let Some(bytes) = bytes {
+            let hash = blob_hash(bytes);
+            if let Some(current) = root.get_mut(path) {
+                if *current == hash {
+                    continue;
+                }
+                *current = hash;
+            } else {
+                root.insert(Text::from(path), hash);
+            }
+            blobs.push((hash, tagged_blob(bytes)));
+        } else if root.remove(path).is_some() {
+            removed = true;
+        }
+    }
+    (removed || !blobs.is_empty()).then_some((root, blobs))
 }
 
 /// Apply the changes to the decoded root in memory. The stored root and all

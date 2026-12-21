@@ -812,7 +812,16 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         guard: &Guard,
         changes: &[SourceChange],
     ) -> Result<Accepted, Refusal> {
-        self.accept_changes(edit, guard, changes, None)
+        if changes.is_empty() {
+            return self.accept_guarded(edit, guard);
+        }
+        if changes.iter().any(|(path, _)| path.is_empty() || path.chars().any(char::is_control)) {
+            return Err(Refusal::Request);
+        }
+        self.accept_changes(edit, guard, |store| {
+            let current = store.source_files().map_err(Refusal::Disk)?;
+            Ok(sources::apply(current, changes))
+        })
     }
 
     /// Publish a guarded edit and the affected files, omitting unchanged
@@ -831,25 +840,19 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             return Err(Refusal::Request);
         }
         let current = self.source_files().map_err(Refusal::Disk)?;
-        let changes = sources::differences(&current, members.iter().copied());
-        self.accept_changes(edit, guard, &changes, Some(current))
+        let Some(prepared) = sources::prepare_members(current, members) else {
+            return self.accept_guarded(edit, guard);
+        };
+        self.accept_changes(edit, guard, |_| Ok(prepared))
     }
 
     fn accept_changes(
         &mut self,
         edit: &Edit,
         guard: &Guard,
-        changes: &[SourceChange],
-        current: Option<SourceRoot>,
+        prepare: impl FnOnce(&Self) -> Result<sources::Prepared, Refusal>,
     ) -> Result<Accepted, Refusal> {
-        if changes.is_empty() {
-            return self.accept_guarded(edit, guard);
-        }
-        if !valid_request(&edit.request)
-            || changes
-                .iter()
-                .any(|(path, _)| path.is_empty() || path.chars().any(char::is_control))
-        {
+        if !valid_request(&edit.request) {
             return Err(Refusal::Request);
         }
         let digest = edit.digest();
@@ -882,11 +885,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             });
         }
         self.check(guard)?;
-        let current = match current {
-            Some(checked) => checked,
-            None => self.source_files().map_err(Refusal::Disk)?,
-        };
-        let (next, mut blobs) = sources::apply(current, changes);
+        let (next, mut blobs) = prepare(self)?;
         let (root, root_bytes) = sources::root_chunk(&next);
         blobs.push((root, root_bytes));
         self.chunks.put_all(&blobs).map_err(Refusal::Disk)?;

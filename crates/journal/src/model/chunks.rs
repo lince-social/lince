@@ -36,10 +36,6 @@ pub struct DirChunks {
     _writer: Option<crate::writer::Lease>,
 }
 
-fn hex(hash: &Hash) -> String {
-    super::tree::Revision(*hash).to_string()
-}
-
 struct Pending {
     file: File,
     name: Unpublished,
@@ -87,7 +83,7 @@ impl DirChunks {
     }
 
     fn path(&self, hash: &Hash) -> PathBuf {
-        self.dir.join(hex(hash))
+        self.dir.join(blake3::Hash::from_bytes(*hash).to_hex().as_str())
     }
 
     fn stage(&self, hash: &Hash, bytes: &[u8]) -> io::Result<Option<Pending>> {

@@ -360,3 +360,67 @@ fn a_grouped_source_write_keeps_both_receipts_exact_after_a_staging_failure() {
             .ends_with(".tmp")
     }));
 }
+
+/// Compare the editor's borrowed sources against publishing explicit changes.
+/// Include a large shared board, a zero-length file, a deletion-only revision,
+/// restoration, a no-op and a retry. Reopen both journals before reading history.
+#[test]
+fn publishing_and_undoing_members_matches_the_explicit_source_changes_byte_for_byte() {
+    let a = tempdir().unwrap();
+    let b = tempdir().unwrap();
+    let mut editor = ModelStore::create_dir(a.path(), Document::new()).unwrap();
+    let mut explicit = ModelStore::create_dir(b.path(), Document::new()).unwrap();
+    let guard = Guard::default();
+    let original: Vec<u8> = (0u8..=255).cycle().take(131_073).collect();
+    let mut changed = original.clone();
+    changed[65_536] ^= 1;
+    let initial: &[(&str, Option<&[u8]>)] = &[
+        ("a", Some(&original)),
+        ("b", Some(&original)),
+        ("c", Some(b"")),
+    ];
+    let moved: &[(&str, Option<&[u8]>)] = &[
+        ("a", Some(&changed)),
+        ("b", Some(&original)),
+        ("c", None),
+        ("d", None),
+    ];
+    let deleted: &[(&str, Option<&[u8]>)] = &[("a", None), ("b", None)];
+    let mut receipts = Vec::new();
+    for (name, members) in [
+        ("first", initial),
+        ("move", moved),
+        ("delete", deleted),
+        ("restore", initial),
+        ("same", initial),
+    ] {
+        let request = edit(name, vec![]);
+        let changes = sources::differences(&explicit.source_files().unwrap(), members.iter().copied());
+        let expected = explicit.accept_sourced(&request, &guard, &changes).unwrap().receipt;
+        let result = editor.accept_members(&request, &guard, members).unwrap();
+        assert!(!result.replayed);
+        assert_eq!(result.receipt.seq, expected.seq);
+        assert_eq!(result.receipt.sources, expected.sources);
+        let replay = editor.accept_members(&request, &guard, members).unwrap();
+        assert!(replay.replayed);
+        assert_eq!(replay.receipt.sources, expected.sources);
+        receipts.push(expected);
+    }
+    assert_ne!(receipts[0].sources, receipts[1].sources);
+    assert_ne!(receipts[1].sources, receipts[2].sources);
+    assert_eq!(receipts[0].sources, receipts[3].sources);
+    assert_eq!(receipts[0].sources, receipts[4].sources);
+    drop((editor, explicit));
+    let (editor, left) = ModelStore::open_dir(a.path()).unwrap();
+    let (explicit, right) = ModelStore::open_dir(b.path()).unwrap();
+    assert!(left.notices.is_empty() && right.notices.is_empty());
+    for receipt in &receipts {
+        let seq = receipt.seq;
+        assert_eq!(editor.sources_at(seq).unwrap(), explicit.sources_at(seq).unwrap());
+    }
+    let restored = editor.sources_at(receipts[3].seq).unwrap().unwrap();
+    assert_eq!(restored, files(&[("a", &original), ("b", &original), ("c", b"")]));
+    let moved = editor.sources_at(receipts[1].seq).unwrap().unwrap();
+    assert_eq!(moved, files(&[("a", &changed), ("b", &original)]));
+    assert_eq!(editor.sources_at(receipts[2].seq).unwrap(), Some(BTreeMap::new()));
+}

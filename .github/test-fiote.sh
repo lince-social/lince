@@ -47,7 +47,7 @@ case "${1:-}" in
         # Every Fiote request has a control in the Castle that sends it, or a reason none does.
         run cargo test --locked -p lince-fiote --test castle_ledger
         run cargo test --locked -p lince-fiote --features test-agent --test acp -- \
-            private_urls questions_validate stopping_permission
+            private_urls questions_validate stopping_permission denying_permission
         run cargo test --locked -p lince-boards --test threads
         run cargo test --locked -p lince-fiote-castle
         run cargo test --locked -p engine --lib presence
@@ -65,13 +65,16 @@ case "${1:-}" in
         ;;
     cases|desktop)
         mkdir -p fiote-out
+        # Build the in-tree ACP peer with the app's dependency graph. It is
+        # mounted separately for the drawing trial and never enters fiote-out.
+        peer=(-p lince-fiote --features lince-fiote/test-agent --bin lince-acp-test-agent)
         if [[ $1 == desktop ]]; then
-            cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park
+            cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park "${peer[@]}"
             binary=fiote-out/lince
             cp "target/$BUILD_TARGET/release/lince" "$binary"
             "$binary" --build-info > fiote-out/build-info.json
         else
-            cargo build --locked -p lince-interface --bin lince-interface
+            cargo build --locked -p lince-interface --bin lince-interface "${peer[@]}"
             binary=fiote-out/lince-interface
             cp target/debug/lince-interface "$binary"
         fi
@@ -90,12 +93,17 @@ case "${1:-}" in
         # Draw the executable that passed the cases. The provider is on loopback.
         binary=${2:-lince-interface}
         [[ $binary == lince || $binary == lince-interface ]]
+        peer=target/debug/lince-acp-test-agent
+        if [[ $binary == lince ]]; then peer="target/$BUILD_TARGET/release/lince-acp-test-agent"; fi
+        test -x "$peer"
         bash .github/test-desktop.sh --image-only
         python3 -B institute/trails/design/evidence/fiote/review.py "$scratch/review"
+        cp institute/trails/design/evidence/fiote/program{,-reopen}.case.in "$scratch/review/"
         mkdir -p fiote-pictures
         docker run --rm --network none --user "$(id -u):$(id -g)" \
             --env RUST_MIN_STACK --env "FIOTE_BINARY=$binary" \
             --mount "type=bind,source=$PWD/fiote-out/$binary,target=/usr/local/bin/$binary,readonly" \
+            --mount "type=bind,source=$PWD/$peer,target=/usr/local/bin/fiote-test-agent,readonly" \
             --mount "type=bind,source=$PWD/crates/interface/cases,target=/cases,readonly" \
             --mount "type=bind,source=$scratch/review,target=/review,readonly" \
             --mount "type=bind,source=$PWD/fiote-pictures,target=/pictures" \
@@ -104,14 +112,22 @@ case "${1:-}" in
                 export XDG_RUNTIME_DIR="$HOME/run" XDG_CACHE_HOME="$HOME/cache"
                 export XDG_STATE_HOME="$HOME/state" XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data"
                 mkdir -m 700 "$XDG_RUNTIME_DIR"
+                mkdir "$HOME/agent-work"
+                for part in program program-reopen; do
+                    sed "s|@work@|$HOME/agent-work|g" "/review/$part.case.in" > "$HOME/$part.case"
+                done
                 dpkg-query -W mesa-vulkan-drivers
                 "$FIOTE_BINARY" drive --host headless --patient --pictures /pictures \
                     /review/setup.case /cases/fiote-{frame,drafts,retry,accounts}.case /cases/fiote-ollama{,-reopen}.case \
-                    /cases/fiote-chat{,-reopen}.case \
+                    /cases/fiote-chat{,-reopen}.case "$HOME"/program{,-reopen}.case \
                     /cases/fiote-shopping{,-reopen}.case \
                     /cases/fiote-workspace{,-reopen}.case /cases/fiote-packing{,-reopen}.case /review/project-*.case \
                     /review/instructions-*.case /review/{compact,wide,narrow-chat,narrow-models,narrow-sketch,two-sketches,override,protein}.case \
                     /cases/protein-filter.case /review/stream.case > /pictures/fiote-pictures.json
+                test "$(cat "$HOME/agent-work/hello.txt")" = "Hello from the agent"
+                test "$(grep -cx session/prompt "$HOME/agent-work/requests")" = 5
+                grep -qx session/load "$HOME/agent-work/requests"
+                grep -q "\"choice\":\"right\"" "$HOME/agent-work/answer"
             '
         ;;
     *)

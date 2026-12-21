@@ -1,0 +1,106 @@
+case fiote_program_reopen
+after "fiote_program"
+tags fiote design
+output 1600x900
+timeout 40
+patience 12
+data "fiote-program"
+relaunch
+
+wait for field "Thread title" in "Fiote Castle" value "Hello"
+wait for button "Hello · Stopped*" in "Fiote Castle"
+wait rest
+expect button "Allow once" in "Fiote Castle" absent
+expect button "Stop" in "Fiote Castle" absent
+expect label "Fiote was interrupted when the Cell stopped*" in "Fiote Castle" absent
+snapshot "recovered"
+
+# Reject once. The agent ends this turn, which the thread must distinguish
+# from a provider failure. The next request must need its own permission.
+click field "Message" in "Fiote Castle"
+type "Please ask before writing"
+key Enter
+wait for button "Deny" in "Fiote Castle"
+expect button "Stop" in "Fiote Castle" inside
+click button "Deny" in "Fiote Castle"
+wait gone button "Deny" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait for label "Stopped by you. You denied the agent's request." in "Fiote Castle"
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+wait rest
+snapshot "denied"
+
+# Stopping while permission is pending dismisses the question and leaves
+# the file unwritten. The next prompt must still ask before writing.
+click field "Message" in "Fiote Castle"
+type "Wait for my decision"
+key Enter
+wait for button "Allow once" in "Fiote Castle"
+click button "Stop" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait gone button "Allow once" in "Fiote Castle"
+wait gone button "Deny" in "Fiote Castle"
+wait rest
+snapshot "stopped"
+
+click field "Message" in "Fiote Castle"
+type "Please ask me again"
+key Enter
+wait for button "Allow once" in "Fiote Castle"
+expect button "Stop" in "Fiote Castle" inside
+expect label "Create hello.txt" in "Fiote Castle" inside
+click button "Allow once" in "Fiote Castle"
+wait for label "Hello from agent" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait gone button "Allow once" in "Fiote Castle"
+expect list "Threads" in "Fiote Castle" value "2 threads"
+expect field "Thread title" in "Fiote Castle" value "Hello"
+wait rest
+tree
+snapshot "accepted"
+
+# The peer asks the shared question only after the approved write. A
+# premature write on denial or Stop would have skipped a permission.
+click field "Message" in "Fiote Castle"
+type "Which direction?"
+key Enter
+wait for label "Choose a direction" in "Fiote Castle"
+wait for label "Question status" in "Fiote Castle" value "For you · pending"
+expect button "Stop" in "Fiote Castle" inside
+expect button "Allow once" in "Fiote Castle" absent
+click button "right" in "Fiote Castle"
+wait rest
+snapshot "question"
+click button "Submit answers" in "Fiote Castle"
+wait for label "Answer received." in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait gone button "Submit answers" in "Fiote Castle"
+expect label "Question status" in "Fiote Castle" value "For you · answered"
+
+# The saved agent is manageable at the same height. Checking it must open
+# a session without sending another prompt or offering a native-model test.
+click button "Settings" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+wait for button "fiote-test-agent" in "Fiote Castle"
+click button "fiote-test-agent" in "Fiote Castle"
+wait for button "Check" in "Fiote Castle"
+click button "Check" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "The agent opened a session. Send a message in a thread to test it."
+expect button "Cancel agent login" in "Fiote Castle" absent
+expect button "Send a test message" in "Fiote Castle" absent
+wait rest
+snapshot "checked"
+click button "Advanced for this account" in "Fiote Castle"
+wait for field "Agent executable" in "Fiote Castle" value "/usr/local/bin/fiote-test-agent"
+wait for field "Folder" in "Fiote Castle" value "@work@"
+wait for button "Save agent" in "Fiote Castle"
+wait rest
+expect button "Save agent" in "Fiote Castle" inside
+snapshot "edit"
+wait for field "Arguments (JSON array)" in "Fiote Castle" value "*requests*"
+wait for button "Browse and add directory" in "Fiote Castle"
+wait for button "Advanced for this account" in "Fiote Castle"
+wait rest
+click button "Advanced for this account" in "Fiote Castle"
+wait gone field "Agent executable" in "Fiote Castle"
+expect button "Save agent" in "Fiote Castle" absent

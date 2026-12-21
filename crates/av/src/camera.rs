@@ -63,6 +63,12 @@ pub trait CameraDevice {
     /// Waits for the next frame and writes it into `out` as RGBx, top row first
     /// (`size()[0] * size()[1] * 4` bytes). `Ok(false)`: none came within about a frame's time.
     fn frame(&mut self, out: &mut [u8]) -> Result<bool, String>;
+
+    /// Last successful frame's capture time and absolute uncertainty in
+    /// monotonic nanoseconds. An image without this information is viewable.
+    fn capture_time(&self) -> Result<(Ns, Ns), &'static str> {
+        Err("the camera supplied no timestamp bound")
+    }
 }
 
 /// What an acquisition tells the program. Called on the acquisition's thread: it must not block.
@@ -100,8 +106,10 @@ pub enum CameraState {
 pub struct Frame {
     pub size: [u32; 2],
     pub rgb: Vec<u8>,
-    /// When it was captured, on the monotonic clock.
+    /// Capture midpoint on the monotonic clock, or receipt time if unbounded.
     pub at: Ns,
+    /// Timestamp uncertainty in ns. Receipt time alone cannot authorize control.
+    pub error_ns: Result<Ns, &'static str>,
     /// Its number since the camera opened.
     pub index: u64,
 }
@@ -493,6 +501,10 @@ fn run(shared: &Arc<Shared>) {
         match open.frame(&mut rgbx) {
             Ok(true) => {
                 let now = now_ns();
+                let (at, error_ns) = match open.capture_time() {
+                    Ok((at, error)) => (at, Ok(error)),
+                    Err(why) => (now, Err(why)),
+                };
                 let pts = shared.clock.at(now);
                 for writer in &mut viewers {
                     if writer.shown()
@@ -519,7 +531,8 @@ fn run(shared: &Arc<Shared>) {
                         slot.fresh = Some(Frame {
                             size: tap.size,
                             rgb,
-                            at: now,
+                            at,
+                            error_ns,
                             index,
                         });
                     }
@@ -742,6 +755,9 @@ impl CameraBackend for NullCameras {
     }
 }
 
+#[cfg(any(test, all(feature = "device", target_os = "linux")))]
+mod stamp;
+
 /// The system's cameras, through `nokhwa` (the `device` feature). Never opened by a test.
 #[cfg(feature = "device")]
 pub mod system {
@@ -759,6 +775,9 @@ pub mod system {
     struct Open {
         camera: nokhwa::Camera,
         name: String,
+        #[cfg(target_os = "linux")]
+        mapping: super::stamp::Mapping,
+        time: Result<(u64, u64), &'static str>,
     }
 
     impl CameraDevice for Open {
@@ -772,11 +791,23 @@ pub mod system {
         }
 
         fn frame(&mut self, out: &mut [u8]) -> Result<bool, String> {
+            #[cfg(target_os = "linux")]
+            let before = super::stamp::Clocks::read();
             let frame = self.camera.frame().map_err(|e| e.to_string())?;
+            #[cfg(target_os = "linux")]
+            {
+                let after = super::stamp::Clocks::read();
+                let wall = frame.capture_timestamp().and_then(|t| t.as_nanos().try_into().ok());
+                self.time = self.mapping.map(before, wall, after);
+            }
             frame
                 .decode_image_to_buffer::<RgbAFormat>(out)
                 .map_err(|e| e.to_string())?;
             Ok(true)
+        }
+
+        fn capture_time(&self) -> Result<(u64, u64), &'static str> {
+            self.time
         }
     }
 
@@ -815,7 +846,13 @@ pub mod system {
                 .map_err(|e| e.to_string())?;
             camera.open_stream().map_err(|e| e.to_string())?;
             let name = camera.info().human_name();
-            Ok(Box::new(Open { camera, name }))
+            Ok(Box::new(Open {
+                camera,
+                name,
+                #[cfg(target_os = "linux")]
+                mapping: super::stamp::Mapping::default(),
+                time: Err("no bounded camera timestamp"),
+            }))
         }
     }
 }

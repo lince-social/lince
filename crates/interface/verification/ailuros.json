@@ -1635,6 +1635,24 @@
      "tolerance": "zero",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
+    },
+    {
+     "claim": "A new least-delay estimate must retain the largest previously measured offset.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/engine/src/ailuros/receiver.rs",
+       "name": "a_better_clock_fit_keeps_the_full_spread_of_earlier_arrivals"
+      }
+     },
+     "positive": "Feed the same three offsets in four orders. Verify the fit, reset and an odd timestamp quantum.",
+     "failure": "Try a 96 ms midpoint whose clock interval reaches past 100 ms, a future capture and a non-finite drift.",
+     "expected": "The 10–14 ms offset range always contributes 4 ms of uncertainty. An invalid reading cannot qualify and reset clears the old spread.",
+     "independent": "Subtract 10 ms from 14 ms independently. Check a 1 ns change over 3 ns extrapolated to 4 ns, rounded outward.",
+     "units": "nanoseconds and control eligibility",
+     "tolerance": "exact integer endpoints",
+     "evidence": "the mapping, retained spread, admission decisions and first reading after reset",
+     "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
     }
    ]
   },
@@ -1922,6 +1940,24 @@
      "units": "capture and retention state",
      "tolerance": "exact",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
+    },
+    {
+     "claim": "A recorded camera rehearsal preserves clock uncertainty without restoring control.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/av/src/feed/recording.rs",
+       "name": "a_rehearsal_preserves_the_capture_bound_and_cannot_activate_a_camera"
+      }
+     },
+     "positive": "Compare four exact CSV rows with the same rows carrying receiver bounds.",
+     "failure": "Include a 98 ± 5 ms frame, a missing bound and an interval exceeding 100 ms by one nanosecond.",
+     "expected": "One bounded row qualifies, two are stale, one is unusable, the CSV remains exact and neither grants nor actions occur.",
+     "independent": "Independently supply the raw capture and receipt columns and vary only the receiver error. Check the last accepted row and each outcome.",
+     "units": "nanoseconds, decisions and device actions",
+     "tolerance": "exact",
+     "evidence": "individual verdicts, unchanged receipt columns, selected row, grant and action counts",
      "limits": "r_H78GGT5F7PSA5J04ZEZTVBZ7K2"
     }
    ]
@@ -10836,6 +10872,24 @@
      "tolerance": "exact",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "Recheck the complete clock interval and the bound camera at point capture.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/devices/observed.rs",
+       "name": "a_cached_camera_frame_cannot_calibrate_a_new_session_or_outlive_its_bound"
+      }
+     },
+     "positive": "Take a surveyed point on a 90 ± 5 ms live frame after 5 ms in the view.",
+     "failure": "Wait one more nanosecond, reverse the clock, remove its bound, replay it or change the binding session.",
+     "expected": "The original point remains alone. The cached image becomes stale even if no replacement arrives.",
+     "independent": "An independently supplied 910 ms camera time, posted at 1 s and sampled at the 100 ms boundary and one nanosecond beyond.",
+     "units": "nanoseconds and reference points",
+     "tolerance": "exact",
+     "evidence": "the live and expired labels, current binding, refusal and points",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ]
   },
@@ -11031,6 +11085,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "Late delivery, a sequence reversal and a receiver clock reset invalidate calibration input.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/devices/calibrate.rs",
+       "name": "a_delayed_reversed_or_reset_frame_cannot_become_a_calibration_point"
+      }
+     },
+     "positive": "Use a camera board frame while its full interval still fits.",
+     "failure": "Delay the UI, reset the clock, reverse the sequence, remove the receiver or omit the timestamp error.",
+     "expected": "Only the timely authenticated reading yields a point.",
+     "independent": "The view's local monotonic delay is added to the receiver's independently specified age and error.",
+     "units": "nanoseconds and points",
+     "tolerance": "exact",
+     "evidence": "age at decision, receiver refusal and final captured point count",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ]
   },
@@ -11096,6 +11168,42 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "Keep the driver timestamp through queueing, delivery and repeated reads.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/av/src/camera/stamp.rs",
+       "name": "the_camera_bound_includes_driver_queueing_but_never_decoding_as_capture"
+      }
+     },
+     "positive": "Place a Linux camera driver stamp from 90 ms earlier with a 10 ms acquisition bracket.",
+     "failure": "Wait another millisecond before making a decision, then repeat the original stamp during a later read.",
+     "expected": "The conservative window covers the original timestamp and clock read gap. Repeating the frame leaves both endpoints unchanged.",
+     "independent": "Independent wall and monotonic clock pairs with a 500 s offset and a separately chosen driver timestamp.",
+     "units": "nanoseconds",
+     "tolerance": "one nanosecond outward rounding of the symmetric interval",
+     "evidence": "the clock bracket, earliest and latest admissible instants and the replay pair",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "A broken camera time mapping cannot be replaced by a decoder timestamp.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/av/src/camera/stamp.rs",
+       "name": "a_reset_reordered_or_unstamped_camera_frame_has_no_control_time"
+      }
+     },
+     "positive": "Place an ordered timestamp and the next valid reading.",
+     "failure": "Supply no time, a zero, a future or reversed time, reverse the read order and step realtime while monotonic time advances normally.",
+     "expected": "Only bounded ordered readings can supply a control time.",
+     "independent": "Two synthetic clock samples give the permitted offset and an explicit 1 ms reset moves it outside the interval.",
+     "units": "timestamps and clock mappings",
+     "tolerance": "exact",
+     "evidence": "every mapping decision and subsequent recovery",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ]
@@ -11407,6 +11515,24 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "Two hand frames need distinct, increasing bounded capture timestamps.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/devices/heads.rs",
+       "name": "a_repeated_or_unbounded_driver_time_cannot_supply_the_next_hand_frame"
+      }
+     },
+     "positive": "Read two timed camera frames with a 5 ms bound and different driver stamps.",
+     "failure": "Deliver a repeated or reversed midpoint and an image with no timing guarantee between those frames.",
+     "expected": "Control keeps the 85 to 95 ms interval of the first frame, refuses all three intervening frames and accepts the next new stamp.",
+     "independent": "Change the frame index and timestamp independently and read each interval back from the control path.",
+     "units": "nanoseconds and accepted frames",
+     "tolerance": "exact",
+     "evidence": "earliest capture and last admitted instant after each refusal",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ],

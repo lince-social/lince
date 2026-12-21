@@ -267,7 +267,11 @@ pub(crate) fn gesture(
     hands: &[lince_hand_input::HandObservation],
 ) -> Option<HandMotion> {
     let now_ns = lince_wire::time::now_ns();
-    let observed = captured.unbounded_because().is_none().then(|| captured.earliest_ns());
+    let observed = if captured.unbounded_because().is_none() && captured.monotonic_ns <= now_ns {
+        captured.monotonic_ns.checked_sub(captured.error_ns)
+    } else {
+        None
+    };
     let gesture = match gate.lock() {
         Ok(mut g) => g.update(now_ns, observed, hands),
         Err(_) => Some(PointerGesture::Cancel),

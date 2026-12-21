@@ -768,7 +768,7 @@ pub(crate) struct Newest {
 
 impl Newest {
     /// A camera board's newest frame as the live view took it through the Cell's receiver.
-    pub(crate) fn from_seen(seen: &live::Seen, limit_ms: u64) -> Result<Newest, String> {
+    pub(crate) fn from_seen(seen: &live::Seen, limit_ms: u64, now: u64) -> Result<Newest, String> {
         let Some(size) = observed::jpeg_size(&seen.bytes) else {
             return Err(format!(
                 "frame {} states no size, so no pixel can be marked in it",
@@ -778,36 +778,46 @@ impl Newest {
         Ok(Newest {
             sequence: seen.sequence,
             size,
-            age_ns: seen.age_ns,
+            age_ns: seen.age_ns.saturating_add(
+                now.checked_sub(seen.measured_at_ns).ok_or("the observation clock went backwards")?
+            ),
             bound_ns: seen.error_ns,
             mapping: seen
                 .source
                 .as_ref()
                 .map(|s| (s.received.timing.offset_ns, s.received.timing.drift_ppm)),
             limit_ms,
-            refused: seen.refused.clone(),
+            refused: seen.refused.clone().or_else(|| {
+                let Some(source) = &seen.source else {
+                    return Some("missing receiver clock mapping".into());
+                };
+                source.received.unusable_for_control().map(str::to_owned)
+            }),
         })
     }
 
     /// A USB camera's newest frame as its session posted it beside the viewer.
-    pub(crate) fn from_observed(o: &Observed) -> Result<Newest, String> {
+    pub(crate) fn from_observed(o: &Observed, binding: &Binding, now: u64) -> Result<Newest, String> {
         let Measure::Frame(size) = o.measure else {
             return Err("the newest observation is not a frame".to_owned());
         };
-        let Some((age_ms, bound_ms)) = o.age_ms else {
-            return Err("the newest frame has no measured age".to_owned());
-        };
+        let local = o.local_frame.as_ref()
+            .filter(|_| o.origin == observed::Origin::Live)
+            .ok_or("the newest observation is not a live camera frame")?;
+        if local.placement != binding.placement || local.unit != binding.unit
+            || local.session != binding.session
+        {
+            return Err("this frame belongs to another camera installation".into());
+        }
         Ok(Newest {
-            sequence: o.sequence.unwrap_or(0),
+            sequence: o.sequence.ok_or("the frame has no sequence")?,
             size,
-            age_ns: age_ms.saturating_mul(1_000_000),
-            bound_ns: bound_ms.map(|b| b.saturating_mul(1_000_000)),
+            age_ns: now.checked_sub(local.at).ok_or("the camera clock went backwards")?,
+            bound_ns: local.error_ns.ok(),
             mapping: None,
             limit_ms: o.limit_ms,
-            refused: o
-                .verdict
-                .strip_prefix("refused: ")
-                .map(str::to_owned),
+            refused: o.verdict.strip_prefix("refused: ").map(str::to_owned)
+                .or_else(|| local.error_ns.err().map(str::to_owned)),
         })
     }
 
@@ -835,7 +845,7 @@ impl Newest {
 
     /// The oldest it can be: its age plus its whole bound.
     fn oldest_ns(&self) -> u64 {
-        self.age_ns.saturating_add(self.bound_ns.unwrap_or(0))
+        self.age_ns.saturating_add(self.bound_ns.unwrap_or(u64::MAX))
     }
 
     /// Its freshness against the placement's limit, in words.
@@ -862,6 +872,9 @@ impl Newest {
                 "frame {} is refused as an observation of the bound unit: {why}",
                 self.sequence
             ));
+        }
+        if self.bound_ns.is_none_or(|b| b == u64::MAX) {
+            return Some(format!("frame {} has no bounded capture time", self.sequence));
         }
         if self.oldest_ns() > self.limit_ms.saturating_mul(1_000_000) {
             return Some(format!(
@@ -1133,11 +1146,11 @@ fn newest(
     }
     match head.binding.host() {
         Host::Controller => match seen {
-            Some(seen) => Newest::from_seen(&seen, head.interface.max_age_ms),
+            Some(seen) => Newest::from_seen(&seen, head.interface.max_age_ms, lince_wire::now_ns()),
             None => Err("no frame yet from the Cell's receiver".to_owned()),
         },
         Host::Workspace => match posted {
-            Some(o) => Newest::from_observed(&o),
+            Some(o) => Newest::from_observed(&o, &head.binding, lince_wire::now_ns()),
             None => Err("no frame yet from the camera".to_owned()),
         },
     }
@@ -2072,12 +2085,39 @@ mod tests {
                 },
             }),
             age_ns: age_ms * 1_000_000,
+            measured_at_ns: 1_000_000_000,
             error_ns: Some(bound_ms * 1_000_000),
             verdict: String::new(),
             refused: None,
             bytes: jpeg_640x480(),
             observation: None,
         }
+    }
+
+    #[test]
+    fn a_delayed_reversed_or_reset_frame_cannot_become_a_calibration_point() {
+        let now = 1_000_000_000;
+        let posted = seen(41, 90, 5);
+        let read = |s: &live::Seen, at| Newest::from_seen(s, 100, at).unwrap();
+        assert!(read(&posted, now + 5_000_000).unusable().is_none());
+        assert!(read(&posted, now + 5_000_001).unusable().unwrap().contains("stale"));
+        assert!(Newest::from_seen(&posted, 100, now - 1).is_err());
+        let mut reset = posted.clone();
+        reset.source.as_mut().unwrap().received.clock_reset = true;
+        let mut reversed = posted.clone();
+        reversed.source.as_mut().unwrap().received.order = Order::Reversed;
+        let mut unknown = posted.clone();
+        unknown.error_ns = None;
+        let mut unsigned = posted.clone();
+        unsigned.source = None;
+        let mut points = Vec::new();
+        for refused in [reset, reversed, unknown, unsigned] {
+            let frame = read(&refused, now);
+            assert!(frame.unusable().is_some());
+            assert!(capture(&mut points, &frame, "lens", [0., 0., 1.], [320., 240.]).is_err());
+        }
+        assert!(points.is_empty());
+        assert_eq!(capture(&mut points, &read(&posted, now), "lens", [0., 0., 1.], [320., 240.]), Ok(1));
     }
 
     /// Ailuros 16, `Calibrate sensor` on a bound camera head, through the functions its buttons
@@ -2138,21 +2178,21 @@ mod tests {
         assert!(super::lens("800", "320, 240", "640×480", "").unwrap_err().contains("2 numbers"));
         assert!(super::lens("800, 0", "320, 240", "640x480", "").unwrap_err().contains("positive"));
 
-        // A USB camera's frame, as its session posts it beside the viewer: unbounded, so its
-        // clock line says so, and fresh by its age.
+        // A local capture retains the driver's timestamp bound through calibration.
         let posted = observed::from_frame(
             &cam.binding,
             &cam.interface,
             [640, 480],
             7,
-            30_000_000,
+            observed::LocalFrame::new(&cam.binding, 970_000_000, Ok(5_000_000)),
+            1_000_000_000,
             1_900_000_000_000,
             "open on this computer",
         );
-        let frame = Newest::from_observed(&posted).expect("a frame");
+        let frame = Newest::from_observed(&posted, &cam.binding, 1_000_000_000).expect("a frame");
         assert_eq!((frame.size, frame.sequence), ([640, 480], 7));
-        assert!(frame.clock().contains("capture time not bounded"), "{}", frame.clock());
-        assert!(frame.freshness().starts_with("30.0 ms old · at most 100 ms accepted · fresh"));
+        assert!(frame.clock().contains("capture time ± 5.0 ms"), "{}", frame.clock());
+        assert!(frame.freshness().starts_with("30.0 ms old ± 5.0 ms · at most 100 ms accepted · fresh"));
 
         let mut points = Vec::new();
         for (base_mm, pixel) in [
@@ -2184,7 +2224,7 @@ mod tests {
             line.starts_with("worst 8.0 px (10.0 mm across the line of sight) at point 2"),
             "{line}"
         );
-        assert!(points_line(&cam, Some(&lens), &points).contains("2: (100.0, 0.0, 0.0) mm seen at (408.0, 240.0) px in frame 7 (30 ms old, time not bounded) → predicted (400.0, 240.0) px · miss 8.0 px, 10.0 mm at 1.000 m"));
+        assert!(points_line(&cam, Some(&lens), &points).contains("2: (100.0, 0.0, 0.0) mm seen at (408.0, 240.0) px in frame 7 (30 ms old ± 5 ms) → predicted (400.0, 240.0) px · miss 8.0 px, 10.0 mm at 1.000 m"));
         assert!(pose_line(&cam, Ok(lens.clone()), &points[..2]).contains("at least 3"));
 
         // The installation's measured pose calibration is part of the mounting frame.
@@ -2202,7 +2242,7 @@ mod tests {
 
         // A camera board's frame: 90 ± 5 ms gives a point at the 100 ms limit, 98 ± 5 ms does
         // not, and a frame refused as an observation of the unit never does.
-        let fresh = Newest::from_seen(&seen(41, 90, 5), 100).expect("a frame");
+        let fresh = Newest::from_seen(&seen(41, 90, 5), 100, 1_000_000_000).expect("a frame");
         assert!(fresh.unusable().is_none(), "{:?}", fresh.unusable());
         assert!(
             fresh.clock().contains("± 5.0 ms")
@@ -2214,12 +2254,12 @@ mod tests {
         let mut board = Vec::new();
         capture(&mut board, &fresh, REV, [0.0, 0.0, 0.0], [320.0, 240.0]).expect("captured");
         assert_eq!(board[0].bound_ms, Some(5));
-        let late = Newest::from_seen(&seen(42, 98, 5), 100).expect("a frame");
+        let late = Newest::from_seen(&seen(42, 98, 5), 100, 1_000_000_000).expect("a frame");
         let refused = capture(&mut board, &late, REV, [0.1, 0.0, 0.0], [400.0, 240.0]).unwrap_err();
         assert!(refused.contains("stale: up to 103.0 ms old, past the 100 ms limit"), "{refused}");
         let mut foreign = seen(43, 10, 5);
         foreign.refused = Some("signed by device e_b, not the bound e_a".into());
-        let foreign = Newest::from_seen(&foreign, 100).expect("a frame");
+        let foreign = Newest::from_seen(&foreign, 100, 1_000_000_000).expect("a frame");
         assert!(capture(&mut board, &foreign, REV, [0.1, 0.0, 0.0], [400.0, 240.0]).is_err());
         assert_eq!(board.len(), 1);
 
@@ -2274,11 +2314,12 @@ mod tests {
             &cam.interface,
             [640, 480],
             7,
-            30_000_000,
+            observed::LocalFrame::new(&cam.binding, 970_000_000, Ok(5_000_000)),
+            1_000_000_000,
             1_900_000_000_000,
             "open on this computer",
         );
-        let frame = Newest::from_observed(&posted).expect("a frame");
+        let frame = Newest::from_observed(&posted, &cam.binding, 1_000_000_000).expect("a frame");
         let mut points = Vec::new();
         for (base, pixel) in [
             ([0.0, 0.0, 0.0], [312.0, 240.0]),
@@ -2381,11 +2422,12 @@ mod tests {
             &cam.interface,
             [640, 480],
             7,
-            30_000_000,
+            observed::LocalFrame::new(&cam.binding, 970_000_000, Ok(5_000_000)),
+            1_000_000_000,
             1_900_000_000_000,
             "open on this computer",
         );
-        let frame = Newest::from_observed(&posted).expect("a frame");
+        let frame = Newest::from_observed(&posted, &cam.binding, 1_000_000_000).expect("a frame");
         let mut fitted_to = Vec::new();
         for (base, pixel) in [
             ([0.0, 0.0, 0.0], [312.0, 240.0]),

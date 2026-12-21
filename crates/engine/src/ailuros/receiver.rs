@@ -209,17 +209,20 @@ impl Mapping {
         let offset = i64::try_from(monotonic_ns)
             .unwrap_or(i64::MAX)
             .saturating_sub(i64::try_from(device_ns).unwrap_or(i64::MAX));
-        let least = match self.least {
-            Some((_, best)) if best <= offset => self.least,
-            _ => Some((device_ns, offset)),
-        };
-        self.least = least;
-        self.latest = Some((device_ns, offset));
-        if let Some((_, best)) = least {
-            self.spread_ns = self
-                .spread_ns
-                .max(offset.saturating_sub(best).unsigned_abs());
+        // Moving the least-delay endpoint widens the interval by the
+        // improvement. Keep the old upper endpoint in the new fit.
+        match self.least {
+            Some((_, best)) if offset >= best => {
+                self.spread_ns = self.spread_ns.max(offset.abs_diff(best));
+            }
+            previous => {
+                if let Some((_, best)) = previous {
+                    self.spread_ns = self.spread_ns.saturating_add(best.abs_diff(offset));
+                }
+                self.least = Some((device_ns, offset));
+            }
         }
+        self.latest = Some((device_ns, offset));
         self.map(device_ns, monotonic_ns)
     }
 
@@ -227,10 +230,7 @@ impl Mapping {
     /// placed after the arrival that carried it: the receiver's clock cannot run behind it.
     pub fn map(&self, device_ns: u64, monotonic_ns: u64) -> Timing {
         let (fitted_at, offset) = self.least.unwrap_or((device_ns, 0));
-        let drift_ppm = self.drift_ppm();
-        let elapsed_ns = device_ns.saturating_sub(fitted_at);
-        let drift = (elapsed_ns as f64) * drift_ppm.abs() / 1e6;
-        let drift_ns = if drift.is_finite() { drift.round() } else { 0.0 };
+        let (drift_ppm, drift_ns) = self.drift(device_ns.abs_diff(fitted_at));
         let mapped = i64::try_from(device_ns)
             .unwrap_or(i64::MAX)
             .saturating_add(offset)
@@ -241,9 +241,9 @@ impl Mapping {
             monotonic_ns: mapped,
             offset_ns: offset,
             drift_ppm,
-            error_ns: (self.quantum_ns / 2)
+            error_ns: self.quantum_ns.div_ceil(2)
                 .saturating_add(self.spread_ns)
-                .saturating_add(drift_ns as u64),
+                .saturating_add(drift_ns),
         }
     }
 
@@ -289,16 +289,17 @@ impl Mapping {
         self.quantum_ns.saturating_mul(Mapping::RESET_SLACK)
     }
 
-    fn drift_ppm(&self) -> f64 {
+    fn drift(&self, elapsed_ns: u64) -> (f64, u64) {
         let (Some((fitted_at, best)), Some((at, offset))) = (self.least, self.latest) else {
-            return 0.0;
+            return (0.0, 0);
         };
-        let span = at.saturating_sub(fitted_at);
+        let span = at.abs_diff(fitted_at);
         if span == 0 {
-            return 0.0;
+            return (0.0, 0);
         }
-        let moved = offset.saturating_sub(best) as f64;
-        moved / span as f64 * 1e6
+        let moved = offset.abs_diff(best);
+        let bound = (u128::from(moved) * u128::from(elapsed_ns)).div_ceil(u128::from(span));
+        (moved as f64 / span as f64 * 1e6, u64::try_from(bound).unwrap_or(u64::MAX))
     }
 }
 
@@ -322,6 +323,8 @@ impl Received {
             )
         } else if self.order == Order::Reversed {
             Some("unusable for control: its sequence is below one already received")
+        } else if !self.timing.drift_ppm.is_finite() || self.timing.error_ns == u64::MAX {
+            Some("unusable for control: no finite clock bound")
         } else {
             None
         }
@@ -332,6 +335,9 @@ impl Received {
     pub fn fresh_for(&self, now_ns: u64, limit_ns: u64) -> Result<(), String> {
         if let Some(reason) = self.unusable_for_control() {
             return Err(reason.into());
+        }
+        if self.timing.monotonic_ns > now_ns {
+            return Err("unusable for control: capture is ahead of the receiver clock".into());
         }
         let oldest = self.timing.oldest_age_ns(now_ns);
         if oldest > limit_ns {
@@ -625,6 +631,38 @@ mod tests {
     }
 
     const MS: u64 = 1_000_000;
+
+    #[test]
+    fn a_better_clock_fit_keeps_the_full_spread_of_earlier_arrivals() {
+        // Reference extrema come from the three offsets, independently of
+        // the order in which the receiver fitted them.
+        for delays in [[14, 10, 11], [11, 14, 10], [10, 11, 14], [14, 11, 10]] {
+            let mut fit = Mapping::pictures();
+            for (i, delay) in delays.into_iter().enumerate() {
+                let at = (1000 + i as u64 * 100) * MS;
+                fit.observe(at, at + delay * MS);
+            }
+            assert_eq!(fit.spread_ns, 4 * MS);
+            let t = fit.map(1300 * MS, 1315 * MS);
+            assert_eq!(t.offset_ns, 10 * MS as i64);
+            assert!(t.error_ns >= 4_500_000);
+            let live = Received { order: Order::Advanced, timing: t, clock_reset: false };
+            assert!(live.fresh_for(t.monotonic_ns + 96 * MS, 100 * MS).is_err());
+            assert!(live.fresh_for(t.monotonic_ns - 1, 100 * MS).is_err());
+            fit.reset();
+            assert_eq!(fit.observe(10 * MS, 11 * MS).error_ns, 500_000);
+        }
+        // A fractional nanosecond of drift or quantisation rounds outward.
+        let mut fine = Mapping::with_quantum(3);
+        assert_eq!(fine.observe(30, 32).error_ns, 2);
+        fine.observe(33, 36);
+        assert_eq!(fine.map(34, 40).error_ns, 2 + 1 + 2);
+        let mut bad = Received {
+            order: Order::Advanced, timing: fine.map(34, 40), clock_reset: false,
+        };
+        bad.timing.drift_ppm = f64::NAN;
+        assert!(bad.fresh_for(40, 100 * MS).is_err());
+    }
 
     /// A millisecond-stamped device: the capture lands on the receiver's clock at the least
     /// observed delay, bounded by half the millisecond quantum plus the delay spread.

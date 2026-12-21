@@ -1365,7 +1365,13 @@ fn keep_held(
                 captured_at_ms: *captured_ms,
                 content_type: "image/jpeg",
                 bytes: &encoded,
-                timing: None,
+                timing: frame.error_ns.ok().map(|error_ns| file::Timing {
+                    device_ns: frame.at,
+                    monotonic_ns: frame.at,
+                    offset_ns: 0,
+                    drift_ppm: 0.0,
+                    error_ns,
+                }),
                 age_ns: *age_ns,
                 verdict: verdict.as_str(),
                 calibration,
@@ -3050,7 +3056,8 @@ mod tests {
             frame: lince_av::camera::Frame {
                 size: [4, 2],
                 rgb: (0..24u8).map(|v| v * 10).collect(),
-                at: 0,
+                at: 2_000_000_000,
+                error_ns: Ok(5_000_000),
                 index,
             },
             sequence: index,
@@ -3105,6 +3112,8 @@ mod tests {
         let latest = frames.latest().expect("frame 7 was accepted");
         assert_eq!(latest.record.camera.as_deref(), Some("USB Camera"));
         assert_eq!(latest.record.device, None);
+        assert_eq!(latest.record.receiver.unwrap().error_ns, 5_000_000);
+        assert_eq!(latest.record.validity_ns, Some([1_995_000_000, 2_105_000_000]));
         assert_eq!(observed::jpeg_size(&latest.body), Some([4, 2]));
         let (size, rgba) = offline::picture(latest).expect("the kept frame decodes");
         assert_eq!((size, rgba.len()), (live::PREVIEW, (size[0] * size[1] * 4) as usize));

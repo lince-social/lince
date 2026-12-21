@@ -6,7 +6,7 @@
 //! (`evidence/bench/`), each with its timing record; nothing reaches a Cell, a credential, a
 //! Karma grant or a camera, so a reopened project on a computer with no device rehearses the same
 //! way. Each sample is a row on its own recorded clock, its receipt being its capture plus the
-//! age it was kept at, and the rows are decided by [`recording::rehearse`], whose consumer can
+//! age it was kept at, and the rows are decided by [`recording::rehearse_timed`], whose consumer can
 //! act on nothing.
 //!
 //! **A sample is refused by name, never skipped**: a timing record that does not read, or whose
@@ -138,10 +138,33 @@ pub(crate) fn rehearse(
         session: binding.session,
         limit_ms: interface.max_age_ms,
     };
-    let rehearsal = recording::rehearse(
+    let rehearsal = recording::rehearse_timed(
         &format!("the samples kept under {}", root(placement)),
         &rows,
         &bound,
+        |index, row| {
+            use lince_av::feed::observation::Capture;
+            let sample = &kept[index].record;
+            let at = row.capture_ms.saturating_mul(1_000_000);
+            let capture = match sample.receiver {
+                _ if sample.verdict.starts_with("unusable for control")
+                    || sample.verdict.starts_with("refused: ") => Capture::unbounded(at, at),
+                Some(t) => Capture {
+                    device_ns: t.device_ns,
+                    monotonic_ns: t.monotonic_ns,
+                    offset_ns: t.offset_ns,
+                    drift_ppm: t.drift_ppm,
+                    error_ns: t.error_ns,
+                },
+                None if sample.camera.is_some() || sample.content_type == "image/jpeg" => {
+                    Capture::unbounded(at, at)
+                }
+                // A scalar without a device clock records Cell receipt time.
+                None => Capture::local(at, 0),
+            };
+            let now = capture.monotonic_ns.saturating_add(sample.age_ns);
+            (capture, now)
+        },
     );
     let mut offline = Offline {
         rehearsal,

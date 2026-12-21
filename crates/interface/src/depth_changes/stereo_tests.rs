@@ -69,6 +69,7 @@ fn pair(disparity: u32, cancel_on_right: bool) -> Result<Input, String> {
             size,
             rgb: rgb.clone(),
             at,
+            error_ns: Ok(0),
             index: at,
         };
         // A stale left frame must be returned before matching the next one

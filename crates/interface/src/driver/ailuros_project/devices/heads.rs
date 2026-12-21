@@ -597,6 +597,17 @@ fn hand_model() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache-lince-hand")
 }
 
+fn control_capture(last: &mut Option<u64>, frame: &Frame) -> Capture {
+    if let Ok(error) = frame.error_ns
+        && last.is_none_or(|previous| frame.at > previous)
+    {
+        *last = Some(frame.at);
+        Capture::local(frame.at, error)
+    } else {
+        Capture::unbounded(frame.at, frame.at)
+    }
+}
+
 /// Hands read from a camera's frames for the view's input gate, only while a registration is in
 /// place: the tap and the model are opened on the first registered turn and let go after.
 #[derive(Default)]
@@ -604,7 +615,7 @@ struct HandReader {
     tap: Option<lince_av::camera::Frames>,
     tracker: Option<HandTracker>,
     unavailable: Option<String>,
-    /// When the tap's previous frame was stamped.
+    /// Last frame admitted to this input stream. A repeat cannot complete a pinch.
     previous: Option<u64>,
     last: Option<(ItemId, u64)>,
     pointer: Option<[f32; 2]>,
@@ -648,16 +659,10 @@ impl HandReader {
             return;
         };
         if self.last.is_some_and(|(item,_)|item!=input.item) { self.previous=None; }
-        self.last=Some((input.item,frame.at));
-        // The camera stamps a frame when it has decoded it, and the tap keeps only the newest,
-        // so the frame was captured after the previous one was stamped: that interval bounds its
-        // capture time. The first frame has no such bound, and no hand is read from it.
-        let captured = match self.previous.replace(frame.at) {
-            Some(before) if before <= frame.at => {
-                Capture::local(frame.at, frame.at - before)
-            }
-            _ => Capture::unbounded(frame.at, frame.at),
-        };
+        self.last = Some((input.item, frame.at));
+        // The spacing of two decoded frames says nothing about the time they
+        // spent in the driver queue. Only the acquisition can supply a bound.
+        let captured = control_capture(&mut self.previous, &frame);
         let pixels = std::mem::take(&mut frame.rgb);
         if let Some(rgb) = image::RgbImage::from_raw(frame.size[0], frame.size[1], pixels) {
             // A frame the model cannot read shows no usable hand: the gate cancels on it.
@@ -689,6 +694,7 @@ fn frames(
         Err(e) => return post.say(format!("The camera could not be opened: {e}"), None),
     };
     let mut reader = HandReader::default();
+    let mut displayed: Option<Observed> = None;
     let ended = loop {
         if !post.current() || stopped(&mut rx) {
             break "Capture stopped".to_owned();
@@ -708,7 +714,9 @@ fn frames(
                 CameraState::Live { size } => size,
                 _ => frame.size,
             };
-            let age_ns = lince_wire::time::now_ns().saturating_sub(frame.at);
+            let now = lince_wire::time::now_ns();
+            let age_ns = now.saturating_sub(frame.at);
+            let stamp = observed::LocalFrame::new(binding, frame.at, frame.error_ns);
             let captured_ms =
                 wall_ms().saturating_sub(i64::try_from(age_ns / 1_000_000).unwrap_or(i64::MAX));
             let mut rgba: Vec<u8> = frame
@@ -737,32 +745,32 @@ fn frames(
                 interface,
                 size,
                 into.first.saturating_add(index),
-                age_ns,
+                stamp,
+                now,
                 captured_ms,
                 "open on this computer · frames arrive as the camera takes them",
             );
             if let Some(full) = whole.take() {
-                let age_ns = lince_wire::time::now_ns().saturating_sub(full.at);
+                let now = lince_wire::time::now_ns();
+                let age_ns = now.saturating_sub(full.at);
                 let captured_ms = wall_ms()
                     .saturating_sub(i64::try_from(age_ns / 1_000_000).unwrap_or(i64::MAX));
-                let verdict = if age_ns / 1_000_000 <= interface.max_age_ms {
-                    "fresh"
-                } else {
-                    "stale"
-                };
+                let verdict = observed::LocalFrame::new(binding, full.at, full.error_ns)
+                    .verdict(now, interface.max_age_ms);
                 let sequence = into.first.saturating_add(full.index);
                 let held = Held::Frame {
                     frame: full,
                     sequence,
                     captured_ms,
                     age_ns,
-                    verdict: verdict.to_owned(),
+                    verdict,
                 };
                 if let Some(Held::Frame { frame, .. }) = hold(&into.held, held) {
                     whole.give_back(frame);
                 }
             }
             post.picture(shown, rgba);
+            displayed = (seen.verdict == "fresh").then(|| seen.clone());
             post.say(
                 format!(
                     "Watching {} · frame {} · {}{}",
@@ -776,6 +784,13 @@ fn frames(
                         .unwrap_or_default()
                 ),
                 Some(seen),
+            );
+        } else if let Some(view) = &mut displayed
+            && view.expire_local(lince_wire::now_ns())
+        {
+            post.say(
+                format!("Watching {} · waiting for the next frame · {}", binding.unit, view.freshness()),
+                displayed.take(),
             );
         }
         std::thread::sleep(FRAME_TURN);
@@ -793,6 +808,30 @@ mod tests {
     use lince_ailuros::bench::{Bindings, Candidate, Device, Profile};
 
     const MS: u64 = 1_000_000;
+    #[test]
+    fn a_repeated_or_unbounded_driver_time_cannot_supply_the_next_hand_frame() {
+        let mut previous = None;
+        let mut frame = Frame {
+            size: [1, 1],
+            rgb: vec![0; 3],
+            at: 910 * MS,
+            error_ns: Ok(5 * MS),
+            index: 1,
+        };
+        let accepted = control_capture(&mut previous, &frame);
+        assert_eq!(accepted.age_interval_ns(1000 * MS), (85 * MS, 95 * MS));
+        frame.index += 1;
+        assert!(control_capture(&mut previous, &frame).unbounded_because().is_some());
+        frame.at -= MS;
+        assert!(control_capture(&mut previous, &frame).unbounded_because().is_some());
+        frame.at = 920 * MS;
+        frame.error_ns = Err("no timestamp");
+        assert!(control_capture(&mut previous, &frame).unbounded_because().is_some());
+        assert_eq!(previous, Some(910 * MS));
+        frame.error_ns = Ok(5 * MS);
+        assert_eq!(control_capture(&mut previous, &frame).earliest_ns(), 915 * MS);
+    }
+
     /// The test's clock: a whole second plus 250 ms, so a head's whole-second stamp is placed
     /// 250 ms before its arrival, with a 500 ms bound.
     const T0_MS: i64 = 1_900_000_000_250;

@@ -238,6 +238,20 @@ pub fn observed(row: &Row, bound: &Bound, origin: &Origin) -> Observation<()> {
 /// receive time. An accepted row raises the sequence below which a row is a duplicate. Every row
 /// is then handed to [`ReplayConsumer`], and its counts are summed.
 pub fn rehearse(recording: &str, rows: &[Row], bound: &Bound) -> Rehearsal {
+    rehearse_timed(recording, rows, bound, |_, row| {
+        (Capture::local(row.capture_ms.saturating_mul(MS), 0), row.receive_ms.saturating_mul(MS))
+    })
+}
+
+/// Decide every row on its recorded clock. A kept observation supplies
+/// the receiver's measured uncertainty and unrounded age. The replay
+/// consumer and sequence rules are the same as for an exact CSV.
+pub fn rehearse_timed(
+    recording: &str,
+    rows: &[Row],
+    bound: &Bound,
+    mut timing: impl FnMut(usize, &Row) -> (Capture, u64),
+) -> Rehearsal {
     let origin = Origin::Replay {
         recording: recording.to_owned(),
     };
@@ -253,9 +267,12 @@ pub fn rehearse(recording: &str, rows: &[Row], bound: &Bound) -> Rehearsal {
     let consumer = ReplayConsumer;
     let mut decisions = Vec::with_capacity(rows.len());
     let (mut reached, mut actions, mut grants) = (0usize, 0usize, 0usize);
-    for row in rows {
-        let obs = observed(row, bound, &origin);
-        need.now_ns = row.receive_ms.saturating_mul(MS);
+    for (index, row) in rows.iter().enumerate() {
+        let mut obs = observed(row, bound, &origin);
+        let (capture, now) = timing(index, row);
+        obs.captured = capture;
+        obs.validity = Validity::for_capture(&capture, limit_ns);
+        need.now_ns = now;
         let verdict = observation::verdict(&obs, &need);
         if verdict == Verdict::Accept {
             need.last_sequence = Some(row.sequence);
@@ -282,6 +299,35 @@ pub fn rehearse(recording: &str, rows: &[Row], bound: &Bound) -> Rehearsal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rehearsal_preserves_the_capture_bound_and_cannot_activate_a_camera() {
+        let rows = (1..=4).map(|i| Row {
+            line: i,
+            unit: "head".into(),
+            session: 1,
+            sequence: i as u64,
+            capture_ms: 1_000,
+            receive_ms: if i == 2 { 1_098 } else { 1_090 },
+            expected: None,
+        }).collect::<Vec<_>>();
+        let bound = Bound { placement: "p".into(), unit: "head".into(), session: 1, limit_ms: 100 };
+        let recorded = rehearse_timed("camera", &rows, &bound, |index, row| {
+            let at = row.capture_ms * MS;
+            let clock = match index {
+                2 => Capture::unbounded(at, at),
+                3 => Capture::local(at, 10 * MS + 1),
+                _ => Capture::local(at, 5 * MS),
+            };
+            (clock, row.receive_ms * MS)
+        });
+        let outcomes = recorded.decisions.iter().map(|d| d.verdict.word()).collect::<Vec<_>>();
+        assert_eq!(outcomes, ["accept", "stale", "unusable", "stale"]);
+        assert_eq!(recorded.latest(), Some(&rows[0]));
+        assert_eq!(recorded.decisions[1].row, rows[1]);
+        assert_eq!(recorded.consumers_reached + recorded.device_actions + recorded.karma_grants, 0);
+        assert_eq!(rehearse("exact", &rows, &bound).accepted(), 4);
+    }
 
     #[test]
     fn a_malformed_row_is_refused_by_its_line_and_never_skipped() {

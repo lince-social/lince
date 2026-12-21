@@ -165,10 +165,47 @@ impl Measure {
     }
 }
 
+/// Retain the original local timestamp through delivery to the view.
+/// The human-readable age in milliseconds cannot be used for decisions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LocalFrame {
+    pub(crate) placement: String,
+    pub(crate) unit: String,
+    pub(crate) session: u32,
+    pub(crate) at: u64,
+    pub(crate) error_ns: Result<u64, &'static str>,
+}
+
+impl LocalFrame {
+    pub(crate) fn new(binding: &Binding, at: u64, error_ns: Result<u64, &'static str>) -> Self {
+        Self {
+            placement: binding.placement.clone(),
+            unit: binding.unit.clone(),
+            session: binding.session,
+            at,
+            error_ns,
+        }
+    }
+
+    pub(crate) fn verdict(&self, now: u64, limit_ms: u64) -> String {
+        let Some(age) = now.checked_sub(self.at) else {
+            return "unusable for control: local camera clock went backwards".into();
+        };
+        match self.error_ns {
+            Err(why) => format!("unusable for control: {why}"),
+            Ok(error) if age.saturating_add(error) > limit_ms.saturating_mul(1_000_000) => {
+                "stale".into()
+            }
+            Ok(_) => "fresh".into(),
+        }
+    }
+}
+
 /// One observation as the bench shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Observed {
     pub(crate) origin: Origin,
+    pub(crate) local_frame: Option<LocalFrame>,
     pub(crate) source: String,
     pub(crate) measure: Measure,
     pub(crate) sequence: Option<u64>,
@@ -187,6 +224,25 @@ pub(crate) struct Observed {
 }
 
 impl Observed {
+    /// Republish a stale transition when the live camera falls silent.
+    /// Re-evaluate the original timestamp, never the last UI refresh.
+    pub(crate) fn expire_local(&mut self, now: u64) -> bool {
+        let Some(local) = &self.local_frame else { return false };
+        if self.verdict != "fresh" {
+            return false;
+        }
+        let next = local.verdict(now, self.limit_ms);
+        if next == "fresh" {
+            return false;
+        }
+        self.verdict = next;
+        self.age_ms = Some((
+            now.saturating_sub(local.at).div_ceil(1_000_000),
+            local.error_ns.ok().map(|e| e.div_ceil(1_000_000)),
+        ));
+        true
+    }
+
     /// The line shown beside the observation.
     pub(crate) fn line(&self) -> String {
         let mut line = format!(
@@ -295,6 +351,7 @@ pub(crate) fn from_seen(
         None => seen.verdict.clone(),
     };
     Observed {
+        local_frame: None,
         origin: Origin::Live,
         source,
         measure: jpeg_size(&seen.bytes).map_or_else(
@@ -360,6 +417,7 @@ pub(crate) fn from_reading(
         |s| format!("issued {} on the device's clock", stamp(s.saturating_mul(1000))),
     );
     Observed {
+        local_frame: None,
         origin: Origin::Live,
         source: format!(
             "device {} on Signal {}, signed under key epoch {}, through the Cell's receiver",
@@ -437,18 +495,23 @@ impl Observed {
 }
 
 /// The newest frame of a USB camera of the computer running the Workspace: `index` frames since
-/// it opened, captured `age_ns` ago on this computer's monotonic clock, at `captured_ms`.
+/// it opened. Its age is evaluated in ns before rounding the displayed quantities.
 pub(crate) fn from_frame(
     binding: &Binding,
     interface: &Interface,
     size: [u32; 2],
     index: u64,
-    age_ns: u64,
+    frame: LocalFrame,
+    now: u64,
     captured_ms: i64,
     connection: &str,
 ) -> Observed {
-    let age = age_ns / 1_000_000;
+    let age = now.saturating_sub(frame.at) / 1_000_000;
+    let bound = frame.error_ns.ok().map(|e| e.div_ceil(1_000_000));
+    let event = if bound.is_some() { "captured" } else { "received" };
+    let verdict = frame.verdict(now, interface.max_age_ms);
     Observed {
+        local_frame: Some(frame),
         origin: Origin::Live,
         source: format!(
             "camera {:?} attached to the computer running the Workspace, no Karma device",
@@ -457,16 +520,12 @@ pub(crate) fn from_frame(
         measure: Measure::Frame(size),
         sequence: Some(index),
         time: format!(
-            "captured {} on this computer's clock",
+            "{event} {} on this computer's clock",
             stamp(captured_ms)
         ),
-        age_ms: Some((age, None)),
+        age_ms: Some((age, bound)),
         limit_ms: interface.max_age_ms,
-        verdict: if age <= interface.max_age_ms {
-            "fresh".to_owned()
-        } else {
-            "stale".to_owned()
-        },
+        verdict,
         connection: connection.to_owned(),
         observation: None,
     }
@@ -480,6 +539,7 @@ pub(crate) fn from_row(rehearsal: &Rehearsal, row: &Row) -> Observed {
         .find(|d| d.row.line == row.line)
         .map_or_else(|| "not decided".to_owned(), |d| d.verdict.word().to_owned());
     Observed {
+        local_frame: None,
         origin: Origin::Recorded {
             from: format!("the recording {}, line {}", rehearsal.recording, row.line),
         },
@@ -534,11 +594,12 @@ pub(crate) fn from_kept(
     // A camera board's capture is the device's own stamp; a scalar head's is the Cell's
     // acceptance; a USB camera's is this computer's.
     let clock = match (&kept.receiver, &kept.device) {
-        (Some(_), _) => "the device's clock",
+        (Some(_), Some(_)) => "the device's clock",
         (None, Some(_)) => "the Cell's clock, where it was accepted",
-        (None, None) => "this computer's clock",
+        (_, None) => "this computer's clock",
     };
     Observed {
+        local_frame: None,
         origin: Origin::Recorded {
             from: path.to_owned(),
         },
@@ -589,6 +650,45 @@ mod tests {
         let bound = all.bind("p1", profile, &candidate, "A").unwrap().clone();
         let interface = all.interface("p1").unwrap().clone();
         (bound, interface)
+    }
+
+    #[test]
+    fn a_cached_camera_frame_cannot_calibrate_a_new_session_or_outlive_its_bound() {
+        use super::super::calibrate::{Newest, capture};
+        let (usb, interface) = binding(
+            Profile::UsbCamera,
+            Candidate::Workspace(LocalCamera { name: "Bench lens".into() }),
+        );
+        let make = |error| from_frame(
+            &usb, &interface, [640, 480], 7, LocalFrame::new(&usb, 910_000_000, error),
+            1_000_000_000, 910, "watching",
+        );
+        let mut posted = make(Ok(5_000_000));
+        let mut points = Vec::new();
+        let take = |points: &mut Vec<_>, frame: &Newest, x: f64| {
+            capture(points, frame, "lens", [x, 0., 1.], [300., 240.])
+        };
+        assert!(!posted.expire_local(1_005_000_000));
+        let edge = Newest::from_observed(&posted, &usb, 1_005_000_000).unwrap();
+        assert_eq!(take(&mut points, &edge, 0.), Ok(1));
+        let delayed = Newest::from_observed(&posted, &usb, 1_005_000_001).unwrap();
+        assert!(take(&mut points, &delayed, 0.1).unwrap_err().contains("stale"));
+        assert!(posted.expire_local(1_005_000_001));
+        assert!(posted.line().contains("stale"));
+        assert!(!posted.expire_local(1_010_000_000));
+        assert!(Newest::from_observed(&posted, &usb, 909_999_999).is_err());
+        let mut other = usb.clone();
+        other.session += 1;
+        assert!(Newest::from_observed(&posted, &other, 1_000_000_000).is_err());
+
+        let missing = make(Err("no clock mapping"));
+        assert!(missing.line().contains("unusable for control: no clock mapping"));
+        let untimed = Newest::from_observed(&missing, &usb, 1_000_000_000).unwrap();
+        assert!(untimed.clock().contains("capture time not bounded"));
+        assert!(take(&mut points, &untimed, 0.2).unwrap_err().contains("no clock mapping"));
+        assert_eq!(points.len(), 1);
+        posted.origin = Origin::Recorded { from: "last session".into() };
+        assert!(Newest::from_observed(&posted, &usb, 1_000_000_000).is_err());
     }
 
     /// A 2×2 baseline JPEG header, written out by hand: SOI, an APP0 of 16 bytes, then SOF0 with
@@ -718,7 +818,8 @@ mod tests {
             &usb_interface,
             [640, 480],
             7,
-            40_000_000,
+            LocalFrame::new(&usb, 960_000_000, Ok(5_000_000)),
+            1_000_000_000,
             1_000,
             "watching",
         );
@@ -728,7 +829,7 @@ mod tests {
             "camera \"USB Camera\" attached to the computer running the Workspace",
             "frame 640×480 px",
             "sequence 7",
-            "40 ms old · at most 100 ms accepted · fresh",
+            "40 ms old ± 5 ms · at most 100 ms accepted · fresh",
         ] {
             assert!(line.contains(part), "{part:?} in {line}");
         }

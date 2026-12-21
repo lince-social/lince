@@ -125,6 +125,8 @@ pub(crate) struct Seen {
     /// `None` when the producer is not an authenticated device.
     pub(crate) source: Option<engine::ailuros::receiver::Sourced>,
     pub(crate) age_ns: u64,
+    /// Local observation instant. The Cell receiver has its own clock origin.
+    pub(crate) measured_at_ns: u64,
     /// The bound on the capture time; `None` without receiver timing.
     pub(crate) error_ns: Option<u64>,
     /// The whole-interval verdict against the placement's limit, in words.
@@ -267,6 +269,7 @@ impl Camera {
     fn seen(&self, channel: &Channel, resolved: Option<i64>) -> Option<Seen> {
         let (bound, resolved) = (self.bound.as_ref()?, resolved?);
         let value = channel.snapshot().value?;
+        let measured_at_ns = lince_wire::time::now_ns();
         let now = self.engine.ailuros_receiver.now_ns();
         let source = value.source.clone();
         let mut refused = bound
@@ -317,6 +320,7 @@ impl Camera {
             source,
             observation,
             age_ns,
+            measured_at_ns,
             error_ns,
             verdict,
             refused,

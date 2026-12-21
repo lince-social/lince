@@ -372,8 +372,8 @@ pub struct Sample<'a> {
     pub captured_at_ms: i64,
     pub content_type: &'a str,
     pub bytes: &'a [u8],
-    /// Where the Cell's receiver placed its capture; `None` for a USB camera's frame, timed on
-    /// this computer's own clock.
+    /// The receiver's clock mapping or a local camera's bounded driver
+    /// timestamp. A missing timestamp supplies no window for control.
     pub timing: Option<Timing>,
     /// Its age when it was observed: on the receiver's clock, or this computer's for a USB camera.
     pub age_ns: u64,

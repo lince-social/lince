@@ -1215,6 +1215,23 @@ impl ComponentDraft {
         height: &str,
         drill: &str,
     ) -> Result<()> {
+        self.add_pad_with_ratio(number, kind, shape, x, y, width, height, drill, "0.25")
+    }
+
+    /// Use the chosen ratio both when checking for contact and in the saved footprint.
+    #[allow(clippy::too_many_arguments, reason = "one field per dimension of the pad row")]
+    pub fn add_pad_with_ratio(
+        &mut self,
+        number: &str,
+        kind: &str,
+        shape: &str,
+        x: &str,
+        y: &str,
+        width: &str,
+        height: &str,
+        drill: &str,
+        corner_ratio: &str,
+    ) -> Result<()> {
         let number = plain("pad number", number)?;
         if self.pads.iter().any(|p| p.number == number) {
             return Err(format!(
@@ -1240,7 +1257,7 @@ impl ComponentDraft {
             "circle" => PadShape::Circle,
             "oval" => PadShape::Oval,
             "roundrect" => PadShape::RoundRect {
-                ratio: Some("0.25".to_string()),
+                ratio: Some(corner_ratio.trim().to_string()),
             },
             other => {
                 return Err(format!(
@@ -1302,14 +1319,23 @@ impl ComponentDraft {
         {
             return Err(format!("pad {} lies outside the drawable frame", pad.number));
         }
-        if let Some(other) = self.pads.iter().find(|o| {
-            let [olo, ohi] = o.extent();
-            lo[0] <= ohi[0] && olo[0] <= hi[0] && lo[1] <= ohi[1] && olo[1] <= hi[1]
-        }) {
-            return Err(format!(
-                "pad {} would touch pad {}: their copper would join two contacts",
-                pad.number, other.number
-            ));
+        let radius = pad.shape.corner_radius(pad.size)
+            .map_err(|why| format!("pad {}: {why}", pad.number))?;
+        for other in &self.pads {
+            // Each supported land is an axis-aligned rectangle expanded by a
+            // disc. Compare the inset rectangles in doubled nanometres to keep
+            // odd dimensions exact even where just the cut corners overlap.
+            let reach = 2 * (radius + other.shape.corner_radius(other.size)?);
+            let gap = |i: usize| {
+                let centres = 2 * (pad.at[i] - other.at[i]).abs();
+                i128::from((centres - (pad.size[i] + other.size[i] - reach)).max(0))
+            };
+            if gap(0).pow(2) + gap(1).pow(2) <= i128::from(reach).pow(2) {
+                return Err(format!(
+                    "pad {} would touch pad {}: their copper would join two contacts",
+                    pad.number, other.number
+                ));
+            }
         }
         self.pads.push(pad);
         Ok(())
@@ -1345,6 +1371,18 @@ impl ComponentDraft {
         height: &str,
         drill: &str,
     ) -> Result<()> {
+        self.pads_at_leads_with_ratio(shape, width, height, drill, "0.25")
+    }
+
+    /// Apply the same corner treatment to all the measured leads.
+    pub fn pads_at_leads_with_ratio(
+        &mut self,
+        shape: &str,
+        width: &str,
+        height: &str,
+        drill: &str,
+        corner_ratio: &str,
+    ) -> Result<()> {
         if self.leads.is_empty() {
             return Err("measure the leads before sketching pads at their centres".into());
         }
@@ -1361,7 +1399,9 @@ impl ComponentDraft {
                 ));
             }
             let [x, y] = lead.at.map(nm_to_mm);
-            plated.add_pad(&lead.number, "thru_hole", shape, &x, &y, width, height, drill)?;
+            plated.add_pad_with_ratio(
+                &lead.number, "thru_hole", shape, &x, &y, width, height, drill, corner_ratio,
+            )?;
         }
         self.pads = plated.pads;
         Ok(())
@@ -1583,13 +1623,21 @@ impl ComponentDraft {
             pads.iter()
                 .map(|p| {
                     format!(
-                        "{} {} {} × {} mm at ({}, {})",
+                        "{} {} {} × {} mm at ({}, {}){}",
                         p.number,
                         p.shape.name(),
                         mm(p.size[0]),
                         mm(p.size[1]),
                         mm(p.at[0]),
-                        mm(p.at[1])
+                        mm(p.at[1]),
+                        if matches!(p.shape, PadShape::RoundRect { .. }) {
+                            match p.shape.corner_radius(p.size) {
+                                Ok(r) => format!(" with {} mm corner radius", mm(r)),
+                                Err(e) => format!(" · {e}"),
+                            }
+                        } else {
+                            String::new()
+                        }
                     )
                 })
                 .collect::<Vec<_>>()

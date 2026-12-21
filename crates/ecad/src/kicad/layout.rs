@@ -83,19 +83,15 @@ fn terminal(pad: &Pad, theta: i32, back: bool, whence: &str) -> Result<Terminal>
     let offset = pad.drill.map_or([0, 0], |d| d.offset);
     // The copper sits at the pad position plus the offset turned with the pad.
     let land_at = add(pad.at, rotate(offset, inside));
-    let [w, h] = pad.size;
+    let w = pad.size[0];
     let land = match &pad.shape {
         PadShape::Circle => Land::Circle { diameter: w },
         PadShape::Rect => Land::Rect { size: pad.size },
         PadShape::Oval => Land::Oval { size: pad.size },
         PadShape::RoundRect { .. } => {
-            let ratio = pad.shape.ratio().unwrap_or(0.25);
-            if !(0.0..=0.5).contains(&ratio) {
-                return refuse("a rounded rectangle's corner ratio lies in 0 to 0.5");
-            }
             Land::RoundRect {
                 size: pad.size,
-                radius: (w.min(h) as f64 * ratio).round() as i64,
+                radius: pad.shape.corner_radius(pad.size)?,
             }
         }
         PadShape::Custom => return refuse("a custom pad is not read into a design"),

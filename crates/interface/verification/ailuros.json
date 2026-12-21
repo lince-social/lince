@@ -5709,6 +5709,75 @@
      "tolerance": "zero rounding",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Preserve the measured package pose, clearance and curved pads in the project editor.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_package_body"
+     },
+     "positive": "Build the extruded housing, number three pins and draw unlike lands. Align the body to the measured outline and reserve its courtyard and lifting height.",
+     "failure": "Use 0.51 for the radius ratio, leave the housing unturned and try an 8 mm removal height under an 8.5 mm top.",
+     "expected": "Refuse the malformed pad without altering the draft, show the mismatched edges and prevent premature acceptance. Preview and accept after the 90 degree alignment and 12 mm reservation.",
+     "independent": "7.62 by 2.54 mm rotated about the origin, moved down 2.54 mm and padded by 0.25 mm spans (-1.52,-1.52) to (1.52,6.60). 20 percent of 1.8 mm gives 0.36 mm.",
+     "units": "mm, degrees",
+     "tolerance": "exact nanometres and displayed decimal dimensions",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Reject malformed geometry consistently in both KiCad readers.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/ailuros_pads.rs",
+       "name": "reject_a_malformed_corner_before_either_reader_changes_the_land"
+      }
+     },
+     "positive": "Import and reopen a rounded rectangle with a short side of 800003 nm.",
+     "failure": "Try corrupted digits, missing, duplicate, overflowing and out-of-range ratios.",
+     "expected": "Locate the pad on line 6 before an edit. Preserve source bytes and the single rounded radius.",
+     "independent": "The product 800003 × 0.4 is 320001.2 nm before projecting to the integer grid.",
+     "units": "nm, line",
+     "tolerance": "exact nearest nanometre",
+     "evidence": "Native and library import comparisons with saved bytes.",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Use exact contact geometry while placing pads.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/ailuros_pads.rs",
+       "name": "pad_contact_uses_the_drawn_corner_radius_and_rejects_exact_tangency"
+      }
+     },
+     "positive": "Place a pair of discs with overlapping bounding boxes and separated copper.",
+     "failure": "Sketch a tangent disc, a rectangular corner and an invalid ratio.",
+     "expected": "Refuse contact at exactly 2 mm. Accept a one-nanometre shift only with the rounded shape.",
+     "independent": "The 1.2, 1.6, 2 right triangle relates the two centres.",
+     "units": "nm",
+     "tolerance": "exact",
+     "evidence": "Draft mutation and contact test.",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Paint the cut corners in the component editor.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/library/draw.rs",
+       "name": "rounded_and_oval_copper_leave_the_cut_corners_empty_in_the_package_drawing"
+      }
+     },
+     "positive": "Render zero, quarter and half ratios as both fills and outlines.",
+     "failure": "Sample pixels which would be copper in a rectangular approximation.",
+     "expected": "Keep one corner in the rectangle, cut it off in both rounded shapes and retain the correct tangent pixels.",
+     "independent": "A 20 pixel high land has tangent points 5 or 10 pixels inside the corner.",
+     "units": "pixels",
+     "tolerance": "exact",
+     "evidence": "RGBA coverage checks for solid copper and empty pads.",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
     }
    ]
   },

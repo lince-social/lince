@@ -165,6 +165,9 @@ impl S {
 /// This view keeps its own tighter bounds (1 MiB, 65,536 nodes, 32 levels), so a catalogue row
 /// can never ask more of it than the importer was sized for.
 pub(crate) fn parse(input: &str) -> Result<S> {
+    view(bounded(input)?.root(), 1)
+}
+fn bounded(input: &str) -> Result<crate::kicad::sexpr::Source> {
     if input.len() > BYTE_LIMIT {
         return Err("KiCad byte limit".into());
     }
@@ -172,7 +175,7 @@ pub(crate) fn parse(input: &str) -> Result<S> {
     if source.root().size() > 65_536 {
         return Err("KiCad token limit".into());
     }
-    view(source.root(), 1)
+    Ok(source)
 }
 /// One node of the shared reader's tree as the importer's view, refusing past 32 levels.
 fn view(node: &crate::kicad::sexpr::Node, depth: usize) -> Result<S> {
@@ -217,15 +220,6 @@ fn mdeg(v: &str) -> Result<i32> {
         .ok_or("rotation overflow")?;
     Ok(if v.starts_with('-') { -value } else { value })
 }
-/// A unit ratio such as `roundrect_rratio`, in parts per million.
-fn ratio(v: &str) -> Result<i64> {
-    let (whole, frac) = v.split_once('.').unwrap_or((v, ""));
-    if whole.is_empty() || !whole.bytes().all(|c| c.is_ascii_digit()) || frac.len() > 6 {
-        return Err("expected an exact ratio".into());
-    }
-    let scaled = frac.parse::<i64>().unwrap_or(0) * 10i64.pow(6 - frac.len() as u32);
-    Ok(whole.parse::<i64>().map_err(|_| "ratio overflow")? * 1_000_000 + scaled)
-}
 /// Where `needle` first stands in `text`, as a one-based line and column. Every refusal below
 /// names the offending object and this location before any lossy edit is proposed.
 fn locate(text: &str, needle: &str) -> String {
@@ -238,11 +232,46 @@ fn locate(text: &str, needle: &str) -> String {
         }
     }
 }
-fn pad_site(footprint_file: &str, pad: &str) -> String {
-    locate(footprint_file, &format!("(pad \"{pad}\""))
+/// Use the parsed nodes, including escaped or bare names and arbitrary whitespace.
+/// The symbol library can contain many parts with the same pin numbers.
+fn located(input: &str, symbol: Option<&str>) -> Result<(S, BTreeMap<String, String>)> {
+    let source = bounded(input)?;
+    let tree = view(source.root(), 1)?;
+    let mut fields = Vec::new();
+    if let Some(name) = symbol {
+        for top in source.children_named(0, "symbol") {
+            if source.node(top).and_then(|n| n.text(1)) != Some(name) {
+                continue;
+            }
+            for unit in std::iter::once(top).chain(source.children_named(top, "symbol")) {
+                fields.extend(source.children_named(unit, "pin").into_iter()
+                    .filter_map(|ix| source.child_named(ix, "number")));
+            }
+        }
+        fields.sort_unstable();
+    } else {
+        fields = source.children_named(0, "pad");
+    }
+    // Visit each byte at most once, even with thousands of contacts.
+    let (mut offset, mut line, mut start) = (0, 1, 0);
+    let mut sites = BTreeMap::new();
+    for ix in fields {
+        let Some(name) = source.node(ix).and_then(|n| n.text(1)) else { continue };
+        let at = source.span(ix).ok_or("missing KiCad source position")?.start;
+        for (dx, byte) in input.as_bytes()[offset..at].iter().enumerate() {
+            if *byte == b'\n' {
+                line += 1;
+                start = offset + dx + 1;
+            }
+        }
+        offset = at;
+        sites.insert(name.to_owned(), format!("line {line} column {}", at - start + 1));
+    }
+    Ok((tree, sites))
 }
-fn pin_site(symbol_file: &str, pin: &str) -> String {
-    locate(symbol_file, &format!("(number \"{pin}\""))
+fn site<'a>(sites: &'a BTreeMap<String, String>, name: &str) -> Result<&'a str> {
+    sites.get(name).map(String::as_str)
+        .ok_or_else(|| format!("missing source position for contact {name}"))
 }
 /// Whether a pin is hidden: `(hide yes)`, or the bare `hide` older files write.
 fn hidden(pin: &S) -> bool {
@@ -337,8 +366,8 @@ pub fn unmapped(
     symbol_file: &str,
     footprint_file: &str,
 ) -> Result<Vec<Unmapped>> {
-    let root = parse(symbol_file)?;
-    let footprint = parse(footprint_file)?;
+    let (root, pin_sites) = located(symbol_file, Some(&manifest.symbol))?;
+    let (footprint, pad_sites) = located(footprint_file, None)?;
     if root.get(0)? != "kicad_symbol_lib" || footprint.get(0)? != "footprint" {
         return Err("wrong KiCad library or footprint".into());
     }
@@ -359,14 +388,14 @@ pub fn unmapped(
         findings.push(Unmapped {
             what: "symbol pin",
             name: (*name).to_owned(),
-            at: pin_site(symbol_file, name),
+            at: site(&pin_sites, name)?.to_owned(),
         });
     }
     for name in pads.keys().filter(|n| !named_pads.contains(*n)) {
         findings.push(Unmapped {
             what: "package contact",
             name: (*name).to_owned(),
-            at: pad_site(footprint_file, name),
+            at: site(&pad_sites, name)?.to_owned(),
         });
     }
     for name in named_pins.iter().filter(|n| !pins.contains_key(*n)) {
@@ -396,8 +425,8 @@ struct PadGeometry {
     side: Side,
 }
 
-fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
-    let refuse = |reason: &str| Err(format!("pad {name} at {at}: {reason}"));
+fn pad_geometry(pad: &S) -> Result<PadGeometry> {
+    let refuse = |reason: &str| Err(reason.to_owned());
     for item in pad.list().iter().skip(4) {
         if !matches!(
             item.get(0)?,
@@ -419,6 +448,9 @@ fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
     }
     let kind = pad.get(2)?;
     let shape = pad.get(3)?;
+    if shape != "roundrect" && pad.maybe("roundrect_rratio").is_some() {
+        return refuse("only a roundrect has a corner ratio");
+    }
     let size = pad.child("size")?;
     let extent = [nm(size.get(1)?)?, nm(size.get(2)?)?];
     if extent.iter().any(|v| *v <= 0) {
@@ -441,26 +473,25 @@ fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
         "rect" => Land::Rect { size: extent },
         "oval" => Land::Oval { size: extent },
         "roundrect" => {
-            let r = pad
-                .maybe("roundrect_rratio")
-                .map(|n| ratio(n.get(1)?))
-                .transpose()?
-                .unwrap_or(250_000);
-            if !(0..=500_000).contains(&r) {
-                return refuse("a rounded rectangle's corner ratio lies in 0 to 0.5");
-            }
-            Land::RoundRect {
-                size: extent,
-                radius: extent[0].min(extent[1]) / 2 * r / 500_000,
-            }
+            let ratio = if let Some(field) = pad.maybe("roundrect_rratio") {
+                if pad.child("roundrect_rratio").is_err() || field.list().len() != 2 {
+                    return refuse("expected one corner ratio");
+                }
+                Some(field.get(1).map_err(|_| "missing corner ratio")?.to_owned())
+            } else {
+                None
+            };
+            let shape = crate::kicad::footprint::PadShape::RoundRect { ratio };
+            let radius = shape.corner_radius(extent)?;
+            Land::RoundRect { size: extent, radius }
         }
         "custom" => {
             let primitives = pad
                 .maybe("primitives")
-                .ok_or_else(|| format!("pad {name} at {at}: a custom land needs its outline"))?;
+                .ok_or("a custom land needs its outline")?;
             let poly = primitives
                 .maybe("gr_poly")
-                .ok_or_else(|| format!("pad {name} at {at}: only a polygon primitive is read"))?;
+                .ok_or("only a polygon primitive is read")?;
             let mut outline = Vec::new();
             for xy in poly.child("pts")?.children("xy") {
                 outline.push([nm(xy.get(1)?)?, nm(xy.get(2)?)?]);
@@ -576,8 +607,8 @@ fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
 }
 
 pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> Result<Part> {
-    let root = parse(symbol_file)?;
-    let footprint = parse(footprint_file)?;
+    let (root, pin_sites) = located(symbol_file, Some(&manifest.symbol))?;
+    let (footprint, pad_sites) = located(footprint_file, None)?;
     if root.get(0)? != "kicad_symbol_lib"
         || footprint.get(0)? != "footprint"
         || footprint.get(1)? != manifest.footprint
@@ -645,12 +676,9 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
         let mut label = None;
         let mut symbol_at = [0, 0];
         for (index, name) in m.pins.iter().enumerate() {
-            let pin = pins.remove(name.as_str()).ok_or_else(|| {
-                format!(
-                    "symbol pin {name} at {} is not in this revision",
-                    pin_site(symbol_file, name)
-                )
-            })?;
+            let pin = pins.remove(name.as_str())
+                .ok_or_else(|| format!("symbol pin {name} is not in this revision"))?;
+            let origin = site(&pin_sites, name)?;
             // A further pin may be stacked under the first: hidden, passive and at the first
             // pin's connection point, which is how KiCad lands one function on several pads
             // without a hidden power pin joining a global net of its name.
@@ -662,7 +690,7 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
             if !stacked && !pin_role(pin.get(1)?, &m.role) {
                 return Err(format!(
                     "symbol pin {name} at {} has an incompatible pin role",
-                    pin_site(symbol_file, name)
+                    origin
                 ));
             }
             if let Some(stated) = m.unit
@@ -672,7 +700,7 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
             {
                 return Err(format!(
                     "symbol pin {name} at {} is drawn in unit {drawn}, not in unit {stated} as terminal {} states",
-                    pin_site(symbol_file, name),
+                    origin,
                     m.terminal
                 ));
             }
@@ -684,11 +712,11 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
         }
         let mut contacts = Vec::new();
         for name in &m.pads {
-            let at = pad_site(footprint_file, name);
-            let pad = pads.remove(name.as_str()).ok_or_else(|| {
-                format!("package contact {name} at {at} is not in this revision")
-            })?;
-            contacts.push((name.clone(), pad_geometry(pad, name, &at)?));
+            let pad = pads.remove(name.as_str())
+                .ok_or_else(|| format!("package contact {name} is not in this revision"))?;
+            let at = site(&pad_sites, name)?;
+            let geometry = pad_geometry(pad).map_err(|why| format!("pad {name} at {at}: {why}"))?;
+            contacts.push((name.clone(), geometry));
         }
         let (pad, first) = contacts.remove(0);
         if contacts.iter().any(|(_, g)| g.side != first.side) {

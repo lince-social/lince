@@ -93,12 +93,41 @@ impl PadShape {
             Self::Custom => "custom",
         }
     }
-    /// The corner ratio of a round rectangle, as a number.
-    pub fn ratio(&self) -> Option<f64> {
-        match self {
-            Self::RoundRect { ratio } => ratio.as_ref().and_then(|r| r.parse().ok()),
-            _ => None,
+    /// Corner radius on KiCad's integer nanometre grid. Keep the original
+    /// decimal in the source. Never use the default for a malformed field.
+    pub fn corner_radius(&self, size: [i64; 2]) -> Result<i64> {
+        let side = size[0].min(size[1]);
+        if side <= 0 {
+            return Err("a land needs positive dimensions".into());
         }
+        let ratio = match self {
+            Self::Circle | Self::Oval => return Ok(side / 2),
+            Self::Rect => return Ok(0),
+            Self::Custom => return Err("a custom pad needs its original outline".into()),
+            Self::RoundRect { ratio } => ratio.as_deref().unwrap_or("0.25"),
+        };
+        let invalid = || format!("corner ratio {ratio:?} must be a decimal from 0 to 0.5");
+        let (whole, decimals) = ratio.split_once('.').unwrap_or((ratio, ""));
+        if whole.is_empty() || !whole.bytes().all(|d| d == b'0')
+            || !decimals.bytes().all(|d| d.is_ascii_digit())
+        {
+            return Err(invalid());
+        }
+        let digits = decimals.trim_end_matches('0');
+        if digits.is_empty() {
+            return Ok(0);
+        }
+        let scale = u32::try_from(digits.len()).map_err(|_| invalid())?;
+        let unit = i128::from(10).checked_pow(scale).ok_or_else(invalid)?;
+        let fraction = digits.parse::<i128>().map_err(|_| invalid())?;
+        if fraction > unit / 2 {
+            return Err(invalid());
+        }
+        let scaled = fraction.checked_mul(i128::from(side))
+            .and_then(|n| n.checked_add(unit / 2))
+            .ok_or_else(|| format!("corner ratio {ratio:?} exceeds the supported precision"))?;
+        // Quantize only once, after multiplication by the shorter side.
+        Ok(((scaled / unit) as i64).min(side / 2))
     }
 }
 
@@ -594,13 +623,19 @@ pub fn read_pad(source: &Source, index: usize) -> Result<Pad> {
         "circle" => PadShape::Circle,
         "rect" => PadShape::Rect,
         "oval" => PadShape::Oval,
-        "roundrect" => PadShape::RoundRect {
-            ratio: source
-                .child_named(index, "roundrect_rratio")
-                .and_then(|i| source.node(i))
-                .and_then(|n| n.text(1))
-                .map(str::to_string),
-        },
+        "roundrect" => {
+            let bad = |reason: &str| format!("{at}: pad {number:?}: {reason}");
+            let mut fields = node.children("roundrect_rratio");
+            let ratio = if let Some(field) = fields.next() {
+                if fields.next().is_some() || field.items().len() != 2 {
+                    return Err(bad("expected one corner ratio"));
+                }
+                Some(field.text(1).ok_or_else(|| bad("missing corner ratio"))?.to_owned())
+            } else {
+                None
+            };
+            PadShape::RoundRect { ratio }
+        }
         "custom" => PadShape::Custom,
         other => {
             return Err(format!(
@@ -610,6 +645,11 @@ pub fn read_pad(source: &Source, index: usize) -> Result<Pad> {
     };
     let (position, rotation_mdeg) = read_at(source, index)?;
     let size = read_xy(source, index, "size")?;
+    if matches!(shape, PadShape::RoundRect { .. }) {
+        shape.corner_radius(size).map_err(|why| format!("{at}: pad {number:?}: {why}"))?;
+    } else if node.child("roundrect_rratio").is_some() {
+        return Err(format!("{at}: pad {number:?}: only a roundrect has a corner ratio"));
+    }
     let drill = match source.child_named(index, "drill") {
         Some(d) => Some(read_drill(source, d, &number)?),
         None => None,

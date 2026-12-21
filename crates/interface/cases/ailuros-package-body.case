@@ -1,0 +1,127 @@
+# A 7.62 × 2.54 mm 04 body, turned 90° and shifted 2.54 mm down,
+# covers x ±1.27 and y -1.27…6.35 mm. The courtyard adds 0.25 mm.
+# The middle land has 0.2 × 1.8 = 0.36 mm corner radii.
+case ailuros_package_body
+tags ailuros-journey
+timeout 180
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Body review"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Body review · unsaved draft"
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "housing"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "housing · mechanical/housing.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "7.62 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "2.54 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8.5 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 5.08 mm · 0 pin(s) · 0 pad(s)*"
+click button "Draw body" in "Ailuros Project"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Add pin" in "Ailuros Project"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "roundrect"
+click field "Roundrect corner ratio" in "Ailuros Project"
+key Ctrl+A
+type "0.51"
+click button "Add pad" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused, and the draft is unchanged: pad 2: corner ratio * must be a decimal from 0 to 0.5"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 3 pin(s) · 1 pad(s)*"
+click field "Roundrect corner ratio" in "Ailuros Project"
+key Ctrl+A
+type "0.2"
+click button "Add pad" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Pad 2 sketched: thru_hole roundrect *corner radius 0.36 mm."
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "oval"
+click field "Pad width" in "Ailuros Project"
+key Ctrl+A
+type "2.2"
+click button "Add pad" in "Ailuros Project"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 VIN → pad 1 · pin 2 SENSE → pad 2 · pin 3 RET → pad 3"
+click button "Measured outline" in "Ailuros Project"
+click field "Power limit" in "Ailuros Project"
+key Ctrl+A
+type "250 mW"
+click button "Enter limits" in "Ailuros Project"
+click field "Solid file" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/housing.json"
+click button "Link solid" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "mechanical/housing.json linked as the package body*"
+click button "Align body" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Body aligned:*It does not sit on the measured outline yet:*"
+click field "Body turn" in "Ailuros Project"
+key Ctrl+A
+type "90"
+click field "Body Y" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click button "Align body" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Body aligned: turned 90° at (0, 2.54) mm, 0 mm above the board. It sits on the measured outline within * mm."
+click field "Removal height" in "Ailuros Project"
+key Ctrl+A
+type "8"
+click button "Reserve space" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test*kept free above*lower than the body's top at 8.5 mm*"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "empty: no symbol or footprint yet"
+click field "Removal height" in "Ailuros Project"
+key Ctrl+A
+type "12"
+click button "Reserve space" in "Ailuros Project"
+wait for label "Land pattern" in "Ailuros Project" value "1 rect 1.8 × 1.8 mm at (0, 0), 2 roundrect 1.8 × 1.8 mm at (0, 2.54) with 0.36 mm corner radius, 3 oval 2.2 × 1.8 mm at (0, 5.08)*body mechanical/housing.json turned 90° over (-1.27, -1.27)–(1.27, 6.35) mm, 0 to 8.5 mm above the board*courtyard (-1.52, -1.52)–(1.52, 6.6) mm with 0.25 mm clearance, 12 mm kept free above"
+wait for image "Component drawing" in "Ailuros Project"
+expect label "Land pattern" in "Ailuros Project" painted
+snapshot "aligned-body"
+click button "Preview in new sheet" in "Ailuros Project"
+wait for label "Sheet preview" in "Ailuros Project" value "J1 as Ailuros:J1_Test*pin 2 SENSE*→ pad 2*"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol J1_Test (3 pins)*footprint J1_Test (3 pads)*"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test*0 findings · accepted into the project library"

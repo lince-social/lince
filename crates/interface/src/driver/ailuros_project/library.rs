@@ -586,18 +586,24 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let pad_w = field(w, row, "Pad width", "1.8", 50.);
     let pad_h = field(w, row, "Pad height", "1.8", 50.);
     let pad_drill = field(w, row, "Pad drill", "1", 50.);
+    let corners = field(w, row, "Roundrect corner ratio", "0.25", 72.);
     {
         let v = view.clone();
         look::button(w, row, "Add pad", move |w| {
             let t = [
-                pad_number, pad_kind, pad_shape, pad_x, pad_y, pad_w, pad_h, pad_drill,
+                pad_number, pad_kind, pad_shape, pad_x, pad_y, pad_w, pad_h, pad_drill, corners,
             ]
             .map(|f| look::field_text(w, f));
             change(w, &v, |draft| {
-                draft.add_pad(&t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6], &t[7])?;
+                draft.add_pad_with_ratio(&t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6], &t[7], &t[8])?;
                 let pad = draft.pads.last().ok_or("no pad was added")?;
+                let corner = if matches!(pad.shape, lince_ecad::kicad::footprint::PadShape::RoundRect { .. }) {
+                    format!(", corner radius {} mm", nm_to_mm(pad.shape.corner_radius(pad.size)?))
+                } else {
+                    String::new()
+                };
                 Ok(format!(
-                    "Pad {} sketched: {} {} at {}, {} × {} mm{}.",
+                    "Pad {} sketched: {} {} at {}, {} × {} mm{}{corner}.",
                     pad.number,
                     pad.kind.name(),
                     pad.shape.name(),
@@ -625,13 +631,13 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Pads at leads", move |w| {
-            let [kind, shape, width, height, drill] = [pad_kind, pad_shape, pad_w, pad_h, pad_drill]
+            let [kind, shape, width, height, drill, ratio] = [pad_kind, pad_shape, pad_w, pad_h, pad_drill, corners]
                 .map(|f| look::field_text(w, f));
             change(w, &v, |draft| {
                 if kind.trim() != "thru_hole" {
                     return Err("Choose thru_hole to fit the measured leads.".into());
                 }
-                draft.pads_at_leads(&shape, &width, &height, &drill)?;
+                draft.pads_at_leads_with_ratio(&shape, &width, &height, &drill, &ratio)?;
                 Ok(format!(
                     "Sketched {} through-hole pads at the measured leads. Check the body outline before accepting.",
                     draft.pads.len()

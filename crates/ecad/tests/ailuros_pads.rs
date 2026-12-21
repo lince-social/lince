@@ -1001,6 +1001,15 @@ fn split_units_repeated_grounds_an_exposed_pad_and_an_unused_contact() {
         err.contains("symbol pin 3") && err.contains("incompatible pin role"),
         "{err}"
     );
+    // A different part can own the same number. The diagnostic belongs to our second unit,
+    // even if the number in that unit uses a bare atom.
+    let two_parts = U_SYMBOL
+        .replace(r#"(number "3")"#, "(number  3)")
+        .replace(r#"(symbol "U_Test""#, concat!(
+            r#"(symbol "Other" (pin passive line (number "3")))"#, "\n  ", r#"(symbol "U_Test""#
+        ));
+    let err = import(&wrong, &two_parts, U_FOOTPRINT).unwrap_err();
+    assert!(err.contains("symbol pin 3 at line 8 column "), "{err}");
     // A stated unit is checked against the unit the symbol draws the pin in: GND is drawn in
     // unit 2 (`U_Test_2_1`), so a manifest placing it in unit 1 is refused at the pin.
     let mut misplaced = full.clone();
@@ -1030,6 +1039,57 @@ fn split_units_repeated_grounds_an_exposed_pad_and_an_unused_contact() {
         assert_eq!(a.unused, b.unused, "terminal {id} unused");
     }
     assert_eq!(stored.terminals[&3].extra, part.terminals[&3].extra);
+}
+
+#[test]
+fn pad_contact_uses_the_drawn_corner_radius_and_rejects_exact_tangency() {
+    use lince_ecad::kicad::component::ComponentDraft;
+    let mut draft = ComponentDraft::new("U_Test", "U").unwrap();
+    draft.add_pad_with_ratio("1", "smd", "roundrect", "0", "0", "2", "2", "", "0.5").unwrap();
+    // The two discs of radius 1 mm are exactly 2 mm apart for (1.2, 1.6).
+    // Move one nm farther. The bounding boxes still overlap, the copper does not.
+    let add = |draft: &mut ComponentDraft, y: &str, ratio: &str| {
+        draft.add_pad_with_ratio("2", "smd", "roundrect", "1.2", y, "2", "2", "", ratio)
+    };
+    assert!(add(&mut draft, "1.6", "0.5").unwrap_err().contains("touch"));
+    assert!(add(&mut draft, "1.600001", "0").unwrap_err().contains("touch"));
+    assert!(add(&mut draft, "1.600001", "0.x").is_err());
+    assert_eq!(draft.pads.len(), 1);
+    add(&mut draft, "1.600001", "0.5").unwrap();
+    assert_eq!(draft.pads.len(), 2);
+}
+
+#[test]
+fn reject_a_malformed_corner_before_either_reader_changes_the_land() {
+    use lince_ecad::kicad::footprint::FootprintFile;
+    let full = manifest("R_Test", "R_Test", &[(1, "1", "1"), (2, "2", "2")]);
+    let footprint = |field: &str| R_FOOTPRINT.replacen(
+        "smd rect (at 0 0) (size 1.2 1.2)",
+        &format!("smd roundrect (at 0 0) (size 1.2 0.800003) {field}"),
+        1,
+    );
+    for bad in [
+        "(roundrect_rratio 0.bad)", "(roundrect_rratio -0.3)",
+        "(roundrect_rratio 0.25 0.1)", "(roundrect_rratio 0.500000000000000001)",
+        "(roundrect_rratio 0.2) (roundrect_rratio 0.3)", "(roundrect_rratio)",
+        "(roundrect_rratio 9999999999999999999999)",
+    ] {
+        let original = footprint(bad).replacen(r#"(pad "1""#, "(pad  1", 1);
+        let why = import(&full, R_SYMBOL, &original).unwrap_err();
+        assert!(why.contains("pad 1 at line 6 column 3") && why.contains("corner ratio"), "{why}");
+        let why = FootprintFile::parse("sensor.kicad_mod", original.as_bytes()).unwrap_err();
+        assert!(why.contains("sensor.kicad_mod:6") && why.contains("corner ratio"), "{why}");
+    }
+    let source = footprint("(roundrect_rratio 0.4)");
+    // Multiply before rounding. 800003 × 0.4 = 320001.2 nm.
+    let part = import(&full, R_SYMBOL, &source).unwrap();
+    assert_eq!(part.terminals[&1].land(), Land::RoundRect {
+        size: [1_200_000, 800_003], radius: 320_001,
+    });
+    let native = FootprintFile::parse("sensor.kicad_mod", source.as_bytes()).unwrap();
+    assert_eq!(native.bytes(), source.as_bytes());
+    let pad = native.footprint().pad("1").unwrap();
+    assert_eq!(pad.shape.corner_radius(pad.size).unwrap(), 320_001);
 }
 
 /// A `roundrect` pad keeps its real size and the corner radius KiCad derives from its ratio, the

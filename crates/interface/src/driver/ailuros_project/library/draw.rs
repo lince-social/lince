@@ -107,6 +107,28 @@ impl Canvas {
         }
     }
 
+    /// Fill or stroke the locus within r of the inset rectangle. At
+    /// half the short dimension this gives the two caps of an oval.
+    fn rounded(&mut self, a: [i64; 2], b: [i64; 2], radius: i64, filled: bool) {
+        let [x0, y0] = [a[0].min(b[0]), a[1].min(b[1])];
+        let [x1, y1] = [a[0].max(b[0]), a[1].max(b[1])];
+        let r = radius.max(0).min((x1 - x0).min(y1 - y0) / 2);
+        let inside = |x: i64, y: i64| {
+            let dx = x - x.clamp(x0 + r, x1 - r);
+            let dy = y - y.clamp(y0 + r, y1 - r);
+            dx * dx + dy * dy <= r * r
+        };
+        for y in y0.max(0)..=y1.min(i64::from(self.size[1]) - 1) {
+            for x in x0.max(0)..=x1.min(i64::from(self.size[0]) - 1) {
+                if inside(x, y) && (filled || !inside(x - 1, y) || !inside(x + 1, y)
+                    || !inside(x, y - 1) || !inside(x, y + 1))
+                {
+                    self.plot(x, y, COPPER);
+                }
+            }
+        }
+    }
+
     pub(in crate::driver::ailuros_project) fn cross(&mut self, at: [i64; 2], colour: [u8; 4]) {
         self.line([at[0] - 3, at[1] - 3], [at[0] + 3, at[1] + 3], colour);
         self.line([at[0] - 3, at[1] + 3], [at[0] + 3, at[1] - 3], colour);
@@ -251,7 +273,14 @@ pub(super) fn component(
             PadShape::Circle => {
                 canvas.disc(centre, package.length(pad.size[0] / 2), COPPER, !open)
             }
-            _ => canvas.rect(package.at(a), package.at(b), COPPER, !open),
+            PadShape::Oval | PadShape::RoundRect { .. } => {
+                match pad.shape.corner_radius(pad.size) {
+                    Ok(r) => canvas.rounded(package.at(a), package.at(b), package.length(r), !open),
+                    Err(_) => canvas.cross(centre, OPEN),
+                }
+            }
+            PadShape::Rect => canvas.rect(package.at(a), package.at(b), COPPER, !open),
+            PadShape::Custom => canvas.cross(centre, OPEN),
         }
         if let Some(drill) = pad.drill {
             canvas.disc(centre, package.length(drill / 2).max(1), BACKGROUND, true);
@@ -342,6 +371,25 @@ pub(super) fn sheet(preview: Option<&SheetPreview>, chosen: Option<&DraftTermina
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounded_and_oval_copper_leave_the_cut_corners_empty_in_the_package_drawing() {
+        let pixel = |r, filled, x: usize, y: usize| {
+            let mut canvas = Canvas::new([32, 24]);
+            canvas.rounded([2, 2], [30, 22], r, filled);
+            let ix = 4 * (32 * y + x);
+            canvas.pixels[ix..ix + 4] == COPPER
+        };
+        for filled in [true, false] {
+            assert!(pixel(0, filled, 2, 2));
+            assert!(!pixel(5, filled, 2, 2));
+            assert!(pixel(5, filled, 7, 2));
+            assert!(!pixel(10, filled, 7, 2));
+            assert!(pixel(10, filled, 12, 2));
+            assert!(pixel(10, filled, 2, 12));
+            assert_eq!(pixel(10, filled, 12, 12), filled);
+        }
+    }
 
     /// Whether any pixel of `pixels` (`width` wide) between columns `columns` is `colour`.
     fn painted(

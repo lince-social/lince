@@ -1612,8 +1612,7 @@ pub(crate) fn pad_shapes(source: &Source, placement: &Placement, pad: &Pad) -> R
         // corner does not touch it. KiCad's radius is the ratio of the shorter side, 0.25 when
         // the file states none.
         PadShape::RoundRect { .. } => {
-            let ratio = pad.shape.ratio().unwrap_or(0.25).clamp(0.0, 0.5);
-            let r = (w.min(h) as f64 * ratio).round() as i64;
+            let r = pad.shape.corner_radius(pad.size)?;
             if r <= 0 {
                 vec![rectangle_shape(pad.size, &place)]
             } else {

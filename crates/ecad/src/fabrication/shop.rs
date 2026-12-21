@@ -188,8 +188,7 @@ fn aperture(pad: &Pad, by: i64, ratio: f64) -> Result<(Pad, Land)> {
         PadShape::Rect => Land::Rect { size: p.size },
         PadShape::Oval => Land::Oval { size: p.size },
         PadShape::RoundRect { .. } => {
-            let r = (pad.size[0].min(pad.size[1]) as f64 * pad.shape.ratio().unwrap_or(0.25))
-                .round() as i64;
+            let r = pad.shape.corner_radius(pad.size)?;
             let radius = (r + (w.min(h) - pad.size[0].min(pad.size[1])) / 2).clamp(0, w.min(h) / 2);
             p.shape = PadShape::RoundRect {
                 ratio: Some((radius as f64 / w.min(h) as f64).to_string()),

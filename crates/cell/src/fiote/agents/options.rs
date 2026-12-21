@@ -10,9 +10,9 @@ pub(super) struct Preview {
 
 impl Agents {
     pub(super) async fn clear_options(&self, record: &str) {
-        if let Some(preview) = self.options.lock().await.remove(record) {
-            preview.connection.close();
-        }
+        // A checked session can share the discovery connection. Dropping
+        // this preview must leave its sign-in methods usable.
+        self.options.lock().await.remove(record);
         if let Some(info) = self
             .info
             .lock()
@@ -60,36 +60,20 @@ impl Host {
         record: &str,
         mut config: acp::Config,
     ) -> Result<(), String> {
-        self.options_available(record).await?;
+        self.can_check_agent(record).await?;
         config.validate()?;
-        {
-            let options = self.agents.options.lock().await;
-            if options.len() >= 16 && !options.contains_key(record) {
-                return Err("Close unused agent connections before loading more settings.".into());
-            }
-        }
         let connection = acp::Connection::open(&config).await?;
-        let session = match connection.options(&config).await {
-            Ok(session) => session,
-            Err(error) => {
-                connection.close();
-                return Err(error);
-            }
-        };
-        if let Err(error) = self.configure_agent(record, config.clone()).await {
-            connection.close();
-            return Err(error);
-        }
-        self.agents
-            .save_options(
-                record,
-                Preview {
-                    config,
-                    connection,
-                    session,
-                },
-            )
-            .await
+        let session = connection.options(&config).await?;
+        self.configure_agent(record, config.clone()).await?;
+        self.keep_checked_program(
+            record,
+            &config,
+            CheckedAgent {
+                connection,
+                session: Some(session),
+            },
+        )
+        .await
     }
 
     pub(in crate::fiote) async fn set_agent_option(

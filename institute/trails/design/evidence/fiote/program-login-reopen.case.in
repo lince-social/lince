@@ -1,0 +1,71 @@
+case fiote_program_login_reopen
+after "fiote_program_login"
+tags fiote design
+output 1600x900
+timeout 40
+patience 12
+data "fiote-program-login"
+relaunch
+
+wait for button "Settings" in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+wait for button "fiote-test-agent" in "Fiote Castle"
+click button "fiote-test-agent" in "Fiote Castle"
+wait for button "Check" in "Fiote Castle"
+wait rest
+expect button "Browser login" in "Fiote Castle" absent
+click button "Check" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Authentication required.*"
+wait for button "Browser login" in "Fiote Castle"
+wait rest
+expect button "Browser login" in "Fiote Castle" inside
+expect button "Log out of agent" in "Fiote Castle" absent
+expect button "Send a test message" in "Fiote Castle" absent
+expect label "Model is unavailable from this agent." in "Fiote Castle" absent
+expect label "Not reachable*" in "Fiote Castle" absent
+snapshot "needs-login"
+
+click button "Browser login" in "Fiote Castle"
+wait for label "Sign-in completed*" in "Fiote Castle"
+wait rest
+expect label "Authentication required*" in "Fiote Castle" absent
+expect button "Cancel agent login" in "Fiote Castle" absent
+expect button "Copy agent sign-in link" in "Fiote Castle" absent
+snapshot "signed-in"
+
+click button "Check" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "The agent opened a session. Send a message in a thread to test it."
+wait for combo "Model" in "Fiote Castle"
+wait rest
+expect label "Sign-in completed*" in "Fiote Castle" absent
+expect combo "Provider" in "Fiote Castle" inside
+expect combo "Model" in "Fiote Castle" inside
+expect button "Log out of agent" in "Fiote Castle" inside
+snapshot "connected"
+
+# A fresh session must apply the changed choice as well.
+click combo "Model" in "Fiote Castle"
+wait for row "Models · Small" in "Model choices"
+click row "Models · Small" in "Model choices"
+wait for combo "Model" in "Fiote Castle" value "Models · Small"
+wait rest
+click button "Check" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "The agent opened a session. Send a message in a thread to test it."
+wait for combo "Model" in "Fiote Castle" value "Models · Small"
+wait rest
+snapshot "changed-model"
+
+click button "Log out of agent" in "Fiote Castle"
+wait for button "Confirm Log out of agent" in "Fiote Castle"
+click button "Confirm Log out of agent" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Signed out of the agent.*"
+wait gone combo "Model" in "Fiote Castle"
+wait rest
+expect button "Log out of agent" in "Fiote Castle" absent
+expect button "Browser login" in "Fiote Castle" absent
+snapshot "signed-out"
+click button "Check" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Authentication required.*"
+wait for button "Browser login" in "Fiote Castle"
+expect button "Log out of agent" in "Fiote Castle" absent

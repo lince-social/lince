@@ -2,6 +2,22 @@
 
 use super::*;
 
+pub(in crate::communication) enum OpenError {
+    SignInRequired,
+    Other(String),
+}
+
+impl OpenError {
+    pub(in crate::communication) fn message(self) -> String {
+        match self {
+            Self::SignInRequired => {
+                "Authentication required. Sign in to this agent, then choose Check.".into()
+            }
+            Self::Other(message) => message,
+        }
+    }
+}
+
 pub struct SessionOptions {
     pub session: String,
     pub options: Vec<SessionConfigOption>,
@@ -86,7 +102,15 @@ impl Connection {
     }
 
     pub async fn options(&self, config: &Config) -> Result<SessionOptions, String> {
-        self.validate_directories(config)?;
+        self.open_options(config).await.map_err(OpenError::message)
+    }
+
+    pub(in crate::communication) async fn open_options(
+        &self,
+        config: &Config,
+    ) -> Result<SessionOptions, OpenError> {
+        self.validate_directories(config)
+            .map_err(OpenError::Other)?;
         let response = tokio::time::timeout(
             Duration::from_secs(30),
             self.peer
@@ -98,13 +122,21 @@ impl Connection {
                 .block_task(),
         )
         .await
-        .map_err(|_| "The agent settings request timed out.".to_string())?
-        .map_err(failure)?;
+        .map_err(|_| OpenError::Other("The agent settings request timed out.".into()))?
+        .map_err(|error| {
+            if error.code == ErrorCode::AuthRequired {
+                OpenError::SignInRequired
+            } else {
+                OpenError::Other(failure(error))
+            }
+        })?;
         let mut options = SessionOptions {
             session: response.session_id.to_string(),
             options: response.config_options.unwrap_or_default(),
         };
-        self.apply_options(&mut options, &config.options).await?;
+        self.apply_options(&mut options, &config.options)
+            .await
+            .map_err(OpenError::Other)?;
         self.remember_options(&options).await;
         Ok(options)
     }

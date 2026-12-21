@@ -119,6 +119,28 @@ impl Host {
         )
     }
 
+    // Starting sign-in or signing out invalidates the previous access check.
+    // Another program in the setup form must not erase the selected account's check.
+    pub(super) async fn forget_agent_check(
+        &self,
+        record: &str,
+        config: &fiote::acp::Config,
+    ) -> Result<(), String> {
+        let _lock = self.profile_lock.lock().await;
+        let profiles = self.profiles(record)?;
+        if let Some(profile) = profiles.entries.iter().find(|profile| {
+            profiles.selected.as_ref() == Some(&profile.id)
+                && matches!(&profile.connection, Connection::Harness { config: saved } if saved.same_program(config))
+        }) {
+            if let Err(e) = std::fs::remove_file(self.check_path(record, profile)?)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(e.to_string());
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn profile_status(&self, record: &str) -> Result<connection::Status, String> {
         let profiles = self.profiles(record)?;
         let check = profiles
@@ -578,13 +600,34 @@ impl Host {
                 } else {
                     None
                 };
-                let checked = fiote::communication::check::probe_with_session(
+                // An account can also be checked without selecting it. Its
+                // program must never supply controls for the selected one.
+                let active_program = match &profile.connection {
+                    Connection::Harness { config }
+                        if profiles.selected.as_ref() == Some(&profile.id)
+                            && self.load(record)?.and_then(|c| c.agent).as_ref()
+                                == Some(config) =>
+                    {
+                        self.can_check_agent(record).await?;
+                        Some(config)
+                    }
+                    _ => None,
+                };
+                let (checked, program) = fiote::communication::check::probe_account(
                     profile,
                     &self.catalog,
                     credential.as_ref(),
                     session,
                 )
                 .await;
+                match (active_program, program) {
+                    (Some(config), Some(program)) => {
+                        self.keep_checked_program(record, config, program).await?;
+                    }
+                    (Some(_), None) => self.agents.forget_program(record).await,
+                    (None, Some(program)) => program.connection.close(),
+                    (None, None) => (),
+                }
                 new_check = Some(checked);
             }
         }

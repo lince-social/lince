@@ -181,7 +181,9 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
                     "prompt":"Synthetic private choice"}}],
                 "agent_activity":[{"record":"other","thread":"thread","permission":{"id":"g",
                     "options":[{"id":"yes","label":"Allow synthetic choice"}]}}],
-                "agent_info":{"loginUrl":"https://fixture.invalid/login"}
+                "agent":{"command":"test-agent","directory":"/work","args":[],"additional_directories":[]},
+                "agent_info":{"loginUrl":"https://fixture.invalid/login",
+                    "agentCapabilities":{"auth":{"logout":{}}}}
             }),
             tokens: BTreeMap::from([("thread".into(), Arc::from("synthetic-credential"))]),
         };

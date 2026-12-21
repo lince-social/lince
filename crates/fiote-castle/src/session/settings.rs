@@ -518,7 +518,7 @@ fn update_accounts(p: &Panel, w: &mut World, rows: &Value) {
 }
 
 /// Asks for every account again.
-fn refresh(p: &Rc<Panel>, w: &mut World) {
+pub(super) fn refresh(p: &Rc<Panel>, w: &mut World) {
     let (accounts, shared) = (p.settings.accounts, p.accounts);
     let note = p.settings.note;
     ask(p, w, "Accounts", Value::Null, move |w, reply| match reply {

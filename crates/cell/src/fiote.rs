@@ -1295,7 +1295,8 @@ impl Host {
             }
             Request::AgentLogout { record } => {
                 self.logout_agent(&record).await?;
-                saved = Some("Signed out".into());
+                saved =
+                    Some("Signed out of the agent. Your provider may still be signed in.".into());
                 record
             }
             Request::AgentAuthenticate { record, method } => {

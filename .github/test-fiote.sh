@@ -47,7 +47,8 @@ case "${1:-}" in
         # Every Fiote request has a control in the Castle that sends it, or a reason none does.
         run cargo test --locked -p lince-fiote --test castle_ledger
         run cargo test --locked -p lince-fiote --features test-agent --test acp -- \
-            private_urls questions_validate stopping_permission denying_permission
+            private_urls questions_validate stopping_permission denying_permission \
+            connection_check_requires_login_and_never_sends_a_prompt
         run cargo test --locked -p lince-boards --test threads
         run cargo test --locked -p lince-fiote-castle
         run cargo test --locked -p engine --lib presence
@@ -98,7 +99,7 @@ case "${1:-}" in
         test -x "$peer"
         bash .github/test-desktop.sh --image-only
         python3 -B institute/trails/design/evidence/fiote/review.py "$scratch/review"
-        cp institute/trails/design/evidence/fiote/program{,-reopen}.case.in "$scratch/review/"
+        cp institute/trails/design/evidence/fiote/program{,-reopen,-login,-login-reopen}.case.in "$scratch/review/"
         mkdir -p fiote-pictures
         docker run --rm --network none --user "$(id -u):$(id -g)" \
             --env RUST_MIN_STACK --env "FIOTE_BINARY=$binary" \
@@ -112,14 +113,18 @@ case "${1:-}" in
                 export XDG_RUNTIME_DIR="$HOME/run" XDG_CACHE_HOME="$HOME/cache"
                 export XDG_STATE_HOME="$HOME/state" XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data"
                 mkdir -m 700 "$XDG_RUNTIME_DIR"
-                mkdir "$HOME/agent-work"
+                mkdir "$HOME/agent-work" "$HOME/agent-login"
                 for part in program program-reopen; do
                     sed "s|@work@|$HOME/agent-work|g" "/review/$part.case.in" > "$HOME/$part.case"
+                done
+                for part in program-login program-login-reopen; do
+                    sed "s|@work@|$HOME/agent-login|g" "/review/$part.case.in" > "$HOME/$part.case"
                 done
                 dpkg-query -W mesa-vulkan-drivers
                 "$FIOTE_BINARY" drive --host headless --patient --pictures /pictures \
                     /review/setup.case /cases/fiote-{frame,drafts,retry,accounts,services}.case /cases/fiote-ollama{,-reopen}.case \
                     /cases/fiote-chat{,-reopen}.case "$HOME"/program{,-reopen}.case \
+                    "$HOME"/program-login{,-reopen}.case \
                     /cases/fiote-shopping{,-reopen}.case \
                     /cases/fiote-workspace{,-reopen}.case /cases/fiote-packing{,-reopen}.case /review/project-*.case \
                     /review/instructions-*.case /review/{compact,wide,narrow-chat,narrow-models,narrow-sketch,two-sketches,override,protein}.case \
@@ -128,6 +133,12 @@ case "${1:-}" in
                 test "$(grep -cx session/prompt "$HOME/agent-work/requests")" = 5
                 grep -qx session/load "$HOME/agent-work/requests"
                 grep -q "\"choice\":\"right\"" "$HOME/agent-work/answer"
+                test ! -e "$HOME/agent-login/signin"
+                test "$(grep -cx authenticate "$HOME/agent-login/requests")" = 1
+                test "$(grep -cx logout "$HOME/agent-login/requests")" = 1
+                test "$(grep -cx session/new "$HOME/agent-login/requests")" = 4
+                test "$(grep -cx session/set_config_option "$HOME/agent-login/requests")" = 2
+                if grep -qx session/prompt "$HOME/agent-login/requests"; then exit 1; fi
             '
         ;;
     *)

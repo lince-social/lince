@@ -126,6 +126,128 @@ async fn native_refresh_guards_serialize_separate_connections_and_release_on_dro
     assert!(other.refresh_guard().await.unwrap().is_some());
 }
 
+async fn sign_in_to_program(host: &Arc<Host>, record: &str) {
+    host.handle(Request::AgentAuthenticate {
+        record: record.to_owned(),
+        method: "browser".into(),
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while host.agents.info(record).await.unwrap()["loginPending"] == true {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        host.agents.info(record).await.unwrap()["loginResult"]
+            .as_str()
+            .unwrap()
+            .contains("Sign-in completed")
+    );
+}
+
+#[tokio::test]
+#[ignore = "Requires LINCE_TEST_AGENT_BIN; uses a local protocol fixture and no model"]
+async fn agent_login_check_and_conversation_workflow_from_saved_account() {
+    use ::fiote::communication::check::Stage;
+    use ::fiote::connection::{Connection, Profile, Request as Account};
+    let (host, _, root, record, _) = fixture(false).await;
+    let log = root.path().join("requests.log");
+    let executable = root.path().join("saved-agent");
+    std::fs::copy(std::env::var("LINCE_TEST_AGENT_BIN").unwrap(), &executable).unwrap();
+    let config = serde_json::from_value(json!({
+        "command":executable,"args":[],"directory":root.path(),
+        "environment":{"TEST_LOGIN_STATE":root.path().join("login"),"TEST_REQUEST_LOG":log}
+    }))
+    .unwrap();
+    let request = |request| Request::Connections {
+        record: record.clone(),
+        request,
+    };
+    let check = || {
+        request(Account::Check {
+            id: "harness".into(),
+        })
+    };
+    host.handle(request(Account::Save {
+        profile: Profile {
+            id: "harness".into(),
+            name: "Office".into(),
+            connection: Connection::Harness { config },
+        },
+    }))
+    .await
+    .unwrap();
+    host.handle(request(Account::Select {
+        id: "harness".into(),
+        api_key: None,
+    }))
+    .await
+    .unwrap();
+    assert!(!log.exists(), "saving should not launch the program");
+    let blocked = host.handle(check()).await.unwrap();
+    let status = blocked.connections.check.unwrap();
+    assert_eq!(status.stage, Stage::Authentication, "{}", status.detail);
+    assert!(!status.ready);
+    let info = blocked.agent_info.unwrap();
+    assert_eq!(info["authMethods"][0]["id"], "browser");
+    assert!(info["configOptions"].is_null());
+    sign_in_to_program(&host, &record).await;
+    assert!(host.profile_status(&record).unwrap().check.is_none());
+    let connected = host.handle(check()).await.unwrap();
+    let status = connected.connections.check.unwrap();
+    assert!(status.ready, "{}", status.detail);
+    let info = connected.agent_info.unwrap();
+    assert!(!info["configOptions"].as_array().unwrap().is_empty());
+    assert!(info["loginResult"].is_null());
+    host.handle(Request::AgentSetOption {
+        record: record.clone(),
+        option: "model".into(),
+        value: "small".into(),
+    })
+    .await
+    .unwrap();
+    let reopened = host.handle(check()).await.unwrap();
+    let info = reopened.agent_info.unwrap();
+    assert_eq!(info["configOptions"][1]["currentValue"], "small");
+    assert!(info["agentCapabilities"]["auth"]["logout"].is_object());
+    let signed_out = host
+        .handle(Request::AgentLogout {
+            record: record.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(signed_out.agent_info.is_none());
+    assert!(signed_out.connections.check.is_none());
+    assert!(!root.path().join("login").exists());
+    let blocked = host.handle(check()).await.unwrap();
+    assert_eq!(
+        blocked.connections.check.unwrap().stage,
+        Stage::Authentication
+    );
+    assert_eq!(
+        blocked.agent_info.unwrap()["authMethods"][0]["id"],
+        "browser"
+    );
+
+    // An executable can disappear between checks. Its former sign-in
+    // button and model choices must disappear too.
+    std::fs::remove_file(executable).unwrap();
+    let missing = host.handle(check()).await.unwrap();
+    assert!(!missing.connections.check.unwrap().ready);
+    assert!(missing.agent_info.is_none());
+
+    let requests = std::fs::read_to_string(log).unwrap();
+    let count = |method: &str| requests.lines().filter(|&line| line == method).count();
+    assert_eq!(count("authenticate"), 1);
+    assert_eq!(count("logout"), 1);
+    assert_eq!(count("session/new"), 4);
+    assert_eq!(count("session/set_config_option"), 2);
+    assert_eq!(count("session/prompt"), 0);
+}
+
 #[tokio::test]
 #[ignore = "Requires LINCE_TEST_AGENT_BIN pointing to lince-acp-test-agent; uses no model"]
 async fn agent_login_check_and_conversation_workflow() {
@@ -146,25 +268,7 @@ async fn agent_login_check_and_conversation_workflow() {
         status.agent_info.unwrap()["agentInfo"]["name"],
         "test-agent"
     );
-    host.handle(Request::AgentAuthenticate {
-        record: record.clone(),
-        method: "browser".into(),
-    })
-    .await
-    .unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while host.agents.info(&record).await.unwrap()["loginPending"] == true {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-    assert!(
-        host.agents.info(&record).await.unwrap()["loginResult"]
-            .as_str()
-            .unwrap()
-            .contains("Sign-in completed")
-    );
+    sign_in_to_program(&host, &record).await;
     let status = host
         .handle(Request::AgentCheck {
             record: record.clone(),

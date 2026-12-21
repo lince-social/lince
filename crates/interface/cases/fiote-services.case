@@ -23,10 +23,12 @@ click button "Connect" in "Fiote Castle"
 wait for label "Connect status" in "Fiote Castle" value "Ollama is running but has no models.*"
 
 # Picking another result in the same search must clear the first form.
+# The named status control can keep its last box after it leaves the
+# layout. Check its message here. The Castle test checks the layout.
 click button "Ollama Cloud" in "Fiote Castle"
 wait for field "Ollama Cloud key" in "Fiote Castle"
 expect field "Ollama server" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" absent
+expect label "Connect status" in "Fiote Castle" value ""
 click field "Ollama Cloud key" in "Fiote Castle"
 type "discard-this-draft"
 
@@ -38,7 +40,7 @@ wait for button "Amazon Bedrock" in "Fiote Castle"
 click button "Amazon Bedrock" in "Fiote Castle"
 wait for field "Amazon Bedrock key" in "Fiote Castle" value ""
 expect field "Ollama Cloud key" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" absent
+expect label "Connect status" in "Fiote Castle" value ""
 wait rest
 snapshot "another-service"
 click field "Search providers" in "Fiote Castle"
@@ -47,8 +49,8 @@ type "ollama"
 wait for button "Ollama Cloud" in "Fiote Castle"
 click button "Ollama Cloud" in "Fiote Castle"
 wait for field "Ollama Cloud key" in "Fiote Castle" value ""
-expect label "Connect status" in "Fiote Castle" absent
+expect label "Connect status" in "Fiote Castle" value ""
 click button "Ollama" in "Fiote Castle"
 wait for field "Ollama server" in "Fiote Castle" value "http://localhost:11434/"
 expect field "Ollama Cloud key" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" absent
+expect label "Connect status" in "Fiote Castle" value ""

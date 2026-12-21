@@ -18,7 +18,7 @@ use lince_content::{
 };
 use lince_controls::look;
 use serde_json::{Value, json};
-use std::{cell::Cell, collections::BTreeMap, rc::Rc, sync::Arc};
+use std::{collections::BTreeMap, rc::Rc, sync::Arc};
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     refresh(p, w);
@@ -59,6 +59,7 @@ fn state(a: &Value) -> String {
     match text(a, "state") {
         "found" => "Found here".into(),
         "pending" => "Finish in your browser".into(),
+        "sign-in-again" if text(a, "route") == "harness" => "Sign-in required".into(),
         "sign-in-again" => "Sign in again".into(),
         "plan-unavailable" => "Signed in, plan not available".into(),
         "unreachable" => "Not reachable".into(),
@@ -66,6 +67,9 @@ fn state(a: &Value) -> String {
             "" => "Answered a test".into(),
             at => format!("Answered a test, {at}"),
         },
+        "ready" if text(a, "route") == "harness" && text(a, "checked_at").is_empty() => {
+            "Not checked".into()
+        }
         "ready" => match text(a, "auth_kind") {
             "browser" => "Signed in".into(),
             "none" => "No key needed".into(),
@@ -121,6 +125,14 @@ fn step(p: &Rc<Panel>, w: &mut World, slot: NodeIdx, a: &Value) {
         }
         "pending" => {
             action(w, slot, "Cancel", move |w| cancel(&panel, w, &a));
+        }
+        "sign-in-again" if text(&a, "route") == "harness" => {
+            let id = text(&a, "id").to_owned();
+            action(w, slot, "Sign in", move |w| {
+                panel
+                    .settings
+                    .open_provider(w, Providers::Account(id.clone()));
+            });
         }
         "sign-in-again" | "plan-unavailable" => {
             action(w, slot, "Sign in again", move |w| sign_in(&panel, w, &a));
@@ -546,7 +558,8 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
     );
 }
 
-/// An agent program's sign-in, check and choices; its choices load as the page opens.
+/// Opening an account only observes the program. Check launches it and
+/// supplies the sign-in methods and settings from that same connection.
 fn agent_program(
     p: &Rc<Panel>,
     w: &mut World,
@@ -567,14 +580,6 @@ fn agent_program(
         w.untrack(|w| agent::info(&panel, w, info, &rec, &s));
     });
     agent::terminal(w, parent, program);
-    let stored = w.memo(move |w| w.get(program)["agent"].clone());
-    let (panel, rec, loaded) = (p.clone(), record.to_owned(), Cell::new(false));
-    w.effect(move |w| {
-        let current = w.read(stored);
-        if current.is_object() && !loaded.replace(true) {
-            w.untrack(|w| agent::load(&panel, w, &rec, &current));
-        }
-    });
 }
 
 fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
@@ -1328,9 +1333,20 @@ mod tests {
             connection_result(panel, stage.w(), action, reply);
             stage.pump();
             assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
+            assert_eq!(
+                stage.w().rows.parent[status as usize],
+                lince_content::rows::NIL
+            );
             assert_eq!(stage.w().field_text(key), Some("draft"));
         }
         assert_eq!(stage.w().peek(panel.accounts).unwrap()[0]["id"], "local");
+        // The desktop driver hides secret values, so read the actual field here.
+        stage.click(Role::Button, "Ollama").unwrap();
+        stage.pump();
+        stage.click(Role::Button, "Ollama Cloud").unwrap();
+        stage.pump();
+        let reopened = stage.find(Role::TextInput, "Ollama Cloud key").unwrap();
+        assert_eq!(stage.w().field_text(reopened), Some(""));
     }
 
     #[test]

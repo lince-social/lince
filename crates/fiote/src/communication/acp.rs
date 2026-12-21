@@ -30,6 +30,7 @@ pub use agent_client_protocol::schema::v1::{
 };
 pub use check::ConnectionCheck;
 pub use launch::resolve;
+pub(super) use options::OpenError;
 pub use options::SessionOptions;
 pub use questions::{Answer, QuestionRequest};
 pub use state::SessionState;
@@ -50,6 +51,15 @@ pub struct Config {
 }
 
 impl Config {
+    /// A session can offer a different model or additional folders without
+    /// changing the program responsible for sign-in.
+    pub fn same_program(&self, other: &Self) -> bool {
+        self.command == other.command
+            && self.args == other.args
+            && self.directory == other.directory
+            && self.environment == other.environment
+    }
+
     pub fn requires_node(&self) -> bool {
         launch::requires_node(self)
     }

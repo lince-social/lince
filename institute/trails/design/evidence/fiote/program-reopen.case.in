@@ -87,6 +87,7 @@ wait for button "Check" in "Fiote Castle"
 click button "Check" in "Fiote Castle"
 wait for label "Account status" in "Fiote Castle" value "The agent opened a session. Send a message in a thread to test it."
 expect button "Cancel agent login" in "Fiote Castle" absent
+expect button "Log out of agent" in "Fiote Castle" absent
 expect button "Send a test message" in "Fiote Castle" absent
 wait rest
 snapshot "checked"

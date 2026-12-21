@@ -66,6 +66,64 @@ mod program_tests {
     use super::*;
 
     #[test]
+    fn the_saved_program_only_offers_controls_for_its_current_session() {
+        let state = Rc::new(std::cell::OnceCell::new());
+        let mounted = state.clone();
+        let mut stage = test_stage(
+            [420., 520.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                let body = settings::parts::scroll(w, root);
+                let program = w.signal(Arc::new(Value::Null));
+                assert!(mounted.set(program).is_ok());
+                w.effect(move |w| {
+                    let current = w.get(program);
+                    w.untrack(|w| info(&p, w, body, "design", &current));
+                });
+            }),
+        );
+        let mut account = json!({
+            "agent":{"command":"test-agent"},
+            "connections":{"check":{"stage":"authentication","ready":false}},
+            "agent_info":{
+                "agentCapabilities":{"auth":{"logout":{}}},
+                "authMethods":[{"id":"browser","name":"Browser login"}]
+            }
+        });
+        let program = *state.get().unwrap();
+        stage.w().set(program, Arc::new(account.clone()));
+        stage.pump();
+        assert!(stage.find(Role::Button, "Browser login").is_some());
+        assert!(stage.find(Role::Button, "Log out of agent").is_none());
+        assert!(stage.find(Role::ComboBox, "Model").is_none());
+        assert!(
+            stage
+                .find(Role::Label, "Model is unavailable from this agent.")
+                .is_none()
+        );
+
+        account["connections"]["check"] = json!({"stage":"session","ready":true});
+        account["agent_info"]["configOptions"] = json!([{
+            "id":"model","name":"Model","type":"select","currentValue":"small",
+            "options":[{"name":"Small","value":"small"},{"name":"Large","value":"large"}]
+        }]);
+        stage.w().set(program, Arc::new(account.clone()));
+        stage.pump();
+        assert!(stage.find(Role::Button, "Log out of agent").is_some());
+        assert!(stage.find(Role::ComboBox, "Model").is_some());
+
+        account["agent_info"]["agentCapabilities"] = json!({});
+        stage.w().set(program, Arc::new(account.clone()));
+        stage.pump();
+        assert!(stage.find(Role::Button, "Log out of agent").is_none());
+        account["agent_info"] = Value::Null;
+        stage.w().set(program, Arc::new(account));
+        stage.pump();
+        assert!(stage.find(Role::Button, "Browser login").is_none());
+        assert!(stage.find(Role::ComboBox, "Model").is_none());
+    }
+
+    #[test]
     fn closing_agent_options_keeps_the_entered_values_in_the_form() {
         let mut stage = test_stage(
             [420., 520.],
@@ -142,6 +200,10 @@ fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
     let note = p.settings.note();
     let saving = name == "AgentConfigure";
     let discovering = name == "AgentDiscover";
+    let changes_access = matches!(
+        name,
+        "AgentAuthenticate" | "AgentLogout" | "AgentCancelLogin"
+    );
     let panel = p.clone();
     let action = p.settings.begin_provider_action();
     w.set(note, "Waiting for the agent program…".into());
@@ -157,6 +219,7 @@ fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
                 ("", "") if discovering => {
                     "The agent responded. Choose Save agent to connect it.".into()
                 }
+                ("", "") if changes_access => "".into(),
                 ("", "") => "Done.".into(),
                 ("", saved) => {
                     if saving && saved.starts_with("Saved") {
@@ -169,25 +232,8 @@ fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
             Err(e) => e.clone(),
         };
         w.set(note, line);
-    });
-}
-
-/// Asks the agent program of Fiote `record` for its choices, with no message sent.
-pub(super) fn load(p: &Rc<Panel>, w: &mut World, record: &str, current: &Value) {
-    let note = p.settings.note();
-    let fields = json!({"record":record,"config":current});
-    let panel = p.clone();
-    let action = p.settings.provider_action.get();
-    settings::parts::ask(p, w, "AgentOptions", fields, move |w, reply| {
-        if panel.settings.provider_action.get() != action {
-            return;
-        }
-        let error: Arc<str> = match &reply {
-            Ok(s) => text(&s.visible["agent_info"], "setupError").into(),
-            Err(e) => e.clone(),
-        };
-        if !error.is_empty() {
-            w.set(note, error);
+        if changes_access && reply.is_ok() {
+            settings::refresh(&panel, w);
         }
     });
 }
@@ -382,6 +428,16 @@ pub(super) fn program(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str,
 pub(super) fn info(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, s: &Value) {
     let body = operator_group(w, body);
     let agent = &s["agent_info"];
+    if !agent.is_object() {
+        if s["agent"].is_object() {
+            caption(
+                w,
+                body,
+                "Choose Check to load sign-in methods and settings.",
+            );
+        }
+        return;
+    }
     let signing_in = agent["loginPending"] == true;
     for key in ["name", "setupError", "loginResult"] {
         caption(w, body, text(agent, key));
@@ -424,16 +480,20 @@ pub(super) fn info(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, s:
                 send(p, w, "AgentAuthenticate", auth.clone())
             });
         }
-        let panel = p.clone();
-        settings::parts::confirm(w, row, "Log out of agent", move |w| {
-            send(&panel, w, "AgentLogout", fields.clone())
-        });
+        let access = &s["connections"]["check"];
+        let needs_login = access["stage"] == "authentication" && access["ready"] == false;
+        if !needs_login && agent["agentCapabilities"]["auth"]["logout"].is_object() {
+            let panel = p.clone();
+            settings::parts::confirm(w, row, "Log out of agent", move |w| {
+                send(&panel, w, "AgentLogout", fields.clone())
+            });
+        }
     }
     let offered = &agent["configOptions"];
-    options(p, w, body, offered, None, record);
-    if s.is_null() {
+    if !offered.is_array() {
         return;
     }
+    options(p, w, body, offered, None, record);
     for (label, hints) in [
         ("Provider", &["provider"][..]),
         ("Model", &["model"][..]),

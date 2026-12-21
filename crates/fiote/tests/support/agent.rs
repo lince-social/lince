@@ -58,7 +58,23 @@ fn main() {
                 assert!(
                     params["clientCapabilities"]["session"]["configOptions"]["boolean"].is_object()
                 );
-                json!({"protocolVersion":1,"agentInfo":{"name":"test-agent","version":"1"},"agentCapabilities":{"sessionCapabilities":if std::env::var_os("TEST_DIRECTORIES").is_some() { json!({"additionalDirectories":{}}) } else { json!({}) },"promptCapabilities":{"image":true,"audio":std::env::var_os("TEST_AUDIO").is_some(),"embeddedContext":true},"loadSession":true,"mcpCapabilities":{"http":std::env::var_os("TEST_NO_HTTP").is_none()}},"authMethods":[{"id":"browser","name":"Browser login"}]})
+                let mut info = json!({
+                    "protocolVersion": 1,
+                    "agentInfo": {"name":"test-agent","version":"1"},
+                    "agentCapabilities": {
+                        "sessionCapabilities": if std::env::var_os("TEST_DIRECTORIES").is_some() {
+                            json!({"additionalDirectories":{}})
+                        } else { json!({}) },
+                        "promptCapabilities": {"image":true,"audio":std::env::var_os("TEST_AUDIO").is_some(),"embeddedContext":true},
+                        "loadSession":true,
+                        "mcpCapabilities":{"http":std::env::var_os("TEST_NO_HTTP").is_none()}
+                    },
+                    "authMethods":[{"id":"browser","name":"Browser login"}]
+                });
+                if login_state.is_some() {
+                    info["agentCapabilities"]["auth"] = json!({"logout":{}});
+                }
+                info
             }
             "test/state" => {
                 options[1]["currentValue"] = "small".into();
@@ -98,6 +114,11 @@ fn main() {
                 if let Some(path) = &login_state {
                     std::fs::write(path, "signed-in").unwrap();
                 }
+                json!({})
+            }
+            "logout" => {
+                std::fs::remove_file(login_state.as_ref().expect("logout was not offered"))
+                    .unwrap();
                 json!({})
             }
             "session/new" | "session/load" => {

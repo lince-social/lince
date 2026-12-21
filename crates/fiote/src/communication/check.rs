@@ -25,7 +25,18 @@ pub enum Stage {
 }
 
 pub async fn probe(profile: &Profile, catalog: &Catalog, credential: Option<&Secret>) -> Check {
-    probe_with_session(profile, catalog, credential, None).await
+    let (check, agent) = probe_account(profile, catalog, credential, None).await;
+    if let Some(agent) = agent {
+        agent.connection.close();
+    }
+    check
+}
+
+/// An account page can use the program's advertised sign-in methods even
+/// when it would not open a session. A successful session owns its options.
+pub struct CheckedAgent {
+    pub connection: std::sync::Arc<acp::Connection>,
+    pub session: Option<acp::SessionOptions>,
 }
 
 /// A new account has no chosen model until we have the list. A missing
@@ -50,12 +61,43 @@ fn record_models(check: &mut Check, selected: &str, models: &[Model]) -> String 
     detail
 }
 
-pub async fn probe_with_session(
+async fn probe_program(
+    config: &acp::Config,
+    check: &mut Check,
+    program: &mut Option<CheckedAgent>,
+) -> Result<String, String> {
+    check.stage = Stage::Executable;
+    acp::resolve(config)?;
+    check.stage = Stage::Handshake;
+    let connection = acp::Connection::open(config).await?;
+    check.capabilities = Capabilities::harness(&connection);
+    let agent = program.insert(CheckedAgent {
+        connection,
+        session: None,
+    });
+    check.stage = Stage::Session;
+    let options = agent.connection.open_options(config).await.map_err(|error| {
+        if matches!(error, acp::OpenError::SignInRequired) {
+            check.stage = Stage::Authentication;
+            if agent.connection.info.auth_methods.is_empty() {
+                return "Authentication required. Sign in through the program's own settings, then choose Check.".into();
+            }
+        }
+        error.message()
+    })?;
+    check.capabilities.settings = (!options.options.is_empty()).into();
+    check.settings = json!({"session":options.session,"options":options.options});
+    agent.session = Some(options);
+    Ok("The agent opened a session. Send a message in a thread to test it.".into())
+}
+
+/// The caller keeps the checked program for sign-in and choices, or closes it.
+pub async fn probe_account(
     profile: &Profile,
     catalog: &Catalog,
     credential: Option<&Secret>,
     session: Option<super::auth::Session>,
-) -> Check {
+) -> (Check, Option<CheckedAgent>) {
     let mut check = Check {
         profile: profile.id.clone(),
         ready: false,
@@ -67,36 +109,12 @@ pub async fn probe_with_session(
     let mut configured = profile.clone();
     if let Err(detail) = configured.validate() {
         check.detail = detail;
-        return check;
+        return (check, None);
     }
     let profile = &configured;
+    let mut program = None;
     let result = match &profile.connection {
-        Connection::Harness { config } => {
-            check.stage = Stage::Executable;
-            match acp::resolve(config) {
-                Err(error) => Err(error),
-                Ok(_) => {
-                    check.stage = Stage::Handshake;
-                    match acp::Connection::open(config).await {
-                        Err(error) => Err(error),
-                        Ok(agent) => {
-                            check.capabilities = Capabilities::harness(&agent);
-                            check.stage = Stage::Session;
-                            let mut status = acp::ConnectionCheck::default();
-                            let result = agent.check(config, &mut status).await;
-                            agent.close();
-                            result.map(|options| {
-                                check.capabilities.settings = (!options.options.is_empty()).into();
-                                check.settings =
-                                    json!({"session":options.session,"options":options.options});
-                                "The agent opened a session. Send a message in a thread to test it."
-                                    .to_string()
-                            })
-                        }
-                    }
-                }
-            }
-        }
+        Connection::Harness { config } => probe_program(config, &mut check, &mut program).await,
         Connection::Model { settings } => {
             check.capabilities = Capabilities::model();
             // An account is checked without a model: listing its models is what the check is for.
@@ -170,7 +188,7 @@ pub async fn probe_with_session(
         }
         Err(detail) => check.detail = detail,
     }
-    check
+    (check, program)
 }
 
 #[cfg(test)]

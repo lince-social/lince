@@ -23844,6 +23844,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "The installed migration command turns the old JSON into a single editable KiCad circuit while retaining the original.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_schema1_conversion"
+     },
+     "positive": "Select B43 from the file picker on a pristine bench and provide the six part values.",
+     "failure": "Try to accept before resolving the missing part values.",
+     "expected": "Refuse the incomplete preview, show six placements, twelve terminals and five nets and commit the reviewed project with its JSON original in one generation.",
+     "independent": "Use the published fixture and explicit part values, and check the resulting circuit set, restoration and redo in the project test.",
+     "units": "questions, terminals, nets, member names and committed edits",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
     }
    ]
   },

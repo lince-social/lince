@@ -1379,6 +1379,9 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
             case::InstrumentArchive::Inventory => sample_archive::inventory(&home)?,
             case::InstrumentArchive::Campaign => sample_archive::place(&home)?,
             case::InstrumentArchive::Pixels => sample_archive::pixels::place(&home)?,
+            case::InstrumentArchive::PixelsWithProcess => {
+                sample_archive::pixels::with_process(&home)?
+            }
         };
         let bytes = std::fs::read(&archive).map_err(|e| format!("{}: {e}", archive.display()))?;
         let relative = archive.strip_prefix(&home).map_err(|e| e.to_string())?;

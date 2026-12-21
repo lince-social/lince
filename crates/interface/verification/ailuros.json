@@ -17583,6 +17583,21 @@
      "tolerance": "exact equality, no remaining findings",
      "evidence": "Inspect Gate for finding, Circuit view of selected gate and the chosen cell after Next gate.",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "The selected clock load must remain the same instance throughout physical review.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_physical_provider"
+     },
+     "positive": "Map a verified registered measurement. Navigate from the shared clock to its second instance and create a provisional note.",
+     "failure": "Choose a signal with no connection to the instance. Require a refusal in each selector and keep the saved note pinned.",
+     "expected": "The study result, n1 gate terminal, contact view and note refer to g1 from bias[0]. The first pixel register is g0.",
+     "independent": "Use the ordered independent input buses, the mapped register ports and the clock inverter device terminals.",
+     "units": "gate, signal, port, transistor, note",
+     "tolerance": "exact names and coordinates",
+     "evidence": "Read the map, circuit, geometry and finding from installed controls.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."
@@ -17685,6 +17700,21 @@
      "units": "endpoints, ns, Ω and fF",
      "tolerance": "exact coverage, nonnegative slack, positive extracted R and C",
      "evidence": "The reference log retains the program identities, registered comparison and first failing operation. The routing test additionally logs per-view and product digests and margins.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Derive clock continuity from the saved contact exercise on the mapped register.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_physical_provider"
+     },
+     "positive": "Open the DFF master. Trace its clock and repair the missing V23 cut in the cell editor.",
+     "failure": "Remove the selected clock cut. Report an open on CK and a twelfth group before repair.",
+     "expected": "77 terminals, 11 groups and zero findings after restoring the 40 nm cut.",
+     "independent": "Two eight-device latches and a two-device clock inverter supply 72 terminals in addition to the five pins. Removing the cut isolates the CK pad.",
+     "units": "terminal count, group count, nm, Ω",
+     "tolerance": "exact counts, cut from [10, 10] to [50, 50], 0.400000 Ω",
+     "evidence": "Inspect the CK tap, n1.G, connected copper and cell checks from the installed controls.",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],

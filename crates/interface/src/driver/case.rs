@@ -442,6 +442,7 @@ pub enum InstrumentArchive {
     Inventory,
     Campaign,
     Pixels,
+    PixelsWithProcess,
 }
 
 /// A case as its file states it.
@@ -1009,7 +1010,10 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.recipient = true;
                 None
             }
-            "synthetic-campaign" | "synthetic-pixels" | "synthetic-inventory" => {
+            "synthetic-campaign"
+            | "synthetic-pixels"
+            | "synthetic-pixel-process"
+            | "synthetic-inventory" => {
                 head(&case).map_err(at)?;
                 if case.synthetic_campaign.is_some() {
                     return Err(at("a case can request one instrument archive".into()));
@@ -1017,6 +1021,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.synthetic_campaign = Some(match verb.as_str() {
                     "synthetic-inventory" => InstrumentArchive::Inventory,
                     "synthetic-pixels" => InstrumentArchive::Pixels,
+                    "synthetic-pixel-process" => InstrumentArchive::PixelsWithProcess,
                     _ => InstrumentArchive::Campaign,
                 });
                 None

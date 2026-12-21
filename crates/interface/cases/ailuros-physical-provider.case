@@ -7,7 +7,7 @@ recipient
 data "ailuros-physical-provider"
 provider "iverilog"
 provider "vvp"
-synthetic-pixels
+synthetic-pixel-process
 
 place "File Explorer Castle"
 wait for button "Choose…"
@@ -180,3 +180,57 @@ key Ctrl+A
 type "first"
 wait for button "Run Physical design" in "Pixels.ailuros"
 wait for label "Installed unit" in "Pixels.ailuros" value "PX-03 since 100 at placement *"
+
+# Only process sources, constraints and the two unprocessed recordings came
+# with this project. Exercise the map and the cell view in the installed app.
+click button "Save Physical design" in "Pixels.ailuros"
+wait for label "Physical design variants" in "Pixels.ailuros" value "Saved · first · change name to save another variant"
+click button "Run Physical design" in "Pixels.ailuros"
+wait for label "Physical design result" in "Pixels.ailuros" value "Saved first · registered-pixel-map/1*lab · corners typical · mapped 65536 pairs · registered output at n+1*"
+click field "Physical design inspect" in "Pixels.ailuros"
+key Ctrl+A
+type "clk"
+wait for label "Gate for finding" in "Pixels.ailuros" value "g0 · pixel[0], clk → p0 · logic/correct_pixel.sv L*"
+click button "Gate, contacts and cell editing" in "Pixels.ailuros"
+wait for label "Select an instance" in "Pixels.ailuros" value "g0 · pixel[0], clk → p0*g1 · bias[0], clk → b0*"
+click button "Next gate" in "Pixels.ailuros"
+wait for field "Instance in query" in "Pixels.ailuros" value "g1"
+wait for label "Physical design result" in "Pixels.ailuros" value "*g1 DFF · bias[0] and clk → b0*"
+wait for label "Gate for finding" in "Pixels.ailuros" value "g1 · bias[0], clk → b0 · logic/correct_pixel.sv L*"
+click button "Process library and views" in "Pixels.ailuros"
+click field "Local pin, node or transistor" in "Pixels.ailuros"
+key Ctrl+A
+type "CK"
+wait for label "Circuit view of selected gate" in "Pixels.ailuros" value "first · g1 DFF · bias[0] → D · clk → CK · Q → b0*n1 · n · W 120 nm · L 50 nm · G CK · S VSS · D CKB · B VSS*"
+wait for label "Physical view of selected gate" in "Pixels.ailuros" value "*g1 DFF · bias[0] and clk → b0*No routed placement yet."
+click button "Process library and views" in "Pixels.ailuros"
+click button "New contact exercise" in "Pixels.ailuros"
+# The two latches have eight transistors each and the clock inverter has
+# two. Four terminals per transistor plus D, CK, Q and two supply pins.
+wait for label "Cell checks" in "Pixels.ailuros" value "77 terminals · 11 connected groups · 0 findings"
+click field "Pin, device, shape or x,y" in "Pixels.ailuros"
+key Ctrl+A
+type "CK"
+wait for label "Device contacts and conductor geometry" in "Pixels.ailuros" value "DFF · 4800 × 1200 nm*logic/correct_pixel.sv L* bias → g1 → b0 · DFF*CK · CK · M2*n1.G · CK · M3*contact0 · V23 · [10, 10] to [50, 50] nm · 0.400000 Ω*"
+click field "Pin, device, shape or x,y" in "Pixels.ailuros"
+key Ctrl+A
+type "contact0"
+click button "Load selected object" in "Pixels.ailuros"
+wait for field "Corners or point in nm" in "Pixels.ailuros" value "10 10 50 50"
+click button "Remove object" in "Pixels.ailuros"
+wait for label "Cell checks" in "Pixels.ailuros" value "77 terminals · 12 connected groups*Open*terminals of CK*"
+click button "Set rectangle" in "Pixels.ailuros"
+wait for label "Cell checks" in "Pixels.ailuros" value "77 terminals · 11 connected groups · 0 findings"
+click field "Timing or geometry note" in "Pixels.ailuros"
+type "Repaired clock contact"
+click button "Attach provisional map note" in "Pixels.ailuros"
+wait for label "Finding and original path" in "Pixels.ailuros" value "first · current · Repaired clock contact*Provisional gate position*g1 DFF · bias[0] and clk → b0*"
+# A different query cannot silently reinterpret this explicit selection.
+click field "Physical design inspect" in "Pixels.ailuros"
+key Ctrl+A
+type "pixel[0]"
+wait for label "Gate for finding" in "Pixels.ailuros" value "Instance g1 is outside the selection pixel[0]."
+wait for label "Physical design result" in "Pixels.ailuros" value "Instance g1 is outside the selection pixel[0]."
+click button "Next gate" in "Pixels.ailuros"
+wait for label "Gate for finding" in "Pixels.ailuros" value "g0 · pixel[0], clk → p0 · logic/correct_pixel.sv L*"
+wait for label "Finding and original path" in "Pixels.ailuros" value "first · current · Repaired clock contact*g1 DFF · bias[0] and clk → b0*"

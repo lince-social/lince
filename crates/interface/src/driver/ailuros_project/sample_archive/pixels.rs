@@ -1,5 +1,7 @@
 //! Purchased input module and two synthetic, synchronous recordings.
 //! Supply no waveform, reference output, timing profile or saved study.
+mod process;
+
 use super::*;
 use lince_scene::{
     doc::{Definition, DefinitionKind, Direction, DocOp, Interface, Placement, Port},
@@ -14,6 +16,14 @@ endmodule
 ";
 
 pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
+    archive(home, false)
+}
+
+pub(in crate::driver) fn with_process(home: &Path) -> Result<PathBuf, String> {
+    archive(home, true)
+}
+
+fn archive(home: &Path, with_process: bool) -> Result<PathBuf, String> {
     let dir = home.join("synthetic-pixels");
     std::fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = dir.join("Pixels.ailuros");
@@ -56,6 +66,9 @@ pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
         bytes: WRAP.as_bytes().to_vec(),
     })?;
 
+    if with_process {
+        process::install(&mut s)?;
+    }
     let mut p = desk(&s)?;
     p.id = "input".into();
     p.sensor = "PX-03".into();

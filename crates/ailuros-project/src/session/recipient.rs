@@ -26,6 +26,14 @@ pub(super) fn guard(
         return Some("private file identity");
     }
     let name = path.to_ascii_lowercase();
+    // Keep local copies of review files private. Only the typed projection in
+    // prepare may export a decision, even when a backup has a similar name.
+    if name.starts_with("requirements/")
+        && (name.ends_with("dependencies.json") || name.ends_with("decisions.json"))
+        && !super::review_document(path)
+    {
+        return Some("unrecognized local review file");
+    }
     let ext = name.rsplit('.').next().unwrap_or_default();
     if matches!(ext, "key" | "pem" | "p12" | "pfx" | "env" | "terms")
         || name.contains("/contracts/")
@@ -142,13 +150,13 @@ impl RecipientCopy {
         let paths = self
             .members
             .keys()
-            .filter(|p| p.starts_with("requirements/") && p.ends_with("dependencies.json"))
+            .filter(|p| crate::sources::DEPENDENCY_INVENTORY.claims(p).is_some())
             .cloned()
             .collect::<Vec<_>>();
         // The only decision bytes that can leave are the typed projection below.
         let had_decisions = self.members.contains_key(DECISIONS);
         self.members.retain(|path, _| {
-            !(path.starts_with("requirements/") && path.ends_with("decisions.json"))
+            crate::sources::REQUIREMENT_DECISIONS.claims(path).is_none()
         });
         if paths.len() > 1 {
             self.members.retain(|path, _| !paths.contains(path));

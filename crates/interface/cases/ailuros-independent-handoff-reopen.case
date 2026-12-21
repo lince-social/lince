@@ -23,5 +23,22 @@ wait for label "Project revision" in "Ailuros Project" value "Handoff review · 
 click button "Dependencies" in "Ailuros Project"
 wait for label "Dependency review" in "Ailuros Project" value "*ngspice*accepted by builder*"
 click button "Project" in "Ailuros Project"
+# The recipient sees the package beside the kit bill. Project approval grants
+# neither an executable bundle nor a manufacturing upload.
+wait for group "Kit planning" in "Ailuros Project"
+wait for label "Kit bill and alternatives" in "Ailuros Project"
+click button "Package inventory" in "Ailuros Project"
+wait for label "Inventory and approved uses" in "Ailuros Project" value "* package members · 1 declared dependencies · page 1 of *\nngspice · external-tool · 44 · license BSD-3-Clause · external or withheld\nPrivate work yes · share project yes · bundle tool unapproved · send manufacturing data unapproved\nAffects repeat the divider comparison\n*"
+wait for label "Proposed project contents" in "Ailuros Project" value "* member(s) travel · withheld: * · derived files to review: * · export blockers: none · notices: 1"
+wait for label "Proposed project with tools" in "Ailuros Project" value "* member(s) travel · withheld: * · derived files to review: * · export blockers: none · notices: 1"
+click field "Inventory page" in "Ailuros Project"
+key Ctrl+A
+type "0"
+wait for label "Inventory and approved uses" in "Ailuros Project" value "Choose an inventory page from 1 to *."
+click field "Inventory page" in "Ailuros Project"
+key Ctrl+A
+type "1"
+wait for label "Inventory and approved uses" in "Ailuros Project" value "*ngspice · external-tool · 44 · license BSD-3-Clause · external or withheld*SHA-256 *"
+click button "Package inventory" in "Ailuros Project"
 click button "Prepare handoff" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Handoff for project Handoff review at revision * · 1 notice(s) must travel · 0 blocked operation(s): none · operations checked: *repeat the divider comparison unrun*"

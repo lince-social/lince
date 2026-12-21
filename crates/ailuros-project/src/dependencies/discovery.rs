@@ -94,7 +94,7 @@ impl Catalog {
         if let Some((_, v)) = s
             .sources()
             .iter()
-            .find(|(p, _)| p.starts_with("requirements/") && p.ends_with("dependencies.json"))
+            .find(|(p, _)| crate::sources::DEPENDENCY_INVENTORY.claims(p).is_some())
         {
             match Inventory::from_json(&v.bytes) {
                 Ok(inv) => {

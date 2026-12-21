@@ -345,7 +345,7 @@ fn path_of(staged: &BTreeMap<String, Staged>, key: &ObjectKey) -> Option<String>
     let first = |prefix: &str, suffix: &str| -> Option<String> {
         staged
             .keys()
-            .find(|path| path.starts_with(prefix) && path.ends_with(suffix))
+            .find(|path| path.starts_with(prefix) && crate::sources::matches_name(path, suffix))
             .cloned()
     };
     match key {
@@ -361,7 +361,7 @@ fn path_of(staged: &BTreeMap<String, Staged>, key: &ObjectKey) -> Option<String>
             .or_else(|| first("assembly/", "bindings.json")),
         ObjectKey::Experiment { .. } | ObjectKey::Result { .. } => first("experiments/", ".json"),
         ObjectKey::Dependency { .. } => first("requirements/", "dependencies.json"),
-        ObjectKey::Criterion { .. } => first("requirements/", ".json"),
+        ObjectKey::Criterion { .. } => first("requirements/", "requirements.json"),
         // The design revisions, placements and physical units of a revision live in its scene.
         ObjectKey::Unit { .. } | ObjectKey::Definition(_) | ObjectKey::Placement(_) => {
             first("assembly/", "scene.json")

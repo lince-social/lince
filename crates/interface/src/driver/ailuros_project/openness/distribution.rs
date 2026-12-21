@@ -9,8 +9,16 @@ use lince_ailuros_project::session::sha256_hex;
 
 const PAGE: usize = 10;
 
+pub(super) fn label(text: &str) -> String {
+    if public_text(text) {
+        text.to_owned()
+    } else {
+        format!("local record {}", &sha256_hex(text.as_bytes())[..12])
+    }
+}
+
 fn summary(s: &Session, page: usize) -> Result<String, String> {
-    let items = project::inventory(s)?;
+    let items = project::inventory(s).map_err(|e| label(&e))?;
     let files = s.sources();
     let review = s.verified_review();
     let links = review.bindings(s);
@@ -24,13 +32,6 @@ fn summary(s: &Session, page: usize) -> Result<String, String> {
         items.len()
     )];
     let from = (page - 1) * PAGE;
-    let label = |text: &str| {
-        if public_text(text) {
-            text.to_owned()
-        } else {
-            format!("local record {}", &sha256_hex(text.as_bytes())[..12])
-        }
-    };
     for item in items.iter().skip(from).take(PAGE) {
         if !portable_item(item) {
             lines.push(format!(
@@ -104,4 +105,33 @@ pub(in crate::driver::ailuros_project) fn inventory_controls(
             Ok(super::recipient_summary(s.recipient_with_tools(true)))
         });
     });
+}
+
+#[test]
+fn inventory_and_proposed_contents_redact_each_private_field_without_losing_public_impacts() {
+    use lince_ailuros_package::Role;
+    use lince_ailuros_project::session::Seed;
+
+    let mut session = Session::new_project("Kit", Seed::Sheet).unwrap().0;
+    let path = "bench/confidential.csv";
+    session.stage_source(path, b"restricted terms".to_vec(), Role::Source).unwrap();
+    let first = summary(&session, 1).unwrap();
+    assert!(first.contains(&label(path)));
+    assert!(!first.contains("confidential"));
+    assert!(summary(&session, 0).is_err());
+
+    let mut copy = session.recipient_copy();
+    assert!(!copy.members.contains_key(path));
+    copy.broken.push("blocked by /home/author/table".into());
+    copy.needs_review.push("repeat calibration".into());
+    copy.derived_review.insert("release/plot.csv".into(), path.into());
+    copy.omitted_results.insert("results/password.dat".into());
+    copy.refusals.push("see https://user:pass@host/table".into());
+    let preview = super::recipient_summary(copy);
+    assert!(preview.contains("repeat calibration"));
+    assert!(preview.contains(&format!("release/plot.csv uses {}", label(path))));
+    for secret in ["confidential", "restricted terms", "/home/author", "password", "user:pass"] {
+        assert!(!preview.contains(secret));
+    }
+    assert_eq!(session.bytes_of(path), Some(&b"restricted terms"[..]));
 }

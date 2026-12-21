@@ -50,6 +50,16 @@ pub struct Family {
     pub operations: &'static [&'static str],
 }
 
+/// Extensions and slash-delimited suffixes may match part of a path.
+/// A bare document name must match the complete final component.
+pub(crate) fn matches_name(path: &str, pattern: &str) -> bool {
+    if pattern.starts_with(['.', '/']) {
+        path.ends_with(pattern)
+    } else {
+        path.rsplit('/').next() == Some(pattern)
+    }
+}
+
 impl Family {
     /// Whether `path` belongs to this family, and the length of the pattern that matched.
     ///
@@ -64,10 +74,7 @@ impl Family {
                     .strip_prefix(prefix)
                     .filter(|tail| tail.starts_with('/') && tail.len() > 1)
                     .map(|_| pattern.len()),
-                None if pattern.starts_with(['.', '/']) && path.ends_with(pattern) => {
-                    Some(pattern.len())
-                }
-                None if rest.rsplit('/').next() == Some(*pattern) => Some(pattern.len()),
+                None if matches_name(path, pattern) => Some(pattern.len()),
                 None => None,
             })
             .max()

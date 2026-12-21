@@ -176,7 +176,7 @@ pub(crate) fn inventory_of(
 /// Read declarations after edits, invalidations and undo, including on a fresh project.
 pub(super) fn inventory(session: &Session) -> Result<Vec<Item>, String> {
     let mut files = session.sources().iter()
-        .filter(|(p, _)| p.starts_with("requirements/") && p.ends_with("dependencies.json"));
+        .filter(|(p, _)| lince_ailuros_project::sources::DEPENDENCY_INVENTORY.claims(p).is_some());
     let Some((_, file)) = files.next() else { return Ok(Vec::new()) };
     if files.next().is_some() {
         return Err("Consolidate the dependency inventories before making a delivery.".into());

@@ -373,10 +373,14 @@ fn recipient_text(session: &Session) -> String {
 }
 
 fn recipient_summary(copy: lince_ailuros_project::session::RecipientCopy) -> String {
+    use distribution::label;
+    let public = |lines: &[String], separator: &str| {
+        lines.iter().map(|line| label(line)).collect::<Vec<_>>().join(separator)
+    };
     let withheld: Vec<String> = copy
         .withheld
         .iter()
-        .map(|(path, item)| format!("{path} ({item})"))
+        .map(|(path, item)| format!("{} ({})", label(path), label(item)))
         .collect();
     format!(
         "{} member(s) travel · withheld: {} · references: {} · needs review: {} · derived files to review: {} · results omitted by choice: {} · export blockers: {} · notices: {}",
@@ -389,21 +393,21 @@ fn recipient_summary(copy: lince_ailuros_project::session::RecipientCopy) -> Str
         if copy.broken.is_empty() {
             "all hold in the copy".to_owned()
         } else {
-            copy.broken.join("; ")
+            public(&copy.broken, "; ")
         },
         if copy.needs_review.is_empty() {
             "nothing".to_owned()
         } else {
-            copy.needs_review.join(", ")
+            public(&copy.needs_review, ", ")
         },
         if copy.derived_review.is_empty() { "none".into() } else {
-            copy.derived_review.iter().map(|(path, input)| format!("{path} uses {input}"))
+            copy.derived_review.iter().map(|(path, input)| format!("{} uses {}", label(path), label(input)))
                 .collect::<Vec<_>>().join(", ")
         },
         if copy.omitted_results.is_empty() { "none".into() } else {
-            copy.omitted_results.iter().cloned().collect::<Vec<_>>().join(", ")
+            copy.omitted_results.iter().map(|path| label(path)).collect::<Vec<_>>().join(", ")
         },
-        if copy.refusals.is_empty() { "none".into() } else { copy.refusals.join(", ") },
+        if copy.refusals.is_empty() { "none".into() } else { public(&copy.refusals, ", ") },
         copy.notices.len()
     )
 }

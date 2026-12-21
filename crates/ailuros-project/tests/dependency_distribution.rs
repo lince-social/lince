@@ -314,3 +314,51 @@ fn evidence_pins_survive_sharing_and_follow_only_their_own_inputs() {
     s.unstage_source(FILE).unwrap();
     assert!(!s.verified_review().approved("sample", Purpose::Project));
 }
+
+#[test]
+fn local_review_backups_neither_shadow_declarations_nor_travel_with_a_recipient() {
+    use lince_ailuros_project::{
+        dependencies::discovery::Catalog,
+        objects::{Discipline, ObjectKey, ObjectRef},
+        sources::Registry,
+    };
+
+    let mut s = draft();
+    let registry = Registry::standard();
+    let backups = [
+        "requirements/a-dependencies.json",
+        "requirements/a-decisions.json",
+    ];
+    for path in backups {
+        assert_eq!(registry.family_of(path), None);
+        s.stage_source(path, b"private earlier review".to_vec(), Role::Source).unwrap();
+    }
+    decide(
+        &mut s,
+        sample("sample", "table", INPUT),
+        Decision::accept("sample", "builder"),
+        Permissions::parse("project").unwrap(),
+    );
+    let item = ObjectRef::new(
+        s.project().clone(),
+        vec![],
+        Discipline::Requirements,
+        ObjectKey::Dependency { id: "sample".into() },
+    ).unwrap();
+    assert_eq!(s.resolve(&item).unwrap().object, item);
+    assert!(s.verified_review().approved("sample", Purpose::Project));
+    assert!(Catalog::scan(&s).inventory.contains_key("sample"));
+    let before = s.sources().clone();
+    for copy in [s.recipient_copy(), s.recipient_with_tools(true)] {
+        assert!(copy.refusals.is_empty(), "{:?}", copy.refusals);
+        assert_eq!(copy.members[FILE].bytes, INPUT);
+        assert_eq!(Inventory::from_json(&copy.members[INV].bytes).unwrap().items[0].id, "sample");
+        assert!(copy.members.contains_key(DEC));
+        for path in backups {
+            assert!(!copy.members.contains_key(path));
+            assert!(copy.withheld.iter().any(|(name, _)| name == path));
+            assert_eq!(s.bytes_of(path), Some(&b"private earlier review"[..]));
+        }
+    }
+    assert_eq!(s.sources(), &before);
+}

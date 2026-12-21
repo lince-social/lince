@@ -23067,6 +23067,57 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_TZF24YYQCT60S1FNAPKDN7G76Z"
+    },
+    {
+     "claim": "A backup cannot override a live review or enter a project or tool distribution.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/dependency_distribution.rs",
+       "name": "local_review_backups_neither_shadow_declarations_nor_travel_with_a_recipient"
+      }
+     },
+     "positive": "Approve a table for a project with exact dependency and decision documents.",
+     "failure": "Stage two alphabetically earlier private names ending in the same review document names.",
+     "expected": "Discover and resolve the real table, transfer its approved bytes and typed decision in both copies, retain both backups locally unchanged.",
+     "independent": "Compare registry membership, lookup by dependency reference, discovery, permission, withheld paths, recipient bytes and every original member.",
+     "units": "files and item IDs",
+     "tolerance": "exact",
+     "evidence": "Two projection results with the original author map and matching inventory identifiers",
+     "limits": "r_TZF24YYQCT60S1FNAPKDN7G76Z"
+    },
+    {
+     "claim": "Private data is redacted in both the inventory and the proposed contents, while public impacts stay identifiable.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/openness/distribution.rs",
+       "name": "inventory_and_proposed_contents_redact_each_private_field_without_losing_public_impacts"
+      }
+     },
+     "positive": "Keep a visible derived filename and a calibration operation requiring review.",
+     "failure": "Place a confidential member and supply private paths, credentials and restricted terms to the preview.",
+     "expected": "Keep one stable pseudonym and the public impact. No private text may appear and the original bytes must survive.",
+     "independent": "Inspect rendered text for each marker and compare with the source bytes held by the author.",
+     "units": "fields, text and source bytes",
+     "tolerance": "exact",
+     "evidence": "Inventory page, preview, denied page and unchanged private source",
+     "limits": "r_TZF24YYQCT60S1FNAPKDN7G76Z"
+    },
+    {
+     "claim": "A recipient can inspect the four uses beside the kit bill, correct a page and compare the two proposed distributions.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_independent_handoff_reopen"
+     },
+     "positive": "Open the released inventory at the kit bill on a clean installation.",
+     "failure": "Request page zero, then return to the first page.",
+     "expected": "Show ngspice 44 as external, allow private and project use only, name the affected operation and show one notice on both copies. Reject page zero and restore member digests.",
+     "independent": "Compare with the independently authored project-only decision, attribution and disclosure, plus the handoff operation in a fresh process.",
+     "units": "approval states, pages, version, notices and digests",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_TZF24YYQCT60S1FNAPKDN7G76Z"
     }
    ]
   },

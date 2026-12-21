@@ -36,7 +36,7 @@ fn digest(model: &Fmu) -> Result<&str, String> {
 fn inventory_path(s: &Session) -> &str {
     s.sources()
         .keys()
-        .find(|p| p.starts_with("requirements/") && p.ends_with("dependencies.json"))
+        .find(|p| crate::sources::DEPENDENCY_INVENTORY.claims(p).is_some())
         .map_or(INVENTORY, String::as_str)
 }
 

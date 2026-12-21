@@ -64,8 +64,7 @@ impl Context {
             bound: BTreeMap::new(),
         };
         for (path, file) in m {
-            if path.starts_with("requirements/")
-                && path.ends_with("dependencies.json")
+            if crate::sources::DEPENDENCY_INVENTORY.claims(path).is_some()
                 && let Ok(inv) = Inventory::from_json(&file.bytes)
             {
                 for item in inv.items {

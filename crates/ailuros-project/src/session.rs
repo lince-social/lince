@@ -2260,7 +2260,7 @@ impl Session {
                 self.first_under("experiments/", ".json")
             }
             ObjectKey::Dependency { .. } => self.first_under("requirements/", "dependencies.json"),
-            ObjectKey::Criterion { .. } => self.first_under("requirements/", ".json"),
+            ObjectKey::Criterion { .. } => self.first_under("requirements/", "requirements.json"),
             ObjectKey::Definition(_) | ObjectKey::Placement(_) | ObjectKey::Unit { .. } => None,
         }
     }
@@ -2271,11 +2271,11 @@ impl Session {
         sheet_member(&self.staged, key)
     }
 
-    /// The first staged path under `prefix` whose name ends with `suffix`.
+    /// The first staged member matching a registered name or extension under `prefix`.
     fn first_under(&self, prefix: &str, suffix: &str) -> Option<String> {
         self.staged
             .keys()
-            .find(|path| path.starts_with(prefix) && path.ends_with(suffix))
+            .find(|path| path.starts_with(prefix) && crate::sources::matches_name(path, suffix))
             .cloned()
     }
 
@@ -2352,7 +2352,8 @@ fn experiment_of(spec: &jobs::JobSpec) -> String {
 }
 
 fn review_document(path: &str) -> bool {
-    path.starts_with("requirements/") && (path.ends_with("dependencies.json") || path.ends_with("decisions.json"))
+    crate::sources::DEPENDENCY_INVENTORY.claims(path).is_some()
+        || crate::sources::REQUIREMENT_DECISIONS.claims(path).is_some()
 }
 
 /// The dependency inventory member of a package, if it declares one.

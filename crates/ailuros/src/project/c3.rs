@@ -1225,7 +1225,28 @@ pub(crate) fn split(merged: &[u8]) -> Result<Vec<(&'static str, u32, Vec<u8>)>> 
         }
         images.push((name, offset, span[..kept].to_vec()));
     }
+    // split has already required a nonempty application at 0x10000.
+    let reserved = (PARTITION_TABLE_OFFSET + PARTITION_TABLE_BYTES) as usize..APPLICATION_OFFSET as usize;
+    if merged[reserved].iter().any(|&byte| byte != ERASED) {
+        return Err("The merged flash image contains data in protected storage.".into());
+    }
     Ok(images)
+}
+
+/// The separate segments have already been compared with their recorded
+/// hashes. Read the kept map independently, including the gaps between
+/// writable regions, both on import and when rechecking an artifact.
+pub(crate) fn verify_map(merged: &[u8], images: &[Image]) -> Result<()> {
+    let parts = split(merged)?;
+    if images.len() != parts.len() {
+        return Err("A target build must keep all three installation images.".into());
+    }
+    for (image, (name, offset, bytes)) in images.iter().zip(parts) {
+        if image.path != name || image.offset != offset || image.sha384 != digest(&bytes) {
+            return Err(format!("The merged flash image does not match {name} at {offset:#x}."));
+        }
+    }
+    Ok(())
 }
 
 /// Validate the merged image the chain returned, take it apart into the three

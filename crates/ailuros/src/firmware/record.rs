@@ -217,20 +217,7 @@ pub fn staged(
     {
         return Err("The merged flash image differs from the target output or exceeds the board.".into());
     }
-    let parts = crate::project::c3::split(merged)?;
-    if record.artifact.images.len() != parts.len() {
-        return Err("A target build must keep all three installation images.".into());
-    }
-    for (image, (name, offset, bytes)) in record.artifact.images.iter().zip(parts) {
-        if image.path != name || image.offset != offset || take(name)? != &bytes {
-            return Err(format!("The merged flash image does not match {name} at {offset:#x}."));
-        }
-    }
-    use crate::project::c3::{APPLICATION_OFFSET, PARTITION_TABLE_BYTES, PARTITION_TABLE_OFFSET};
-    let reserved = (PARTITION_TABLE_OFFSET + PARTITION_TABLE_BYTES) as usize..APPLICATION_OFFSET as usize;
-    if merged[reserved].iter().any(|&b| b != 0xff) {
-        return Err("The merged flash image contains data in protected storage.".into());
-    }
+    crate::project::c3::verify_map(merged, &record.artifact.images)?;
     members.push((controller.path(&format!("{BUILD}{MERGED}")), merged.clone()));
     let mut bytes = serde_json::to_vec_pretty(record).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
@@ -552,7 +539,13 @@ mod tests {
             "firmware/head/src/main.rs".to_owned(),
             b"fn main() {}".to_vec(),
         )]);
-        let accept = |record, sources, outputs| staged(&controller(), record, sources, outputs);
+        fn accept(
+            record: &Record,
+            sources: &BTreeMap<String, Vec<u8>>,
+            outputs: &BTreeMap<String, Vec<u8>>,
+        ) -> Result<Vec<(String, Vec<u8>)>> {
+            staged(&controller(), record, sources, outputs)
+        }
         accept(&record, &sources, &outputs).unwrap();
         for address in [0, 0x8000, 0x9000, 0x10001] {
             let mut wrong = outputs.clone();

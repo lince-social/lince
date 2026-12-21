@@ -602,7 +602,18 @@ impl Artifact {
             (Chip::Esp32S3, Some(_)) => {
                 return Err("An ESP-IDF artifact carries no Cargo build record".into());
             }
-            (_, Some(built)) => built.verify(root, &build)?,
+            (Chip::Esp32C3, Some(built)) => {
+                built.verify(root, &build)?;
+                let pins = c3::bindings(root)?;
+                if self.bindings_sha384 != c3::bindings_sha384(&pins)? {
+                    return Err("Firmware pin bindings do not match this build.".into());
+                }
+                if !pins.is_empty() || root.join("src/main.rs").exists() {
+                    c3::pins::check(&regular_bytes(&root.join("src/main.rs"), 8 * 1024 * 1024)?, &pins)?;
+                }
+                let merged = regular_bytes(&build.join(c3::MERGED), self.flash_bytes.into())?;
+                c3::verify_map(&merged, &self.images)?;
+            }
             (Chip::Esp32S3, None) => {}
         }
         Ok(outputs)

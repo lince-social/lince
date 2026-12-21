@@ -10434,6 +10434,24 @@
      "tolerance": "exact",
      "evidence": "Dated trial record, unit identities, instrument settings, uncertainty and original observations",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "A changed C3 flash map cannot pass the preflight with its original segments",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros/tests/ailuros_c3.rs",
+       "name": "a_changed_merged_image_is_refused_before_opening_the_device"
+      }
+     },
+     "positive": "Verify the original bootloader, partition table, retained storage and application together.",
+     "failure": "Flip one byte at each of five addresses or replace the pin digest.",
+     "expected": "The original passes. Every changed region fails before identification or a write. A forged pin binding fails even if the source bytes match.",
+     "independent": "Read the full map at 0, 0x8000, 0x9000, 0xffff and 0x10000. Count the device adapter calls directly.",
+     "units": "bytes and calls",
+     "tolerance": "exact",
+     "evidence": "Rust preflight test against a fake device with independent call and write counters.",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },

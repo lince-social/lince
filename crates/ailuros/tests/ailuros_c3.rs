@@ -1577,6 +1577,29 @@ fn install(folder: &Path, artifact: &Artifact, fake: &mut Fake) -> Result<projec
     )
 }
 
+#[test]
+fn a_changed_merged_image_is_refused_before_opening_the_device() {
+    let folder = tempfile::tempdir().unwrap();
+    let artifact = wired_project(folder.path());
+    let path = folder.path().join("build").join(c3::MERGED);
+    let clean = fs::read(&path).unwrap();
+    for address in [0, 0x8000, 0x9000, 0xffff, 0x10000] {
+        let mut changed = clean.clone();
+        changed[address] ^= 1;
+        fs::write(&path, changed).unwrap();
+        let mut fake = Fake::board();
+        let refused = install(folder.path(), &artifact, &mut fake).unwrap_err();
+        assert!(refused.contains("merged flash image"), "{address:#x}: {refused}");
+        assert_eq!(fake.identified, 0);
+        assert!(fake.flash.is_empty());
+    }
+    fs::write(&path, clean).unwrap();
+    artifact.verify(folder.path()).unwrap();
+    let mut wrong = artifact;
+    wrong.bindings_sha384 = "f".repeat(96);
+    assert!(wrong.verify(folder.path()).unwrap_err().contains("pin bindings"));
+}
+
 /// Ailuros 14, recovery after interruption: a write cut off part-way records nothing and says how
 /// to recover over the cable; the same installation run again goes through every check from the
 /// start and leaves the verified running image. Its record is physical evidence for the board

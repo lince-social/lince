@@ -32,7 +32,8 @@
 //! its footprint, which lands beside it ([`Package::library_edits`]), so a sheet or the bench
 //! places it like any part of the project. It is saved and reopened with the project and read back
 //! with no library open: an unfamiliar part enters a blank project with no change to Lince.
-//! `Map kept model pin` edits the local layer.
+//! `Map kept model pin` and `Set kept field` edit the local layer. `Restore pinned field`
+//! drops just that correction, even when it added a field to the kept part.
 //!
 //! **Update review.** With a newer release of the same catalogue opened, `Review update` fetches
 //! the kept part again and compares the pinned revision, the newer one and the local layer field by
@@ -74,6 +75,7 @@ pub(crate) struct Parts {
     /// The library file the next folder grant names, as typed when `Open parts library` was
     /// pressed.
     asked: RefCell<Option<String>>,
+    requests: Requests,
     /// The copy being made.
     making: RefCell<Option<Rc<Making>>>,
     /// Counts the copies started, so a round of an abandoned copy lands nowhere.
@@ -89,6 +91,46 @@ pub(crate) struct Parts {
     inspected: RefCell<Option<(Vec<String>, Package)>>,
     /// The update under review.
     review: RefCell<Option<Pending>>,
+}
+
+/// A result belongs to the session that submitted it, the current library
+/// copy and the most recent request of its kind. Search and inspection
+/// may finish in either order.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Reading {
+    Open,
+    Search,
+    Inspect,
+    Review,
+}
+
+#[derive(Default)]
+struct Requests(RefCell<BTreeMap<Reading, Arc<()>>>);
+
+impl Requests {
+    fn begin(&self, kind: Reading) -> Arc<()> {
+        let id = Arc::new(());
+        self.0.borrow_mut().insert(kind, id.clone());
+        id
+    }
+
+    fn complete(&self, kind: Reading, id: &Arc<()>) -> bool {
+        let mut requests = self.0.borrow_mut();
+        if requests.get(&kind).is_some_and(|current| Arc::ptr_eq(current, id)) {
+            requests.remove(&kind);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn cancel(&self, kind: Reading) {
+        self.0.borrow_mut().remove(&kind);
+    }
+
+    fn reset(&self) {
+        self.0.borrow_mut().clear();
+    }
 }
 
 /// A copy being made of a granted folder.
@@ -166,6 +208,77 @@ fn named_part(text: &str) -> Result<(String, String), String> {
     Ok((library.trim().to_owned(), key.trim().to_owned()))
 }
 
+fn matches_part(named: &str, package: &Package) -> bool {
+    named_part(named).is_ok_and(|(library, key)| {
+        package.entry.library == library && package.entry.key == key
+    })
+}
+
+/// One catalogue annotation on a kept copy. This local layer cannot change a
+/// supplier limit, the licensed closure, or a pin's identity or connection.
+fn correct_field(
+    fork: &mut Fork,
+    name: &str,
+    typed: Option<&str>,
+) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().any(char::is_control)
+        || name.chars().count() > catalogue::FIELD_CHARS
+    {
+        return Err("Enter the name of one catalogue field.".into());
+    }
+    let key = catalogue::Key::Field(name.into());
+    let value = match typed.map(str::trim) {
+        Some("") => return Err("Enter a local value or use Restore pinned field.".into()),
+        Some(value) if value.chars().any(char::is_control)
+            || value.chars().count() > catalogue::FIELD_CHARS =>
+        {
+            return Err(format!("Enter one line of at most {} characters.", catalogue::FIELD_CHARS));
+        }
+        Some(value) => Some(value.to_owned()),
+        None => fork.base().fields.get(&key).cloned(),
+    };
+    if fork.local().fields.get(&key) == value.as_ref() {
+        return Err(format!("{name} is already at that value."));
+    }
+    let mut doc = held(fork)?;
+    fork.edit(&mut doc, PART, LocalEdit::Field { name: name.into(), value })?;
+    Ok(())
+}
+
+fn corrections(w: &mut World, section: NodeIdx, view: &Rc<Castle>, named: NodeIdx) {
+    use super::super::studies::forms;
+    let row = look::wrap_row(w, section);
+    let name = forms::input(w, row, "Kept field", "", 190.);
+    let local = forms::input(w, row, "Local value", "", 268.);
+    for (label, restore) in [("Set kept field", false), ("Restore pinned field", true)] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (library, key) = match named_part(&look::field_text(w, named)) {
+                Ok(pair) => pair,
+                Err(why) => return v.say(w, format!("Nothing changed: {why}")),
+            };
+            let name = forms::text(w, name);
+            let value = (!restore).then(|| forms::text(w, local));
+            let edited = kept_fork(&shared, &library, &key).and_then(|(path, _, mut fork)| {
+                correct_field(&mut fork, &name, value.as_deref())?;
+                Ok(Edit::Source { path, bytes: fork.save()? })
+            });
+            match edited {
+                Ok(edit) => apply_edit(
+                    w, &v, &shared,
+                    &format!("{label} · {library}/{key} · {}", name.trim()),
+                    edit,
+                ),
+                Err(why) => v.say(w, format!("Refused, and the kept part is unchanged: {why}")),
+            }
+        });
+    }
+}
+
 /// The fork a part's folder keeps in the project, and where it is written: `fork.json`, else a
 /// fork made from a kept `closure.json`.
 fn kept_fork(shared: &Shared, library: &str, key: &str) -> Result<(String, Vec<u8>, Fork), String> {
@@ -190,9 +303,12 @@ fn kept_fork(shared: &Shared, library: &str, key: &str) -> Result<(String, Vec<u
 fn background<T: Send + 'static>(
     w: &mut World,
     view: &Rc<Castle>,
+    kind: Reading,
     work: impl FnOnce(&tokio::runtime::Runtime) -> Result<T, String> + Send + 'static,
     then: impl FnOnce(&mut World, &Rc<Castle>, &Rc<Shared>, Result<T, String>) + Send + 'static,
 ) {
+    let Some(shared) = view.shared(w) else { return };
+    let request = shared.work.library.parts.requests.begin(kind);
     let poster = w.poster();
     let item: ItemId = view.item;
     let started = std::thread::Builder::new()
@@ -206,7 +322,9 @@ fn background<T: Send + 'static>(
             poster.post(move |w: &mut World| {
                 let Some(view) = view_of(w, item) else { return };
                 let Some(shared) = view.shared(w) else { return };
-                then(w, &view, &shared, got);
+                if shared.work.library.parts.requests.complete(kind, &request) {
+                    then(w, &view, &shared, got);
+                }
             });
         });
     if started.is_err() {
@@ -280,6 +398,7 @@ fn round(w: &mut World, view: &Rc<Castle>, making: Rc<Making>) {
     background(
         w,
         view,
+        Reading::Open,
         move |runtime| runtime.block_on(mirror::wanted(dir.path(), &file, &tried)),
         move |w, view, shared, wanted| {
             let Some(making) = current(shared, generation) else {
@@ -329,6 +448,7 @@ fn finish(w: &mut World, view: &Rc<Castle>, making: Rc<Making>) {
     background(
         w,
         view,
+        Reading::Open,
         move |runtime| {
             runtime.block_on(async {
                 let cat = mirror::open(dir.path(), &file).await?;
@@ -369,6 +489,8 @@ fn finish(w: &mut World, view: &Rc<Castle>, making: Rc<Making>) {
             *parts.copy.borrow_mut() = Some(copy.clone());
             parts.found.borrow_mut().take();
             parts.inspected.borrow_mut().take();
+            parts.review.borrow_mut().take();
+            parts.requests.reset();
             showcases::opened(copy);
             shared.changed(w);
             view.say(
@@ -567,6 +689,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             background(
                 w,
                 &v,
+                Reading::Search,
                 move |runtime| {
                     runtime.block_on(async {
                         let mut cat = copy.open().await?;
@@ -663,6 +786,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             background(
                 w,
                 &v,
+                Reading::Inspect,
                 move |runtime| {
                     runtime.block_on(async {
                         let mut cat = copy.open().await?;
@@ -704,6 +828,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some((_, package)) = shared.work.library.parts.inspected.borrow().clone() else {
                 return v.say(w, "Inspect a library part first: only an inspected part is kept.");
             };
+            if !matches_part(&look::field_text(w, named), &package) {
+                return v.say(w, "Inspect the named Library part before keeping it.");
+            }
             let (library, key) = (package.entry.library.clone(), package.entry.key.clone());
             let path = format!("{}{library}/{key}/{}", kept::DIRECTORY, kept::FORK);
             if let Err(why) = kept::place(&path) {
@@ -864,6 +991,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
+    corrections(w, section, view, named);
+
     // Review a newer release.
     let row = look::wrap_row(w, section);
     let review_field = field(w, row, "Review field", "", 160.);
@@ -895,9 +1024,12 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     ),
                 );
             }
+            shared.work.library.parts.review.borrow_mut().take();
+            shared.changed(w);
             background(
                 w,
                 &v,
+                Reading::Review,
                 move |runtime| {
                     runtime.block_on(async {
                         let mut cat = copy.open().await?;
@@ -920,7 +1052,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     });
                     match reviewed {
                         Ok(pending) => {
-                            let open = pending.review.unresolved().count();
+                            let open = pending.review.unresolved().count()
+                                + usize::from(pending.review.needs_terminal_decision());
                             let said = format!(
                                 "Reviewing {} against revision {}: {} field(s) differ, {open} \
                                  to decide. Nothing changes until Accept update.",
@@ -944,11 +1077,14 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
+            let target = look::field_text(w, named);
             let typed = look::field_text(w, review_field);
             let said = {
                 let mut slot = shared.work.library.parts.review.borrow_mut();
                 match slot.as_mut() {
                     None => "Press Review update first: no update is under review.".to_owned(),
+                    Some(pending) if !matches_part(&target, pending.fork.pinned()) =>
+                        "Return to the Library part under review before choosing a field.".to_owned(),
                     Some(pending) => {
                         let key = pending
                             .review
@@ -980,15 +1116,58 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     {
         let v = view.clone();
+        look::button(w, row, "Use distinct terminals", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let target = look::field_text(w, named);
+            let said = {
+                let mut slot = shared.work.library.parts.review.borrow_mut();
+                match slot.as_mut() {
+                    None => "Press Review update first.",
+                    Some(pending) if !matches_part(&target, pending.fork.pinned()) =>
+                        "Return to the Library part under review before deciding.",
+                    Some(pending) => {
+                        if pending.review.confirm_distinct_terminals() {
+                            "Added pins will be new terminals. No connection follows a removed pin."
+                        } else {
+                            "No pin replacement needs a decision."
+                        }
+                    }
+                }
+            };
+            shared.changed(w);
+            v.say(w, said);
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Discard update", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let parts = &shared.work.library.parts;
+            parts.requests.cancel(Reading::Review);
+            parts.review.borrow_mut().take();
+            shared.changed(w);
+            v.say(w, "Discarded the review. The kept part is unchanged.");
+        });
+    }
+    {
+        let v = view.clone();
         look::button(w, row, "Accept update", move |w| {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
+            let target = look::field_text(w, named);
             let accepted = {
                 let mut slot = shared.work.library.parts.review.borrow_mut();
                 let Some(pending) = slot.as_mut() else {
                     return v.say(w, "Press Review update first: no update is under review.");
                 };
+                if !matches_part(&target, pending.fork.pinned()) {
+                    return v.say(w, "Return to the Library part under review before accepting it.");
+                }
                 let now = shared
                     .session
                     .borrow()
@@ -1060,6 +1239,11 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             lines.extend(review.added.iter().map(|a| format!("added: {a}")));
             lines.extend(review.removed.iter().map(|r| format!("removed: {r}")));
             lines.extend(review.notices.iter().map(|n| format!("notice: {n}")));
+            if !review.added.is_empty() && !review.removed.is_empty()
+                && !review.needs_terminal_decision()
+            {
+                lines.push("Confirmed separate terminal identities for added pins".into());
+            }
             lines.extend(review.problems().into_iter().map(|p| format!("problem: {p}")));
             lines.push(affected_text(&shared, &pending.path, pending.fork.pinned()));
             Arc::from(lines.join(" · "))
@@ -1275,6 +1459,82 @@ fn kept_parts(shared: &Shared) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_local_measurement_survives_model_conflict_and_never_alters_the_pinned_part() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let fetch = |newer| {
+            let copy = crate::driver::parts::samples::copy(newer).unwrap();
+            runtime.block_on(async {
+                let mut cat = copy.open().await.unwrap();
+                let fetched = cat.fetch("Diodes", "LED-RED-0603").await.unwrap();
+                cat.close().await.unwrap();
+                fetched.package()
+            })
+        };
+        let mut fork = Fork::new(fetch(false)).unwrap();
+        let initial = fork.pin();
+        assert!(matches_part("Diodes/LED-RED-0603", fork.pinned()));
+        assert!(!matches_part("Resistors/R-10K-0805", fork.pinned()));
+        let name = "Measured spread";
+        let key = catalogue::Key::Field(name.into());
+        let note = "+/-2% measured on unit D7";
+        let before = fork.save().unwrap();
+        for (field, value) in [("", Some(note)), (name, Some("  ")), (name, None)] {
+            assert!(correct_field(&mut fork, field, value).is_err());
+            assert_eq!(fork.save().unwrap(), before);
+        }
+        correct_field(&mut fork, name, Some(note)).unwrap();
+        assert_eq!(fork.pin(), initial);
+        assert!(!fork.base().fields.contains_key(&key));
+        assert_eq!(fork.local().fields[&key], note);
+        let mut doc = held(&fork).unwrap();
+        fork.edit(&mut doc, PART, LocalEdit::ModelPin {
+            pin: "1".into(),
+            model_pin: Some("K".into()),
+        }).unwrap();
+        let mut review = fork.review(&fetch(true), &doc, PART).unwrap();
+        let unresolved = review.unresolved().map(|c| c.key.clone()).collect::<Vec<_>>();
+        assert_eq!(unresolved.len(), 1);
+        assert_eq!(unresolved[0].describe(), "pin 1 model pin");
+        let prior = fork.save().unwrap();
+        assert!(fork.accept(review.clone(), &mut doc).is_err());
+        assert_eq!(fork.save().unwrap(), prior);
+        review.choose(&unresolved[0], Choice::Upstream).unwrap();
+        fork.accept(review, &mut doc).unwrap();
+        let mut reopened = Fork::reopen(&fork.save().unwrap()).unwrap();
+        assert_eq!(reopened.pin().revision, "2");
+        assert_eq!(reopened.local().fields[&key], note);
+        assert!(!reopened.base().fields.contains_key(&key));
+        correct_field(&mut reopened, name, None).unwrap();
+        assert!(!reopened.local().fields.contains_key(&key));
+        assert_eq!(reopened.pin(), fork.pin());
+    }
+
+    #[test]
+    fn late_catalogue_replies_never_replace_a_newer_review_or_cross_a_project() {
+        let first = Requests::default();
+        let other = Requests::default();
+        let old = first.begin(Reading::Review);
+        let search = first.begin(Reading::Search);
+        let new = first.begin(Reading::Review);
+        let foreign = other.begin(Reading::Review);
+        assert!(!other.complete(Reading::Review, &new));
+        assert!(!first.complete(Reading::Review, &old));
+        assert!(first.complete(Reading::Search, &search));
+        assert!(first.complete(Reading::Review, &new));
+        assert!(!first.complete(Reading::Review, &new));
+        assert!(other.complete(Reading::Review, &foreign));
+        let discarded = first.begin(Reading::Review);
+        first.cancel(Reading::Review);
+        assert!(!first.complete(Reading::Review, &discarded));
+        let previous = first.begin(Reading::Inspect);
+        first.reset();
+        assert!(!first.complete(Reading::Inspect, &previous));
+    }
 
     /// A range end is read as a Lince value field, shown before any search, and checked against
     /// the profile's unit at the search: `4 kΩ` is 4000 Ω; `1 V` is refused for a resistance and

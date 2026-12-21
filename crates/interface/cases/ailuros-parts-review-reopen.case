@@ -1,0 +1,43 @@
+# The revised fork and its local field survive on a recipient with no supplier library.
+case ailuros_parts_review_reopen
+after "ailuros_parts_review"
+tags ailuros-journey
+timeout 240
+recipient
+data "ailuros-parts-review-reopen"
+grant read "ailuros-parts-review/Blank.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-parts-review"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-parts-review"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Blank.ailuros"
+click row "Blank.ailuros"
+wait for button "Open as project" in "Blank.ailuros"
+click button "Open as project" in "Blank.ailuros"
+wait for label "Project revision" in "Blank.ailuros" value "Blank · revision *"
+wait for label "Ailuros Project notice" in "Blank.ailuros" value "Opened Blank *"
+
+wait for label "Parts library" in "Blank.ailuros" value "no parts library open · press Open parts library"
+wait for label "Kept parts" in "Blank.ailuros" value "Diodes/LED-RED-0603 revision 2 · 2 terminals · *field Measured spread: pinned none → local +/-2% measured on unit D7*Resistors/R-10K-0805 revision 3*"
+wait for label "Project library" in "Blank.ailuros" value "*symbol LED-RED-0603 (2 pins)*footprint LED_0603_Round (2 pad*)*"
+click field "Library part" in "Blank.ailuros"
+key Ctrl+A
+type "Diodes/LED-RED-0603"
+click button "Review update" in "Blank.ailuros"
+wait for label "Ailuros Project notice" in "Blank.ailuros" value "Open the newer release of the library first."
+click field "Kept field" in "Blank.ailuros"
+key Ctrl+A
+type "Measured spread"
+click button "Restore pinned field" in "Blank.ailuros"
+wait for label "Kept parts" in "Blank.ailuros" value "Diodes/LED-RED-0603 revision 2 · 2 terminals · *local changes: none*Resistors/R-10K-0805 revision 3*"
+click button "Undo" in "Blank.ailuros"
+wait for label "Kept parts" in "Blank.ailuros" value "Diodes/LED-RED-0603 revision 2 · 2 terminals · *field Measured spread: pinned none → local +/-2% measured on unit D7*"
+expect label "Kept parts" in "Blank.ailuros" painted
+snapshot "offline-measurement"

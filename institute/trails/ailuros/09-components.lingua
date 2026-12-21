@@ -46,7 +46,7 @@ Follow [component behavior](Behavior.lingua) from a family through a specific va
 
 ## Turn the parts catalogue into a working library
 
-- [x] Open a personal, project or supplier library in Workspace. Reuse the search, inspection, offline copies and three-way update review in `crates/ecad/src/catalogue`. Move the sample parts and update scripts into regression cases. A blank project should accept an unfamiliar part without changes to Lince.
+- [/] Open a personal, project or supplier library in Workspace. Reuse the search, inspection, offline copies and three-way update review in `crates/ecad/src/catalogue`. Move the sample parts and update scripts into regression cases. A blank project should accept an unfamiliar part without changes to Lince.
 - [x] Let a person draw a symbol, number pins, dimension a land pattern and align the package body from 04. Reserve space for assembly and removal. Extend the circular-pad reader in `ecad::library` for rectangular and rounded pads. Refuse unsupported geometry with its source location before any lossy edit.
 - [x] Map logical functions, symbol pins, package contacts, board pads and simulation terminals explicitly. Extend the current one-to-one mapping for split symbols, repeated grounds, exposed thermal pads, configurable pins and intentionally unused contacts. Show the selected terminal in every view, including the underside of a flipped package.
 - [x] Record units, tolerances, operating conditions, manufacturer reference, orderable variants and the source of each rating. Distinguish a measured value on one unit from a supplier limit for a family. Keep attribution, permissions and revision for each model independently. Allow placement when a simulation model is missing and explain which analyses remain unavailable.
@@ -54,7 +54,7 @@ Follow [component behavior](Behavior.lingua) from a family through a specific va
 ## Change a design without changing its past
 
 - [x] Compare substitutions by fit, function, limits, availability and [rights to use the supplied assets](Openness.lingua). Review the part, symbol, footprint, solid and simulation model separately. Preview affected placements, circuits, firmware pin assignments, purchases and tests. Apply an approved change to one occurrence or selected designs. Preserve the original revision for an already built head.
-- [x] Review local edits alongside supplier changes. Require a decision on ambiguous pin renumbering. Preserve a local tolerance correction through a library refresh, undo and offline reopen.
+- [/] Review local edits alongside supplier changes. Require a decision on ambiguous pin renumbering. Preserve a local tolerance correction through a library refresh, undo and offline reopen.
 
 ## Evidence
 

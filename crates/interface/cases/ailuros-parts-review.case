@@ -1,0 +1,115 @@
+# Start from a copy of the original library project. Local measurement D7 belongs to this unit.
+# The supplier's release changes both model pins and the symbol.
+case ailuros_parts_review
+after "ailuros_parts_library"
+tags ailuros-journey
+timeout 240
+recipient
+data "ailuros-parts-review"
+grant create "ailuros-parts-review/Blank.ailuros"
+library "parts-newer" upstream
+grant read "ailuros-parts-library/Blank.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-parts-library/Blank.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Blank.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Blank · revision *"
+
+wait for label "Parts library" in "Ailuros Project" value "no parts library open · press Open parts library"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *local changes: none*Resistors/R-10K-0805 revision 3*"
+click field "Library part" in "Ailuros Project"
+key Ctrl+A
+type "Diodes/LED-RED-0603"
+click field "Kept field" in "Ailuros Project"
+key Ctrl+A
+type "Measured spread"
+click button "Set kept field" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused, and the kept part is unchanged: Enter a local value or use Restore pinned field."
+click field "Local value" in "Ailuros Project"
+key Ctrl+A
+type "+/-2% measured on unit D7"
+click button "Set kept field" in "Ailuros Project"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *field Measured spread: pinned none → local +/-2% measured on unit D7*"
+click button "Undo" in "Ailuros Project"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *local changes: none*Resistors/R-10K-0805 revision 3*"
+click button "Redo" in "Ailuros Project"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *field Measured spread: pinned none → local +/-2% measured on unit D7*"
+click field "Kept model pin" in "Ailuros Project"
+key Ctrl+A
+type "K"
+click button "Map kept model pin" in "Ailuros Project"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *pin 1 model pin: pinned none → local K*"
+click button "Open parts library" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/parts-newer"
+key Enter
+wait for label "Folder shown" in "File picker" value "*parts-newer"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Parts library" in "Ailuros Project" value "Lince parts · a copy of * (parts.kicad_dbl) · read-only · *"
+# A pending review cannot accept a different selected part, stale bytes, an unresolved pin or a shorted map.
+click button "Review update" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Reviewing * against revision 2: * field(s) differ, 1 to decide. Nothing changes until Accept update."
+wait for label "Update review" in "Ailuros Project" value "*: revision 1 → 2 · *pin 1 model pin: pinned none · upstream A · local K · conflict: choose upstream or local*"
+wait for label "Update review" in "Ailuros Project" value "*field Measured spread: pinned none · upstream none · local +/-2% measured on unit D7 · kept local*"
+click field "Library part" in "Ailuros Project"
+key Ctrl+A
+type "Resistors/R-10K-0805"
+click button "Accept update" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Return to the Library part under review before accepting it."
+click field "Library part" in "Ailuros Project"
+key Ctrl+A
+type "Diodes/LED-RED-0603"
+click button "Accept update" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused, and the kept part is unchanged: not accepted: choose upstream or local for pin 1 model pin*"
+click field "Review field" in "Ailuros Project"
+key Ctrl+A
+type "pin 1 model pin"
+click button "Keep local" in "Ailuros Project"
+wait for label "Update review" in "Ailuros Project" value "*conflict settled: local chosen*problem: model pin K is mapped from pins 1 and 2*"
+click button "Accept update" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused, and the kept part is unchanged: not accepted: model pin K is mapped from pins 1 and 2*"
+click button "Restore pinned field" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Restore pinned field · Diodes/LED-RED-0603 · Measured spread*applied as one guarded edit*"
+click button "Take upstream" in "Ailuros Project"
+click button "Accept update" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused, and the kept part is unchanged: the kept part changed since this review*"
+click button "Undo" in "Ailuros Project"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *field Measured spread: pinned none → local +/-2% measured on unit D7*"
+click button "Review update" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Reviewing * against revision 2: * field(s) differ, 1 to decide. Nothing changes until Accept update."
+wait for label "Update review" in "Ailuros Project" value "*: revision 1 → 2 · *pin 1 model pin: pinned none · upstream A · local K · conflict: choose upstream or local*"
+wait for label "Update review" in "Ailuros Project" value "*field Measured spread: pinned none · upstream none · local +/-2% measured on unit D7 · kept local*"
+click button "Take upstream" in "Ailuros Project"
+wait for label "Update review" in "Ailuros Project" value "*pin 1 model pin: pinned none · upstream A · local K · conflict settled: upstream chosen*"
+click button "Accept update" in "Ailuros Project"
+wait for label "Update review" in "Ailuros Project" value "no update under review"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 2 · 2 terminals · *field Measured spread: pinned none → local +/-2% measured on unit D7*"
+click button "Undo" in "Ailuros Project"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *pin 1 model pin: pinned none → local K*"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *field Measured spread: pinned none → local +/-2% measured on unit D7*"
+click button "Redo" in "Ailuros Project"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 2 · 2 terminals · *field Measured spread: pinned none → local +/-2% measured on unit D7*"
+expect label "Kept parts" in "Ailuros Project" painted
+snapshot "reviewed-diode"
+
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-parts-review"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-parts-review"
+click field "Name" in "File picker"
+type "Blank.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+archive "ailuros-parts-review/Blank.ailuros" holds "electronics/parts/Diodes/LED-RED-0603/fork.json" value "*Measured spread*+/-2% measured on unit D7*"

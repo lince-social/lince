@@ -5364,6 +5364,39 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Exercise three-way review through the installed supplier library",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_parts_review"
+     },
+     "positive": "Open the next release after changing one measured field and one model pin in the saved project.",
+     "failure": "Reject the unresolved pin and the duplicate K mapping. Refuse to apply a review to the other named part.",
+     "expected": "The diode alone adopts revision 2. Undo restores revision 1 with both local edits. Redo restores the correction on revision 2.",
+     "independent": "The original fixture pins revision 1 for the diode and revision 3 for the resistor. The supplied update changes the diode.",
+     "units": "revision numbers, field values and pin identities",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Only the latest catalogue operation of its kind in the requesting project can deliver a result.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/library/catalogue.rs",
+       "name": "late_catalogue_replies_never_replace_a_newer_review_or_cross_a_project"
+      }
+     },
+     "positive": "Finish a search alongside a replacement review and a second project's review.",
+     "failure": "Deliver the older review, send the new reply to the wrong session, replay it, discard a review or replace the library.",
+     "expected": "Only an outstanding reply from that session and request completes once.",
+     "independent": "Two independent request sets receive interleaved completions in an explicit order.",
+     "units": "request completions",
+     "tolerance": "exact",
+     "evidence": "the success or refusal of every completion",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
     }
    ]
   },
@@ -5693,6 +5726,72 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Pinned original, decisions, impacts, undo revision and reopened bytes",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Preserve an individual tolerance while the upstream pin mapping changes",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_parts_review"
+     },
+     "positive": "Type the local measurement, undo and redo it, and review both possible mappings.",
+     "failure": "Refuse an empty note, a stale review and the ambiguous mapping before choosing the upstream terminals.",
+     "expected": "Both accepted release and restored old revision retain the entered measurement. The fork in the saved archive includes the note.",
+     "independent": "Compare the named value with the typed measurement and inspect the serialized fork independently.",
+     "units": "part revision, local field and model pins",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Read back a local tolerance independently of the supplier",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_parts_review_reopen"
+     },
+     "positive": "Open the revised project with no supplied catalogue. Restore the pinned field and undo the restoration.",
+     "failure": "Refuse refresh without the library. The unrelated resistor must remain at revision 3.",
+     "expected": "The local measurement on D7 returns on Undo and the accepted revision stays at 2 throughout.",
+     "independent": "Read revision and annotation from the kept parts after transferring only the saved project.",
+     "units": "local observation and supplier revisions",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Renumbering a symbol terminal requires a decision and cannot transfer the old wire.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/ailuros_family.rs",
+       "name": "a_renumbered_pin_needs_a_decision_and_cannot_take_the_old_connection"
+      }
+     },
+     "positive": "Replace LED pin and pad 1 with 3, disconnect the old wire, explicitly choose separate identities and reopen.",
+     "failure": "A wired removal stays blocked even after confirmation. An unconfirmed unwired removal changes no bytes.",
+     "expected": "Pin 2 keeps its identity, pin 3 is new and unconnected, the dependent results are named and undo returns pin 1.",
+     "independent": "The upstream symbol, footprint and SQLite row change independently of the review. The placed net and terminal identities are read back directly.",
+     "units": "pin and pad numbers, terminal identities and connections",
+     "tolerance": "exact",
+     "evidence": "the pin maps, refusal, invalidated results, saved fork and undo assertions",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "A measured local field survives settlement of an unrelated model pin conflict.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/library/catalogue.rs",
+       "name": "a_local_measurement_survives_model_conflict_and_never_alters_the_pinned_part"
+      }
+     },
+     "positive": "Keep a measurement for D7, take the changed model pin, reopen and restore the pinned field.",
+     "failure": "Refuse an empty field or value, a redundant restore, and acceptance before resolving the conflict.",
+     "expected": "A single pin needs a choice. The new measurement stays local, then disappears on restore without changing the supplier revision.",
+     "independent": "Read both sample library revisions, inspect the base and local field maps separately, then reopen the saved bytes.",
+     "units": "field values, revision and conflict count",
+     "tolerance": "exact",
+     "evidence": "before and after fork bytes, field maps and unresolved key assertions",
      "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
     }
    ]
@@ -18533,6 +18632,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_TPXEDG6H8X1RRS76XVGZ6MP2FA"
+    },
+    {
+     "claim": "Tie a revision choice to the part that was actually inspected",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_parts_review"
+     },
+     "positive": "Choose between the local and supplier pin assignments and correct a duplicate before acceptance.",
+     "failure": "Changing the selected component or clearing the local field after review blocks acceptance.",
+     "expected": "New review and explicit resolution adopt the supplier pins. The original supplier value stays distinct from the local observation.",
+     "independent": "Inspect the three values and the identity of the unchanged resistor on both sides of Undo.",
+     "units": "source names, local and upstream values, revision identities",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_TPXEDG6H8X1RRS76XVGZ6MP2FA"
     }
    ]

@@ -919,6 +919,7 @@ impl Fork {
 
         Ok(Review {
             changes,
+            terminal_decision_pending: !c.added.is_empty() && !c.removed.is_empty(),
             added: added_lines,
             removed: removed_lines,
             renamed,
@@ -1071,6 +1072,7 @@ pub struct Review {
     /// Dropped local edits and same-named pins that are not remapped.
     pub notices: Vec<String>,
     pub upstream_revision: String,
+    terminal_decision_pending: bool,
     blocked: Vec<String>,
     declared: Option<Vec<String>>,
     upstream: Package,
@@ -1097,11 +1099,35 @@ pub struct Affected {
 }
 
 impl Review {
+    /// A number disappearing while another appears is ambiguous, including
+    /// when the two names match. Only a separate terminal is safe without an
+    /// explicit mapping. Discard the review to retain the original pin set.
+    pub fn needs_terminal_decision(&self) -> bool {
+        self.terminal_decision_pending
+    }
+
+    /// Confirm fresh identities for added pins only in this review. Existing
+    /// connections to removed pins remain blockers until separately resolved.
+    pub fn confirm_distinct_terminals(&mut self) -> bool {
+        std::mem::take(&mut self.terminal_decision_pending)
+    }
+
+    fn terminal_warning(&self) -> Option<&'static str> {
+        self.needs_terminal_decision().then_some(
+            "Pin numbers changed. Choose Use distinct terminals to leave the new pins unconnected, or discard the update.",
+        )
+    }
+
     /// Every affected placement and the verdicts the adoption invalidates, before adoption.
     /// Only a field actually taken from upstream invalidates anything: a rejected change leaves
     /// its results standing.
     pub fn affected(&self) -> Affected {
         let mut results = BTreeSet::new();
+        if !self.added.is_empty() || !self.removed.is_empty() {
+            for topic in ["schematic", "fit", "routing", "electrical rules", "simulation"] {
+                results.insert(topic.to_owned());
+            }
+        }
         for change in self
             .changes
             .iter()
@@ -1198,6 +1224,9 @@ impl Review {
 
     /// The merged part, unpublished.
     pub fn preview(&self) -> Result<Part> {
+        if let Some(why) = self.terminal_warning() {
+            return Err(why.into());
+        }
         let fields = self.merged().ok_or_else(|| {
             let open: Vec<String> = self.unresolved().map(|c| c.key.describe()).collect();
             format!("choose upstream or local for {}", open.join(", "))
@@ -1217,6 +1246,9 @@ impl Review {
             .unresolved()
             .map(|c| format!("choose upstream or local for {}", c.key.describe()))
             .collect();
+        if let Some(why) = self.terminal_warning() {
+            out.push(why.into());
+        }
         out.extend(self.blocked.iter().cloned());
         if let Some(fields) = self.merged() {
             let mut by_model: BTreeMap<&str, Vec<&str>> = BTreeMap::new();

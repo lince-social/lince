@@ -65,6 +65,75 @@ fn field(name: &str) -> Key {
     Key::Field(name.into())
 }
 
+/// Pin K becomes 3 in the supplier's actual symbol, pad and database row.
+/// Matching the text K must never move an existing wire to the new number.
+#[tokio::test]
+async fn a_renumbered_pin_needs_a_decision_and_cannot_take_the_old_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    fixture::build(dir.path()).await.unwrap();
+    let mut fork = Fork::new(led(dir.path()).await.unwrap()).unwrap();
+    let old = fork.ids()["1"];
+    let other = fork.ids()["2"];
+    let mut doc = Document::new(2581, circuit()).unwrap();
+    let part = fork.part().unwrap();
+    doc.edit(1, |d| {
+        catalogue::place(
+            d, PART, part.clone(), 1,
+            Instance::placed(PART, 1, "D1".into(), [10_000_000, 5_000_000], [10_000_000, 7_000_000]),
+        )?;
+        d.connect(pin(1, old), GND)
+    }).unwrap();
+
+    let symbol = dir.path().join("symbols/Lince_Passive.kicad_sym");
+    let source = std::fs::read_to_string(&symbol).unwrap();
+    let (before, diode) = source.split_once("(symbol \"LED\"").unwrap();
+    let updated = diode.replacen("(number \"1\"", "(number \"3\"", 1);
+    assert_ne!(diode, updated);
+    std::fs::write(symbol, format!("{before}(symbol \"LED\"{updated}")).unwrap();
+    let footprint = dir.path().join("footprints/Lince_Round.pretty/LED_0603_Round.kicad_mod");
+    let source = std::fs::read_to_string(&footprint).unwrap();
+    std::fs::write(footprint, source.replace("(pad \"1\"", "(pad \"3\"")).unwrap();
+    catalogue::mirror::write_rows(
+        &dir.path().join("parts.sqlite"),
+        "UPDATE diodes SET revision='3', pin_map='3=3 2=2' WHERE part_id='LED-RED-0603';",
+    ).await.unwrap();
+    let upstream = led(dir.path()).await.unwrap();
+    let mut review = fork.review(&upstream, &doc, PART).unwrap();
+    assert!(review.needs_terminal_decision());
+    assert!(review.notices.iter().any(|n| n.contains("pin 3 (K) added")));
+    assert!(review.confirm_distinct_terminals());
+    assert!(review.problems().iter().any(|p| p.contains("disconnect it first")));
+    assert!(fork.accept(review, &mut doc).is_err());
+    assert!(doc.design().nets[&GND].pins.contains(&pin(1, old)));
+
+    doc.edit(doc.revision(), |d| {
+        d.disconnect(pin(1, old));
+        Ok(())
+    }).unwrap();
+    let mut review = fork.review(&upstream, &doc, PART).unwrap();
+    let before = fork.save().unwrap();
+    assert!(review.preview().is_err());
+    assert!(fork.accept(review.clone(), &mut doc).is_err());
+    assert_eq!(fork.save().unwrap(), before);
+    assert!(review.confirm_distinct_terminals());
+    assert!(!review.confirm_distinct_terminals());
+    assert!(review.problems().is_empty(), "{:?}", review.problems());
+    for expected in ["schematic", "fit", "routing", "electrical rules", "simulation"] {
+        assert!(review.affected().results.iter().any(|r| r == expected));
+    }
+    let accepted = fork.accept(review, &mut doc).unwrap();
+    let fresh = fork.ids()["3"];
+    assert_ne!(fresh, old);
+    assert_eq!(fork.ids()["2"], other);
+    assert!(!fork.ids().contains_key("1"));
+    assert!(!doc.design().nets.values().any(|n| n.pins.contains(&pin(1, fresh))));
+    let reopened = Fork::reopen(&fork.save().unwrap()).unwrap();
+    assert_eq!(reopened.ids()["3"], fresh);
+    fork.undo(accepted, &mut doc).unwrap();
+    assert_eq!(fork.ids()["1"], old);
+    assert_eq!(fork.pin().revision, "1");
+}
+
 /// `family_update`: the whole refresh, from the local correction to the adopted merge.
 #[tokio::test]
 async fn family_update() {

@@ -1,0 +1,39 @@
+# Preserve two distinct paths whose displayed labels share a prefix.
+case ailuros_member_inventory_reopen
+after "ailuros_member_inventory"
+tags ailuros-journey
+timeout 150
+recipient
+data "ailuros-member-inventory-reopen"
+grant read "ailuros-inventory-copy/Inventory.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-inventory-copy"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-inventory-copy"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Inventory.ailuros"
+# Opening the row already offers the file once, under its granted name.
+click row "Inventory.ailuros"
+wait for button "Open as project" in "Inventory.ailuros"
+click button "Open as project" in "Inventory.ailuros"
+wait for label "Project revision" in "Inventory.ailuros" value "Inventory · revision *"
+wait for label "Ailuros Project notice" in "Inventory.ailuros" value "Opened Inventory *"
+
+click button "Select content" #1 in "Inventory.ailuros"
+wait for label "Member details" in "Inventory.ailuros" value "assembly/A · source · authored in this project · SHA-256 * · no known source family claims it · kept intact, read-only · 16 bytes · *different member*"
+click button "Select content" #2 in "Inventory.ailuros"
+wait for label "Selected source" in "Inventory.ailuros" value "assembly/A · note.txt*"
+wait for label "Member details" in "Inventory.ailuros" value "assembly/A · note.txt · source · authored in this project · SHA-256 11ae692578d7842c2340986bfc5a1dc0f0e7aacdb6315b84cbb663ebf0b93627*no known source family claims it · kept intact, read-only · 15 bytes · *retained bytes*"
+expect label "Member details" in "Inventory.ailuros" painted
+snapshot "preserved-on-recipient"
+click button "Edit in IDE" in "Inventory.ailuros"
+wait for label "Ailuros Project notice" in "Inventory.ailuros" value "assembly/A · note.txt is read-only. Inspect it in Project contents."
+wait for label "Project library" in "Inventory.ailuros" value "Ailuros.kicad_sym: symbol J1_Test (1 pin*) · Ailuros.pretty/J1_Test.kicad_mod: footprint J1_Test (1 pad*)"
+archive "ailuros-inventory-copy/Inventory.ailuros" holds "assembly/A · note.txt" value "retained bytes\n"
+archive "ailuros-inventory-copy/Inventory.ailuros" holds "assembly/A" value "different member"

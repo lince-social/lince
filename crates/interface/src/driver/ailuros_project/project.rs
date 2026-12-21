@@ -141,7 +141,13 @@ fn staged_only(session: &Session) -> Vec<Content> {
                 (None, _) => arose(staged.role),
             },
             digest: staged.digest.clone(),
-            unavailable: read_only(session.registry().family_of(path)),
+            unavailable: if lince_ailuros_project::sources::firmware_text(path, &staged.bytes) {
+                None
+            } else if lince_ailuros_project::material_evidence::elastic_record(path) {
+                Some("original elastic evidence · kept intact, read-only".into())
+            } else {
+                read_only(session.registry().family_of(path))
+            },
         })
         .collect()
 }
@@ -1391,9 +1397,75 @@ fn receipt_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     }
 }
 
+impl Content {
+    fn description(&self, unavailable: &[&str], full: bool) -> String {
+        let role = self.role.as_str();
+        let digest = if full { &self.digest } else { &self.digest[..self.digest.len().min(12)] };
+        let mut label = format!("{} · {role} · {} · SHA-256 {digest}", self.path, self.origin);
+        if let Some(d) = self.discipline().filter(|d| unavailable.contains(&d.id())) {
+            label.push_str(&format!(" · needs {}, unavailable here", d.id()));
+        }
+        if let Some(why) = &self.unavailable {
+            label.push_str(" · ");
+            label.push_str(why);
+        }
+        label
+    }
+}
+
+fn missing_families(shared: &Shared) -> Vec<&'static str> {
+    shared.session.borrow().capabilities().iter()
+        .filter(|c| !c.available)
+        .map(|c| c.id)
+        .collect()
+}
+
+/// A member can contain a row separator. Keep its actual package key through selection.
+fn selected_content(w: &mut World, view: &Castle) -> Arc<str> {
+    let Some(shared) = view.shared(w) else {
+        return Arc::from("No snapshot opened");
+    };
+    let _ = w.get(shared.turn);
+    let Some(ObjectRef { key: ObjectKey::Source { path }, .. }) = shared.selected() else {
+        return Arc::from("Select a member to inspect its full digest");
+    };
+    refresh_contents(&shared);
+    let contents = shared.work.contents.borrow();
+    let Ok(index) = contents.binary_search_by(|c| c.path.cmp(&path)) else {
+        return Arc::from("This member is no longer in the project");
+    };
+    let member = &contents[index];
+    let mut line = member.description(&missing_families(&shared), true);
+    if member.unavailable.is_some()
+        && let Some(bytes) = shared.session.borrow().bytes_of(&member.path)
+    {
+        // A source without an editor remains inspectable. Do not decode a whole
+        // unknown binary or split the last character of a UTF-8 prefix.
+        let prefix = &bytes[..bytes.len().min(256)];
+        let text = match std::str::from_utf8(prefix) {
+            Ok(s) => Some(s),
+            Err(e) if e.error_len().is_none() && prefix.len() < bytes.len() => {
+                std::str::from_utf8(&prefix[..e.valid_up_to()]).ok()
+            }
+            _ => None,
+        };
+        if let Some(s) = text.filter(|s| !s.contains('\0')) {
+            line.push_str(&format!(" · {} bytes · {s:?}", bytes.len()));
+            if s.len() < bytes.len() {
+                line.push('…');
+            }
+        } else {
+            line.push_str(&format!(" · {} bytes · {:02x?}", bytes.len(), &prefix[..prefix.len().min(16)]));
+        }
+    }
+    Arc::from(line)
+}
+
 /// The `Project contents` panel: path, role, origin, digest and missing capability per member.
 pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     let section = group(w, parent, "Project contents");
+    let v = view.clone();
+    look::status(w, section, "Member details", move |w| selected_content(w, &v));
     let host = look::column(w, section, 2.);
     let keys = view.clone();
     let built = view.clone();
@@ -1406,39 +1478,17 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
             };
             let _ = w.get(shared.turn);
             refresh_contents(&shared);
-            let unavailable: Vec<&'static str> = shared
-                .session
-                .borrow()
-                .capabilities()
-                .iter()
-                .filter(|c| !c.available)
-                .map(|c| c.id)
-                .collect();
+            let unavailable = missing_families(&shared);
             shared
                 .work
                 .contents
                 .borrow()
                 .iter()
-                .map(|c| {
-                    let missing = c
-                        .discipline()
-                        .filter(|d| unavailable.contains(&d.id()))
-                        .map(|d| format!(" · needs {}, unavailable here", d.id()))
-                        .into_iter()
-                        .chain(c.unavailable.as_ref().map(|why| format!(" · {why}")))
-                        .collect::<String>();
-                    format!(
-                        "{} · {} · {} · {}{missing}",
-                        c.path,
-                        c.role.as_str(),
-                        c.origin,
-                        &c.digest[..c.digest.len().min(12)]
-                    )
-                })
+                .map(|c| (c.path.clone(), c.description(&unavailable, false)))
                 .collect()
         },
-        move |w, parent, line| {
-            let path = line.split(" · ").next().unwrap_or_default().to_owned();
+        move |w, parent, (path, line)| {
+            let path = path.clone();
             let v = built.clone();
             let listed = built
                 .shared(w)

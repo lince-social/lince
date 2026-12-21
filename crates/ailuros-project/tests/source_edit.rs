@@ -36,6 +36,25 @@ fn refusal(session: &Session, edit: Edit) -> String {
 }
 
 #[test]
+fn unfamiliar_text_is_read_only_even_inside_an_otherwise_writable_batch() {
+    let (mut s, _) = Session::new_project("Archive", Seed::Sheet).unwrap();
+    let note = "assembly/A · note.txt";
+    s.stage_source(note, b"retained bytes\n".to_vec(), Role::Source).unwrap();
+    s.stage_source(MAIN, BEFORE.to_vec(), Role::Source).unwrap();
+    let start = s.generation();
+    let change = source(note, b"new text");
+    assert!(refusal(&s, change.clone()).contains(note));
+    assert!(refusal(&s, Edit::Batch(vec![source(MAIN, AFTER), change])).contains(note));
+    assert!(s.preview(&source(MAIN, b"\0\xff")).is_err());
+    assert_eq!(s.generation(), start);
+    assert_eq!(s.bytes_of(MAIN), Some(BEFORE));
+    assert_eq!(s.bytes_of(note), Some(b"retained bytes\n".as_slice()));
+    let change = s.preview(&source(MAIN, AFTER)).unwrap();
+    s.apply(change).unwrap();
+    assert_eq!(s.bytes_of(note), Some(b"retained bytes\n".as_slice()));
+}
+
+#[test]
 fn a_whole_source_edit_is_one_guarded_undoable_edit() {
     let (mut session, _) = Session::new_project("Lamp", Seed::Sheet).expect("a project");
     session

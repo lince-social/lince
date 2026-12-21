@@ -318,6 +318,17 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 ),
             );
         };
+        let blocked = {
+            let session = shared.session.borrow();
+            session.sources().get(&path).is_some_and(|member| {
+                member.role != Role::Source
+                    || lince_ailuros_project::material_evidence::elastic_record(&path)
+                    || !session.registry().support(&path, &member.bytes).writable()
+            })
+        };
+        if blocked {
+            return v.say(w, format!("{path} is read-only. Inspect it in Project contents."));
+        }
         if let Err(why) = text_in(&shared.session.borrow(), &path) {
             return v.say(w, why);
         }

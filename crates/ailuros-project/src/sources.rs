@@ -86,6 +86,19 @@ impl Family {
     }
 }
 
+/// A controller's existing Rust and Cargo files can be changed in the IDE.
+/// Creating a firmware project remains the Devices editor's responsibility.
+pub fn firmware_text(path: &str, bytes: &[u8]) -> bool {
+    let Some((folder, file)) = path.strip_prefix("firmware/").and_then(|s| s.split_once('/')) else {
+        return false;
+    };
+    !folder.is_empty()
+        && (matches!(file, "Cargo.toml" | "Cargo.lock" | "build.rs" | ".cargo/config.toml")
+            || (file.starts_with("src/") && file.ends_with(".rs")))
+        && !bytes.contains(&0)
+        && std::str::from_utf8(bytes).is_ok()
+}
+
 /// Whether one file admits the edits its family can express.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Support {
@@ -396,6 +409,7 @@ impl Registry {
     pub fn support(&self, path: &str, bytes: &[u8]) -> Support {
         match self.handler(path) {
             Some(handler) => handler.support_at(path, bytes),
+            None if firmware_text(path, bytes) => Support::Writable,
             None => Support::read_only(format!(
                 "{path} belongs to no known source family, so it is kept exactly as it arrived"
             )),

@@ -24417,6 +24417,54 @@
      "tolerance": "exact",
      "evidence": "Project session test with single-use source, independently sized bounds and missing destination assertion",
      "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "Project contents identifies the selected path, source role, origin, full SHA-256 digest and missing source family.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_member_inventory"
+     },
+     "positive": "Open the inventory of two unfamiliar sources with a shared name prefix. Save a separate library edit.",
+     "failure": "Select the second row containing a literal separator and request the IDE. The first row must stay distinct and neither may be edited.",
+     "expected": "The two saved members retain all 16 and 15 bytes, the second digest matches and the IDE explains the refusal.",
+     "independent": "Compare the digest to the fixed SHA-256 of retained bytes followed by LF, inspect the saved members and verify the accepted pin and pad separately.",
+     "units": "2 paths, 31 bytes, one component",
+     "tolerance": "Exact names, text and SHA-256",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "A recipient can inspect the original read-only text and the added component in the same archive.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_member_inventory_reopen"
+     },
+     "positive": "Reopen the edited archive without its source folder and select both member rows.",
+     "failure": "Select the second row containing a literal separator and request the IDE. The first row must stay distinct and neither may be edited.",
+     "expected": "The two saved members retain all 16 and 15 bytes, the second digest matches and the IDE explains the refusal.",
+     "independent": "Compare the digest to the fixed SHA-256 of retained bytes followed by LF, inspect the saved members and verify the accepted pin and pad separately.",
+     "units": "2 paths, 31 bytes, one component",
+     "tolerance": "Exact names, text and SHA-256",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
+    },
+    {
+     "claim": "Apply the same unfamiliar source boundary to a single text edit and a mixed batch.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/source_edit.rs",
+       "name": "unfamiliar_text_is_read_only_even_inside_an_otherwise_writable_batch"
+      }
+     },
+     "positive": "Apply a recognized Rust edit to the same project.",
+     "failure": "Try to overwrite an unfamiliar note separately or beside that edit and supply binary firmware text.",
+     "expected": "No partial edit or generation change. Only the valid Rust text changes.",
+     "independent": "Compare each member with its individual initial bytes and the generation before preview.",
+     "units": "two paths and three refusals",
+     "tolerance": "Byte for byte",
+     "evidence": "Whole-source edit integration test through Session preview and apply.",
+     "limits": "r_MJ7D9MDCCB2MD13A8TDSYT2NNK"
     }
    ]
   },

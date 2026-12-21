@@ -111,6 +111,30 @@ pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
     }
 }
 
+/// A legal separator inside an unsupported member catches attempts to recover
+/// a package key by splitting the human-readable row. Include the prefix as
+/// a distinct member so a wrong selection cannot be mistaken for success.
+pub(in crate::driver) fn inventory(home: &Path) -> Result<PathBuf, String> {
+    use lince_ailuros_package::Role;
+
+    let dir = home.join("synthetic-inventory");
+    std::fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = dir.join("Inventory.ailuros");
+    let (mut s, _) = Session::new_project("Inventory", Seed::Sheet).map_err(|e| e.to_string())?;
+    for (name, text) in [
+        ("assembly/A", "different member"),
+        ("assembly/A · note.txt", "retained bytes\n"),
+    ] {
+        s.stage_source(name, text.as_bytes().to_vec(), Role::Source)
+            .map_err(|e| e.to_string())?;
+    }
+    s.save_revision(&path, Expectation::absent())
+        .map_err(|e| e.to_string())?
+        .receipt()
+        .ok_or("Could not save the inventory sample")?;
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

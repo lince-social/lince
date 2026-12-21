@@ -1,0 +1,63 @@
+# Preserve two distinct paths whose displayed labels share a prefix.
+case ailuros_member_inventory
+tags ailuros-journey
+timeout 150
+recipient
+data "ailuros-member-inventory"
+synthetic-inventory
+grant create "ailuros-inventory-copy/Inventory.ailuros"
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/synthetic-inventory"
+key Enter
+wait for label "Folder shown" in "File picker" value "*synthetic-inventory"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Inventory.ailuros"
+# Opening the row already offers the file once, under its granted name.
+click row "Inventory.ailuros"
+wait for button "Open as project" in "Inventory.ailuros"
+click button "Open as project" in "Inventory.ailuros"
+wait for label "Project revision" in "Inventory.ailuros" value "Inventory · revision *"
+wait for label "Ailuros Project notice" in "Inventory.ailuros" value "Opened Inventory *"
+
+click button "Select content" #1 in "Inventory.ailuros"
+wait for label "Member details" in "Inventory.ailuros" value "assembly/A · source · authored in this project · SHA-256 * · no known source family claims it · kept intact, read-only · 16 bytes · *different member*"
+click button "Select content" #2 in "Inventory.ailuros"
+wait for label "Selected source" in "Inventory.ailuros" value "assembly/A · note.txt*"
+wait for label "Member details" in "Inventory.ailuros" value "assembly/A · note.txt · source · authored in this project · SHA-256 11ae692578d7842c2340986bfc5a1dc0f0e7aacdb6315b84cbb663ebf0b93627*no known source family claims it · kept intact, read-only · 15 bytes · *retained bytes*"
+expect label "Member details" in "Inventory.ailuros" painted
+snapshot "read-only-member"
+click button "Edit in IDE" in "Inventory.ailuros"
+wait for label "Ailuros Project notice" in "Inventory.ailuros" value "assembly/A · note.txt is read-only. Inspect it in Project contents."
+# Add a component: one pin, one pad, a measured body, previewed on a new sheet, then accepted
+# into the project library as one guarded edit.
+click button "New component" in "Inventory.ailuros"
+wait for label "Component draft" in "Inventory.ailuros" value "J1_Test · body 5.08 × 5.08 mm · 0 pin(s) · 0 pad(s) · *"
+click button "Add pin" in "Inventory.ailuros"
+click button "Add pad" in "Inventory.ailuros"
+click button "Measured outline" in "Inventory.ailuros"
+wait for label "Component draft" in "Inventory.ailuros" value "J1_Test · * · 1 pin(s) · 1 pad(s) · outline 2.54 × 7.62 mm measured · *"
+click button "Preview in new sheet" in "Inventory.ailuros"
+wait for label "Component draft" in "Inventory.ailuros" value "J1_Test · * · 0 findings · previewed in a new sheet, not yet accepted"
+click button "Accept library edit" in "Inventory.ailuros"
+wait for label "Project library" in "Inventory.ailuros" value "Ailuros.kicad_sym: symbol J1_Test (1 pin*) · Ailuros.pretty/J1_Test.kicad_mod: footprint J1_Test (1 pad*)"
+
+click button "Save revision" in "Inventory.ailuros"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-inventory-copy"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-inventory-copy"
+click field "Name" in "File picker"
+type "Inventory.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Inventory.ailuros" value "The revision was written and flushed through its grant · project Inventory · revision * · digest *"
+
+archive "ailuros-inventory-copy/Inventory.ailuros" holds "assembly/A · note.txt" value "retained bytes\n"
+archive "ailuros-inventory-copy/Inventory.ailuros" holds "assembly/A" value "different member"

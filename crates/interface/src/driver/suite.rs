@@ -1072,6 +1072,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-component-orders.case"),
     ),
     (
+        "ailuros-member-inventory.case",
+        include_str!("../../cases/ailuros-member-inventory.case"),
+    ),
+    (
+        "ailuros-member-inventory-reopen.case",
+        include_str!("../../cases/ailuros-member-inventory-reopen.case"),
+    ),
+    (
         "ailuros-blink-room.case",
         include_str!("../../cases/ailuros-blink-room.case"),
     ),
@@ -1356,6 +1364,7 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
             .ok_or("the synthetic campaign requires the driver's scratch HOME")?;
         use super::ailuros_project::sample_archive;
         let archive = match kind {
+            case::InstrumentArchive::Inventory => sample_archive::inventory(&home)?,
             case::InstrumentArchive::Campaign => sample_archive::place(&home)?,
             case::InstrumentArchive::Pixels => sample_archive::pixels::place(&home)?,
         };
@@ -2711,6 +2720,8 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_member_inventory",
+            "ailuros_member_inventory_reopen",
             "ailuros_component_orders",
             "ailuros_package_body",
             "ailuros_measured_logic",
@@ -2984,7 +2995,9 @@ mod tests {
                 "ailuros_elastic_evidence_reopen",
                 "ailuros_measured_logic",
                 "ailuros_package_body",
-                "ailuros_component_orders"
+                "ailuros_component_orders",
+                "ailuros_member_inventory",
+                "ailuros_member_inventory_reopen"
             ],
             "the phase journeys and installed studies come last"
         );
@@ -3042,6 +3055,8 @@ mod tests {
             "ailuros_measured_logic",
             "ailuros_package_body",
             "ailuros_component_orders",
+            "ailuros_member_inventory",
+            "ailuros_member_inventory_reopen",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");

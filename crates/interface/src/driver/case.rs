@@ -439,6 +439,7 @@ pub struct Line {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum InstrumentArchive {
+    Inventory,
     Campaign,
     Pixels,
 }
@@ -1008,12 +1009,13 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.recipient = true;
                 None
             }
-            "synthetic-campaign" | "synthetic-pixels" => {
+            "synthetic-campaign" | "synthetic-pixels" | "synthetic-inventory" => {
                 head(&case).map_err(at)?;
                 if case.synthetic_campaign.is_some() {
                     return Err(at("a case can request one instrument archive".into()));
                 }
                 case.synthetic_campaign = Some(match verb.as_str() {
+                    "synthetic-inventory" => InstrumentArchive::Inventory,
                     "synthetic-pixels" => InstrumentArchive::Pixels,
                     _ => InstrumentArchive::Campaign,
                 });

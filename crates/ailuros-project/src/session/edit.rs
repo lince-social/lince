@@ -467,13 +467,8 @@ impl Session {
                 Staged::new(crate::scene::write(&copy)?, role),
             );
         }
-        // A source this installation can only preserve is never rewritten by an edit, whichever
-        // writer produced the bytes. That is a file a known family declares read-only — a newer
-        // version, an unknown schema, an unsupported construct — and an unfamiliar file whose own
-        // discipline has no editor installed here. The boundary is named, not crossed. The one
-        // exception is an unfamiliar file whose whole new text an editor of text supplies
-        // (`Edit::Source`): nothing here rewrites bytes it does not understand.
-        let whole = whole_sources(edit);
+        // A whole-file replacement must respect the same read-only boundary as
+        // every other edit. Firmware has a text editor for existing sources.
         for (path, next) in &bytes {
             if next.role == Role::Evidence || self.staged.get(path).is_some_and(|m|m.role==Role::Evidence) {
                 return Err(Error::Refused(format!("{path} is physical evidence. Record a new observation instead.")));
@@ -482,9 +477,6 @@ impl Session {
             let Some(staged) = self.staged.get(path) else {
                 continue;
             };
-            if whole.contains(path.as_str()) && self.registry.handler(path).is_none() {
-                continue;
-            }
             let sources::Support::ReadOnly { reason } = self.registry.support(path, &staged.bytes)
             else {
                 continue;
@@ -1116,18 +1108,13 @@ impl Session {
                 if current.bytes == *bytes {
                     return Err(refuse("unchanged; an edit that changes no byte is not published"));
                 }
-                // A family that claims the path keeps a file it cannot write as it arrived, and
-                // takes only bytes it reads.
+                if let Support::ReadOnly { reason } = self.registry.support(path, &current.bytes) {
+                    return Err(Error::Unsupported { what: path.clone(), reason });
+                }
                 if self.registry.handler(path).is_some() {
-                    if let Support::ReadOnly { reason } =
-                        self.registry.support(path, &current.bytes)
-                    {
-                        return Err(Error::Unsupported {
-                            what: path.clone(),
-                            reason,
-                        });
-                    }
                     self.registry.validate(path, bytes)?;
+                } else if !sources::firmware_text(path, bytes) {
+                    return Err(refuse("Firmware edits must preserve readable source text."));
                 }
                 self.kept_part_vouches(path, bytes, out)?;
                 out.insert(path.clone(), Staged::new(bytes.clone(), Role::Source));
@@ -1523,15 +1510,6 @@ impl Session {
 }
 
 /// Every scene op in the tree, in order: the ops of the one journal edit.
-/// The paths an edit replaces as whole text, through every batch.
-fn whole_sources(edit: &Edit) -> BTreeSet<&str> {
-    match edit {
-        Edit::Source { path, .. } => BTreeSet::from([path.as_str()]),
-        Edit::Batch(edits) => edits.iter().flat_map(whole_sources).collect(),
-        _ => BTreeSet::new(),
-    }
-}
-
 fn scene_ops(edit: &Edit) -> Vec<DocOp> {
     match edit {
         Edit::Scene(ops) => ops.clone(),

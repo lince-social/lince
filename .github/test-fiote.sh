@@ -90,7 +90,7 @@ case "${1:-}" in
         fi
         ;;
     pictures)
-        # Draw the executable that passed the cases. The provider is on loopback.
+        # Draw the same executable as the null host. The provider is on loopback.
         binary=${2:-lince-interface}
         [[ $binary == lince || $binary == lince-interface ]]
         peer=target/debug/lince-acp-test-agent

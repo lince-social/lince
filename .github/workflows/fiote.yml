@@ -87,7 +87,9 @@ jobs:
           retention-days: 7
           compression-level: 1
       - name: Draw the card in four presets and reopen the examples offline
-        if: matrix.part == 'cases'
+        # A failed walk through settings should still leave us pictures and ACP
+        # results. The job and publication of examples still require both passes.
+        if: matrix.part == 'cases' && !cancelled() && hashFiles('fiote-out/fiote-cases.json') != ''
         run: bash .github/test-fiote.sh pictures
       - name: Offer the working examples without the executable
         if: matrix.part == 'cases'
@@ -144,6 +146,7 @@ jobs:
       - name: Exercise chat, settings and workspace edits with the desktop app
         run: bash .github/test-fiote.sh desktop
       - name: Draw the card and check the controls using the same executable
+        if: ${{ !cancelled() && hashFiles('fiote-out/fiote-cases.json') != '' }}
         run: bash .github/test-fiote.sh pictures lince
       - name: Keep the reports and pictures
         if: ${{ !cancelled() }}

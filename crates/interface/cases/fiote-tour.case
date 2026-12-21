@@ -31,7 +31,9 @@ wait for field "Title" in "Record Castle"
 click field "Title" in "Record Castle"
 type "Organ redesign"
 wait for button "Organ redesign*" in "Matches"
-click button "Organ redesign*" in "Matches"
+wait for list "Matches" value "Organ redesign"
+wait rest
+key Enter
 wait for button "Fiote" in "Record Castle"
 click button "Fiote" in "Record Castle"
 wait for field "Message" in "Fiote" focused
@@ -136,6 +138,8 @@ expect button "Sign in again" in "Fiote" absent
 click button "Custom endpoint · 127.0.0.1:*" in "Fiote"
 wait for button "Check" in "Fiote"
 click button "Check" in "Fiote"
+# The cached models are already here. Wait for this check to finish.
+wait for label "Account status" in "Fiote" value "Your model is listed. This check sent no message."
 wait for button "Scripted Brisk" in "Fiote"
 expect button "Scripted Careful" in "Fiote" shown
 expect any "brisk-1*" in "Fiote" shown
@@ -144,6 +148,14 @@ expect check "Favorite Scripted Careful" in "Fiote" unchecked
 expect any "Answered a test*" in "Fiote" absent
 click button "Send a test message" in "Fiote"
 wait for any "Answered a test, *" in "Fiote"
+wait for label "Account status" in "Fiote" value "Test reply · *"
+expect label "Test reply · *" in "Fiote" absent
+# On a return visit the saved result still appears, exactly once.
+click button "Back to providers" in "Fiote"
+wait for button "Custom endpoint · 127.0.0.1:*" in "Fiote"
+click button "Custom endpoint · 127.0.0.1:*" in "Fiote"
+wait for label "Test reply · *" in "Fiote" count 1
+expect label "Account status" in "Fiote" absent
 
 # 6. F1 exit check: a Fiote, Design, takes the second model without typing an ID; the Save bar
 #    says "Unsaved: Model", then "Saved"; leave and come back, still chosen. A new Fiote is turned
@@ -170,6 +182,7 @@ expect any "Unsaved: Model" in "Fiote" shown
 expect button "Cancel" in "Fiote" shown
 click button "Save changes" in "Fiote"
 wait for label "Save state" in "Fiote" value "Saved*"
+expect combo "Model" in "Fiote" value "Scripted Careful*"
 click button "Turn on" in "Fiote"
 wait for button "Save changes" in "Fiote"
 expect any "Unsaved: On" in "Fiote" shown
@@ -177,6 +190,7 @@ click button "Save changes" in "Fiote"
 wait for label "Save state" in "Fiote" value "Saved*"
 wait for any "Ready" in "Fiote"
 expect check "On" in "Fiote" checked
+expect combo "Model" in "Fiote" value "Scripted Careful*"
 click button "Back to fiotes" in "Fiote"
 wait for button "Design" in "Fiote"
 click button "Design" in "Fiote"
@@ -470,6 +484,8 @@ wait for button "Review this, please.* · Stopped · *" in "Fiote"
 #     The message is empty here, so an Enter that lands in it sends nothing.
 click button "Where does adding a contact*" in "Fiote"
 wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
+wait for button "Organ redesign" in "Fiote"
+wait rest
 click field "Thread title" in "Fiote"
 key Tab
 expect button "Organ redesign" in "Fiote" focused
@@ -527,7 +543,76 @@ expect any "Model for *" in "Fiote" absent
 wait rest
 idle 3
 
-# 21. Compact Sand: … → Place on canvas puts the thread beside the work, 420 × 520, no sidebar,
+# 21. Two threads with Design. Override one, use it, then remove only its override.
+click button "Where does adding a contact*" in "Fiote"
+wait for field "Message" in "Fiote" value "An unsent note"
+click button "Thread menu" in "Fiote"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote" value "Scripted Careful*"
+click combo "Model for Design" in "Fiote"
+wait for field "Search Model for Design" in "Model for Design choices" focused
+type "brisk-1"
+wait gone row "Scripted Careful*" in "Model for Design choices"
+wait for row "Scripted Brisk*" in "Model for Design choices"
+key Enter
+wait for combo "Model for Design" in "Fiote" value "Scripted Brisk*"
+expect button "Use Fiote's settings again" in "Fiote" shown
+tree
+key Escape
+wait for field "Message" in "Fiote" value "An unsent note"
+click field "Message" in "Fiote"
+key Ctrl+A
+type "Local override"
+key Enter
+wait for label "Scripted Brisk answers*Local override*" in "Fiote"
+click button "Thread menu" in "Fiote"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote" value "Scripted Brisk*"
+click button "Use Fiote's settings again" in "Fiote"
+wait gone button "Use Fiote's settings again" in "Fiote"
+key Escape
+click button "Review this, please.*" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Review this, please.*"
+click button "Thread menu" in "Fiote"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote" value "Scripted Careful*"
+expect combo "Model for Research" in "Fiote" value "Scripted Brisk*"
+expect button "Use Fiote's settings again" in "Fiote" count 2
+key Escape
+click button "Where does adding a contact*" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
+click button "Thread menu" in "Fiote"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote"
+expect button "Use Fiote's settings again" in "Fiote" absent
+tree
+key Escape
+click field "Message" in "Fiote"
+type "Back to defaults"
+key Enter
+wait for label "Scripted Careful answers*Back to defaults*" in "Fiote"
+click field "Message" in "Fiote"
+type "An unsent note"
+
+# Five clicks from the conversation to a saved model. Reopen to read it back.
+click button "Settings" in "Fiote"
+click button "Fiotes" in "Fiote"
+wait for button "Change model for Design" in "Fiote"
+click button "Change model for Design" in "Fiote"
+wait for field "Search Model" in "Model choices" focused
+click row "*risk*" in "Model choices"
+wait for button "Save changes" in "Fiote"
+click button "Save changes" in "Fiote"
+wait for label "Save state" in "Fiote" value "Saved*"
+click button "Back to fiotes" in "Fiote"
+wait for button "Design" in "Fiote"
+wait rest
+click button "Design" in "Fiote"
+wait for combo "Model" in "Fiote" value "Scripted Brisk*"
+click button "← Where does adding a contact*" in "Fiote"
+wait for field "Message" in "Fiote" value "An unsent note"
+
+# 22. Compact Sand: … → Place on canvas puts the thread beside the work, 420 × 520, no sidebar,
 #     the same draft (two views of one thread share one draft). ⤢ opens the Castle on this
 #     thread with the draft and the caret where they were; the Sand stays.
 click button "Where does adding a contact*" in "Fiote"

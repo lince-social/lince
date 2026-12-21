@@ -94,7 +94,7 @@ impl Host {
         };
         self.record(&record).await?;
         let selected_settings = if let Some(profile) = &options.profile {
-            let profiles = self.profile_status(&record)?.profiles;
+            let profiles = self.profiles(&record)?;
             let selected = profiles
                 .entries
                 .iter()
@@ -232,8 +232,7 @@ impl Host {
         }
         let profile_settings = profile
             .map(|id| {
-                self.profile_status(record)?
-                    .profiles
+                self.profiles(record)?
                     .entries
                     .into_iter()
                     .find(|entry| entry.id == id)

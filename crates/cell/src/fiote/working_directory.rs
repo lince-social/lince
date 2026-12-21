@@ -89,6 +89,30 @@ impl Host {
         Ok(config)
     }
 
+    /// Check, model discovery and login for a saved program must use the
+    /// folder a message would use. An unsaved setup form can be trying a
+    /// different program or folder, so leave its explicit choice intact.
+    pub(super) async fn agent_launch(
+        &self,
+        record: &str,
+        config: &mut acp::Config,
+    ) -> Result<acp::Config, String> {
+        if self
+            .load(record)?
+            .and_then(|c| c.agent)
+            .is_some_and(|saved| saved.same_program(config))
+        {
+            // The old setup directory can have disappeared. Validate the
+            // effective path without saving it as an explicit override.
+            let mut launch = self.agent_working_directory(record, config.clone()).await?;
+            launch.validate()?;
+            Ok(launch)
+        } else {
+            config.validate()?;
+            Ok(config.clone())
+        }
+    }
+
     pub(super) async fn set_working_directory(
         &self,
         record: &str,
@@ -107,10 +131,37 @@ impl Host {
             settings: Settings::default(),
             agent: None,
         });
+        // Thread details and Settings edit the same folder. A program's
+        // saved launch profile is also used by Check and terminal login.
+        // Clearing the override still lets sessions inherit a parent folder.
+        let mut previous = None;
+        if let Some(agent) = &mut config.agent
+            && config.settings.directory != settings.directory
+        {
+            if self
+                .agents
+                .info(record)
+                .await
+                .is_some_and(|info| info["loginPending"] == true)
+            {
+                return Err("Finish or cancel sign-in before changing the working folder.".into());
+            }
+            previous = Some(agent.clone());
+            if !settings.directory.as_os_str().is_empty() {
+                agent.directory = settings.directory.clone();
+                agent.validate()?;
+            }
+        }
         config.settings.directory = settings.directory;
         save(&self.path(record)?, &config)?;
+        if previous.is_some() {
+            self.agents.forget_program(record).await;
+        }
         drop(running);
-        if config.agent.is_none() && config.settings.enabled {
+        if let Some(old) = previous {
+            self.forget_agent_check(record, &old).await?;
+            self.remember_connection_configuration(record).await?;
+        } else if config.agent.is_none() && config.settings.enabled {
             self.remember_connection_configuration(record).await?;
         }
         Ok(())

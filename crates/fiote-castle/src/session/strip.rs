@@ -11,9 +11,9 @@ use lince_controls::icon::Icon;
 #[derive(Clone, PartialEq)]
 enum Ask {
     /// An agent asks permission (`Status::agent_activity`).
-    Permission(Value),
+    Permission(String, Value),
     /// A private question (`Status::questions`): its request.
-    Question(Value),
+    Question(String, Value),
     /// A sign-in the Fiote started waits in the browser.
     SignIn(String),
     /// The pinned instructions changed since the thread began.
@@ -25,17 +25,26 @@ enum Ask {
 /// What waits in the shown thread, most urgent first.
 fn asks(p: &Panel, s: &Value) -> Vec<Ask> {
     let thread = p.thread.borrow().clone();
+    let actor = |item: &Value| {
+        let record = text(item, "record");
+        array(&s["fiotes"])
+            .iter()
+            .find(|f| text(f, "record") == record)
+            .map(|f| text(f, "title"))
+            .filter(|title| !title.is_empty())
+            .unwrap_or(record)
+            .to_owned()
+    };
     let mut out: Vec<Ask> = array(&s["agent_activity"])
         .iter()
         .filter(|a| text(a, "thread") == thread && !a["permission"].is_null())
-        .cloned()
-        .map(Ask::Permission)
+        .map(|a| Ask::Permission(actor(a), a.clone()))
         .collect();
     out.extend(
         array(&s["questions"])
             .iter()
             .filter(|q| text(q, "thread") == thread && !text(&q["request"], "id").is_empty())
-            .map(|q| Ask::Question(q["request"].clone())),
+            .map(|q| Ask::Question(actor(q), q.clone())),
     );
     let url = text(s, "login_url");
     if s["login_pending"] == true && !url.is_empty() {
@@ -107,9 +116,9 @@ pub(super) fn mount(
                     .align(Align::Start, Align::Centre),
                 Visual::NONE,
             );
-            let who = match &ask {
-                Ask::Permission(_) => "An agent asks permission",
-                Ask::Question(_) => "A Fiote asks you",
+            let who: &str = match &ask {
+                Ask::Permission(actor, _) => &format!("{actor} asks permission"),
+                Ask::Question(actor, _) => &format!("{actor} asks you privately"),
                 Ask::SignIn(_) => "A sign-in waits in the browser",
                 Ask::Instructions => "The instructions changed",
                 Ask::Recovery(_) => "A spoken request was not sent",
@@ -180,8 +189,10 @@ pub(super) fn mount(
                     let copy = text(&v["request"], "text").to_owned();
                     plain(w, row, "Copy unsent request", move |w| w.copy_text(&copy));
                 }
-                Ask::Permission(activity) => permission(&p, w, card, &activity),
-                Ask::Question(request) => questions::card(&p, w, card, &request),
+                Ask::Permission(_, activity) => permission(&p, w, card, &activity),
+                Ask::Question(_, q) => {
+                    questions::card(&p, w, card, text(&q, "record"), &q["request"])
+                }
                 Ask::SignIn(url) => {
                     let body = operator_group(w, card);
                     look::label(
@@ -221,28 +232,48 @@ pub(super) fn mount(
 /// An agent's permission: what it asks for, its options and Dismiss.
 fn permission(p: &Rc<Panel>, w: &mut World, card: NodeIdx, activity: &Value) {
     let body = operator_group(w, card);
-    caption(w, body, text(activity, "title"));
-    let permission = &activity["permission"];
-    look::paragraph(w, body, look::BODY, look::INK, text(permission, "details"));
-    let row = look::wrap_row(w, body);
-    for opt in array(&permission["options"]) {
-        p.send_button(
-            w,
-            row,
-            text(opt, "label"),
-            "AgentPermission",
-            p.fields(
-                json!({"thread":activity["thread"],"request":permission["id"],"option":opt["id"]}),
-            ),
-        );
-    }
-    p.send_button(
-        w,
-        row,
-        "Dismiss permission request",
-        "AgentPermission",
-        p.fields(json!({"thread":activity["thread"],"request":permission["id"],"option":null})),
+    // A multi-line command or patch can exceed the height of the Castle.
+    // Keep the decision buttons in view while the person reads the request.
+    let details = w.node(
+        body,
+        NodeKind::Scroll,
+        LayoutStyle {
+            max: [f32::INFINITY, 120.],
+            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.).scroll_y()
+        },
+        Visual::NONE,
     );
+    caption(w, details, text(activity, "title"));
+    let permission = &activity["permission"];
+    look::paragraph(
+        w,
+        details,
+        look::BODY,
+        look::INK,
+        text(permission, "details"),
+    );
+    let row = look::wrap_row(w, body);
+    let choice = |w: &mut World, label: &str, option: &Value| {
+        let fields = json!({"record":activity["record"], "thread":activity["thread"],
+            "request":permission["id"],"option":option});
+        p.operator_button(w, row, label, move |p, w| {
+            answer(p, w, "AgentPermission", fields.clone())
+        });
+    };
+    for opt in array(&permission["options"]) {
+        choice(w, text(opt, "label"), &opt["id"]);
+    }
+    choice(w, "Dismiss permission request", &Value::Null);
+}
+
+/// A decision returns the asking Fiote's settings. Keep the conversation on its
+/// own target and refresh the whole thread, including the other requests.
+pub(super) fn answer(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
+    p.quiet(w, name, fields, |p, w, reply| {
+        if reply.is_some() {
+            p.inspect(w);
+        }
+    });
 }
 
 /// While a voice conversation listens in this view: one line that says so, and Stop.

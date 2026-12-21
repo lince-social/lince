@@ -415,10 +415,23 @@ impl Broker {
 /// in-process Fiote service supplies identity. Nothing here is a wire action.
 pub struct WorkspaceCall {
     pub record: String,
+    /// The local Fiote's display name, never a provider-supplied argument.
+    pub who: String,
     pub thread: String,
     pub request: serde_json::Value,
     pub live: Arc<AtomicBool>,
     pub reply: oneshot::Sender<Result<serde_json::Value, String>>,
+}
+
+impl WorkspaceCall {
+    /// A person's decision in Fiote, distinct from a broken desktop tool.
+    pub const DECLINED: &str = "The operator declined workspace access";
+    pub const STOPPED: &str = "The operator stopped this turn";
+    /// A stale request is rejected before any of its changes take effect.
+    pub const CHANGED: &str =
+        "The workspace changed. Inspect again and keep the person's corrections.";
+    /// Upper bound on the time an operator can answer a desktop prompt.
+    pub const TIMEOUT: Duration = Duration::from_secs(120);
 }
 
 impl Engine {
@@ -443,6 +456,7 @@ impl Engine {
         &self,
         agent: &str,
         record: &str,
+        who: &str,
         thread: &str,
         request: serde_json::Value,
     ) -> Result<serde_json::Value, String> {
@@ -475,13 +489,14 @@ impl Engine {
         let (reply, rx) = oneshot::channel();
         tx.try_send(WorkspaceCall {
             record: record.into(),
+            who: who.into(),
             thread: thread.into(),
             request,
             live,
             reply,
         })
         .map_err(|_| "The desktop is unavailable")?;
-        tokio::time::timeout(Duration::from_secs(120), rx)
+        tokio::time::timeout(WorkspaceCall::TIMEOUT, rx)
             .await
             .map_err(|_| "Workspace request expired")?
             .map_err(|_| "Workspace closed")?

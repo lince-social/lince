@@ -25,7 +25,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-/// The old icons, in the old atlas's order.
+/// Shared icons, starting with the old atlas in its original order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(usize)]
 pub enum Icon {
@@ -75,10 +75,11 @@ pub enum Icon {
     Park,
     Keyboard,
     Floor,
+    Sidebar,
 }
 
 const COUNT: usize = crate::icon_art::COUNT;
-const _: () = assert!(Icon::Floor as usize + 1 == COUNT);
+const _: () = assert!(Icon::Sidebar as usize + 1 == COUNT);
 
 /// The side, in pixels, each icon is rasterised at (the old atlas's cells).
 pub const RASTER: u32 = 128;

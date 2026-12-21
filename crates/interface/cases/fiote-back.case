@@ -15,7 +15,9 @@ wait for field "Title" in "Record Castle"
 click field "Title" in "Record Castle"
 type "Organ redesign"
 wait for button "Organ redesign*" in "Matches"
-click button "Organ redesign*" in "Matches"
+wait for list "Matches" value "Organ redesign"
+wait rest
+key Enter
 wait for button "Fiote" in "Record Castle"
 click button "Fiote" in "Record Castle"
 wait for field "Message" in "Fiote" focused

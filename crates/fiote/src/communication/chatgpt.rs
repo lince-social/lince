@@ -486,7 +486,15 @@ impl Provider for ChatGpt {
                     output.update(&text).await?;
                 }
                 "response.failed" | "error" => {
-                    let error = if event["type"] == "error" { json!({"error":{"code":event["code"]}}) } else { event["response"].clone() };
+                    let error = if event["type"] == "error" {
+                        if event.get("error").is_some() {
+                            event.clone()
+                        } else {
+                            json!({"error":{"code":event["code"],"message":event["message"]}})
+                        }
+                    } else {
+                        event["response"].clone()
+                    };
                     return Err(super::native::http_error(reqwest::StatusCode::BAD_REQUEST, &error));
                 }
                 "response.incomplete" => return Err("ChatGPT stopped before completing the response. The partial reply is preserved.".into()),

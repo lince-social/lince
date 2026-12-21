@@ -554,6 +554,47 @@ pub fn input(
     f
 }
 
+/// A local multi-line field in a free box with room for a placeholder.
+/// Cap the viewport, leaving the full editor inside it so keyboard navigation
+/// can reveal the caret. The outline stays put when the text scrolls.
+pub fn scrolling_input(
+    w: &mut World,
+    holder: NodeIdx,
+    layout: LayoutStyle,
+    edge: Visual,
+    text: TextStyle,
+    height_limit: f32,
+) -> NodeIdx {
+    w.node(
+        holder,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0)),
+        edge,
+    );
+    let viewport = w.node(
+        holder,
+        NodeKind::Scroll,
+        LayoutStyle {
+            max: [f32::INFINITY, height_limit],
+            ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y()
+        },
+        Visual::NONE,
+    );
+    w.field(
+        viewport,
+        layout,
+        Visual {
+            border: edge.border,
+            ..Visual::NONE
+        },
+        text,
+        FieldBinding::Local,
+        true,
+    )
+}
+
 /// The committed text of a field, trimmed.
 pub fn field_text(w: &World, f: NodeIdx) -> String {
     w.field_text(f)

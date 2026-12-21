@@ -1,0 +1,230 @@
+# A single gateway, two accounts, the same model ID. Only the server can
+# tell which of the two routes actually received a message.
+case fiote_accounts
+tags fiote
+output 1600x900
+timeout 25
+patience 10
+limit 480
+provider scripted
+
+place "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+wait for button "More ways" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+wait for field "Endpoint" in "Fiote Castle"
+click field "Endpoint" in "Fiote Castle"
+type "{provider}green/"
+click button "Connect endpoint" in "Fiote Castle"
+wait gone button "Connect endpoint" in "Fiote Castle"
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+wait for button "More ways" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+wait for field "Endpoint" in "Fiote Castle"
+click field "Endpoint" in "Fiote Castle"
+type "{provider}blue/"
+click button "Connect endpoint" in "Fiote Castle"
+wait gone button "Connect endpoint" in "Fiote Castle"
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+
+click button "Settings" in "Fiote Castle"
+wait for button "Fiotes" in "Fiote Castle"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Lince Fiote" in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+wait for field "Name" in "Fiote Castle" focused
+type "Design"
+key Enter
+wait for combo "Model" in "Fiote Castle"
+click combo "Model" in "Fiote Castle"
+wait for row "Scripted Careful*/v1/blue" in "Model choices"
+click row "Scripted Careful*/v1/blue" in "Model choices"
+wait for combo "Model" in "Fiote Castle" value "Scripted Careful*/v1/blue"
+click button "Turn on" in "Fiote Castle"
+wait for button "Save changes" in "Fiote Castle"
+click button "Save changes" in "Fiote Castle"
+wait for label "Save state" in "Fiote Castle" value "Saved*"
+wait for any "Ready" in "Fiote Castle"
+expect combo "Model" in "Fiote Castle" value "Scripted Careful*/v1/blue"
+
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect button "To" in "Fiote Castle" value "Automatic"
+click button "To" in "Fiote Castle"
+wait for button "Automatic" in "To" checked
+wait for button "Design" in "To"
+click button "Design" in "To"
+key Escape
+wait gone button "Automatic" in "To"
+wait for combo "In" in "Fiote Castle" value "Design's own threads"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"
+click combo "Model for Design" in "Fiote Castle"
+wait for field "Search Model for Design" in "Model for Design choices" focused
+type "careful-2"
+wait gone row "Scripted Brisk*" in "Model for Design choices"
+expect row "Scripted Careful*/v1/blue" in "Model for Design choices" shown
+expect row "Scripted Careful*/v1/green" in "Model for Design choices" shown
+key Escape
+wait gone field "Search Model for Design" in "Model for Design choices"
+expect combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"
+click field "Message" in "Fiote Castle"
+type "Which endpoint first?"
+key Enter
+wait for label "Received at /v1/blue/ with careful-2." in "Fiote Castle" count 1
+wait gone button "Stop" in "Fiote Castle"
+wait rest
+
+# Only the original Fiote saved Green. Both Fiotes now use Blue.
+# Checking Green from Design must reach the unused account and keep Blue.
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+wait for button "Custom endpoint */v1/green" in "Fiote Castle"
+click button "Custom endpoint */v1/green" in "Fiote Castle"
+wait for button "Check" in "Fiote Castle"
+click button "Check" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Your model is listed. This check sent no message."
+click button "Send a test message" in "Fiote Castle"
+wait for any "Answered a test, *" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Test reply · *"
+expect button "Log out" in "Fiote Castle" absent
+expect button "Sign in again" in "Fiote Castle" absent
+expect button "Replace key" in "Fiote Castle" absent
+wait rest
+snapshot "inactive"
+
+wait for button "Fiotes" in "Fiote Castle"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Change model for Design" in "Fiote Castle"
+wait for any "Scripted Careful" in "Fiote Castle"
+wait for any "Scripted Brisk" in "Fiote Castle"
+wait rest
+snapshot "fiotes"
+click button "Change model for Design" in "Fiote Castle"
+wait for field "Search Model" in "Model choices" focused
+wait for row "Scripted Careful*/v1/blue" in "Model choices"
+wait for row "Scripted Careful*/v1/green" in "Model choices"
+wait rest
+snapshot "accounts"
+click row "Scripted Careful*/v1/green" in "Model choices"
+wait for combo "Model" in "Fiote Castle" value "Scripted Careful*/v1/green"
+wait for button "Save changes" in "Fiote Castle"
+click button "Save changes" in "Fiote Castle"
+wait for label "Save state" in "Fiote Castle" value "Saved*"
+expect combo "Model" in "Fiote Castle" value "Scripted Careful*/v1/green"
+wait rest
+snapshot "saved"
+
+# The existing thread keeps its model, including the account.
+click button "← Which endpoint first?*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Which endpoint first?"
+click field "Message" in "Fiote Castle"
+type "Which endpoint in this thread?"
+key Enter
+wait for label "Received at /v1/blue/ with careful-2." in "Fiote Castle" count 2
+wait gone button "Stop" in "Fiote Castle"
+wait rest
+
+# A choice in this thread wins until reset. Verify both the picker and the
+# next request. Switching models must leave Chat only in the person's hands.
+click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"
+wait for check "Chat only for Design" in "Fiote Castle" unchecked
+click check "Chat only for Design" in "Fiote Castle"
+wait for check "Chat only for Design" in "Fiote Castle" checked
+wait rest
+snapshot "thread-blue"
+click combo "Model for Design" in "Fiote Castle"
+wait for field "Search Model for Design" in "Model for Design choices" focused
+type "green"
+wait gone row "Scripted Careful*/v1/blue" in "Model for Design choices"
+wait for row "Scripted Brisk*/v1/green" in "Model for Design choices"
+wait rest
+snapshot "thread-models"
+click row "Scripted Brisk*/v1/green" in "Model for Design choices"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Brisk*/v1/green*"
+expect check "Chat only for Design" in "Fiote Castle" checked
+key Escape
+click field "Message" in "Fiote Castle"
+type "Which endpoint after switching?"
+key Enter
+wait for label "Received at /v1/green/ with brisk-1." in "Fiote Castle" count 1
+wait gone button "Stop" in "Fiote Castle"
+click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Brisk*/v1/green*"
+click button "Use Fiote's settings again" in "Fiote Castle"
+wait gone button "Use Fiote's settings again" in "Fiote Castle"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/green*"
+expect check "Chat only for Design" in "Fiote Castle" checked
+wait rest
+snapshot "thread-restored"
+key Escape
+click field "Message" in "Fiote Castle"
+type "Which endpoint after returning to its settings?"
+key Enter
+wait for label "Received at /v1/green/ with careful-2." in "Fiote Castle" count 1
+wait gone button "Stop" in "Fiote Castle"
+click button "Thread menu" in "Fiote Castle"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/green*"
+click check "Chat only for Design" in "Fiote Castle"
+wait for check "Chat only for Design" in "Fiote Castle" unchecked
+expect button "Use Fiote's settings again" in "Fiote Castle" absent
+expect combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/green*"
+key Escape
+wait for field "Message" in "Fiote Castle"
+
+# The new thread gets the new account.
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect button "To" in "Fiote Castle" value "Design"
+click field "Message" in "Fiote Castle"
+type "Which endpoint now?"
+key Enter
+wait for label "Received at /v1/green/ with careful-2." in "Fiote Castle" count 1
+wait gone button "Stop" in "Fiote Castle"
+wait rest
+snapshot "new-account"
+
+# A third, keyed account has a replacement form. Its method ID is
+# "default", the same ID as a local Ollama connection without a key.
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+click field "Endpoint" in "Fiote Castle"
+type "{provider}keyed/"
+click field "Endpoint key" in "Fiote Castle"
+type "loopback-fixture"
+click button "Connect endpoint" in "Fiote Castle"
+wait gone button "Connect endpoint" in "Fiote Castle"
+click button "Custom endpoint */v1/keyed" in "Fiote Castle"
+wait for button "Replace key" in "Fiote Castle"
+expect any "Key saved*" in "Fiote Castle" shown
+click button "Replace key" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Type the new key.*"
+click field "Custom endpoint *key" in "Fiote Castle"
+type "replaced-in-fixture"
+click button "Replace key" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Key replaced."
+click button "Send a test message" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Test reply · *"
+expect button "Replace key" in "Fiote Castle" shown

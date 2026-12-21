@@ -18,16 +18,19 @@ wait rest
 
 # Lince Dark.
 snapshot "dark-new-thread"
+tree
 click button "Thread 1*" in "Fiote Castle"
 wait for button "Thread menu" in "Fiote Castle"
 wait rest
 snapshot "dark-conversation"
+tree
 click button "Thread menu" in "Fiote Castle"
 wait for button "Thread details" in "Thread menu"
 snapshot "dark-thread-menu"
 click button "Thread details" in "Thread menu"
 wait rest
 snapshot "dark-thread-details"
+tree
 key Escape
 click button "Settings" in "Fiote Castle"
 wait for button "Providers" in "Fiote Castle" selected
@@ -44,16 +47,20 @@ wait rest
 snapshot "dark-fiotes"
 click button "Lince Fiote" in "Fiote Castle"
 wait for button "Back to fiotes" in "Fiote Castle"
+wait for field "Instructions" in "Fiote Castle"
 wait rest
 snapshot "dark-fiote"
+tree
 click button "Threads" in "Fiote Castle"
 wait for combo "Include" in "Fiote Castle"
 wait rest
 snapshot "dark-threads"
+tree
 click button "Voice" in "Fiote Castle"
 wait for button "Check microphone (3 seconds)" in "Fiote Castle"
 wait rest
 snapshot "dark-voice"
+tree
 click button "Permissions" in "Fiote Castle"
 wait rest
 snapshot "dark-permissions"
@@ -61,6 +68,7 @@ click button "Advanced" in "Fiote Castle"
 wait for button "Stop everything" in "Fiote Castle"
 wait rest
 snapshot "dark-advanced"
+tree
 click button "←*" in "Fiote Castle"
 wait for button "Thread 1*" in "Fiote Castle"
 click button "Thread 1*" in "Fiote Castle"

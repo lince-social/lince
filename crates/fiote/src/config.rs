@@ -312,6 +312,9 @@ pub struct Status {
     /// The thread `NewThread` created.
     #[serde(default)]
     pub opened_thread: Option<String>,
+    /// The Record that owns the new thread, including when the Cell chose it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_source: Option<String>,
     /// The local person's standing recipients in the inspected thread.
     #[serde(default)]
     pub recipients: Vec<Recipient>,
@@ -361,6 +364,7 @@ pub struct AgentSession {
 /// Activity and any outstanding permission request for a thread.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentActivity {
+    pub record: String,
     pub thread: String,
     pub title: String,
     pub permission: Option<acp::Permission>,
@@ -408,6 +412,8 @@ pub struct FioteChoice {
 pub struct DashboardState {
     pub ready: bool,
     pub model: Option<String>,
+    pub reasoning: Option<String>,
+    pub fast: bool,
     pub working: bool,
     /// The Fiote's saved On or Off. Off only stops it from answering.
     #[serde(default)]
@@ -447,6 +453,7 @@ pub struct PromptSession {
 /// An ACP question addressed to the owner, optionally scoped to a thread.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PrivateQuestion {
+    pub record: String,
     pub thread: Option<String>,
     pub request: acp::QuestionRequest,
 }

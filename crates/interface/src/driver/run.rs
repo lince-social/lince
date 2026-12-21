@@ -925,6 +925,23 @@ impl Run<'_> {
             Err(e) => {
                 // Present but off the output: it may be scrolled away in its panel.
                 if let Some(s) = all.iter().rev().find(|s| !s.hidden) {
+                    // Fiote's message can grow and scroll to its caret between reading
+                    // the field's box and locating it on the Stage. Check the focused
+                    // control again before a stale box scrolls it back to the first line.
+                    if s.found.focused && s.found.role == Role::TextInput {
+                        let next = self.see(t)?;
+                        if let Ok(visible) = pick(t, &next) {
+                            return Ok(visible);
+                        }
+                        if !next.iter().any(|x| {
+                            !x.hidden
+                                && x.found.item == s.found.item
+                                && x.found.node == s.found.node
+                                && x.placed == s.placed
+                        }) {
+                            return Err(e);
+                        }
+                    }
                     let (node, placed) = (s.found.node, s.placed);
                     self.reveal(node)?;
                     if let Some(at) = placed

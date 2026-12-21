@@ -235,6 +235,8 @@ pub(super) fn restriction(family: &str, member: &str) -> Option<&'static str> {
         ("replies", "notifications") => Some("Local operator only, unavailable to assistant turns"),
         ("services.fiote", "AgentPermission" | "AgentQuestionAnswer") =>
             Some("Only the operator can answer a pending question or grant permission in the direct session"),
+        ("services.connections", "replace-key") =>
+            Some("Only the operator can replace an API key in the direct session"),
         ("services.speech", "ListeningSegment" | "WokenSegment" | "StartLocal" | "StartEndpoint") =>
             Some("Raw recordings belong to the local speech session and cannot be placed in a binding"),
         ("services", "session_authenticate" | "signed_act" | "live_login") =>

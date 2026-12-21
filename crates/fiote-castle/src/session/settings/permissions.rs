@@ -6,6 +6,7 @@ use super::parts::{
     Row, action, array, ask, closed_with, empty, head, in_list, list, row, scroll, status, text,
     title,
 };
+use crate::session::workspace_scope;
 use lince_component_hosts::FioteGrants;
 use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
 use serde_json::json;
@@ -40,11 +41,15 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                     list,
                     &Row {
                         title: g.who.clone(),
-                        detail: [g.target.as_str(), g.allows.as_str(), g.thread.as_str()]
-                            .into_iter()
-                            .filter(|s| !s.is_empty())
-                            .collect::<Vec<_>>()
-                            .join(" · "),
+                        detail: [
+                            g.target.as_str(),
+                            workspace_scope(g.shares_view),
+                            g.thread.as_str(),
+                        ]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" · "),
                         ..Default::default()
                     },
                     None,

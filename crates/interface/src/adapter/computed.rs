@@ -75,7 +75,7 @@ pub struct Sub {
     pub feed: b::Feed,
     /// The newest result.
     pub result: Option<b::ResultSet>,
-    /// Results computed so far: the epoch of the next result set.
+    /// Adapter revision assigned when the latest computation started.
     pub epoch: u64,
     /// A computation is under way; `again` when a change arrived meanwhile.
     pub running: bool,
@@ -124,7 +124,8 @@ impl super::Adapter {
             return;
         }
         c.running = true;
-        c.epoch += 1;
+        self.computed_epoch += 1;
+        c.epoch = self.computed_epoch;
         let (engine, query, epoch) = (
             Arc::clone(&self.runtime.engine),
             Arc::clone(&c.query),
@@ -142,6 +143,9 @@ impl super::Adapter {
         let Some(c) = self.computed.get_mut(&sub) else {
             return;
         };
+        if c.epoch != epoch {
+            return; // A previous subscription with the same id has finished.
+        }
         c.running = false;
         match rows {
             Ok(rows) => {

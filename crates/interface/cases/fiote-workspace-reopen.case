@@ -1,0 +1,82 @@
+# The canvas and conversation survive a restart with the endpoint offline.
+case fiote_workspace_reopen
+after "fiote_workspace"
+tags fiote
+output 2200x1300
+timeout 30
+patience 10
+data "fiote-workspace"
+
+relaunch
+wait for group "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+wait for label "Saved Project plan and added a copy*" in "Fiote Castle"
+wait for list "Threads" in "Fiote Castle" value "4 threads"
+expect button "Tool transcript*" in "Fiote Castle" absent
+wait for button "Show 2 steps" in "Fiote Castle"
+wait for button "Show 5 steps" in "Fiote Castle"
+expect label "Saved after two retries" in "Fiote Castle" shown
+expect label "Failed" in "Fiote Castle" absent
+expect label "Added a copy" in "Fiote Castle" shown
+expect label "Done" in "Fiote Castle" absent
+click button "Show 2 steps" in "Fiote Castle"
+wait for label "Done" in "Fiote Castle" count 2
+click button "Show 5 steps" in "Fiote Castle"
+wait for label "Done" in "Fiote Castle" count 5
+expect label "Failed" in "Fiote Castle" count 2
+expect button "Show / hide tool transcript" in "Fiote Castle" count 2
+click button "Hide 5 steps" in "Fiote Castle"
+click button "Hide 2 steps" in "Fiote Castle"
+wait gone label "Done" in "Fiote Castle"
+expect label "Failed" in "Fiote Castle" absent
+expect label "1 editable note · 1 toggle button · 2 fixed labels" in "Fiote Castle" shown
+expect button "Workspace access" in "Fiote Castle" absent
+expect button "Allow here" in "Fiote Castle" absent
+wait for field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "Call Nora on Monday"
+expect field "Editable text in Sand" #2 value "Separate plan"
+expect button "Toggle details" count 2
+wait for label "Text in Sand" showing 6
+settle 0.35
+tree
+snapshot "reopened"
+click button "Toggle details" #1
+wait for label "Text in Sand" showing 5
+click button "Toggle details" #2
+wait for label "Text in Sand" showing 4
+click button "Toggle details" #1
+click button "Toggle details" #2
+wait for label "Text in Sand" showing 6
+click button "Settings" in "Fiote Castle"
+wait for button "Fiotes" in "Fiote Castle"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Design" in "Fiote Castle"
+click button "Design" in "Fiote Castle"
+wait for combo "Model" in "Fiote Castle" value "Scripted Careful*"
+tree
+click button "← Build a project card*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+
+# Use the saved Castle without another model request. A fresh instance
+# should start with the note at save time and have its own local link.
+camera 760 550
+settle 0.5
+place "Custom Castles"
+wait for button "Add Project plan"
+camera 0 530
+settle 0.4
+click button "Add Project plan"
+wait for label "Added “Project plan”: 4 items" shown
+camera 0 215
+wait for field "Editable text in Sand" count 3
+wait for button "Toggle details" count 3
+expect field "Editable text in Sand" #3 value "Call Nora on Monday"
+expect field "Editable text in Sand" #2 value "Separate plan"
+wait for label "Text in Sand" showing 9
+wait rest
+tree
+snapshot "from-library"
+click button "Toggle details" #3
+wait for label "Text in Sand" showing 8
+click button "Toggle details" #3
+wait for label "Text in Sand" showing 9

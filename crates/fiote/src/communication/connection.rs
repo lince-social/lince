@@ -177,6 +177,12 @@ pub enum Request {
     Save { profile: Profile },
     Remove { id: String },
     Select { id: String, api_key: Option<Secret> },
+    /// Replace only the credential of the account shown in Providers.
+    ReplaceKey {
+        id: String,
+        account: String,
+        api_key: Secret,
+    },
     Check { id: String },
     Test { id: String },
     Logout { id: String },

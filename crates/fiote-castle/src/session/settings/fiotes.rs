@@ -2,7 +2,8 @@
 //! their parent; Add asks only for a name. Opening one shows its page ([`super::fiote`]).
 use super::parts::{
     Row, action, action_named, array, ask, buttons, empty, field, head, hinted, in_list, list,
-    list_keys, note, only_when, primary, row, scroll, status, text, title_line, watch,
+    list_keys, note, only_when, primary, row_contents, row_target, scroll, status, text,
+    title_line, watch,
 };
 use super::{Panel, connect_for, fiote, open_fiote};
 use lince_content::{
@@ -106,6 +107,20 @@ pub(super) fn connected_any(p: &Panel, w: &mut World) -> bool {
         .iter()
         .chain(array(&shared))
         .any(|a| !matches!(text(a, "state"), "found" | "pending"))
+}
+
+/// Match against the account this Fiote uses. Two providers can give
+/// different names to the same model identifier.
+fn model_name<'a>(fiote: &'a Value, accounts: &'a Value) -> &'a str {
+    let id = text(&fiote["dashboard"], "model");
+    let record = text(fiote, "record");
+    array(&accounts["accounts"])
+        .iter()
+        .find(|a| array(&a["used_by"]).iter().any(|r| r == record))
+        .and_then(|a| array(&a["models"]).iter().find(|m| text(m, "id") == id))
+        .map(|model| text(model, "name"))
+        .filter(|name| !name.is_empty())
+        .unwrap_or(id)
 }
 
 /// The Fiote a Fiote inherits from, as the Cell names it in its list (`parent`, only when it
@@ -224,104 +239,130 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
         });
     });
     let rows = list(w, body);
-    // The rows are rebuilt only when what they show changes, not on every answer: a press on
-    // a row is never lost to a rebuild of the same rows.
-    let all = w.memo(move |w| w.get(shown).map(|s| s.visible["fiotes"].clone()));
+    // Keep each button and its keyboard focus while the dashboards and
+    // account names arrive, even if they arrive in the middle of a click.
+    let catalog = p.settings.accounts;
     let panel = p.clone();
-    let accounts = w.memo(move |w| connected_any(&panel, w));
+    let details = w.memo(move |w| {
+        let accounts = w.get(catalog);
+        let connected = connected_any(&panel, w);
+        let shown = w.get(shown);
+        let mut details = BTreeMap::new();
+        if let Some(status) = shown {
+            for f in array(&status.visible["fiotes"]) {
+                details.insert(
+                    text(f, "record").to_owned(),
+                    (state(f, connected), model_name(f, &accounts).to_owned()),
+                );
+            }
+        }
+        Rc::new(details)
+    });
+    let names = w.memo(move |w| {
+        let query = w.get(typed);
+        w.get(shown).map(|status| {
+            tree(array(&status.visible["fiotes"]))
+                .into_iter()
+                .filter_map(|(f, depth)| {
+                    let name = text(&f, "title");
+                    if !name.to_lowercase().contains(&query) {
+                        return None;
+                    }
+                    let record = text(&f, "record");
+                    let title = if name.is_empty() { record } else { name };
+                    let indent = if query.is_empty() { depth } else { 0 };
+                    Some((record.to_owned(), title.to_owned(), indent))
+                })
+                .collect::<Vec<_>>()
+        })
+    });
     let panel = p.clone();
     w.effect(move |w| {
-        let all = w.read(all);
-        let query = w.get(typed);
-        let accounts = w.read(accounts);
+        let names = w.read(names);
         w.untrack(|w| {
-            let fiotes = all
-                .as_ref()
-                .map(|f| array(f).to_vec())
-                .unwrap_or_default();
-            if all.is_none() {
+            let Some(fiotes) = names else {
                 let words = in_list(w, rows);
                 note(w, words, "Looking for Fiotes…");
                 return;
-            }
+            };
             if fiotes.is_empty() {
                 let words = in_list(w, rows);
-                empty(w, words, "There is no Fiote yet.");
+                let message = if w.get(typed).is_empty() {
+                    "There is no Fiote yet."
+                } else {
+                    "No Fiote matches."
+                };
+                empty(w, words, message);
                 return;
             }
             let mut keys = Vec::new();
-            for (f, depth) in tree(&fiotes) {
-                let name = text(&f, "title").to_owned();
-                if !query.is_empty() && !name.to_lowercase().contains(&query) {
-                    continue;
-                }
-                let record = text(&f, "record").to_owned();
+            for (record, shown_name, depth) in fiotes {
                 let p = panel.clone();
                 let open = record.clone();
-                let shown_name = if name.is_empty() {
-                    record.clone()
-                } else {
-                    name
-                };
-                let now = state(&f, accounts);
-                let (n, slot) = row(
+                let n = row_target(
                     w,
                     rows,
-                    &Row {
-                        title: shown_name.clone(),
-                        detail: text(&f["dashboard"], "model").to_owned(),
-                        state: now.into(),
-                        face: Some((record.clone(), true)),
-                        // Under a search the rows are matches, not a tree.
-                        indent: if query.is_empty() {
-                            depth as f32 * 20.
-                        } else {
-                            0.
-                        },
-                        // Nothing here is open: the list opens pages.
-                        selected: false,
-                    },
-                    Some(Rc::new(move |w: &mut World| open_fiote(&p, w, &open))),
+                    &shown_name,
+                    false,
+                    Some(Rc::new(move |w| open_fiote(&p, w, &open))),
                 );
-                // The one step that makes it ready, beside its state.
-                let (p, r) = (panel.clone(), record.clone());
-                match now {
-                    "Off" => {
-                        action_named(
-                            w,
-                            slot,
-                            "Turn on",
-                            &format!("Turn on {shown_name}"),
-                            move |w| {
-                                p.settings.turn_on.replace(Some(r.clone()));
-                                open_fiote(&p, w, &r);
-                            },
-                        );
-                    }
-                    "Needs a provider" | "Off · Needs a provider" => {
-                        action_named(
-                            w,
-                            slot,
-                            "Connect a provider",
-                            &format!("Connect a provider for {shown_name}"),
-                            move |w| connect_for(&p, w, &r),
-                        );
-                    }
-                    "Choose a model" | "Off · Choose a model" => {
-                        action_named(
-                            w,
-                            slot,
-                            "Choose",
-                            &format!("Choose a model for {shown_name}"),
-                            move |w| {
+                keys.push((record.clone(), n));
+                let key = record.clone();
+                let detail =
+                    w.memo(move |w| w.read(details).get(&key).cloned().unwrap_or_default());
+                let panel = panel.clone();
+                w.effect(move |w| {
+                    let (now, model) = w.read(detail);
+                    let slot = row_contents(
+                        w,
+                        n,
+                        &Row {
+                            title: shown_name.clone(),
+                            detail: model,
+                            state: now.into(),
+                            face: Some((record.clone(), true)),
+                            indent: depth as f32 * 20.,
+                            selected: false,
+                        },
+                    );
+                    // One repair, or direct access to the model of a configured Fiote.
+                    let (p, r) = (panel.clone(), record.clone());
+                    match now {
+                        "Off" => {
+                            action_named(
+                                w,
+                                slot,
+                                "Turn on",
+                                &format!("Turn on {shown_name}"),
+                                move |w| {
+                                    p.settings.turn_on.replace(Some(r.clone()));
+                                    open_fiote(&p, w, &r);
+                                },
+                            );
+                        }
+                        "Needs a provider" | "Off · Needs a provider" => {
+                            action_named(
+                                w,
+                                slot,
+                                "Connect a provider",
+                                &format!("Connect a provider for {shown_name}"),
+                                move |w| connect_for(&p, w, &r),
+                            );
+                        }
+                        "Ready" | "Working" | "Choose a model" | "Off · Choose a model" => {
+                            let (label, name) = if matches!(now, "Ready" | "Working") {
+                                ("Change model", format!("Change model for {shown_name}"))
+                            } else {
+                                ("Choose", format!("Choose a model for {shown_name}"))
+                            };
+                            action_named(w, slot, label, &name, move |w| {
                                 p.settings.choose_model.replace(Some(r.clone()));
                                 open_fiote(&p, w, &r);
-                            },
-                        );
+                            });
+                        }
+                        _ => (),
                     }
-                    _ => (),
-                }
-                keys.push((record, n));
+                });
             }
             list_keys(&panel, w, keys);
         });

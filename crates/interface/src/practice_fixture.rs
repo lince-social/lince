@@ -150,12 +150,50 @@ pub async fn prepare(
     directory: &Path,
     subject: &str,
 ) -> Result<Vec<String>, String> {
+    if subject == "learn-fiote" {
+        return fiote_proposal(sample).await;
+    }
     if !prepares(subject) {
         return Ok(Vec::new());
     }
     tokio::time::timeout(Duration::from_secs(30), build(sample, directory, subject))
         .await
         .unwrap_or_else(|_| Err("Preparing the lesson's second party timed out.".into()))
+}
+
+/// The fresh practice Cell has one seeded conversation. Give it a suggestion
+/// directly, without sending anything to an agent or granting it access.
+async fn fiote_proposal(sample: &cell::CellRuntime) -> Result<Vec<String>, String> {
+    use cell::{FioteRequest, FioteService};
+    let host = sample
+        .fiote
+        .as_ref()
+        .ok_or("The practice Fiote is missing.")?;
+    host.handle(FioteRequest::Directory).await?;
+    let list = host
+        .handle(FioteRequest::ThreadList {
+            query: Default::default(),
+        })
+        .await?
+        .thread_list
+        .ok_or("The practice threads are missing.")?;
+    let [row] = list.rows.as_slice() else {
+        return Err("Expected one initial Fiote conversation.".into());
+    };
+    let author = row
+        .source
+        .clone()
+        .ok_or("The practice thread has no Fiote.")?;
+    let message = create(sample, Action::CreateMessage {
+        thread: row.thread.clone(),
+        body: "Would you like me to draft a checklist for adding a contact? Nothing has changed yet.".into(),
+        content: vec![],
+        author: Some(author),
+        state: nucleus::MessageState::Finished,
+        parent: None,
+        references: vec![],
+    }, "Could not prepare the Fiote suggestion.").await?;
+    Ok(vec![row.thread.clone(), message])
 }
 
 async fn build(

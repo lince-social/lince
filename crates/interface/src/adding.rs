@@ -197,6 +197,8 @@ enum Job {
     /// What the canvas shows (its workspace, the selection), answered once every undo asked for
     /// before it has been applied: a scene read after it sees the undo.
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
+    /// A person chose Show on canvas in the Fiote access menu.
+    ShowSketch(Pid, ItemId, Vec<Pid>),
     Sketch(u64, Vec<Pid>, mpsc::Sender<([u32; 2], Vec<u8>)>),
     EndSketch(u64),
     /// An undo (`redo`: a redo) asked for by a component (the Topology Castle's buttons), as the
@@ -528,6 +530,9 @@ impl Adder {
     ) -> Option<mpsc::Receiver<([u32; 2], Vec<u8>)>> {
         let (tx, rx) = mpsc::channel();
         self.job(Job::Sketch(frame, ids, tx)).then_some(rx)
+    }
+    pub(crate) fn show_sketch(&self, workspace: Pid, near: ItemId, pieces: Vec<Pid>) -> bool {
+        self.job(Job::ShowSketch(workspace, near, pieces))
     }
     pub(crate) fn end_sketch(&self, frame: u64) {
         self.job(Job::EndSketch(frame));
@@ -1325,7 +1330,7 @@ impl Ext {
                     });
                     let view = request.view;
                     let placed = self.carry_out(stage, request, at);
-                    bring_into_view(stage, view, near, &placed);
+                    bring_into_view(stage, view, near, &placed, Reveal::Placement);
                 }
                 Job::Gallery {
                     items,
@@ -1545,6 +1550,25 @@ impl Ext {
                         let _ = reply.send(Vec::new());
                     }
                 }
+                Job::ShowSketch(workspace, near, ids) => {
+                    let current = self.canvas_view_now(stage);
+                    let Some(view) = stage.canvas_view(0) else {
+                        continue;
+                    };
+                    let shown = stage.shown_workspace(0);
+                    if current.locked
+                        || current.active != Some(workspace)
+                        || shown.is_none()
+                        || shown != stage.item_workspace(near)
+                    {
+                        continue;
+                    }
+                    let items: Vec<_> = sketch_items(stage, &ids)
+                        .filter(|&i| stage.item_workspace(i) == shown)
+                        .map(Some)
+                        .collect();
+                    bring_into_view(stage, view, near, &items, Reveal::FioteSketch);
+                }
                 Job::EndSketch(frame) => {
                     stage.cancel_capture(frame);
                     stage.end_capture_session(frame);
@@ -1557,20 +1581,7 @@ impl Ext {
                     let Some(desc) = stage.output_descs().first().cloned() else {
                         continue;
                     };
-                    let items = stage
-                        .shell()
-                        .placements
-                        .content
-                        .iter()
-                        .filter_map(|c| match c {
-                            lince_stage::shell::placements::ContentRef::Native(id)
-                                if stage.item_pid(*id).is_some_and(|pid| ids.contains(&pid)) =>
-                            {
-                                Some(*id)
-                            }
-                            _ => None,
-                        })
-                        .collect();
+                    let items = sketch_items(stage, &ids).collect();
                     let (width, height) = (desc.width, desc.height);
                     let write = Arc::new(move |rect: [i32; 4], bytes: &[u8], stride: usize| {
                         let size = width as usize * height as usize * 4;
@@ -2280,14 +2291,56 @@ impl Ext {
     }
 }
 
-/// Pans view `view` by the least that shows `items` whole, with item `near` too when both fit:
-/// what is added beside the work (Fiote's Place on canvas and ⤢) never lands off the output. When
-/// it is in view already the view stays.
+/// Resolve live sketch placements again after edits, moves and undo.
+fn sketch_items<'a, H: Host>(
+    stage: &'a Stage<H>,
+    ids: &'a [Pid],
+) -> impl Iterator<Item = ItemId> + 'a {
+    stage.shell().placements.content.iter().filter_map(|c| {
+        let lince_stage::shell::placements::ContentRef::Native(item) = c else {
+            return None;
+        };
+        stage.item_pid(*item).filter(|pid| ids.contains(pid)).map(|_| *item)
+    })
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Reveal {
+    Placement,
+    FioteSketch,
+}
+
+/// Show on canvas is an explicit request to see the sketch beside the conversation.
+/// On smaller screens a pan alone can put Settings and the threads off the left edge.
+/// Keep a distant sketch readable instead of shrinking the whole workspace to fit it.
+fn frame_items(
+    reveal: Reveal,
+    zoom: f64,
+    room: [f64; 2],
+    items: [f64; 4],
+    together: [f64; 4],
+) -> (f64, [f64; 4]) {
+    let fit = (0..2).fold(zoom, |z, axis| {
+        z.min(room[axis] / (together[axis + 2] - together[axis]))
+    });
+    // At most two ordinary Zoom out steps, and only as far as necessary.
+    if fit == zoom
+        || (reveal == Reveal::FioteSketch
+            && fit >= zoom / lince_workspace::toolbar::ZOOM_STEP.powi(2))
+    {
+        (fit, together)
+    } else {
+        (zoom, items)
+    }
+}
+
+/// Pan by the least that shows the items. Ordinary placement leaves the zoom alone.
 fn bring_into_view<H: Host>(
     stage: &mut Stage<H>,
     view: u32,
     near: ItemId,
     items: &[Option<ItemId>],
+    reveal: Reveal,
 ) {
     let Some((centre, zoom)) = stage.view_camera(view) else {
         return;
@@ -2295,15 +2348,14 @@ fn bring_into_view<H: Host>(
     let Some(v) = stage.shell().views.get(view as usize) else {
         return;
     };
-    // Device px per world unit; 16 logical px kept free at the edges.
-    let scale = zoom * f64::from(v.px_per_logical);
-    if !(scale.is_finite() && scale > 0.0) {
+    // Keep 16 logical px free at each edge, independent of the camera's zoom.
+    let scale = f64::from(v.px_per_logical);
+    if !(scale.is_finite() && scale > 0.0 && zoom.is_finite() && zoom > 0.0) {
         return;
     }
-    let margin = 16.0 / zoom;
-    let half = [
-        (f64::from(v.target.x1 - v.target.x0) / scale / 2.0 - margin).max(0.0),
-        (f64::from(v.target.y1 - v.target.y0) / scale / 2.0 - margin).max(0.0),
+    let room = [
+        (f64::from(v.target.x1 - v.target.x0) / scale - 32.).max(0.),
+        (f64::from(v.target.y1 - v.target.y0) / scale - 32.).max(0.),
     ];
     let pl = &stage.shell().placements;
     let bounds = |item: ItemId| -> Option<[f64; 4]> {
@@ -2335,17 +2387,17 @@ fn bring_into_view<H: Host>(
         return;
     };
     // What was added and is already in view stays where the person sees it: no pan at all.
-    let seen = (0..2).all(|axis| {
-        added[axis] >= centre[axis] - half[axis] && added[axis + 2] <= centre[axis] + half[axis]
-    });
-    if seen {
+    if reveal == Reveal::Placement
+        && (0..2).all(|axis| {
+            let half = room[axis] / (2. * zoom);
+            added[axis] >= centre[axis] - half && added[axis + 2] <= centre[axis] + half
+        })
+    {
         return;
     }
-    let fits = |b: [f64; 4]| b[2] - b[0] <= 2.0 * half[0] && b[3] - b[1] <= 2.0 * half[1];
-    let shown = bounds(near)
-        .map(|n| union(added, n))
-        .filter(|&b| fits(b))
-        .unwrap_or(added);
+    let together = bounds(near).map_or(added, |n| union(added, n));
+    let (next, shown) = frame_items(reveal, zoom, room, added, together);
+    let half = room.map(|length| length / (2. * next));
     let mut to = centre;
     for axis in 0..2 {
         let (lo, hi) = (shown[axis], shown[axis + 2]);
@@ -2355,8 +2407,8 @@ fn bring_into_view<H: Host>(
             to[axis] = hi - half[axis];
         }
     }
-    if to != centre && to.iter().all(|c| c.is_finite()) {
-        stage.set_camera(view, to, zoom);
+    if (to != centre || next != zoom) && to.iter().all(|c| c.is_finite()) {
+        stage.set_camera(view, to, next);
     }
 }
 
@@ -2683,6 +2735,29 @@ pub fn new_placement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fiote_can_reveal_a_card_and_the_thread_list_together_on_a_laptop() {
+        let card = [480., -120., 760., 120.];
+        let both = [-440., -330., 760., 330.];
+        let room = [1120., 736.];
+        let sketch = Reveal::FioteSketch;
+        assert_eq!(
+            frame_items(sketch, 1., room, card, both),
+            (1120. / 1200., both)
+        );
+        assert_eq!(
+            frame_items(sketch, 1., [1248., 528.], card, both),
+            (0.8, both)
+        );
+        assert_eq!(frame_items(sketch, 0.8, room, card, both), (0.8, both));
+        assert_eq!(
+            frame_items(Reveal::Placement, 1., room, card, both),
+            (1., card)
+        );
+        let far = [-3000., -330., 760., 330.];
+        assert_eq!(frame_items(sketch, 1., room, card, far), (1., card));
+    }
 
     /// A checked move's ops keep the placements' order on top of the destination; unsaved ones
     /// add none; refusals read as sentences (P-61).

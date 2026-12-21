@@ -1,6 +1,6 @@
 # Few steps (Fiote.md, F4 and New thread): New thread takes one click, and the normal path is
 # New thread → type → Enter. A Fiote's model is changed from a conversation in at most five steps
-# ending in Saved: Settings, Fiotes, the Fiote, its Model, a model and Save changes. The case's
+# ending in Saved: Settings, Fiotes, Change model, a model and Save changes. The case's
 # Cell has the Fiotes of a new Cell and no provider, so no model can be chosen: the path is
 # proven up to the Fiote saying it needs a provider, its Connect and Connect a provider. The
 # thread made and pinned here is reopened by fiote-steps-reopen.case.
@@ -18,7 +18,9 @@ wait for field "Title" in "Record Castle"
 click field "Title" in "Record Castle"
 type "Organ redesign"
 wait for button "Organ redesign*" in "Matches"
-click button "Organ redesign*" in "Matches"
+wait for list "Matches" value "Organ redesign"
+wait rest
+key Enter
 wait for button "Fiote" in "Record Castle"
 
 # 1. New thread from a Record: one click, its Fiote button. The Castle opens at New thread with

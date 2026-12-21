@@ -1,10 +1,9 @@
 //! Providers (Fiote.md "Providers"): every account in one list, each with its state in the
 //! shared words and at most one button, the next step; Connect a provider; one account's page.
 use super::parts::{
-    Row, action, array, ask, back, buttons, clock, closed, closed_named, confirm, empty, field,
-    head, hinted, hinted_with, in_list, line, list_keys, main_buttons, note, only_when, primary,
-    row, scroll,
-    secret, section, status, text, title, title_line, typed, wanted, watch, words,
+    Row, action, array, ask, back, buttons, clock, closed_named, confirm, empty, field, head,
+    hinted, hinted_with, in_list, line, list_keys, main_buttons, note, only_when, primary, row,
+    scroll, secret, section, status, text, title, title_line, typed, wanted, watch, words,
     words_and_buttons,
 };
 use super::{
@@ -19,20 +18,38 @@ use lince_content::{
 };
 use lince_controls::look;
 use serde_json::{Value, json};
-use std::{cell::Cell, collections::BTreeMap, rc::Rc, sync::Arc};
+use std::{collections::BTreeMap, rc::Rc, sync::Arc};
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
-    let body = scroll(w, page);
     refresh(p, w);
     // The Fiotes, for "used by" and for the Fiote a connection is for when none is in use.
     super::fiotes::dashboard(p, w);
     let panel = p.clone();
     w.effect(move |w| {
         let which = w.get(panel.settings.providers);
-        w.untrack(|w| match which {
-            Providers::List => list(&panel, w, body),
-            Providers::Connect => connect(&panel, w, body),
-            Providers::Account(id) => account(&panel, w, body, &id),
+        let owner = panel.clone();
+        let generation = owner.settings.provider_action.get();
+        w.on_cleanup(move |w| {
+            // A late Check still refreshes the accounts, but its progress and
+            // result do not belong to the next account or section.
+            let st = &owner.settings;
+            if st.provider_action.get() != generation
+                && w.peek(st.providers) != Some(Providers::List)
+            {
+                w.set(st.note, "".into());
+            }
+            st.begin_provider_action();
+        });
+        w.untrack(|w| {
+            // Each page starts at the top, even after a long list of services.
+            let body = scroll(w, page);
+            match which {
+                Providers::List => list(&panel, w, body),
+                Providers::Connect => connect(&panel, w, body),
+                Providers::More => more(&panel, w, body),
+                Providers::Program => program(&panel, w, body),
+                Providers::Account(id) => account(&panel, w, body, &id),
+            }
         });
     });
 }
@@ -42,6 +59,7 @@ fn state(a: &Value) -> String {
     match text(a, "state") {
         "found" => "Found here".into(),
         "pending" => "Finish in your browser".into(),
+        "sign-in-again" if text(a, "route") == "harness" => "Sign-in required".into(),
         "sign-in-again" => "Sign in again".into(),
         "plan-unavailable" => "Signed in, plan not available".into(),
         "unreachable" => "Not reachable".into(),
@@ -49,11 +67,14 @@ fn state(a: &Value) -> String {
             "" => "Answered a test".into(),
             at => format!("Answered a test, {at}"),
         },
-        "ready" => match (text(a, "route"), text(a, "auth_method")) {
-            ("harness" | "external", _) => "Ready".into(),
-            (_, "browser") => "Signed in".into(),
-            (_, "none") => "No key needed".into(),
-            _ => "Key saved".into(),
+        "ready" if text(a, "route") == "harness" && text(a, "checked_at").is_empty() => {
+            "Not checked".into()
+        }
+        "ready" => match text(a, "auth_kind") {
+            "browser" => "Signed in".into(),
+            "none" => "No key needed".into(),
+            "api_key" => "Key saved".into(),
+            _ => "Ready".into(),
         },
         other => other.into(),
     }
@@ -69,8 +90,12 @@ fn users(p: &Panel, w: &mut World, a: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The Fiote an account's requests go through: the first that uses it, else the one in use.
+/// Send an account's requests through a Fiote that saved it. A connected
+/// account may no longer be anyone's default.
 fn owner(p: &Panel, w: &mut World, a: &Value) -> String {
+    if let Some(record) = a["connection_record"].as_str() {
+        return record.to_owned();
+    }
     array(&a["used_by"])
         .iter()
         .filter_map(Value::as_str)
@@ -101,6 +126,14 @@ fn step(p: &Rc<Panel>, w: &mut World, slot: NodeIdx, a: &Value) {
         "pending" => {
             action(w, slot, "Cancel", move |w| cancel(&panel, w, &a));
         }
+        "sign-in-again" if text(&a, "route") == "harness" => {
+            let id = text(&a, "id").to_owned();
+            action(w, slot, "Sign in", move |w| {
+                panel
+                    .settings
+                    .open_provider(w, Providers::Account(id.clone()));
+            });
+        }
         "sign-in-again" | "plan-unavailable" => {
             action(w, slot, "Sign in again", move |w| sign_in(&panel, w, &a));
         }
@@ -120,7 +153,7 @@ fn list(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let line = title_line(w, top, "Providers");
     let panel = p.clone();
     let add = primary(w, line, "Add", move |w| {
-        w.set(panel.settings.providers, Providers::Connect)
+        panel.settings.open_provider(w, Providers::Connect)
     });
     wanted(p, w, ADD, add);
     status(w, top, "Providers status", p.settings.note);
@@ -147,7 +180,9 @@ fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
         move |id: String| -> Rc<dyn Fn(&mut World)> {
             let panel = panel.clone();
             Rc::new(move |w: &mut World| {
-                w.set(panel.settings.providers, Providers::Account(id.clone()))
+                panel
+                    .settings
+                    .open_provider(w, Providers::Account(id.clone()))
             })
         }
     };
@@ -200,6 +235,7 @@ fn use_account(p: &Rc<Panel>, w: &mut World, a: &Value) {
     }
     // No model: the Cell keeps the Fiote's own when the account offers it, else takes the
     // account's default or its first.
+    let action = p.settings.begin_provider_action();
     w.set(note, "Saving…".into());
     let panel = p.clone();
     ask(
@@ -207,13 +243,7 @@ fn use_account(p: &Rc<Panel>, w: &mut World, a: &Value) {
         w,
         "UseAccount",
         json!({"record":record,"account":text(a,"id"),"model":""}),
-        move |w, reply| {
-            said(w, note, &reply, "Connected.");
-            refresh(&panel, w);
-            if reply.is_ok_and(|s| text(&s.visible, "saved").starts_with("Saved")) {
-                connected(&panel, w);
-            }
-        },
+        move |w, reply| connection_result(&panel, w, action, reply),
     );
 }
 
@@ -276,21 +306,22 @@ fn sign_in(p: &Rc<Panel>, w: &mut World, a: &Value) {
     browser(p, w, record, settings);
 }
 
-/// A Connections operation on an account: check, test, logout or remove.
+/// The Cell identifies a model account by its credential slot.
+pub(super) fn model_account(s: &Value) -> String {
+    format!(
+        "{}:{}:{}:{}",
+        text(s, "provider"),
+        text(s, "auth_method"),
+        text(s, "endpoint"),
+        text(s, "account")
+    )
+}
+
 /// The account a saved connection uses, as the Cell joins accounts: the credential slot of a
 /// model, the executable of an agent program.
 fn account_of(connection: &Value) -> String {
     match text(connection, "route") {
-        "model" => {
-            let s = &connection["settings"];
-            format!(
-                "{}:{}:{}:{}",
-                text(s, "provider"),
-                text(s, "auth_method"),
-                text(s, "endpoint"),
-                text(s, "account")
-            )
-        }
+        "model" => model_account(&connection["settings"]),
         "harness" => format!("harness:{}", text(&connection["config"], "command")),
         other => other.to_owned(),
     }
@@ -306,6 +337,8 @@ fn saved(
 ) {
     let record = owner(p, w, a);
     let account = text(a, "id").to_owned();
+    let panel = p.clone();
+    let action = p.settings.provider_action.get();
     let note = p.settings.note;
     ask(
         p,
@@ -330,7 +363,8 @@ fn saved(
             });
             match found {
                 Ok((id, active)) => then(w, record, id, active),
-                Err(e) => w.set(note, e),
+                Err(e) if panel.settings.provider_action.get() == action => w.set(note, e),
+                Err(_) => (),
             }
         },
     );
@@ -341,10 +375,11 @@ fn saved(
 fn operation(p: &Rc<Panel>, w: &mut World, a: &Value, op: &'static str) {
     let note = p.settings.note;
     let panel = p.clone();
+    let action = p.settings.begin_provider_action();
     w.set(note, "Waiting for the provider…".into());
     saved(p, w, a, move |w, record, id, active| {
         if op != "remove" || !active {
-            on_connection(&panel, w, record, id, op);
+            on_connection(&panel, w, record, id, op, action);
             return;
         }
         let fields = json!({"record":record,"request":{"operation":"deselect"}});
@@ -355,15 +390,23 @@ fn operation(p: &Rc<Panel>, w: &mut World, a: &Value, op: &'static str) {
             "Connections",
             fields,
             move |w, reply| match reply {
-                Ok(_) => on_connection(&panel, w, record, id, op),
-                Err(e) => w.set(note, e),
+                Ok(_) => on_connection(&panel, w, record, id, op, action),
+                Err(e) if panel.settings.provider_action.get() == action => w.set(note, e),
+                Err(_) => (),
             },
         );
     });
 }
 
 /// Sends `op` on saved connection `id` of Fiote `record` and says what it answered.
-fn on_connection(p: &Rc<Panel>, w: &mut World, record: String, id: String, op: &'static str) {
+fn on_connection(
+    p: &Rc<Panel>,
+    w: &mut World,
+    record: String,
+    id: String,
+    op: &'static str,
+    action: u64,
+) {
     let note = p.settings.note;
     let panel = p.clone();
     ask(
@@ -372,6 +415,10 @@ fn on_connection(p: &Rc<Panel>, w: &mut World, record: String, id: String, op: &
         "Connections",
         json!({"record":record,"request":{"operation":op,"id":id}}),
         move |w, reply| {
+            if panel.settings.provider_action.get() != action {
+                refresh(&panel, w);
+                return;
+            }
             let done = match op {
                 "check" => "Checked.",
                 "test" => "Sent a test message.",
@@ -379,6 +426,7 @@ fn on_connection(p: &Rc<Panel>, w: &mut World, record: String, id: String, op: &
                 _ => "Removed.",
             };
             let line: Arc<str> = match &reply {
+                Ok(_) if op == "remove" => done.into(),
                 Ok(s) => match text(&s.visible["connections"]["check"], "detail") {
                     "" => done.into(),
                     detail => detail.into(),
@@ -399,7 +447,7 @@ fn on_connection(p: &Rc<Panel>, w: &mut World, record: String, id: String, op: &
 fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let keyed = w.memo(move |w| {
         let a = w.read(acct);
-        text(&a, "route") == "model" && !matches!(text(&a, "auth_method"), "" | "browser" | "none")
+        text(&a, "auth_kind") == "api_key"
     });
     let host = look::column(w, body, 8.);
     only_when(w, host, move |w| w.read(keyed));
@@ -423,6 +471,7 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
                 }
                 w.set_field_text(key, "");
                 let a = w.untrack(|w| w.read(acct));
+                let account = text(&a, "id").to_owned();
                 let asking = p.clone();
                 saved(&p, w, &a, move |w, record, id, _| {
                     let after = asking.clone();
@@ -430,7 +479,8 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
                         &asking,
                         w,
                         "Connections",
-                        json!({"record":record,"request":{"operation":"select","id":id,"api_key":typed}}),
+                        json!({"record":record,"request":{"operation":"replace-key","id":id,
+                            "account":account,"api_key":typed}}),
                         move |w, reply| {
                             said(w, note, &reply, "Key replaced.");
                             refresh(&after, w);
@@ -443,13 +493,14 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
 }
 
 fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
+    agent::begin_form(p, w);
     w.set(p.settings.beside, Arc::new(BTreeMap::new()));
     let top = head(w, body);
     let (panel, opener) = (p.clone(), id.to_owned());
     back(w, top, "Providers", move |w| {
         // The list gives the keyboard back to this account's row.
         panel.settings.want.replace(Some(opener.clone()));
-        w.set(panel.settings.providers, Providers::List)
+        panel.settings.open_provider(w, Providers::List)
     });
     let accounts = p.settings.accounts;
     let key = id.to_owned();
@@ -496,12 +547,22 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
         w.untrack(|w| agent_program(&panel, w, signing, &record, program));
     });
     let panel = p.clone();
-    closed_named(w, body, "Advanced", "Advanced for this account", move |w, body| {
-        advanced(&panel, w, body, acct, harness, program)
-    });
+    closed_named(
+        w,
+        body,
+        "Advanced",
+        "Advanced for this account",
+        move |w, details| {
+            advanced(w, details, acct);
+            // The disclosure owns these controls, but the page scrolls them.
+            // A single tall nested column cuts off the last fields and Save.
+            program_fields(&panel, w, body, harness, program);
+        },
+    );
 }
 
-/// An agent program's sign-in, check and choices; its choices load as the page opens.
+/// Opening an account only observes the program. Check launches it and
+/// supplies the sign-in methods and settings from that same connection.
 fn agent_program(
     p: &Rc<Panel>,
     w: &mut World,
@@ -522,14 +583,6 @@ fn agent_program(
         w.untrack(|w| agent::info(&panel, w, info, &rec, &s));
     });
     agent::terminal(w, parent, program);
-    let stored = w.memo(move |w| w.get(program)["agent"].clone());
-    let (panel, rec, loaded) = (p.clone(), record.to_owned(), Cell::new(false));
-    w.effect(move |w| {
-        let current = w.read(stored);
-        if current.is_object() && !loaded.replace(true) {
-            w.untrack(|w| agent::load(&panel, w, &rec, &current));
-        }
-    });
 }
 
 fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
@@ -558,12 +611,23 @@ fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
     action(w, steps, "Check", move |w| {
         operation(&panel, w, &account, "check")
     });
-    note(w, head, text(a, "detail"));
+    // The live Account status already announces the result of Check or
+    // Send a test message. Keep the saved result when the account reopens.
+    let detail: Arc<str> = text(a, "detail").into();
+    if !detail.is_empty() {
+        let n = look::paragraph(w, head, look::SMALL, super::parts::SECONDARY, &detail);
+        let live = p.settings.note;
+        only_when(w, n, move |w| w.get(live) != detail);
+    }
 }
 
 /// What a model is known to do.
 fn facts(m: &Value) -> String {
-    let mut out = vec![text(m, "id").to_owned()];
+    let mut out = Vec::new();
+    let (name, id) = (text(m, "name"), text(m, "id"));
+    if !name.is_empty() && !id.is_empty() && name != id {
+        out.push(id.to_owned());
+    }
     match text(m, "tools") {
         "supported" => out.push("can use the workspace".into()),
         "unsupported" => out.push("cannot use the workspace".into()),
@@ -587,6 +651,7 @@ fn facts(m: &Value) -> String {
 
 fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let s = section(w, body, "Models");
+    only_when(w, s, move |w| text(&w.read(acct), "route") == "model");
     let search = hinted(w, s, "Search models", "Search models", 256);
     let list = super::parts::list(w, s);
     let panel = p.clone();
@@ -612,7 +677,7 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
             note(
                 w,
                 rescue,
-                "The models could not be listed. The Fiotes keep the model they use.",
+                "Try again or enter a model identifier. You can then choose it in Thread details or Settings → Fiotes.",
             );
             let row = buttons(w, rescue);
             let p = panel.clone();
@@ -620,7 +685,8 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
                 let a = w.untrack(|w| w.read(acct));
                 operation(&p, w, &a, "check");
             });
-            let typed = field(w, rescue, "Model identifier", "", 256);
+            let account = w.read(acct);
+            let typed = field(w, rescue, "Model identifier", text(&account, "default_model"), 256);
             let p = panel.clone();
             action(w, row, "Type an identifier", move |w| {
                 w.set_focus(Some(typed));
@@ -711,7 +777,7 @@ fn mark(
     default: bool,
 ) {
     let note = p.settings.note;
-    let accounts = p.settings.accounts;
+    let panel = p.clone();
     ask(
         p,
         w,
@@ -719,9 +785,7 @@ fn mark(
         json!({"account":text(a,"id"),"model":model,"favorite":favorite,"default":default}),
         move |w, reply| match reply {
             Ok(s) => {
-                let mut all = w.peek(accounts).map(|v| (*v).clone()).unwrap_or_default();
-                all["accounts"] = s.visible["accounts"].clone();
-                w.set(accounts, Arc::new(all));
+                super::update_accounts(&panel, w, &s.visible["accounts"]);
                 if default {
                     w.set(note, "New Fiotes use this model.".into());
                 }
@@ -772,16 +836,20 @@ fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
         return;
     }
     let used = users(p, w, a);
-    let row = buttons(w, body);
-    let (panel, account) = (p.clone(), a.clone());
-    action(w, row, "Send a test message", move |w| {
-        operation(&panel, w, &account, "test")
-    });
-    note(
-        w,
-        body,
-        "Sends one short message with this account; your provider may count it.",
-    );
+    // Only a model account can answer the connection test. Agent programs
+    // and outside apps are tested in the conversation itself.
+    if text(a, "route") == "model" {
+        let row = buttons(w, body);
+        let (panel, account) = (p.clone(), a.clone());
+        action(w, row, "Send a test message", move |w| {
+            operation(&panel, w, &account, "test")
+        });
+        note(
+            w,
+            body,
+            "Sends one short message with this account. Your provider may count it.",
+        );
+    }
     note(
         w,
         body,
@@ -792,13 +860,13 @@ fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
         },
     );
     let row = buttons(w, body);
-    if text(a, "auth_method") == "browser" || text(a, "provider") == "chatgpt" {
+    // Only an account with native sign-in accepts a logout request. An
+    // endpoint connected without a key has no session to sign out of.
+    if text(a, "provider") == "chatgpt" {
         let (panel, account) = (p.clone(), a.clone());
         action(w, row, "Sign in again", move |w| {
             sign_in(&panel, w, &account)
         });
-    }
-    if text(a, "route") == "model" {
         let (panel, account) = (p.clone(), a.clone());
         action(w, row, "Log out", move |w| {
             operation(&panel, w, &account, "logout")
@@ -810,14 +878,7 @@ fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
     });
 }
 
-fn advanced(
-    p: &Rc<Panel>,
-    w: &mut World,
-    body: NodeIdx,
-    acct: Memo<Value>,
-    harness: Memo<Option<String>>,
-    program: Signal<Arc<Value>>,
-) {
+fn advanced(w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let known = look::column(w, body, 4.);
     w.effect(move |w| {
         let a = w.read(acct);
@@ -832,8 +893,15 @@ fn advanced(
             }
         });
     });
-    // An agent program's own fields, once its stored program is known.
-    let form = look::column(w, body, 8.);
+}
+
+fn program_fields(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    harness: Memo<Option<String>>,
+    program: Signal<Arc<Value>>,
+) {
     let config = w.memo(move |w| w.get(program)["agent"].clone());
     let started = w.memo(move |w| !w.get(program).is_null());
     let panel = p.clone();
@@ -845,7 +913,7 @@ fn advanced(
             return;
         }
         let current = w.read(config);
-        w.untrack(|w| agent::program(&panel, w, form, &owner, &current));
+        w.untrack(|w| agent::program(&panel, w, body, &owner, &current));
     });
 }
 
@@ -856,7 +924,7 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     back(w, top, "Providers", move |w| {
         // The list gives the keyboard back to its Add.
         panel.settings.want.replace(Some(ADD.to_owned()));
-        w.set(panel.settings.providers, Providers::List)
+        panel.settings.open_provider(w, Providers::List)
     });
     title(w, top, "Connect a provider");
     status(w, top, "Connect status", p.settings.note);
@@ -894,24 +962,29 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             }
         });
     });
-    chatgpt(p, w, body);
-    keys(p, w, body);
+    let chosen = w.signal(None::<Value>);
+    let choosing = w.memo(move |w| w.get(chosen).is_none());
+    chatgpt(p, w, body, choosing);
+    services(p, w, body, chosen);
     let panel = p.clone();
-    closed(w, body, "More ways", move |w, body| more(&panel, w, body));
+    let row = buttons(w, body);
+    let open = action(w, row, MORE, move |w| {
+        panel.settings.open_provider(w, Providers::More);
+    });
+    wanted(p, w, MORE, open);
 }
 
-fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx, choosing: Memo<bool>) {
     let s = section(w, body, "");
     let login = p.settings.login;
     let panel = p.clone();
     w.effect(move |w| {
         let pending = w.get(login);
+        let main = pending.is_none() && w.read(choosing);
         w.untrack(|w| {
             let Some((record, url)) = pending else {
                 let p = panel.clone();
-                // The page's main button, as wide as its words.
-                let row = main_buttons(w, s);
-                primary(w, row, "Continue with ChatGPT", move |w| {
+                let start = move |w: &mut World| {
                     let record = target(&p, w);
                     let mut settings = settings_of(&p, w, &record);
                     let all = w.untrack(|w| w.get(p.settings.accounts));
@@ -926,7 +999,15 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                     settings["model"] = "".into();
                     settings["account"] = "".into();
                     browser(&p, w, record, settings);
-                });
+                };
+                // Once a service is chosen, Connect is the one main action.
+                if main {
+                    let row = main_buttons(w, s);
+                    primary(w, row, "Continue with ChatGPT", start);
+                } else {
+                    let row = buttons(w, s);
+                    action(w, row, "Continue with ChatGPT", start);
+                }
                 return;
             };
             words(w, s, "Finish in your browser");
@@ -947,7 +1028,7 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 }
 
 /// A service that takes a key (or needs none): every provider but ChatGPT's browser sign-in.
-fn takes_key(d: &Value) -> bool {
+fn searchable(d: &Value) -> bool {
     text(d, "id") != "chatgpt"
         && array(&d["auth_methods"])
             .iter()
@@ -957,47 +1038,76 @@ fn takes_key(d: &Value) -> bool {
 /// The most services a search shows at once.
 const SHOWN: usize = 8;
 
-/// The services that take a key, in one search field: nothing is listed until something is
+/// Services with a key and local models in one search field. Nothing is listed until something is
 /// typed; choosing one asks only what it needs.
-fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
-    let s = section(w, body, "With a key");
+fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<Value>>) {
+    let s = section(w, body, "Services and local models");
     let accounts = p.settings.accounts;
     let count = w.memo(move |w| {
         array(&w.get(accounts)["providers"])
             .iter()
-            .filter(|d| takes_key(d))
+            .filter(|d| searchable(d))
             .count()
     });
     let search = hinted_with(w, s, "Search providers", 256, move |w| {
         match w.read(count) {
-            0 => "Search services that take a key".into(),
-            n => format!("Search {n} services that take a key").into(),
+            0 => "Search providers".into(),
+            n => format!("Search {n} providers, including Ollama").into(),
         }
     });
     let list = super::parts::list(w, s);
-    let chosen = w.signal(None::<Value>);
     let query = typed(w, search);
+    // A different search starts a new choice. Discard the previous
+    // connection form, including any key typed for that provider.
+    w.effect(move |w| {
+        w.read(query);
+        w.set(chosen, None);
+    });
     // Nothing typed, nothing listed: the list takes no room.
     only_when(w, list, move |w| !w.read(query).is_empty());
     // The services, kept while the answer stays the same: a new Accounts reply does not
     // rebuild the rows under a press.
-    let services = w.memo(move |w| json!({"providers": w.get(accounts)["providers"].clone()}));
+    let results = w.memo(move |w| {
+        let query = w.read(query);
+        if query.is_empty() {
+            return Vec::new();
+        }
+        array(&w.get(accounts)["providers"])
+            .iter()
+            .filter(|d| {
+                searchable(d)
+                    && (service(text(d, "label")).to_lowercase().contains(&query)
+                        || text(d, "id").to_lowercase().contains(&query))
+            })
+            .cloned()
+            .collect::<Vec<Value>>()
+    });
+    // Enter in Search opens one unambiguous result. Sending a key or
+    // connecting to a server takes a separate action in the chosen form.
+    look::on_submit(w, search, move |w| {
+        let query = w.read(query);
+        let matches = w.read(results);
+        let pick = if let [only] = matches.as_slice() {
+            Some(only)
+        } else {
+            let mut exact = matches.iter().filter(|d| {
+                service(text(d, "label")).to_lowercase() == query
+                    || text(d, "id").to_lowercase() == query
+            });
+            exact.next().filter(|_| exact.next().is_none())
+        };
+        if let Some(pick) = pick {
+            w.set(chosen, Some(pick.clone()));
+        }
+    });
     w.effect(move |w| {
-        let all = w.read(services);
+        let matches = w.read(results);
         let query = w.read(query);
         let picked = w.get(chosen);
         w.untrack(|w| {
             if query.is_empty() {
                 return;
             }
-            let matches: Vec<&Value> = array(&all["providers"])
-                .iter()
-                .filter(|d| {
-                    takes_key(d)
-                        && (service(text(d, "label")).to_lowercase().contains(&query)
-                            || text(d, "id").to_lowercase().contains(&query))
-                })
-                .collect();
             if matches.is_empty() {
                 let said = in_list(w, list);
                 note(
@@ -1007,7 +1117,7 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 );
             }
             for d in matches.iter().take(SHOWN) {
-                let pick = (*d).clone();
+                let pick = d.clone();
                 row(
                     w,
                     list,
@@ -1036,6 +1146,18 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let panel = p.clone();
     w.effect(move |w| {
         let Some(d) = w.get(chosen) else { return };
+        // Choosing a different service disposes this form, even when the
+        // search text stays the same (for example Ollama and Ollama Cloud).
+        // An outstanding save can still update the account list, but it
+        // must not close the next form or put its error over the new key.
+        let owner = panel.clone();
+        w.on_cleanup(move |w| {
+            let st = &owner.settings;
+            if w.peek(st.providers) == Some(Providers::Connect) {
+                st.begin_provider_action();
+                w.set(st.note, "".into());
+            }
+        });
         w.untrack(|w| {
             let method = array(&d["auth_methods"])
                 .iter()
@@ -1049,26 +1171,45 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 .unwrap_or(Value::Null);
             let name = service(text(&d, "label"));
             let key = (text(&method, "kind") == "api_key").then(|| {
-                let value = line(w, form, "Key");
-                secret(w, value, &format!("{name} key"))
+                let value = look::column(w, form, 4.);
+                let label = format!("{name} key");
+                words(w, value, &label);
+                secret(w, value, &label)
+            });
+            let address = (text(&d, "id") == "ollama").then(|| {
+                let value = look::column(w, form, 4.);
+                words(w, value, "Ollama server");
+                let server = field(w, value, "Ollama server", text(&d, "endpoint"), 4096);
+                note(
+                    w,
+                    form,
+                    "Use the server address without /v1. No key needed.",
+                );
+                server
             });
             let p = panel.clone();
-            let endpoint = d["endpoint"].clone();
-            let row = buttons(w, form);
-            action(w, row, "Connect", move |w| {
+            let row = main_buttons(w, form);
+            let connect = Rc::new(move |w: &mut World| {
+                if p.settings.connecting.get() {
+                    return;
+                }
                 let typed = key.map(|k| look::field_text(w, k)).unwrap_or_default();
                 if let Some(k) = key {
                     w.set_field_text(k, "");
                 }
-                connect_with(
-                    &p,
-                    w,
-                    text(&d, "id"),
-                    text(&method, "id"),
-                    endpoint.clone(),
-                    typed,
-                );
+                let endpoint = address
+                    .map(|server| Value::from(look::field_text(w, server)))
+                    .unwrap_or_else(|| d["endpoint"].clone());
+                connect_with(&p, w, text(&d, "id"), text(&method, "id"), endpoint, typed);
             });
+            if let Some(input) = key.or(address) {
+                let submit = connect.clone();
+                look::on_submit(w, input, move |w| submit(w));
+                if w.stage_focus == Some(panel.item) {
+                    w.focus_field(input);
+                }
+            }
+            primary(w, row, "Connect", move |w| connect(w));
         });
     });
 }
@@ -1096,6 +1237,8 @@ fn connect_with(
         Value::Null => String::new(),
         other => other.to_string(),
     };
+    let action = p.settings.begin_provider_action();
+    p.settings.connecting.set(true);
     w.set(note, "Saving…".into());
     let panel = p.clone();
     ask(
@@ -1104,62 +1247,100 @@ fn connect_with(
         "Connect",
         json!({"record":record,"provider":provider,"auth_method":method,
             "endpoint":endpoint,"api_key":api_key}),
-        move |w, reply| {
-            said(w, note, &reply, "Connected.");
-            if let Ok(s) = &reply
-                && s.visible["accounts"].is_array()
-            {
-                w.set(panel.settings.accounts, Arc::new(s.visible.clone()));
-            }
-            refresh(&panel, w);
-            if reply.is_ok_and(|s| text(&s.visible, "saved").starts_with("Saved")) {
-                connected(&panel, w);
-            }
-        },
+        move |w, reply| connection_result(&panel, w, action, reply),
     );
 }
 
-/// More ways: a custom endpoint, another agent program, an outside app.
+/// Refresh the shared accounts even if the person has moved on. Only the
+/// form that made this request can show its result or leave the page.
+fn connection_result(p: &Rc<Panel>, w: &mut World, action: u64, reply: super::parts::Reply) {
+    if let Ok(s) = &reply {
+        super::update_accounts(p, w, &s.visible["accounts"]);
+    }
+    refresh(p, w);
+    if p.settings.provider_action.get() != action {
+        return;
+    }
+    p.settings.connecting.set(false);
+    said(w, p.settings.note, &reply, "Connected.");
+    if reply.is_ok_and(|s| text(&s.visible, "saved").starts_with("Saved")) {
+        connected(p, w);
+    }
+}
+
+const MORE: &str = "More ways";
+const PROGRAM: &str = "Another agent program";
+
+pub(super) fn back_to_connect(p: &Panel, w: &mut World) {
+    p.settings.want.replace(Some(MORE.into()));
+    p.settings.open_provider(w, Providers::Connect);
+}
+
+pub(super) fn back_to_more(p: &Panel, w: &mut World) {
+    p.settings.want.replace(Some(PROGRAM.into()));
+    p.settings.open_provider(w, Providers::More);
+}
+
+/// Each section belongs directly to the scroller. Nesting the agent form and
+/// all the programs in one disclosure left Save below the last scroll position.
 fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+    let top = head(w, body);
+    let panel = p.clone();
+    back(w, top, "Connect a provider", move |w| {
+        back_to_connect(&panel, w)
+    });
+    title(w, top, MORE);
+    status(w, top, "Connect status", p.settings.note);
     let s = section(w, body, "Custom endpoint");
     let value = line(w, s, "Endpoint");
     let endpoint = field(w, value, "Endpoint", "", 4096);
     let value = line(w, s, "Key");
     let key = secret(w, value, "Endpoint key");
-    note(w, s, "Leave the key empty when the endpoint needs none.");
+    note(
+        w,
+        s,
+        "Use the OpenAI-compatible base URL, including /v1 if required. Leave the key empty when the endpoint needs none.",
+    );
     let panel = p.clone();
     let row = buttons(w, s);
     action(w, row, "Connect endpoint", move |w| {
+        if panel.settings.connecting.get() {
+            return;
+        }
+        let url = look::field_text(w, endpoint);
+        if url.trim().is_empty() {
+            w.set(panel.settings.note, "Enter the endpoint URL first.".into());
+            w.set_focus(Some(endpoint));
+            return;
+        }
         let all = w.untrack(|w| w.get(panel.settings.accounts));
         let typed = look::field_text(w, key);
         w.set_field_text(key, "");
-        let url = look::field_text(w, endpoint);
-        // The first provider that takes a custom endpoint, with or without a key.
+        // The protocol must not depend on the order of the provider catalog.
         let Some((provider, method)) = array(&all["providers"]).iter().find_map(|d| {
+            if text(d, "id") != "openai" {
+                return None;
+            }
             let wanted = if typed.is_empty() { "none" } else { "api_key" };
             array(&d["auth_methods"])
                 .iter()
-                .find(|m| text(m, "kind") == wanted && text(d, "id") != "chatgpt")
+                .find(|m| text(m, "kind") == wanted)
                 .map(|m| (text(d, "id").to_owned(), text(m, "id").to_owned()))
         }) else {
             w.set(
                 panel.settings.note,
-                "No provider here takes a custom endpoint.".into(),
+                "The OpenAI-compatible connection is unavailable.".into(),
             );
             return;
         };
         connect_with(&panel, w, &provider, &method, url.into(), typed);
     });
-    // The agent programs found here, each with Use it or its install steps.
-    super::advanced::programs(p, w, body);
-    let s = section(w, body, "Another agent program");
-    note(
-        w,
-        s,
-        "An agent program on this computer answers for the Fiote, with its own sign-in.",
-    );
-    let record = w.untrack(|w| target(p, w));
-    agent::program(p, w, s, &record, &Value::Null);
+    let panel = p.clone();
+    let row = buttons(w, body);
+    let open = action(w, row, PROGRAM, move |w| {
+        panel.settings.open_provider(w, Providers::Program);
+    });
+    wanted(p, w, PROGRAM, open);
     let s = section(w, body, "Outside app");
     note(
         w,
@@ -1177,4 +1358,189 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             json!({"id":"outside-app","name":"Outside app","connection":{"route":"external"}}),
         );
     });
+    super::advanced::programs(p, w, body);
+}
+
+fn program(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+    let top = head(w, body);
+    let panel = p.clone();
+    back(w, top, MORE, move |w| back_to_more(&panel, w));
+    title(w, top, PROGRAM);
+    note(
+        w,
+        top,
+        "Choose an ACP agent you trust. It runs on this computer with its own sign-in. Enter the full path to its working folder.",
+    );
+    status(w, top, "Agent status", p.settings.note);
+    let record = target(p, w);
+    agent::new_program(p, w, body, &record);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::test_stage;
+    use lince_content::rows::Role;
+
+    fn service_stage(size: [f32; 2]) -> (lince_content::harness::StageDouble, Rc<Panel>) {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let stage =
+            test_stage(
+                size,
+                Rc::new(move |w, item, root| {
+                    let p = Panel::new(w, item, "design", "", "");
+                    w.set(p.settings.providers, Providers::Connect);
+                    w.set(p.settings.accounts, Arc::new(json!({"providers":[
+                    {"id":"ollama","label":"Ollama","auth_methods":[{"kind":"none"}]},
+                    {"id":"cloud","label":"Ollama Cloud","auth_methods":[{"kind":"api_key"}]}
+                ]})));
+                    show(&p, w, root);
+                    assert!(mounted.set(p).is_ok());
+                }),
+            );
+        (stage, host.get().unwrap().clone())
+    }
+
+    #[test]
+    fn a_short_form_discards_a_submitted_key_and_accepts_a_retry() {
+        let (mut stage, panel) = service_stage([420., 520.]);
+        let search = stage.find(Role::TextInput, "Search providers").unwrap();
+        stage.click(Role::TextInput, "Search providers").unwrap();
+        stage.w().set_field_text(search, "cloud");
+        stage.pump();
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.pump();
+        let key = stage.find(Role::TextInput, "Ollama Cloud key").unwrap();
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(key));
+        assert!(stage.w().rows.semantics[&key].secret);
+        assert!(!panel.settings.connecting.get());
+        stage.w().set_field_text(key, "first-draft");
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.pump();
+        assert_eq!(stage.w().field_text(key), Some(""));
+        let action = panel.settings.provider_action.get();
+        assert!(panel.settings.connecting.get());
+        connection_result(&panel, stage.w(), action, Err("Check your key.".into()));
+        stage.pump();
+        assert!(!panel.settings.connecting.get());
+        stage.w().set_field_text(key, "second-draft");
+        stage.click(Role::Button, "Connect").unwrap();
+        stage.pump();
+        assert_ne!(panel.settings.provider_action.get(), action);
+        assert!(panel.settings.connecting.get());
+        assert_eq!(stage.w().field_text(key), Some(""));
+    }
+
+    #[test]
+    fn a_late_connection_cannot_replace_the_next_service_or_its_input() {
+        let (mut stage, panel) = service_stage([880., 660.]);
+        let search = stage.find(Role::TextInput, "Search providers").unwrap();
+        stage.click(Role::TextInput, "Search providers").unwrap();
+        stage.w().set_field_text(search, "ollam");
+        stage.pump();
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.pump();
+        assert!(stage.find(Role::TextInput, "Ollama server").is_none());
+        assert!(stage.find(Role::TextInput, "Ollama Cloud key").is_none());
+        stage.w().set_field_text(search, "ollama");
+        stage.pump();
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.pump();
+        let server = stage.find(Role::TextInput, "Ollama server").unwrap();
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(server));
+        assert!(stage.find(Role::Label, "Ollama server").is_some());
+        let connect = stage.find(Role::Button, "Connect").unwrap();
+        let browser = stage.find(Role::Button, "Continue with ChatGPT").unwrap();
+        let w = stage.w();
+        assert!(w.styles.v(w.rows.vstyle[connect as usize]).border > 0.);
+        assert_eq!(w.styles.v(w.rows.vstyle[browser as usize]).border, 0.);
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.pump();
+        let action = panel.settings.provider_action.get();
+        assert!(panel.settings.connecting.get());
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        stage.click(Role::Button, "Connect").unwrap();
+        stage.pump();
+        assert_eq!(panel.settings.provider_action.get(), action);
+        let status = stage.find(Role::Label, "Connect status").unwrap();
+        assert_eq!(stage.w().rows.text[&status].text.as_ref(), "Saving…");
+        stage.click(Role::Button, "Ollama Cloud").unwrap();
+        stage.pump();
+        let key = stage.find(Role::TextInput, "Ollama Cloud key").unwrap();
+        assert!(!panel.settings.connecting.get());
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(key));
+        assert!(stage.find(Role::Label, "Ollama Cloud key").is_some());
+        assert!(stage.find(Role::Label, "Ollama server").is_none());
+        stage.w().set_field_text(key, "draft");
+        let saved = crate::session::Status {
+            visible: json!({"saved":"Saved.","accounts":[{"id":"local"}]}),
+            tokens: BTreeMap::new(),
+        };
+        for reply in [Err("No models".into()), Ok(Arc::new(saved))] {
+            connection_result(&panel, stage.w(), action, reply);
+            stage.pump();
+            assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
+            assert_eq!(
+                stage.w().rows.parent[status as usize],
+                lince_content::rows::NIL
+            );
+            assert_eq!(stage.w().field_text(key), Some("draft"));
+        }
+        assert_eq!(stage.w().peek(panel.accounts).unwrap()[0]["id"], "local");
+        // The desktop driver hides secret values, so read the actual field here.
+        stage.click(Role::Button, "Ollama").unwrap();
+        stage.pump();
+        stage.click(Role::Button, "Ollama Cloud").unwrap();
+        stage.pump();
+        let reopened = stage.find(Role::TextInput, "Ollama Cloud key").unwrap();
+        assert_eq!(stage.w().field_text(reopened), Some(""));
+    }
+
+    #[test]
+    fn a_short_castle_can_reach_the_agent_form_and_leave_it_without_sharing_drafts() {
+        let mut stage = test_stage(
+            [420., 520.],
+            Rc::new(|w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                w.set(p.settings.providers, Providers::More);
+                show(&p, w, root);
+            }),
+        );
+        let enter = |stage: &mut lince_content::harness::StageDouble| {
+            stage.click(Role::Button, PROGRAM).unwrap();
+            stage.pump();
+            let status = stage.find(Role::Label, "Agent status").unwrap();
+            assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
+            let executable = stage.find(Role::TextInput, "Agent executable").unwrap();
+            assert_eq!(stage.w().field_text(executable), Some(""));
+            executable
+        };
+        stage.click(Role::Button, "Connect endpoint").unwrap();
+        stage.pump();
+        let status = stage.find(Role::Label, "Connect status").unwrap();
+        assert_eq!(
+            stage.w().rows.text[&status].text.as_ref(),
+            "Enter the endpoint URL first."
+        );
+        let executable = enter(&mut stage);
+        stage.click(Role::Button, "Save agent").unwrap();
+        stage.pump();
+        let status = stage.find(Role::Label, "Agent status").unwrap();
+        assert_eq!(
+            stage.w().rows.text[&status].text.as_ref(),
+            "Enter the agent executable."
+        );
+        stage.w().set_field_text(executable, "temporary");
+        stage.click(Role::Button, "Back to more ways").unwrap();
+        stage.pump();
+        let status = stage.find(Role::Label, "Connect status").unwrap();
+        assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
+        let opener = stage.find(Role::Button, PROGRAM).unwrap();
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(opener));
+        assert!(stage.find(Role::TextInput, "Agent executable").is_none());
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        let executable = stage.find(Role::TextInput, "Agent executable").unwrap();
+        assert_eq!(stage.w().field_text(executable), Some(""));
+    }
 }

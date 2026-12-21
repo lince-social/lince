@@ -36,8 +36,12 @@ const SMALL_FACE: f32 = 24.;
 const MOVING: u32 = 8;
 /// One turn of the working arc.
 const TURN_S: f64 = 1.6;
-/// The arc's travel between writes, in device px: about eight writes a second at 24 px.
-const STEP_PX: f32 = 6.0;
+/// Stage measures travel in device pixels. Keep the same angular step when
+/// zoomed in or on a high-density display, with at least 6 px between writes.
+fn arc_step(radius: f32, scale: f32) -> f32 {
+    let rate = std::f32::consts::TAU / TURN_S as f32;
+    (radius * scale * rate / 10.).max(6.)
+}
 /// The writing dots light in turn, three times a second.
 const DOTS_NS: u64 = 333_000_000;
 
@@ -546,9 +550,10 @@ fn working(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
     });
     if take_motion(p, w) {
         // It turns only while the Castle is shown: hidden, it asks for no frame.
-        let shown = p.shown(w);
+        let item = p.item;
         w.effect(move |w| {
-            let on = w.read(shown);
+            let (level, scale) = w.item_demand(item);
+            let on = level == lince_content::vocab::Lod::Live;
             w.untrack(|w| {
                 let epoch = w.now_ns;
                 w.spin(
@@ -558,7 +563,7 @@ fn working(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
                         rate: std::f64::consts::TAU / TURN_S,
                         epoch,
                         radius: centre,
-                        step_px: STEP_PX,
+                        step_px: arc_step(centre, scale),
                         upright: false,
                     }),
                 );
@@ -698,6 +703,16 @@ mod tests {
     use lince_controls::look;
     use lince_controls::theme::{self, ColorScheme, SandStyleKind, ThemeSettings};
 
+    #[test]
+    fn working_faces_never_request_more_than_ten_writes_per_second() {
+        for radius in [12., 14.] {
+            for scale in [0.5, 1., 1.25, 2., 4.] {
+                let travel = std::f32::consts::TAU * radius * scale / super::TURN_S as f32;
+                assert!(travel / super::arc_step(radius, scale) <= 10.000_01);
+            }
+        }
+    }
+
     /// Relative luminance of an sRGB colour (WCAG).
     fn luminance([r, g, b]: [u8; 3]) -> f64 {
         let linear = |c: u8| {
@@ -725,7 +740,10 @@ mod tests {
     /// named at once, with its measure; `--nocapture` prints them all.
     #[test]
     fn faces_and_thread_rows_keep_their_contrast_in_every_preset() {
-        let fixed: [(&str, u32, u32, f64); 15] = [
+        let placeholder = crate::session::settings::parts::PLACEHOLDER;
+        let fixed: [(&str, u32, u32, f64); 17] = [
+            ("placeholder on the page", placeholder, look::SAND_FILL, 3.0),
+            ("placeholder and typed text", placeholder, look::INK, 1.8),
             (
                 "a field's edge on the page",
                 QUIET_EDGE,

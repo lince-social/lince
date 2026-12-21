@@ -1,0 +1,66 @@
+# The isolated drawing container supplies the in-tree test agent and a
+# private working folder. No installed agent or personal account is used.
+case fiote_program
+tags fiote design
+output 1600x900
+timeout 40
+patience 12
+data "fiote-program"
+
+place "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+type "Hello"
+key Enter
+wait for button "More ways" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+wait for button "Another agent program" in "Fiote Castle"
+expect button "Use an outside app" in "Fiote Castle" inside
+wait rest
+snapshot "connections"
+click button "Another agent program" in "Fiote Castle"
+wait for field "Agent executable" in "Fiote Castle"
+wait rest
+expect field "Folder" in "Fiote Castle" inside
+expect button "Save agent" in "Fiote Castle" inside
+expect field "Environment (JSON object)" in "Fiote Castle" absent
+snapshot "program"
+click button "Save agent" in "Fiote Castle"
+wait for label "Agent status" in "Fiote Castle" value "Enter the agent executable."
+click field "Agent executable" in "Fiote Castle"
+type "/usr/local/bin/fiote-test-agent"
+click button "Save agent" in "Fiote Castle"
+wait for label "Agent status" in "Fiote Castle" value "Enter the full path to the working folder."
+click field "Folder" in "Fiote Castle"
+type "@work@"
+click button "Agent options" in "Fiote Castle"
+wait for field "Arguments (JSON array)" in "Fiote Castle"
+click field "Arguments (JSON array)" in "Fiote Castle"
+key Ctrl+A
+type "[\"--log=@work@/requests\"]"
+wait for field "Environment (JSON object)" in "Fiote Castle"
+click field "Environment (JSON object)" in "Fiote Castle"
+key Ctrl+A
+type "{\"TEST_HOST_WORKFLOW\":\"1\",\"TEST_DELAY_PERMISSION\":\"1\",\"TEST_QUESTION_AFTER_WRITE\":\"1\",\"TEST_ANSWER_PATH\":\"@work@/answer\"}"
+click button "Agent options" in "Fiote Castle"
+wait gone field "Arguments (JSON array)" in "Fiote Castle"
+wait for button "Save agent" in "Fiote Castle"
+wait rest
+click button "Discover agent" in "Fiote Castle"
+wait for label "Agent status" in "Fiote Castle" value "The agent responded. Choose Save agent to connect it."
+expect field "Agent executable" in "Fiote Castle" value "/usr/local/bin/fiote-test-agent"
+click button "Save agent" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect field "Message" in "Fiote Castle" value "Hello"
+expect list "Threads" in "Fiote Castle" value "1 thread"
+
+# Close while the program waits for permission. The Cell must interrupt
+# this reply before it closes the store, without authorizing the write.
+key Enter
+wait for button "Deny" in "Fiote Castle"
+wait rest
+expect button "Stop" in "Fiote Castle" inside
+expect label "Lince Fiote asks permission" in "Fiote Castle" inside
+expect label "Create hello.txt" in "Fiote Castle" inside
+expect label "Path · hello.txt" in "Fiote Castle" inside
+expect button "Allow once" in "Fiote Castle" inside
+snapshot "asking"

@@ -1,0 +1,34 @@
+# Save directly, without Discover. Closing the app must not lose the
+# ability to sign in. This program is the in-tree fixture.
+case fiote_program_login
+tags fiote design
+output 1600x900
+timeout 40
+patience 12
+data "fiote-program-login"
+
+place "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+type "Hello"
+key Enter
+wait for button "More ways" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+click button "Another agent program" in "Fiote Castle"
+wait for field "Agent executable" in "Fiote Castle"
+click field "Agent executable" in "Fiote Castle"
+type "/usr/local/bin/fiote-test-agent"
+click field "Folder" in "Fiote Castle"
+type "@work@"
+click button "Agent options" in "Fiote Castle"
+wait for field "Environment (JSON object)" in "Fiote Castle"
+click field "Environment (JSON object)" in "Fiote Castle"
+key Ctrl+A
+type "{\"TEST_LOGIN_STATE\":\"@work@/signin\",\"TEST_REQUEST_LOG\":\"@work@/requests\"}"
+click button "Agent options" in "Fiote Castle"
+wait gone field "Environment (JSON object)" in "Fiote Castle"
+wait rest
+click button "Save agent" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect field "Message" in "Fiote Castle" value "Hello"
+expect list "Threads" in "Fiote Castle" value "1 thread"
+wait rest

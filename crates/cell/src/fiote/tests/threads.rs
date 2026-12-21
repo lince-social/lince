@@ -220,6 +220,145 @@ impl Provider for Gate {
 }
 
 #[tokio::test]
+async fn automatic_thinking_stays_with_the_thread_until_the_model_is_reset() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let mut pinned = host.own_choice(&design).unwrap().unwrap();
+    pinned.reasoning = None;
+    pinned.fast = false;
+    pinned.chat_only = true;
+    host.thread_choose(&thread, pinned).await.unwrap();
+
+    // Design now uses a different thinking level and speed. The thread
+    // still has the model settings the person chose when starting it.
+    let mut config = host.load(&design).unwrap().unwrap();
+    config.settings.reasoning = Some("high".into());
+    config.settings.fast = true;
+    let mut active = config.clone();
+    assert!(
+        host.apply_thread_choice(&thread, &design, &mut active)
+            .await
+            .unwrap()
+    );
+    assert_eq!(active.settings.reasoning, None);
+    assert!(!active.settings.fast);
+
+    host.thread_choose(
+        &thread,
+        ThreadChoice {
+            fiote: design.clone(),
+            chat_only: true,
+            ..ThreadChoice::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        host.apply_thread_choice(&thread, &design, &mut config)
+            .await
+            .unwrap()
+    );
+    assert_eq!(config.settings.reasoning.as_deref(), Some("high"));
+    assert!(config.settings.fast);
+}
+
+#[tokio::test]
+async fn chat_only_withholds_tools_for_one_speaker_in_one_thread() {
+    struct Probe;
+    #[async_trait::async_trait]
+    impl Provider for Probe {
+        async fn complete(
+            &self,
+            prompt: &str,
+            messages: &[Message],
+            definitions: &[ToolDefinition],
+        ) -> Result<Reply, String> {
+            let mut calls = Vec::new();
+            let text = if definitions.is_empty() && prompt.contains("Chat only is on") {
+                match messages.last() {
+                    // Try a real native tool despite the empty list. It must
+                    // be absent from dispatch as well as the request.
+                    Some(Message::User(_)) => {
+                        calls.push(ToolCall {
+                            id: "unsolicited".into(),
+                            name: "lince_describe".into(),
+                            arguments: json!({}),
+                            signatures: None,
+                        });
+                        ""
+                    }
+                    Some(Message::Tool { result, .. }) if result["ok"] == false => "Blocked.",
+                    _ => return Err("Unexpected tool result.".into()),
+                }
+            } else if definitions.iter().any(|tool| tool.name == "lince_describe") {
+                "Tools available."
+            } else {
+                return Err("Unexpected tools.".into());
+            };
+            Ok(Reply {
+                text: text.into(),
+                calls,
+                replay: Vec::new(),
+                usage: None,
+            })
+        }
+    }
+
+    let (mut host, _, _root, design, other) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    Arc::get_mut(&mut host).unwrap().provider = Some(Arc::new(Probe));
+    let (thread, _) = host
+        .new_thread(
+            None,
+            "Conversation".into(),
+            vec![always(&design), always(&research)],
+            vec![ThreadChoice {
+                fiote: design.clone(),
+                chat_only: true,
+                ..ThreadChoice::default()
+            }],
+        )
+        .await
+        .unwrap();
+    let kept = host.thread_choice(&thread, &design).unwrap().unwrap();
+    assert!(kept.chat_only && !kept.account.is_empty());
+    assert_eq!(kept.model, "test-model");
+    assert!(
+        !host
+            .thread_choice(&thread, &research)
+            .unwrap()
+            .unwrap()
+            .chat_only
+    );
+    host.set_recipients(&other, vec![always(&design)])
+        .await
+        .unwrap();
+    let mut session = local(&host);
+    session.handle(send(&thread, "Ask both")).await;
+    settle(&host).await;
+    let seen = rows(&host, &thread).await;
+    assert!(seen.iter().any(|r| r.body == "Blocked."));
+    assert!(seen.iter().any(|r| r.body == "Tools available."));
+    session.handle(send(&other, "Ask separately")).await;
+    settle(&host).await;
+    assert_eq!(rows(&host, &other).await[0].body, "Tools available.");
+    host.thread_choose(
+        &thread,
+        ThreadChoice {
+            chat_only: false,
+            ..kept
+        },
+    )
+    .await
+    .unwrap();
+    host.set_recipients(&thread, vec![always(&design)])
+        .await
+        .unwrap();
+    session.handle(send(&thread, "Ask again")).await;
+    settle(&host).await;
+    assert_eq!(rows(&host, &thread).await[0].body, "Tools available.");
+}
+
+#[tokio::test]
 async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     let (host, _, _root, design, thread) = fixture(false).await;
     let research = add_fiote(&host, &design, "Research").await;
@@ -862,6 +1001,7 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
         model: config.settings.model.clone(),
         reasoning: config.settings.reasoning.clone(),
         fast: config.settings.fast,
+        chat_only: false,
     };
     assert!(!started.model.is_empty());
     assert_eq!(status.thread_choices, vec![started.clone()]);
@@ -890,10 +1030,34 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
             choices: Vec::new(),
         })
         .await
-        .unwrap()
-        .opened_thread
         .unwrap();
+    assert_eq!(own.opened_source.as_ref(), Some(&design));
+    let own = own.opened_thread.unwrap();
     assert_eq!(host.thread_fiote(&own).await.unwrap(), design);
+    // A fresh Castle starts with Automatic and no source. Its thread gets a
+    // real parent while the choice of who answers stays automatic.
+    let picked = host.intake_selection().await.unwrap().unwrap().record;
+    let opened = host
+        .handle(Request::NewThread {
+            source: None,
+            title: "From the canvas".into(),
+            recipients: vec![always("automatic")],
+            choices: Vec::new(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(opened.opened_source.as_ref(), Some(&picked));
+    let thread = opened.opened_thread.unwrap();
+    // Check the saved parent independently of the routing choice. Automatic
+    // resolves at send time and has no fixed Fiote of its own.
+    let sidebar = list(&host, ThreadQuery::default()).await;
+    assert_eq!(row(&sidebar, &thread).source.as_ref(), Some(&picked));
+    assert_eq!(host.thread_fiote_of(&thread).await.unwrap(), None);
+    let status = host
+        .handle(Request::InspectThread { thread })
+        .await
+        .unwrap();
+    assert_eq!(status.recipients, vec![always("automatic")]);
     assert!(
         host.handle(Request::NewThread {
             source: None,
@@ -1364,4 +1528,30 @@ async fn two_fiotes_in_one_thread_keep_their_own_tool_connections() {
         .tool_connections;
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].token.0, researchs[0].token.0);
+}
+
+#[tokio::test]
+async fn fiote_recipients_with_duplicate_names_keep_their_own_replies() {
+    let (host, _, _root, base, thread) = fixture(false).await;
+    let first = add_fiote(&host, &base, "Review").await;
+    let second = add_fiote(&host, &base, "Review").await;
+    assert_ne!(first, second);
+    let mut session = local(&host);
+    for (recipient, body) in [(&first, "Check the form"), (&second, "Check the copy")] {
+        host.handle(Request::Recipients {
+            thread: thread.clone(),
+            recipients: vec![always(recipient)],
+        })
+        .await
+        .unwrap();
+        let reply = session.handle(send(&thread, body)).await;
+        assert!(matches!(&reply[0], ServerMessage::ActionOk { .. }));
+        settle(&host).await;
+        let seen = authors(&host, &thread).await;
+        assert_eq!(seen.last(), Some(recipient));
+    }
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &first), 1);
+    assert_eq!(count(&seen, &second), 1);
+    assert_eq!(by_people(&seen, &[&first, &second, &base]), 2);
 }

@@ -349,7 +349,7 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.ThreadChoose",
         Control(
             "Use Fiote's settings again",
-            "… → Thread details → Who answers (model, thinking and speed too)",
+            "… → Thread details → Who answers (model, thinking, speed and Chat only)",
         ),
     ),
     (
@@ -402,8 +402,15 @@ const LEDGER: &[(&str, Home)] = &[
     (
         "connections.select",
         Control(
+            "Use an outside app",
+            "Settings → Providers → Add → More ways, after saving the connection",
+        ),
+    ),
+    (
+        "connections.replace-key",
+        Control(
             "Replace key",
-            "Settings → Providers → an account with a key (Use it and Connect a provider save too)",
+            "Settings → Providers → an account that takes an API key",
         ),
     ),
     (

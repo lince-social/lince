@@ -6,10 +6,22 @@
 //! OpenAI-compatible API the model library calls for a custom endpoint: `GET …/models` and
 //! `POST …/chat/completions`, streamed (server-sent events) or not. Its address, ending in `/v1/`,
 //! is what `{provider}` stands for in the case's `type` steps.
+//! `{ollama}` is the same server's base address for Ollama's native
+//! `/api/tags` model list and newline-delimited `/api/chat` replies.
+//! At `{ollama}install/` the first list is empty. Connecting again finds the model.
 //!
 //! **Models.** It lists two, with an identifier and a human name each ([`MODELS`]).
 //!
+//! The reserved identifier "rejected-id" returns a model error on inference.
+//!
 //! **Replies.** What it answers depends on the last user message of the request, ignoring case:
+//! - "Which endpoint" reports the path and model the server actually received, so a case can
+//!   switch accounts that offer the same model and check where the next turn went;
+//! - "Check a long stream" sends a chunk every 45 seconds for 135 seconds, so the last
+//!   event arrives after the two-minute inactivity limit;
+//! - "Reach the reply limit" ends an incomplete answer with finish_reason "length";
+//! - "Build a project card" and "Save the project card" exercise the desktop tool through
+//!   the real provider protocol. Neither reply succeeds without the expected tool receipts;
 //! - containing "fail once": an HTTP 500 the first time that text is asked, an ordinary reply
 //!   after (the failed reply, then Ask again);
 //! - else containing "fail": an HTTP 500, every time;
@@ -100,11 +112,14 @@ impl Scripted {
         &self.url
     }
 
-    /// Puts the endpoint in every `type` step that names `{provider}`.
+    /// Put the two endpoint formats into the case's typed addresses.
     pub fn fill(&self, case: &mut Case) {
+        let local = format!("http://{}/", self.address);
         for line in &mut case.steps {
             if let Step::Type(text) = &mut line.step {
-                *text = text.replace(PLACEHOLDER, self.url());
+                *text = text
+                    .replace(PLACEHOLDER, self.url())
+                    .replace("{ollama}", &local);
             }
         }
     }
@@ -123,6 +138,7 @@ struct Request {
     method: String,
     path: String,
     body: Vec<u8>,
+    replaced_key: bool,
 }
 
 fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
@@ -147,6 +163,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
     let method = first.next().unwrap_or_default().to_string();
     let path = first.next().unwrap_or_default().to_string();
     let (mut length, mut chunked) = (0usize, false);
+    let mut replaced_key = false;
     for line in lines {
         let Some((name, value)) = line.split_once(':') else {
             continue;
@@ -154,6 +171,9 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
         let (name, value) = (name.trim().to_ascii_lowercase(), value.trim());
         if name == "content-length" {
             length = value.parse().map_err(|_| "bad content-length")?;
+        } else if name == "authorization" {
+            // Keep only whether this is the expected synthetic value.
+            replaced_key = value == "Bearer replaced-in-fixture";
         } else if name == "transfer-encoding" && value.eq_ignore_ascii_case("chunked") {
             chunked = true;
         }
@@ -185,7 +205,12 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
         }
         body.truncate(length);
     }
-    Ok(Request { method, path, body })
+    Ok(Request {
+        method,
+        path,
+        body,
+        replaced_key,
+    })
 }
 
 /// A chunked body's bytes.
@@ -227,6 +252,25 @@ fn serve(mut stream: TcpStream, failed_once: &Mutex<HashSet<String>>) -> std::io
     };
     let path = request.path.split('?').next().unwrap_or_default();
     match (request.method.as_str(), path) {
+        ("GET", "/install/api/tags")
+            if failed_once
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(path.to_owned()) =>
+        {
+            respond(&mut stream, "200 OK", &json!({"models":[]}))
+        }
+        ("GET", "/api/tags" | "/install/api/tags") => respond(
+            &mut stream,
+            "200 OK",
+            &json!({"models":[{"name":"workshop:local"}]}),
+        ),
+        ("POST", "/api/chat" | "/install/api/chat") => ollama(&mut stream, &request.body),
+        ("POST", "/v1/keyed/chat/completions") if !request.replaced_key => respond(
+            &mut stream,
+            "401 Unauthorized",
+            &error("The test message did not use the replacement key."),
+        ),
         ("GET", p) if p.ends_with("/models") => respond(&mut stream, "200 OK", &models()),
         ("POST", p) if p.ends_with("/chat/completions") => {
             let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
@@ -236,12 +280,12 @@ fn serve(mut stream: TcpStream, failed_once: &Mutex<HashSet<String>>) -> std::io
                     &error("the request is not JSON"),
                 );
             };
-            chat(&mut stream, &body, failed_once)
+            chat(&mut stream, path, &body, failed_once)
         }
         _ => respond(
             &mut stream,
             "404 Not Found",
-            &error("the scripted provider answers /models and /chat/completions"),
+            &error("unknown scripted provider route"),
         ),
     }
 }
@@ -297,6 +341,342 @@ enum Answer {
     Fail,
     /// The reply's chunks and the pause after each.
     Reply(Vec<String>, Duration),
+    /// One ordinary OpenAI-compatible tool call.
+    Workspace(&'static str, Value),
+}
+
+/// The shopping list hides a note while keeping it editable. The packing
+/// list reproduces a model appending "copy" to the saved name and retrying
+/// after a rejected add. The next turn can recover.
+fn editable_list(body: &Value, said: &str) -> Answer {
+    let Some(messages) = body["messages"].as_array() else {
+        return Answer::Fail;
+    };
+    let Some(last) = messages.last() else {
+        return Answer::Fail;
+    };
+    if last["role"] == "user" {
+        let id = if said.contains("shopping list") && said.contains("plums") {
+            "read_groceries"
+        } else if said.contains("shopping list") {
+            "read_shopping"
+        } else if said.contains("save the packing list") {
+            "read_changes"
+        } else if said.contains("saved packing list") {
+            "read_again"
+        } else {
+            "read_canvas"
+        };
+        return Answer::Workspace(id, json!({"op":"inspect"}));
+    }
+    let response: Value =
+        serde_json::from_str(last["content"].as_str().unwrap_or("")).unwrap_or_default();
+    let result = &response["result"];
+    let revision = &result["revision"];
+    let call = last["tool_call_id"].as_str().unwrap_or_default();
+    if response["ok"] == false {
+        let error = response["error"].as_str().unwrap_or_default();
+        let Some(assistant) = messages.iter().rev().nth(1) else {
+            return Answer::Fail;
+        };
+        let previous = &assistant["tool_calls"][0]["function"]["arguments"];
+        let Ok(request) = serde_json::from_str::<Value>(previous.as_str().unwrap_or("")) else {
+            return Answer::Fail;
+        };
+        return match call {
+            "wrong_name" if error.contains(r#""Road trip""#) => {
+                Answer::Workspace("repeat_name", request)
+            }
+            "resend_list" if error.contains("edited_since_write") => {
+                let retry = &response["if_only_wording_was_requested"];
+                if retry
+                    != &json!({"op":"edit","revision":request["revision"],"pieces":[
+                        {"id":"second","text":"Plums"},{"id":"second_button","text":"Hide fruit"}
+                    ]})
+                {
+                    return Answer::Fail;
+                }
+                Answer::Workspace("update_fruit", retry.clone())
+            }
+            _ => Answer::Fail,
+        };
+    }
+    if response["ok"] != true || !revision.is_string() {
+        return Answer::Fail;
+    }
+    let pieces = result["pieces"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    match call {
+        "read_shopping" if pieces.is_empty() => Answer::Workspace(
+            "make_shopping",
+            json!({"op":"edit","revision":revision,"pieces":[
+                {"kind":"note","id":"first","text":"Milk","button":"Toggle item 1"},
+                {"kind":"note","id":"second","text":"Apples","button":"Toggle item 2"}
+            ]}),
+        ),
+        "make_shopping" if result["on_canvas"] == "2 editable notes · 2 toggle buttons" => {
+            Answer::Reply(vec!["Your shopping list is ready.".into()], Duration::ZERO)
+        }
+        // A model inspected again but still sent the original contents of
+        // both notes. The next edit must succeed at this same revision.
+        "read_groceries"
+            if pieces.iter().any(|p| {
+                p["id"] == "first" && p["text"] == "Oat milk" && p["edited_since_write"] == true
+            }) =>
+        {
+            Answer::Workspace(
+                "resend_list",
+                json!({"op":"edit","revision":revision,"pieces":[
+                    {"id":"second","text":"Plums"},{"id":"second_button","text":"Hide fruit"},
+                    {"id":"first","text":"Milk"}
+                ]}),
+            )
+        }
+        "update_fruit"
+            if pieces
+                .iter()
+                .any(|p| p["id"] == "first" && p["text"] == "Oat milk")
+                && pieces
+                    .iter()
+                    .any(|p| p["id"] == "second" && p["text"] == "Plums")
+                && pieces
+                    .iter()
+                    .any(|p| p["text"] == "Hide fruit" && p["target"] == "second")
+                && pieces
+                    .iter()
+                    .any(|p| p["text"] == "Toggle item 1" && p["target"] == "first") =>
+        {
+            Answer::Reply(vec!["I changed Apples to Plums.".into()], Duration::ZERO)
+        }
+        "read_canvas" if pieces.is_empty() => Answer::Workspace(
+            "make_list",
+            json!({"op":"edit","revision":revision,"pieces":[
+                {"kind":"text","id":"title","text":"Road trip"},
+                {"kind":"note","id":"first","text":"Passports"},
+                {"kind":"note","id":"second","text":"Chargers"}
+            ]}),
+        ),
+        "make_list" if result["on_canvas"] == "2 editable notes · 1 fixed label" => {
+            Answer::Reply(vec!["Both packing notes are ready.".into()], Duration::ZERO)
+        }
+        "read_changes"
+            if pieces.len() == 3
+                && pieces
+                    .iter()
+                    .any(|p| p["id"] == "second" && p["text"] == "Chargers and adapters") =>
+        {
+            let mut save = result["if_save_requested"]["fields"].clone();
+            if save != json!({"op":"save","group":pieces[0]["group"],"revision":revision}) {
+                return Answer::Fail;
+            }
+            save["name"] = json!("Road trip");
+            Answer::Workspace("save_list", save)
+        }
+        "save_list" if result["count"] == 3 && result["name"] == "Road trip" => Answer::Workspace(
+            "wrong_name",
+            json!({"op":"add","name":"Road trip copy","revision":revision}),
+        ),
+        "read_again" if pieces.len() == 3 => Answer::Workspace(
+            "copy_list",
+            // Local models sometimes repeat the exact source group on add.
+            json!({"op":"add","name":"Road trip","revision":revision,"group":pieces[0]["group"]}),
+        ),
+        "copy_list" if result["verified"] == true && pieces.len() == 6 => {
+            Answer::Reply(vec!["Road trip was copied.".into()], Duration::ZERO)
+        }
+        _ => Answer::Fail,
+    }
+}
+
+/// The two turns of fiote-workspace.case. Read the revision back from the
+/// desktop on every call, including after the person changes the note.
+fn project_card(body: &Value, copy: bool) -> Answer {
+    let say = |text: &str| Answer::Reply(vec![text.to_owned()], Duration::ZERO);
+    let offered = body["tools"].as_array().is_some_and(|tools| {
+        tools.iter().any(|t| {
+            let function = &t["function"];
+            let fields = &function["parameters"]["properties"];
+            function["name"] == "lince_workspace"
+                && fields["op"]["type"] == "string"
+                && fields["pieces"]["type"] == "array"
+        })
+    });
+    if !offered {
+        return say("The workspace tool is unavailable.");
+    }
+    let Some(last) = body["messages"].as_array().and_then(|m| m.last()) else {
+        return Answer::Fail;
+    };
+    if last["role"] == "user" {
+        if copy {
+            // Replay a local model's first two attempts to save after a
+            // person typed into the card. Neither may replace the edit.
+            return Answer::Workspace(
+                "missing_group",
+                json!({"op":"save","name":"Project plan","revision":"before-typing"}),
+            );
+        }
+        return Answer::Workspace("inspect_canvas", json!({"op":"inspect"}));
+    }
+    let response: Value =
+        serde_json::from_str(last["content"].as_str().unwrap_or("")).unwrap_or(Value::Null);
+    let result = &response["result"];
+    let call = last["tool_call_id"].as_str();
+    if copy && last["role"] == "tool" && response["ok"] == false {
+        let why = response["error"].as_str().unwrap_or_default();
+        match call {
+            Some("missing_group") if why.starts_with("Nothing was saved.") => {
+                return Answer::Workspace(
+                    "old_revision",
+                    json!({"op":"save","name":"Project plan","group":"sketch","revision":"before-typing"}),
+                );
+            }
+            Some("old_revision") if why == engine::canvas::WorkspaceCall::CHANGED => {
+                return Answer::Workspace("inspect_card", json!({"op":"inspect"}));
+            }
+            _ => {}
+        }
+    }
+    if last["role"] != "tool" || response["ok"] != true || !result["revision"].is_string() {
+        return say("Workspace access or the change was refused.");
+    }
+    let revision = &result["revision"];
+    let pieces = result["pieces"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    if call.is_none() && body["model"] != "workshop:local" {
+        return Answer::Fail;
+    }
+    if call.is_none() && last_user_text(body).starts_with("Make a travel card") {
+        // A local model used each label's visible words instead of its id.
+        // Require both links in the desktop's readback before reporting success.
+        if pieces.is_empty() {
+            return Answer::Workspace(
+                "travel",
+                json!({"op":"edit","revision":revision,"pieces":[
+                    {"id":"note","kind":"note","text":"Lisbon"},
+                    {"id":"flight","kind":"square","text":"Flight","target":"Gate 12"},
+                    {"id":"gate12","kind":"text","text":"Gate 12"},
+                    {"id":"hotel","kind":"square","text":"Hotel","target":"Room 4"},
+                    {"id":"room4","kind":"text","text":"Room 4"}
+                ]}),
+            );
+        }
+        if result["verified"] == true
+            && pieces.len() == 5
+            && pieces[0]["group"].is_string()
+            && pieces.iter().all(|p| p["group"] == pieces[0]["group"])
+            && pieces
+                .iter()
+                .any(|p| p["id"] == "flight" && p["target"] == "gate12")
+            && pieces
+                .iter()
+                .any(|p| p["id"] == "hotel" && p["target"] == "room4")
+        {
+            return say("Your travel card is ready.");
+        }
+        return Answer::Fail;
+    }
+    match call {
+        // A real model supplied linked pieces without any coordinates or
+        // group. Exercise the desktop's layout and use the returned group.
+        // Ollama sends the tool result without a call ID.
+        Some("inspect_canvas") | None if !copy && pieces.is_empty() => Answer::Workspace(
+            "make_card",
+            json!({"op":"edit","revision":revision,"pieces":[
+                {"id":"heading","kind":"text","text":"Project plan","tone":"paper","width":280},
+                {"id":"memo","kind":"note","text":"Review this week's priorities"},
+                {"id":"toggle","kind":"square","text":"Toggle details","target":"detail","width":160},
+                {"id":"detail","kind":"text","text":"Next review on Friday","tone":"paper","width":280}
+            ]}),
+        ),
+        Some("make_card") | None
+            if result["verified"] == true
+                && result["reply_guidance"].is_string()
+                && pieces.len() == 4
+                && pieces[0]["group"].is_string()
+                && pieces.iter().all(|p| {
+                    p["group"] == pieces[0]["group"]
+                        && p["fiote_can_edit"] == true
+                        && p["user_can_type"] == (p["id"] == "memo")
+                }) =>
+        {
+            say("Your project card is ready.")
+        }
+        Some("inspect_card")
+            if copy
+                && pieces
+                    .iter()
+                    .any(|p| p["id"] == "memo" && p["text"] == "Call Nora on Monday") =>
+        {
+            Answer::Workspace(
+                "save_card",
+                json!({
+                    "op":"save","group":pieces[0]["group"],"name":"Project plan","request_id":"save_card","revision":revision
+                }),
+            )
+        }
+        Some("save_card")
+            if result["count"] == 4
+                && result["name"] == "Project plan"
+                && result["if_copy_requested"]
+                    == json!({"op":"add","name":"Project plan","revision":revision}) =>
+        {
+            Answer::Workspace("add_card", result["if_copy_requested"].clone())
+        }
+        Some("add_card") if result["verified"] == true && pieces.len() == 8 => {
+            say("Saved Project plan and added a copy.")
+        }
+        _ => say("The desktop returned an unexpected result."),
+    }
+}
+
+/// Exercise the local model protocol separately from the compatible one.
+/// A native tool call carries structured arguments and may have no ID.
+fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
+    let body = serde_json::from_slice::<Value>(bytes).unwrap_or_default();
+    let model = &body["model"];
+    if model != "workshop:local" {
+        return respond(stream, "400 Bad Request", &error("Unexpected local model"));
+    }
+    let request = last_user_text(&body);
+    let message = if request == "Our project is Orion. What is our project called?" {
+        if !body["tools"].is_null() && !body["tools"].as_array().is_some_and(Vec::is_empty) {
+            return respond(stream, "400 Bad Request", &error("Chat only offered tools"));
+        }
+        json!({"role":"assistant","content":"The project is Orion."})
+    } else if request.starts_with("Build a project card")
+        || request.starts_with("Make a travel card")
+    {
+        match project_card(&body, false) {
+            Answer::Workspace(_, request) => {
+                json!({"role":"assistant","content":"","tool_calls":[{"function":{
+                    "name":"lince_workspace","arguments":request
+                }}]})
+            }
+            Answer::Reply(chunks, _) => json!({"role":"assistant","content":chunks.concat()}),
+            Answer::Fail => {
+                return respond(stream, "400 Bad Request", &error("Missing conversation"));
+            }
+        }
+    } else {
+        json!({"role":"assistant","content":"The local model answered."})
+    };
+    let mut end = json!({"model":model,"done":true,"done_reason":"stop","prompt_eval_count":20,"eval_count":5});
+    if body["stream"] != true {
+        end["message"] = message;
+        return respond(stream, "200 OK", &end);
+    }
+    let part = json!({"model":model,"done":false,"message":message});
+    end["message"] = json!({"role":"assistant","content":""});
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n{part}\n{end}\n"
+    )?;
+    stream.flush()
 }
 
 /// The reply rules (the module's doc), for the last user message `said` and model `model`.
@@ -349,12 +729,48 @@ fn words(text: &str, pieces: usize) -> Vec<String> {
 
 fn chat(
     stream: &mut TcpStream,
+    path: &str,
     body: &Value,
     failed_once: &Mutex<HashSet<String>>,
 ) -> std::io::Result<()> {
     let model = body["model"].as_str().unwrap_or("scripted").to_string();
+    if model == "rejected-id" {
+        return respond(
+            stream,
+            "400 Bad Request",
+            &error("Unknown model rejected-id."),
+        );
+    }
     let said = last_user_text(body);
-    let (chunks, pause) = match answer(&said, &model, failed_once) {
+    let lower = said.to_ascii_lowercase();
+    let truncated = lower == "reach the reply limit";
+    let response = if truncated {
+        Answer::Reply(vec!["Partial answer".into()], Duration::ZERO)
+    } else if lower == "check a long stream" {
+        Answer::Reply(
+            vec![
+                "Started.".into(),
+                " Continuing.".into(),
+                " Finished.".into(),
+            ],
+            Duration::from_secs(45),
+        )
+    } else if lower.contains("which endpoint") {
+        let base = path.trim_end_matches("chat/completions");
+        Answer::Reply(
+            vec![format!("Received at {base} with {model}.")],
+            Duration::ZERO,
+        )
+    } else if lower.contains("build a project card") {
+        project_card(body, false)
+    } else if lower.contains("save the project card") {
+        project_card(body, true)
+    } else if lower.contains("packing list") || lower.contains("shopping list") {
+        editable_list(body, &lower)
+    } else {
+        answer(&said, &model, failed_once)
+    };
+    let (chunks, pause, call) = match response {
         Answer::Fail => {
             return respond(
                 stream,
@@ -362,7 +778,27 @@ fn chat(
                 &error("The scripted provider failed on purpose."),
             );
         }
-        Answer::Reply(chunks, pause) => (chunks, pause),
+        Answer::Reply(chunks, pause) => (chunks, pause, None),
+        Answer::Workspace(id, request) => {
+            let arguments = request.to_string();
+            let mut call = json!({"id":id,"type":"function",
+                "function":{"name":"lince_workspace","arguments":arguments}});
+            if body["stream"] == true {
+                call["index"] = json!(0);
+            }
+            (vec![arguments], Duration::ZERO, Some(call))
+        }
+    };
+    let finish = if truncated {
+        "length"
+    } else if call.is_some() {
+        "tool_calls"
+    } else {
+        "stop"
+    };
+    let message = |text: &str| match &call {
+        Some(call) => json!({"role":"assistant","tool_calls":[call]}),
+        None => json!({"role":"assistant","content":text}),
     };
     let text = chunks.concat();
     let prompt_tokens = (body.to_string().len() / 4).max(1);
@@ -383,8 +819,8 @@ fn chat(
                 "model": model,
                 "choices": [{
                     "index": 0,
-                    "message": { "role": "assistant", "content": text },
-                    "finish_reason": "stop",
+                    "message": message(&text),
+                    "finish_reason": finish,
                 }],
                 "usage": usage,
             }),
@@ -401,7 +837,7 @@ fn chat(
     };
     for (i, piece) in chunks.iter().enumerate() {
         let delta = if i == 0 {
-            json!({ "role": "assistant", "content": piece })
+            message(piece)
         } else {
             json!({ "content": piece })
         };
@@ -425,7 +861,7 @@ fn chat(
             "object": "chat.completion.chunk",
             "created": 0,
             "model": model,
-            "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }],
+            "choices": [{ "index": 0, "delta": {}, "finish_reason": finish }],
             "usage": usage,
         }),
     )?;
@@ -436,6 +872,106 @@ fn chat(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An independent Cell read and a request over HTTP after each reopen.
+    #[tokio::test]
+    async fn fiote_reopens_the_saved_model_and_recovers_after_a_provider_rejection() {
+        use cell::{FioteRequest as Request, FioteService, fiote::Host};
+        let server = Scripted::start().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
+        let open = || Host::open(engine.clone(), root.path().join("fiote"));
+        let mut host = open().await.unwrap();
+        host.handle(Request::Directory).await.unwrap();
+        let threads = || Request::ThreadList {
+            query: Default::default(),
+        };
+        let row = host
+            .handle(threads())
+            .await
+            .unwrap()
+            .thread_list
+            .unwrap()
+            .rows
+            .remove(0);
+        let record = row.source.unwrap();
+        let connected = host
+            .handle(Request::Connect {
+                record: record.clone(),
+                provider: "openai".into(),
+                auth_method: "none".into(),
+                endpoint: server.url().into(),
+                api_key: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(connected.settings.model, "brisk-1");
+        let mut settings = connected.settings;
+        for (model, expected) in [
+            ("rejected-id", None),
+            ("careful-2", Some("Scripted Careful answers")),
+        ] {
+            settings.model = model.into();
+            let saved = host
+                .handle(Request::Configure {
+                    record: record.clone(),
+                    settings: settings.clone(),
+                    api_key: None,
+                })
+                .await
+                .unwrap();
+            assert!(saved.saved.as_deref().unwrap().starts_with("Saved"));
+            drop(host);
+            host = open().await.unwrap();
+            let inspect = || Request::InspectThread {
+                thread: row.thread.clone(),
+            };
+            let stored = host.handle(inspect()).await.unwrap();
+            assert_eq!(stored.settings.model, model);
+            assert_eq!(stored.settings.endpoint, server.url());
+            if expected.is_none() {
+                host.send(&row.thread, "Check the saved model")
+                    .await
+                    .unwrap()
+                    .unwrap();
+            } else {
+                host.handle(Request::AskAgain {
+                    thread: row.thread.clone(),
+                    fiote: record.clone(),
+                })
+                .await
+                .unwrap();
+            }
+            tokio::time::timeout(Duration::from_secs(15), async {
+                while !host.handle(inspect()).await.unwrap().running.is_empty() {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let result = host
+                .handle(threads())
+                .await
+                .unwrap()
+                .thread_list
+                .unwrap()
+                .rows
+                .remove(0);
+            let failure = result
+                .participants
+                .iter()
+                .find(|p| p.id == record)
+                .and_then(|p| p.failure.as_ref());
+            if let Some(answer) = expected {
+                assert!(
+                    failure.is_none() && result.preview.contains(answer),
+                    "{result:?}"
+                );
+            } else {
+                assert_eq!(json!(failure)["repair"], "choose-model", "{result:?}");
+            }
+        }
+    }
 
     /// One request to the provider at `url`, and all it answered.
     fn exchange(url: &str, request: &str) -> String {

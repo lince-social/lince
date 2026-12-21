@@ -27,6 +27,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let row_of = main_buttons(w, s);
     let panel = p.clone();
     confirm_main(w, row_of, "Stop everything", move |w| {
+        panel.interrupt_workspace(w, None);
         let note = panel.settings.note;
         ask(
             &panel,
@@ -59,12 +60,14 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
 /// Looks for agent programs on this computer; `registry` also asks the registry for updates.
 fn discover(p: &Rc<Panel>, w: &mut World, registry: bool) {
     let record = target(p, w);
-    let (note, programs) = (p.settings.note, p.settings.programs);
+    let programs = p.settings.programs;
     if record.is_empty() {
         w.set(programs, Arc::new(json!({"error":"Add a Fiote first."})));
         return;
     }
-    w.set(note, "Looking for agent programs…".into());
+    // Discovery can finish while someone is filling out a different form.
+    // Keep both progress and errors in the list that started it.
+    w.set(programs, Arc::new(json!({"looking":true})));
     ask(
         p,
         w,
@@ -74,12 +77,10 @@ fn discover(p: &Rc<Panel>, w: &mut World, registry: bool) {
             Ok(s) => {
                 // What discovery says about itself is for developers: the list says enough.
                 let found = s.visible["connections"]["discovery"].clone();
-                w.set(note, "".into());
                 w.set(programs, Arc::new(found));
             }
             Err(e) => {
                 w.set(programs, Arc::new(json!({"error":e.to_string()})));
-                w.set(note, e);
             }
         },
     );
@@ -117,7 +118,7 @@ pub(super) fn programs(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     w.effect(move |w| {
         let found = w.get(shown);
         w.untrack(|w| {
-            if found.is_null() {
+            if found.is_null() || found["looking"] == true {
                 let said = in_list(w, rows);
                 note(w, said, "Looking for agent programs…");
                 return;

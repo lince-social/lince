@@ -114,6 +114,20 @@ fn when(at: &str) -> String {
     }
 }
 
+fn activity_line(r: &Row, at: &str) -> String {
+    if let Some(talk) = r.talking() {
+        talk
+    } else if r.words.is_empty() {
+        r.source_title.clone()
+    } else if r.activity() == "stopped" && r.words.strip_prefix("Stopped · ") == Some(at) {
+        // The title line already shows this minute. Keep a different stop
+        // time, including when the title shows a weekday instead.
+        "Stopped".into()
+    } else {
+        r.said()
+    }
+}
+
 /// A row's accessible name (Fiote.md, Activity at a glance): its title, what happens now in words
 /// (or its Record when nothing does), a new reply, and when: "Plan · Research asks you · 10:42".
 /// Words, not only bold and the faces' marks.
@@ -225,18 +239,9 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let initial = w.peek(query).unwrap_or_default().search;
     let holder = holder(w, top);
     let pad = FIELD_PAD;
-    let high = field_h(w, holder);
-    let search = look::input(
-        w,
-        holder,
-        LayoutStyle {
-            padding: pad,
-            ..LayoutStyle::default().w(Sizing::Fill(1.)).min_h(high)
-        },
-        "Search",
-        &initial,
-        256,
-    );
+    let layout = settings::parts::field_layout(w, holder);
+    let search = look::input(w, holder, layout, "Search", &initial, 256);
+    follow_height(w, search, layout);
     w.set_visual(
         search,
         Visual {
@@ -377,9 +382,35 @@ fn step(p: &Rc<Panel>, w: &mut World, nav: &Nav, from: &str, by: isize) -> bool 
 /// The list of threads: headings and rows, only the visible ones built.
 fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     let (rows, query) = (p.rows, p.query);
+    // A local desktop decision is visible only to this computer. Keep its
+    // indication out of the shared thread state and hold moves on hover.
+    let item = p.item;
+    let hovered = w.signal(false);
+    let requests = w.signal(Vec::new());
+    if let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() {
+        w.effect(move |w| {
+            if !w.get(hovered) {
+                let next = (grants.pending)(w, item);
+                w.set(requests, next);
+            }
+        });
+    }
     let lines = w.memo(move |w| {
         let group = w.get(query).group;
-        entries(&w.get(rows), group)
+        let mut rows = w.get(rows);
+        // Mark every face, leaving the oldest request's name on the row
+        // to match the decision currently offered above the message.
+        for (thread, record) in w.get(requests).into_iter().rev() {
+            if let Some(row) = Rc::make_mut(&mut rows)
+                .iter_mut()
+                .find(|r| r.thread == thread)
+                && let Some(who) = row.participants.iter_mut().find(|p| p.id == record)
+            {
+                who.activity = "asked".into();
+                row.words = format!("{} asks for access", who.name);
+            }
+        }
+        entries(&rows, group)
     });
     let cursor = p.cursor;
     let stop = w.memo(move |w| {
@@ -463,6 +494,7 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     let (p, arrival) = (p.clone(), arrival.clone());
     w.on_hover(list, move |w, _, over| {
         arrival.hovered.set(over);
+        w.set(hovered, over);
         if !over && let Some(rows) = arrival.waiting.take() {
             w.set(p.rows, rows);
         }
@@ -564,12 +596,19 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     } else {
         r.title.as_str()
     };
-    let name = w.label(
-        first,
-        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-        look::text(look::BODY, look::INK),
-        title,
-    );
+    // A wrapped title used to push the activity (or source) out of the
+    // 44 px row. Keep both labels to one line, with the full text still
+    // available in the accessible name and tooltip.
+    let one_line = |w: &mut World, parent, size: f32, colour, text: &str| {
+        let slot = line_slot(w, parent, size);
+        w.label(
+            slot,
+            LayoutStyle::default().w(Sizing::Fill(1.)),
+            look::text(size, colour),
+            text,
+        )
+    };
+    let name = one_line(w, first, look::BODY, look::INK, title);
     if attention {
         w.set_text_faces(name, Some(Arc::from([(0..title.len(), face_bits::BOLD)])));
     }
@@ -580,19 +619,8 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         look::text(look::SMALL, SECONDARY),
         &at,
     );
-    let second = if let Some(talk) = r.talking() {
-        talk
-    } else if r.words.is_empty() {
-        r.source_title.clone()
-    } else {
-        r.said()
-    };
-    w.label(
-        words,
-        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-        look::text(look::SMALL, SECONDARY),
-        &second,
-    );
+    let second = activity_line(r, &at);
+    one_line(w, words, look::SMALL, SECONDARY, &second);
     let (source, id) = (r.source.clone().unwrap_or_default(), r.thread.clone());
     let panel = p.clone();
     look::make_button(w, line, Some(title.into()), move |w| {
@@ -778,15 +806,17 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                     });
                 });
             }
+            // Each filter needs the full sidebar width, including its popup.
+            let filters = look::column(w, slot, 4.);
             for record in [true, false] {
                 // Record, Protein, participant, then this workspace (Fiote.md, Sidebar).
                 if !record {
-                    protein(w, line, query, proteins);
+                    protein(w, filters, query, proteins);
                 }
                 let (choices, known, chosen) = (options.clone(), options.clone(), options.clone());
                 let combo = lince_controls::dropdown(
                     w,
-                    line,
+                    filters,
                     lince_controls::DropdownDef {
                         name: if record { "Record" } else { "Participant" },
                         placeholder: if record { "Any Record" } else { "Anyone" },
@@ -823,7 +853,7 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                 );
                 quiet_combo(w, combo);
             }
-            this_workspace(w, line, query);
+            this_workspace(w, filters, query);
         });
     });
     let (total, names, loaded) = (p.total, known, p.listed);
@@ -1032,10 +1062,9 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         );
         let panel = p.clone();
         look::make_button(w, n, Some(name.into()), move |w| {
-            // The open section's own button returns it to its first page.
-            if w.peek(panel.page) == Some(Page::Settings(section)) {
-                settings::root(&panel, w, section);
-            }
+            // Explicit navigation starts at the list, even after visiting another
+            // section. Direct links and Connect's return path still open a detail.
+            settings::root(&panel, w, section);
             panel.open_page(w, Page::Settings(section))
         });
         look::hover_visual(
@@ -1092,9 +1121,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
 /// The button beside a page's title that opens the sidebar as a drawer.
 pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str) {
     let drawer = p.drawer;
-    let n = icon_plain(w, parent, Icon::Previous, name, move |w| {
-        w.set(drawer, true)
-    });
+    let n = icon_plain(w, parent, Icon::Sidebar, name, move |w| w.set(drawer, true));
     p.drawer_button.set(n);
     // The heading after it starts 8 px on (its row has no gap of its own).
     if w.rows.children(parent).count() == 1 {
@@ -1234,6 +1261,27 @@ fn workspace_records(w: &mut World) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stopped_thread_only_gives_the_same_time_once() {
+        let mut row = Row {
+            participants: vec![Person {
+                activity: "stopped".into(),
+                ..Default::default()
+            }],
+            words: "Stopped · 10:42".into(),
+            ..Default::default()
+        };
+        let activity = activity_line(&row, "10:42");
+        assert_eq!(
+            spoken(&row, "Plan", &activity, "10:42"),
+            "Plan · Stopped · 10:42"
+        );
+        assert_eq!(activity_line(&row, "Mon"), "Stopped · 10:42");
+        assert_eq!(activity_line(&row, "10:48"), "Stopped · 10:42");
+        row.source_title = std::mem::take(&mut row.words);
+        assert_eq!(activity_line(&row, "10:42"), "Stopped · 10:42");
+    }
 
     fn rows(threads: &[&str]) -> Vec<Row> {
         threads

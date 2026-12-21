@@ -1,0 +1,92 @@
+# The Message field must reveal the caret in a long draft both when
+# starting a conversation and when writing in an existing thread.
+# Measure against To and Send so the check follows the actual viewport.
+case fiote_drafts
+tags fiote design
+output 1600x900
+timeout 35
+patience 12
+
+place "Fiote Castle"
+wait for group "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+wait rest
+click field "Message" in "Fiote Castle"
+type "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
+wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
+wait rest
+expect field "Message" in "Fiote Castle" above button "Send" in "Fiote Castle" gap 7 within 2
+snapshot "new-bottom"
+expect button "Send" in "Fiote Castle" inside
+key Ctrl+Home
+wait rest
+expect button "To" in "Fiote Castle" above field "Message" in "Fiote Castle" gap 3 within 2
+snapshot "new-start"
+expect button "Send" in "Fiote Castle" inside
+key Ctrl+End
+type " labelled Details."
+wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details."
+wait rest
+expect field "Message" in "Fiote Castle" above button "Send" in "Fiote Castle" gap 7 within 2
+snapshot "new-edited"
+expect button "Send" in "Fiote Castle" inside
+
+# Setup leaves this draft unsent. Returning with the pointer must show
+# the insertion point even before the first key is pressed.
+key Enter
+wait for field "Search providers" in "Fiote Castle"
+click button "← New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect list "Threads" in "Fiote Castle" value "1 thread"
+wait rest
+expect field "Message" in "Fiote Castle" above button "Send" in "Fiote Castle" gap 7 within 2
+snapshot "new-restored"
+type " Now."
+wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details. Now."
+key Ctrl+A
+key Backspace
+wait for field "Message" in "Fiote Castle" value ""
+wait rest
+expect field "Message" in "Fiote Castle" height 34
+expect button "Send" in "Fiote Castle" inside
+
+# Repeat in the existing conversation. The draft stays local.
+click button "Thread 1*" in "Fiote Castle"
+wait for button "Thread menu" in "Fiote Castle"
+wait rest
+click field "Message" in "Fiote Castle"
+type "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
+wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
+wait rest
+expect field "Message" in "Fiote Castle" above button "Send message" in "Fiote Castle" gap 3 within 2
+snapshot "existing-bottom"
+expect button "Send message" in "Fiote Castle" inside
+key Ctrl+Home
+wait rest
+expect button "To" in "Fiote Castle" above field "Message" in "Fiote Castle" gap 3 within 2
+snapshot "existing-start"
+expect button "Send message" in "Fiote Castle" inside
+key Ctrl+End
+type " labelled Details."
+wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details."
+wait rest
+expect field "Message" in "Fiote Castle" above button "Send message" in "Fiote Castle" gap 3 within 2
+snapshot "existing-edited"
+expect button "Send message" in "Fiote Castle" inside
+
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "← Thread 1" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+wait rest
+expect field "Message" in "Fiote Castle" above button "Send message" in "Fiote Castle" gap 3 within 2
+snapshot "existing-restored"
+type " Now."
+wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details. Now."
+key Ctrl+A
+key Backspace
+wait for field "Message" in "Fiote Castle" value ""
+wait rest
+expect field "Message" in "Fiote Castle" height 34
+expect button "Send message" in "Fiote Castle" inside

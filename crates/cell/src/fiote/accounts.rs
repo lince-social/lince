@@ -11,7 +11,7 @@ use fiote::{
         check::Stage,
         discovery::{Availability, Discovery},
     },
-    config::{Account, AccountState, ModelChoice, ThreadChoice},
+    config::{Account, AccountState, Failure, ModelChoice, Repair, ThreadChoice},
     connection::{Check, Connection, Profile, Profiles},
 };
 use sha2::{Digest, Sha256};
@@ -37,6 +37,9 @@ struct Choices {
     favorites: Vec<String>,
     #[serde(default)]
     default_model: Option<String>,
+    /// Only an ID entered by hand can be offered without a provider catalog.
+    #[serde(default)]
+    typed_default: bool,
 }
 
 /// One account while the list is gathered.
@@ -57,7 +60,7 @@ struct Gathered {
 /// The account a connection uses: its credential slot for a model, its executable for an agent
 /// program. Neither holds a secret: a slot is the provider, sign-in method, endpoint and account
 /// identifier, and a valid endpoint carries no credentials.
-fn account_id(connection: &Connection) -> String {
+pub(super) fn account_id(connection: &Connection) -> String {
     match connection {
         Connection::Model { settings } => credentials::slot(settings),
         Connection::Harness { config } => format!("harness:{}", config.command.display()),
@@ -176,10 +179,14 @@ fn host(endpoint: &str) -> String {
         .to_owned()
 }
 
-/// What an account that reaches a custom endpoint is called: what it is and where, "Custom
-/// endpoint · 127.0.0.1:8080", whichever provider's protocol it speaks.
-fn custom_label(endpoint: &str) -> String {
-    format!("Custom endpoint · {}", host(endpoint))
+/// Keep the service people picked when they enter their own Ollama address.
+fn custom_label(provider: &str, endpoint: &str) -> String {
+    let service = if provider == "ollama" {
+        "Ollama"
+    } else {
+        "Custom endpoint"
+    };
+    format!("{service} · {}", host(endpoint))
 }
 
 /// The name of an agent program's executable.
@@ -248,6 +255,7 @@ impl Host {
             model,
             reasoning: config.settings.reasoning.clone(),
             fast: config.settings.fast,
+            chat_only: false,
         }))
     }
 
@@ -283,7 +291,7 @@ impl Host {
                 match self.catalog.descriptor(&settings.provider) {
                     Ok(descriptor) => {
                         account.provider_label = if self.catalog.custom_endpoint(settings) {
-                            custom_label(&settings.endpoint)
+                            custom_label(&account.provider, &settings.endpoint)
                         } else {
                             descriptor.label.clone()
                         };
@@ -330,18 +338,12 @@ impl Host {
         for choice in self.fiote_choices().await? {
             let record = choice.record;
             // A Fiote whose saved connections cannot be read still shows what it uses.
-            let connections = self.profile_status(&record).unwrap_or_default();
-            let checked = connections.check.and_then(|check| {
-                let path = self.path(&record).ok()?.with_extension("check.json");
-                let at = std::fs::metadata(path)
-                    .and_then(|metadata| metadata.modified())
-                    .ok()?;
-                Some((at, check))
-            });
+            let profiles = self.profiles(&record).unwrap_or_default();
             let mut using = None;
-            for profile in connections.profiles.entries {
+            for profile in profiles.entries {
                 let id = account_id(&profile.connection);
-                if connections.profiles.selected.as_ref() == Some(&profile.id) {
+                let selected = profiles.selected.as_ref() == Some(&profile.id);
+                if selected {
                     using = Some(id.clone());
                 }
                 let entry = found.entry(id).or_insert_with(|| {
@@ -349,11 +351,18 @@ impl Host {
                     gathered.profile = Some((profile.id.clone(), profile.name.clone()));
                     gathered
                 });
-                if let Some((at, check)) = &checked
-                    && check.profile == profile.id
-                    && entry.checked.as_ref().is_none_or(|(newest, _)| newest < at)
+                if entry.account.connection_record.is_none()
+                    || (selected && entry.account.used_by.is_empty())
                 {
-                    entry.checked = Some((*at, check.clone()));
+                    entry.account.connection_record = Some(record.clone());
+                }
+                if let Some((at, check)) = self.profile_check(&record, &profile).await
+                    && entry
+                        .checked
+                        .as_ref()
+                        .is_none_or(|(newest, _)| *newest < at)
+                {
+                    entry.checked = Some((at, check));
                 }
             }
             // What the Fiote uses now, also when it saved no connection for it.
@@ -433,9 +442,8 @@ impl Host {
         match &gathered.connection {
             Connection::Model { settings } => {
                 let native = fiote::communication::native::has_native_login(settings);
-                let needs_key = self.catalog.method(settings).map_or(true, |method| {
-                    method.kind != fiote::adapters::AuthKind::None
-                });
+                account.auth_kind = self.catalog.method(settings).ok().map(|method| method.kind);
+                let needs_key = account.auth_kind != Some(fiote::adapters::AuthKind::None);
                 let slot = credentials::slot(settings);
                 account.state = if needs_key {
                     saved_at = self.credentials.saved_at(&slot).await.ok().flatten();
@@ -495,13 +503,19 @@ impl Host {
             account.state = AccountState::Pending;
         }
         if let Some((at, check)) = &gathered.checked {
-            account.checked_at = Some(chrono::DateTime::<chrono::Utc>::from(*at).to_rfc3339());
-            if account.detail.is_empty() {
-                account.detail = check.detail.clone();
-            }
             account.models = listed(check);
             let current = saved_at.is_none_or(|saved| saved <= *at);
-            if account.state == AccountState::Ready {
+            // Retain the model list after rotating an API key. Only a
+            // response using the new key can confirm that it works.
+            let replaced_key =
+                !current && account.auth_kind == Some(fiote::adapters::AuthKind::ApiKey);
+            if !replaced_key {
+                account.checked_at = Some(chrono::DateTime::<chrono::Utc>::from(*at).to_rfc3339());
+                if account.detail.is_empty() {
+                    account.detail = check.detail.clone();
+                }
+            }
+            if !replaced_key && account.state == AccountState::Ready {
                 // Only a real answer earns "Answered"; a listed catalog proves no entitlement.
                 if check.ready && check.stage == Stage::Inference {
                     account.state = AccountState::Answered;
@@ -509,6 +523,13 @@ impl Host {
                     account.state = match check.stage {
                         Stage::Configuration => AccountState::Ready,
                         Stage::Authentication => AccountState::SignInAgain,
+                        Stage::Inference if account.route == "model" => {
+                            match Failure::of_reply(&check.detail).repair {
+                                Repair::ChooseModel => AccountState::Ready,
+                                Repair::SignIn => AccountState::SignInAgain,
+                                Repair::Retry => AccountState::Unreachable,
+                            }
+                        }
                         _ => AccountState::Unreachable,
                     };
                 }
@@ -516,7 +537,14 @@ impl Host {
         }
         if let Some(choices) = preferences.accounts.get(&account.id) {
             account.favorites = choices.favorites.clone();
-            account.default_model = choices.default_model.clone();
+            account.default_model = choices
+                .default_model
+                .as_ref()
+                .filter(|id| {
+                    (choices.typed_default && account.models.is_empty())
+                        || account.models.iter().any(|model| model.id == id.as_str())
+                })
+                .cloned();
         }
         account
     }
@@ -547,15 +575,31 @@ impl Host {
                 .then_with(|| a.hint.cmp(&b.hint))
                 .then_with(|| a.id.cmp(&b.id))
         });
+        // A gateway may serve several catalogs at different paths on one
+        // host. Show the path only when the host alone would be ambiguous.
+        for group in accounts.chunk_by_mut(|a, b| a.provider_label == b.provider_label) {
+            if group.len() > 1
+                && group[0].provider_label == custom_label(&group[0].provider, &group[0].endpoint)
+            {
+                for account in group {
+                    if let Some((_, address)) = account.endpoint.split_once("://")
+                        && let Some((_, path)) = address.split_once('/')
+                    {
+                        account.provider_label.push('/');
+                        account.provider_label.push_str(path.trim_end_matches('/'));
+                    }
+                }
+            }
+        }
         Ok(accounts)
     }
 
     /// Gives `record` an account another Fiote already uses, without signing in again: the
     /// credential belongs to the account, not to a Fiote. The connection is copied into this
     /// Fiote's connections when missing and selected. An empty `model` keeps this Fiote's model
-    /// when the account offers it, else takes the account's default, its first listed model or
-    /// the model the other Fiote uses. This Fiote keeps its folder, and its On or Off when it
-    /// had a connection; one without starts on. Returns what was saved, read back, in words.
+    /// when the account offers it, else takes the account's default or its first listed model.
+    /// An unchecked connection can still supply its configured model. This Fiote keeps its
+    /// folder and enabled setting. A Fiote with no previous connection starts on.
     pub(super) async fn use_account(
         &self,
         record: &str,
@@ -563,6 +607,7 @@ impl Host {
         model: &str,
     ) -> Result<String, String> {
         self.record(record).await?;
+        let _profile_lock = self.profile_lock.lock().await;
         let preferences = self.preferences();
         let gathered = self
             .gather()
@@ -584,21 +629,16 @@ impl Host {
                 let offered = |id: &str| described.models.iter().any(|model| model.id == id);
                 let model = if !model.trim().is_empty() {
                     model.trim().to_owned()
-                } else if let Some(current) = current.filter(|current| {
-                    !current.model.is_empty()
-                        && (offered(&current.model)
-                            || (described.models.is_empty()
-                                && credentials::slot(current) == account))
-                }) {
+                } else if let Some(current) = current.filter(|current| offered(&current.model)) {
                     current.model.clone()
-                } else if let Some(default) = described.default_model.clone() {
-                    default
+                } else if let Some(default) = described.default_model.as_ref() {
+                    default.clone()
                 } else if let Some(first) = described.models.first() {
                     first.id.clone()
-                } else if !source.model.is_empty() {
+                } else if gathered.checked.is_none() && !source.model.is_empty() {
                     source.model.clone()
                 } else {
-                    return Err("Check this account to list its models, then choose one.".into());
+                    return Err("Check this account to list its models or enter a model identifier in Providers.".into());
                 };
                 // Thinking, speed and context stay this Fiote's; configuring fits them to the
                 // model and says what changed.
@@ -623,8 +663,7 @@ impl Host {
             }
             other => other,
         };
-        let _profile_lock = self.profile_lock.lock().await;
-        let mut profiles = self.profile_status(record)?.profiles;
+        let mut profiles = self.profiles(record)?;
         let existing = profiles
             .entries
             .iter()
@@ -744,7 +783,7 @@ impl Host {
         let label = self.gathered(connection.clone(), "").account.provider_label;
         let profile = {
             let _profile_lock = self.profile_lock.lock().await;
-            let mut profiles = self.profile_status(record)?.profiles;
+            let mut profiles = self.profiles(record)?;
             let index = match profiles
                 .entries
                 .iter()
@@ -774,19 +813,37 @@ impl Host {
         };
         let check =
             fiote::communication::check::probe(&profile, &self.catalog, credential.as_ref()).await;
-        save(&self.path(record)?.with_extension("check.json"), &check)?;
-        // An account that listed no model is kept for later; any other refusal is said as is.
-        match self.use_account(record, &account, "").await {
-            Ok(words) => Ok(words),
-            Err(_) if !check.ready => Ok(format!(
+        {
+            // A slow probe must not reattach a catalog after the account was
+            // removed or the connection was repurposed.
+            let _lock = self.profile_lock.lock().await;
+            if !self
+                .profiles(record)?
+                .entries
+                .iter()
+                .any(|saved| saved.id == profile.id && account_id(&saved.connection) == account)
+            {
+                return Err("This account is no longer on this computer.".into());
+            }
+            self.save_profile_check(record, &profile, &check)?;
+        }
+        // Connecting does not opt into an old model when discovery failed
+        // or the refreshed catalog was empty. A typed ID is a separate choice.
+        if !check.ready {
+            return Ok(format!(
                 "{label} is kept, but its models could not be listed: {}",
                 check.detail
-            )),
-            Err(_) if listed(&check).is_empty() => Ok(format!(
-                "{label} is kept, but it listed no models. Choose one on its page."
-            )),
-            Err(error) => Err(error),
+            ));
         }
+        if listed(&check).is_empty() {
+            if settings.provider.0 == "ollama" {
+                return Ok("Ollama is running but has no models. Install a model on this server, then click Connect again.".into());
+            }
+            return Ok(format!(
+                "{label} is kept, but it listed no models. Enter a model identifier on its page."
+            ));
+        }
+        self.use_account(record, &account, "").await
     }
 
     /// Stars or unstars a model of an account, or makes it the account's default for new
@@ -802,10 +859,22 @@ impl Host {
         if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) {
             return Err("Choose a model identifier of at most 256 bytes.".into());
         }
-        if !self.gather().await?.contains_key(account) {
-            return Err("This account is no longer on this computer.".into());
-        }
         let _profile_lock = self.profile_lock.lock().await;
+        let gathered = self
+            .gather()
+            .await?
+            .remove(account)
+            .ok_or("This account is no longer on this computer.")?;
+        let models = gathered
+            .checked
+            .as_ref()
+            .map(|(_, check)| listed(check))
+            .unwrap_or_default();
+        if default && !models.is_empty() && !models.iter().any(|m| m.id == model) {
+            return Err(
+                "This model is no longer listed. Choose another model in Providers.".into(),
+            );
+        }
         let mut preferences = self.preferences();
         let choices = preferences.accounts.entry(account.to_owned()).or_default();
         match favorite {
@@ -820,6 +889,7 @@ impl Host {
         }
         if default {
             choices.default_model = Some(model.to_owned());
+            choices.typed_default = models.is_empty();
         }
         save(&self.directory.join(PREFERENCES), &preferences)
     }

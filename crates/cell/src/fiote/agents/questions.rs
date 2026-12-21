@@ -154,14 +154,17 @@ pub(super) async fn ask(
 }
 
 impl Agents {
-    pub async fn questions(&self, record: &str) -> Vec<fiote::config::PrivateQuestion> {
+    pub(in crate::fiote) async fn questions(
+        &self,
+        scope: Scope<'_>,
+    ) -> Vec<fiote::config::PrivateQuestion> {
         let connections: Vec<_> = self
             .discovery
             .lock()
             .await
             .iter()
-            .filter(|(key, _)| key.as_str() == record)
-            .map(|(_, (_, connection))| (None, connection.clone()))
+            .filter(|(key, _)| scope.includes(key, None))
+            .map(|(key, (_, connection))| (key.clone(), None, connection.clone()))
             .collect();
         let mut connections = connections;
         connections.extend(
@@ -169,18 +172,26 @@ impl Agents {
                 .lock()
                 .await
                 .iter()
-                .filter(|(_, runtime)| runtime.record == record)
-                .map(|((thread, _), runtime)| (Some(thread.clone()), runtime.connection.clone())),
+                .filter(|((thread, _), runtime)| scope.includes(&runtime.record, Some(thread)))
+                .map(|((thread, _), runtime)| {
+                    (
+                        runtime.record.clone(),
+                        Some(thread.clone()),
+                        runtime.connection.clone(),
+                    )
+                }),
         );
         let mut result = Vec::new();
-        for (thread, connection) in connections {
+        for (record, thread, connection) in connections {
             for request in connection.questions().await {
                 result.push(fiote::config::PrivateQuestion {
+                    record: record.clone(),
                     thread: thread.clone(),
                     request,
                 });
             }
         }
+        result.sort_by(|a, b| a.request.id.cmp(&b.request.id));
         result
     }
 

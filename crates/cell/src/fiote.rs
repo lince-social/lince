@@ -238,7 +238,7 @@ impl Host {
         let live = (
             self.agents.info(record).await,
             self.agents.activity(record).await,
-            self.agents.questions(record).await,
+            self.agents.questions(agents::Scope::Record(record)).await,
             self.tool_connections(record).await,
             self.task_entries(record).await,
         );
@@ -275,6 +275,14 @@ impl Host {
             .collect();
         waiting.sort();
         waiting.hash(&mut hasher);
+        let scope = agents::Scope::Thread(thread);
+        let pending = (
+            self.agents.activity_in(scope).await,
+            self.agents.questions(scope).await,
+        );
+        serde_json::to_string(&pending)
+            .unwrap_or_default()
+            .hash(&mut hasher);
         self.talks
             .lock()
             .await
@@ -467,6 +475,15 @@ impl Host {
             None => false,
         };
         let instructions = self.prompt_sources(record).await;
+        let working_directory = self.working_directory_status(record).await;
+        let agent_info = self
+            .agents
+            .visible_info(
+                record,
+                config.as_ref().and_then(|c| c.agent.as_ref()),
+                working_directory.effective.as_deref(),
+            )
+            .await;
         Ok(Status {
             assistant_reply: None,
             tool_history: None,
@@ -474,8 +491,8 @@ impl Host {
             assistant_request: None,
             intake: self.intake_selection().await?,
             handoffs: self.handoff_receipts(None, Some(record)).await?,
-            working_directory: self.working_directory_status(record).await,
-            connections: self.profile_status(record)?,
+            working_directory,
+            connections: self.profile_status(record).await?,
             activations: self
                 .engine
                 .fiote_activations(record)
@@ -484,7 +501,7 @@ impl Host {
                 .into_iter()
                 .map(|activation| serde_json::to_value(activation).map_err(|e| e.to_string()))
                 .collect::<Result<_, _>>()?,
-            questions: self.agents.questions(record).await,
+            questions: self.agents.questions(agents::Scope::Record(record)).await,
             usage: Vec::new(),
             agent_session: None,
             session: None,
@@ -494,7 +511,7 @@ impl Host {
             fiotes: self.fiote_choices().await?,
             tasks: self.task_sessions(record).await?,
             agent: config.as_ref().and_then(|config| config.agent.clone()),
-            agent_info: self.agents.info(record).await,
+            agent_info,
             agent_activity: self.agents.activity(record).await,
             tool_connections: self.tool_connections(record).await,
             record: record.into(),
@@ -656,10 +673,9 @@ impl Host {
             ));
         }
         if config.agent.is_none()
-            && let Ok(connections) = self.profile_status(record)
-            && let Some(selected) = &connections.profiles.selected
-            && let Some(profile) = connections
-                .profiles
+            && let Ok(profiles) = self.profiles(record)
+            && let Some(selected) = &profiles.selected
+            && let Some(profile) = profiles
                 .entries
                 .iter()
                 .find(|profile| &profile.id == selected)
@@ -686,6 +702,30 @@ impl Host {
             .await;
         if let Err(error) = result {
             tracing::warn!(%error, "Could not stop Fiote");
+            return;
+        }
+        // The Cell closes the store after this returns. A stopped reply needs
+        // its own write scope to save the interruption and close its tools,
+        // so wait only after releasing the access gate above.
+        let mut changes = self.changes();
+        let finished = async {
+            loop {
+                let stopping = self
+                    .running
+                    .lock()
+                    .await
+                    .values()
+                    .any(|run| *run.stop.borrow());
+                if !stopping || changes.changed().await.is_err() {
+                    break;
+                }
+            }
+        };
+        if tokio::time::timeout(std::time::Duration::from_secs(5), finished)
+            .await
+            .is_err()
+        {
+            tracing::warn!("Fiote replies still closing at shutdown");
         }
     }
 
@@ -702,7 +742,8 @@ impl Host {
         }
         let running = self.running.lock().await;
         for run in running.values() {
-            let _ = run.stop.send(true);
+            // A turn may already have dropped its receiver while saving its final message.
+            run.stop.send_replace(true);
         }
         self.waiting.lock().await.clear();
         self.changes.bump();
@@ -985,9 +1026,10 @@ impl Service for Host {
                 recipients,
                 choices,
             } => {
-                let thread = self.new_thread(source, title, recipients, choices).await?;
+                let (thread, source) = self.new_thread(source, title, recipients, choices).await?;
                 return Ok(Status {
                     opened_thread: Some(thread),
+                    opened_source: Some(source),
                     ..Default::default()
                 });
             }
@@ -1041,6 +1083,12 @@ impl Host {
             thread: thread.into(),
         }))
         .await
+    }
+
+    async fn thread_requests(&self, thread: &str, status: &mut Status) {
+        let scope = agents::Scope::Thread(thread);
+        status.agent_activity = self.agents.activity_in(scope).await;
+        status.questions = self.agents.questions(scope).await;
     }
 
     async fn handle_record(&self, request: Request) -> Result<Status, String> {
@@ -1143,7 +1191,11 @@ impl Host {
 
             Request::InspectThread { thread } => match self.thread_fiote_of(&thread).await? {
                 Some(fiote) => fiote,
-                None => return self.people_status(&thread).await,
+                None => {
+                    let mut status = self.people_status(&thread).await?;
+                    self.thread_requests(&thread, &mut status).await;
+                    return Ok(status);
+                }
             },
             Request::Activate {
                 record,
@@ -1251,7 +1303,8 @@ impl Host {
             }
             Request::AgentLogout { record } => {
                 self.logout_agent(&record).await?;
-                saved = Some("Signed out".into());
+                saved =
+                    Some("Signed out of the agent. Your provider may still be signed in.".into());
                 record
             }
             Request::AgentAuthenticate { record, method } => {
@@ -1517,6 +1570,7 @@ impl Host {
             status.accounts = self.accounts().await?;
         }
         if let Some(thread) = inspected {
+            self.thread_requests(&thread, &mut status).await;
             status.agent_session = self.agent_session_status(&thread, &record).await?;
             status.usage = usage::read(&usage::path(&self.directory, &thread, &record))?;
             if let Some(snapshot) = self.instruction_snapshot(&thread, &record)? {
@@ -1815,7 +1869,7 @@ impl Host {
             store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
                 .await
                 .map_err(|error| error.to_string())?;
-        if let Some(policy) = &laboratory {
+        let chat_only = if let Some(policy) = &laboratory {
             if policy["record"] != record.uid {
                 return Err("Laboratory thread belongs to another Fiote.".into());
             }
@@ -1823,10 +1877,11 @@ impl Host {
                 .map_err(|_| "Invalid Laboratory connection settings.")?;
             config.agent = None;
             self.catalog.validate(&mut config.settings)?;
+            false
         } else {
             self.apply_thread_choice(thread, &record.uid, &mut config)
-                .await?;
-        }
+                .await?
+        };
         if self.record(&config.author).await?.kind != RecordKind::Person.as_str() {
             return Err("Fiote's author must be a Person or Agent Record.".into());
         }
@@ -1859,9 +1914,13 @@ impl Host {
                 content: content.to_vec(),
             }
         });
-        let system = self.session_instructions(&record.uid, thread).await?;
+        let system = self
+            .reply_instructions(&record.uid, thread, chat_only)
+            .await?;
+        let in_thread = laboratory.is_none();
+        let with_tools = in_thread && !chat_only;
         let mut tools = Registry::default();
-        if laboratory.is_none()
+        if with_tools
             && let Some((directory, _)) = self.effective_working_directory(&record.uid).await?
         {
             tools.register_workspace(&directory)?;
@@ -1879,24 +1938,23 @@ impl Host {
         .with_instructions(system.clone());
         let native = native.with_fiote_service(Arc::new(self.clone()));
         native.register(&mut tools);
-        if laboratory.is_none()
-            && forwarded.is_none()
-            && task.is_none()
-            && self.engine.workspace_attached()
-        {
+        if with_tools && forwarded.is_none() && task.is_none() && self.engine.workspace_attached() {
             tools.register(workspace_tool::Desktop {
                 engine: self.engine.clone(),
                 agent: config.author.clone(),
                 record: record.uid.clone(),
+                who: record.head.clone(),
                 thread: thread.into(),
             });
         }
-        let laboratory_tools = laboratory.as_ref().map(|_| Registry::default());
+        // Output still uses the native message writer. Give the model a separate,
+        // empty registry so an unsolicited tool call cannot dispatch anything.
+        let no_tools = (!with_tools).then(Registry::default);
         self.save_context(
             thread,
             &record.uid,
             &[],
-            laboratory_tools.as_ref().unwrap_or(&tools),
+            no_tools.as_ref().unwrap_or(&tools),
         )
         .await?;
         let driver = self.catalog.driver(&config.settings.provider).cloned();
@@ -2093,7 +2151,7 @@ impl Host {
                 tools: &tools,
                 message: &reply,
                 text: Default::default(),
-                timeline: laboratory_tools.is_none().then(|| timeline::Timeline {
+                timeline: in_thread.then(|| timeline::Timeline {
                     root: reply.clone(),
                     engine: timeline_engine,
                     tools: &tools,
@@ -2107,16 +2165,29 @@ impl Host {
                         closed: false,
                         message_id: None,
                         calls: HashMap::new(),
+                        rejected_changes: Vec::new(),
                     }),
                 }),
             };
+            let model_tools = no_tools.as_ref().unwrap_or(&tools);
             let result = match attached {
+                Ok(()) if output.timeline.is_some() => {
+                    fiote::runtime::run_in_thread(
+                        provider.as_ref(),
+                        &system,
+                        messages,
+                        model_tools,
+                        receiver,
+                        &output,
+                    )
+                    .await
+                }
                 Ok(()) => {
                     fiote::runtime::run_streamed(
                         provider.as_ref(),
                         &system,
                         messages,
-                        laboratory_tools.as_ref().unwrap_or(&tools),
+                        model_tools,
                         receiver,
                         &output,
                     )
@@ -2135,11 +2206,22 @@ impl Host {
                 Ok(body) => (body, MessageState::Finished),
                 Err(error) => {
                     let partial = output.text.lock().await.clone();
+                    // Native conversations already show each tool's outcome
+                    // next to its speaker. A deliberate stop needs no second
+                    // list of internal call IDs or failure heading.
+                    let ending = if output.timeline.is_some()
+                        && *this_run.borrow()
+                        && error.starts_with("Stopped by you.")
+                    {
+                        "Stopped by you.".to_owned()
+                    } else {
+                        format!("Fiote stopped: {error}")
+                    };
                     (
                         if partial.is_empty() {
-                            format!("Fiote stopped: {error}")
+                            ending
                         } else {
-                            format!("{partial}\n\nFiote stopped: {error}")
+                            format!("{partial}\n\n{ending}")
                         },
                         MessageState::Interrupted,
                     )

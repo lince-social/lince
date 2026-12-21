@@ -1,6 +1,6 @@
 // non-lean-yet
 
-use std::{collections::HashSet, time::Duration};
+use std::collections::HashSet;
 
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -129,6 +129,28 @@ pub async fn run_streamed(
     })
 }
 
+/// The native thread already records and displays every call. Return the
+/// failure reason without appending a second list of internal identifiers.
+pub async fn run_in_thread(
+    provider: &dyn Provider,
+    system: &str,
+    messages: Vec<Message>,
+    tools: &Registry,
+    stop: watch::Receiver<bool>,
+    output: &dyn TextOutput,
+) -> Result<String, String> {
+    turn(
+        provider,
+        system,
+        messages,
+        tools,
+        stop,
+        &mut Vec::new(),
+        output,
+    )
+    .await
+}
+
 struct Prefix<'a> {
     text: &'a str,
     output: &'a dyn TextOutput,
@@ -189,6 +211,8 @@ async fn turn(
     // One visual observation belongs to the next inference only. Do not
     // serialize it to chat history, receipts, traces, or compaction input.
     let mut workspace_frame: Option<Message> = None;
+    let mut rejected_changes = std::collections::VecDeque::new();
+    let mut workspace_attempts = WorkspaceAttempts::default();
     let mut force_compact = false;
     let mut overflow_retried = false;
     loop {
@@ -212,10 +236,11 @@ async fn turn(
             text: &text,
             output,
         };
+        let limit = provider.stream_timeout();
         let reply = tokio::select! {
             _ = stop.changed() => return Err("Stopped by you.".into()),
-            result = tokio::time::timeout(Duration::from_secs(120), provider.stream(system, &projected, &definitions, &progress)) => {
-                result.map_err(|_| "The provider did not reply within two minutes.".to_string())?
+            result = tokio::time::timeout(limit, provider.stream(system, &projected, &definitions, &progress)) => {
+                result.map_err(|_| format!("The provider did not finish its reply within {} seconds.", limit.as_secs()))?
             }
         };
         drop(projected);
@@ -293,6 +318,11 @@ async fn turn(
                 );
             }
             output.tool_pending(&call).await?;
+            let workspace_write = call.name == "lince_workspace"
+                && matches!(
+                    call.arguments["op"].as_str(),
+                    Some("edit" | "save" | "add" | "undo")
+                );
             let mut result = if call.name == receipts::READ_TOOL_OUTPUT
                 && let Some(tool_outputs) = &tool_outputs
             {
@@ -308,6 +338,15 @@ async fn turn(
                 }
             };
             workspace_frame = observation(provider, &call.name, &mut result);
+            if call.name == "lince_workspace" {
+                workspace_attempts.record(workspace_write, &result);
+            }
+            if call.name == "lince_workspace"
+                && result["ok"] == false
+                && let Some(retry) = wording_retry(&messages, &result)
+            {
+                result["if_only_wording_was_requested"] = retry;
+            }
             let diff = if matches!(
                 call.name.as_str(),
                 "create_file" | "write_file" | "edit_file" | "run_command"
@@ -344,7 +383,195 @@ async fn turn(
                     .await;
             }
         }
+        // A provider can alternate between two invalid versions of an
+        // edit under fresh call IDs. Check after recording both results
+        // so a stopped reply leaves no unfinished calls in the journal.
+        if let Some(rejected) = rejected_change(&messages) {
+            if rejected_changes.contains(&rejected) {
+                return Err(
+                    "The same workspace change failed twice. Earlier edits are still in place."
+                        .into(),
+                );
+            }
+            if rejected_changes.len() == 2 {
+                rejected_changes.pop_front();
+            }
+            rejected_changes.push_back(rejected);
+        } else {
+            rejected_changes.clear();
+        }
+        if workspace_attempts.failures >= 4 {
+            return Err(
+                "Fiote couldn't finish this change after four attempts. Earlier edits are safe. Check the canvas and ask for one change at a time.".into(),
+            );
+        }
+        if workspace_attempts.stalled >= 8 {
+            return Err(
+                "Fiote kept checking the same canvas after a failed change. Earlier edits are safe. Check the canvas and ask for one change at a time.".into(),
+            );
+        }
     }
+}
+
+/// A model can keep inspecting the same canvas and vary the failed request
+/// forever. Count rejected writes across reads, but allow fresh attempts
+/// after actual progress or a change of revision observed on the desktop.
+#[derive(Default)]
+struct WorkspaceAttempts {
+    revision: Option<String>,
+    failures: usize,
+    stalled: usize,
+}
+
+impl WorkspaceAttempts {
+    fn record(&mut self, write: bool, result: &Value) {
+        let view = &result["result"];
+        if result["ok"] == true && view["replayed"] != true {
+            // Saving a reusable component can leave the canvas unchanged.
+            // Replaying an earlier receipt or rewriting the same words can't
+            // buy another round of retries.
+            let saved = write && view["if_copy_requested"]["op"] == "add";
+            let mut progress = saved;
+            if let Some(revision) = view["revision"].as_str() {
+                progress |= match self.revision.as_deref() {
+                    Some(seen) => seen != revision,
+                    None => write && view["verified"] == true,
+                };
+                self.revision = Some(revision.to_owned());
+            }
+            if progress {
+                self.failures = 0;
+                self.stalled = 0;
+            }
+        } else if write && result["ok"] == false {
+            self.failures += 1;
+        }
+        if self.failures > 0 {
+            self.stalled += 1;
+        }
+    }
+}
+
+/// A provider sometimes resends every item of a list after reading a hand edit.
+/// Offer the changed words from its own request, never the person's corrections.
+/// This is only a suggestion. A new tool call must pass all the usual checks.
+fn wording_retry(messages: &[Message], failure: &Value) -> Option<Value> {
+    let error = failure["error"].as_str()?;
+    if !error.starts_with("This edit tried to recreate an existing piece.")
+        && !error.starts_with("A note was edited on the canvas.")
+        && !error.starts_with("The button could not be paired.")
+    {
+        return None;
+    }
+    // Use only the immediately preceding inspection in this turn. Never
+    // infer intent across a change of revision, subject or operation.
+    let [
+        ..,
+        Message::Assistant { calls: read, .. },
+        Message::Tool { id, name, result },
+        Message::Assistant { calls, .. },
+    ] = messages
+    else {
+        return None;
+    };
+    let ([read], [write]) = (read.as_slice(), calls.as_slice()) else {
+        return None;
+    };
+    let request = &write.arguments;
+    let view = &result["result"];
+    let revision = view["revision"].as_str()?;
+    if name != "lince_workspace"
+        || read.name != *name
+        || write.name != *name
+        || read.id != *id
+        || result["ok"] != true
+        || read.arguments["op"] != "inspect"
+        || request["op"] != "edit"
+        || request["revision"] != revision
+        || !read.arguments["subject"].is_null()
+        || !request["subject"].is_null()
+    {
+        return None;
+    }
+    let current = view["pieces"].as_array()?;
+    let mut seen = HashSet::new();
+    let mut words = Vec::new();
+    for item in request["pieces"].as_array()? {
+        let id = item["id"].as_str()?;
+        let text = item["text"].as_str()?;
+        let old = current.iter().find(|p| p["id"] == id)?;
+        if id == "subject"
+            || old["fiote_can_edit"] != true
+            || !seen.insert(id)
+            || item
+                .as_object()?
+                .iter()
+                .any(|(key, value)| match key.as_str() {
+                    "id" | "text" => false,
+                    "button" => !matches!(old["kind"].as_str(), Some("note" | "text")),
+                    "kind" | "target" | "group" => value != &old[key.as_str()],
+                    _ => true,
+                })
+        {
+            return None;
+        }
+        if old["edited_since_write"] != true && old["text"] != text {
+            words.push(json!({"id":id, "text":text}));
+        }
+        // A model may reuse the compact creation form. Resolve the button
+        // by its actual link, never by the spelling of its generated ID.
+        if let Some(label) = item.get("button") {
+            let label = label.as_str().filter(|s| !s.trim().is_empty())?;
+            let mut linked = current
+                .iter()
+                .filter(|p| p["kind"] == "square" && p["target"] == id);
+            let button = linked.next()?;
+            let key = button["id"].as_str()?;
+            if linked.next().is_some()
+                || key == "subject"
+                || button["fiote_can_edit"] != true
+                || !seen.insert(key)
+            {
+                return None;
+            }
+            if button["text"] != label {
+                words.push(json!({"id":key,"text":label}));
+            }
+        }
+    }
+    if words.is_empty() {
+        return None;
+    }
+    let retry = json!({"op":"edit","revision":revision,"pieces":words});
+    (retry.to_string().len() <= 4096).then_some(retry)
+}
+
+/// Only consecutive, single failed writes qualify. A new revision, a
+/// correction, a successful write or a fresh inspection permits progress.
+fn rejected_change(messages: &[Message]) -> Option<(Value, String)> {
+    let [
+        ..,
+        Message::Assistant { calls, .. },
+        Message::Tool { name, result, .. },
+    ] = messages
+    else {
+        return None;
+    };
+    let [call] = calls.as_slice() else {
+        return None;
+    };
+    if name != "lince_workspace"
+        || result["ok"] != false
+        || !matches!(
+            call.arguments["op"].as_str(),
+            Some("edit" | "save" | "add" | "undo")
+        )
+    {
+        return None;
+    }
+    let mut request = call.arguments.clone();
+    request.as_object_mut()?.remove("request_id");
+    Some((request, result["error"].as_str()?.to_owned()))
 }
 
 /// Only the native workspace tool can attach a rendered observation. Take the
@@ -380,6 +607,77 @@ mod workspace_tests {
     use super::*;
     use crate::provider::{Reply, ToolCall, ToolDefinition};
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn a_wording_retry_keeps_only_the_requested_changes_from_the_last_inspection() {
+        let ask = |id: &str, arguments: Value| Message::Assistant {
+            text: String::new(),
+            calls: vec![ToolCall {
+                id: id.into(),
+                name: "lince_workspace".into(),
+                arguments,
+                signatures: None,
+            }],
+        };
+        let inspect = ask("read", json!({"op":"inspect"}));
+        let view = Message::Tool {
+            id: "read".into(),
+            name: "lince_workspace".into(),
+            result: json!({"ok":true,"result":{"revision":"seen","pieces":[
+                {"id":"milk","kind":"note","text":"Private correction","edited_since_write":true,"fiote_can_edit":true},
+                {"id":"fruit","kind":"note","text":"Apples","fiote_can_edit":true},
+                {"id":"buy","kind":"square","text":"Buy apples","target":"fruit","fiote_can_edit":true},
+                {"id":"title","kind":"text","text":"Groceries","fiote_can_edit":true}
+            ]}}),
+        };
+        let edit = json!({"op":"edit","revision":"seen","pieces":[
+            {"id":"milk","kind":"note","text":"Milk"},
+            {"id":"fruit","kind":"note","text":"Pears"},
+            {"id":"buy","kind":"square","text":"Buy pears","target":"fruit"},
+            {"id":"title","kind":"text","text":"Groceries"}
+        ]});
+        let failure = json!({"ok":false,"error":"This edit tried to recreate an existing piece. Nothing changed."});
+        let try_edit = |request| {
+            wording_retry(
+                &[inspect.clone(), view.clone(), ask("write", request)],
+                &failure,
+            )
+        };
+        assert_eq!(
+            try_edit(edit.clone()),
+            Some(json!({
+                "op":"edit","revision":"seen","pieces":[
+                    {"id":"fruit","text":"Pears"},{"id":"buy","text":"Buy pears"}
+                ]
+            }))
+        );
+        for (key, value) in [
+            ("x", json!(0)),
+            ("target", json!("milk")),
+            ("from_text", json!("Buy apples")),
+        ] {
+            let mut other = edit.clone();
+            other["pieces"][2][key] = value;
+            assert!(try_edit(other).is_none());
+        }
+        let mut stale = edit.clone();
+        stale["revision"] = json!("older");
+        assert!(try_edit(stale).is_none());
+        let compact = json!({"op":"edit","revision":"seen","pieces":[
+            {"id":"fruit","kind":"note","text":"Pears","button":"Buy pears"}
+        ]});
+        assert_eq!(try_edit(compact), try_edit(edit.clone()));
+        let mut duplicate = edit.clone();
+        duplicate["pieces"][1]["button"] = json!("Buy pears");
+        assert!(try_edit(duplicate).is_none());
+        let mut only_correction = edit.clone();
+        only_correction["pieces"]
+            .as_array_mut()
+            .unwrap()
+            .truncate(1);
+        assert!(try_edit(only_correction).is_none());
+        assert!(wording_retry(&[ask("write", edit)], &failure).is_none());
+    }
 
     struct LocalProvider {
         vision: bool,
@@ -447,12 +745,174 @@ mod workspace_tests {
             }
         }
         async fn run(&self, args: Value) -> Result<Value, String> {
-            if args["view"] == true {
+            if args["op"] == "add" && args["name"] != "Plan" {
+                Err("Use the exact saved name".into())
+            } else if args["view"] == true {
                 Ok(json!({"sketch_png":"aW1hZ2U="}))
             } else {
                 Ok(json!({"revision":"2"}))
             }
         }
+    }
+
+    struct Copies(&'static [&'static str]);
+
+    #[async_trait::async_trait]
+    impl Provider for Copies {
+        async fn complete(
+            &self,
+            _: &str,
+            messages: &[Message],
+            _: &[ToolDefinition],
+        ) -> Result<Reply, String> {
+            let step = messages
+                .iter()
+                .filter(|m| matches!(m, Message::Tool { .. }))
+                .count();
+            let Some(name) = self.0.get(step) else {
+                return Ok(Reply {
+                    text: "Finished".into(),
+                    ..Default::default()
+                });
+            };
+            Ok(Reply {
+                calls: vec![ToolCall {
+                    id: format!("call{step}"),
+                    name: "lince_workspace".into(),
+                    arguments: if *name == "inspect" {
+                        json!({"op":"inspect"})
+                    } else {
+                        json!({
+                            "op": "add", "name": name, "request_id": format!("request{step}")
+                        })
+                    },
+                    signatures: None,
+                }],
+                ..Default::default()
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn stop_repeatedly_rejected_changes_but_let_a_model_correct_itself() {
+        let mut tools = Registry::default();
+        tools.register(Surface);
+        let (_send, rx) = watch::channel(false);
+        let messages = vec![Message::User("Add a copy".into())];
+        let result = run(
+            &Copies(&["Plan copy", "Plan copy", "Plan"]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+        )
+        .await
+        .unwrap_err();
+        assert!(result.contains("same workspace change failed twice"));
+        assert!(result.contains("call1") && !result.contains("call2"));
+        assert!(!result.contains("Plan copy"));
+
+        let alternating = run(
+            &Copies(&["Plan copy", "Copy", "Plan copy", "Plan"]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+        )
+        .await
+        .unwrap_err();
+        assert!(alternating.contains("same workspace change failed twice"));
+        assert!(alternating.contains("call2") && !alternating.contains("call3"));
+
+        let varied = run(
+            &Copies(&["First", "Second", "Third", "Fourth", "Plan"]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+        )
+        .await
+        .unwrap_err();
+        assert!(varied.contains("four attempts"));
+        assert!(varied.contains("call3") && !varied.contains("call4"));
+
+        let stalled = run(
+            &Copies(&[
+                "inspect", "Copy", "inspect", "inspect", "inspect", "inspect", "inspect",
+                "inspect", "inspect", "Plan",
+            ]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+        )
+        .await
+        .unwrap_err();
+        assert!(stalled.contains("kept checking the same canvas"));
+        assert!(stalled.contains("call8") && !stalled.contains("call9"));
+
+        let shown = run_in_thread(
+            &Copies(&["Plan copy", "Plan copy"]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+            &DiscardText,
+        )
+        .await
+        .unwrap_err();
+        assert!(shown.contains("same workspace change failed twice"));
+        assert!(!shown.contains("call1") && !shown.contains("lince_workspace"));
+
+        let result = run(
+            &Copies(&["Plan copy", "Copy", "Plan", "Copy", "Plan"]),
+            "",
+            messages,
+            &tools,
+            rx,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result, "Finished");
+    }
+
+    #[test]
+    fn inspecting_or_replaying_the_same_revision_does_not_restart_the_retry_limit() {
+        let mut attempts = WorkspaceAttempts::default();
+        let inspect = json!({"ok":true,"result":{"revision":"original"}});
+        attempts.record(false, &inspect);
+        for attempt in 1..=3 {
+            attempts.record(true, &json!({"ok":false}));
+            attempts.record(false, &inspect);
+            attempts.record(true, &json!({"ok":true,"result":{"replayed":true}}));
+            assert_eq!(attempts.failures, attempt);
+        }
+        attempts.record(false, &json!({"ok":true,"result":{"revision":"edited"}}));
+        assert_eq!(attempts.failures, 0);
+        assert_eq!(attempts.stalled, 0);
+    }
+
+    #[test]
+    fn unchanged_edits_cannot_reset_retries_but_a_new_save_can() {
+        let mut attempts = WorkspaceAttempts::default();
+        let same = json!({"ok":true,"result":{"verified":true,"revision":"one"}});
+        for _ in 0..10 {
+            attempts.record(false, &same);
+        }
+        assert_eq!(attempts.stalled, 0);
+        for _ in 0..3 {
+            attempts.record(true, &json!({"ok":false}));
+            attempts.record(true, &same);
+        }
+        assert_eq!((attempts.failures, attempts.stalled), (3, 6));
+        let mut save = json!({"ok":true,"result":{
+            "revision":"one","if_copy_requested":{"op":"add"},"replayed":true
+        }});
+        attempts.record(true, &save);
+        assert_eq!(attempts.stalled, 7);
+        save["result"]["replayed"] = false.into();
+        attempts.record(true, &save);
+        assert_eq!((attempts.failures, attempts.stalled), (0, 0));
     }
     #[tokio::test]
     async fn a_view_reaches_only_one_capable_inference_and_never_the_tool_history() {

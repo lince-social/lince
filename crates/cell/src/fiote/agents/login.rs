@@ -36,7 +36,7 @@ pub(in crate::fiote) async fn finish(
         }
         info.insert("loginPending".into(), false.into());
         let result = match result {
-            Ok(()) => "Sign-in completed. Check connection to confirm session access without using model tokens.".into(),
+            Ok(()) => "Sign-in completed. Choose Check to verify access.".into(),
             Err(error) => format!("Sign-in failed: {error}").into(),
         };
         info.insert("loginResult".into(), result);
@@ -147,37 +147,20 @@ impl Host {
         {
             return Err("Finish or cancel sign-in before signing out.".into());
         }
-        let connection = {
+        let (config, connection) = {
             let discovery = self.agents.discovery.lock().await;
             discovery
                 .get(record)
-                .map(|(_, connection)| connection.clone())
+                .cloned()
                 .ok_or("Connect the agent before signing out.")?
         };
         connection.logout().await?;
         self.agents
             .close_record_except(record, &runs::replies_of(&running, record))
             .await;
-        let mut discovery = self.agents.discovery.lock().await;
-        if let Some((_, connection)) = discovery.remove(record) {
-            connection.close();
-        }
-        if let Some(info) = self
-            .agents
-            .info
-            .lock()
-            .await
-            .get_mut(record)
-            .and_then(Value::as_object_mut)
-        {
-            info.insert(
-                "loginResult".into(),
-                "Agent logout completed. Provider-side credential revocation is not confirmed."
-                    .into(),
-            );
-            info.remove("connectionCheck");
-        }
-        Ok(())
+        self.agents.forget_program(record).await;
+        drop(running);
+        self.forget_agent_check(record, &config).await
     }
     pub(in crate::fiote) async fn cancel_agent_login(&self, record: &str) -> Result<(), String> {
         self.record(record).await?;

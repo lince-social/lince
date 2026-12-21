@@ -31,8 +31,8 @@
 //! "relative/path"` (the case's Cell and saved scene kept in that folder of the run's scratch HOME
 //! instead of its own directory, so a later case naming the same folder reopens, in a new
 //! process, the canvas this one saved), `provider scripted` (a model provider of the case's own on
-//! 127.0.0.1, started before the program and kept for the case's lifetime, whose address `{provider}`
-//! stands for in `type` steps: two models, scripted replies, `super::provider`), `limit SECONDS`
+//! 127.0.0.1, started before the program and kept for the case's lifetime, with addresses
+//! `{provider}` and `{ollama}` in `type` steps, see `super::provider`), `limit SECONDS`
 //! (the seconds the case's process may take when that is more than the run's `--limit`: a long
 //! case) and `continue` (read and kept for the cases that say it: every case now goes on after a
 //! failed step to the next one, and reports every failure, `super::run`).
@@ -222,8 +222,8 @@ pub enum Step {
     Hold(String, bool),
     /// `type "text"`: typed into whatever has the keyboard; `{home}` in the text types the case's
     /// scratch HOME (a new file named there: `type "{home}/candidate.gltf"`), and `{provider}` the
-    /// address of the case's scripted provider, `http://127.0.0.1:PORT/v1/` (only in a case whose
-    /// head says `provider scripted`).
+    /// address of the case's scripted provider, `http://127.0.0.1:PORT/v1/`. Use `{ollama}`
+    /// for its native address without `v1/`. Both require `provider scripted`.
     Type(String),
     /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked.
     Choose(Target, String),
@@ -1485,14 +1485,18 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         return Err(format!("{path}: the case has no steps"));
     }
     if !case.scripted_provider
-        && let Some(line) = case
-            .steps
-            .iter()
-            .find(|l| matches!(&l.step, Step::Type(t) if t.contains("{provider}")))
+        && let Some((number, address)) = case.steps.iter().find_map(|line| {
+            let Step::Type(text) = &line.step else {
+                return None;
+            };
+            ["{provider}", "{ollama}"]
+                .into_iter()
+                .find(|&address| text.contains(address))
+                .map(|address| (line.line, address))
+        })
     {
         return Err(format!(
-            "{path}:{}: {{provider}} needs provider scripted in the case's head",
-            line.line
+            "{path}:{number}: {address} needs provider scripted in the case's head"
         ));
     }
     if case.offline && (!case.recipient || case.scripted_provider || !case.providers.is_empty()) {
@@ -1992,6 +1996,7 @@ mod tests {
             e.starts_with("x.case:2: {provider} needs provider scripted"),
             "{e}"
         );
+        assert!(parse("x.case", "type \"{ollama}\"\n").is_err());
         assert!(parse("x.case", "provider real\nkey Tab\n").is_err());
         assert!(parse("x.case", "limit 0\nkey Tab\n").is_err());
         assert!(parse("x.case", "key Tab\nprovider scripted\n").is_err());

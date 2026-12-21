@@ -2145,6 +2145,16 @@ impl World {
         }
     }
 
+    /// Return to a text field and show its insertion point after layout. A click on
+    /// Back can restore a long draft just as a keyboard shortcut can. Pointer presses
+    /// inside the editor use `set_focus` and place the caret at the click themselves.
+    pub fn focus_field(&mut self, n: NodeIdx) {
+        self.set_focus(Some(n));
+        if self.focus.is_some_and(|(_, field)| field == n) {
+            self.reveal_caret(n);
+        }
+    }
+
     /// Moves Content's focus to `n` (or nowhere). Leaving a field ends its composition. A node
     /// in another item than the one the Stage's focus is on hands the keyboard focus over: the
     /// Stage's focus follows with the next transaction (a notification opening its thread).

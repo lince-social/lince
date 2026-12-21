@@ -36,6 +36,25 @@ fn click(d: &mut StageDouble, label: &str) {
     d.pump();
 }
 
+fn stopped(w: &mut World, run: u64) {
+    assert!(w.run_state(run).is_none());
+    assert_eq!(
+        w.store
+            .out
+            .iter()
+            .filter(|r| matches!(r, Bus::Stop { id } if *id == run))
+            .count(),
+        1,
+        "A cancelled voice action must send exactly one stop to the adapter"
+    );
+    reply(
+        w,
+        run,
+        Reply::new(audio::Feedback::Note("Late audio result".into())),
+    );
+    assert!(w.run_state(run).is_none());
+}
+
 /// Opens the closed section `label` of the page (the sidebar may hold a button of that name).
 fn open_section(d: &mut StageDouble, label: &str) {
     let w = d.w();
@@ -57,9 +76,13 @@ fn open_section(d: &mut StageDouble, label: &str) {
 }
 
 fn protected(d: &mut StageDouble, label: &str) {
+    protected_control(d, Role::Button, label);
+}
+
+fn protected_control(d: &mut StageDouble, role: Role, label: &str) {
     let node = d
-        .find(Role::Button, label)
-        .unwrap_or_else(|| panic!("No protected voice button {label}"));
+        .find(role, label)
+        .unwrap_or_else(|| panic!("No protected Fiote control {label}"));
     let w = d.w();
     let mut root = node;
     let mut restore = Vec::new();
@@ -109,7 +132,7 @@ fn protected(d: &mut StageDouble, label: &str) {
 #[test]
 fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
     use lince_content::bus::Progress;
-    use lince_fiote_castle::session::{PREFIX, Status, WATCH};
+    use lince_fiote_castle::session::{Status, WATCH};
     for thread_tools in [true, false] {
         let (content, block) =
             headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
@@ -149,27 +172,11 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             click(&mut d, "Providers");
             // Providers lists this computer's accounts; an agent program's own fields are under
             // its account's Advanced.
-            let accounts = d
-                .w()
-                .store
-                .out
-                .drain(..)
-                .filter_map(|row| match row {
-                    Bus::Run { id, spec, .. } if *spec == *format!("{PREFIX}\"Accounts\"") => Some(id),
-                    _ => None,
-                })
-                .last()
-                .unwrap();
-            reply(
-                d.w(),
-                accounts,
-                Reply::new(Arc::new(Status {
-                    visible: json!({"accounts":[{"id":"agent-program","route":"harness",
-                        "provider_label":"Synthetic agent","used_by":["reference"],"state":"ready"}]}),
-                    tokens: BTreeMap::new(),
-                })),
+            show_account(
+                &mut d,
+                json!({"id":"agent-program","route":"harness",
+                        "provider_label":"Synthetic agent","used_by":["reference"],"state":"ready"}),
             );
-            d.pump();
             click(&mut d, "Synthetic agent");
             open_section(&mut d, "Advanced for this account");
         }
@@ -188,25 +195,33 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             visible: json!({
                 "record":"reference",
                 "tool_connections":[{"thread":"thread","url":"https://fixture.invalid"}],
-                "questions":[{"thread":"thread","request":{"id":"q","url":"https://fixture.invalid/",
+                "fiotes":[{"record":"reference","title":"Design"},{"record":"other","title":"Research"}],
+                "questions":[{"record":"reference","thread":"thread","request":{"id":"q","url":"https://fixture.invalid/",
                     "prompt":"Synthetic private choice"}}],
-                "agent_activity":[{"thread":"thread","permission":{"id":"g",
+                "agent_activity":[{"record":"other","thread":"thread","permission":{"id":"g",
                     "options":[{"id":"yes","label":"Allow synthetic choice"}]}}],
-                "agent_info":{"loginUrl":"https://fixture.invalid/login"}
+                "agent":{"command":"test-agent","directory":"/work","args":[],"additional_directories":[]},
+                "agent_info":{"loginUrl":"https://fixture.invalid/login",
+                    "agentCapabilities":{"auth":{"logout":{}}}}
             }),
             tokens: BTreeMap::from([("thread".into(), Arc::from("synthetic-credential"))]),
         };
-        d.w().apply_envelope(&Envelope {
-            stamp: 0,
-            body: Body::Progress {
-                id,
-                progress: Progress {
-                    partial: Some(Reply::new(Arc::new(status))),
-                    ..Default::default()
+        let publish = |d: &mut StageDouble, pending: bool| {
+            let mut update = status.clone();
+            update.visible["agent_info"]["loginPending"] = pending.into();
+            d.w().apply_envelope(&Envelope {
+                stamp: 0,
+                body: Body::Progress {
+                    id,
+                    progress: Progress {
+                        partial: Some(Reply::new(Arc::new(update))),
+                        ..Default::default()
+                    },
                 },
-            },
-        });
-        d.pump();
+            });
+            d.pump();
+        };
+        publish(&mut d, true);
         if thread_tools {
             for label in [
                 "Close the connection",
@@ -217,8 +232,12 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             ] {
                 protected(&mut d, label);
             }
+            assert!(d.find(Role::Label, "Research asks permission").is_some());
+            assert!(d.find(Role::Button, "Decline").is_none());
             // One request at a time: the question is the next one.
             click(&mut d, "Next request");
+            assert!(d.find(Role::Label, "Design asks you privately").is_some());
+            assert!(d.find(Role::Button, "Allow synthetic choice").is_none());
             for label in [
                 "Copy requested URL",
                 "Continue after browser interaction",
@@ -231,11 +250,19 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             for label in [
                 "Save agent",
                 "Copy agent sign-in link",
+                "Cancel agent login",
                 "Browse and add directory",
-                "Log out of agent",
             ] {
                 protected(&mut d, label);
             }
+            assert!(d.find(Role::Button, "Log out of agent").is_none());
+            // A completed login may retain the old URL in its last report.
+            // The person can log out, but cannot copy or cancel that login.
+            publish(&mut d, false);
+            for label in ["Copy agent sign-in link", "Cancel agent login"] {
+                assert!(d.find(Role::Button, label).is_none());
+            }
+            protected(&mut d, "Log out of agent");
             click(&mut d, "Log out of agent");
             protected(&mut d, "Confirm Log out of agent");
         }
@@ -247,6 +274,74 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
                 .any(|row| matches!(row, Bus::Run { .. }))
         );
     }
+}
+
+fn show_account(d: &mut StageDouble, value: Value) {
+    use lince_fiote_castle::session::{PREFIX, Status};
+    let request = d
+        .w()
+        .store
+        .out
+        .drain(..)
+        .filter_map(|row| match row {
+            Bus::Run { id, spec, .. } if *spec == *format!("{PREFIX}\"Accounts\"") => Some(id),
+            _ => None,
+        })
+        .last()
+        .unwrap();
+    reply(
+        d.w(),
+        request,
+        Reply::new(Arc::new(Status {
+            visible: json!({"accounts":[value]}),
+            tokens: BTreeMap::new(),
+        })),
+    );
+    d.pump();
+}
+
+// An external program manages its own tools. Mount a separate model-backed
+// draft here so its speaker is independent of the agent settings fixture.
+#[test]
+fn fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread() {
+    use lince_content::lang::Language;
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut d = StageDouble::new(content, block, [480., 580.]);
+    install(d.w());
+    let scope = d.w().kept_scope(ITEM);
+    let panel = d
+        .w()
+        .within(scope, |w| Panel::new(w, ITEM, "Design", "", VIEW));
+    panel.restore(
+        d.w(),
+        "",
+        "",
+        false,
+        r#"{"include":"list","include_list":["Design"]}"#,
+    );
+    d.w().add_item(ITEM, "Fiote", panel.builder());
+    d.place(ITEM, [0., 0.], [420., 520.], Lod::Live);
+    d.attach();
+    d.pump();
+    show_account(
+        &mut d,
+        json!({"id":"local","route":"model",
+            "provider_label":"Local model","used_by":["Design"],"state":"ready"}),
+    );
+    for (language, label) in [
+        (Language::English, "Chat only for Design"),
+        (Language::PortugueseBrazil, "Só conversa para Design"),
+    ] {
+        d.w().set_language(language);
+        d.pump();
+        protected_control(&mut d, Role::CheckBox, label);
+        let node = d.find(Role::CheckBox, label).unwrap();
+        let [x, y, width, height] = d.node_rect(node).unwrap();
+        assert!(x >= 0. && x + width <= 420.);
+        assert!(height >= 30. && y >= 0. && y + height <= 520.);
+    }
+    d.w().set_language(Language::English);
 }
 
 fn mounted() -> StageDouble {
@@ -268,6 +363,7 @@ fn mounted() -> StageDouble {
     // starts at Automatic, as the person last chose here (its picker is a popup of its own).
     panel.restore(
         d.w(),
+        "",
         "",
         false,
         r#"{"automatic":"local","last_to":{"":["automatic"]}}"#,
@@ -311,12 +407,26 @@ fn mounted() -> StageDouble {
     // Save and Discard wake examples appear once an example is recorded.
     for label in [
         "Check microphone (3 seconds)",
+        "Test speaker",
         "Record wake example",
         "Import wake reference",
         "Check wake reference",
         "Clear wake reference",
     ] {
         protected(&mut d, label);
+    }
+    for (label, operation) in [
+        ("Check microphone (3 seconds)", json!("Check")),
+        (
+            "Test speaker",
+            json!({"Read":{"text":"This is Fiote. Your speaker is playing a test."}}),
+        ),
+    ] {
+        click(&mut d, label);
+        let run = take(d.w(), &operation);
+        click(&mut d, "Stop test");
+        stopped(d.w(), run);
+        no_audio(d.w());
     }
     for gone in [
         "Listen for Hey Fiote",
@@ -515,7 +625,16 @@ pub(super) fn exercise(cases: &mut Cases) {
         handle(d.w(), release(1), true).unwrap()["released_voice"],
         1
     );
-    assert!(d.w().run_state(current_listener.unwrap()).is_none());
+    stopped(d.w(), current_listener.unwrap());
+    // Revoking the person's grant after the host has consumed it also
+    // releases the active capture, with no second voice action.
+    click(&mut d, CHECK);
+    let reviewed = handle(d.w(), Intent::Check(check.clone()), true).unwrap();
+    handle(d.w(), apply(&check, reviewed["guard"].clone()), true).unwrap();
+    let capture = take(d.w(), &json!("Check"));
+    click(&mut d, CANCEL);
+    stopped(d.w(), capture);
+    no_audio(d.w());
     click(&mut d, CHECK);
     let stale = handle(d.w(), Intent::Check(check.clone()), true).unwrap();
     click(&mut d, "← New thread");
@@ -529,4 +648,103 @@ fn all_nine_voice_actions_need_a_separate_local_choice_and_review() {
     let mut cases = Cases::default();
     exercise(&mut cases);
     assert_eq!(cases.receipts.len(), 9);
+}
+
+#[test]
+fn leaving_permissions_stops_a_granted_wake_recording_and_discards_late_audio() {
+    let mut d = mounted();
+    let call = address(d.w(), "Example");
+    click(&mut d, "Allow one wake recording");
+    let reviewed = handle(d.w(), Intent::Check(call.clone()), true).unwrap();
+    handle(d.w(), apply(&call, reviewed["guard"].clone()), true).unwrap();
+    let run = take(d.w(), &json!("Example"));
+    click(&mut d, "← New thread");
+    stopped(d.w(), run);
+    take(d.w(), &json!("Forget"));
+}
+
+#[test]
+fn fiote_switching_accounts_keeps_a_late_check_on_its_own_account() {
+    use lince_fiote_castle::session::{PREFIX, Status};
+
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut d = StageDouble::new(content, block, [1340., 1460.]);
+    install(d.w());
+    let scope = d.w().kept_scope(ITEM);
+    let panel = d
+        .w()
+        .within(scope, |w| Panel::new(w, ITEM, "reference", "thread", VIEW));
+    d.w().add_item(ITEM, "Fiote", panel.builder());
+    d.place(ITEM, [0., 0.], [1300., 1400.], Lod::Live);
+    d.attach();
+    d.pump();
+    let pending = |d: &mut StageDouble, operation: &str| {
+        d.w()
+            .store
+            .out
+            .drain(..)
+            .filter_map(|row| match row {
+                Bus::Run { id, spec, .. }
+                    if spec.starts_with(PREFIX) && spec.contains(operation) =>
+                {
+                    Some(id)
+                }
+                _ => None,
+            })
+            .last()
+            .unwrap_or_else(|| panic!("missing {operation}"))
+    };
+    let answer = |d: &mut StageDouble, id, visible| {
+        reply(
+            d.w(),
+            id,
+            Reply::new(Arc::new(Status {
+                visible,
+                tokens: BTreeMap::new(),
+            })),
+        );
+        d.pump();
+    };
+    click(&mut d, "Settings");
+    click(&mut d, "Providers");
+    let list = pending(&mut d, "\"Accounts\"");
+    answer(
+        &mut d,
+        list,
+        json!({"accounts":[
+            {"id":"openai:none:first:","route":"model","provider_label":"First account","used_by":["reference"],"state":"ready"},
+            {"id":"openai:none:second:","route":"model","provider_label":"Second account","used_by":["reference"],"state":"ready"}
+        ]}),
+    );
+    click(&mut d, "First account");
+    protected(&mut d, "Check");
+    protected(&mut d, "Send a test message");
+    click(&mut d, "Check");
+    let inspect = pending(&mut d, "\"operation\":\"inspect\"");
+    answer(
+        &mut d,
+        inspect,
+        json!({"connections":{"profiles":{"selected":"one","entries":[
+            {"id":"one","connection":{"route":"model","settings":{"provider":"openai","auth_method":"none","endpoint":"first"}}}
+        ]}}}),
+    );
+    let check = pending(&mut d, "\"operation\":\"check\"");
+    click(&mut d, "Back to providers");
+    click(&mut d, "Second account");
+    click(&mut d, "Check");
+    let note = d.find(Role::Label, "Account status").unwrap();
+    assert_eq!(
+        d.w().text_of(note).as_deref(),
+        Some("Waiting for the provider…")
+    );
+    answer(
+        &mut d,
+        check,
+        json!({"connections":{"check":{"detail":"First account answered"}}}),
+    );
+    assert_eq!(
+        d.w().text_of(note).as_deref(),
+        Some("Waiting for the provider…")
+    );
 }

@@ -3,9 +3,9 @@ After [20](20-acceptance.lingua), measure what the computer costs to keep workin
 
 ## Rust implementation in Lince
 
-- [x] After 20, create a **Service study** from the measured duty cycle. Edit availability, charge windows and intervals of use. Compare energy delivered, demand missed and service needs per unit. Open the installed unit's history before substituting a pack or retiring a connector.
-- [x] Build a time-ordered ledger in `lince-ailuros-project` using 12 load intervals and 17 traces. Split intervals at state changes and storage bounds, account for losses once and keep unserved demand explicit. Link repairs to the unit and installation IDs from 15. Feed only confirmed stock movements to `crates/store/src/inventory.rs`. Simulation must leave stock unchanged.
-- [x] Test `storage_schedule` with the same 4 Wh offered before and after demand. Require the two different closing states below. Verify 2 Wh unused in the 6 Wh case. Exchange one unit, reopen and recover both maintenance histories with no inherited permissions.
+- [/] After 20, create a **Service study** from the measured duty cycle. Edit availability, charge windows and intervals of use. Compare energy delivered, demand missed and service needs per unit. Open the installed unit's history before substituting a pack or retiring a connector.
+- [/] Build a time-ordered ledger in `lince-ailuros-project` using 12 load intervals and 17 traces. Split intervals at state changes and storage bounds, account for losses once and keep unserved demand explicit. Link repairs to the unit and installation IDs from 15. Feed only confirmed stock movements to `crates/store/src/inventory.rs`. Simulation must leave stock unchanged.
+- [/] Test `storage_schedule` with the same 4 Wh offered before and after demand. Require the two different closing states below. Verify 2 Wh unused in the 6 Wh case. Exchange one unit, reopen and recover both maintenance histories with no inherited permissions.
 
 ## Compare complete days
 

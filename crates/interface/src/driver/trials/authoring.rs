@@ -247,6 +247,44 @@ mod tests {
     }
 
     #[test]
+    fn a_stable_series_cannot_erase_an_undo_regression_seen_twice_during_noise() {
+        use crate::driver::trials::{TRIALS, Version, finish, paired};
+        use std::path::Path;
+
+        for repeated in [false, true] {
+            let report = paired(TRIALS, |side, trial, attempt| {
+                let mut sample = fixture(100);
+                if side == Version::Candidate && (attempt == 0 || (repeated && attempt == 4)) {
+                    sample["observations"][0]["observation"]["samples"][0]["undo"]["elapsed_ns"] =
+                        json!(111);
+                }
+                let mut result = cost_result(sample);
+                if side == Version::Baseline && attempt < 5 && trial == 1 {
+                    result["steps"][5]["detail"]["cpu_ms"] = json!(1.25);
+                }
+                result
+            });
+            let attempts = report["attempts"].as_array().unwrap();
+            assert_eq!(attempts.len(), 6);
+            for a in &attempts[..5] {
+                assert_eq!(a["comparison"]["noise_only"], true);
+                assert_eq!(a["baseline"]["cpu_ms"]["samples"][1], 1.25);
+                assert_eq!(a["candidate"]["runs"].as_array().unwrap().len(), TRIALS);
+            }
+            assert_eq!(report["comparison"]["state"], "compared");
+            let mut result = json!({"case":"edit", "passed":true});
+            finish(&mut result, report, Path::new("edit.case"));
+            assert_eq!(result["passed"], !repeated);
+            if repeated {
+                assert_eq!(
+                    result["paired"]["comparison"]["authoring"]["repeated_increases"],
+                    json!(["bench-1/undo/elapsed_ns"])
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_confirmed_undo_regression_blocks_the_verdict_even_with_flat_totals() {
         use crate::driver::trials::{TRIALS, Version, finish, paired};
         use std::path::Path;

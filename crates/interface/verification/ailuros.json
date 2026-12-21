@@ -26942,6 +26942,24 @@
      "tolerance": "Strictly above 10 percent",
      "evidence": "Individual per-operation medians, retained comparison attempts, overall verdict and reason.",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Retain every noisy paired series and keep confirmed per-operation increases visible after the final comparison settles.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/trials/authoring.rs",
+       "name": "a_stable_series_cannot_erase_an_undo_regression_seen_twice_during_noise"
+      }
+     },
+     "positive": "One isolated slow undo is followed by a stable series with the original duration.",
+     "failure": "Repeat the 11% undo increase during a second noisy series before a stable result.",
+     "expected": "Keep six complete series. Reject only the repeated increase, by operation name.",
+     "independent": "One baseline CPU outlier in each of the first five series forces a repeat without changing the aggregate median. A separately controlled undo takes 111 ns against 100 ns.",
+     "units": "CPU milliseconds, undo nanoseconds, alternating trial counts",
+     "tolerance": "The same ten percent review and spread limits apply to all series.",
+     "evidence": "The harness asserts raw observations in each noisy series, the final comparison and the retained rejection.",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

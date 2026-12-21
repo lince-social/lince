@@ -30,7 +30,9 @@ pub const REPEATS: usize = 1;
 /// A busy host can spoil several consecutive series. A complete retry can
 /// also expose a different operation that needs confirmation. Every attempt
 /// still takes all five pairs and must meet the same spread limit.
-const NOISE_RETRIES: usize = 3;
+/// Allow up to eight complete series including the separate confirmation.
+/// This budget cannot retry a missing result or waive a repeated increase.
+const NOISE_RETRIES: usize = 6;
 
 /// The spread, relative to the median, past which a version's CPU or throughput samples are noisy:
 /// `(max − min) / median`.

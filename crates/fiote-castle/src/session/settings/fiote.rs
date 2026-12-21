@@ -824,7 +824,16 @@ fn model_of(p: &Panel, w: &mut World, record: &str) -> (Value, Value) {
         .iter()
         .find(|m| text(m, "id") == model)
         .cloned()
-        .unwrap_or(Value::Null);
+        .unwrap_or_else(|| {
+            if array(&owner["models"]).is_empty()
+                && !model.is_empty()
+                && text(owner, "default_model") == model
+            {
+                json!({"id":model})
+            } else {
+                Value::Null
+            }
+        });
     (owner.clone(), m)
 }
 
@@ -1810,6 +1819,20 @@ fn fail(job: &Job, w: &mut World, reason: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_manually_entered_model_is_available_until_the_account_lists_models() {
+        let mut accounts =
+            json!([{"id":"office","route":"model","default_model":"local-name","models":[]}]);
+        let choices = crate::session::model_offers(&accounts);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].account, "office");
+        assert_eq!(choices[0].model, "local-name");
+        accounts[0]["models"] = json!([{"id":"available"}]);
+        let choices = crate::session::model_offers(&accounts);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].model, "available");
+    }
 
     #[test]
     fn two_accounts_offering_the_same_model_are_distinct_choices() {

@@ -104,6 +104,38 @@ impl Agents {
         self.info.lock().await.get(record).cloned()
     }
 
+    /// Hide choices and sign-in buttons from a program checked in a
+    /// previous folder. A pending login still needs its Cancel control.
+    pub(super) async fn visible_info(
+        &self,
+        record: &str,
+        saved: Option<&acp::Config>,
+        folder: Option<&std::path::Path>,
+    ) -> Option<Value> {
+        let info = self.info(record).await?;
+        if info["loginPending"] != true
+            && let Some(saved) = saved
+            && let Some((config, connection)) = self.discovery.lock().await.get(record)
+            && saved.same_program(config)
+            && folder != Some(connection.directory.as_path())
+        {
+            return None;
+        }
+        Some(info)
+    }
+
+    async fn invalidate_check(&self, record: &str) {
+        if let Some(info) = self
+            .info
+            .lock()
+            .await
+            .get_mut(record)
+            .and_then(Value::as_object_mut)
+        {
+            info.remove("connectionCheck");
+        }
+    }
+
     pub(super) async fn forget_program(&self, record: &str) {
         self.clear_options(record).await;
         if let Some((_, connection)) = self.discovery.lock().await.remove(record) {
@@ -347,8 +379,8 @@ impl Host {
         mut config: acp::Config,
     ) -> Result<(), String> {
         self.can_check_agent(record).await?;
-        config.validate()?;
-        let connection = acp::Connection::open(&config).await?;
+        let launch = self.agent_launch(record, &mut config).await?;
+        let connection = acp::Connection::open(&launch).await?;
         self.keep_checked_program(
             record,
             &config,
@@ -401,16 +433,7 @@ impl Host {
         }
         self.prepare(record).await?;
         if self.load(record)?.and_then(|saved| saved.agent).as_ref() != Some(&config) {
-            if let Some(info) = self
-                .agents
-                .info
-                .lock()
-                .await
-                .get_mut(record)
-                .and_then(Value::as_object_mut)
-            {
-                info.remove("connectionCheck");
-            }
+            self.agents.invalidate_check(record).await;
         }
         let author = record.to_string();
         self.agents
@@ -457,7 +480,7 @@ impl Host {
             return Err("Finish the current agent login first.".into());
         }
         let connections = self.agents.discovery.lock().await;
-        let (config, connection) = connections
+        let (mut config, connection) = connections
             .get(record)
             .map(|(config, connection)| (config.clone(), connection.clone()))
             .ok_or("Discover the agent before signing in.")?;
@@ -468,10 +491,16 @@ impl Host {
             .iter()
             .find(|candidate| candidate.id().to_string() == method)
             .ok_or("Choose one of this agent's authentication methods.")?;
+        let launch = self.agent_launch(record, &mut config).await?;
+        if connection.directory != launch.directory {
+            return Err(
+                "The working folder changed. Check the program again before signing in.".into(),
+            );
+        }
         self.forget_agent_check(record, &config).await?;
         if let acp::AuthMethod::Terminal(method) = method {
             return self
-                .start_terminal_login(record, config, method.clone())
+                .start_terminal_login(record, launch, method.clone())
                 .await;
         }
         let method = method.id().to_string();

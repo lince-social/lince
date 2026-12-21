@@ -89,6 +89,30 @@ impl Host {
         Ok(config)
     }
 
+    /// Check, model discovery and login for a saved program must use the
+    /// folder a message would use. An unsaved setup form can be trying a
+    /// different program or folder, so leave its explicit choice intact.
+    pub(super) async fn agent_launch(
+        &self,
+        record: &str,
+        config: &mut acp::Config,
+    ) -> Result<acp::Config, String> {
+        if self
+            .load(record)?
+            .and_then(|c| c.agent)
+            .is_some_and(|saved| saved.same_program(config))
+        {
+            // The old setup directory can have disappeared. Validate the
+            // effective path without saving it as an explicit override.
+            let mut launch = self.agent_working_directory(record, config.clone()).await?;
+            launch.validate()?;
+            Ok(launch)
+        } else {
+            config.validate()?;
+            Ok(config.clone())
+        }
+    }
+
     pub(super) async fn set_working_directory(
         &self,
         record: &str,

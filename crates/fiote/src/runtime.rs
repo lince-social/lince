@@ -405,6 +405,11 @@ async fn turn(
                 "Fiote couldn't finish this change after four attempts. Earlier edits are safe. Check the canvas and ask for one change at a time.".into(),
             );
         }
+        if workspace_attempts.stalled >= 8 {
+            return Err(
+                "Fiote kept checking the same canvas after a failed change. Earlier edits are safe. Check the canvas and ask for one change at a time.".into(),
+            );
+        }
     }
 }
 
@@ -415,30 +420,34 @@ async fn turn(
 struct WorkspaceAttempts {
     revision: Option<String>,
     failures: usize,
+    stalled: usize,
 }
 
 impl WorkspaceAttempts {
     fn record(&mut self, write: bool, result: &Value) {
-        if result["ok"] == false {
-            self.failures += usize::from(write);
-            return;
-        }
         let view = &result["result"];
-        if result["ok"] != true || view["replayed"] == true {
-            return;
-        }
-        if write {
-            self.failures = 0;
-        }
-        if let Some(revision) = view["revision"].as_str() {
-            if self
-                .revision
-                .as_deref()
-                .is_some_and(|seen| seen != revision)
-            {
-                self.failures = 0;
+        if result["ok"] == true && view["replayed"] != true {
+            // Saving a reusable component can leave the canvas unchanged.
+            // Replaying an earlier receipt or rewriting the same words can't
+            // buy another round of retries.
+            let saved = write && view["if_copy_requested"]["op"] == "add";
+            let mut progress = saved;
+            if let Some(revision) = view["revision"].as_str() {
+                progress |= match self.revision.as_deref() {
+                    Some(seen) => seen != revision,
+                    None => write && view["verified"] == true,
+                };
+                self.revision = Some(revision.to_owned());
             }
-            self.revision = Some(revision.to_owned());
+            if progress {
+                self.failures = 0;
+                self.stalled = 0;
+            }
+        } else if write && result["ok"] == false {
+            self.failures += 1;
+        }
+        if self.failures > 0 {
+            self.stalled += 1;
         }
     }
 }
@@ -770,9 +779,13 @@ mod workspace_tests {
                 calls: vec![ToolCall {
                     id: format!("call{step}"),
                     name: "lince_workspace".into(),
-                    arguments: json!({
-                        "op": "add", "name": name, "request_id": format!("request{step}")
-                    }),
+                    arguments: if *name == "inspect" {
+                        json!({"op":"inspect"})
+                    } else {
+                        json!({
+                            "op": "add", "name": name, "request_id": format!("request{step}")
+                        })
+                    },
                     signatures: None,
                 }],
                 ..Default::default()
@@ -823,6 +836,21 @@ mod workspace_tests {
         assert!(varied.contains("four attempts"));
         assert!(varied.contains("call3") && !varied.contains("call4"));
 
+        let stalled = run(
+            &Copies(&[
+                "inspect", "Copy", "inspect", "inspect", "inspect", "inspect", "inspect",
+                "inspect", "inspect", "Plan",
+            ]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+        )
+        .await
+        .unwrap_err();
+        assert!(stalled.contains("kept checking the same canvas"));
+        assert!(stalled.contains("call8") && !stalled.contains("call9"));
+
         let shown = run_in_thread(
             &Copies(&["Plan copy", "Plan copy"]),
             "",
@@ -861,6 +889,30 @@ mod workspace_tests {
         }
         attempts.record(false, &json!({"ok":true,"result":{"revision":"edited"}}));
         assert_eq!(attempts.failures, 0);
+        assert_eq!(attempts.stalled, 0);
+    }
+
+    #[test]
+    fn unchanged_edits_cannot_reset_retries_but_a_new_save_can() {
+        let mut attempts = WorkspaceAttempts::default();
+        let same = json!({"ok":true,"result":{"verified":true,"revision":"one"}});
+        for _ in 0..10 {
+            attempts.record(false, &same);
+        }
+        assert_eq!(attempts.stalled, 0);
+        for _ in 0..3 {
+            attempts.record(true, &json!({"ok":false}));
+            attempts.record(true, &same);
+        }
+        assert_eq!((attempts.failures, attempts.stalled), (3, 6));
+        let mut save = json!({"ok":true,"result":{
+            "revision":"one","if_copy_requested":{"op":"add"},"replayed":true
+        }});
+        attempts.record(true, &save);
+        assert_eq!(attempts.stalled, 7);
+        save["result"]["replayed"] = false.into();
+        attempts.record(true, &save);
+        assert_eq!((attempts.failures, attempts.stalled), (0, 0));
     }
     #[tokio::test]
     async fn a_view_reaches_only_one_capable_inference_and_never_the_tool_history() {

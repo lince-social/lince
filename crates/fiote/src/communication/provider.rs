@@ -848,7 +848,27 @@ fn a_model_refusal_offers_repair_without_echoing_provider_details() {
     };
     let answer = repair(r#"{"error":{"message":"Unknown model private-model."}}"#);
     assert_eq!(answer.as_deref(), Some(super::native::MODEL_UNAVAILABLE));
+    for body in [
+        r#"{"code":"invalid_request_error","type":"model_not_found"}"#,
+        r#"{"error":"model 'private-path' not found"}"#,
+        r#"{"error":{"message":"The model 'private' does not exist or you do not have access."}}"#,
+    ] {
+        assert_eq!(
+            repair(body).as_deref(),
+            Some(super::native::MODEL_UNAVAILABLE)
+        );
+        let native = super::native::http_error(
+            reqwest::StatusCode::BAD_REQUEST,
+            &serde_json::from_str(body).unwrap(),
+        );
+        assert!(native.starts_with(super::native::MODEL_UNAVAILABLE));
+        assert!(!native.contains("private"));
+    }
     assert_eq!(repair(r#"{"error":{"message":"Malformed request"}}"#), None);
+    assert_eq!(
+        repair(r#"{"error":{"message":"The request does not exist."}}"#),
+        None
+    );
 }
 
 #[cfg(test)]

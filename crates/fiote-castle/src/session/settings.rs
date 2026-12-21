@@ -312,15 +312,47 @@ pub(super) fn connect(p: &Rc<Panel>, w: &mut World) {
     open_connect(p, w);
 }
 
-/// Sign in again for Fiote `fiote`: the page of the account it uses in Providers, else the
-/// Providers list; "←" returns to the page it was opened from.
+/// A failed reply may have used a per-thread override. A removed account
+/// leaves the list open so the person never signs into the wrong service.
+fn reply_account(accounts: &Value, choices: &Value, fiote: &str) -> Option<String> {
+    let choice = parts::array(choices)
+        .iter()
+        .find(|c| text(c, "fiote") == fiote)
+        .unwrap_or(&Value::Null);
+    let selected = super::ThreadModel::resolve(accounts, &[], fiote, choice);
+    parts::array(accounts)
+        .iter()
+        .find(|a| !selected.account.is_empty() && text(a, "id") == selected.account)
+        .map(|_| selected.account.to_owned())
+}
+
+#[test]
+fn the_repair_opens_the_account_that_answered_in_this_thread() {
+    let accounts = json!([{"id":"personal","used_by":["design"]},{"id":"team","used_by":[]}]);
+    let choices = json!([{"fiote":"design","account":"team","model":"same-name"}]);
+    assert_eq!(
+        reply_account(&accounts, &choices, "design").as_deref(),
+        Some("team")
+    );
+    assert_eq!(
+        reply_account(&accounts, &Value::Null, "design").as_deref(),
+        Some("personal")
+    );
+    assert_eq!(
+        reply_account(&json!([accounts[0]]), &choices, "design"),
+        None
+    );
+}
+
 pub(super) fn open_account_of(p: &Rc<Panel>, w: &mut World, fiote: &str) {
     let accounts = w.peek(p.accounts).unwrap_or_default();
-    let account = parts::array(&accounts)
-        .iter()
-        .find(|a| parts::array(&a["used_by"]).iter().any(|r| r == fiote))
-        .map(|a| text(a, "id").to_owned())
-        .filter(|id| !id.is_empty());
+    let account = {
+        let data = p.data.borrow();
+        let choices = data
+            .as_ref()
+            .map_or(&Value::Null, |s| &s.visible["thread_choices"]);
+        reply_account(&accounts, choices, fiote)
+    };
     let from = w.peek(p.page);
     if from.is_some_and(|page| !matches!(page, Page::Settings(Section::Providers))) {
         p.settings.back.set(from);

@@ -507,10 +507,10 @@ impl Host {
             {
                 return Ok(Some(config.settings));
             }
-            let Ok(saved) = self.profile_status(&choice.record) else {
+            let Ok(saved) = self.profiles(&choice.record) else {
                 continue;
             };
-            for profile in saved.profiles.entries {
+            for profile in saved.entries {
                 if let fiote::connection::Connection::Model { settings } = profile.connection
                     && credentials::slot(&settings) == account
                 {

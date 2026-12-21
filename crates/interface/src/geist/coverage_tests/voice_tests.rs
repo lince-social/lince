@@ -36,6 +36,25 @@ fn click(d: &mut StageDouble, label: &str) {
     d.pump();
 }
 
+fn stopped(w: &mut World, run: u64) {
+    assert!(w.run_state(run).is_none());
+    assert_eq!(
+        w.store
+            .out
+            .iter()
+            .filter(|r| matches!(r, Bus::Stop { id } if *id == run))
+            .count(),
+        1,
+        "A cancelled voice action must send exactly one stop to the adapter"
+    );
+    reply(
+        w,
+        run,
+        Reply::new(audio::Feedback::Note("Late audio result".into())),
+    );
+    assert!(w.run_state(run).is_none());
+}
+
 /// Opens the closed section `label` of the page (the sidebar may hold a button of that name).
 fn open_section(d: &mut StageDouble, label: &str) {
     let w = d.w();
@@ -396,6 +415,19 @@ fn mounted() -> StageDouble {
     ] {
         protected(&mut d, label);
     }
+    for (label, operation) in [
+        ("Check microphone (3 seconds)", json!("Check")),
+        (
+            "Test speaker",
+            json!({"Read":{"text":"This is Fiote. Your speaker is playing a test."}}),
+        ),
+    ] {
+        click(&mut d, label);
+        let run = take(d.w(), &operation);
+        click(&mut d, "Stop test");
+        stopped(d.w(), run);
+        no_audio(d.w());
+    }
     for gone in [
         "Listen for Hey Fiote",
         "End voice conversation",
@@ -593,7 +625,7 @@ pub(super) fn exercise(cases: &mut Cases) {
         handle(d.w(), release(1), true).unwrap()["released_voice"],
         1
     );
-    assert!(d.w().run_state(current_listener.unwrap()).is_none());
+    stopped(d.w(), current_listener.unwrap());
     // Revoking the person's grant after the host has consumed it also
     // releases the active capture, with no second voice action.
     click(&mut d, CHECK);
@@ -601,7 +633,7 @@ pub(super) fn exercise(cases: &mut Cases) {
     handle(d.w(), apply(&check, reviewed["guard"].clone()), true).unwrap();
     let capture = take(d.w(), &json!("Check"));
     click(&mut d, CANCEL);
-    assert!(d.w().run_state(capture).is_none());
+    stopped(d.w(), capture);
     no_audio(d.w());
     click(&mut d, CHECK);
     let stale = handle(d.w(), Intent::Check(check.clone()), true).unwrap();
@@ -616,6 +648,19 @@ fn all_nine_voice_actions_need_a_separate_local_choice_and_review() {
     let mut cases = Cases::default();
     exercise(&mut cases);
     assert_eq!(cases.receipts.len(), 9);
+}
+
+#[test]
+fn leaving_permissions_stops_a_granted_wake_recording_and_discards_late_audio() {
+    let mut d = mounted();
+    let call = address(d.w(), "Example");
+    click(&mut d, "Allow one wake recording");
+    let reviewed = handle(d.w(), Intent::Check(call.clone()), true).unwrap();
+    handle(d.w(), apply(&call, reviewed["guard"].clone()), true).unwrap();
+    let run = take(d.w(), &json!("Example"));
+    click(&mut d, "← New thread");
+    stopped(d.w(), run);
+    take(d.w(), &json!("Forget"));
 }
 
 #[test]

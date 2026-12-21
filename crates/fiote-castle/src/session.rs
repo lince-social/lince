@@ -1034,6 +1034,21 @@ fn model_offers(accounts: &Value) -> Rc<[ModelOffer]> {
         let label = settings::account_label(a);
         let favorites = array(&a["favorites"]);
         let mut models: Vec<_> = array(&a["models"]).iter().collect();
+        // With no catalog the Cell exposes a default only for an ID the
+        // person entered. Offer it in all three pickers, without inventing
+        // reasoning or speed options the service never advertised.
+        let manual = text(a, "default_model");
+        if models.is_empty() && text(a, "route") == "model" && !manual.is_empty() {
+            out.push(ModelOffer {
+                account: text(a, "id").to_owned(),
+                service: label,
+                model: manual.to_owned(),
+                name: manual.to_owned(),
+                levels: Vec::new(),
+                fast: false,
+            });
+            continue;
+        }
         models.sort_by_key(|m| !favorites.iter().any(|f| f == &m["id"]));
         for m in models {
             let model = text(m, "id").to_owned();

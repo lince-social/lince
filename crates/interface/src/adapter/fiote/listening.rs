@@ -2,7 +2,7 @@
 //! the microphone and cancels the matching generation, including while a host reply is pending.
 use super::{
     acoustic::Gate,
-    audio::{Input, Voice, encode, note},
+    audio::{Input, Voice, encode, ensure_active, note},
 };
 use crate::{
     adapter::runs::RunCtx,
@@ -88,6 +88,7 @@ pub(super) async fn listen(
     let mut published = None;
     let mut remembered = None;
     loop {
+        ensure_active(ctx)?;
         if restart.swap(false, Ordering::AcqRel) {
             host.handle(Request::StopListening {
                 owner: owner.clone(),
@@ -138,11 +139,13 @@ pub(super) async fn listen(
             None
         };
         let mut segmenter = segment::Segmenter::new(generation);
+        ensure_active(ctx)?;
         let mut input = Input::open(voice.device()?.as_ref(), device.clone())?;
         note(ctx, "Preparing microphone");
         let mut samples = input.ready().await?;
         note(ctx, &saved.listening.detail);
         loop {
+            ensure_active(ctx)?;
             if restart.load(Ordering::Acquire) || voice.speaking().load(Ordering::Acquire) {
                 break;
             }
@@ -208,6 +211,7 @@ pub(super) async fn listen(
                         note(ctx, "Another utterance is still pending");
                         continue;
                     }
+                    ensure_active(ctx)?;
                     saved = host.handle(request).await?;
                     poll = Instant::now();
                     changed = true;

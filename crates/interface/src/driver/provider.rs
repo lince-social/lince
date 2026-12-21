@@ -929,10 +929,19 @@ mod tests {
             let stored = host.handle(inspect()).await.unwrap();
             assert_eq!(stored.settings.model, model);
             assert_eq!(stored.settings.endpoint, server.url());
-            host.send(&row.thread, "Check the saved model")
+            if expected.is_none() {
+                host.send(&row.thread, "Check the saved model")
+                    .await
+                    .unwrap()
+                    .unwrap();
+            } else {
+                host.handle(Request::AskAgain {
+                    thread: row.thread.clone(),
+                    fiote: record.clone(),
+                })
                 .await
-                .unwrap()
                 .unwrap();
+            }
             tokio::time::timeout(Duration::from_secs(15), async {
                 while !host.handle(inspect()).await.unwrap().running.is_empty() {
                     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -948,14 +957,18 @@ mod tests {
                 .unwrap()
                 .rows
                 .remove(0);
-            let failed = result
+            let failure = result
                 .participants
                 .iter()
-                .any(|p| p.id == record && p.failure.is_some());
+                .find(|p| p.id == record)
+                .and_then(|p| p.failure.as_ref());
             if let Some(answer) = expected {
-                assert!(!failed && result.preview.contains(answer), "{result:?}");
+                assert!(
+                    failure.is_none() && result.preview.contains(answer),
+                    "{result:?}"
+                );
             } else {
-                assert!(failed, "{result:?}");
+                assert_eq!(json!(failure)["repair"], "choose-model", "{result:?}");
             }
         }
     }

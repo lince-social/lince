@@ -57,14 +57,11 @@ impl Host {
     pub(in crate::fiote) async fn check_agent(
         &self,
         record: &str,
-        mut config: acp::Config,
+        config: acp::Config,
     ) -> Result<(), String> {
         self.can_check_agent(record).await?;
         let mut check = acp::ConnectionCheck::default();
-        let result = match config.validate() {
-            Ok(()) => self.check_agent_inner(record, config, &mut check).await,
-            Err(error) => Err(error),
-        };
+        let result = self.check_agent_inner(record, config, &mut check).await;
         if let Err(error) = result {
             check.ready = false;
             check.detail = error;
@@ -88,12 +85,13 @@ impl Host {
     async fn check_agent_inner(
         &self,
         record: &str,
-        config: acp::Config,
+        mut config: acp::Config,
         check: &mut acp::ConnectionCheck,
     ) -> Result<(), String> {
-        let connection = acp::Connection::open(&config).await?;
+        let launch = self.agent_launch(record, &mut config).await?;
+        let connection = acp::Connection::open(&launch).await?;
         check.agent = "Connected".into();
-        let (session, result) = match connection.check(&config, check).await {
+        let (session, result) = match connection.check(&launch, check).await {
             Ok(session) => {
                 if self.load(record)?.and_then(|saved| saved.agent).as_ref() != Some(&config) {
                     self.configure_agent(record, config.clone()).await?;

@@ -68,9 +68,6 @@ pub(super) struct State {
     scanned: bool,
     /// Wake examples recorded and not saved.
     examples: u8,
-    /// The run whose end changes that count: one more for a recording, none after Save or
-    /// Discard.
-    counting: Option<(MutationId, bool)>,
     /// The next folder chosen for a model is dictation's local model, not the decision model.
     speech_import: bool,
 }
@@ -83,6 +80,18 @@ pub(super) struct Jobs {
     output: Cell<Option<MutationId>>,
     setup: Cell<Option<MutationId>>,
     scopes: RefCell<BTreeMap<MutationId, lince_content::reactive::ScopeId>>,
+}
+
+// Keep the effect of a recording on its own completion handler. Forgetting
+// a cancelled run drops that handler along with the operation.
+#[derive(Clone, Copy)]
+enum VoiceJob {
+    Input,
+    RecordExample,
+    ClearExamples,
+    Output,
+    Setup,
+    Inspect,
 }
 
 impl Panel {
@@ -126,7 +135,6 @@ impl Panel {
         {
             let mut st = self.voice.borrow_mut();
             st.examples = 0;
-            st.counting = None;
             st.scanned = false;
         }
         let listening = self.jobs.listening.get();
@@ -174,20 +182,26 @@ impl Panel {
     }
     fn stop_sample(&self, w: &mut World) {
         if let Some(id) = self.jobs.sample.get() {
-            for slot in [&self.jobs.input, &self.jobs.output] {
-                if slot.get() == Some(id) {
-                    self.stop_voice(w, slot);
-                }
+            self.stop_operation(w, id);
+        }
+    }
+    fn stop_operation(&self, w: &mut World, id: MutationId) -> bool {
+        for slot in [&self.jobs.input, &self.jobs.output] {
+            if slot.get() == Some(id) {
+                self.stop_voice(w, slot);
+                return true;
             }
         }
+        false
     }
     fn queue_voice(self: &Rc<Self>, w: &mut World, op: Operation) -> Result<MutationId, String> {
         let listening = matches!(op, Operation::Listen { .. });
         let read = matches!(op, Operation::Read { .. });
-        let counts = match op {
-            Operation::Example => Some(true),
-            Operation::SaveExamples | Operation::Forget => Some(false),
-            _ => None,
+        let kind = match op {
+            Operation::Example => VoiceJob::RecordExample,
+            Operation::SaveExamples | Operation::Forget => VoiceJob::ClearExamples,
+            Operation::Read { .. } => VoiceJob::Output,
+            _ => VoiceJob::Input,
         };
         let slot = if read {
             &self.jobs.output
@@ -215,13 +229,10 @@ impl Panel {
             self.jobs.listening.set(Some(id));
         }
         slot.set(Some(id));
-        if let Some(add) = counts {
-            self.voice.borrow_mut().counting = Some((id, add));
-        }
-        self.track(w, id, if read { 1 } else { 0 });
+        self.track(w, id, kind);
         Ok(id)
     }
-    fn track(self: &Rc<Self>, w: &mut World, id: MutationId, kind: u8) {
+    fn track(self: &Rc<Self>, w: &mut World, id: MutationId, kind: VoiceJob) {
         self.jobs.generation.set(self.jobs.generation.get().wrapping_add(1));
         let p = self.clone();
         let parent = w.kept_scope(self.item);
@@ -261,30 +272,26 @@ impl Panel {
         let p = self.clone();
         w.on_run_end(id, move |w, state| {
             let slot = match kind {
-                0 => &p.jobs.input,
-                1 => &p.jobs.output,
-                _ => &p.jobs.setup,
+                VoiceJob::Input | VoiceJob::RecordExample | VoiceJob::ClearExamples => {
+                    &p.jobs.input
+                }
+                VoiceJob::Output => &p.jobs.output,
+                VoiceJob::Setup | VoiceJob::Inspect => &p.jobs.setup,
             };
             if slot.get() != Some(id) {
                 return;
             }
             slot.set(None);
             // Recorded examples, 0 of 3: one more after a recording, none after Save or Discard.
-            let counted = {
-                let mut st = p.voice.borrow_mut();
-                match st.counting {
-                    Some((run, add)) if run == id => {
-                        st.counting = None;
-                        Some(add)
-                    }
-                    _ => None,
-                }
-            };
-            if let Some(add) = counted
+            if matches!(kind, VoiceJob::RecordExample | VoiceJob::ClearExamples)
                 && matches!(state, RunState::Done(_))
             {
                 let mut st = p.voice.borrow_mut();
-                st.examples = if add { st.examples.saturating_add(1).min(8) } else { 0 };
+                st.examples = if matches!(kind, VoiceJob::RecordExample) {
+                    st.examples.saturating_add(1).min(8)
+                } else {
+                    0
+                };
                 drop(st);
                 w.notify(p.voice_changed.id);
             }
@@ -310,7 +317,7 @@ impl Panel {
                     } else if let Some(s) = r.get::<Arc<Value>>() {
                         p.voice.borrow_mut().summary = (**s).clone();
                         // Opening a page asks quietly: only what a person asked for is said.
-                        if kind != QUIET {
+                        if !matches!(kind, VoiceJob::Inspect) {
                             w.set(p.voice_status, text(s, "detail").into());
                         }
                         w.notify(p.voice_changed.id);
@@ -332,7 +339,7 @@ impl Panel {
         }
         let id = w.run(Some(self.item), None, &format!("{SPEECH}{req}"));
         self.jobs.setup.set(Some(id));
-        self.track(w, id, 2);
+        self.track(w, id, VoiceJob::Setup);
     }
     /// Asks what the speech models, the endpoint and the wake reference are, saying nothing
     /// unless it fails: a page that opens asks this.
@@ -342,7 +349,7 @@ impl Panel {
         }
         let id = w.run(Some(self.item), None, &format!("{SPEECH}{}", json!("Inspect")));
         self.jobs.setup.set(Some(id));
-        self.track(w, id, QUIET);
+        self.track(w, id, VoiceJob::Inspect);
     }
     fn release_job(&self, w: &mut World, id: MutationId) {
         if self.jobs.sample.get() == Some(id) {
@@ -404,9 +411,6 @@ impl Panel {
         }
     }
 }
-
-/// A setup run that a page asked by itself: its answer updates the page and says nothing.
-const QUIET: u8 = 3;
 
 /// A model's state, as its download row says it, and what the row offers now.
 fn model_state(m: &Value) -> (Arc<str>, Step) {

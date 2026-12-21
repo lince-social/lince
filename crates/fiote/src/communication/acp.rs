@@ -186,6 +186,8 @@ pub struct Connection {
     questions: questions::Questions,
     peer: ConnectionTo<Agent>,
     pub info: InitializeResponse,
+    /// Resolved at launch. The Fiote may inherit a different folder later.
+    pub directory: PathBuf,
     events: Mutex<mpsc::Receiver<Event>>,
     task: Task,
     closed: watch::Sender<bool>,
@@ -387,6 +389,7 @@ impl Connection {
                 peer,
                 questions,
                 info,
+                directory: config.directory,
                 events: Mutex::new(receiver),
                 task,
                 closed,

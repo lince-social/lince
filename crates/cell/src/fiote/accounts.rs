@@ -11,7 +11,7 @@ use fiote::{
         check::Stage,
         discovery::{Availability, Discovery},
     },
-    config::{Account, AccountState, ModelChoice, ThreadChoice},
+    config::{Account, AccountState, Failure, ModelChoice, Repair, ThreadChoice},
     connection::{Check, Connection, Profile, Profiles},
 };
 use sha2::{Digest, Sha256};
@@ -37,6 +37,9 @@ struct Choices {
     favorites: Vec<String>,
     #[serde(default)]
     default_model: Option<String>,
+    /// Only an ID entered by hand can be offered without a provider catalog.
+    #[serde(default)]
+    typed_default: bool,
 }
 
 /// One account while the list is gathered.
@@ -353,7 +356,7 @@ impl Host {
                 {
                     entry.account.connection_record = Some(record.clone());
                 }
-                if let Some((at, check)) = self.profile_check(&record, &profile)
+                if let Some((at, check)) = self.profile_check(&record, &profile).await
                     && entry
                         .checked
                         .as_ref()
@@ -520,6 +523,13 @@ impl Host {
                     account.state = match check.stage {
                         Stage::Configuration => AccountState::Ready,
                         Stage::Authentication => AccountState::SignInAgain,
+                        Stage::Inference if account.route == "model" => {
+                            match Failure::of_reply(&check.detail).repair {
+                                Repair::ChooseModel => AccountState::Ready,
+                                Repair::SignIn => AccountState::SignInAgain,
+                                Repair::Retry => AccountState::Unreachable,
+                            }
+                        }
                         _ => AccountState::Unreachable,
                     };
                 }
@@ -527,7 +537,14 @@ impl Host {
         }
         if let Some(choices) = preferences.accounts.get(&account.id) {
             account.favorites = choices.favorites.clone();
-            account.default_model = choices.default_model.clone();
+            account.default_model = choices
+                .default_model
+                .as_ref()
+                .filter(|id| {
+                    (choices.typed_default && account.models.is_empty())
+                        || account.models.iter().any(|model| model.id == id.as_str())
+                })
+                .cloned();
         }
         account
     }
@@ -580,9 +597,9 @@ impl Host {
     /// Gives `record` an account another Fiote already uses, without signing in again: the
     /// credential belongs to the account, not to a Fiote. The connection is copied into this
     /// Fiote's connections when missing and selected. An empty `model` keeps this Fiote's model
-    /// when the account offers it, else takes the account's default, its first listed model or
-    /// the model the other Fiote uses. This Fiote keeps its folder, and its On or Off when it
-    /// had a connection; one without starts on. Returns what was saved, read back, in words.
+    /// when the account offers it, else takes the account's default or its first listed model.
+    /// An unchecked connection can still supply its configured model. This Fiote keeps its
+    /// folder and enabled setting. A Fiote with no previous connection starts on.
     pub(super) async fn use_account(
         &self,
         record: &str,
@@ -590,6 +607,7 @@ impl Host {
         model: &str,
     ) -> Result<String, String> {
         self.record(record).await?;
+        let _profile_lock = self.profile_lock.lock().await;
         let preferences = self.preferences();
         let gathered = self
             .gather()
@@ -611,27 +629,16 @@ impl Host {
                 let offered = |id: &str| described.models.iter().any(|model| model.id == id);
                 let model = if !model.trim().is_empty() {
                     model.trim().to_owned()
-                } else if let Some(current) = current.filter(|current| {
-                    !current.model.is_empty()
-                        && (offered(&current.model)
-                            || (described.models.is_empty()
-                                && credentials::slot(current) == account))
-                }) {
+                } else if let Some(current) = current.filter(|current| offered(&current.model)) {
                     current.model.clone()
-                } else if let Some(default) = described
-                    .default_model
-                    .as_ref()
-                    .filter(|id| described.models.is_empty() || offered(id))
-                {
-                    // A remembered default may have disappeared from the
-                    // catalog. Keep explicit IDs for unlisted endpoints.
+                } else if let Some(default) = described.default_model.as_ref() {
                     default.clone()
                 } else if let Some(first) = described.models.first() {
                     first.id.clone()
-                } else if !source.model.is_empty() {
+                } else if gathered.checked.is_none() && !source.model.is_empty() {
                     source.model.clone()
                 } else {
-                    return Err("Check this account to list its models, then choose one.".into());
+                    return Err("Check this account to list its models or enter a model identifier in Providers.".into());
                 };
                 // Thinking, speed and context stay this Fiote's; configuring fits them to the
                 // model and says what changed.
@@ -656,7 +663,6 @@ impl Host {
             }
             other => other,
         };
-        let _profile_lock = self.profile_lock.lock().await;
         let mut profiles = self.profiles(record)?;
         let existing = profiles
             .entries
@@ -821,23 +827,23 @@ impl Host {
             }
             self.save_profile_check(record, &profile, &check)?;
         }
-        // A running Ollama can be empty. Its page cannot offer a model
-        // yet, even if this account has a model left over from a prior run.
-        if settings.provider.0 == "ollama" && check.ready && listed(&check).is_empty() {
-            return Ok("Ollama is running but has no models. Install a model on this server, then click Connect again.".into());
-        }
-        // An account that listed no model is kept for later; any other refusal is said as is.
-        match self.use_account(record, &account, "").await {
-            Ok(words) => Ok(words),
-            Err(_) if !check.ready => Ok(format!(
+        // Connecting does not opt into an old model when discovery failed
+        // or the refreshed catalog was empty. A typed ID is a separate choice.
+        if !check.ready {
+            return Ok(format!(
                 "{label} is kept, but its models could not be listed: {}",
                 check.detail
-            )),
-            Err(_) if listed(&check).is_empty() => Ok(format!(
-                "{label} is kept, but it listed no models. Choose one on its page."
-            )),
-            Err(error) => Err(error),
+            ));
         }
+        if listed(&check).is_empty() {
+            if settings.provider.0 == "ollama" {
+                return Ok("Ollama is running but has no models. Install a model on this server, then click Connect again.".into());
+            }
+            return Ok(format!(
+                "{label} is kept, but it listed no models. Enter a model identifier on its page."
+            ));
+        }
+        self.use_account(record, &account, "").await
     }
 
     /// Stars or unstars a model of an account, or makes it the account's default for new
@@ -853,10 +859,22 @@ impl Host {
         if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) {
             return Err("Choose a model identifier of at most 256 bytes.".into());
         }
-        if !self.gather().await?.contains_key(account) {
-            return Err("This account is no longer on this computer.".into());
-        }
         let _profile_lock = self.profile_lock.lock().await;
+        let gathered = self
+            .gather()
+            .await?
+            .remove(account)
+            .ok_or("This account is no longer on this computer.")?;
+        let models = gathered
+            .checked
+            .as_ref()
+            .map(|(_, check)| listed(check))
+            .unwrap_or_default();
+        if default && !models.is_empty() && !models.iter().any(|m| m.id == model) {
+            return Err(
+                "This model is no longer listed. Choose another model in Providers.".into(),
+            );
+        }
         let mut preferences = self.preferences();
         let choices = preferences.accounts.entry(account.to_owned()).or_default();
         match favorite {
@@ -871,6 +889,7 @@ impl Host {
         }
         if default {
             choices.default_model = Some(model.to_owned());
+            choices.typed_default = models.is_empty();
         }
         save(&self.directory.join(PREFERENCES), &preferences)
     }

@@ -11,6 +11,17 @@ struct SavedCheck {
     check: connection::Check,
 }
 
+// A model catalog belongs to the account. A successful program check
+// belongs to the precise launch, including the effective working folder.
+fn check_identity(connection: &Connection) -> Result<String, String> {
+    match connection {
+        Connection::Harness { config } => {
+            nucleus::json::sha256_hex(config).map_err(|e| e.to_string())
+        }
+        _ => Ok(accounts::account_id(connection)),
+    }
+}
+
 impl Host {
     pub(super) async fn save_native_profile(
         &self,
@@ -85,7 +96,7 @@ impl Host {
             .with_extension(format!("check-{}.json", profile.id)))
     }
 
-    pub(super) fn profile_check(
+    pub(super) async fn profile_check(
         &self,
         record: &str,
         profile: &Profile,
@@ -96,9 +107,16 @@ impl Host {
             return None;
         }
         let saved: SavedCheck = serde_json::from_reader(std::io::BufReader::new(file)).ok()?;
-        if saved.check.profile != profile.id
-            || saved.account != accounts::account_id(&profile.connection)
+        let mut connection = profile.connection.clone();
+        if let Connection::Harness { config } = &mut connection
+            && self.load(record).ok()?.and_then(|c| c.agent).as_ref() == Some(config)
         {
+            *config = self
+                .agent_working_directory(record, config.clone())
+                .await
+                .ok()?;
+        }
+        if saved.check.profile != profile.id || saved.account != check_identity(&connection).ok()? {
             return None;
         }
         Some((meta.modified().ok()?, saved.check))
@@ -113,7 +131,7 @@ impl Host {
         save(
             &self.check_path(record, profile)?,
             &SavedCheck {
-                account: accounts::account_id(&profile.connection),
+                account: check_identity(&profile.connection)?,
                 check: check.clone(),
             },
         )
@@ -141,14 +159,19 @@ impl Host {
         Ok(())
     }
 
-    pub(super) fn profile_status(&self, record: &str) -> Result<connection::Status, String> {
+    pub(super) async fn profile_status(&self, record: &str) -> Result<connection::Status, String> {
         let profiles = self.profiles(record)?;
-        let check = profiles
+        let selected = profiles
             .entries
             .iter()
-            .find(|entry| profiles.selected.as_ref() == Some(&entry.id))
-            .and_then(|entry| self.profile_check(record, entry))
-            .map(|(_, check)| check);
+            .find(|entry| profiles.selected.as_ref() == Some(&entry.id));
+        let check = match selected {
+            Some(entry) => self
+                .profile_check(record, entry)
+                .await
+                .map(|(_, check)| check),
+            None => None,
+        };
         Ok(connection::Status {
             profiles,
             check,
@@ -257,6 +280,7 @@ impl Host {
         // Only a new check, test or sign-out writes a receipt. Selecting or
         // editing a connection must not refresh the previous check's date.
         let mut new_check = None;
+        let mut checked_launch = None;
         // A saved connection's outcome, read back from storage.
         let mut saved = None;
         match request {
@@ -561,6 +585,7 @@ impl Host {
                     capabilities: connection::Capabilities::model(),
                     settings: self
                         .profile_check(record, profile)
+                        .await
                         .map(|(_, c)| c.settings)
                         .unwrap_or_default(),
                     stage: fiote::communication::check::Stage::Inference,
@@ -613,13 +638,22 @@ impl Host {
                     }
                     _ => None,
                 };
+                // Keep the saved profile as the account identity. Only the
+                // launch uses the effective (possibly inherited) folder.
+                let mut launch = profile.clone();
+                if let Some(config) = active_program {
+                    launch.connection = Connection::Harness {
+                        config: self.agent_working_directory(record, config.clone()).await?,
+                    };
+                }
                 let (checked, program) = fiote::communication::check::probe_account(
-                    profile,
+                    &launch,
                     &self.catalog,
                     credential.as_ref(),
                     session,
                 )
                 .await;
+                checked_launch = Some(launch);
                 match (active_program, program) {
                     (Some(config), Some(program)) => {
                         self.keep_checked_program(record, config, program).await?;
@@ -634,7 +668,7 @@ impl Host {
         if let Some(check) = &new_check
             && let Some(profile) = profiles.entries.iter().find(|p| p.id == check.profile)
         {
-            self.save_profile_check(record, profile, check)?;
+            self.save_profile_check(record, checked_launch.as_ref().unwrap_or(profile), check)?;
         }
         let mut response = self.status(record).await?;
         // A probe can target another account. In all other responses keep
@@ -834,7 +868,7 @@ mod tests {
             configured.options
         );
         let restarted = Host::open(engine, root.path().join("fiote")).await.unwrap();
-        let profiles = restarted.profile_status(&record).unwrap().profiles;
+        let profiles = restarted.profiles(&record).unwrap();
         assert_eq!(profiles.selected.as_deref(), Some("harness"));
         let Connection::Harness { config } = &profiles.entries[0].connection else {
             panic!("harness")

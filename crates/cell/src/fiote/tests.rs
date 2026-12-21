@@ -195,7 +195,7 @@ async fn agent_login_check_and_conversation_workflow_from_saved_account() {
     assert_eq!(info["authMethods"][0]["id"], "browser");
     assert!(info["configOptions"].is_null());
     sign_in_to_program(&host, &record).await;
-    assert!(host.profile_status(&record).unwrap().check.is_none());
+    assert!(host.profile_status(&record).await.unwrap().check.is_none());
     let connected = host.handle(check()).await.unwrap();
     let status = connected.connections.check.unwrap();
     assert!(status.ready, "{}", status.detail);
@@ -219,7 +219,7 @@ async fn agent_login_check_and_conversation_workflow_from_saved_account() {
     })
     .await
     .unwrap();
-    assert!(host.profile_status(&record).unwrap().check.is_none());
+    assert!(host.profile_status(&record).await.unwrap().check.is_none());
     assert!(host.agents.info(&record).await.is_none());
     let host = Host::open(host.engine.clone(), host.directory.clone())
         .await
@@ -227,7 +227,7 @@ async fn agent_login_check_and_conversation_workflow_from_saved_account() {
     let active = host.load(&record).unwrap().unwrap().agent.unwrap();
     assert_eq!(active.directory, folder.canonicalize().unwrap());
     assert_eq!(active.options["model"], "small");
-    let profiles = host.profile_status(&record).unwrap().profiles;
+    let profiles = host.profiles(&record).unwrap();
     assert!(profiles.entries.iter().any(|profile| {
         profiles.selected.as_ref() == Some(&profile.id)
             && matches!(&profile.connection, Connection::Harness { config } if config == &active)
@@ -1210,6 +1210,7 @@ async fn laboratory_profile_override_preserves_disabled_configuration_and_detect
         .unwrap();
     let profile = host
         .profile_status(&record)
+        .await
         .unwrap()
         .profiles
         .selected

@@ -124,11 +124,7 @@ impl Endpoint {
     fn revoke(&self, w: &mut World) {
         self.cancel(w);
         for active in self.outstanding.take() {
-            for slot in [&self.panel.jobs.input, &self.panel.jobs.output] {
-                if slot.get() == Some(active.run) {
-                    self.panel.stop_voice(w, slot);
-                }
-            }
+            self.panel.stop_operation(w, active.run);
         }
     }
 
@@ -400,20 +396,13 @@ pub fn release(w: &mut World, uid: &str, revision: u64) -> usize {
         .collect::<Vec<_>>();
     let mut stopped = 0;
     for slot in panels {
-        let p = &slot.panel;
-        let mut active = slot.outstanding.borrow_mut();
-        active.retain(|a| {
-            if a.binding != uid || a.revision != revision {
-                return true;
+        for active in slot.outstanding.take() {
+            if active.binding == uid && active.revision == revision {
+                stopped += usize::from(slot.panel.stop_operation(w, active.run));
+            } else {
+                slot.outstanding.borrow_mut().push(active);
             }
-            for job in [&p.jobs.input, &p.jobs.output] {
-                if job.get() == Some(a.run) {
-                    p.stop_voice(w, job);
-                    stopped += 1;
-                }
-            }
-            false
-        });
+        }
     }
     stopped
 }

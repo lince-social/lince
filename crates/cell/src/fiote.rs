@@ -475,6 +475,15 @@ impl Host {
             None => false,
         };
         let instructions = self.prompt_sources(record).await;
+        let working_directory = self.working_directory_status(record).await;
+        let agent_info = self
+            .agents
+            .visible_info(
+                record,
+                config.as_ref().and_then(|c| c.agent.as_ref()),
+                working_directory.effective.as_deref(),
+            )
+            .await;
         Ok(Status {
             assistant_reply: None,
             tool_history: None,
@@ -482,8 +491,8 @@ impl Host {
             assistant_request: None,
             intake: self.intake_selection().await?,
             handoffs: self.handoff_receipts(None, Some(record)).await?,
-            working_directory: self.working_directory_status(record).await,
-            connections: self.profile_status(record)?,
+            working_directory,
+            connections: self.profile_status(record).await?,
             activations: self
                 .engine
                 .fiote_activations(record)
@@ -502,7 +511,7 @@ impl Host {
             fiotes: self.fiote_choices().await?,
             tasks: self.task_sessions(record).await?,
             agent: config.as_ref().and_then(|config| config.agent.clone()),
-            agent_info: self.agents.info(record).await,
+            agent_info,
             agent_activity: self.agents.activity(record).await,
             tool_connections: self.tool_connections(record).await,
             record: record.into(),
@@ -664,10 +673,9 @@ impl Host {
             ));
         }
         if config.agent.is_none()
-            && let Ok(connections) = self.profile_status(record)
-            && let Some(selected) = &connections.profiles.selected
-            && let Some(profile) = connections
-                .profiles
+            && let Ok(profiles) = self.profiles(record)
+            && let Some(selected) = &profiles.selected
+            && let Some(profile) = profiles
                 .entries
                 .iter()
                 .find(|profile| &profile.id == selected)

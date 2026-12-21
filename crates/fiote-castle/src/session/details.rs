@@ -405,6 +405,17 @@ fn choices(
                 );
             });
         }
+        if array(accounts).iter().any(|a| {
+            text(a, "id") == selected.account
+                && text(a, "route") == "model"
+                && array(&a["models"]).is_empty()
+        }) {
+            let (panel, id) = (p.clone(), fiote.to_owned());
+            let button = plain(w, line, "Check provider", move |w| {
+                settings::open_account_of(&panel, w, &id);
+            });
+            w.part_key(button, "geist-authority");
+        }
         if offered.is_empty() {
             continue;
         }

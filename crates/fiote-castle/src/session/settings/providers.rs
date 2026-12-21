@@ -674,7 +674,7 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
             note(
                 w,
                 rescue,
-                "Try again or enter a model identifier. Fiotes keep their current models.",
+                "Try again or enter a model identifier. You can then choose it in Thread details or Settings → Fiotes.",
             );
             let row = buttons(w, rescue);
             let p = panel.clone();
@@ -682,7 +682,8 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
                 let a = w.untrack(|w| w.read(acct));
                 operation(&p, w, &a, "check");
             });
-            let typed = field(w, rescue, "Model identifier", "", 256);
+            let account = w.read(acct);
+            let typed = field(w, rescue, "Model identifier", text(&account, "default_model"), 256);
             let p = panel.clone();
             action(w, row, "Type an identifier", move |w| {
                 w.set_focus(Some(typed));

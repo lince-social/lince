@@ -55,7 +55,7 @@ async fn select_work(host: &Host, record: &str) -> Settings {
 }
 
 fn selected_model(host: &Host, record: &str) -> (Option<String>, String) {
-    let profiles = host.profile_status(record).unwrap().profiles;
+    let profiles = host.profiles(record).unwrap();
     let model = profiles
         .entries
         .iter()
@@ -287,7 +287,7 @@ async fn a_second_fiote_uses_a_signed_in_account_without_signing_in_again() {
         host.credentials.key(&account.id).await.unwrap().unwrap().0,
         "secret-test-value"
     );
-    let profiles = host.profile_status(&second).unwrap().profiles;
+    let profiles = host.profiles(&second).unwrap();
     let selected = profiles.selected.clone().unwrap();
     assert!(
         profiles
@@ -478,6 +478,11 @@ async fn named_endpoint() -> String {
                     )
                 } else if bytes.starts_with(b"GET /api/tags ") {
                     ("200 OK", r#"{"models":[]}"#)
+                } else if bytes.starts_with(b"POST /v1/chat/completions ") {
+                    (
+                        "400 Bad Request",
+                        r#"{"error":{"code":"model_not_found","message":"Unknown model private-name."}}"#,
+                    )
                 } else {
                     ("404 Not Found", r#"{"error":"not_found"}"#)
                 };
@@ -609,6 +614,7 @@ async fn two_endpoints_keep_their_own_catalogs_through_checks_switches_and_resta
     assert_eq!(
         reopened
             .profile_status(&record)
+            .await
             .unwrap()
             .check
             .unwrap()
@@ -616,8 +622,8 @@ async fn two_endpoints_keep_their_own_catalogs_through_checks_switches_and_resta
         second_profile
     );
 
-    // The fixture lists models but does not serve inference. Even a failed
-    // test on the other account must keep both catalogs and the selection.
+    // A model refusal leaves the account available for choosing a different
+    // model. Both catalogs and the selection must survive the failed test.
     let tested = connections(
         &reopened,
         &record,
@@ -629,12 +635,15 @@ async fn two_endpoints_keep_their_own_catalogs_through_checks_switches_and_resta
     let result = tested.connections.check.unwrap();
     assert_eq!(result.profile, first_profile);
     assert!(!result.ready);
+    assert!(result.detail.contains("Choose another model"), "{result:?}");
+    assert!(!result.detail.contains("private-name"));
     assert_eq!(
         tested.connections.profiles.selected.as_ref(),
         Some(&second_profile)
     );
     let accounts = reopened.accounts().await.unwrap();
     assert_eq!(lookup(&accounts, &a).id, blue.id);
+    assert_eq!(lookup(&accounts, &a).state, AccountState::Ready);
     assert_eq!(lookup(&accounts, &b).checked_at, green.checked_at);
 
     // The model ID is identical. The endpoint must still change.
@@ -742,7 +751,7 @@ async fn connecting_an_endpoint_needs_no_model_and_keeps_the_fiote_on() {
             ("plain-3", "plain-3")
         ]
     );
-    let profiles = host.profile_status(&record).unwrap().profiles;
+    let profiles = host.profiles(&record).unwrap();
     let selected = profiles
         .entries
         .iter()
@@ -799,12 +808,38 @@ async fn a_removed_default_does_not_replace_a_listed_model_or_an_explicit_choice
         .unwrap();
     host.handle(Request::AccountModel {
         account: account.id.clone(),
-        model: "retired".into(),
+        model: "plain-3".into(),
         favorite: None,
         default: true,
     })
     .await
     .unwrap();
+    let stored = host.profile_status(&record).await.unwrap();
+    let profile = stored
+        .profiles
+        .entries
+        .iter()
+        .find(|p| Some(&p.id) == stored.profiles.selected.as_ref())
+        .unwrap();
+    let mut catalog = stored.check.unwrap();
+    catalog.settings["models"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|m| m["id"] != "plain-3");
+    host.save_profile_check(&record, profile, &catalog).unwrap();
+    let refreshed = host
+        .accounts()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|a| a.id == account.id)
+        .unwrap();
+    assert_eq!(refreshed.default_model, None);
+    assert!(
+        host.account_model(&account.id, "plain-3", None, true)
+            .await
+            .is_err()
+    );
     let another = create_fiote(&host, "Design review").await;
     host.use_account(&another, &account.id, "").await.unwrap();
     assert_eq!(selected_model(&host, &another).1, "brisk-1");
@@ -819,6 +854,49 @@ async fn a_removed_default_does_not_replace_a_listed_model_or_an_explicit_choice
         reopened.load(&another).unwrap().unwrap().settings.model,
         "careful-2"
     );
+}
+
+#[tokio::test]
+async fn an_empty_catalog_requires_a_fresh_choice_instead_of_reviving_a_retired_model() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let endpoint = named_endpoint().await;
+    let status = connect(&host, &record, &endpoint).await;
+    let id = &status
+        .accounts
+        .iter()
+        .find(|a| a.endpoint == endpoint)
+        .unwrap()
+        .id;
+    host.account_model(id, "careful-2", None, true)
+        .await
+        .unwrap();
+    let stored = host.profile_status(&record).await.unwrap();
+    let profile = stored
+        .profiles
+        .entries
+        .iter()
+        .find(|p| Some(&p.id) == stored.profiles.selected.as_ref())
+        .unwrap();
+    let mut catalog = stored.check.unwrap();
+    catalog.settings["models"] = json!([]);
+    host.save_profile_check(&record, profile, &catalog).unwrap();
+    let another = create_fiote(&host, "Empty catalog").await;
+    let before = selected_model(&host, &another);
+    for target in [&record, &another] {
+        let error = host.use_account(target, id, "").await.unwrap_err();
+        assert!(error.contains("enter a model identifier"), "{error}");
+    }
+    assert_eq!(selected_model(&host, &record).1, "brisk-1");
+    assert_eq!(selected_model(&host, &another), before);
+    host.account_model(id, "manual-4", None, true)
+        .await
+        .unwrap();
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    reopened.use_account(&another, id, "").await.unwrap();
+    assert_eq!(selected_model(&reopened, &another).1, "manual-4");
+    assert_eq!(selected_model(&reopened, &record).1, "brisk-1");
 }
 
 #[tokio::test]
@@ -876,6 +954,7 @@ async fn an_endpoint_that_lists_no_models_is_kept_and_the_fiote_keeps_its_model(
     assert!(account.used_by.is_empty() && account.models.is_empty());
     assert!(
         host.profile_status(&record)
+            .await
             .unwrap()
             .profiles
             .entries

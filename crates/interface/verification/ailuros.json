@@ -10254,6 +10254,24 @@
      "tolerance": "exact file set and identity changes",
      "evidence": "The hardware check uses the project inputs and grants Cargo only firmware.",
      "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
+    },
+    {
+     "claim": "Check the fitted controller domain against the contact rating and range even if expressed in millivolts.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/firmware/board.rs",
+       "name": "contact_limits_in_millivolts_bind_the_entire_controller_domain_check"
+      }
+     },
+     "positive": "The 3.3 V divider accepts both 3300 mV and 3.3 V at either inclusive endpoint.",
+     "failure": "Replace contact 2 with a 3299 mV rating, a 3301 mV minimum, or a current unit on a voltage limit.",
+     "expected": "Refuse the three defective contacts before a target can be built. Restoring the matching connector clears the refusal.",
+     "independent": "Compare the silkscreen domain to exact decimal contact limits, independently of the GPIO role and net.",
+     "units": "V, mV",
+     "tolerance": "Inclusive limits with no voltage tolerance.",
+     "evidence": "Domain, contact and voltage conflict from the verified board.",
+     "limits": "r_7F8QN3FDCKMEZNY6HVAGBC4YES"
     }
    ]
   },

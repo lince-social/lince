@@ -75,26 +75,32 @@ fn stated<'a>(c: &'a Contact, quantity: &str) -> Option<&'a Limit> {
     c.limits.iter().find(|l| l.quantity == quantity)
 }
 
+impl Limit {
+    /// A complete signed range and the stated value, exactly in volts.
+    /// A value outside its own range cannot stand in for a rating.
+    pub fn volts(&self) -> Option<(Decimal, Range)> {
+        let v = based(self)?;
+        let range = Range {
+            min: Exact(v.min?),
+            max: Exact(v.max?),
+        };
+        (v.unit == "V" && range.holds(v.value)).then_some((v.value, range))
+    }
+}
+
 /// Compare the complete signed source window, including negative drive
 /// while the host is off. Unknown ranges and failed conversions are never
 /// evidence of compatibility, even if the two unit strings happen to match.
 fn drive_window(source: &Limit, allowed: &Limit) -> (Verdict, &'static str) {
-    let window = |limit: &Limit| {
-        let v = based(limit)?;
-        if v.unit != "V" {
-            return None;
-        }
-        Some((v.min?, v.max?))
-    };
-    let (Some((lo, hi)), Some((min, max))) = (window(source), window(allowed)) else {
+    let (Some((_, drive)), Some((_, rating))) = (source.volts(), allowed.volts()) else {
         return (
             Verdict::Unverified,
             "need exact voltage ranges on both sides",
         );
     };
-    if compare(lo, min) == Ordering::Less {
+    if compare(drive.min.0, rating.min.0) == Ordering::Less {
         (Verdict::Violated, "below the permitted lower voltage")
-    } else if compare(hi, max) == Ordering::Greater {
+    } else if compare(drive.max.0, rating.max.0) == Ordering::Greater {
         (Verdict::Violated, "above the permitted upper voltage")
     } else {
         (Verdict::Met, "the entire source range is permitted")

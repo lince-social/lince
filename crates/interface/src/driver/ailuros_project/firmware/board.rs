@@ -315,17 +315,27 @@ fn follow(
             ));
         }
         if let Some(domain) = bound.domains.get(&pad.domain) {
-            for limit in contact
-                .limits
-                .iter()
-                .filter(|l| l.quantity == "voltage" && l.unit == "V")
-            {
-                let rated = limit.value.0.to_f64();
-                if *domain > rated {
+            for limit in contact.limits.iter().filter(|l| l.quantity == "voltage") {
+                let Some((rated, allowed)) = limit.volts() else {
+                    conflicts.push(format!(
+                        "{signal} needs a voltage range in volts on contact {} of {connector}, found {limit}",
+                        contact.number
+                    ));
+                    continue;
+                };
+                let value = lince_ailuros_project::scene::parse_decimal(&domain.to_string())
+                    .ok_or_else(|| format!("Unreadable domain {} at {domain} V", pad.domain))?;
+                if lince_scene::doc::behavior::compare(value, rated).is_gt() {
+                    let rated = rated.to_f64();
                     conflicts.push(format!(
                         "{signal} drives {domain} V from domain {} into contact {} of \
                          {connector}, rated {rated} V",
                         pad.domain, contact.number
+                    ));
+                } else if !allowed.holds(value) {
+                    conflicts.push(format!(
+                        "{signal} drives {domain} V from domain {} below the minimum {} V on contact {} of {connector}",
+                        pad.domain, allowed.min.0, contact.number
                     ));
                 }
             }
@@ -851,6 +861,31 @@ mod tests {
         let why = build::spec(&session, &controller).unwrap_err();
         assert!(why.contains("J1") && why.contains("no pad"), "{why}");
         assert!(super::super::verified_wiring(&session, &controller).is_err());
+    }
+
+    #[test]
+    fn contact_limits_in_millivolts_bind_the_entire_controller_domain_check() {
+        let (mut session, controller, _, design) = bound_divider();
+        for (rating, why) in [
+            ("3300 mV range=3300..3300", None),
+            ("3299 mV range=0..3299", Some("rated 3.299 V")),
+            ("3.4 V range=3.301..3.5", Some("below the minimum 3.301 V")),
+            ("3300 mA range=0..3300", Some("needs a voltage range")),
+            ("3.3 V range=3.3..3.3", None),
+        ] {
+            define(
+                &mut session,
+                design,
+                &format!("1 IO4 gpio; 2 IO3 gpio voltage={rating}; 3 IO8 gpio"),
+            );
+            let result = ready_for_target(&session, &controller);
+            if let Some(expected) = why {
+                let refusal = result.unwrap_err();
+                assert!(refusal.contains(expected), "{rating} · {refusal}");
+            } else {
+                result.unwrap();
+            }
+        }
     }
 
     #[test]

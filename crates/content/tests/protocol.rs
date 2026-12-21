@@ -6012,3 +6012,62 @@ fn a_clipping_box_scrolled_half_out_of_its_area_draws_nothing_past_it() {
     assert!(past > 0, "the box reaches past the viewport");
     assert!(shown > 0, "its part inside the viewport shows");
 }
+
+/// The schedule in a Logic study is wider than its editor. Only the visible part of
+/// the line can paint, and the part under the pointer must be the part being edited.
+#[test]
+fn a_long_line_stays_inside_its_field_and_tracks_the_caret() {
+    use lince_content::text::keys::keysym;
+    let mut d = double();
+    d.w().add_item(
+        1,
+        "Study",
+        Rc::new(move |w: &mut World, _, root| {
+            let f = w.field(
+                root,
+                LayoutStyle::default().w(Sizing::Fixed(112.0)).pad(4.0),
+                panel(),
+                ink(16.0),
+                lince_content::world::FieldBinding::Local,
+                false,
+            );
+            w.semantics(
+                f,
+                Semantics {
+                    role: Role::TextInput,
+                    name: Some("Schedule".into()),
+                    ..Default::default()
+                },
+            );
+        }),
+    );
+    d.place(1, [0.0, 0.0], [420.0, 60.0], Lod::Live);
+    d.pump();
+    d.attach();
+    d.click(Role::TextInput, "Schedule").unwrap();
+    let input = "clock clk 10 40; 0 reset_n 0; 0 write 1; 0 addr 2; 0 data 42; 8 reset_n 1";
+    d.text(input);
+    let n = d.find(Role::TextInput, "Schedule").unwrap();
+    let slot = d.c.w.rows.inner[n as usize];
+    let origin = |d: &StageDouble| {
+        let letters: Vec<_> = d.prims(1).into_iter().map(|(p, _)| p)
+            .filter(|p| p.node == slot && p.kind_bits() == lince_wire::Kind::Glyph as u32)
+            .collect();
+        let first = letters.first().expect("the line draws text");
+        let (node, rect, _) = d.items[&1].clips[&first.clip];
+        assert_eq!(node, slot);
+        assert_eq!([rect[0], rect[2]], [0.0, 112.0]);
+        assert!(letters.iter().all(|p| p.clip == first.clip));
+        first.a[0]
+    };
+    let end = origin(&d);
+    assert!(end < -100.0, "the tail is visible after input, origin {end}");
+    d.click(Role::TextInput, "Schedule").unwrap();
+    let at = d.w().field_value(n).unwrap().1;
+    assert!(at > input.len() / 2 && at < input.len(), "click at {at}");
+    d.press(keysym::HOME);
+    assert!(origin(&d) >= 0.0, "Home restores the beginning");
+    d.press(keysym::END);
+    assert!((origin(&d) - end).abs() < 0.01);
+    assert_eq!(d.w().field_text(n), Some(input));
+}

@@ -755,6 +755,7 @@ impl World {
                 history: Default::default(),
                 history_held: false,
                 before_history: None,
+                line_scroll: 0.0,
                 rows: None,
             },
         );

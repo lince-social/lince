@@ -760,6 +760,36 @@ fn emit_node(
             }
         }
         NodeKind::Editable => {
+            // An unwrapped line may be wider than its field. Keep the caret in view without
+            // moving the border or changing the layout. The inner clip must still inherit
+            // the scroll viewport. Fitting lines need no extra clip or table entry.
+            let line = {
+                let World { fields, text, .. } = &mut *w;
+                let Some(fs) = fields.get_mut(&n) else {
+                    return;
+                };
+                fs.rows.is_none().then(|| {
+                    let layout = fs.field.layout(text);
+                    let width = (b.w - l.padding[0] - l.padding[2]).max(0.0);
+                    let limit = (width - 1.5).max(0.0);
+                    let mut reach = layout.width.max(layout.max_content);
+                    fs.line_scroll = if fs.field.focused
+                        && let Some(c) = fs.field.caret(text)
+                    {
+                        reach = reach.max(c[0]);
+                        let last = (reach - limit).max(0.0);
+                        fs.line_scroll.min(last).min(c[0]).max(c[0] - limit).max(0.0)
+                    } else {
+                        0.0
+                    };
+                    (layout, reach > limit)
+                })
+            };
+            let clip = if matches!(line, Some((_, true))) {
+                node_clip(w, n, pos, slot, w.rows.item[i], clip)
+            } else {
+                clip
+            };
             let (selection, caret) = (w.styles.colour(SELECTION), w.styles.colour(CARET));
             let World {
                 fields,
@@ -771,7 +801,7 @@ fn emit_node(
             let Some(fs) = fields.get_mut(&n) else {
                 return;
             };
-            let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
+            let o = [pos[0] + l.padding[0] - fs.line_scroll, pos[1] + l.padding[1]];
             let remote: &[crate::remote_cursors::RemoteCursor] = match fs.binding {
                 crate::world::FieldBinding::Cell { record, field } => {
                     remote_cursors.of(record, field)
@@ -810,7 +840,7 @@ fn emit_node(
                 }
                 return;
             }
-            let tl = fs.field.layout(text);
+            let Some((tl, _)) = line else { return };
             let st = fs.field.style;
             if fs.field.focused {
                 for s in fs.field.selection(text) {

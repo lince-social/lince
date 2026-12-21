@@ -15551,6 +15551,24 @@
      "tolerance": "One grant and exact slot order",
      "evidence": "Summary presence, published range identity and painted section count",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Keep a long input inside its field and hit the visible text",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/content/tests/protocol.rs",
+       "name": "a_long_line_stays_inside_its_field_and_tracks_the_caret"
+      }
+     },
+     "positive": "Type a full clock schedule, click its visible tail and move to both ends",
+     "failure": "Draw outside a 112 px input or treat a click after scrolling as an edit near the beginning",
+     "expected": "All glyphs use the field clip. A click at the visible centre reaches the second half of the line. Home and End restore the two origins",
+     "independent": "Compare the transmitted primitive clip to the declared box and the clicked index to half the ASCII schedule length",
+     "units": "pixels and byte positions",
+     "tolerance": "0.01 px on the return to End, exact box and text",
+     "evidence": "Content protocol test with transmitted clip, origin and caret checks",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

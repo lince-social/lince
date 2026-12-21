@@ -71,6 +71,9 @@ pub struct FieldState {
     /// The text before the newest undo or redo, and which it was (true: an undo), while nothing
     /// else changed the field: a reset to that text is that step refused (RV56).
     pub before_history: Option<(String, bool)>,
+    /// Horizontal displacement of a one-line edit in the last published frame.
+    /// Pointer positions, access runs and the input method follow the same origin.
+    pub(crate) line_scroll: f32,
     /// A multi-line field's rows: the paragraphs that have a node, and its caret's (C-131).
     pub rows: Option<crate::field_rows::FieldRows>,
 }

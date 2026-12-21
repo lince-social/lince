@@ -272,7 +272,7 @@ impl Access {
             let root = w.rows.root_of(n);
             let p = w.pos_in(n, root);
             let l = w.layout_of(n);
-            let origin = [p[0] + l.padding[0], p[1] + l.padding[1]];
+            let origin = [p[0] + l.padding[0] - w.fields[&n].line_scroll, p[1] + l.padding[1]];
             let mut update = TreeUpdate {
                 nodes: Vec::new(),
                 tree: None,

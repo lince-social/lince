@@ -1122,10 +1122,10 @@ impl Content {
                     let p = self.w.node_local(n, local);
                     h(&mut self.w, n, p, clicks, mods);
                 }
-                if self.w.fields.contains_key(&n) {
+                if let Some(fs) = self.w.fields.get(&n) {
                     let l = self.w.layout_of(n);
                     let p = self.w.node_local(n, local);
-                    let (x, y) = (p[0] - l.padding[0], p[1] - l.padding[1]);
+                    let (x, y) = (p[0] - l.padding[0] + fs.line_scroll, p[1] - l.padding[1]);
                     let shift = mods.has(Mods::SHIFT);
                     let on_selection = clicks == 1 && !shift && {
                         let World { fields, text, .. } = &mut self.w;
@@ -1269,7 +1269,7 @@ impl Content {
         };
         let a = fs.field.ime_area(text);
         let caret = [
-            a[0] + l.padding[0],
+            a[0] + l.padding[0] - fs.line_scroll,
             a[1] + l.padding[1],
             a[2] - a[0],
             a[3] - a[1],

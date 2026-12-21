@@ -437,6 +437,12 @@ pub struct Line {
     pub step: Step,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum InstrumentArchive {
+    Campaign,
+    Pixels,
+}
+
 /// A case as its file states it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Case {
@@ -487,7 +493,7 @@ pub struct Case {
     /// before the program starts.
     pub schema1: Option<String>,
     /// Explicit synthetic instrument archive for offline acceptance and duty studies.
-    pub synthetic_campaign: bool,
+    pub synthetic_campaign: Option<InstrumentArchive>,
     /// `after "producer_case"` lines: the bundled cases whose saved files this one opens, each run
     /// before it in the same run (added when the selection lacks it) and passed, or it is refused.
     pub after: Vec<String>,
@@ -791,7 +797,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         library: None,
         kicad: None,
         schema1: None,
-        synthetic_campaign: false,
+        synthetic_campaign: None,
         after: Vec::new(),
         recipient: false,
         offline: false,
@@ -1002,12 +1008,15 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.recipient = true;
                 None
             }
-            "synthetic-campaign" => {
+            "synthetic-campaign" | "synthetic-pixels" => {
                 head(&case).map_err(at)?;
-                if case.synthetic_campaign {
+                if case.synthetic_campaign.is_some() {
                     return Err(at("a case can request one instrument archive".into()));
                 }
-                case.synthetic_campaign = true;
+                case.synthetic_campaign = Some(match verb.as_str() {
+                    "synthetic-pixels" => InstrumentArchive::Pixels,
+                    _ => InstrumentArchive::Campaign,
+                });
                 None
             }
             "schema1" => {

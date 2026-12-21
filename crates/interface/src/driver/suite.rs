@@ -1056,6 +1056,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-elastic-evidence-reopen.case"),
     ),
     (
+        "ailuros-measured-logic.case",
+        include_str!("../../cases/ailuros-measured-logic.case"),
+    ),
+    (
         "ailuros-blink-room.case",
         include_str!("../../cases/ailuros-blink-room.case"),
     ),
@@ -1333,14 +1337,19 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
         super::parts::samples::place(&dir, *upstream)?;
         read.extend(super::parts::samples::manifest(&dir, *upstream)?);
     }
-    if case.synthetic_campaign {
+    if let Some(kind) = case.synthetic_campaign {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|h| made_here(&h.join("x")))
             .ok_or("the synthetic campaign requires the driver's scratch HOME")?;
-        let archive = super::ailuros_project::sample_archive::place(&home)?;
+        use super::ailuros_project::sample_archive;
+        let archive = match kind {
+            case::InstrumentArchive::Campaign => sample_archive::place(&home)?,
+            case::InstrumentArchive::Pixels => sample_archive::pixels::place(&home)?,
+        };
         let bytes = std::fs::read(&archive).map_err(|e| format!("{}: {e}", archive.display()))?;
-        read.push(("synthetic-campaign/Archive.ailuros".into(), sha256(&bytes)));
+        let relative = archive.strip_prefix(&home).map_err(|e| e.to_string())?;
+        read.push((relative.to_string_lossy().into_owned(), sha256(&bytes)));
     }
     if let Some(file) = &case.schema1 {
         // Only in the run's scratch HOME (set by `spawn`), never the user's.
@@ -2690,6 +2699,7 @@ mod tests {
             "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
             "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
             "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "ailuros_measured_logic",
             "ailuros_elastic_evidence",
             "ailuros_elastic_evidence_reopen",
             "ailuros_coupon_review",
@@ -2956,7 +2966,8 @@ mod tests {
                 "ailuros_coupon_review",
                 "ailuros_coupon_review_reopen",
                 "ailuros_elastic_evidence",
-                "ailuros_elastic_evidence_reopen"
+                "ailuros_elastic_evidence_reopen",
+                "ailuros_measured_logic"
             ],
             "the phase journeys and installed studies come last"
         );
@@ -3011,6 +3022,7 @@ mod tests {
             "ailuros_coupon_review_reopen",
             "ailuros_elastic_evidence",
             "ailuros_elastic_evidence_reopen",
+            "ailuros_measured_logic",
             "blink_room",
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");

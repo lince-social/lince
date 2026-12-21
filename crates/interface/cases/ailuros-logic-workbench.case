@@ -30,6 +30,8 @@ wait for label "Clock study result" in "Ailuros Project" value "Saved first · n
 expect label "Clock study result" in "Ailuros Project" painted
 expect button "Processor and retirement" in "Ailuros Project" shown
 expect label "Clock study result" in "Ailuros Project" clear-of button "Processor and retirement" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Clock study complete."
+wait for label "First difference in source" in "Ailuros Project" value "No saved Logic study named ‘first’."
 snapshot "clocked-memory"
 
 # The stale variant must refuse to run. Save the bad assertion as a separate experiment.

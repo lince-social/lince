@@ -15807,6 +15807,39 @@
      "tolerance": "exact",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Bind the purchased host in a reopened recording and inspect both designs through the IDE and Logic study.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_measured_logic"
+     },
+     "positive": "Read 40 synthetic packed samples from PX-03 and map alternate pin names. Compare exact saturation to the Rust reference, then reload the agreeing variant.",
+     "failure": "Exchange input and output, then use a wrapping adder that drops both carries.",
+     "expected": "Reject the direction mismatch. The wrapping waveform first differs on line 3 at 20 ns with 4 instead of 255. The installed serial remains fitted.",
+     "independent": "250+5 reaches 255 exactly. At 250+10 the low byte is 4. At 255+3 the low byte is 2.",
+     "units": "bits, counts, ns",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Keep generated trace inputs tied to the fitting and its calibration.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/logic/measured.rs",
+       "name": "measured_pixels_pin_the_fitted_host_and_locate_a_lost_carry_in_the_vcd"
+      }
+     },
+     "positive": "Compare 40 captured pairs and read the serialized VCD at both carry events and the boundary.",
+     "failure": "Use an unfitted host, interchange ports, use power as pixels and move the fitted calibration by 2 mm.",
+     "expected": "Reject each mismatch and the stale field, waveform and new run. Preserve the fitted module.",
+     "independent": "Fixed byte pairs yield 3, 255, 4 and 2 in the low byte at 0, 10, 20 and 340 ns.",
+     "units": "ns, byte, mm",
+     "tolerance": "exact",
+     "evidence": "Project import, native job and independent VCD read through the input-pin and result tracks.",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."
@@ -16203,6 +16236,21 @@
      "independent": "A blank project has no acquisition. Only round and oldest appear in the scheduling contract",
      "units": "study names and scheduling choices",
      "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Compare RVV and array groups on the measured input, including the partial group, timing and whole-module energy.",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_measured_logic"
+     },
+     "positive": "Use the installed project and the same 40-word input for the two schedulers. Inspect pixel 34 and the reported waits, transfers and bank stalls.",
+     "failure": "Supply the pixel run in place of the power trace.",
+     "expected": "Refuse the mismatched boundary, retain two saturated results and 120 bytes per engine on the matching run.",
+     "independent": "Two reads plus one output per pixel. The second group covers 32–39. A 1 to 3 W ramp with ±0.125 W for 400 ns integrates to 750–850 nJ.",
+     "units": "bytes, ns, nJ, counts",
+     "tolerance": "exact counts and bounds rounded to 1 nJ",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }

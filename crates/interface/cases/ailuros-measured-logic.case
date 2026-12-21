@@ -1,0 +1,127 @@
+# Two carries in a synthetic 8×5 tile. The first overflow is at index 2, after
+# 250 + 5 reaches 255 exactly. At index 34 the second group sees 255 + 3.
+# 400 ns × (2 ± 0.125 W) gives 750…850 nJ for the purchased module.
+case ailuros_measured_logic
+tags ailuros-journey
+timeout 210
+recipient
+data "ailuros-measured-logic"
+synthetic-pixels
+
+place "File Explorer Castle"
+wait for button "Choose…"
+click button "Choose…"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/synthetic-pixels"
+key Enter
+wait for label "Folder shown" in "File picker" value "*synthetic-pixels"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for row "Pixels.ailuros"
+click row "Pixels.ailuros"
+wait for button "Open as project" in "Pixels.ailuros"
+click button "Open as project" in "Pixels.ailuros"
+wait for label "Project revision" in "Pixels.ailuros" value "Pixels · revision *"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Opened Pixels *"
+
+click field "Placement number" in "Pixels.ailuros"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Pixels.ailuros"
+wait for label "Installed unit" in "Pixels.ailuros" value "PX-03 since 100 at placement *"
+click button "Logic study" in "Pixels.ailuros"
+click button "Use selected module" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "camera · * · sample in *offset in *corrected out *"
+click button "Edit SystemVerilog in IDE" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Opened logic/correct_pixel.sv. Save in IDE to stage the design in this project."
+wait for button "Save" in "IDE Castle"
+front group "IDE Castle"
+click button "Save" in "IDE Castle"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "logic/correct_pixel.sv is unchanged*"
+front group "Pixels.ailuros"
+wait for label "SystemVerilog interface" in "Pixels.ailuros" value "pixel · input · 8 bits*bias · input · 8 bits*result · output · 8 bits*"
+click field "Workload run" in "Pixels.ailuros"
+key Ctrl+A
+type "pixels"
+click field "Purchased host serial" in "Pixels.ailuros"
+key Ctrl+A
+type "PX-03"
+click field "Assembly ports" in "Pixels.ailuros"
+key Ctrl+A
+type "sample,offset,corrected"
+click field "Vectors" in "Pixels.ailuros"
+key Ctrl+A
+type "measured"
+click field "Energy boundary" in "Pixels.ailuros"
+key Ctrl+A
+type "whole module"
+click button "Save Logic study" in "Pixels.ailuros"
+wait for label "Logic study variants" in "Pixels.ailuros" value "Saved · first · change name to save another variant"
+click button "Run Logic study" in "Pixels.ailuros"
+wait for label "Logic study result" in "Pixels.ailuros" value "Saved first · native-sv-pixel/1 · Workload tile 8x5 · Synthetic camera interval · 400 ns · Synthetic recorder · boundary whole module*Purchased reference PX-03 stays fitted at *Experimental simulation only.*pixel → camera.sample*in · 8 bits*bias → camera.offset*in · 8 bits*result → camera.corrected*out · 8 bits*40 vectors · 0 differences · ±0 counts · 0–390 ns*Every vector agrees.*"
+click field "Logic study inspect" in "Pixels.ailuros"
+key Ctrl+A
+type "line=6 20"
+wait for label "Logic study result" in "Pixels.ailuros" value "Saved first*Time ns · 0 │ 10 │ 20*result · L6 · 3 │ ff │ [ff] │ 4*Rust hex · 03 │ ff │ ff │ 04*"
+wait for label "First difference in source" in "Pixels.ailuros" value "No failing vector in this run."
+
+# Reverse input and output on a second variant, then test real carry loss.
+click field "Logic study name" in "Pixels.ailuros"
+key Ctrl+A
+type "reversed"
+click field "Assembly ports" in "Pixels.ailuros"
+key Ctrl+A
+type "corrected,offset,sample"
+click button "Save Logic study" in "Pixels.ailuros"
+click button "Run Logic study" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Logic study refused · camera.corrected needs a whole-number in signal for eight bits."
+click field "Logic study name" in "Pixels.ailuros"
+key Ctrl+A
+type "wrapped"
+click field "Assembly ports" in "Pixels.ailuros"
+key Ctrl+A
+type "sample,offset,corrected"
+click field "SystemVerilog" in "Pixels.ailuros"
+key Ctrl+A
+type "logic/wrap.sv"
+click field "Logic study inspect" in "Pixels.ailuros"
+key Ctrl+A
+type "result 20"
+click button "Save Logic study" in "Pixels.ailuros"
+click button "Run Logic study" in "Pixels.ailuros"
+wait for label "Logic study result" in "Pixels.ailuros" value "Saved wrapped · native-sv-pixel/1*40 vectors · 2 differences · ±0 counts · 0–390 ns*logic/wrap.sv · Vector 2 · 20 ns · 250 + 10 · expected 255 · observed 00000100 on result at line 3*"
+wait for label "First difference in source" in "Pixels.ailuros" value "logic/wrap.sv · L3 · assign result = pixel + bias;*Time ns · 0 │ 10 │ 20*result · L3 · 3 │ ff │ [4] │ 4*Rust hex · 03 │ ff │ ff │ 04*"
+expect label "First difference in source" in "Pixels.ailuros" painted
+snapshot "dropped-carry"
+click field "Logic study name" in "Pixels.ailuros"
+key Ctrl+A
+type "first"
+click button "Load Logic study" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Loaded Logic study · first"
+wait for label "Logic study result" in "Pixels.ailuros" value "Saved first*40 vectors · 0 differences*result · L6 · 3 │ ff │ [ff]*"
+
+# The two kernels share the exact input trace, independent of the wrapped variant.
+click button "Vector and GPU-style processing" in "Pixels.ailuros"
+click field "Host energy run" in "Pixels.ailuros"
+key Ctrl+A
+type "consumption"
+click field "Parallel tile inspect" in "Pixels.ailuros"
+key Ctrl+A
+type "34"
+click button "Save Parallel tile" in "Pixels.ailuros"
+wait for label "Parallel tile variants" in "Pixels.ailuros" value "Saved · first · change name to save another variant"
+click button "Run Parallel tile" in "Pixels.ailuros"
+wait for label "Parallel tile result" in "Pixels.ailuros" value "Saved first · parallel-pair8/1*Purchased host PX-03 · 400 ns · measured 0.000000750–0.000000850 J · Synthetic recorder · consumption*40 pairs · ±0 counts · native HDL 0 mismatches*Pixel 34 at 340 ns · 255 + 3 · Rust 255*RVV 1.0 · VLEN 256*sticky vxsat true*2 groups · 2 saturated · within tolerance · pixel 34 = 255*120 bytes transferred*bank conflicts*Summed waits per context*pixels 32–39*GPU-style · 32 threads per warp*2 groups · 2 saturated · within tolerance · pixel 34 = 255*120 bytes transferred*bank conflicts*Summed waits per context*pixels 32–39*Array minus vector*"
+expect label "Parallel tile result" in "Pixels.ailuros" painted
+snapshot "same-tile"
+click field "Parallel tile name" in "Pixels.ailuros"
+key Ctrl+A
+type "wrong-meter"
+click field "Host energy run" in "Pixels.ailuros"
+key Ctrl+A
+type "pixels"
+click button "Save Parallel tile" in "Pixels.ailuros"
+click button "Run Parallel tile" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Parallel tile refused · Use a measurement with the same build, session, workload, duration and energy boundary as the pair8 observation."
+wait for label "Installed unit" in "Pixels.ailuros" value "PX-03 since 100 at placement *"

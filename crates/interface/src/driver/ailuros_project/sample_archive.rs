@@ -11,6 +11,36 @@ use lince_ailuros_project::{
 use lince_scene::doc::Pose;
 use std::path::{Path, PathBuf};
 
+pub(in crate::driver) mod pixels;
+
+fn desk(s: &Session) -> Result<Plan, String> {
+    Ok(Plan {
+        id: "registration".into(),
+        mode: Mode::Desk,
+        repeat: None,
+        safety: None,
+        build: acceptance::build(s, "synthetic".into())?,
+        course: "three targets".into(),
+        workload: "grid A".into(),
+        surface: "oak".into(),
+        calibration_surface: "glass".into(),
+        held_out: "steel".into(),
+        sensor: "DU-01".into(),
+        calibration: "Synthetic calibration".into(),
+        procedure: "Synthetic desk replay".into(),
+        rule: Rule {
+            quantity: "offset".into(),
+            unit: "mm".into(),
+            limit: Limit::AtMost(2.0),
+            method: "Bounded fixture input".into(),
+            measure: Measure::Peak,
+            basis: Basis::Hard,
+        },
+        prediction: None,
+        predecessor: None,
+    })
+}
+
 fn apply(session: &mut Session, edit: Edit) -> Result<(), String> {
     let change = session.preview(&edit).map_err(|e| e.to_string())?;
     session.apply(change).map_err(|e| e.to_string())?;
@@ -61,31 +91,7 @@ pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
     )?;
     let pose = units::calibrate(s.scene(), slot, Pose::IDENTITY).map_err(|e| e.to_string())?;
     apply(&mut s, Edit::Scene(pose))?;
-    let mut p = Plan {
-        id: "registration".into(),
-        mode: Mode::Desk,
-        repeat: None,
-        safety: None,
-        build: acceptance::build(&s, "synthetic".into())?,
-        course: "three targets".into(),
-        workload: "grid A".into(),
-        surface: "oak".into(),
-        calibration_surface: "glass".into(),
-        held_out: "steel".into(),
-        sensor: "DU-01".into(),
-        calibration: "Synthetic calibration".into(),
-        procedure: "Synthetic desk replay".into(),
-        rule: Rule {
-            quantity: "offset".into(),
-            unit: "mm".into(),
-            limit: Limit::AtMost(2.0),
-            method: "Bounded fixture input".into(),
-            measure: Measure::Peak,
-            basis: Basis::Hard,
-        },
-        prediction: None,
-        predecessor: None,
-    };
+    let mut p = desk(&s)?;
     freeze(&mut s, &p)?;
     for (id, value) in [("low", 1.6), ("miss", 2.3), ("straddle", 1.9)] {
         sample(&mut s, id, &p.id, value, 0.2)?;

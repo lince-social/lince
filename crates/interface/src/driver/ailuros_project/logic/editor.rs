@@ -92,6 +92,9 @@ pub(super) fn controls(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: forms::
     });
     show(w, panel, v, "First difference in source", move |w, s| {
         let key = Key::new(Native::KIND, &string(w, f.id))?;
+        if s.bytes_of(&key.path()).is_none() {
+            return Ok(format!("No saved Logic study named ‘{}’.", key.id));
+        }
         let c = key.read::<Spec>(s)?;
         let r = key.result::<Analysis>(s)?;
         let Some(m) = &r.data.report.first else {

@@ -2,7 +2,7 @@
 # Only this case's loopback server is contacted. No local installation is needed.
 case fiote_ollama
 tags fiote
-output 1280x720
+output 1152x768
 timeout 30
 patience 10
 limit 360
@@ -64,6 +64,7 @@ key Enter
 wait for label "Lince Fiote asks to create, edit and save sketches*" in "Fiote Castle"
 wait for button "Allow here" in "Fiote Castle"
 expect field "Editable text in Sand" absent
+expect button "Show on canvas" in "Fiote Castle" absent
 click button "Allow here" in "Fiote Castle"
 wait for label "Your project card is ready*" in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
@@ -71,18 +72,18 @@ wait for list "Threads" in "Fiote Castle" value "2 threads"
 wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
 expect button "Tool transcript*" in "Fiote Castle" absent
 wait for label "1 editable note · 1 toggle button · 2 fixed labels" in "Fiote Castle"
-wait for field "Editable text in Sand" value "Review this week's priorities"
-# On a laptop the sketch extends beyond the right edge. The person can
-# pan to it without sharing a screenshot or moving either placement.
-click button "Workspace access" in "Fiote Castle"
-wait for button "Show on canvas"
-expect button "Share sketch view" shown
+# The sketch starts beyond the right edge. Show it directly from the
+# conversation, keeping the thread list and Settings on this small screen.
+wait for button "Show on canvas" in "Fiote Castle" inside
+expect button "Share sketch view" absent
 wait rest
 snapshot "locate"
-click button "Show on canvas"
-wait gone button "Show on canvas"
+click button "Show on canvas" in "Fiote Castle"
 wait for button "Toggle details" inside
 wait for field "Editable text in Sand" inside
+expect field "Editable text in Sand" value "Review this week's priorities"
+expect button "Settings" in "Fiote Castle" inside
+expect button "Thread 1*" in "Fiote Castle" inside
 expect field "Message" in "Fiote Castle" inside
 wait for label "Text in Sand" showing 3
 click button "Toggle details"
@@ -95,6 +96,11 @@ type "Write to Nora"
 wait for field "Editable text in Sand" value "Write to Nora"
 wait rest
 snapshot "edited"
+click button "Workspace access" in "Fiote Castle"
+wait for button "Share sketch view"
+expect button "Stop sharing view" absent
+key Escape
+wait gone button "Share sketch view"
 
 # Return through account management. A server with no key should never
 # offer to replace one, even after answering an actual test message.

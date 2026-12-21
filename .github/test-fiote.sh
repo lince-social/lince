@@ -106,7 +106,7 @@ case "${1:-}" in
                 "$FIOTE_BINARY" drive --host headless --patient --pictures /pictures \
                     /review/setup.case /cases/fiote-{frame,drafts,retry,accounts}.case /cases/fiote-ollama{,-reopen}.case \
                     /cases/fiote-workspace{,-reopen}.case /cases/fiote-packing{,-reopen}.case /review/project-*.case \
-                    /review/instructions-*.case /review/{compact,wide,override,protein}.case \
+                    /review/instructions-*.case /review/{compact,wide,narrow-sketch,two-sketches,override,protein}.case \
                     /cases/protein-filter.case /review/stream.case > /pictures/fiote-pictures.json
             '
         ;;

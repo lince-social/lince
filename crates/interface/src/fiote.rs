@@ -489,6 +489,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     w.set_ext(Rc::new(lince_component_hosts::FioteGrants {
         list: Rc::new(crate::canvas_host::desk::grants),
         pending: Rc::new(crate::canvas_host::desk::pending),
+        show_sketch: Rc::new(crate::canvas_host::desk::show_sketch),
         revoke: Rc::new(crate::canvas_host::desk::revoke),
         stop: Rc::new(crate::canvas_host::desk::stop),
     }));

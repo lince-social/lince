@@ -969,7 +969,8 @@ pub struct FioteGrant {
     pub who: String,
     pub thread: String,
     pub target: String,
-    pub allows: String,
+    pub shares_view: bool,
+    pub has_sketch: bool,
 }
 /// The grants a Fiote Castle's Cell holds, as a tracked read.
 pub type ListFioteGrants = dyn Fn(&mut World, lince_content::vocab::ItemId) -> Vec<FioteGrant>;
@@ -978,6 +979,8 @@ pub type PendingFioteGrants =
     dyn Fn(&mut World, lince_content::vocab::ItemId) -> Vec<(String, String)>;
 /// Revokes grant `key` at once.
 pub type RevokeFioteGrant = dyn Fn(&mut World, &str);
+/// Reveal the local sketch of grant `key` beside the requesting conversation.
+pub type ShowFioteSketch = dyn Fn(&mut World, lince_content::vocab::ItemId, &str);
 /// Interrupt one Fiote in one thread, or revoke all local access on Stop everything.
 pub type StopFioteGrants = dyn Fn(&mut World, Option<(&str, &str)>);
 /// The live workspace grants of Fiotes, and how to revoke one. With none installed, Permissions
@@ -985,6 +988,7 @@ pub type StopFioteGrants = dyn Fn(&mut World, Option<(&str, &str)>);
 pub struct FioteGrants {
     pub list: Rc<ListFioteGrants>,
     pub pending: Rc<PendingFioteGrants>,
+    pub show_sketch: Rc<ShowFioteSketch>,
     pub revoke: Rc<RevokeFioteGrant>,
     pub stop: Rc<StopFioteGrants>,
 }

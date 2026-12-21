@@ -102,6 +102,114 @@ tree
 snapshot "details"
 ''')
 
+# The live access text gets longer while sharing. Both actions must still fit
+# under a narrow title and disappear when the person takes access back.
+start, marker, _ = (cases / "fiote-ollama.case").read_text().partition('snapshot "locate"')
+assert marker
+start = (start.replace("case fiote_ollama", "case narrow_sketch")
+         .replace('data "fiote-ollama"', 'data "narrow-sketch"')
+         .replace("output 1152x768", "output 2000x1100"))
+write("narrow-sketch", start + '''edit on
+wait for group "Edit panel"
+settle 1
+drag group "Fiote Castle" from 878 658 to 418 518 over 0.45
+settle 1
+click button "Done editing"
+wait gone group "Edit panel"
+wait rest
+expect group "Fiote Castle" width 420 within 2
+expect group "Fiote Castle" height 520 within 2
+expect button "Workspace access" in "Fiote Castle" inside
+expect button "Show on canvas" in "Fiote Castle" inside
+snapshot "compact"
+click button "Show on canvas" in "Fiote Castle"
+wait for field "Editable text in Sand" inside
+wait for button "Toggle details" inside
+expect field "Message" in "Fiote Castle" inside
+click button "Workspace access" in "Fiote Castle"
+wait for button "Share sketch view"
+click button "Share sketch view"
+wait for button "Stop sharing view"
+key Escape
+wait gone button "Stop sharing view"
+wait rest
+expect button "Workspace access" in "Fiote Castle" value "Workspace access · Lince Fiote can edit sketches and see the shared view"
+expect button "Workspace access" in "Fiote Castle" inside
+expect button "Show on canvas" in "Fiote Castle" painted
+expect button "Show on canvas" in "Fiote Castle" inside
+snapshot "shared"
+click button "Workspace access" in "Fiote Castle"
+wait for button "Revoke access"
+click button "Revoke access"
+wait gone button "Workspace access" in "Fiote Castle"
+expect button "Show on canvas" in "Fiote Castle" absent
+expect field "Message" in "Fiote Castle" focused
+wait rest
+snapshot "revoked"
+''')
+
+# When both speakers have access, show each sketch by the right name. After
+# revoking just one, the remaining sketch is a single click from the thread.
+start, marker, _ = workspace.partition('key Escape\nwait gone button "Automatic" in "To"\nwait for combo "In"')
+assert marker
+start = (start.replace("case fiote_workspace", "case two_sketches")
+         .replace('data "fiote-workspace"', 'data "two-sketches"'))
+write("two-sketches", start + '''click button "Lince Fiote" in "To"
+wait for button "Lince Fiote" in "To" checked
+expect button "Design" in "To" checked
+key Escape
+wait gone button "Automatic" in "To"
+click field "Message" in "Fiote Castle"
+type "Build a project card for each team."
+key Enter
+wait for button "Allow here" in "Fiote Castle"
+wait for label "1 of 2" in "Fiote Castle"
+expect button "Show on canvas" in "Fiote Castle" absent
+click button "Allow here" in "Fiote Castle"
+wait gone label "1 of 2" in "Fiote Castle"
+wait for label "Your project card is ready*" in "Fiote Castle"
+wait for button "Show on canvas" in "Fiote Castle" inside
+wait for button "Allow here" in "Fiote Castle"
+click button "Allow here" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait gone button "Allow here" in "Fiote Castle"
+wait for field "Editable text in Sand" count 2
+expect button "Show on canvas" in "Fiote Castle" absent
+expect button "Workspace access" in "Fiote Castle" value "Workspace access · 2 Fiotes can edit sketches"
+click button "Workspace access" in "Fiote Castle"
+wait for button "Revoke access" count 2
+wait for button "Show on canvas" count 2
+wait rest
+snapshot "both"
+expect button "Show on canvas" #1 inside
+expect button "Show on canvas" #2 inside
+click button "Show on canvas" #1
+wait gone button "Revoke access"
+click button "Workspace access" in "Fiote Castle"
+wait for button "Show on canvas" count 2
+click button "Show on canvas" #2
+wait gone button "Revoke access"
+click button "Workspace access" in "Fiote Castle"
+wait for button "Revoke access" count 2
+click button "Share sketch view" #1
+wait for button "Stop sharing view" count 1
+expect button "Share sketch view" count 1
+click button "Revoke access" #1
+wait for button "Revoke access" count 1
+expect button "Stop sharing view" absent
+key Escape
+wait gone button "Revoke access"
+wait for button "Show on canvas" in "Fiote Castle" inside
+wait rest
+snapshot "single"
+click button "Workspace access" in "Fiote Castle"
+wait for button "Revoke access"
+click button "Revoke access"
+wait gone button "Workspace access" in "Fiote Castle"
+expect button "Show on canvas" in "Fiote Castle" absent
+expect field "Editable text in Sand" count 2
+''')
+
 # Logical pixels from the mounted controls in Fiote.md. Check the preset
 # after switching it on an open thread, including the actual Voice hit boxes.
 #                value, six-line field, Voice button, caption gap, editor top gap

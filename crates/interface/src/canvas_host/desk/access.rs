@@ -276,13 +276,33 @@ pub(crate) fn grants(
             who: b.who.clone(),
             thread: thread.clone(),
             target: b.grant.label.clone(),
-            allows: if b.grant.images.load(Ordering::Acquire) {
-                "edits sketches and sees the shared view".into()
-            } else {
-                "edits sketches".into()
-            },
+            has_sketch: !b.sketch.is_empty(),
+            shares_view: b.grant.images.load(Ordering::Acquire),
         })
         .collect()
+}
+
+/// Use the current placements, including edits and undo since the button was drawn.
+pub(crate) fn show_sketch(w: &mut World, near: ItemId, key: &str) {
+    if let Some((record, thread)) = key.split_once('\u{1f}') {
+        reveal(w, near, &(record.to_owned(), thread.to_owned()));
+    }
+}
+
+fn reveal(w: &mut World, near: ItemId, key: &Key) -> bool {
+    if w.gated() || w.cell_source(near).is_some() {
+        return false;
+    }
+    let s = state(w);
+    let rows = s.rows.borrow();
+    let Some(b) = rows.get(key) else { return false };
+    b.pending.is_none()
+        && b.grant.live.load(Ordering::Acquire)
+        && !b.sketch.is_empty()
+        && crate::workspace::active(w) == Some(b.grant.ws)
+        && w.ext::<crate::store::Placing>()
+            .and_then(|placing| placing.adder.clone())
+            .is_some_and(|adder| adder.show_sketch(b.grant.ws, near, b.sketch.clone()))
 }
 
 /// Revokes the grant [`grants`] named `key`.
@@ -320,16 +340,22 @@ pub(crate) fn controls(w: &mut World, parent: NodeIdx, thread: String, show: Con
             .collect::<Vec<_>>();
         waiting.sort_by_key(|(_, b)| b.order);
         let count = waiting.len();
-        let held = rows
-            .iter()
-            .filter(|((_, t), b)| *t == thread && b.pending.is_none());
+        let held = rows.iter().filter(|((_, t), b)| {
+            *t == thread && b.pending.is_none() && b.grant.live.load(Ordering::Acquire)
+        });
+        // A single grant has its own shortcut under the title. When several
+        // people are working here keep the action beside the right name.
+        let locate = match show {
+            Controls::Held(near) if held.clone().nth(1).is_some() => Some(near),
+            _ => None,
+        };
         for (key, b) in waiting.into_iter().take(1).chain(held) {
             if (show == Controls::Requests && b.pending.is_none())
                 || (matches!(show, Controls::Held(_)) && b.pending.is_some())
             {
                 continue;
             }
-            w.untrack(|w| banner(w, parent, &s, key, b, count, show));
+            w.untrack(|w| banner(w, parent, &s, key, b, count, locate));
         }
     });
 }
@@ -341,7 +367,7 @@ fn banner(
     key: &Key,
     b: &Banner,
     count: usize,
-    show: Controls,
+    locate: Option<ItemId>,
 ) {
     let order = b.order;
     // Omit the whole decision subtree from the delegated Geist catalog.
@@ -419,27 +445,20 @@ fn banner(
             look::INK,
             &format!("{} · {} · {}", b.who, b.grant.label, b.text),
         );
-        if let Controls::Held(near) = show
+        if let Some(near) = locate
             && !b.sketch.is_empty()
         {
             let popup = w.rows.item[parent as usize];
-            let grant = b.grant.clone();
-            let sketch = b.sketch.clone();
+            let key = key.clone();
             let n = look::button(w, row, "Show on canvas", move |w| {
-                if grant.live.load(Ordering::Acquire)
-                    && !w.gated()
-                    && crate::workspace::active(w) == Some(grant.ws)
-                    && let Some(placing) = w.ext::<crate::store::Placing>()
-                    && let Some(adder) = &placing.adder
-                    && adder.show_sketch(grant.ws, near, sketch.clone())
-                {
+                if reveal(w, near, &key) {
                     lince_controls::popup::close(w, popup);
                 }
             });
             look::tip(
                 w,
                 n,
-                "Bring the sketch into view at the current zoom.",
+                "Bring the sketch and this conversation into view.",
                 false,
             );
             if let Some(h) = w.rows.handlers.get_mut(&n) {

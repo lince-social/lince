@@ -14,6 +14,7 @@ wait for field "Thread title" in "Fiote Castle" value "Build a project card here
 wait for label "Your project card is ready*" in "Fiote Castle"
 wait for field "Editable text in Sand" value "Write to Nora"
 expect button "Allow here" in "Fiote Castle" absent
+expect button "Show on canvas" in "Fiote Castle" absent
 wait for list "Threads" in "Fiote Castle" value "2 threads"
 click button "Thread 1*" in "Fiote Castle"
 wait for field "Thread title" in "Fiote Castle" value "Thread 1"

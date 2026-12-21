@@ -190,6 +190,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         heading,
         NodeKind::Box,
         LayoutStyle::row()
+            .w(Sizing::Fill(1.))
             .gap(12.)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
@@ -1042,26 +1043,36 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
     let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() else {
         return;
     };
+    let show = grants.show_sketch.clone();
     let (item, id) = (p.item, thread.to_owned());
     let held = w.memo(move |w| {
         (grants.list)(w, item)
             .into_iter()
             .filter(|g| g.thread == id)
-            .map(|g| g.allows)
             .collect::<Vec<_>>()
     });
-    let slot = w.node(parent, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let slot = look::wrap_row(w, parent);
     let (panel, thread) = (p.clone(), thread.to_owned());
     w.effect(move |w| {
-        let held = w.read(held);
-        if held.is_empty() {
-            return;
-        }
+        let live = w.read(held);
+        let summary = match live.as_slice() {
+            [] => return,
+            [one] => format!("{} {}", one.who, workspace_scope(one.shares_view)),
+            many => {
+                let count = many.len();
+                let sharing = many.iter().filter(|g| g.shares_view).count();
+                if sharing == 0 {
+                    format!("{count} Fiotes can edit sketches")
+                } else {
+                    format!("{count} Fiotes can edit sketches · Sharing the view with {sharing}")
+                }
+            }
+        };
         let (p, thread) = (panel.clone(), thread.clone());
         w.untrack(|w| {
             let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
             let at = anchor.clone();
-            let said = format!("Workspace access · {}", held.join(", "));
+            let said = format!("Workspace access · {summary}");
             let n = plain(w, slot, &said, move |w| {
                 access_popover(&p, w, at.get(), &thread)
             });
@@ -1075,6 +1086,21 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
                     ..Default::default()
                 },
             );
+            if let [one] = live.as_slice()
+                && one.has_sketch
+            {
+                let key = one.key.clone();
+                let show = show.clone();
+                let n = plain(w, slot, "Show on canvas", move |w| show(w, item, &key));
+                w.part_key(n, "geist-authority");
+                w.rows.handlers.entry(n).or_default().keep_selection = true;
+                look::tip(
+                    w,
+                    n,
+                    "Bring the sketch and this conversation into view.",
+                    false,
+                );
+            }
         });
     });
 }
@@ -1130,7 +1156,12 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
                 line,
                 look::BODY,
                 look::INK,
-                &format!("{} · {} · {}", g.who, g.target, g.allows),
+                &format!(
+                    "{} · {} · {}",
+                    g.who,
+                    g.target,
+                    workspace_scope(g.shares_view)
+                ),
             );
             let (grants, key) = (grants.clone(), g.key.clone());
             plain(w, line, "Revoke", move |w| (grants.revoke)(w, &key));

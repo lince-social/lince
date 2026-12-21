@@ -925,6 +925,15 @@ fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'stat
     );
     n
 }
+
+fn workspace_scope(shares_view: bool) -> &'static str {
+    if shares_view {
+        "can edit sketches and see the shared view"
+    } else {
+        "can edit sketches"
+    }
+}
+
 /// A page's heading, 20 px.
 fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     let n = w.label(

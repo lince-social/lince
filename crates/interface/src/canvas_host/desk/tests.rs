@@ -1028,7 +1028,10 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     assert!(stopped && refused.is_err());
     stage.pump();
     assert!(stage.find(Role::Button, "Allow here").is_none());
-    assert_eq!(grants(stage.w(), 1).len(), 1);
+    let remaining = grants(stage.w(), 1);
+    assert_eq!(remaining.len(), 1);
+    assert!(remaining[0].has_sketch);
+    assert!(!remaining[0].shares_view);
     stage.click(Role::Button, "Revoke access").unwrap();
     stage.pump();
     assert!(

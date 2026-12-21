@@ -2132,6 +2132,17 @@ impl Host {
                 }),
             };
             let result = match attached {
+                Ok(()) if output.timeline.is_some() => {
+                    fiote::runtime::run_in_thread(
+                        provider.as_ref(),
+                        &system,
+                        messages,
+                        &tools,
+                        receiver,
+                        &output,
+                    )
+                    .await
+                }
                 Ok(()) => {
                     fiote::runtime::run_streamed(
                         provider.as_ref(),

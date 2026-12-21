@@ -129,6 +129,28 @@ pub async fn run_streamed(
     })
 }
 
+/// The native thread already records and displays every call. Return the
+/// failure reason without appending a second list of internal identifiers.
+pub async fn run_in_thread(
+    provider: &dyn Provider,
+    system: &str,
+    messages: Vec<Message>,
+    tools: &Registry,
+    stop: watch::Receiver<bool>,
+    output: &dyn TextOutput,
+) -> Result<String, String> {
+    turn(
+        provider,
+        system,
+        messages,
+        tools,
+        stop,
+        &mut Vec::new(),
+        output,
+    )
+    .await
+}
+
 struct Prefix<'a> {
     text: &'a str,
     output: &'a dyn TextOutput,
@@ -189,6 +211,7 @@ async fn turn(
     // One visual observation belongs to the next inference only. Do not
     // serialize it to chat history, receipts, traces, or compaction input.
     let mut workspace_frame: Option<Message> = None;
+    let mut previous_rejection = None;
     let mut force_compact = false;
     let mut overflow_retried = false;
     loop {
@@ -345,7 +368,46 @@ async fn turn(
                     .await;
             }
         }
+        // Some providers kept trying the same invalid copy under fresh
+        // call IDs for minutes. Allow a retry, then stop this reply if
+        // the same change failed in exactly the same way. Record both
+        // results first so the journal has no unfinished calls.
+        let rejected = rejected_change(&messages);
+        if rejected.is_some() && rejected == previous_rejection {
+            return Err(
+                "The same workspace change failed twice. Earlier edits are still in place.".into(),
+            );
+        }
+        previous_rejection = rejected;
     }
+}
+
+/// Only consecutive, single failed writes qualify. A new revision, a
+/// correction, a successful write or a fresh inspection permits progress.
+fn rejected_change(messages: &[Message]) -> Option<(Value, String)> {
+    let [
+        ..,
+        Message::Assistant { calls, .. },
+        Message::Tool { name, result, .. },
+    ] = messages
+    else {
+        return None;
+    };
+    let [call] = calls.as_slice() else {
+        return None;
+    };
+    if name != "lince_workspace"
+        || result["ok"] != false
+        || !matches!(
+            call.arguments["op"].as_str(),
+            Some("edit" | "save" | "add" | "undo")
+        )
+    {
+        return None;
+    }
+    let mut request = call.arguments.clone();
+    request.as_object_mut()?.remove("request_id");
+    Some((request, result["error"].as_str()?.to_owned()))
 }
 
 /// Only the native workspace tool can attach a rendered observation. Take the
@@ -448,12 +510,92 @@ mod workspace_tests {
             }
         }
         async fn run(&self, args: Value) -> Result<Value, String> {
-            if args["view"] == true {
+            if args["op"] == "add" && args["name"] != "Plan" {
+                Err("Use the exact saved name".into())
+            } else if args["view"] == true {
                 Ok(json!({"sketch_png":"aW1hZ2U="}))
             } else {
                 Ok(json!({"revision":"2"}))
             }
         }
+    }
+
+    struct Copies(&'static [&'static str]);
+
+    #[async_trait::async_trait]
+    impl Provider for Copies {
+        async fn complete(
+            &self,
+            _: &str,
+            messages: &[Message],
+            _: &[ToolDefinition],
+        ) -> Result<Reply, String> {
+            let step = messages
+                .iter()
+                .filter(|m| matches!(m, Message::Tool { .. }))
+                .count();
+            let Some(name) = self.0.get(step) else {
+                return Ok(Reply {
+                    text: "Finished".into(),
+                    ..Default::default()
+                });
+            };
+            Ok(Reply {
+                calls: vec![ToolCall {
+                    id: format!("call{step}"),
+                    name: "lince_workspace".into(),
+                    arguments: json!({
+                        "op": "add", "name": name, "request_id": format!("request{step}")
+                    }),
+                    signatures: None,
+                }],
+                ..Default::default()
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn stop_repeatedly_rejected_changes_but_let_a_model_correct_itself() {
+        let mut tools = Registry::default();
+        tools.register(Surface);
+        let (_send, rx) = watch::channel(false);
+        let messages = vec![Message::User("Add a copy".into())];
+        let result = run(
+            &Copies(&["Plan copy", "Plan copy", "Plan"]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+        )
+        .await
+        .unwrap_err();
+        assert!(result.contains("same workspace change failed twice"));
+        assert!(result.contains("call1") && !result.contains("call2"));
+        assert!(!result.contains("Plan copy"));
+
+        let shown = run_in_thread(
+            &Copies(&["Plan copy", "Plan copy"]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+            &DiscardText,
+        )
+        .await
+        .unwrap_err();
+        assert!(shown.contains("same workspace change failed twice"));
+        assert!(!shown.contains("call1") && !shown.contains("lince_workspace"));
+
+        let result = run(
+            &Copies(&["Plan copy", "Copy", "Plan", "Plan"]),
+            "",
+            messages,
+            &tools,
+            rx,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result, "Finished");
     }
     #[tokio::test]
     async fn a_view_reaches_only_one_capable_inference_and_never_the_tool_history() {

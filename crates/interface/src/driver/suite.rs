@@ -602,6 +602,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/fiote-workspace-reopen.case"),
     ),
     (
+        "fiote-packing.case",
+        include_str!("../../cases/fiote-packing.case"),
+    ),
+    (
         "ailuros-project-round-trip.case",
         include_str!("../../cases/ailuros-project-round-trip.case"),
     ),

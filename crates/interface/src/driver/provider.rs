@@ -336,6 +336,90 @@ enum Answer {
     Workspace(&'static str, Value),
 }
 
+/// Reproduce a real model's mistake. It appended "copy" to the source
+/// name and kept retrying after a rejected add. The next turn can recover.
+fn packing_list(body: &Value, said: &str) -> Answer {
+    let Some(messages) = body["messages"].as_array() else {
+        return Answer::Fail;
+    };
+    let Some(last) = messages.last() else {
+        return Answer::Fail;
+    };
+    if last["role"] == "user" {
+        let id = if said.contains("save the packing list") {
+            "read_changes"
+        } else if said.contains("saved packing list") {
+            "read_again"
+        } else {
+            "read_canvas"
+        };
+        return Answer::Workspace(id, json!({"op":"inspect"}));
+    }
+    let response: Value =
+        serde_json::from_str(last["content"].as_str().unwrap_or("")).unwrap_or_default();
+    let result = &response["result"];
+    let revision = &result["revision"];
+    let call = last["tool_call_id"].as_str().unwrap_or_default();
+    if call == "wrong_name"
+        && response["ok"] == false
+        && response["error"]
+            .as_str()
+            .is_some_and(|e| e.contains(r#""Road trip""#))
+    {
+        let Some(assistant) = messages.iter().rev().nth(1) else {
+            return Answer::Fail;
+        };
+        let previous = &assistant["tool_calls"][0]["function"]["arguments"];
+        return match serde_json::from_str(previous.as_str().unwrap_or("")) {
+            Ok(request) => Answer::Workspace("repeat_name", request),
+            Err(_) => Answer::Fail,
+        };
+    }
+    if response["ok"] != true || !revision.is_string() {
+        return Answer::Fail;
+    }
+    let pieces = result["pieces"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    match call {
+        "read_canvas" if pieces.is_empty() => Answer::Workspace(
+            "make_list",
+            json!({"op":"edit","revision":revision,"pieces":[
+                {"kind":"text","id":"title","text":"Road trip"},
+                {"kind":"note","id":"first","text":"Passports"},
+                {"kind":"note","id":"second","text":"Chargers"}
+            ]}),
+        ),
+        "make_list" if result["on_canvas"] == "2 editable notes · 1 fixed label" => {
+            Answer::Reply(vec!["Both packing notes are ready.".into()], Duration::ZERO)
+        }
+        "read_changes"
+            if pieces.len() == 3
+                && pieces
+                    .iter()
+                    .any(|p| p["id"] == "second" && p["text"] == "Chargers and adapters") =>
+        {
+            Answer::Workspace(
+                "save_list",
+                json!({"op":"save","group":pieces[0]["group"],"name":"Road trip","revision":revision}),
+            )
+        }
+        "save_list" if result["count"] == 3 && result["name"] == "Road trip" => Answer::Workspace(
+            "wrong_name",
+            json!({"op":"add","name":"Road trip copy","revision":revision}),
+        ),
+        "read_again" if pieces.len() == 3 => Answer::Workspace(
+            "copy_list",
+            json!({"op":"add","name":"Road trip","revision":revision}),
+        ),
+        "copy_list" if result["verified"] == true && pieces.len() == 6 => {
+            Answer::Reply(vec!["Road trip was copied.".into()], Duration::ZERO)
+        }
+        _ => Answer::Fail,
+    }
+}
+
 /// The two turns of fiote-workspace.case. Read the revision back from the
 /// desktop on every call, including after the person changes the note.
 fn project_card(body: &Value, copy: bool) -> Answer {
@@ -556,6 +640,8 @@ fn chat(
         project_card(body, false)
     } else if lower.contains("save the project card") {
         project_card(body, true)
+    } else if lower.contains("packing list") {
+        packing_list(body, &lower)
     } else {
         answer(&said, &model, failed_once)
     };

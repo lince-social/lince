@@ -4,14 +4,15 @@
 use super::{acceptance, placements};
 use lince_ailuros_project::{
     acceptance::{Limit, campaign::*},
+    service::Action,
     session::{Edit, Expectation, SaveOutcome, Seed, Session},
     units,
 };
-use lince_scene::doc::{DocOp, Pose};
+use lince_scene::doc::Pose;
 use std::path::{Path, PathBuf};
 
-fn apply(session: &mut Session, ops: Vec<DocOp>) -> Result<(), String> {
-    let change = session.preview(&Edit::Scene(ops)).map_err(|e| e.to_string())?;
+fn apply(session: &mut Session, edit: Edit) -> Result<(), String> {
+    let change = session.preview(&edit).map_err(|e| e.to_string())?;
     session.apply(change).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -49,10 +50,17 @@ pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
         Session::new_project("Archive", Seed::Sheet).map_err(|e| e.to_string())?;
     placements::place_in(&mut s, &opened.project, None, "Synthetic pack", 1)?;
     let slot = placements::nth(s.scene(), 1).ok_or("Missing test installation")?;
-    let fit = units::fit(s.scene(), slot, "DU-01", 100).map_err(|e| e.to_string())?;
-    apply(&mut s, fit)?;
+    // Record the installation and service history together, just like Physical units.
+    apply(
+        &mut s,
+        Edit::Service {
+            slot,
+            at: 100,
+            action: Action::Fit("DU-01".into()),
+        },
+    )?;
     let pose = units::calibrate(s.scene(), slot, Pose::IDENTITY).map_err(|e| e.to_string())?;
-    apply(&mut s, pose)?;
+    apply(&mut s, Edit::Scene(pose))?;
     let mut p = Plan {
         id: "registration".into(),
         mode: Mode::Desk,
@@ -94,5 +102,40 @@ pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
     match s.save_revision(&path, Expectation::absent()).map_err(|e| e.to_string())? {
         SaveOutcome::Saved { .. } => Ok(path),
         _ => Err("The synthetic instrument archive could not be adopted.".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_ailuros_package::{Limits, read::Archive};
+    use lince_ailuros_project::{check::Status, service::Phase};
+
+    #[test]
+    fn synthetic_campaign_reopens_with_its_commissioned_interval_and_raw_samples() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = place(dir.path()).unwrap();
+        let mut file = Archive::open_path(&path).unwrap();
+        let (s, _) = Session::open(&mut file, Limits::DEFAULT).unwrap();
+        let slot = s.scene().installed_at("DU-01").unwrap();
+        assert_eq!(s.installation_key(slot), Some((100, 0)));
+        assert_eq!(s.service_phase(slot).unwrap(), Some(Phase::Commissioned));
+        assert_eq!(ids(&s, RUNS).count(), 5);
+        for (id, value, error, status) in [
+            ("low", 1.6, 0.2, Status::Passed),
+            ("miss", 2.3, 0.2, Status::Failed),
+            ("straddle", 1.9, 0.2, Status::Inconclusive),
+            ("noon", 4.0, 0.0, Status::Passed),
+            ("idle", 0.0, 0.0, Status::Passed),
+        ] {
+            let (run, plan) = observation(&s, id).unwrap();
+            assert_eq!(run.operator, "Synthetic test only");
+            assert_eq!(run.trace.len(), 1);
+            assert_eq!((run.trace[0].value, run.trace[0].error), (value, error));
+            assert_eq!(plan.build.fitted(&s, "DU-01").unwrap(), slot.to_string());
+            plan.build.current(&s).unwrap();
+            assert_eq!(decide(&plan, Some(&run)).status, status);
+            assert_eq!(decide(&plan, None).status, Status::Unrun);
+        }
     }
 }

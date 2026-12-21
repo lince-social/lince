@@ -13971,6 +13971,24 @@
      "tolerance": "exact statuses and indices, margins to six decimal places",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
+    },
+    {
+     "claim": "Preserve the synthetic sensor installation and unaltered observations through package adoption",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/sample_archive.rs",
+       "name": "synthetic_campaign_reopens_with_its_commissioned_interval_and_raw_samples"
+      }
+     },
+     "positive": "Use Physical units to fit DU-01 at tick 100, calibrate, freeze the criteria and reopen the package in another session",
+     "failure": "Missing commissioning, changed observations, stale bindings, a decision with no run or an incorrect borderline classification fails",
+     "expected": "First interval, five synthetic runs, pass at 1.6, fail at 2.3, inconclusive at 1.9, both power samples below 5 W and unrun without input",
+     "independent": "Compare the 0.2 mm error bands with 2 mm and exact 4 W and 0 W readings with 5 W",
+     "units": "interval ordinal, samples, mm, W and verdict",
+     "tolerance": "exact",
+     "evidence": "Ailuros interface regression log and recipient archive journey. Synthetic observations do not qualify a device.",
+     "limits": "r_8Q7XTWKZB52C4W4EKD5RPCH7ZG"
     }
    ]
   },

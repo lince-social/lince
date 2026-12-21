@@ -609,6 +609,15 @@ wait for label "Component comparisons" in "Ailuros Project" value "knob · R1 ou
 expect label "Component comparisons" in "Ailuros Project" painted
 snapshot "measurement-disagreement"
 
+# Read the comparison and its second input together. The first picture can
+# have part of the bottom row behind a peer connection notice.
+wait for button "Keep physical reading" in "Ailuros Project"
+expect field "Applied load" in "Ailuros Project" value "1 kohm"
+expect field "Measured reading" in "Ailuros Project" value "2.52"
+expect field "Absolute uncertainty" in "Ailuros Project" value "0.002"
+expect label "Component comparisons" in "Ailuros Project" painted
+snapshot "measurement-and-inputs"
+
 # Save through the picker. The reopen is the next case's.
 click button "Save revision" in "Ailuros Project"
 wait for field "Name" in "File picker"

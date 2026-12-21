@@ -41,7 +41,7 @@ use super::{Castle, Shared, caption, describe, group, row_button};
 
 mod board;
 pub(crate) mod build;
-mod knob;
+pub(super) mod knob;
 pub(super) mod on_circuit;
 pub(crate) mod origin;
 

@@ -55,7 +55,7 @@ use lince_controls::look;
 
 use super::super::{Castle, caption, group};
 
-/// The bench of this window, apart from any project, and its last answer.
+/// The simulated circuit and its last answer, independent of the project's sheet.
 #[derive(Default)]
 struct Run {
     bench: Option<Bench>,
@@ -353,28 +353,36 @@ fn sample_line(step: &Step) -> String {
     )
 }
 
-/// The window's bench, a World extension.
-#[derive(Default)]
-struct Knob {
+/// Two views of one session operate one simulated CPU. A second project
+/// cannot read its sample, restore its checkpoint or run its bound image.
+pub(in crate::driver::ailuros_project) struct Knob {
     run: RefCell<Run>,
+    seen: Signal<u64>,
 }
 
-fn knob(w: &mut World) -> Rc<Knob> {
-    if let Some(found) = w.ext::<Knob>() {
-        return found;
+impl Knob {
+    pub(in crate::driver::ailuros_project) fn new(w: &mut World) -> Rc<Self> {
+        Rc::new(Self {
+            run: RefCell::default(),
+            seen: w.signal(0),
+        })
     }
-    let made = Rc::new(Knob::default());
-    w.set_ext(made.clone());
-    made
+}
+
+fn knob(w: &mut World, view: &Castle) -> Rc<Knob> {
+    match view.shared(w) {
+        Some(shared) => shared.knob.clone(),
+        None => view.standalone_knob.clone(),
+    }
 }
 
 /// The bench controls and answers, mounted with the firmware controls.
 pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Bench firmware (simulation)");
     // Bumped by every action, so the answers below read the bench again.
-    let seen: Signal<u64> = w.signal(0);
-    let bump = move |w: &mut World| {
-        let next = w.get(seen) + 1;
+    let bump = |w: &mut World, v: &Castle| {
+        let seen = knob(w, v).seen;
+        let next = w.peek(seen).unwrap_or_default().wrapping_add(1);
         w.set(seen, next);
     };
     let row = look::wrap_row(w, section);
@@ -392,21 +400,21 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         look::button(w, row, "Open bench circuit", move |w| {
             let path = look::field_text(w, program);
             let said = if path.is_empty() {
-                knob(w).run.borrow_mut().open(None)
+                knob(w, &v).run.borrow_mut().open(None)
             } else {
                 let Some(shared) = v.shared(w) else {
                     return v.say(w, "Open or start a project to bind one of its images.");
                 };
                 let session = shared.session.borrow();
                 match session.require_current(&path) {
-                    Ok(file) => knob(w).run.borrow_mut().open(Some((&path, &file.bytes))),
+                    Ok(file) => knob(w, &v).run.borrow_mut().open(Some((&path, &file.bytes))),
                     Err(_) if !session.sources().contains_key(&path) => {
                         format!("The project holds no {path}; nothing was bound.")
                     }
                     Err(why) => format!("Nothing was bound: {why}"),
                 }
             };
-            bump(w);
+            bump(w, &v);
             v.say(w, said);
         });
     }
@@ -423,16 +431,16 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let v = view.clone();
         look::button(w, row, "Turn knob", move |w| {
             let given = look::field_text(w, travel);
-            let said = knob(w).run.borrow_mut().turn(&given);
-            bump(w);
+            let said = knob(w, &v).run.borrow_mut().turn(&given);
+            bump(w, &v);
             v.say(w, said);
         });
     }
     {
         let v = view.clone();
         look::button(w, row, "Request sample", move |w| {
-            let said = knob(w).run.borrow_mut().request();
-            bump(w);
+            let said = knob(w, &v).run.borrow_mut().request();
+            bump(w, &v);
             v.say(w, said);
         });
     }
@@ -442,8 +450,8 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     for (label, act) in wiper {
         let v = view.clone();
         look::button(w, row, label, move |w| {
-            let said = act(&mut knob(w).run.borrow_mut());
-            bump(w);
+            let said = act(&mut knob(w, &v).run.borrow_mut());
+            bump(w, &v);
             v.say(w, said);
         });
     }
@@ -470,8 +478,8 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         look::button(w, row, "Set bias model", move |w| {
             let volts = look::field_text(w, bias_volts);
             let ohms = look::field_text(w, bias_ohms);
-            let said = knob(w).run.borrow_mut().bias(&volts, &ohms);
-            bump(w);
+            let said = knob(w, &v).run.borrow_mut().bias(&volts, &ohms);
+            bump(w, &v);
             v.say(w, said);
         });
     }
@@ -479,26 +487,30 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Save checkpoint", move |w| {
-            let said = knob(w).run.borrow_mut().keep();
-            bump(w);
+            let said = knob(w, &v).run.borrow_mut().keep();
+            bump(w, &v);
             v.say(w, said);
         });
     }
     {
         let v = view.clone();
         look::button(w, row, "Restore checkpoint", move |w| {
-            let said = knob(w).run.borrow_mut().restore();
-            bump(w);
+            let said = knob(w, &v).run.borrow_mut().restore();
+            bump(w, &v);
             v.say(w, said);
         });
     }
+    let v = view.clone();
     look::status(w, section, "Bench circuit", move |w| {
-        let _ = w.get(seen);
-        Arc::from(knob(w).run.borrow().circuit_line())
+        let bench = knob(w, &v);
+        let _ = w.get(bench.seen);
+        Arc::from(bench.run.borrow().circuit_line())
     });
+    let v = view.clone();
     look::status(w, section, "Last sample", move |w| {
-        let _ = w.get(seen);
-        Arc::from(match knob(w).run.borrow().last.as_ref() {
+        let bench = knob(w, &v);
+        let _ = w.get(bench.seen);
+        Arc::from(match bench.run.borrow().last.as_ref() {
             Some(step) => sample_line(step),
             None => "none yet · press Request sample".to_owned(),
         })
@@ -507,9 +519,11 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         "Timeline (device ns, one instruction = {} ns Laboratory quantum)",
         counter::QUANTUM_NS
     );
+    let v = view.clone();
     look::status(w, section, &timeline_name, move |w| {
-        let _ = w.get(seen);
-        Arc::from(knob(w).run.borrow().timeline(24))
+        let bench = knob(w, &v);
+        let _ = w.get(bench.seen);
+        Arc::from(bench.run.borrow().timeline(24))
     });
     for label in counter::LABELS {
         look::paragraph(w, section, look::SMALL, look::MUTED, label);

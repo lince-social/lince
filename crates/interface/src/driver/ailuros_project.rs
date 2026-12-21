@@ -717,6 +717,7 @@ pub(crate) struct Shared {
     pub(crate) work: bench::Work,
     /// Simulated CPUs and checkpoints live only in this open project.
     firmware_runs: RefCell<firmware::on_circuit::Runs>,
+    knob: Rc<firmware::knob::Knob>,
     /// The session's one source of KiCad identities ([`identities`]), made at its first use.
     pub(crate) minting: RefCell<Option<lince_ecad::kicad::Identities>>,
     /// The revision `Export revision` asked a write grant for, until the grant arrives.
@@ -800,6 +801,7 @@ pub(crate) struct Castle {
     pub(crate) back: Cell<Option<NodeIdx>>,
     study_export: RefCell<Option<studies::export::Transfer>>,
     external: power::experiment::external::State,
+    standalone_knob: Rc<firmware::knob::Knob>,
 }
 
 impl Castle {
@@ -1687,6 +1689,7 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         pending_copy: Cell::new(false),
         work: bench::Work::new(w, root, owner),
         firmware_runs: RefCell::default(),
+        knob: w.within(root, firmware::knob::Knob::new),
         minting: RefCell::default(),
         exporting: RefCell::default(),
         unreconciled: RefCell::default(),
@@ -1856,6 +1859,7 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         back: Cell::new(None),
         study_export: RefCell::default(),
         external: w.within(root, power::experiment::external::State::new),
+        standalone_knob: w.within(root, firmware::knob::Knob::new),
     });
     if !w.is_inert(item) {
         let sessions = sessions(w);

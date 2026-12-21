@@ -1,7 +1,7 @@
 # A keyed plug still has to be safe with the socket off. Independently
 # compare the low and high drive values to the stated tolerances.
 case ailuros_swap_polarity
-tags ailuros
+tags interface ailuros
 timeout 60
 data "ailuros-swap-polarity"
 

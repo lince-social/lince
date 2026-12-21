@@ -327,6 +327,83 @@ fn direct_or_unknown_return_paths_stop_before_solving_a_reviewed_joint_group() {
     assert!(Reviewed::new(&fmu, &map, &series.iter().collect::<Vec<_>>(), alpha).is_err());
 }
 
+/// A local execution grant permits a thermal experiment, never adoption
+/// of an unreviewed model. Verify the two exports with a fresh reader.
+#[test]
+fn an_external_fmu_exports_for_review_and_only_the_reviewed_revision_is_adopted() {
+    use lince_ailuros_package::Inventory;
+    use lince_ailuros_project::{
+        dependencies::{Change, Decision},
+        fmi::{Redistribute, package},
+        session::{Edit, sha256_hex},
+    };
+    const INVENTORY: &str = "requirements/dependencies.json";
+    let output = tempfile::tempdir().unwrap();
+    let (mut s, _) = Session::new_project("Housing", Seed::Sheet).unwrap();
+    let xml = description(false, false).replacen(
+        "<fmiModelDescription ", "<fmiModelDescription license=\"MIT\" ", 1,
+    );
+    let bytes = pack(&[("modelDescription.xml", xml.as_bytes())]);
+    let fmu = read_fmu(&bytes, ReadLimits::DEFAULT).unwrap();
+    let hash = sha256_hex(&bytes);
+    let id = package::id(&hash);
+    let connect = package::register(&s, &fmu, "housing").unwrap().unwrap();
+    let proposal = s.preview(&connect).unwrap();
+    s.apply(proposal).unwrap();
+    package::check_run(&s, &fmu, "housing").unwrap();
+    assert!(package::keep(&s, &fmu, &bytes).is_err());
+    let pending = output.path().join("Pending.ailuros");
+    let result = s.save_revision(&pending, Expectation::absent()).unwrap();
+    let SaveOutcome::Blocked { receipt: Some(first), blocked } = result else {
+        panic!("a pending decision needs a written receipt and an adoption refusal");
+    };
+    assert_eq!(blocked.len(), 1);
+    assert_eq!(blocked[0].operation, "repeat FMI comparison housing");
+    assert_eq!(blocked[0].item, id);
+    assert_eq!(blocked[0].terms, "MIT");
+    assert!(blocked[0].reason.contains("no decision"));
+    assert_eq!(first.sha256, sha256_hex(&std::fs::read(&pending).unwrap()));
+    assert_eq!(s.exported().unwrap().0, first.revision);
+    assert!(s.base().is_none() && s.unsaved().is_empty());
+    let open = |path: &std::path::Path| {
+        Session::open(&mut Archive::open_path(path).unwrap(), Limits::DEFAULT).unwrap().0
+    };
+    let mut approved = open(&pending);
+    assert!(approved.review().decision(&id).is_none());
+    assert!(approved.verified_review().releasable(approved.base().unwrap()).is_err());
+    assert!(approved.bytes_of(&package::path(&hash)).is_none());
+
+    // The reviewer has the fixture's source, keeps the archive external
+    // and records that decision against the exact inspected digest.
+    let inventory = Inventory::from_json(approved.bytes_of(INVENTORY).unwrap()).unwrap();
+    let mut item = inventory.items.into_iter().find(|item| item.id == id).unwrap();
+    assert!(!item.included);
+    assert_eq!(item.sha256.as_deref(), Some(hash.as_str()));
+    item.source = "in-tree insulated-body test fixture".into();
+    item.redistribution = Redistribute::NotBundled.id().into();
+    for change in [
+        Change::Add(Box::new(item)),
+        Change::Record(Box::new(Decision::accept(&id, "Fixture reviewer"))),
+    ] {
+        let proposal = approved.preview(&Edit::Dependency(change)).unwrap();
+        approved.apply(proposal).unwrap();
+    }
+    let reviewed = output.path().join("Reviewed.ailuros");
+    let saved = approved.save_revision(&reviewed, Expectation::absent()).unwrap();
+    let SaveOutcome::Saved { receipt, revision } = saved else {
+        panic!("the explicit decision must allow adoption of the reviewed revision");
+    };
+    assert_ne!(revision.0, first.revision);
+    assert_eq!(approved.base(), Some(&revision));
+    assert_eq!(receipt.sha256, sha256_hex(&std::fs::read(&reviewed).unwrap()));
+    let recipient = open(&reviewed);
+    assert_eq!(recipient.base(), Some(&revision));
+    assert_eq!(recipient.review().recorded_at(&id), Some(hash.as_str()));
+    recipient.verified_review().releasable(&revision).unwrap();
+    assert!(recipient.bytes_of(&package::path(&hash)).is_none());
+    assert!(open(&pending).review().decision(&id).is_none());
+}
+
 #[test]
 fn local_fmu_is_pinned_externally_then_kept_whole_and_withheld_from_a_recipient() {
     use lince_ailuros_package::Inventory;

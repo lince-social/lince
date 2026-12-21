@@ -21565,6 +21565,24 @@
      "tolerance": "exact",
      "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
+    },
+    {
+     "claim": "An excluded FMU may travel as a digest. Its local execution approval cannot adopt the pending dependency.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/fmi_stepping/thermal.rs",
+       "name": "an_external_fmu_exports_for_review_and_only_the_reviewed_revision_is_adopted"
+      }
+     },
+     "positive": "Save the external model declaration with a pending decision, reopen on a different journal, then record the reviewer and exact obligations and save the reviewed version.",
+     "failure": "Attempt incorporation without review, compare the first adoption failure and make sure the second save does not grant permission to the first.",
+     "expected": "Both receipts match their files. Only the second revision is adopted and neither archive carries model bytes.",
+     "independent": "Read back both exports, hash the actual files and model bytes independently and compare each revision and decision with the session state.",
+     "units": "revision, digest, blocked operations and bytes",
+     "tolerance": "exact",
+     "evidence": "Thermal integration test, original and reviewed export identity, first failed receipt or review assertion",
+     "limits": "r_SHSNJR5A3G3A8QBMXVQVXYP7A4"
     }
    ],
    "optional": "An external thermal model is optional for native experiments. Require these checks when the design depends on FMI 3 Co-Simulation."

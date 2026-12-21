@@ -100,4 +100,10 @@ click field "Name" in "File picker"
 type "Housing.ailuros"
 key Enter
 wait gone group "File picker"
-wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"
+# Permission to run locally does not resolve adoption or redistribution.
+# The excluded archive has a pending decision on both installations.
+wait for label "Save replies" in "Ailuros Project" number 1
+wait for label "Save state" in "Ailuros Project" value "Adoption blocked · revision * written and flushed through its grant · digest * · no revision adopted yet · no later edits"
+wait for label "Project revision" in "Ailuros Project" value "Housing · exported revision * · adoption blocked"
+wait for label "Save receipt" in "Ailuros Project" value "Saved with adoption blocked · digest * · 1 blocked item(s): repeat FMI comparison housing: no decision on its obligations*(fmu-*, terms: MIT)*replacement: the native insulated-body comparison*Editing and saving stay available; the draft is intact."
+wait for label "FMU inventory" in "Ailuros Project" value "fmu-* · decision pending · Archive external*"

@@ -423,6 +423,19 @@ messages! {
     Version => ("Version", "Versão", None),
     Commit => ("Commit", "Commit", None),
     Directory => ("Directory", "Pasta", None),
+    FioteChatOnly => ("Chat only", "Só conversa", None),
+    FioteChatOnlyFor => ("Chat only for", "Só conversa para", None),
+    FioteChatOnlyHelp => (
+        "Answer from the conversation without using tools in this thread",
+        "Responder com base na conversa, sem usar ferramentas neste tópico",
+        None
+    ),
+    FioteShowCanvas => ("Show on canvas", "Mostrar na tela", None),
+    FioteShowCanvasHelp => (
+        "Bring the sketch and this conversation into view.",
+        "Mostrar o esboço junto com esta conversa.",
+        None
+    ),
     CheckUpdates => ("Check for updates", "Verificar atualizações", None),
     DownloadRestart => ("Download and restart", "Baixar e reiniciar", None),
     Restart => ("Restart", "Reiniciar", None),

@@ -524,6 +524,8 @@ impl Host {
                           WHERE b.object_uid = t.uid AND b.predicate_uid = ?2
                             AND b.retracted_at IS NULL
                             AND m.kind = 'message' AND m.deleted_at IS NULL
+                            AND NOT EXISTS (SELECT 1 FROM record_extension tool
+                                             WHERE tool.record_uid = m.uid AND tool.namespace = 'lince.tool-call')
                           ORDER BY m.created_at DESC, m.uid DESC LIMIT 1) AS last
                    FROM record t
                   WHERE t.kind = 'thread' AND t.deleted_at IS NULL
@@ -544,7 +546,10 @@ impl Host {
                         ON task.record_uid = th.uid AND task.namespace = 'lince.fiote-task'
                  LEFT JOIN record_extension handoff
                         ON handoff.record_uid = th.uid AND handoff.namespace = 'lince.fiote-handoff'
-                WHERE (?4 = '' OR th.head LIKE ?4 ESCAPE '\'
+                WHERE NOT EXISTS (SELECT 1 FROM record_extension tool
+                                   WHERE tool.record_uid = th.source AND tool.namespace = 'lince.tool-call'
+                                     AND COALESCE(json_extract(tool.fds, '$.thread'), th.uid) = th.uid)
+                  AND (?4 = '' OR th.head LIKE ?4 ESCAPE '\'
                        OR COALESCE(s.head, '') LIKE ?4 ESCAPE '\')
                   AND (?5 IS NULL OR EXISTS (SELECT 1 FROM record_assertion c
                          WHERE c.subject_uid = th.uid AND c.predicate_uid = ?1
@@ -978,6 +983,7 @@ impl Host {
                 .iter()
                 .any(|(waiting, fiote)| waiting == thread && fiote == &someone.id);
             participants.push(Participant {
+                replying: working.contains(someone.id.as_str()),
                 id: someone.id,
                 name: someone.name,
                 kind: if someone.fiote {
@@ -1028,6 +1034,8 @@ impl Host {
                 "SELECT m.created_at, m.uid FROM record_assertion a
                    JOIN record m ON m.uid = a.subject_uid AND m.kind = 'message' AND m.deleted_at IS NULL
                   WHERE a.object_uid = ?1 AND a.predicate_uid = ?2 AND a.retracted_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM record_extension tool
+                                     WHERE tool.record_uid = m.uid AND tool.namespace = 'lince.tool-call')
                   ORDER BY m.created_at DESC, m.uid DESC LIMIT 1",
             )
             .bind(thread)
@@ -1069,19 +1077,31 @@ impl Host {
         title: String,
         recipients: Vec<Recipient>,
         choices: Vec<ThreadChoice>,
-    ) -> Result<String, String> {
+    ) -> Result<(String, String), String> {
         let recipients = distinct(recipients)?;
         let mut choices = self.checked_choices(choices).await?;
         // A thread keeps what each Fiote it addresses starts with, until someone changes it in
         // the thread: later changes to the Fiote leave it alone.
         for recipient in &recipients {
-            if recipient.id == "automatic"
-                || choices.iter().any(|choice| choice.fiote == recipient.id)
-                || !self.is_fiote(&recipient.id).await?
-            {
+            if recipient.id == "automatic" || !self.is_fiote(&recipient.id).await? {
                 continue;
             }
-            if let Some(own) = self.own_choice(&recipient.id)? {
+            if let Some(choice) = choices
+                .iter_mut()
+                .find(|choice| choice.fiote == recipient.id)
+            {
+                // Turning on Chat only before the first message still keeps the
+                // starting account, model, thinking and speed.
+                if choice.chat_only
+                    && choice.uses_own_model()
+                    && let Some(own) = self.own_choice(&recipient.id)?
+                {
+                    *choice = ThreadChoice {
+                        chat_only: true,
+                        ..own
+                    };
+                }
+            } else if let Some(own) = self.own_choice(&recipient.id)? {
                 choices.push(own);
             }
         }
@@ -1106,6 +1126,11 @@ impl Host {
                         break;
                     }
                 }
+                // The regular Automatic route can also start at the Castle
+                // without a selected Record. Keep Automatic as the recipient.
+                if first.is_none() && recipients.iter().any(|r| r.id == "automatic") {
+                    first = self.intake_selection().await?.map(|i| i.record);
+                }
                 first.ok_or("Choose the Record this thread belongs to, or a Fiote to talk to.")?
             }
         };
@@ -1117,7 +1142,7 @@ impl Host {
             .engine
             .act(
                 Action::CreateThread {
-                    target,
+                    target: target.clone(),
                     head: head.into(),
                 },
                 None,
@@ -1137,7 +1162,7 @@ impl Host {
         // they were saved. A thread made outside a request (a seed, a handoff) marks no change
         // otherwise.
         self.changes.bump();
-        Ok(thread)
+        Ok((thread, target))
     }
 
     /// A new thread of Fiote `fiote` that it always answers, made as `NewThread` makes one.
@@ -1152,6 +1177,7 @@ impl Host {
             Vec::new(),
         )
         .await
+        .map(|(thread, _)| thread)
     }
 
     /// Whether `record` is a Fiote.
@@ -1184,6 +1210,12 @@ impl Host {
     async fn checked_choice(&self, choice: &ThreadChoice) -> Result<(), String> {
         if !self.is_fiote(&choice.fiote).await? {
             return Err("Choose a Fiote for these choices.".into());
+        }
+        if choice.chat_only && self.load(&choice.fiote)?.is_some_and(|c| c.agent.is_some()) {
+            return Err(
+                "Chat only requires a model account. An agent program manages its own tools."
+                    .into(),
+            );
         }
         if choice.model.len() > 256 || choice.account.len() > 2048 {
             return Err("Choose an account and model from the lists.".into());
@@ -1222,10 +1254,7 @@ impl Host {
         self.checked_thread(thread).await?;
         self.checked_choice(&choice).await?;
         // Nothing chosen returns the Fiote to its own settings in this thread.
-        let reset = choice.account.is_empty()
-            && choice.model.is_empty()
-            && choice.reasoning.is_none()
-            && !choice.fast;
+        let reset = choice.uses_own_model() && !choice.chat_only;
         change(&self.standing_path(), |standing: &mut Standing| {
             let choices = standing.choices.entry(thread.into()).or_default();
             choices.retain(|kept| kept.fiote != choice.fiote);

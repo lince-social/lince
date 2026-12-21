@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::communication::connection::Support;
+use crate::communication::{adapters::AuthKind, connection::Support};
 
 /// What an account can do now, in the words the Providers page shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +56,8 @@ pub struct Account {
     pub provider: String,
     pub provider_label: String,
     pub auth_method: String,
+    /// The catalog's method ID can be "default" for both keyless and keyed services.
+    pub auth_kind: Option<AuthKind>,
     pub auth_label: String,
     pub endpoint: String,
     /// A safe hint of the account, never a secret.
@@ -70,6 +72,9 @@ pub struct Account {
     /// The Fiote Records using it.
     #[serde(default)]
     pub used_by: Vec<String>,
+    /// Where Settings can find a saved connection even if no Fiote is
+    /// currently using this account. Prefer one in active use.
+    pub connection_record: Option<String>,
     /// The account's models, when its catalog was read.
     #[serde(default)]
     pub models: Vec<ModelChoice>,
@@ -140,6 +145,9 @@ pub struct Participant {
     pub tint: u8,
     #[serde(default)]
     pub activity: Activity,
+    /// A reply can still be stopped while a question takes precedence in the activity line.
+    #[serde(default)]
+    pub replying: bool,
     /// Why their latest reply failed and what mends it, when [`Self::activity`] is
     /// [`Activity::Failed`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -166,11 +174,12 @@ pub struct Failure {
     pub repair: Repair,
 }
 
-/// What mends a failed reply: signing in again, or asking again.
+/// The action offered beside a failed reply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Repair {
     SignIn,
+    ChooseModel,
     Retry,
 }
 
@@ -185,8 +194,7 @@ const FAILED: [&str; 3] = [
 impl Failure {
     /// The failure a failed reply's text tells: the error after its last "Fiote stopped: " or
     /// like words, else its last paragraph. An expired or refused sign-in, or a missing one,
-    /// is mended by signing in; anything else by asking again, and its reason is the error's own
-    /// first sentence.
+    /// is mended by signing in. A model refusal belongs to this thread's choices.
     pub fn of_reply(body: &str) -> Self {
         let error = FAILED
             .iter()
@@ -225,6 +233,21 @@ impl Failure {
             return Self {
                 reason: "It isn't signed in.".into(),
                 repair: Repair::SignIn,
+            };
+        }
+        if any(&[
+            "the selected model is unavailable",
+            "the model or provider address was not found",
+            "model_not_found",
+            "unsupported_model",
+        ]) {
+            return Self {
+                reason: if lower.contains("provider address") {
+                    "Check the model and provider address.".into()
+                } else {
+                    "This model is unavailable.".into()
+                },
+                repair: Repair::ChooseModel,
             };
         }
         if any(&["does not authorize", "(http 403"]) {
@@ -273,7 +296,7 @@ pub struct Recipient {
     pub mode: RecipientMode,
 }
 
-/// The account, model, thinking and speed one Fiote uses in one thread.
+/// The model settings and tool access one Fiote uses in one thread.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThreadChoice {
     pub fiote: String,
@@ -287,6 +310,16 @@ pub struct ThreadChoice {
     pub reasoning: Option<String>,
     #[serde(default)]
     pub fast: bool,
+    /// Answer from the conversation with no tools available to the model.
+    #[serde(default)]
+    pub chat_only: bool,
+}
+
+impl ThreadChoice {
+    /// A thread can turn tools off independently of the Fiote's model settings.
+    pub fn uses_own_model(&self) -> bool {
+        self.account.is_empty() && self.model.is_empty() && self.reasoning.is_none() && !self.fast
+    }
 }
 
 /// Which threads the sidebar asks for.
@@ -457,6 +490,19 @@ mod tests {
         );
         assert_eq!(refused.reason, "Its account isn't allowed to do this.");
         assert_eq!(refused.repair, Repair::SignIn);
+        let model = crate::communication::native::http_error(
+            reqwest::StatusCode::FORBIDDEN,
+            &serde_json::json!({"error":{"code":"model_not_found"}}),
+        );
+        assert_eq!(failure(&model).repair, Repair::ChooseModel);
+        assert_eq!(
+            serde_json::to_value(failure(&model)).unwrap()["repair"],
+            "choose-model"
+        );
+        assert_eq!(
+            failure("The model or provider address was not found. (HTTP 404)").repair,
+            Repair::ChooseModel
+        );
         // The wire spells the repair as the Castle reads it.
         assert_eq!(
             serde_json::to_value(&expired).unwrap(),

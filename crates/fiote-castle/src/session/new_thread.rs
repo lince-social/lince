@@ -3,8 +3,8 @@
 //! own threads; one line per Fiote in To with its model and thinking for this thread, or "Lince
 //! picks who answers" in their place while Automatic is chosen; then To, with faces and names,
 //! which opens the picker; then the message, with + and Send under it, as in a conversation.
-//! Enter creates the thread and sends the text once, as any message. Leaving creates nothing and
-//! keeps the draft.
+//! Enter creates the thread and sends the text once. If Automatic first needs an account,
+//! it opens the same provider setup as the inline button. Leaving keeps the draft.
 use super::*;
 use lince_content::{
     bus::{FieldId, SubDemand, SubId},
@@ -12,7 +12,6 @@ use lince_content::{
     style::Align,
     text::keys::keysym,
     vocab::Mods,
-    world::FieldBinding,
 };
 use lince_controls::icon::Icon;
 
@@ -118,22 +117,6 @@ fn ready(s: &Value, id: &str) -> Option<bool> {
         .and_then(|f| f["dashboard"]["ready"].as_bool())
 }
 
-/// Fiote `id`'s own account and model, as this computer's accounts and its dashboard say:
-/// (account, model), what its lines show while no other is chosen for this thread.
-fn own(accounts: &Value, dashboards: Option<&Status>, id: &str) -> Option<(String, String)> {
-    let model = array(&dashboards?.visible["fiotes"])
-        .iter()
-        .find(|f| text(f, "record") == id)
-        .map(|f| text(&f["dashboard"], "model").to_owned())
-        .filter(|m| !m.is_empty())?;
-    let account = array(accounts)
-        .iter()
-        .find(|a| array(&a["used_by"]).iter().any(|r| r == id))
-        .map(|a| text(a, "id").to_owned())
-        .filter(|a| !a.is_empty())?;
-    Some((account, model))
-}
-
 /// Keeps every Fiote's dashboard while New thread is open: whether each can answer, and its
 /// model. Of the Fiote in use, or of the first one the Cell names.
 pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
@@ -147,9 +130,13 @@ pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
             settings::parts::watch(&panel, w, &record, false, move |w, reply| {
                 if let Ok(s) = reply {
                     let named = text(&s.visible, "record").to_owned();
-                    w.set(dashboards, Some(s));
                     if asked.is_empty() && !named.is_empty() {
+                        // Directory gives us a root to watch. Its roster has
+                        // no readiness information. Keep the last dashboard
+                        // until InspectDashboard answers for the new root.
                         w.set(root, named);
+                    } else {
+                        w.set(dashboards, Some(s));
                     }
                 }
             });
@@ -184,9 +171,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     let fields = look::stack(w, page);
     // Who answers and where are the person's own choices: the operator's.
     w.part_key(fields, "geist-authority");
-    within(p, w, fields);
     let changed = w.signal(());
-    answers(p, w, page, changed);
+    within(p, w, fields, changed);
+    answers(p, w, page, changed, narrow);
     // To directly above the message, as in a conversation's composer.
     let composer = w.node(
         page,
@@ -225,7 +212,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
 }
 
 /// **In**: the Record the thread goes in.
-fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     let line = captioned(w, parent, "In");
     let mut places: Vec<(Option<String>, String)> = vec![(None, own_threads(p))];
     let rows = w.peek(p.rows).unwrap_or_default();
@@ -275,6 +262,7 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             let mut names = names.clone();
             // The status may come after the page: the Fiote's name follows it.
             w.get(own.redraw);
+            w.get(changed);
             names[0] = Arc::from(own_threads(&own));
             if let Some((sub, head)) = asked
                 && let Some(title) = head_text(w, sub, head)
@@ -295,24 +283,23 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     quiet_combo(w, combo);
 }
 
-/// "Design's own threads": whose own threads a new thread goes in by default, the Fiote this
-/// Castle is for, else the one the status names, else the first it lists (the root).
+/// With no explicit Record the Cell uses the first Fiote in To.
 fn own_threads(p: &Panel) -> String {
-    let record = p.record.borrow().clone();
+    let fresh = p.fresh.borrow();
     p.data
         .borrow()
         .as_ref()
         .and_then(|s| {
-            let named = match record.as_str() {
-                "" => text(&s.visible, "record"),
-                record => record,
-            };
             let fiotes = array(&s.visible["fiotes"]);
-            fiotes
-                .iter()
-                .find(|f| !named.is_empty() && text(f, "record") == named)
-                .or(fiotes.first())
-                .map(|f| text(f, "title").to_owned())
+            let first = if fresh.automatic {
+                Some(&s.visible["intake"])
+            } else {
+                fresh
+                    .to
+                    .iter()
+                    .find_map(|id| fiotes.iter().find(|f| text(f, "record") == id))
+            };
+            first.map(|f| text(f, "title").to_owned())
         })
         .filter(|t| !t.is_empty())
         .map_or_else(
@@ -452,15 +439,19 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
         // The choice that had the keyboard keeps it when the choices are drawn again.
         let again: Rc<RefCell<Option<String>>> = Rc::default();
         let drawn: Rc<RefCell<Vec<(NodeIdx, String)>>> = Rc::default();
-        w.effect(move |w| {
-            w.get(changed);
+        // Keep the buttons between press and release, even if the Cell
+        // refreshes its status in between. Only a changed roster needs new rows.
+        let choices = w.memo(move |w| {
             w.get(p.redraw);
-            let dashboards = w.get(p.dashboards);
-            let data = p.data.borrow().clone();
-            let roster = data
-                .as_ref()
-                .map(|s| fiotes(&s.visible))
-                .unwrap_or_default();
+            let mut roster = vec![(AUTOMATIC.to_owned(), "Automatic".to_owned())];
+            if let Some(data) = p.data.borrow().as_ref() {
+                roster.extend(fiotes(&data.visible));
+            }
+            roster
+        });
+        let p = panel.clone();
+        w.effect(move |w| {
+            let lines = w.read(choices);
             let (again, drawn) = (again.clone(), drawn.clone());
             w.untrack(|w| {
                 let wanted = again.borrow_mut().take();
@@ -473,40 +464,8 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
                     }
                     list.clear();
                 });
-                let (automatic, chosen) = addressed(&p, &roster);
-                let mut lines: Vec<(String, String, bool, &str)> = vec![(
-                    AUTOMATIC.to_owned(),
-                    "Automatic".to_owned(),
-                    automatic,
-                    "Lince picks who answers",
-                )];
-                for (id, name) in &roster {
-                    let on = chosen.iter().any(|(c, _)| c == id);
-                    let state = match dashboards.as_ref().and_then(|s| ready(&s.visible, id)) {
-                        Some(false) => "Can't answer yet",
-                        _ => "",
-                    };
-                    lines.push((id.clone(), name.clone(), on, state));
-                }
-                for (id, name, on, state) in lines {
-                    let q = p.clone();
-                    let key = id.clone();
-                    let n = choice(w, body, &id, &name, on, state, move |w| {
-                        let mut fresh = q.fresh.borrow_mut();
-                        if key == AUTOMATIC {
-                            fresh.automatic = !fresh.automatic;
-                            fresh.to.clear();
-                        } else {
-                            fresh.automatic = false;
-                            if let Some(i) = fresh.to.iter().position(|x| *x == key) {
-                                fresh.to.remove(i);
-                            } else {
-                                fresh.to.push(key.clone());
-                            }
-                        }
-                        drop(fresh);
-                        w.notify(changed.id);
-                    });
+                for (id, name) in lines {
+                    let n = choice(&p, w, body, &id, &name, changed);
                     if wanted.as_deref() == Some(id.as_str()) {
                         w.set_focus(Some(n));
                     }
@@ -537,13 +496,12 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
 /// One choice of the picker: a check while it is on, the face, the name and what it says; the
 /// whole line is the target.
 fn choice(
+    p: &Rc<Panel>,
     w: &mut World,
     parent: NodeIdx,
     id: &str,
     name: &str,
-    on: bool,
-    state: &str,
-    f: impl Fn(&mut World) + 'static,
+    changed: Signal<()>,
 ) -> NodeIdx {
     let line = w.node(
         parent,
@@ -564,9 +522,6 @@ fn choice(
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
-    if on {
-        lince_controls::icon::glyph(w, mark, Icon::Check, 16., look::INK);
-    }
     if id == AUTOMATIC {
         w.node(
             line,
@@ -583,70 +538,168 @@ fn choice(
         look::text(look::BODY, look::INK),
         name,
     );
-    w.label(
+    let key = id.to_owned();
+    let dashboards = p.dashboards;
+    let state = w.memo(move |w| {
+        if key == AUTOMATIC {
+            "Lince picks who answers"
+        } else if w
+            .get(dashboards)
+            .as_ref()
+            .and_then(|s| ready(&s.visible, &key))
+            == Some(false)
+        {
+            "Can't answer yet"
+        } else {
+            ""
+        }
+    });
+    w.bound_label(
         line,
         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
         look::text(look::SMALL, SECONDARY),
-        state,
+        move |w| w.read(state).into(),
     );
-    pressable(w, line, name, f);
-    w.semantics(
-        line,
-        Semantics {
-            role: Role::Button,
-            name: Some(name.into()),
-            value: (!state.is_empty()).then(|| state.into()),
-            checked: Some(on),
-            ..Default::default()
-        },
-    );
+    let panel = p.clone();
+    let key = id.to_owned();
+    pressable(w, line, name, move |w| {
+        let mut fresh = panel.fresh.borrow_mut();
+        if key == AUTOMATIC {
+            fresh.automatic = !fresh.automatic;
+            fresh.to.clear();
+        } else {
+            fresh.automatic = false;
+            if let Some(i) = fresh.to.iter().position(|x| *x == key) {
+                fresh.to.remove(i);
+            } else {
+                fresh.to.push(key.clone());
+            }
+        }
+        drop(fresh);
+        w.notify(changed.id);
+    });
+    let panel = p.clone();
+    let key = id.to_owned();
+    let name = name.to_owned();
+    w.effect(move |w| {
+        w.get(changed);
+        let state = w.read(state);
+        let fresh = panel.fresh.borrow();
+        let on = if key == AUTOMATIC {
+            fresh.automatic
+        } else {
+            !fresh.automatic && fresh.to.contains(&key)
+        };
+        if on {
+            lince_controls::icon::glyph(w, mark, Icon::Check, 16., look::INK);
+        }
+        w.semantics(
+            line,
+            Semantics {
+                role: Role::Button,
+                name: Some(name.as_str().into()),
+                value: (!state.is_empty()).then(|| state.into()),
+                checked: Some(on),
+                ..Default::default()
+            },
+        );
+    });
     line
 }
 
-/// Every model this computer's accounts offer: (account, model, its name).
-fn offered(accounts: &Value) -> Vec<(String, String, String)> {
-    let mut out = Vec::new();
-    for a in array(accounts) {
-        for m in array(&a["models"]) {
-            let id = text(m, "id");
-            let name = match text(m, "name") {
-                "" => id,
-                name => name,
-            };
-            out.push((
-                text(a, "id").to_owned(),
-                id.to_owned(),
-                format!("{name} · {}", text(a, "provider_label")),
-            ));
-        }
+#[derive(Clone, PartialEq)]
+enum Repair {
+    Fiote {
+        id: String,
+        name: String,
+        lacks: Lacks,
+    },
+    Nobody {
+        first: String,
+        no_account: bool,
+    },
+}
+
+/// Only the visible advice and the record it acts on matter while Automatic
+/// is selected. Other changes to the roster must leave a press in progress
+/// on the same button until the person releases it.
+fn automatic_repair(p: &Panel, w: &mut World) -> Option<Repair> {
+    let accounts = w.get(p.accounts);
+    let no_account = accounts.as_array()?.is_empty();
+    let dashboards = w.get(p.dashboards);
+    let status = dashboards.as_ref().map(|s| &s.visible);
+    w.get(p.redraw);
+    let data = p.data.borrow();
+    let current = data.as_ref().map(|s| &s.visible);
+    let ready = |id: &str| status.and_then(|s| ready(s, id));
+    let intake = [status, current]
+        .into_iter()
+        .flatten()
+        .map(|s| &s["intake"])
+        .find(|i| !text(i, "record").is_empty());
+    if let Some(intake) = intake {
+        let id = text(intake, "record");
+        let off = intake["enabled"] == false;
+        let lacks = status
+            .and_then(|s| Lacks::of(s, id, no_account))
+            .or_else(|| {
+                // A ready standalone agent can answer without an account.
+                (ready(id).is_none() && (no_account || off)).then_some(Lacks {
+                    off,
+                    provider: no_account,
+                    model: false,
+                })
+            })?;
+        let name = match text(intake, "title") {
+            "" => "Lince Fiote",
+            title => title,
+        };
+        return Some(Repair::Fiote {
+            id: id.into(),
+            name: name.into(),
+            lacks,
+        });
     }
-    out
+    let roster = current.map(fiotes).unwrap_or_default();
+    (no_account || (!roster.is_empty() && roster.iter().all(|(id, _)| ready(id) == Some(false))))
+        .then(|| Repair::Nobody {
+            first: roster
+                .into_iter()
+                .next()
+                .map(|(id, _)| id)
+                .unwrap_or_default(),
+            no_account,
+        })
 }
 
 /// Above To: one line per Fiote in To with its model and thinking in this thread, another model
 /// from the accounts, and "Use for {name} from now on" once one is chosen; a Fiote that cannot
 /// answer is marked with its repair. With Automatic, "Lince picks who answers" in their place
 /// (or "A local model picks who answers" when one decides).
-fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
+fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, narrow: Memo<bool>) {
+    // Keep the picker wide enough for the model and its account. When the
+    // sidebar takes most of that room, give the picker the next line.
+    let item = p.item;
+    let stacked = w.memo(move |w| {
+        let sidebar = if w.read(narrow) { 0. } else { SIDEBAR };
+        w.item_size(item)[0] - sidebar < 600.
+    });
     let lines = look::stack(w, parent);
     w.part_key(lines, "geist-authority");
-    let (panel, accounts, defaults) = (p.clone(), p.accounts, p.defaults);
-    w.effect(move |w| {
-        let accounts = w.get(accounts);
-        let dashboards = w.get(panel.dashboards);
+    let panel = p.clone();
+    let automatic = w.memo(move |w| {
         w.get(changed);
-        w.get(panel.redraw);
-        let local = w.get(defaults)["automatic"] == "local";
-        let data = panel.data.borrow().clone();
-        let roster = data
-            .as_ref()
-            .map(|s| fiotes(&s.visible))
-            .unwrap_or_default();
-        let fresh = panel.fresh.borrow().clone();
-        let all = offered(&accounts);
-        let no_account = accounts.as_array().is_some_and(Vec::is_empty);
-        w.untrack(|w| {
-            if fresh.automatic {
+        panel.fresh.borrow().automatic.then(|| {
+            (
+                w.get(panel.defaults)["automatic"] == "local",
+                automatic_repair(&panel, w),
+            )
+        })
+    });
+    let panel = p.clone();
+    w.effect(move |w| {
+        if let Some((local, repair)) = w.read(automatic) {
+            w.untrack(|w| {
                 look::label(
                     w,
                     lines,
@@ -658,50 +711,32 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                         "Lince picks who answers"
                     },
                 );
-                // The Fiote Automatic picks (`status.intake`) cannot answer, or none can: said
-                // before sending, with the repair.
-                let ready = |id: &str| dashboards.as_ref().and_then(|s| ready(&s.visible, id));
-                let intake = dashboards
-                    .as_ref()
-                    .map(|s| s.visible["intake"].clone())
-                    .filter(|i| !text(i, "record").is_empty())
-                    .or_else(|| {
-                        data.as_ref()
-                            .map(|s| s.visible["intake"].clone())
-                            .filter(|i| !text(i, "record").is_empty())
-                    });
-                if let Some(intake) = intake {
-                    let id = text(&intake, "record");
-                    // From its dashboard when known, else what the intake says.
-                    let off = intake["enabled"] == false;
-                    let lacks = dashboards
-                        .as_ref()
-                        .and_then(|s| Lacks::of(&s.visible, id, no_account))
-                        .or_else(|| {
-                            (no_account || off).then_some(Lacks {
-                                off,
-                                provider: no_account,
-                                model: false,
-                            })
-                        });
-                    if let Some(lacks) = lacks {
-                        let name = match text(&intake, "title") {
-                            "" => "Lince Fiote",
-                            title => title,
-                        };
-                        cannot_answer(&panel, w, lines, id, name, lacks);
+                match repair {
+                    Some(Repair::Fiote { id, name, lacks }) => {
+                        cannot_answer(&panel, w, lines, &id, &name, lacks)
                     }
-                } else if no_account
-                    || (!roster.is_empty()
-                        && roster
-                            .iter()
-                            .all(|(id, _)| ready(id.as_str()) == Some(false)))
-                {
-                    let first = roster.first().map(|(id, _)| id.clone()).unwrap_or_default();
-                    nobody_answers(&panel, w, lines, &first, no_account);
+                    Some(Repair::Nobody { first, no_account }) => {
+                        nobody_answers(&panel, w, lines, &first, no_account)
+                    }
+                    None => {}
                 }
-                return;
-            }
+            });
+            return;
+        }
+        let accounts = w.get(panel.accounts);
+        let dashboards = w.get(panel.dashboards);
+        w.get(changed);
+        w.get(panel.redraw);
+        let data = panel.data.borrow().clone();
+        let roster = data
+            .as_ref()
+            .map(|s| fiotes(&s.visible))
+            .unwrap_or_default();
+        let fresh = panel.fresh.borrow().clone();
+        let all = model_offers(&accounts);
+        let stacked = w.read(stacked);
+        let no_account = accounts.as_array().is_some_and(Vec::is_empty);
+        w.untrack(|w| {
             for id in &fresh.to {
                 let name = roster
                     .iter()
@@ -720,75 +755,76 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                     Visual::NONE,
                 );
                 faces::face(w, line, id, &name, "", 0, true, 20.);
+                let speaker = w.node(
+                    line,
+                    NodeKind::Box,
+                    LayoutStyle::column()
+                        .w(if stacked { Sizing::Fill(1.) } else { Sizing::Fixed(124.) })
+                        .clip(),
+                    Visual::NONE,
+                );
                 words(
                     w,
-                    line,
-                    LayoutStyle::default().min_w(96.),
+                    speaker,
+                    LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                     look::text(look::BODY, look::INK),
                     &name,
                 );
                 let choice = fresh.choices.get(id);
-                // Until another is chosen for this thread, the Fiote's own.
-                let own = own(&accounts, dashboards.as_deref(), id);
-                let model = choice
-                    .map(|c| text(c, "model"))
-                    .or(own.as_ref().map(|(_, m)| m.as_str()))
-                    .unwrap_or("");
-                let thinking = choice
-                    .and_then(|c| c["reasoning"].as_str())
-                    .unwrap_or("Automatic");
-                let said = format!(
-                    "{} · {thinking}",
-                    if model.is_empty() { "its model" } else { model }
-                );
+                let saved = dashboards
+                    .as_ref()
+                    .map(|s| array(&s.visible["fiotes"]))
+                    .unwrap_or_default();
+                let selected =
+                    ThreadModel::resolve(&accounts, saved, id, choice.unwrap_or(&Value::Null));
+                let at = selected.index(&all);
+                let thinking = selected.reasoning;
+                if thinking.is_some() || at.is_some_and(|i| !all[i].levels.is_empty()) {
+                    words(
+                        w,
+                        speaker,
+                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                        look::text(look::SMALL, SECONDARY),
+                        &format!("{} thinking", thinking.unwrap_or("Automatic")),
+                    );
+                }
+                let model_row = if stacked { one } else { line };
                 if all.is_empty() {
                     words(
                         w,
-                        line,
+                        model_row,
                         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                         look::text(look::BODY, SECONDARY),
-                        &said,
+                        if selected.model.is_empty() {
+                            "Its model"
+                        } else {
+                            selected.model
+                        },
                     );
                 } else {
-                    let names: Vec<Arc<str>> =
-                        all.iter().map(|(.., n)| Arc::from(n.as_str())).collect();
-                    let at = match choice {
-                        Some(c) => all
-                            .iter()
-                            .position(|(a, m, _)| text(c, "account") == a && text(c, "model") == m),
-                        None => own.as_ref().and_then(|(oa, om)| {
-                            all.iter().position(|(a, m, _)| a == oa && m == om)
-                        }),
-                    };
-                    let (q, fiote, list) = (panel.clone(), id.clone(), all.clone());
-                    let combo = lince_controls::dropdown(
-                        w,
-                        line,
-                        lince_controls::DropdownDef {
-                            name: &format!("Model for {name}"),
-                            placeholder: "Its model",
-                        },
-                        move |_| names.clone(),
-                        move |_| at,
-                        move |w, i| {
-                            if let Some((account, model, _)) = list.get(i) {
-                                q.fresh.borrow_mut().choices.insert(
-                                    fiote.clone(),
-                                    json!({"fiote":fiote,"account":account,"model":model,
-                                        "reasoning":null,"fast":false}),
-                                );
-                                w.notify(changed.id);
-                            }
-                        },
-                    );
-                    quiet_combo(w, combo);
-                    words(
-                        w,
-                        line,
-                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-                        look::text(look::SMALL, SECONDARY),
-                        &format!("{thinking} thinking"),
-                    );
+                    let (q, fiote) = (panel.clone(), id.clone());
+                    thread_model_picker(w, model_row, &name, &selected, &all, move |w, offer| {
+                        q.fresh.borrow_mut().choices.insert(
+                            fiote.clone(),
+                            json!({"fiote":fiote,"account":offer.account,"model":offer.model,
+                                "reasoning":null,"fast":false}),
+                        );
+                        w.notify(changed.id);
+                    });
+                }
+                let chat_only = fresh.chat_only.contains(id);
+                if chat_only || uses_model(&accounts, id) {
+                    let (q, fiote) = (panel.clone(), id.clone());
+                    chat_only_button(w, line, &name, chat_only, move |w| {
+                        let mut draft = q.fresh.borrow_mut();
+                        if chat_only {
+                            draft.chat_only.remove(&fiote);
+                        } else {
+                            draft.chat_only.insert(fiote.clone());
+                        }
+                        drop(draft);
+                        w.notify(changed.id);
+                    });
                 }
                 if let Some(c) = choice.filter(|c| !text(c, "model").is_empty()) {
                     let (account, model) =
@@ -902,7 +938,7 @@ fn nobody_answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, first: &str, no
     let (q, record) = (p.clone(), first.to_owned());
     let b = if no_account {
         plain(w, line, "Connect a provider", move |w| {
-            settings::connect(&q, w)
+            settings::connect_for(&q, w, &record)
         })
     } else {
         plain(w, line, "Choose a model", move |w| {
@@ -918,20 +954,12 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     let holder = holder(w, parent);
     let style = look::text(look::INPUT, look::INK);
     let pad = FIELD_PAD;
-    let high = field_h(w, holder);
-    let field = w.field(
-        holder,
-        LayoutStyle {
-            min: [0., high],
-            max: [f32::INFINITY, 160.],
-            padding: pad,
-            ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
-        },
-        field_look(),
-        style,
-        FieldBinding::Local,
-        true,
-    );
+    let layout = LayoutStyle {
+        padding: pad,
+        ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
+    };
+    let field = look::scrolling_input(w, holder, layout, field_look(), style, 160.);
+    follow_height(w, field, layout);
     placeholder(w, holder, field, "Message…", style, pad);
     w.semantics(
         field,
@@ -946,8 +974,50 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     if !draft.is_empty() {
         w.set_field_text(field, &draft);
     }
-    let sending = Rc::new(Cell::new(false));
-    let (panel, busy) = (p.clone(), sending.clone());
+    // Either gesture submits the exact draft on screen. A quick return
+    // from setup can precede the first account or readiness response.
+    let pending = w.signal(None::<(String, Fresh)>);
+    let panel = p.clone();
+    let submit = move |w: &mut World| {
+        let typed = w.field_text(field).unwrap_or_default().trim().to_owned();
+        if typed.is_empty() {
+            w.set(panel.status, "Write the first message".into());
+            return;
+        }
+        w.set(pending, Some((typed, panel.fresh.borrow().clone())));
+    };
+    let panel = p.clone();
+    let busy = Rc::new(Cell::new(false));
+    w.effect(move |w| {
+        let Some((typed, fresh)) = w.get(pending) else {
+            return;
+        };
+        let accounts = w.get(panel.accounts);
+        let dashboards = w.get(panel.dashboards);
+        let next = first_message(&fresh, &accounts, dashboards.as_ref().map(|s| &s.visible));
+        if next == FirstMessage::Checking {
+            return;
+        }
+        w.untrack(|w| {
+            w.set(pending, None);
+            // Navigation, typing or changing recipients cancels this
+            // attempt. Finishing setup never sends the saved draft.
+            if busy.get()
+                || w.peek(panel.page) != Some(Page::NewThread)
+                || panel.message.get() != field
+                || *panel.fresh.borrow() != fresh
+                || w.field_text(field).unwrap_or_default().trim() != typed
+            {
+                return;
+            }
+            if let FirstMessage::Connect(id) = next {
+                settings::connect_for(&panel, w, &id);
+            } else {
+                send(&panel, w, field, &busy, fresh, typed);
+            }
+        });
+    });
+    let enter = submit.clone();
     w.rows.handlers.entry(field).or_default().key_mods = Some(Rc::new(
         move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, repeat: bool| {
             if !matches!(ks, keysym::RETURN | KP_ENTER) || mods.has(Mods::SHIFT) {
@@ -956,7 +1026,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
             if repeat || w.fields.get(&field).is_some_and(|f| f.field.is_composing()) {
                 return true;
             }
-            send(&panel, w, field, &busy);
+            enter(w);
             true
         },
     ));
@@ -977,7 +1047,6 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
         LayoutStyle::default().w(Sizing::Fill(1.)),
         Visual::NONE,
     );
-    let (panel, busy) = (p.clone(), sending);
     send_icon(
         w,
         row,
@@ -986,7 +1055,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
             w.field_value(field)
                 .is_some_and(|(t, _)| !t.trim().is_empty())
         },
-        move |w| send(&panel, w, field, &busy),
+        submit,
     );
     let panel = p.clone();
     w.on_cleanup(move |w| {
@@ -997,7 +1066,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     // The caret is in the message, unless the person is in Search or going there (Ctrl+F).
     let search = p.search.get();
     if p.refocus.get() != Refocus::Search && w.focus.map(|f| f.1) != Some(search) {
-        w.set_focus(Some(field));
+        w.focus_field(field);
     }
 }
 
@@ -1097,18 +1166,69 @@ fn add_panel(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>
 /// The name of **+** under a message.
 const ADD: &str = "Add to message";
 
+#[derive(Debug, PartialEq)]
+enum FirstMessage {
+    Checking,
+    Connect(String),
+    Send,
+}
+
+/// People and standalone agents need no provider. A group may include
+/// both. A missing dashboard is not an answer about a single Fiote.
+fn first_message(fresh: &Fresh, accounts: &Value, dashboard: Option<&Value>) -> FirstMessage {
+    if (!fresh.automatic && fresh.to.len() != 1)
+        || accounts.as_array().is_some_and(|a| !a.is_empty())
+    {
+        return FirstMessage::Send;
+    }
+    let Some(s) = dashboard else {
+        return FirstMessage::Checking;
+    };
+    let id = if fresh.automatic {
+        text(&s["intake"], "record")
+    } else {
+        &fresh.to[0]
+    };
+    if ready(s, id) == Some(true)
+        || (!fresh.automatic && !array(&s["fiotes"]).iter().any(|f| text(f, "record") == id))
+    {
+        return FirstMessage::Send;
+    }
+    if !accounts.is_array() {
+        return FirstMessage::Checking;
+    }
+    FirstMessage::Connect(id.to_owned())
+}
+
+/// Include only speakers who are still selected. An absent model lets
+/// the Cell keep the Fiote's own settings when the thread starts.
+fn thread_choices(fresh: &Fresh) -> Vec<Value> {
+    fresh
+        .to
+        .iter()
+        .filter_map(|id| {
+            let choice = fresh.choices.get(id).cloned();
+            if !fresh.chat_only.contains(id) {
+                return choice;
+            }
+            let mut choice = choice.unwrap_or_else(|| json!({"fiote":id}));
+            choice["chat_only"] = true.into();
+            Some(choice)
+        })
+        .collect()
+}
+
 /// Creates the thread with its recipients and choices, then shows it; its first message goes
 /// from its composer, once.
-fn send(p: &Rc<Panel>, w: &mut World, field: NodeIdx, busy: &Rc<Cell<bool>>) {
-    let typed = w.field_text(field).unwrap_or_default().trim().to_owned();
-    if typed.is_empty() {
-        w.set(p.status, "Write the first message".into());
-        return;
-    }
-    let fresh = p.fresh.borrow().clone();
-    if busy.replace(true) {
-        return;
-    }
+fn send(
+    p: &Rc<Panel>,
+    w: &mut World,
+    field: NodeIdx,
+    busy: &Rc<Cell<bool>>,
+    fresh: Fresh,
+    typed: String,
+) {
+    busy.set(true);
     let mut recipients: Vec<Value> = fresh
         .to
         .iter()
@@ -1117,12 +1237,7 @@ fn send(p: &Rc<Panel>, w: &mut World, field: NodeIdx, busy: &Rc<Cell<bool>>) {
     if fresh.automatic {
         recipients = vec![json!({"id":AUTOMATIC,"mode":"always"})];
     }
-    let choices: Vec<Value> = fresh
-        .choices
-        .iter()
-        .filter(|(id, _)| fresh.to.contains(id))
-        .map(|(_, c)| c.clone())
-        .collect();
+    let choices = thread_choices(&fresh);
     w.set(p.status, "Starting the thread…".into());
     let busy = busy.clone();
     let source = fresh.source.clone();
@@ -1143,6 +1258,7 @@ fn send(p: &Rc<Panel>, w: &mut World, field: NodeIdx, busy: &Rc<Cell<bool>>) {
                 let mut fresh = p.fresh.borrow_mut();
                 fresh.text.clear();
                 fresh.choices.clear();
+                fresh.chat_only.clear();
                 fresh.ready = false;
             }
             if w.rows.is_live(field) {
@@ -1150,7 +1266,288 @@ fn send(p: &Rc<Panel>, w: &mut World, field: NodeIdx, busy: &Rc<Cell<bool>>) {
             }
             p.first.replace(Some((thread.to_owned(), typed)));
             w.set(p.status, "".into());
-            p.open_thread(w, &source.unwrap_or_default(), thread);
+            // The title subscription needs the thread's actual parent on the
+            // first frame, before the sidebar and participant status arrive.
+            p.open_thread(w, text(s, "opened_source"), thread);
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enter_after_saving_a_standalone_agent_waits_for_its_new_dashboard() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let status = |ready: bool| {
+            Arc::new(Status {
+                visible: json!({
+                    "intake":{"record":"design"},
+                    "fiotes":[{"record":"design","dashboard":{"ready":ready}}]
+                }),
+                tokens: BTreeMap::new(),
+            })
+        };
+        let mut stage = test_stage(
+            [420., 520.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                p.fresh.replace(Fresh {
+                    ready: true,
+                    automatic: true,
+                    text: "Hello".into(),
+                    ..Default::default()
+                });
+                p.open_account(w);
+                w.set(p.accounts, Rc::new(json!([])));
+                w.set(p.dashboards, Some(status(false)));
+                p.open_page(w, Page::NewThread);
+                assert!(w.peek(p.accounts).unwrap().is_null());
+                let narrow = w.memo(|_| true);
+                show(&p, w, root, narrow);
+                assert!(mounted.set(p).is_ok());
+            }),
+        );
+        let p = host.get().unwrap();
+        stage.w().set(p.accounts, Rc::new(json!([])));
+        stage.pump();
+        stage.press(keysym::RETURN);
+        stage.pump();
+        assert_eq!(stage.w().peek(p.page), Some(Page::NewThread));
+        assert_eq!(stage.w().field_text(p.message.get()), Some("Hello"));
+        assert_ne!(
+            stage.w().peek(p.status).as_deref(),
+            Some("Starting the thread…")
+        );
+        stage.w().set(p.dashboards, Some(status(true)));
+        stage.pump();
+        assert_eq!(
+            stage.w().peek(p.status).as_deref(),
+            Some("Starting the thread…")
+        );
+    }
+
+    #[test]
+    fn the_setup_button_survives_status_arriving_while_the_person_clicks() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let status = |ready: bool| {
+            Arc::new(Status {
+                visible: json!({
+                    "intake":{"record":"design","title":"Design","enabled":false},
+                    "fiotes":[{"record":"design","dashboard":{"enabled":ready,"ready":ready}}]
+                }),
+                tokens: BTreeMap::new(),
+            })
+        };
+        let mut stage = test_stage(
+            [640., 380.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                p.fresh.borrow_mut().automatic = true;
+                p.data.replace(Some(status(false)));
+                w.set(p.accounts, Rc::new(json!([])));
+                let changed = w.signal(());
+                let narrow = w.memo(|_| false);
+                answers(&p, w, root, changed, narrow);
+                assert!(mounted.set(p).is_ok());
+            }),
+        );
+        let p = host.get().unwrap();
+        let button = "Connect a provider for Design";
+        let n = stage.find(Role::Button, button).unwrap();
+        let [x, y, width, height] = stage.node_rect(n).unwrap();
+        let point = [x + width / 2., y + height / 2.];
+        let before = stage.hit(point).unwrap();
+        stage.w().set(p.dashboards, Some(status(false)));
+        stage.w().notify(p.redraw.id);
+        stage.pump();
+        let after = stage.hit(point).unwrap();
+        assert_eq!((before.1, before.2), (after.1, after.2));
+        stage.click(Role::Button, button).unwrap();
+        assert_eq!(
+            stage.w().peek(p.page),
+            Some(Page::Settings(Section::Providers))
+        );
+        stage.w().set(p.dashboards, Some(status(true)));
+        stage.pump();
+        assert!(stage.find(Role::Button, button).is_none());
+    }
+
+    #[test]
+    fn model_addresses_stay_inside_the_closed_field_after_a_resize() {
+        use lince_content::style::Overflow;
+        let mut stage = test_stage(
+            [388., 300.],
+            Rc::new(|w, _, root| {
+                settings::parts::picker(
+                    w,
+                    root,
+                    "Model for Design",
+                    |_| {
+                        model_caption(
+                            "Scripted Careful",
+                            "Custom endpoint · 127.0.0.1:39341/v1/blue",
+                        )
+                    },
+                    Rc::new(|_| Vec::new()),
+                    Rc::new(|_, _| {}),
+                );
+            }),
+        );
+        let combo = stage.find(Role::ComboBox, "Model for Design").unwrap();
+        let line = stage.w().rows.children(combo).next().unwrap();
+        let label = stage.w().rows.children(line).next().unwrap();
+        let height = stage.w().rows.lbox[combo as usize].h;
+        let layout = stage.w().rows.text[&label].layout.clone().unwrap();
+        assert_eq!(layout.lines.len(), 1);
+        stage.resize(1, [160., 300.]);
+        stage.pump();
+        let w = stage.w();
+        assert_eq!(w.rows.lbox[combo as usize].h, height);
+        assert_eq!(w.layout_of(line).overflow, [Overflow::Clip; 2]);
+        assert!(w.rows.lbox[line as usize].h <= layout.height.ceil());
+        assert!(w.rows.text[&label].layout.as_ref().unwrap().lines.len() > 1);
+        assert_eq!(
+            w.rows.semantics[&combo].value.as_deref(),
+            Some("Scripted Careful · 127.0.0.1:39341/v1/blue")
+        );
+    }
+
+    #[test]
+    fn selected_models_keep_the_distinguishing_part_of_an_endpoint_in_view() {
+        let accounts = json!([{
+            "id":"blue",
+            "provider_label":"Custom endpoint · 127.0.0.1:1234/v1/blue",
+            "models":[{"id":"careful-2","name":"Scripted Careful"}]
+        }]);
+        let offers = model_offers(&accounts);
+        let offer = &offers[0];
+        assert_eq!(
+            model_caption(&offer.name, &offer.service).as_ref(),
+            "Scripted Careful · 127.0.0.1:1234/v1/blue"
+        );
+        assert_eq!(
+            offer.title(),
+            "Scripted Careful · Custom endpoint · 127.0.0.1:1234/v1/blue"
+        );
+        assert_eq!(
+            model_caption("Local", "Ollama · localhost").as_ref(),
+            "Local · Ollama · localhost"
+        );
+    }
+
+    #[test]
+    fn the_model_picker_keeps_favorites_first_and_searchable_by_id_on_each_account() {
+        let accounts = json!([
+            {"id":"a","provider_label":"Blue","models":[{"id":"small"},{"id":"large","name":"Careful"}],
+             "favorites":["large"]},
+            {"id":"b","provider_label":"Green","models":[{"id":"large","name":"Careful"}]},
+            {"id":"c","state":"pending","models":[{"id":"waiting"}]}
+        ]);
+        let choices = model_choices(&model_offers(&accounts), "b", "large");
+        assert_eq!(choices.len(), 3);
+        assert_eq!(choices[0].name, "Careful · Blue");
+        assert_eq!(choices[0].detail, "large");
+        assert!(!choices[0].current);
+        assert_eq!(choices[1].detail, "small");
+        assert_eq!(choices[2].name, "Careful · Green");
+        assert!(choices[2].current);
+        assert_ne!(choices[0].key, choices[2].key);
+    }
+
+    #[test]
+    fn the_same_model_on_two_accounts_follows_the_speaker_only_after_reset() {
+        let accounts = json!([
+            {"id":"blue","models":[{"id":"same"}]},
+            {"id":"green","models":[{"id":"same"}],"used_by":["design"]}
+        ]);
+        let roster = json!([{"record":"design",
+            "dashboard":{"model":"same","reasoning":"high","fast":true}}]);
+        let models = model_offers(&accounts);
+        let pinned = json!({"account":"blue","model":"same","chat_only":true});
+        let model = ThreadModel::resolve(&accounts, array(&roster), "design", &pinned);
+        assert!(model.overridden);
+        assert_eq!(model.index(&models), Some(0));
+        assert_eq!(model.index(&models[1..]), None);
+        assert_eq!(model.placeholder(), "Choose a model");
+        assert_eq!(model.reasoning, None);
+        assert!(!model.fast);
+
+        let chat = json!({"fiote":"design","chat_only":true});
+        let model = ThreadModel::resolve(&accounts, array(&roster), "design", &chat);
+        assert!(!model.overridden);
+        assert_eq!(model.index(&models), Some(1));
+        assert_eq!(model.reasoning, Some("high"));
+        assert!(model.fast);
+    }
+
+    #[test]
+    fn chat_only_applies_to_the_selected_speaker_and_leaves_saved_models_alone() {
+        let mut draft = Fresh {
+            to: vec!["design".into(), "review".into()],
+            chat_only: BTreeSet::from(["design".into(), "removed".into()]),
+            ..Fresh::default()
+        };
+        assert_eq!(
+            thread_choices(&draft),
+            vec![json!({"fiote":"design","chat_only":true})]
+        );
+        let model = json!({"fiote":"design","model":"brisk"});
+        draft.choices.insert("design".into(), model.clone());
+        assert_eq!(
+            thread_choices(&draft),
+            vec![json!({"fiote":"design","model":"brisk","chat_only":true})]
+        );
+        assert_eq!(draft.choices["design"], model);
+        draft.chat_only.clear();
+        assert_eq!(thread_choices(&draft), vec![model]);
+    }
+
+    #[test]
+    fn first_message_waits_for_the_account_and_the_actual_speaker() {
+        use FirstMessage::*;
+        let dashboard = json!({
+            "intake": {"record":"intake"},
+            "fiotes": [
+                {"record":"design","dashboard":{"ready":false}},
+                {"record":"intake","dashboard":{"ready":false}},
+                {"record":"local","dashboard":{"ready":true}}
+            ]
+        });
+        let mut draft = Fresh {
+            automatic: true,
+            ..Fresh::default()
+        };
+        let empty = json!([]);
+        let selected = Some(&dashboard);
+        assert_eq!(first_message(&draft, &empty, None), Checking);
+        assert_eq!(first_message(&draft, &Value::Null, selected), Checking);
+        assert_eq!(
+            first_message(&draft, &empty, selected),
+            Connect("intake".into())
+        );
+        assert_eq!(
+            first_message(&draft, &json!([{"id":"account"}]), selected),
+            Send
+        );
+
+        draft.automatic = false;
+        draft.to = vec!["design".into()];
+        assert_eq!(
+            first_message(&draft, &empty, selected),
+            Connect("design".into())
+        );
+        for targets in [
+            vec!["local"],
+            vec!["person"],
+            vec!["person", "design"],
+            vec![],
+        ] {
+            draft.to = targets.into_iter().map(String::from).collect();
+            assert_eq!(first_message(&draft, &empty, selected), Send);
+        }
+    }
 }

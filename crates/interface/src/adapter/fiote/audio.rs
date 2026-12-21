@@ -17,6 +17,15 @@ use std::{
     time::Duration,
 };
 
+// Aborting the task takes effect when it yields. Buffered audio can still
+// be ready synchronously, so also check the flag before using it.
+pub(super) fn ensure_active(ctx: &RunCtx) -> Result<(), String> {
+    if ctx.stopped() {
+        return Err("Voice operation stopped".into());
+    }
+    Ok(())
+}
+
 #[derive(Default)]
 struct Inner {
     examples: Mutex<HashMap<String, Vec<Vec<f32>>>>,
@@ -55,6 +64,7 @@ impl Voice {
         if owner.is_empty() || owner.len() > 96 || cmd.view.is_empty() || cmd.view.len() > 512 {
             return Err("Invalid assistant view".into());
         }
+        ensure_active(&ctx)?;
         let result = match cmd.op {
             Operation::Devices => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
@@ -188,11 +198,22 @@ impl Voice {
                 );
                 samples.clear();
                 let mut quality = input::Quality::default();
+                // A trickle of samples can satisfy every individual read
+                // timeout. Bound the whole recording after startup too.
+                let deadline =
+                    tokio::time::Instant::now() + Duration::from_secs(seconds as u64 + 3);
                 while samples.len() < seconds * 16000 {
-                    let part = input.next().await?;
+                    ensure_active(&ctx)?;
+                    let part = tokio::time::timeout_at(deadline, input.next())
+                        .await
+                        .map_err(
+                            |_| "The microphone delivered audio too slowly. Try another input.",
+                        )??;
                     quality.push(16000, &part)?;
                     samples.extend(part);
                 }
+                drop(input);
+                ensure_active(&ctx)?;
                 samples.truncate(seconds * 16000);
                 if example {
                     let mut book = self
@@ -204,6 +225,7 @@ impl Voice {
                     if count.len() >= 8 {
                         return Err("Save or cancel the eight recorded wake examples".into());
                     }
+                    ensure_active(&ctx)?;
                     count.push(samples);
                     Feedback::Note(format!(
                         "{} wake examples recorded. Save after three.",

@@ -102,6 +102,7 @@ fn change(d: &mut Desktop, s: &mut Session, lib: &castles::Library, mut r: Value
     let (reply, _rx) = tokio::sync::oneshot::channel();
     let call = WorkspaceCall {
         record: "fiote".into(),
+        who: "Design".into(),
         thread: "here".into(),
         request: r,
         live: Arc::new(AtomicBool::new(true)),
@@ -117,7 +118,630 @@ fn change(d: &mut Desktop, s: &mut Session, lib: &castles::Library, mut r: Value
 }
 
 #[test]
+fn a_new_sketch_stays_beside_the_centre_castle_and_copies_use_free_space() {
+    let (mut d, s) = setup();
+    let ws = s.grant.ws;
+    let centre = s.grant.subject.unwrap();
+    d.scene.placements.get_mut(&centre).unwrap().natural = [880., 660.];
+    let size = [360., 480.];
+    assert_eq!(edits::free(&d.scene, ws, None, size), [636., 0.]);
+    assert_eq!(edits::free(&d.scene, ws, Some(centre), size), [652., 0.]);
+    let mut card = new_placement(
+        Content::Native {
+            kind: sands::EDITABLE.into(),
+        },
+        [636., 0.],
+        [280., 112.],
+        "Note",
+    );
+    card.workspace = ws;
+    d.scene
+        .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: card,
+            at: ZAt::Top,
+            area: None,
+            settings: vec![],
+        })))
+        .unwrap();
+    assert_eq!(edits::free(&d.scene, ws, None, size), [-636., 0.]);
+    let camera = &mut d.scene.workspaces.get_mut(&ws).unwrap().cameras.flat;
+    camera.centre = lince_scene::WorldPos::from_units([2100., 500., 0.]);
+    assert_eq!(edits::free(&d.scene, ws, None, size), [2100., 500.]);
+}
+
+#[test]
+fn paired_buttons_are_ordinary_pieces_and_do_not_steal_another_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    let note = json!({"id":"tea","kind":"note","text":"Tea","button":"Buy tea"});
+    for pieces in [
+        json!([{"id":"tea","kind":"note","button":" "}]),
+        json!([{"id":"tea","kind":"square","button":"Buy tea"}]),
+        json!([note,{"id":"duplicate","kind":"square","target":"tea","text":"Done"}]),
+        json!([note,{"id":"extra","kind":"text","x":20}]),
+        json!(
+            (0..25)
+                .map(|i| json!({"id":format!("i{i}"),"kind":"note","button":"Hide"}))
+                .collect::<Vec<_>>()
+        ),
+    ] {
+        assert!(
+            change(
+                &mut d,
+                &mut s,
+                &library,
+                json!({"op":"edit","request_id":"try","pieces":pieces})
+            )
+            .is_err()
+        );
+        assert_eq!(s.inspect(&d.scene).unwrap(), before);
+    }
+    let made = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({
+            "op":"edit","request_id":"card","pieces":[
+                note, {"id":"tea_button","kind":"text","text":"Friday","button":"Details"}
+            ]
+        }),
+    )
+    .unwrap();
+    let pieces = made["pieces"].as_array().unwrap();
+    assert_eq!(s.sketch().len(), 4);
+    for (label, target, editable) in [("Buy tea", "tea", true), ("Details", "tea_button", false)] {
+        let button = pieces.iter().find(|p| p["text"] == label).unwrap();
+        let item = pieces.iter().find(|p| p["id"] == target).unwrap();
+        assert_eq!(button["kind"], "square");
+        assert_eq!(button["target"], target);
+        assert_eq!(button["group"], item["group"]);
+        assert_eq!(item["user_can_type"], editable);
+    }
+}
+
+#[test]
+fn a_second_inspection_does_not_authorize_restoring_old_note_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let original = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({
+            "op":"edit","request_id":"list","pieces":[
+                {"id":"milk","kind":"note","text":"Milk"},
+                {"id":"fruit","kind":"note","text":"Apples"},
+                {"id":"buy","kind":"square","target":"fruit","text":"Buy apples"}
+            ]
+        }),
+    )
+    .unwrap();
+    let pid = s.pieces.ids["milk"];
+    let mut note = sands::sand_def(sands::EDITABLE, &saved(&d.scene, pid).unwrap().settings);
+    note.areas[0].text = "Oat milk".into();
+    let (key, value) = sands::sand_settings(&note)
+        .into_iter()
+        .find(|(k, _)| &**k == sands::key::AREAS)
+        .unwrap();
+    d.scene
+        .apply(&SceneOp::Setting {
+            pid,
+            key,
+            value: Some(value),
+        })
+        .unwrap();
+    let current = s.inspect(&d.scene).unwrap();
+    assert_ne!(current["revision"], original["revision"]);
+    let piece = |v: &Value, id: &str| {
+        v["pieces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(piece(&current, "milk")["edited_since_write"], true);
+    // Even with a fresh revision, the provider can resend its earlier list.
+    let mut edit = json!({"op":"edit","request_id":"rename","revision":current["revision"],"pieces":[
+        {"id":"fruit","text":"Pears"},
+        {"id":"buy","text":"Buy pears"},
+        {"id":"milk","text":"Milk"}
+    ]});
+    let why = change(&mut d, &mut s, &library, edit.clone()).unwrap_err();
+    assert!(why.contains("edited_since_write") && !why.contains("Oat milk"));
+    assert_eq!(s.inspect(&d.scene).unwrap(), current);
+    edit["pieces"].as_array_mut().unwrap().pop();
+    let renamed = change(&mut d, &mut s, &library, edit).unwrap();
+    assert_eq!(piece(&renamed, "fruit")["text"], "Pears");
+    assert_eq!(piece(&renamed, "buy")["text"], "Buy pears");
+    assert_eq!(piece(&renamed, "buy")["target"], "fruit");
+    assert_eq!(piece(&renamed, "milk")["text"], "Oat milk");
+    assert_eq!(piece(&renamed, "milk")["edited_since_write"], true);
+    let mut replace = json!({"op":"edit","request_id":"replace","pieces":[
+        {"id":"milk","text":"Tea","from_text":"Milk"}
+    ]});
+    assert!(change(&mut d, &mut s, &library, replace.clone()).is_err());
+    replace["pieces"][0]["from_text"] = "Oat milk".into();
+    let done = change(&mut d, &mut s, &library, replace).unwrap();
+    assert_eq!(piece(&done, "milk")["text"], "Tea");
+    assert!(piece(&done, "milk").get("edited_since_write").is_none());
+}
+
+#[test]
+fn a_missing_toggle_target_can_be_fixed_in_one_retry_without_partial_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    let mut request = json!({
+        "op": "edit", "request_id": "make", "revision": before["revision"],
+        "pieces": [
+            {"kind":"note","id":"message","text":"Call Nora"},
+            {"kind":"square","id":"button","text":"Details","target":"detail"}
+        ]
+    });
+    let error = change(&mut d, &mut s, &library, request.clone()).unwrap_err();
+    assert!(error.contains("Retry the whole edit") && error.contains("id matches the target"));
+    assert_eq!(s.inspect(&d.scene).unwrap(), before);
+    assert!(s.receipts.is_empty() && d.scene.groups.is_empty());
+    assert_eq!(d.scene.placements.len(), 1);
+
+    request["pieces"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind":"text","id":"detail","text":"Friday"}));
+    let made = change(&mut d, &mut s, &library, request).unwrap();
+    assert_eq!(made["verified"], true);
+    assert_eq!(s.sketch().len(), 3);
+    assert_eq!(s.receipts.len(), 1);
+    assert!(
+        made["pieces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|piece| { piece["id"] == "button" && piece["target"] == "detail" })
+    );
+}
+
+#[test]
+fn the_words_on_a_label_may_contain_spaces_even_when_its_id_cannot() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    let error = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({
+            "op":"edit","request_id":"travel","pieces":[
+                {"id":"flight","kind":"square","text":"Flight","target":"Gate 12"},
+                {"id":"Gate 12","kind":"text","text":"Gate 12"}
+            ]
+        }),
+    )
+    .unwrap_err();
+    assert!(error.contains("without spaces in target") && error.contains("spaces in text"));
+    assert_eq!(s.inspect(&d.scene).unwrap(), before);
+    assert!(s.receipts.is_empty() && d.scene.groups.is_empty());
+}
+
+#[test]
+fn two_new_buttons_can_name_their_own_fixed_labels_by_the_exact_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let made = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({
+            "op":"edit","request_id":"travel","pieces":[
+                {"id":"note","kind":"note","text":"Lisbon"},
+                {"id":"flight","kind":"square","text":"Flight","target":"Gate 12"},
+                {"id":"gate12","kind":"text","text":"Gate 12"},
+                {"id":"hotel","kind":"square","text":"Hotel","target":"Room 4"},
+                {"id":"room4","kind":"text","text":"Room 4"}
+            ]
+        }),
+    )
+    .unwrap();
+    assert_eq!(made["verified"], true);
+    assert_eq!(s.receipts.len(), 1);
+    let pieces = made["pieces"].as_array().unwrap();
+    for (button, target) in [("flight", "gate12"), ("hotel", "room4")] {
+        let linked = pieces.iter().find(|p| p["id"] == button).unwrap();
+        assert_eq!(linked["target"], target);
+    }
+}
+
+#[test]
+fn a_button_cannot_guess_between_labels_or_use_another_group_or_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    for (target, labels) in [
+        (
+            "Gate 12",
+            json!([
+                {"id":"a","kind":"text","text":"Gate 12","group":"g"},
+                {"id":"b","kind":"text","text":"Gate 12","group":"g"}
+            ]),
+        ),
+        (
+            "Gate 12",
+            json!([{"id":"a","kind":"text","text":"Gate 12","group":"other"}]),
+        ),
+        (
+            "Gate 12",
+            json!([{"id":"a","kind":"note","text":"Gate 12","group":"g"}]),
+        ),
+        (
+            "Gate 12",
+            json!([{"id":"a","kind":"text","text":"Gate 123","group":"g"}]),
+        ),
+        // Valid ids must keep their usual meaning even if a label has the same text.
+        (
+            "missing",
+            json!([{"id":"a","kind":"text","text":"missing","group":"g"}]),
+        ),
+    ] {
+        let mut pieces = labels.as_array().unwrap().clone();
+        pieces.push(json!({
+            "id":"flight","kind":"square","group":"g","text":"Flight","target":target
+        }));
+        let request = json!({"op":"edit","request_id":"travel","pieces":pieces});
+        let error = change(&mut d, &mut s, &library, request).unwrap_err();
+        assert!(error.contains("id matches the target"), "{error}");
+        assert_eq!(s.inspect(&d.scene).unwrap(), before);
+        assert!(s.receipts.is_empty() && d.scene.groups.is_empty());
+    }
+}
+
+#[test]
+fn linked_squares_need_a_visible_label_before_the_card_reaches_the_canvas() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    let mut request = json!({
+        "op":"edit", "request_id":"card", "revision":before["revision"],
+        "pieces":[
+            {"kind":"note","id":"note_call_nora","text":"Call Nora"},
+            {"kind":"text","id":"detail","text":"Next review on Friday"},
+            {"kind":"square","id":"button","target":"detail"}
+        ]
+    });
+    for label in [None, Some("   ")] {
+        if let Some(label) = label {
+            request["pieces"][2]["text"] = json!(label);
+        }
+        let error = change(&mut d, &mut s, &library, request.clone()).unwrap_err();
+        assert!(error.contains("visible label") && error.contains("square's text"));
+        assert_eq!(s.inspect(&d.scene).unwrap(), before);
+        assert!(s.receipts.is_empty() && d.scene.groups.is_empty());
+    }
+    request["pieces"][2]["text"] = json!("Details");
+    let made = change(&mut d, &mut s, &library, request).unwrap();
+    assert_eq!(made["verified"], true);
+    assert_eq!(s.sketch().len(), 3);
+    let labelled = s.inspect(&d.scene).unwrap();
+    let mut clear = json!({
+        "op":"edit", "request_id":"clear", "revision":made["revision"],
+        "pieces":[{"id":"button","text":""}]
+    });
+    let error = change(&mut d, &mut s, &library, clear.clone()).unwrap_err();
+    assert!(error.contains("visible label"));
+    assert_eq!(s.inspect(&d.scene).unwrap(), labelled);
+    // A plain shape can be blank. It cannot become a button without a label.
+    clear["pieces"][0]["target"] = json!("");
+    let plain = change(&mut d, &mut s, &library, clear).unwrap();
+    let relink = json!({
+        "op":"edit", "request_id":"relink", "revision":plain["revision"],
+        "pieces":[{"id":"button","target":"detail"}]
+    });
+    let error = change(&mut d, &mut s, &library, relink).unwrap_err();
+    assert!(error.contains("visible label"));
+}
+
+#[test]
+fn adding_a_copy_preserves_the_original_piece_and_group_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"edit","request_id":"make","pieces":[
+            {"kind":"note","id":"copy_3","group":"copy_group_1","text":"Buy apples"},
+            {"kind":"square","id":"toggle","text":"Toggle note","group":"copy_group_1","target":"copy_3"}
+        ]}),
+    )
+    .unwrap();
+    let note = s.pieces.ids["copy_3"];
+    let group = s.pieces.groups["copy_group_1"];
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"save","request_id":"save","name":"Shopping","group":"copy_group_1"}),
+    )
+    .unwrap();
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"add","request_id":"add","name":"Shopping"}),
+    )
+    .unwrap();
+    assert_eq!(s.sketch().len(), 4);
+    assert_eq!(s.pieces.ids["copy_3"], note);
+    assert_eq!(s.pieces.groups.len(), 2);
+    assert_eq!(s.pieces.groups["copy_group_1"], group);
+}
+
+#[test]
+fn fiote_checks_the_saved_source_when_a_copy_repeats_the_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"edit","request_id":"make","pieces":[
+            {"kind":"note","id":"note","group":"sketch","text":"Call Nora on Monday"},
+            {"kind":"note","id":"second","group":"other","text":"Unrelated"}
+        ]}),
+    )
+    .unwrap();
+    let saved = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"save","request_id":"save","name":"Nora plan","group":"sketch"}),
+    )
+    .unwrap();
+    let before = d.version;
+    let mut copy = saved["if_copy_requested"].clone();
+    copy["request_id"] = "copy".into();
+    for group in [json!("other"), json!("missing"), Value::Null] {
+        copy["group"] = group;
+        let error = change(&mut d, &mut s, &library, copy.clone()).unwrap_err();
+        assert!(error.contains("does not match the saved Castle"), "{error}");
+        assert_eq!(d.version, before);
+        assert_eq!(s.sketch().len(), 2);
+    }
+    copy["group"] = "sketch".into();
+    let copied = change(&mut d, &mut s, &library, copy.clone()).unwrap();
+    assert_eq!(copied["verified"], true);
+    assert_eq!(s.sketch().len(), 3);
+    let after = d.version;
+    let replay = change(&mut d, &mut s, &library, copy).unwrap();
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(d.version, after);
+}
+
+#[test]
+fn a_card_without_coordinates_has_real_rows_and_a_reusable_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    assert!(s.sketch().is_empty());
+    let revision = s.inspect(&d.scene).unwrap()["revision"].clone();
+    let request = json!({"op":"edit","request_id":"make","revision":revision,"pieces":[
+        {"kind":"note","id":"call","text":"Call Nora"},
+        {"kind":"text","id":"when","text":"Next review on Friday"},
+        {"kind":"square","id":"toggle","text":"Details","target":"when"}
+    ]});
+    let made = change(&mut d, &mut s, &library, request.clone()).unwrap();
+    assert_eq!(made["verified"], true);
+    let pieces = made["pieces"].as_array().unwrap();
+    let find = |id: &str| pieces.iter().find(|p| p["id"] == id).unwrap();
+    assert_eq!(find("subject")["fiote_can_edit"], false);
+    for (id, kind) in [("call", "note"), ("when", "text"), ("toggle", "square")] {
+        let piece = find(id);
+        assert_eq!(piece["kind"], kind);
+        assert_eq!(piece["fiote_can_edit"], true);
+        assert_eq!(piece["user_can_type"], kind == "note");
+    }
+    assert_eq!(find("toggle")["target"], "when");
+    let style =
+        super::super::setting(&d.scene, s.pieces.ids["toggle"], crate::theme::ITEM_KEY).unwrap();
+    assert!(
+        crate::theme::tokens_of(style)
+            .unwrap()
+            .0
+            .contains_key(&lince_controls::theme::Token::SandBackground)
+    );
+    assert!(find("subject")["group"].is_null());
+    assert_eq!(s.sketch().len(), 3);
+    assert!(!s.sketch().contains(&s.pieces.ids["subject"]));
+    for (id, y) in [("call", -72.), ("when", 28.), ("toggle", 100.)] {
+        assert_eq!(find(id)["x"], 0.);
+        assert_eq!(find(id)["y"], y);
+        assert_eq!(find(id)["group"], "sketch");
+    }
+    let again = change(&mut d, &mut s, &library, request).unwrap();
+    assert_eq!(again["replayed"], true);
+    assert_eq!(again["pieces"], made["pieces"]);
+    let saved = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"save","request_id":"save","group":"sketch","name":"Weekly review"}),
+    )
+    .unwrap();
+    assert_eq!(saved["count"], 3);
+    assert_eq!(saved["name"], "Weekly review");
+    assert!(saved.get("file").is_none());
+    let before = d.version;
+    let error = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"add","request_id":"wrong","name":"Weekly review copy"}),
+    )
+    .unwrap_err();
+    assert!(error.contains(r#""Weekly review""#));
+    assert_eq!(d.version, before);
+    let mut copy = saved["if_copy_requested"].clone();
+    assert_eq!(
+        copy,
+        json!({"op":"add","name":"Weekly review","revision":saved["revision"]})
+    );
+    copy["request_id"] = "copy".into();
+    change(&mut d, &mut s, &library, copy).unwrap();
+    let reopened =
+        lince_journal::snapshot::decode(&lince_journal::snapshot::encode(&d.scene, 0, 0))
+            .unwrap()
+            .scene;
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for p in reopened.placements.values() {
+        if let Some(group) = p.group {
+            groups.entry(group).or_default().push(p.pos.to_units()[1]);
+        }
+    }
+    assert_eq!(groups.len(), 2);
+    assert_eq!(s.sketch().len(), 6);
+    for ys in groups.values_mut() {
+        ys.sort_by(f64::total_cmp);
+        assert_eq!(ys.len(), 3);
+        assert_eq!(ys[1] - ys[0], 100.);
+        assert_eq!(ys[2] - ys[1], 72.);
+    }
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"undo","request_id":"remove-copy","receipt":"copy"}),
+    )
+    .unwrap();
+    assert_eq!(
+        s.sketch(),
+        ["call", "toggle", "when"].map(|id| s.pieces.ids[id])
+    );
+}
+
+#[test]
+fn an_automatic_list_keeps_each_button_with_its_note_even_across_columns() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    for (title, wraps) in [(56, false), (100, true)] {
+        let (mut d, mut s) = setup();
+        // A local model sent both notes first and gave both buttons the
+        // same caption. The target determines which button goes where.
+        change(
+            &mut d,
+            &mut s,
+            &library,
+            json!({
+                "op":"edit","request_id":"shopping","pieces":[
+                    {"kind":"text","id":"title","text":"Shopping","height":title},
+                    {"kind":"note","id":"milk","text":"Milk"},
+                    {"kind":"note","id":"apples","text":"Apples"},
+                    {"kind":"square","id":"second","text":"Buy","target":"apples"},
+                    {"kind":"square","id":"first","text":"Buy","target":"milk"}
+                ]
+            }),
+        )
+        .unwrap();
+        let at = |id: &str| d.scene.placements[&s.pieces.ids[id]].pos.to_units();
+        for (note, button) in [("milk", "first"), ("apples", "second")] {
+            assert_eq!(at(note)[0], at(button)[0]);
+            assert_eq!(at(button)[1] - at(note)[1], 112. / 2. + 16. + 56. / 2.);
+        }
+        assert_eq!(at("milk")[0] < at("apples")[0], wraps);
+        if !wraps {
+            assert_eq!(at("milk")[0], at("apples")[0]);
+            assert!(at("first")[1] < at("apples")[1]);
+        }
+    }
+}
+
+#[test]
+fn a_list_with_explicit_positions_keeps_its_requested_order_and_spacing() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    change(&mut d, &mut s, &library, json!({
+        "op":"edit","request_id":"positioned","pieces":[
+            {"kind":"note","group":"list","id":"milk","x":0,"y":-90,"text":"Milk"},
+            {"kind":"note","group":"list","id":"apples","x":0,"y":90,"text":"Apples"},
+            {"kind":"square","group":"list","id":"first","x":240,"y":-90,"text":"Buy","target":"milk"},
+            {"kind":"square","group":"list","id":"second","x":240,"y":90,"text":"Buy","target":"apples"}
+        ]
+    })).unwrap();
+    let at = |id: &str| d.scene.placements[&s.pieces.ids[id]].pos.to_units();
+    for (note, button) in [("milk", "first"), ("apples", "second")] {
+        assert_eq!(at(note)[1], at(button)[1]);
+        assert_eq!(at(button)[0] - at(note)[0], 240.);
+    }
+}
+
+#[test]
+fn automatic_rows_wrap_and_leave_earlier_components_and_explicit_coordinates_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    for id in ["first", "second"] {
+        change(
+            &mut d,
+            &mut s,
+            &library,
+            json!({"op":"edit","request_id":id,"pieces":[
+                {"kind":"note","id":format!("{id}_a"),"width":160,"height":256},
+                {"kind":"text","id":format!("{id}_b"),"width":120,"height":256}
+            ]}),
+        )
+        .unwrap();
+    }
+    assert_ne!(s.pieces.groups["sketch"], s.pieces.groups["sketch-2"]);
+    let mut positions: Vec<[f64; 3]> = Vec::new();
+    for id in ["first_a", "first_b", "second_a", "second_b"] {
+        let p = &d.scene.placements[&s.pieces.ids[id]];
+        let [x, y, _] = p.pos.to_units();
+        let width = f64::from(p.natural[0]);
+        for &[left, top, other] in &positions {
+            assert!((x - left).abs() >= (width + other) / 2. + 16. || (y - top).abs() >= 272.);
+        }
+        positions.push([x, y, width]);
+    }
+    let pin = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"edit","request_id":"pin","pieces":[
+            {"kind":"text","id":"placed","x":13,"y":340},
+            {"id":"first_a","text":"Edited"}
+        ]}),
+    )
+    .unwrap();
+    let placed = pin["pieces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "placed")
+        .unwrap();
+    assert!(placed["group"].is_null());
+    assert_eq!(placed["x"], 13.);
+    assert_eq!(placed["y"], 340.);
+    assert_eq!(
+        d.scene.placements[&s.pieces.ids["first_a"]].pos.to_units()[1],
+        positions[0][1]
+    );
+}
+
+#[test]
 fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
+    use lince_controls::theme::{Token, TokenValue};
+
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());
     let (mut d, mut s) = setup();
@@ -212,11 +836,19 @@ fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
             panic!()
         };
         assert_eq!(reopened.placements[&t].group, p.group);
-        assert!(
-            reopened
-                .settings
-                .contains_key(&(p.pid, crate::theme::ITEM_KEY.into()))
-        );
+        // Both copies need a full line even in Pink (26 px per inset
+        // without a local padding choice). Check the unstyled detail too.
+        for item in [p.pid, t] {
+            let json = super::super::setting(&reopened, item, crate::theme::ITEM_KEY).unwrap();
+            let style = crate::theme::tokens_of(json).unwrap();
+            if item == p.pid {
+                assert!(style.0.contains_key(&Token::SandBackground));
+            }
+            let TokenValue::Number(padding) = style.0[&Token::Padding] else {
+                panic!("Missing sketch padding");
+            };
+            assert!(reopened.placements[&item].natural[1] - 4. * padding >= 24.);
+        }
         links.insert(t);
     }
     assert_eq!(links.len(), 2);
@@ -303,7 +935,12 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
         .collect::<Vec<_>>();
     assert_eq!(tabs.len(), 3);
     assert!(!list.to_string().contains("Prepare next action"));
-    assert!(!crate::geist::control::list(stage.w(), 1).unwrap().to_string().contains("Add contact"));
+    assert!(
+        !crate::geist::control::list(stage.w(), 1)
+            .unwrap()
+            .to_string()
+            .contains("Add contact")
+    );
     assert!(
         tabs.iter()
             .all(|t| t["persistent"] == true && t["canvas_part"].is_string())
@@ -343,8 +980,78 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
     );
 }
 
+/// Script the conversation, but use the Cell's normal workspace tool and wait
+/// for each receipt before constructing the next call.
+struct Sketch(tokio::sync::mpsc::UnboundedSender<Value>);
+
+#[async_trait::async_trait]
+impl fiote::provider::Provider for Sketch {
+    async fn complete(
+        &self,
+        _: &str,
+        messages: &[fiote::provider::Message],
+        tools: &[fiote::provider::ToolDefinition],
+    ) -> Result<fiote::provider::Reply, String> {
+        use fiote::provider::{Message, Reply, ToolCall};
+        assert!(tools.iter().any(|tool| tool.name == "lince_workspace"));
+        let request = match messages.last().unwrap() {
+            Message::User(text) if text.contains("Check the copy") => {
+                json!({"op":"inspect","request_id":"verify"})
+            }
+            Message::User(_) => json!({"op":"inspect"}),
+            Message::Tool { id, name, result } => {
+                assert_eq!(name, "lince_workspace");
+                self.0.send(result.clone()).unwrap();
+                if result["ok"] != true {
+                    return Err(result.to_string());
+                }
+                let revision = &result["result"]["revision"];
+                match id.as_str() {
+                    "inspect" => json!({"op":"edit","revision":revision,"request_id":"notes",
+                    "pieces":[
+                        {"kind":"note","text":"Real journal","id":"note","y":-150},
+                        {"kind":"note","text":"Label the next step","id":"second","y":0}
+                    ]}),
+                    "notes" => json!({"op":"edit","revision":revision,"request_id":"group",
+                    "pieces":[
+                        {"kind":"square","id":"scan","text":"Scan","group":"entry","y":150,"target":"detail"},
+                        {"kind":"text","id":"detail","text":"Camera","group":"entry","y":210,"tone":"ink"}
+                    ]}),
+                    "group" => json!({"op":"save","revision":revision,"request_id":"publish",
+                        "group":"entry","name":"Contact entry"}),
+                    "publish" => json!({"op":"add","revision":revision,"request_id":"instance",
+                        "name":"Contact entry"}),
+                    "verify" => {
+                        return Ok(Reply {
+                            text: "The copy is here.".into(),
+                            ..Default::default()
+                        });
+                    }
+                    "instance" => {
+                        return Ok(Reply {
+                            text: "Saved and copied the sketch.".into(),
+                            ..Default::default()
+                        });
+                    }
+                    _ => panic!("unexpected tool receipt {id}"),
+                }
+            }
+            _ => panic!("unexpected provider input"),
+        };
+        Ok(Reply {
+            calls: vec![ToolCall {
+                id: request["request_id"].as_str().unwrap_or("inspect").into(),
+                name: "lince_workspace".into(),
+                arguments: request,
+                signatures: None,
+            }],
+            ..Default::default()
+        })
+    }
+}
+
 #[tokio::test]
-async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_turn() {
+async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_next_turn() {
     use lince_content::{
         harness::{StageDouble, headless_content},
         rows::Role,
@@ -354,6 +1061,39 @@ async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_
     use std::{rc::Rc, time::Duration};
     let dir = tempfile::tempdir().unwrap();
     let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
+    use cell::{FioteRequest, FioteService};
+    let (tx, mut receipts) = tokio::sync::mpsc::unbounded_channel();
+    let host = cell::fiote::Host::open(engine.clone(), dir.path().join("fiote"))
+        .await
+        .unwrap()
+        .with_provider(Arc::new(Sketch(tx)));
+    host.handle(FioteRequest::Directory).await.unwrap();
+    let mut list = host
+        .handle(FioteRequest::ThreadList {
+            query: Default::default(),
+        })
+        .await
+        .unwrap()
+        .thread_list
+        .unwrap();
+    let row = list.rows.remove(0);
+    let record = row.source.unwrap();
+    let thread = row.thread;
+    host.handle(FioteRequest::Configure {
+        record: record.clone(),
+        settings: cell::FioteSettings {
+            enabled: true,
+            provider: fiote::config::ProviderKind("openai".into()),
+            auth_method: "none".into(),
+            endpoint: "http://127.0.0.1:1/v1/".into(),
+            model: "sketch".into(),
+            ..Default::default()
+        },
+        api_key: None,
+    })
+    .await
+    .unwrap();
+    let target = thread.clone();
     let cell = cell::CellRuntime {
         speech: None,
         commands: Default::default(),
@@ -424,21 +1164,26 @@ async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_
     w.add_item(
         1,
         "Conversation",
-        Rc::new(|w, _, root| {
+        Rc::new(move |w, _, root| {
             w.set_layout(root, lince_controls::look::column_layout());
-            controls(w, root, ("fiote".into(), "here".into()));
+            controls(w, root, target.clone(), Controls::All);
         }),
     );
     stage.place(1, [0., 0.], [1100., 260.], Lod::Live);
     stage.attach();
     stage.pump();
-    let approve = engine.ask_workspace("agent", "fiote", "here", json!({"op":"inspect"}));
-    tokio::pin!(approve);
+    host.send(
+        &thread,
+        "Make two editable notes and a contact sketch. Save it and add a copy.",
+    )
+    .await
+    .unwrap()
+    .unwrap();
     let mut clicks = 0;
     let result=tokio::time::timeout(Duration::from_secs(12),async{
         loop{
             tokio::select!{
-                reply=&mut approve=>break reply,
+                reply=receipts.recv()=>break reply,
                 _=tokio::time::sleep(Duration::from_millis(2))=>{
                     stage.pump();
                     if stage.find(Role::Button,"Allow here").is_some(){
@@ -453,51 +1198,119 @@ async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_
         }
     }).await.unwrap().unwrap();
     assert_eq!(clicks, 1);
+    assert_eq!(result["ok"], true, "{result}");
+    let result = &result["result"];
     let edit = json!({"op":"edit","revision":result["revision"],"request_id":"first","pieces":[{"kind":"note","text":"Real journal","id":"note"}]});
     assert!(
         engine
-            .ask_workspace("agent", "fiote", "other", edit.clone())
+            .ask_workspace(&record, &record, "Design", "other", edit.clone())
             .await
             .is_err()
     );
-    let done = engine
-        .ask_workspace("agent", "fiote", "here", edit.clone())
-        .await
-        .unwrap();
-    assert_eq!(done["pieces"][0]["text"], "Real journal");
+    let mut results = Vec::new();
+    for _ in 0..4 {
+        let response = tokio::time::timeout(Duration::from_secs(12), receipts.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(response["ok"], true, "{response}");
+        results.push(response["result"].clone());
+    }
+    let done = &results[0];
     assert_eq!(done["verified"], true);
-    let made = engine.ask_workspace("agent", "fiote", "here", json!({
-        "op":"edit","revision":done["revision"],"request_id":"group",
-        "pieces":[
-            {"kind":"square","id":"scan","text":"Scan","group":"entry","y":120,"target":"detail"},
-            {"kind":"text","id":"detail","text":"Camera","group":"entry","y":180,"tone":"ink"}
-        ]
-    })).await.unwrap();
-    assert_eq!(made["verified"], true);
-    let saved = engine
-        .ask_workspace(
-            "agent",
-            "fiote",
-            "here",
-            json!({
-                "op":"save","revision":made["revision"],"request_id":"publish",
-                "group":"entry","name":"Contact entry"
-            }),
-        )
-        .await
-        .unwrap();
-    assert_eq!(saved["count"], 2);
-    let copy = engine.ask_workspace("agent", "fiote", "here", json!({
-        "op":"add","revision":saved["revision"],"request_id":"instance","name":"Contact entry"
-    })).await.unwrap();
-    assert_eq!(copy["verified"], true);
-    assert_eq!(copy["pieces"].as_array().unwrap().len(), 5);
+    assert_eq!(done["pieces"].as_array().unwrap().len(), 2);
+    assert!(
+        done["pieces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["text"] == "Real journal")
+    );
+    assert_eq!(results[1]["verified"], true);
+    assert_eq!(results[2]["count"], 2);
+    assert_eq!(results[3]["verified"], true);
+    assert_eq!(results[3]["pieces"].as_array().unwrap().len(), 6);
+    // Ask in a new turn. Inspection is completed on the Content thread,
+    // so keep it moving, without granting access a second time.
+    tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            let state = host
+                .handle(FioteRequest::InspectThread {
+                    thread: thread.clone(),
+                })
+                .await
+                .unwrap();
+            if state.running.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    host.send(&thread, "Check the copy").await.unwrap().unwrap();
+    let checked = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            tokio::select! {
+                reply = receipts.recv() => break reply.unwrap(),
+                _ = tokio::time::sleep(Duration::from_millis(2)) => {
+                    stage.pump();
+                    assert!(stage.find(Role::Button, "Allow here").is_none());
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(checked["ok"], true, "{checked}");
+    let latest = &checked["result"];
+    assert_eq!(latest["revision"], results[3]["revision"]);
+    let mut edit = edit;
+    edit["revision"] = latest["revision"].clone();
+    // A second speaker in the *same* thread must appear by name and ask
+    // separately. Stopping it must leave the original grant intact.
+    assert!(
+        engine
+            .ask_workspace("research", "research", "Research", &thread, edit.clone())
+            .await
+            .is_err()
+    );
+    let ask = engine.ask_workspace(
+        "research",
+        "research",
+        "Research",
+        &thread,
+        json!({"op":"inspect"}),
+    );
+    tokio::pin!(ask);
+    let mut stopped = false;
+    let refused = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            tokio::select! {
+                result = &mut ask => break result,
+                _ = tokio::time::sleep(Duration::from_millis(2)) => {
+                    stage.pump();
+                    if stage.find(Role::Button, "Allow here").is_some() {
+                        assert!(stage.find(Role::Label, "Research asks to create, edit and save sketches · Studio · Start here").is_some());
+                        stop(stage.w(), Some(("research", &thread)));
+                        stopped = true;
+                    }
+                }
+            }
+        }
+    }).await.unwrap();
+    assert!(stopped && refused.is_err());
     stage.pump();
+    assert!(stage.find(Role::Button, "Allow here").is_none());
+    let remaining = grants(stage.w(), 1);
+    assert_eq!(remaining.len(), 1);
+    assert!(remaining[0].has_sketch);
+    assert!(!remaining[0].shares_view);
     stage.click(Role::Button, "Revoke access").unwrap();
     stage.pump();
     assert!(
         engine
-            .ask_workspace("agent", "fiote", "here", edit)
+            .ask_workspace(&record, &record, "Design", &thread, edit)
             .await
             .is_err()
     );
@@ -508,7 +1321,7 @@ async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_
     journal.close();
     let (journal, read, senders) =
         Journal::open(&dir.path().join("journal"), Options::default()).unwrap();
-    assert_eq!(read.scene.placements.len(), 5);
+    assert_eq!(read.scene.placements.len(), 6);
     assert_eq!(read.scene.groups.len(), 2);
     for p in read
         .scene
@@ -533,6 +1346,7 @@ fn a_workspace_switch_or_stop_invalidates_even_a_dispatched_write() {
     let work = Work {
         call: WorkspaceCall {
             record: "fiote".into(),
+            who: "Design".into(),
             thread: "here".into(),
             request: json!({"op":"edit"}),
             live: Arc::new(AtomicBool::new(true)),

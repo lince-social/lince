@@ -246,32 +246,42 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     } else {
         32.0
     };
-    let field = w.field(
-        row,
-        LayoutStyle {
-            min: [0.0, high],
-            max: [f32::INFINITY, 160.0],
-            padding: if st.single {
-                single::FIELD_PAD
-            } else {
-                [6.0; 4]
+    let layout = LayoutStyle {
+        min: [0.0, high],
+        padding: if st.single {
+            single::FIELD_PAD
+        } else {
+            [6.0; 4]
+        },
+        ..LayoutStyle::default().w(Sizing::Fill(1.0)).clip()
+    };
+    let field = if st.single {
+        lince_controls::look::scrolling_input(
+            w,
+            row,
+            layout,
+            single::field_visual(),
+            single::field_text(),
+            160.0,
+        )
+    } else {
+        w.field(
+            row,
+            LayoutStyle {
+                max: [f32::INFINITY, 160.0],
+                ..layout
             },
-            ..LayoutStyle::default().w(Sizing::Fill(1.0)).clip()
-        },
-        if st.single {
-            single::field_visual()
-        } else {
-            Visual::NONE
-        },
-        if st.single {
-            single::field_text()
-        } else {
-            kit::text(16.0, kit::INK)
-        },
-        FieldBinding::Local,
-        true,
-    );
+            Visual::NONE,
+            kit::text(16.0, kit::INK),
+            FieldBinding::Local,
+            true,
+        )
+    };
     if st.single {
+        w.effect(move |w| {
+            w.track_theme();
+            w.set_layout(field, layout.min_h(single::field_height(w, field)));
+        });
         single::placeholder(
             w,
             row,
@@ -1124,8 +1134,8 @@ pub(super) mod single {
     }
 
     /// Field `field`'s placeholder, `said` in placeholder ink where its text starts while it is
-    /// empty: `holder` is the free box the field is the first child of; the words have its
-    /// padding and an unseen edge as wide as its own, and take no pointer.
+    /// empty. It sits above the field's scroll area, matches the padding and
+    /// edge width and lets a press reach the field.
     pub fn placeholder(
         w: &mut World,
         holder: NodeIdx,

@@ -1,4 +1,4 @@
-use super::audio::{Voice, note};
+use super::audio::{Voice, ensure_active, note};
 use crate::adapter::runs::RunCtx;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use cell::{
@@ -152,6 +152,7 @@ pub(super) async fn read(
     let audio = service.device()?;
     audio.set_output(output);
     for (index, text) in chunks.into_iter().enumerate() {
+        ensure_active(ctx)?;
         let id = nucleus::new_uid("speech");
         let mut job = Job {
             host: host.clone(),
@@ -189,6 +190,7 @@ pub(super) async fn read(
         job.id = None;
         let duration = Duration::from_secs_f64(clip.samples.len() as f64 / clip.rate as f64);
         let (tx, rx) = tokio::sync::oneshot::channel();
+        ensure_active(ctx)?;
         let _sound = Sound(
             audio
                 .mixer()

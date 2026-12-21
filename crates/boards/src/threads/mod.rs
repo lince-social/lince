@@ -85,6 +85,10 @@ pub trait ThreadAgent {
     fn when(&self, _at: &str) -> String {
         String::new()
     }
+    /// The Castle knows which participant in this Cell is reading the thread.
+    fn is_local_person(&self, _w: &mut World, _participant: &str) -> bool {
+        false
+    }
     /// "Waits for Design" under message `message` while it waits for Fiotes to answer; empty when
     /// it does not. Tracked: the line follows the agent's state.
     fn waits(&self, _w: &mut World, _message: RecordId) -> String {
@@ -524,7 +528,7 @@ pub fn thread_view(
         focus: Rc::new(move |w: &mut World| {
             let field = s3.composer.field.get();
             if w.rows.is_live(field) {
-                w.set_focus(Some(field));
+                w.focus_field(field);
             }
         }),
         open: Rc::new(move |w: &mut World, record| s4.open(w, record)),
@@ -1129,11 +1133,65 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     composer::composer(w, col, st);
 }
 
-/// One row of the message list: a message, or one sent and not yet in the rows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Steps of one native workspace reply share a disclosure.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
     Message(RecordId),
+    Steps { ids: Rc<[RecordId]>, retries: usize },
     Sending(u64),
+}
+
+impl Row {
+    fn messages(&self) -> usize {
+        match self {
+            Self::Message(_) => 1,
+            Self::Steps { ids, .. } => ids.len(),
+            Self::Sending(_) => 0,
+        }
+    }
+}
+
+/// Read back from a confirmed workspace change. A rejected attempt stays
+/// visible on its own until its matching retry succeeds in this run of steps.
+#[derive(Default)]
+struct StepRun {
+    reply: String,
+    retries: rustc_hash::FxHashSet<String>,
+}
+
+impl StepRun {
+    fn preceding(&mut self, step: &str) -> Option<(String, bool)> {
+        let v: serde_json::Value = serde_json::from_str(step).ok()?;
+        if let Some(id) = v["workspace_recheck"].as_str() {
+            return self.retries.remove(id).then(|| (self.reply.clone(), true));
+        }
+        let reply = v["workspace_reply"].as_str()?;
+        if self.reply != reply {
+            self.retries.clear();
+            self.reply = reply.to_owned();
+        }
+        if let Some(ids) = v["workspace_retries"].as_array() {
+            for id in ids.iter().filter_map(serde_json::Value::as_str) {
+                self.retries.insert(id.to_owned());
+            }
+        }
+        Some((reply.to_owned(), false))
+    }
+}
+
+/// Waiting, an unresolved failure, a diff or another speaker breaks the
+/// group. Every step keeps its own Record, status, actions and transcript.
+fn group_steps(messages: &[(RecordId, Option<String>, bool)]) -> Vec<Row> {
+    messages
+        .chunk_by(|a, b| a.1.is_some() && a.1 == b.1)
+        .map(|group| match group {
+            [(id, ..)] => Row::Message(*id),
+            group => Row::Steps {
+                ids: group.iter().map(|(id, ..)| *id).collect(),
+                retries: group.iter().filter(|(_, _, retried)| *retried).count(),
+            },
+        })
+        .collect()
 }
 
 /// The messages (T7–T25): one continuous list with measured heights, oldest at the top, kept
@@ -1142,11 +1200,44 @@ pub(crate) enum Row {
 fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     let rows = w.memo(move |w| {
-        let mut v: Vec<Row> = s
+        let visible = s
             .messages(w)
             .into_iter()
-            .map(|(_, r)| Row::Message(r))
-            .collect();
+            // Fiote opens a reply before it knows whether the first thing
+            // shown will be speech or a tool. Don't draw an empty author
+            // above the tool, especially when two Fiotes answer together.
+            .filter(|&(_, r)| {
+                let f = s.f;
+                !s.single
+                    || &*s.text(w, r, f.state) != "writing"
+                    || [f.body, f.parts, f.plan, f.tool, f.delivery]
+                        .into_iter()
+                        .any(|field| !s.text(w, r, field).is_empty())
+            })
+            .map(|(_, r)| r);
+        let mut v = if s.single {
+            let visible: Vec<_> = visible.collect();
+            let mut run = StepRun::default();
+            let mut keyed: Vec<_> = visible
+                .into_iter()
+                .rev()
+                .map(|r| {
+                    let step = s.text(w, r, s.f.tool);
+                    if !step.is_empty()
+                        && let Some((reply, retried)) = run.preceding(&step)
+                    {
+                        (r, Some(reply), retried)
+                    } else {
+                        run.retries.clear();
+                        (r, None, false)
+                    }
+                })
+                .collect();
+            keyed.reverse();
+            group_steps(&keyed)
+        } else {
+            visible.map(Row::Message).collect()
+        };
         let shown = w.get(s.shown);
         v.extend(
             w.get(s.sending)

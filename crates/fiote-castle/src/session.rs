@@ -29,7 +29,7 @@ use lince_controls::look;
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     rc::Rc,
     sync::Arc,
 };
@@ -134,6 +134,7 @@ struct Person {
     initials: String,
     tint: u8,
     activity: String,
+    replying: bool,
     /// Where the picture is: an absolute path on this computer, or a source the Program fetches.
     picture: Option<String>,
     /// Why their latest reply failed and what mends it, while their activity is failed.
@@ -157,7 +158,7 @@ impl Person {
 struct Failure {
     /// One sentence: "Its sign-in expired."
     reason: String,
-    /// "sign-in" or "retry".
+    /// "sign-in", "choose-model" or "retry".
     repair: String,
 }
 
@@ -252,11 +253,11 @@ impl Lacks {
         };
         // One step at a time: a provider first; its page (model, On) once one is connected.
         if self.provider {
-            let q = p.clone();
+            let (q, record) = (p.clone(), id.to_owned());
             add(
                 w,
                 "Connect a provider",
-                Rc::new(move |w: &mut World| settings::connect(&q, w)),
+                Rc::new(move |w: &mut World| settings::connect_for(&q, w, &record)),
             );
             return;
         }
@@ -356,7 +357,7 @@ impl Row {
 }
 
 /// What a new thread starts from, kept while the person goes elsewhere.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Fresh {
     text: String,
     /// The Record it goes in; empty for the Fiote's own threads.
@@ -368,6 +369,9 @@ struct Fresh {
     ready: bool,
     /// One choice per Fiote: `fiote::config::ThreadChoice`.
     choices: BTreeMap<String, Value>,
+    /// Only for this draft. Remembering the last model must never copy this
+    /// setting into a different thread.
+    chat_only: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -398,6 +402,7 @@ pub struct Panel {
     directory_pick: RefCell<Option<(String, String, String)>>,
     directory_grants: RefCell<BTreeMap<(String, String), String>>,
     busy: Cell<bool>,
+    missed_update: Cell<bool>,
     inspecting: Cell<bool>,
     target_changed: Signal<()>,
     conversation: Signal<()>,
@@ -537,8 +542,27 @@ const MARKER: f32 = 12.;
 const MARKER_GLYPH: &str = "▼";
 /// Every one-line field's and picker's height in the item of node `at`: Search, In, To and the
 /// message, Settings' one height for its preset ([`settings::parts::value_height`]).
-fn field_h(w: &World, at: NodeIdx) -> f32 {
-    settings::parts::value_height(w, at)
+fn follow_height(w: &mut World, node: NodeIdx, layout: LayoutStyle) {
+    // Theme changes rescale padding in place. The line height is computed
+    // separately and must follow them too, even for an already open thread.
+    w.effect(move |w| {
+        w.track_theme();
+        w.set_layout(node, layout.min_h(settings::parts::value_height(w, node)));
+    });
+}
+
+/// Clip a label to a single line at the current scale. A clip applies to
+/// descendants, so it belongs on the label's parent.
+fn line_slot(w: &mut World, parent: NodeIdx, size: f32) -> NodeIdx {
+    let layout = LayoutStyle::column().w(Sizing::Fill(1.)).clip();
+    let slot = w.node(parent, NodeKind::Box, layout, Visual::NONE);
+    let item = w.rows.item[slot as usize];
+    w.effect(move |w| {
+        w.track_theme();
+        let height = size * w.theme_of(item).font() * look::LINE_HEIGHT;
+        w.set_layout(slot, layout.h(Sizing::Fixed(height.ceil())));
+    });
+    slot
 }
 /// A picker's caption's width at its left ("In", "To"), so their fields start together.
 const CAPTION_W: f32 = 24.;
@@ -570,10 +594,8 @@ fn popover_look() -> Visual {
 /// as the way to open it.
 fn quiet_combo(w: &mut World, toggle: NodeIdx) {
     w.set_visual(toggle, field_look());
-    let mut layout = w.layout_of(toggle);
-    layout.min[1] = layout.min[1].max(field_h(w, toggle));
-    layout.padding = FIELD_PAD;
-    w.set_layout(toggle, layout);
+    // set_layout applies the theme once, including the gap between text and marker.
+    follow_height(w, toggle, settings::parts::value_box(w, toggle));
     if let Some(marker) = w.rows.children(toggle).last() {
         let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
         let style = w
@@ -583,7 +605,7 @@ fn quiet_combo(w: &mut World, toggle: NodeIdx) {
         w.set_text(marker, Arc::from(MARKER_GLYPH));
     }
 }
-/// A box that holds a field and its placeholder: the field first, the words over it.
+/// A free box holds a field or its scroll area under the placeholder.
 fn holder(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -596,8 +618,8 @@ fn holder(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 /// Field `field`'s placeholder, `said` in secondary ink where its text starts, while it is empty.
-/// The field is the first child of `holder` ([`holder`]); the words have its padding and an
-/// unseen edge as wide as its own, and take no pointer, so a press reaches the field.
+/// The words share the field's padding and edge width. A press reaches the
+/// field even when its viewport sits between it and the holder.
 fn placeholder(
     w: &mut World,
     holder: NodeIdx,
@@ -684,21 +706,16 @@ fn caption_left(w: &mut World, line: NodeIdx, caption: &str) {
 /// The **To** picker in New thread and in a conversation alike, "To" outside it as In's caption:
 /// the field's quiet edge and height, a tint under the pointer, its marker at the end
 /// ([`picker_marker`]). Its content is centred with no padding above and below, so its 20 px
-/// faces never make it taller than [`field_h`]. Returns the picker.
+/// faces never make it taller than [`follow_height`]. Returns the picker.
 fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let row = captioned(w, parent, "To");
-    let high = field_h(w, row);
-    let line = w.node(
-        row,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(6.)
-            .min_h(high)
-            .pad_xy(FIELD_PAD[0], 0.)
-            .align(Align::Start, Align::Centre),
-        field_look(),
-    );
+    let layout = LayoutStyle::row()
+        .w(Sizing::Fill(1.))
+        .gap(6.)
+        .pad_xy(FIELD_PAD[0], 0.)
+        .align(Align::Start, Align::Centre);
+    let line = w.node(row, NodeKind::Box, layout, field_look());
+    follow_height(w, line, layout);
     look::hover_visual(
         w,
         line,
@@ -927,6 +944,231 @@ fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'stat
     );
     n
 }
+
+/// A model an account offers here.
+#[derive(Clone)]
+struct ModelOffer {
+    account: String,
+    service: String,
+    model: String,
+    name: String,
+    levels: Vec<String>,
+    fast: bool,
+}
+
+impl ModelOffer {
+    fn title(&self) -> String {
+        format!("{} · {}", self.name, self.service)
+    }
+}
+
+/// What will answer now. Keep this separate from the saved thread choice:
+/// reading the Fiote's defaults or changing Chat only must never pin them.
+struct ThreadModel<'a> {
+    account: &'a str,
+    model: &'a str,
+    reasoning: Option<&'a str>,
+    fast: bool,
+    overridden: bool,
+}
+
+impl<'a> ThreadModel<'a> {
+    fn resolve(accounts: &'a Value, roster: &'a [Value], fiote: &str, choice: &'a Value) -> Self {
+        let own = roster
+            .iter()
+            .find(|f| text(f, "record") == fiote)
+            .map_or(&Value::Null, |f| &f["dashboard"]);
+        let account = text(choice, "account");
+        let model = text(choice, "model");
+        let overridden = !model.is_empty()
+            || !account.is_empty()
+            || choice["reasoning"].is_string()
+            || choice["fast"] == true;
+        let settings = if overridden { choice } else { own };
+        let account = if account.is_empty() {
+            array(accounts)
+                .iter()
+                .find(|a| array(&a["used_by"]).iter().any(|id| id == fiote))
+                .map_or("", |a| text(a, "id"))
+        } else {
+            account
+        };
+        Self {
+            account,
+            model: if model.is_empty() {
+                text(own, "model")
+            } else {
+                model
+            },
+            reasoning: settings["reasoning"].as_str(),
+            fast: settings["fast"] == true,
+            overridden,
+        }
+    }
+
+    /// Different endpoints can list the very same model. Never suggest that
+    /// switching accounts happened just because one disappeared from a list.
+    fn index(&self, offers: &[ModelOffer]) -> Option<usize> {
+        offers
+            .iter()
+            .position(|o| o.account == self.account && o.model == self.model)
+    }
+
+    fn placeholder(&self) -> &'static str {
+        if self.overridden || !self.model.is_empty() {
+            "Choose a model"
+        } else {
+            "Its model"
+        }
+    }
+}
+
+/// New thread, Thread details and the Fiote editor all show the same
+/// accounts, with each account's starred models first.
+fn model_offers(accounts: &Value) -> Rc<[ModelOffer]> {
+    let mut out = Vec::new();
+    for a in array(accounts) {
+        if matches!(text(a, "state"), "found" | "pending") {
+            continue;
+        }
+        let label = settings::account_label(a);
+        let favorites = array(&a["favorites"]);
+        let mut models: Vec<_> = array(&a["models"]).iter().collect();
+        // With no catalog the Cell exposes a default only for an ID the
+        // person entered. Offer it in all three pickers, without inventing
+        // reasoning or speed options the service never advertised.
+        let manual = text(a, "default_model");
+        if models.is_empty() && text(a, "route") == "model" && !manual.is_empty() {
+            out.push(ModelOffer {
+                account: text(a, "id").to_owned(),
+                service: label,
+                model: manual.to_owned(),
+                name: manual.to_owned(),
+                levels: Vec::new(),
+                fast: false,
+            });
+            continue;
+        }
+        models.sort_by_key(|m| !favorites.iter().any(|f| f == &m["id"]));
+        for m in models {
+            let model = text(m, "id").to_owned();
+            let name = match text(m, "name") {
+                "" => &model,
+                name => name,
+            };
+            out.push(ModelOffer {
+                account: text(a, "id").to_owned(),
+                service: label.clone(),
+                name: name.to_owned(),
+                levels: array(&m["reasoning"])
+                    .iter()
+                    .filter_map(|r| r.as_str().map(str::to_owned))
+                    .collect(),
+                fast: m["fast"] == true,
+                model,
+            });
+        }
+    }
+    out.into()
+}
+
+fn model_choices(
+    offers: &[ModelOffer],
+    account: &str,
+    model: &str,
+) -> Vec<settings::parts::Choice> {
+    offers
+        .iter()
+        .map(|offer| settings::parts::Choice {
+            key: format!("{}\n{}", offer.account, offer.model),
+            name: offer.title(),
+            detail: offer.model.clone(),
+            current: offer.account == account && offer.model == model,
+        })
+        .collect()
+}
+
+/// Keep the address that distinguishes two accounts with the same model in
+/// view. The full service name stays in the menu, search and tooltip.
+fn model_caption(model: &str, service: &str) -> Arc<str> {
+    let address = service
+        .strip_prefix("Custom endpoint · ")
+        .unwrap_or(service);
+    format!("{model} · {address}").into()
+}
+
+/// Use the same searchable rows as Settings. A long account address can
+/// wrap there without running into the next choice. The closed field stays
+/// one line with a tooltip and the complete accessible value.
+fn thread_model_picker(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    selected: &ThreadModel<'_>,
+    offers: &Rc<[ModelOffer]>,
+    choose: impl Fn(&mut World, &ModelOffer) + 'static,
+) {
+    let current = selected.index(offers).and_then(|i| offers.get(i));
+    let shown = current.map_or_else(
+        || selected.placeholder().into(),
+        |o| model_caption(&o.name, &o.service),
+    );
+    let (account, model) = (selected.account.to_owned(), selected.model.to_owned());
+    let (list, options) = (offers.clone(), offers.clone());
+    let combo = settings::parts::picker(
+        w,
+        parent,
+        &format!("Model for {name}"),
+        move |_| shown.clone(),
+        Rc::new(move |_| model_choices(&list, &account, &model)),
+        Rc::new(move |w, choice| {
+            if let Some((account, model)) = choice.key.split_once('\n')
+                && let Some(offer) = options
+                    .iter()
+                    .find(|o| o.account == account && o.model == model)
+            {
+                choose(w, offer);
+            }
+        }),
+    );
+    if let Some(offer) = current {
+        look::tip(w, combo, &offer.title(), false);
+    }
+}
+
+/// Only the native model connection can withhold tools from a reply.
+fn uses_model(accounts: &Value, fiote: &str) -> bool {
+    array(accounts).iter().any(|account| {
+        text(account, "route") == "model" && array(&account["used_by"]).iter().any(|id| id == fiote)
+    })
+}
+
+fn chat_only_button(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    on: bool,
+    toggle: impl Fn(&mut World) + 'static,
+) {
+    let n = settings::parts::switch_as(
+        w,
+        parent,
+        &format!("{} {name}", look::tr(look::Tr::FioteChatOnlyFor)),
+        Some(look::tr(look::Tr::FioteChatOnly)),
+        move |_| on,
+        toggle,
+    );
+    look::tip(w, n, look::tr(look::Tr::FioteChatOnlyHelp), false);
+}
+
+fn workspace_scope(shares_view: bool) -> &'static str {
+    if shares_view {
+        "can edit sketches and see the shared view"
+    } else {
+        "can edit sketches"
+    }
+}
+
 /// A page's heading, 20 px.
 fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     let n = w.label(
@@ -1248,6 +1490,7 @@ impl Panel {
             directory_pick: Default::default(),
             directory_grants: Default::default(),
             busy: Cell::new(false),
+            missed_update: Cell::new(false),
             inspecting: Cell::new(false),
             target_changed: w.signal(()),
             conversation: w.signal(()),
@@ -1294,12 +1537,13 @@ impl Panel {
     pub fn target(&self) -> (String, String) {
         (self.record.borrow().clone(), self.thread.borrow().clone())
     }
-    /// What the placement keeps besides its target: the Record it came from, whether it is the
-    /// compact Sand, and the person's defaults (JSON).
-    pub fn kept(&self, w: &World) -> (String, bool, String) {
+    /// The default Record for new threads and the parent of the current
+    /// thread may both differ from the Fiote selected in Settings.
+    pub fn kept(&self, w: &World) -> (String, String, bool, String) {
         let defaults = w.peek(self.defaults).unwrap_or(Value::Null);
         (
             self.origin.borrow().clone(),
+            self.source.borrow().clone(),
             self.compact.get(),
             if defaults.is_null() {
                 String::new()
@@ -1308,10 +1552,17 @@ impl Panel {
             },
         )
     }
-    /// Sets what the placement kept: the Record it came from (where a new thread goes), whether
-    /// it is the compact Sand of one thread, and the person's defaults.
-    pub fn restore(&self, w: &mut World, origin: &str, compact: bool, defaults: &str) {
+    /// Restore the parent before the title field subscribes to its threads.
+    pub fn restore(
+        &self,
+        w: &mut World,
+        origin: &str,
+        source: &str,
+        compact: bool,
+        defaults: &str,
+    ) {
         self.origin.replace(origin.into());
+        self.source.replace(source.into());
         self.compact.set(compact);
         if let Ok(value) = serde_json::from_str::<Value>(defaults) {
             w.set(self.defaults, value);
@@ -1418,7 +1669,7 @@ impl Panel {
                     self.open_new(w);
                 } else if w.rows.is_live(field) {
                     w.set(self.drawer, false);
-                    w.set_focus(Some(field));
+                    w.focus_field(field);
                 }
                 true
             }
@@ -1590,6 +1841,11 @@ impl Panel {
             if !w.rt.signal_alive(p.status.id) {
                 return;
             }
+            // A permission can arrive after this command read its response. Read the
+            // latest status again if we skipped a watch update during the command.
+            if p.missed_update.replace(false) {
+                w.notify(p.target_changed.id);
+            }
             if p.target() != target {
                 p.inspect(w);
                 return;
@@ -1654,6 +1910,10 @@ impl Panel {
             w.set(self.me, me.to_owned());
         }
     }
+    /// Match the question's responder in this Cell, even when people share a name.
+    pub fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
+        !participant.is_empty() && w.get(self.me) == participant
+    }
     /// Settings → Providers: `/connect`, `/login` and a Record's account entry.
     pub fn open_account(self: &Rc<Self>, w: &mut World) {
         self.open_page(w, Page::Settings(Section::Providers));
@@ -1666,6 +1926,13 @@ impl Panel {
             if !matches!(now, Page::Settings(_)) {
                 self.before.set(now);
             }
+        }
+        if page == Page::NewThread && now != page {
+            // Setup can change the speaker, including to a standalone agent
+            // without an account. Wait for fresh status on return. Rebuilding
+            // the same draft (for example, to translate it) keeps its controls.
+            w.set(self.dashboards, None);
+            w.set(self.accounts, Rc::new(Value::Null));
         }
         w.set(self.drawer, false);
         w.set(self.page, page);
@@ -1747,8 +2014,17 @@ impl Panel {
             .collect();
         w.set(self.rows, Rc::new(rows));
     }
+    /// The desktop may still have a decision pending or an edit queued.
+    fn interrupt_workspace(&self, w: &mut World, target: Option<(&str, &str)>) {
+        if w.cell_source(self.item).is_none()
+            && let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>()
+        {
+            (grants.stop)(w, target);
+        }
+    }
     /// `/stop-all`: every Fiote reply, waiting run and outside access stops.
     pub fn stop_all(self: &Rc<Self>, w: &mut World) {
+        self.interrupt_workspace(w, None);
         self.quiet(w, "StopAll", Value::Null, |p, w, reply| {
             if reply.is_some() {
                 w.set(
@@ -1899,13 +2175,17 @@ impl Panel {
             w.effect(move |w| {
                 let state = w.run_state(id);
                 w.untrack(|w| match state {
-                    Some(RunState::Running(progress)) if !p.busy.get() => {
+                    Some(RunState::Running(progress)) => {
                         if let Some(status) = progress
                             .partial
                             .as_ref()
                             .and_then(|r| r.get::<Arc<Status>>())
                         {
-                            p.accept(w, status.clone());
+                            if p.busy.get() {
+                                p.missed_update.set(true);
+                            } else {
+                                p.accept(w, status.clone());
+                            }
                         }
                     }
                     Some(RunState::Failed(e)) => w.set(p.status, e),
@@ -2172,4 +2452,23 @@ impl Panel {
             p.watch(w);
         })
     }
+}
+
+/// Exercise the real controls, text shaping, layout and hit testing without a Cell.
+#[cfg(test)]
+fn test_stage(size: [f32; 2], build: Builder) -> lince_content::harness::StageDouble {
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        text::{FontDb, face_from_bytes},
+        vocab::Lod,
+    };
+    let mut fonts = FontDb::default();
+    let lato = include_bytes!("../../../institute/assets/fonts/Lato/Lato-Regular.ttf");
+    fonts.push(face_from_bytes(Arc::new(lato.to_vec()), 0).unwrap());
+    let (content, block) = headless_content(Arc::new(fonts)).unwrap();
+    let mut stage = StageDouble::new(content, block, [1280., 800.]);
+    stage.w().add_item(1, "Fiote", build);
+    stage.place(1, [0., 0.], size, Lod::Live);
+    stage.attach();
+    stage
 }

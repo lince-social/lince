@@ -344,6 +344,138 @@ async fn working_directory_remote_sessions_cannot_change_local_execution_paths()
 }
 
 #[tokio::test]
+#[ignore = "Requires LINCE_TEST_AGENT_BIN; uses the local login fixture"]
+async fn agent_login_check_and_conversation_workflow_with_inherited_folder() {
+    use ::fiote::connection::{Connection, Profile, Request as Account};
+    let (host, _, root, record, _) = fixture(false).await;
+    let parent = host.behavior(&record).await.unwrap().prompt_parent.unwrap();
+    let setup = root.path().join("setup");
+    std::fs::create_dir(&setup).unwrap();
+    let first = root.path().join("first");
+    let second = root.path().join("second");
+    std::fs::create_dir(&first).unwrap();
+    std::fs::create_dir(&second).unwrap();
+    let log = root.path().join("probes.log");
+    let config = serde_json::from_value(json!({
+        "command":std::env::var("LINCE_TEST_AGENT_BIN").unwrap(),
+        "args":[], "directory":setup,
+        "environment":{"TEST_SESSION_LOG":log,"TEST_LOGIN_STATE":root.path().join("login")}
+    }))
+    .unwrap();
+    let account = |request| Request::Connections {
+        record: record.clone(),
+        request,
+    };
+    let check = || {
+        account(Account::Check {
+            id: "program".into(),
+        })
+    };
+    let choose = || Request::AgentSetOption {
+        record: record.clone(),
+        option: "model".into(),
+        value: "small".into(),
+    };
+    host.handle(account(Account::Save {
+        profile: Profile {
+            id: "program".into(),
+            name: "Design".into(),
+            connection: Connection::Harness { config },
+        },
+    }))
+    .await
+    .unwrap();
+    host.handle(account(Account::Select {
+        id: "program".into(),
+        api_key: None,
+    }))
+    .await
+    .unwrap();
+    set_directory(&host, &parent, &first).await;
+    set_directory(&host, &record, Path::new("")).await;
+    std::fs::remove_dir(&setup).unwrap();
+    assert!(
+        !host
+            .handle(check())
+            .await
+            .unwrap()
+            .connections
+            .check
+            .unwrap()
+            .ready
+    );
+    sign_in_to_program(&host, &record).await;
+    assert!(
+        host.handle(check())
+            .await
+            .unwrap()
+            .connections
+            .check
+            .unwrap()
+            .ready
+    );
+    // The open picker belongs to the old folder.
+    assert!(
+        host.profile_status(&record)
+            .await
+            .unwrap()
+            .check
+            .unwrap()
+            .ready
+    );
+    set_directory(&host, &parent, &second).await;
+    let changed = host.handle(account(Account::Inspect)).await.unwrap();
+    assert!(changed.connections.check.is_none());
+    assert!(changed.agent_info.is_none());
+    assert!(
+        host.handle(choose())
+            .await
+            .unwrap_err()
+            .contains("working folder changed")
+    );
+    assert!(
+        host.handle(check())
+            .await
+            .unwrap()
+            .connections
+            .check
+            .unwrap()
+            .ready
+    );
+    host.handle(choose()).await.unwrap();
+    assert_directory(&host, &record, &second, &parent).await;
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    set_directory(&reopened, &parent, &first).await;
+    let status = reopened.handle(check()).await.unwrap();
+    assert!(status.connections.check.unwrap().ready);
+    assert_eq!(
+        status.agent_info.unwrap()["configOptions"][1]["currentValue"],
+        "small"
+    );
+    assert_directory(&reopened, &record, &first, &parent).await;
+    let paths: Vec<_> = std::fs::read_to_string(log)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let value: serde_json::Value = serde_json::from_str(line).unwrap();
+            PathBuf::from(value["cwd"].as_str().unwrap())
+        })
+        .collect();
+    let first = first.canonicalize().unwrap();
+    assert_eq!(
+        paths,
+        [
+            first.clone(),
+            first.clone(),
+            second.canonicalize().unwrap(),
+            first
+        ]
+    );
+}
+
+#[tokio::test]
 #[ignore = "Requires LINCE_TEST_AGENT_BIN pointing to lince-acp-test-agent; uses no model"]
 async fn working_directory_external_sessions_reopen_when_the_inherited_directory_changes() {
     let (host, _, root, record, thread) = fixture(false).await;

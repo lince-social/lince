@@ -1,0 +1,53 @@
+# The provider has gone away. Reopen the conversation and both lists,
+# then use the saved Castle again in the same workspace.
+case fiote_packing_reopen
+after "fiote_packing"
+tags fiote
+output 2200x1300
+timeout 30
+patience 10
+data "fiote-packing"
+
+relaunch
+wait for group "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Make a packing list*"
+wait for list "Threads" in "Fiote Castle" value "2 threads"
+wait for label "Road trip was copied." in "Fiote Castle"
+expect button "Allow here" in "Fiote Castle" absent
+expect button "Workspace access" in "Fiote Castle" absent
+expect button "Stop" in "Fiote Castle" absent
+wait for field "Editable text in Sand" count 4
+expect field "Editable text in Sand" #1 value "Passports"
+expect field "Editable text in Sand" #2 value "Chargers and adapters"
+expect field "Editable text in Sand" #3 value "Tickets"
+expect field "Editable text in Sand" #4 value "Chargers and adapters"
+wait rest
+snapshot "lists"
+
+# The file should contain the person's changes at save time. A later
+# edit to the copy must stay local to that copy.
+camera 760 550
+settle 0.5
+place "Custom Castles"
+wait for button "Add Road trip"
+camera 0 530
+settle 0.4
+click button "Add Road trip"
+wait for label "Added “Road trip”: 3 items" shown
+camera 0 215
+wait for field "Editable text in Sand" count 6
+expect field "Editable text in Sand" #5 value "Passports"
+expect field "Editable text in Sand" #6 value "Chargers and adapters"
+expect field "Editable text in Sand" #5 inside
+expect field "Editable text in Sand" #6 inside
+click field "Editable text in Sand" #6
+key Ctrl+A
+type "Maps"
+wait for field "Editable text in Sand" #6 value "Maps"
+expect field "Editable text in Sand" #5 value "Passports"
+expect field "Editable text in Sand" #4 value "Chargers and adapters"
+expect field "Editable text in Sand" #3 value "Tickets"
+expect field "Editable text in Sand" #2 value "Chargers and adapters"
+expect field "Editable text in Sand" #1 value "Passports"
+wait rest
+snapshot "from-library"

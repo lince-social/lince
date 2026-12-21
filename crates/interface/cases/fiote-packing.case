@@ -1,0 +1,76 @@
+# A person's two independently editable fields and a failed copy. A
+# repeated wrong source name must neither create a copy nor run forever.
+case fiote_packing
+tags fiote
+output 1600x900
+timeout 35
+patience 12
+limit 270
+provider scripted
+data "fiote-packing"
+
+place "Fiote Castle"
+wait for group "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+type "Make a packing list called Road trip with two boxes for Passports and Chargers."
+key Enter
+wait for button "More ways" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+wait for field "Endpoint" in "Fiote Castle"
+click field "Endpoint" in "Fiote Castle"
+type "{provider}"
+click button "Connect endpoint" in "Fiote Castle"
+wait gone button "Connect endpoint" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect field "Message" in "Fiote Castle" value "Make a packing list*"
+key Enter
+wait for button "Allow here" in "Fiote Castle"
+expect field "Editable text in Sand" absent
+click button "Allow here" in "Fiote Castle"
+wait for label "Both packing notes are ready." in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait for label "2 editable notes · 1 fixed label" in "Fiote Castle"
+expect button "Show 2 steps" in "Fiote Castle" shown
+expect field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "Passports"
+expect field "Editable text in Sand" #2 value "Chargers"
+expect label "Text in Sand" value "Road trip"
+expect field "Editable text in Sand" #1 inside
+expect field "Editable text in Sand" #2 inside
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "Chargers and adapters"
+wait for field "Editable text in Sand" #2 value "Chargers and adapters"
+expect field "Editable text in Sand" #1 value "Passports"
+wait rest
+snapshot "packing"
+
+click field "Message" in "Fiote Castle"
+type "Save the packing list and add a copy."
+key Enter
+wait for label "Failed" in "Fiote Castle" count 2
+wait gone button "Stop" in "Fiote Castle"
+wait for label "Fiote stopped: The same workspace change failed twice. Earlier edits are still in place." in "Fiote Castle"
+expect label "Saved a Custom Castle" in "Fiote Castle" shown
+expect field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #2 value "Chargers and adapters"
+wait rest
+snapshot "rejected-copy"
+
+# A new request can still use the same approved sketch and exact name.
+click field "Message" in "Fiote Castle"
+type "Add the saved packing list using its original name."
+key Enter
+wait for label "Road trip was copied." in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+expect button "Allow here" in "Fiote Castle" absent
+wait for field "Editable text in Sand" count 4
+expect field "Editable text in Sand" #3 value "Passports"
+expect field "Editable text in Sand" #4 value "Chargers and adapters"
+click field "Editable text in Sand" #3
+key Ctrl+A
+type "Tickets"
+wait for field "Editable text in Sand" #3 value "Tickets"
+expect field "Editable text in Sand" #1 value "Passports"
+wait rest
+snapshot "corrected-copy"

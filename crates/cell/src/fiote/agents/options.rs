@@ -10,9 +10,9 @@ pub(super) struct Preview {
 
 impl Agents {
     pub(super) async fn clear_options(&self, record: &str) {
-        if let Some(preview) = self.options.lock().await.remove(record) {
-            preview.connection.close();
-        }
+        // A checked session can share the discovery connection. Dropping
+        // this preview must leave its sign-in methods usable.
+        self.options.lock().await.remove(record);
         if let Some(info) = self
             .info
             .lock()
@@ -60,36 +60,22 @@ impl Host {
         record: &str,
         mut config: acp::Config,
     ) -> Result<(), String> {
-        self.options_available(record).await?;
-        config.validate()?;
-        {
-            let options = self.agents.options.lock().await;
-            if options.len() >= 16 && !options.contains_key(record) {
-                return Err("Close unused agent connections before loading more settings.".into());
-            }
+        self.can_check_agent(record).await?;
+        let launch = self.agent_launch(record, &mut config).await?;
+        let connection = acp::Connection::open(&launch).await?;
+        let session = connection.options(&launch).await?;
+        if self.load(record)?.and_then(|c| c.agent).as_ref() != Some(&config) {
+            self.configure_agent(record, config.clone()).await?;
         }
-        let connection = acp::Connection::open(&config).await?;
-        let session = match connection.options(&config).await {
-            Ok(session) => session,
-            Err(error) => {
-                connection.close();
-                return Err(error);
-            }
-        };
-        if let Err(error) = self.configure_agent(record, config.clone()).await {
-            connection.close();
-            return Err(error);
-        }
-        self.agents
-            .save_options(
-                record,
-                Preview {
-                    config,
-                    connection,
-                    session,
-                },
-            )
-            .await
+        self.keep_checked_program(
+            record,
+            &config,
+            CheckedAgent {
+                connection,
+                session: Some(session),
+            },
+        )
+        .await
     }
 
     pub(in crate::fiote) async fn set_agent_option(
@@ -106,22 +92,61 @@ impl Host {
             .await
             .remove(record)
             .ok_or("Load this Fiote's choices before changing a setting.")?;
-        let saved = self
-            .load(record)?
-            .and_then(|configuration| configuration.agent);
-        if saved.as_ref() != Some(&preview.config) {
-            preview.connection.close();
-            return Err("Fiote settings changed. Load its choices again.".into());
-        }
-        if let Err(error) = preview
-            .connection
-            .set_option(&mut preview.session, option, value)
+        if let Err(error) = self
+            .change_agent_choice(record, &mut preview, option, value)
             .await
         {
-            self.agents.clear_options(record).await;
+            // A newer check may already have replaced the old preview.
+            let mut discovery = self.agents.discovery.lock().await;
+            if discovery
+                .get(record)
+                .is_some_and(|(_, connection)| Arc::ptr_eq(connection, &preview.connection))
+            {
+                discovery.remove(record);
+                self.agents.info.lock().await.remove(record);
+            }
             preview.connection.close();
             return Err(error);
         }
+        self.agents.save_options(record, preview).await
+    }
+
+    async fn checked_configuration(
+        &self,
+        record: &str,
+        preview: &Preview,
+    ) -> Result<Configuration, String> {
+        let saved = self.load(record)?.ok_or("Configure this agent first.")?;
+        if saved.agent.as_ref() != Some(&preview.config)
+            || self
+                .agent_working_directory(record, preview.config.clone())
+                .await?
+                .directory
+                != preview.connection.directory
+        {
+            return Err("Fiote settings or working folder changed. Load its choices again.".into());
+        }
+        Ok(saved)
+    }
+
+    /// Choosing a model must preserve an inherited folder and the enabled
+    /// setting. Recheck both the program and folder after it replies.
+    async fn change_agent_choice(
+        &self,
+        record: &str,
+        preview: &mut Preview,
+        option: &str,
+        value: &Value,
+    ) -> Result<(), String> {
+        self.checked_configuration(record, preview).await?;
+        preview
+            .connection
+            .set_option(&mut preview.session, option, value)
+            .await?;
+        let running = self.running.lock().await;
+        self.options_available(record).await?;
+        self.prepare(record).await?;
+        let mut saved = self.checked_configuration(record, preview).await?;
         let current = preview.session.values();
         preview.config.options.insert(option.into(), value.clone());
         preview.config.options.retain(|id, value| {
@@ -132,10 +157,15 @@ impl Host {
                 false
             }
         });
-        if let Err(error) = self.configure_agent(record, preview.config.clone()).await {
-            preview.connection.close();
-            return Err(error);
-        }
-        self.agents.save_options(record, preview).await
+        let mut launch = preview.config.clone();
+        launch.directory.clone_from(&preview.connection.directory);
+        launch.validate()?;
+        saved.agent = Some(preview.config.clone());
+        save(&self.path(record)?, &saved)?;
+        self.agents.invalidate_check(record).await;
+        self.agents
+            .close_record_except(record, &runs::replies_of(&running, record))
+            .await;
+        Ok(())
     }
 }

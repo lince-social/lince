@@ -24,7 +24,7 @@ const COMPACT: [f32; 2] = [420., 520.];
 pub const ENTRY: store::Entry = store::Entry {
     kind: KIND,
     name: "Fiote Castle",
-    description: "See your Fiotes, follow their work in Record threads, and configure their connections.",
+    description: "Chat with agents, follow threads, connect providers and build components here.",
     size: SIZE,
     group: lince_workspace::model::StoreGroup::Castles,
 };
@@ -109,6 +109,7 @@ fn declare(
     panel.restore(
         w,
         text("fiote.source"),
+        text("fiote.thread_source"),
         compact,
         text("fiote.defaults"),
     );
@@ -133,10 +134,11 @@ fn declare(
         saved,
         Rc::new(move |w, _| {
             let (r, t) = panel.target();
-            let (source, compact, defaults) = panel.kept(w);
+            let (origin, source, compact, defaults) = panel.kept(w);
             let mut saved = fields(&r, &t);
             saved.push(("fiote.view".into(), Value::Text(panel.view_id().into())));
-            saved.push(("fiote.source".into(), Value::Text(source.into())));
+            saved.push(("fiote.source".into(), Value::Text(origin.into())));
+            saved.push(("fiote.thread_source".into(), Value::Text(source.into())));
             saved.push(("fiote.compact".into(), Value::Bool(compact)));
             saved.push(("fiote.defaults".into(), Value::Text(defaults.into())));
             saved.push(("fiote.open".into(), Value::Text("".into())));
@@ -202,17 +204,21 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
         true
     }
     fn asking(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
-        let (target, local) = (self.panel.target(), self.source.is_none());
-        // The desk's access controls of this thread: in the strip, and behind the mark under
-        // the title.
-        let controls: Rc<dyn Fn(&mut World, lince_content::rows::NodeIdx)> =
-            Rc::new(move |w, n| {
-                if local {
-                    crate::canvas_host::desk::controls(w, n, target.clone());
-                }
-            });
-        self.panel.workspace_controls(controls.clone());
-        self.panel.asking(w, parent, move |w, n| controls(w, n));
+        use crate::canvas_host::desk::{Controls, controls};
+        let thread = self.panel.target().1;
+        let held = thread.clone();
+        let local = self.source.is_none();
+        let near = w.rows.item[parent as usize];
+        self.panel.workspace_controls(Rc::new(move |w, n| {
+            if local {
+                controls(w, n, held.clone(), Controls::Held(near));
+            }
+        }));
+        self.panel.asking(w, parent, move |w, n| {
+            if local {
+                controls(w, n, thread, Controls::Requests);
+            }
+        });
     }
     fn mentions(&self, w: &mut World, names: Vec<String>) {
         self.panel.mentions(w, names);
@@ -224,6 +230,9 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
     }
     fn when(&self, at: &str) -> String {
         self.panel.when(at)
+    }
+    fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
+        self.panel.is_local_person(w, participant)
     }
     fn waits(&self, w: &mut World, message: lince_content::bus::RecordId) -> String {
         waits(&self.panel, &self.uids, w, message)
@@ -248,7 +257,8 @@ impl lince_boards::threads::ThreadAgent for ThreadAgent {
     }
     fn workspace_access(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
         if self.source.is_none() {
-            crate::canvas_host::desk::controls(w, parent, self.panel.target());
+            use crate::canvas_host::desk::{Controls, controls};
+            controls(w, parent, self.panel.target().1, Controls::All);
         }
     }
     fn watch(&self, w: &mut World) {
@@ -351,7 +361,9 @@ fn open_new(w: &mut World, source: &str, cell: Option<&Text>) {
 /// message field.
 fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
     let mut settings = fields(&place.record, &place.thread);
-    settings.push(("fiote.source".into(), Value::Text(place.source.as_str().into())));
+    for name in ["fiote.source", "fiote.thread_source"] {
+        settings.push((name.into(), Value::Text(place.source.as_str().into())));
+    }
     if place.compact {
         settings.push(("fiote.compact".into(), Value::Bool(true)));
     } else if !place.thread.is_empty() {
@@ -479,7 +491,10 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     )));
     w.set_ext(Rc::new(lince_component_hosts::FioteGrants {
         list: Rc::new(crate::canvas_host::desk::grants),
+        pending: Rc::new(crate::canvas_host::desk::pending),
+        show_sketch: Rc::new(crate::canvas_host::desk::show_sketch),
         revoke: Rc::new(crate::canvas_host::desk::revoke),
+        stop: Rc::new(crate::canvas_host::desk::stop),
     }));
     // Configuration has a Fiote appearance page: it opens as a Sand on the canvas.
     w.set_ext(Rc::new(lince_component_hosts::OpenFioteAppearance(Rc::new(
@@ -516,4 +531,59 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
             });
         },
     ))));
+}
+
+#[cfg(test)]
+#[test]
+fn fiote_new_thread_tracks_the_preset_without_reopening() {
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+        vocab::Lod,
+    };
+    use lince_controls::theme::{self, ColorScheme, SandStyleKind, ThemeSettings};
+
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut stage = StageDouble::new(content, block, SIZE);
+    let scope = stage.w().kept_scope(1);
+    let panel = stage
+        .w()
+        .within(scope, |w| Panel::new(w, 1, "", "", "test"));
+    stage.w().add_item(1, "Fiote", panel.builder());
+    stage.place(1, [0., 0.], SIZE, Lod::Live);
+    stage.attach();
+    stage.pump();
+    for scheme in ColorScheme::ALL {
+        let theme = theme::table(
+            &ThemeSettings {
+                scheme,
+                ..Default::default()
+            },
+            Some(SandStyleKind::Fiote),
+            &Default::default(),
+        );
+        let gap = 8. * theme.spacing();
+        let size = 12. * theme.font();
+        stage.w().set_theme(theme);
+        stage.pump();
+        let within = stage.find(Role::ComboBox, "In").unwrap();
+        let to = stage.find(Role::Button, "To").unwrap();
+        let search = stage.find(Role::TextInput, "Search").unwrap();
+        let message = stage.find(Role::TextInput, "Message").unwrap();
+        let w = stage.w();
+        let marker = w.rows.children(within).last().unwrap();
+        let text = &w.rows.text[&marker];
+        assert_eq!(&*text.text, "▼");
+        let actual = w.styles.text[text.style.0 as usize].size;
+        assert!(
+            (actual - size).abs() < 0.01,
+            "{scheme:?} marker {actual} vs {size}"
+        );
+        assert_eq!(w.layout_of(within).gap[0], gap, "{scheme:?}");
+        let heights = [within, to, search, message].map(|n| w.rows.lbox[n as usize].h);
+        println!("{scheme:?} gap {gap}, marker {actual}, control heights {heights:?}");
+        assert!(heights[0] >= 34.);
+        assert_eq!(heights, [heights[0]; 4], "{scheme:?}");
+    }
 }

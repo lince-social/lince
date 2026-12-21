@@ -1,8 +1,8 @@
 //! The old interface's icons, as it drew them (`51684cbe:crates/interface/native_icon_art.rs`):
 //! 24 × 24 SVGs in `currentColor`, rasterised white with alpha and tinted when drawn
-//! ([`crate::icon`]). Copied as they were; the order is [`crate::icon::Icon`]'s.
+//! ([`crate::icon`]). New icons follow the originals in [`crate::icon::Icon`] order.
 
-pub(crate) const COUNT: usize = 46;
+pub(crate) const COUNT: usize = 47;
 
 pub(crate) fn source(index: usize) -> &'static str {
     match index {
@@ -52,8 +52,13 @@ pub(crate) fn source(index: usize) -> &'static str {
         43 => park(),
         44 => keyboard(),
         45 => floor(),
+        46 => sidebar(),
         _ => panic!("unknown icon index {index}"),
     }
+}
+
+fn sidebar() -> &'static str {
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4v16M5 9h1m-1 4h1"/></svg>"##
 }
 
 fn minus() -> &'static str {

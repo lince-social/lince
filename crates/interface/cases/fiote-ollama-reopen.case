@@ -1,0 +1,78 @@
+# With Automatic the thread belongs to Lince Fiote while Settings still
+# has Development Fiote selected. Restore the right parent without a server.
+case fiote_ollama_reopen
+after "fiote_ollama"
+tags fiote
+output 1280x720
+timeout 30
+patience 10
+data "fiote-ollama"
+
+relaunch
+wait for group "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+wait for label "Your project card is ready*" in "Fiote Castle"
+wait for field "Editable text in Sand" value "Write to Nora"
+expect button "Allow here" in "Fiote Castle" absent
+expect button "Show on canvas" in "Fiote Castle" absent
+wait for list "Threads" in "Fiote Castle" value "2 threads"
+click button "Thread 1*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Thread 1"
+expect label "Your project card is ready*" in "Fiote Castle" absent
+click button "Build a project card here*" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+wait for label "Your project card is ready*" in "Fiote Castle"
+wait for button "Toggle details" inside
+click button "Toggle details"
+wait for label "Text in Sand" showing 2
+wait rest
+expect button "Toggle details" inside
+expect field "Editable text in Sand" inside
+expect field "Message" in "Fiote Castle" inside
+snapshot "restored"
+
+# Neither the provider nor the conversation's grant survives in this
+# process. The person can still save a whole component from the canvas.
+expect button "Workspace access" in "Fiote Castle" absent
+click button "Toggle details"
+wait for label "Text in Sand" showing 3
+edit on
+wait for group "Edit panel"
+wait rest
+click group "Editable text"
+wait rest
+key Ctrl+Shift+S
+wait for field "Castle name"
+wait for label "Castle contents" value "4 items*"
+wait rest
+snapshot "save"
+click field "Castle name"
+key Ctrl+A
+type "Nora check"
+key Enter
+wait for button "Add copy"
+click button "Add copy"
+wait for field "Editable text in Sand" count 2
+wait rest
+edit off
+wait gone group "Edit panel"
+wait rest
+
+# Add copy brings both cards into view without manual camera adjustments.
+# Check the independent link and the edit on the copy.
+expect field "Editable text in Sand" #1 inside
+expect field "Editable text in Sand" #2 inside
+expect button "Toggle details" count 2
+expect button "Toggle details" #2 inside
+expect field "Editable text in Sand" #2 value "Write to Nora"
+click button "Toggle details" #2
+wait for label "Text in Sand" showing 5
+click button "Toggle details" #2
+wait for label "Text in Sand" showing 6
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "Ask Bo"
+expect field "Editable text in Sand" #2 value "Ask Bo"
+expect field "Editable text in Sand" #1 value "Write to Nora"
+wait rest
+snapshot "both"

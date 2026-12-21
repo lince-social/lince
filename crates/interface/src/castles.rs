@@ -989,7 +989,7 @@ impl Worker {
                                 let declare = declare.clone();
                                 let name = c.name.clone();
                                 let kept = items.clone();
-                                let at = near.and_then(|id| {
+                                let copy = near.and_then(|id| {
                                     let scene = read()?;
                                     let ws = scene.placements.get(&id)?.workspace;
                                     let mut size = [0f64; 2];
@@ -1001,9 +1001,11 @@ impl Worker {
                                             );
                                         }
                                     }
-                                    Some(crate::canvas_host::desk::free(&scene, ws, Some(id), size))
+                                    let at =
+                                        crate::canvas_host::desk::free(&scene, ws, Some(id), size);
+                                    Some((ws, id, at))
                                 });
-                                if near.is_some() && at.is_none() {
+                                if near.is_some() && copy.is_none() {
                                     Castles::post_done(
                                         &poster,
                                         Err("The original is no longer here".into()),
@@ -1011,7 +1013,7 @@ impl Worker {
                                     continue;
                                 }
                                 let sent = adder.send_at(
-                                    at,
+                                    copy.map(|(_, _, at)| at),
                                     Request {
                                         items,
                                         groups,
@@ -1029,6 +1031,11 @@ impl Worker {
                                                     ids.iter().filter(|i| i.is_some()).count();
                                                 if placed > 0 {
                                                     w.report_operation(0, "add a custom Castle");
+                                                    if let Some((ws, original, _)) = copy {
+                                                        crate::canvas_host::desk::show_copy(
+                                                            w, ws, original, &kept,
+                                                        );
+                                                    }
                                                 }
                                                 if let Some(castles) = w.ext::<Castles>() {
                                                     castles.done(

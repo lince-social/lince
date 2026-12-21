@@ -1,7 +1,7 @@
 // non-lean-yet
 
 use super::*;
-use fiote::{acp, config::AgentActivity, provider::TextOutput};
+use fiote::{acp, communication::check::CheckedAgent, config::AgentActivity, provider::TextOutput};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -43,6 +43,22 @@ pub(super) struct Agents {
     /// Sessions whose Fiote's settings changed while they wrote a reply, by thread and Fiote:
     /// each closes when its reply ends, and the next reply opens it again with what was saved.
     restart: Mutex<std::collections::HashSet<(String, String)>>,
+}
+
+/// A settings page follows one Fiote. A conversation follows everyone in one thread.
+#[derive(Clone, Copy)]
+pub(super) enum Scope<'a> {
+    Record(&'a str),
+    Thread(&'a str),
+}
+
+impl Scope<'_> {
+    fn includes(self, record: &str, thread: Option<&str>) -> bool {
+        match self {
+            Self::Record(id) => record == id,
+            Self::Thread(id) => thread == Some(id),
+        }
+    }
 }
 
 impl Agents {
@@ -88,14 +104,59 @@ impl Agents {
         self.info.lock().await.get(record).cloned()
     }
 
+    /// Hide choices and sign-in buttons from a program checked in a
+    /// previous folder. A pending login still needs its Cancel control.
+    pub(super) async fn visible_info(
+        &self,
+        record: &str,
+        saved: Option<&acp::Config>,
+        folder: Option<&std::path::Path>,
+    ) -> Option<Value> {
+        let info = self.info(record).await?;
+        if info["loginPending"] != true
+            && let Some(saved) = saved
+            && let Some((config, connection)) = self.discovery.lock().await.get(record)
+            && saved.same_program(config)
+            && folder != Some(connection.directory.as_path())
+        {
+            return None;
+        }
+        Some(info)
+    }
+
+    async fn invalidate_check(&self, record: &str) {
+        if let Some(info) = self
+            .info
+            .lock()
+            .await
+            .get_mut(record)
+            .and_then(Value::as_object_mut)
+        {
+            info.remove("connectionCheck");
+        }
+    }
+
+    pub(super) async fn forget_program(&self, record: &str) {
+        self.clear_options(record).await;
+        if let Some((_, connection)) = self.discovery.lock().await.remove(record) {
+            connection.close();
+        }
+        self.info.lock().await.remove(record);
+    }
+
     pub async fn activity(&self, record: &str) -> Vec<AgentActivity> {
+        self.activity_in(Scope::Record(record)).await
+    }
+
+    pub(super) async fn activity_in(&self, scope: Scope<'_>) -> Vec<AgentActivity> {
         let mut activity: Vec<_> = self
             .activity
             .lock()
             .await
             .iter()
-            .filter(|(_, (owner, _))| owner == record)
-            .map(|((thread, _), (_, title))| AgentActivity {
+            .filter(|((thread, _), (owner, _))| scope.includes(owner, Some(thread)))
+            .map(|((thread, _), (owner, title))| AgentActivity {
+                record: owner.clone(),
                 thread: thread.clone(),
                 title: title.clone(),
                 permission: None,
@@ -106,14 +167,23 @@ impl Agents {
             .lock()
             .await
             .values()
-            .filter(|pending| pending.record == record)
+            .filter(|pending| scope.includes(&pending.record, Some(&pending.thread)))
         {
             activity.push(AgentActivity {
+                record: pending.record.clone(),
                 thread: pending.thread.clone(),
                 title: pending.request.title.clone(),
                 permission: Some(pending.request.clone()),
             });
         }
+        // HashMap iteration must not shuffle a choice under the pointer.
+        activity.sort_by(|a, b| {
+            a.permission
+                .as_ref()
+                .map(|p| &p.id)
+                .cmp(&b.permission.as_ref().map(|p| &p.id))
+                .then_with(|| (&a.thread, &a.record).cmp(&(&b.thread, &b.record)))
+        });
         activity
     }
 
@@ -210,19 +280,7 @@ impl Agents {
         for (_, preview) in self.options.lock().await.drain() {
             preview.connection.close();
         }
-        for info in self
-            .info
-            .lock()
-            .await
-            .values_mut()
-            .filter_map(Value::as_object_mut)
-        {
-            info.remove("configOptions");
-            info.remove("connectionCheck");
-            info.remove("loginId");
-            info.remove("terminalLogin");
-            info.insert("loginPending".into(), false.into());
-        }
+        self.info.lock().await.clear();
         for (_, runtime) in self.sessions.lock().await.drain() {
             runtime.connection.close();
             runtime._server.close().await;
@@ -237,6 +295,7 @@ impl Agents {
 }
 
 struct Output<'a> {
+    changes: Changes,
     timeline: timeline::Timeline<'a>,
     record: String,
     thread: String,
@@ -301,10 +360,14 @@ impl acp::Output for Output<'_> {
                 response,
             },
         );
+        // The pending request lives in memory. A timeline write may be coalesced.
+        self.changes.bump();
         self.timeline.progress(None, "waiting for input").await?;
         let answer = received.await.unwrap_or(None);
         self.timeline.progress(None, "running").await?;
-        self.permissions.lock().await.remove(&id);
+        if self.permissions.lock().await.remove(&id).is_some() {
+            self.changes.bump();
+        }
         Ok(answer)
     }
 }
@@ -315,29 +378,18 @@ impl Host {
         record: &str,
         mut config: acp::Config,
     ) -> Result<(), String> {
-        self.options_available(record).await?;
-        config.validate()?;
-        {
-            let discovery = self.agents.discovery.lock().await;
-            if discovery.len() >= 16 && !discovery.contains_key(record) {
-                return Err(
-                    "Use /lock to close agent connections before discovering another.".into(),
-                );
-            }
-        }
-        let connection = acp::Connection::open(&config).await?;
-        let info = serde_json::to_value(&connection.info).map_err(|error| error.to_string())?;
-        self.agents.info.lock().await.insert(record.into(), info);
-        if let Some((_, previous)) = self
-            .agents
-            .discovery
-            .lock()
-            .await
-            .insert(record.into(), (config, connection))
-        {
-            previous.close();
-        }
-        Ok(())
+        self.can_check_agent(record).await?;
+        let launch = self.agent_launch(record, &mut config).await?;
+        let connection = acp::Connection::open(&launch).await?;
+        self.keep_checked_program(
+            record,
+            &config,
+            CheckedAgent {
+                connection,
+                session: None,
+            },
+        )
+        .await
     }
 
     pub(super) async fn configure_agent(
@@ -381,28 +433,17 @@ impl Host {
         }
         self.prepare(record).await?;
         if self.load(record)?.and_then(|saved| saved.agent).as_ref() != Some(&config) {
-            if let Some(info) = self
-                .agents
-                .info
-                .lock()
-                .await
-                .get_mut(record)
-                .and_then(Value::as_object_mut)
-            {
-                info.remove("connectionCheck");
-            }
+            self.agents.invalidate_check(record).await;
         }
         let author = record.to_string();
         self.agents
             .close_record_except(record, &runs::replies_of(&running, record))
             .await;
         let mut discovery = self.agents.discovery.lock().await;
-        if discovery.get(record).is_some_and(|(previous, _)| {
-            previous.command != config.command
-                || previous.args != config.args
-                || previous.directory != config.directory
-                || previous.environment != config.environment
-        }) {
+        if discovery
+            .get(record)
+            .is_some_and(|(previous, _)| !previous.same_program(&config))
+        {
             if let Some((_, connection)) = discovery.remove(record) {
                 connection.close();
             }
@@ -439,7 +480,7 @@ impl Host {
             return Err("Finish the current agent login first.".into());
         }
         let connections = self.agents.discovery.lock().await;
-        let (config, connection) = connections
+        let (mut config, connection) = connections
             .get(record)
             .map(|(config, connection)| (config.clone(), connection.clone()))
             .ok_or("Discover the agent before signing in.")?;
@@ -450,9 +491,16 @@ impl Host {
             .iter()
             .find(|candidate| candidate.id().to_string() == method)
             .ok_or("Choose one of this agent's authentication methods.")?;
+        let launch = self.agent_launch(record, &mut config).await?;
+        if connection.directory != launch.directory {
+            return Err(
+                "The working folder changed. Check the program again before signing in.".into(),
+            );
+        }
+        self.forget_agent_check(record, &config).await?;
         if let acp::AuthMethod::Terminal(method) = method {
             return self
-                .start_terminal_login(record, config, method.clone())
+                .start_terminal_login(record, launch, method.clone())
                 .await;
         }
         let method = method.id().to_string();
@@ -698,6 +746,7 @@ impl Host {
         let activity = self.agents.activity.clone();
         tokio::spawn(async move {
             let output = Output {
+                changes: host.changes.clone(),
                 timeline: timeline::Timeline {
                     root: reply.clone(),
                     engine: engine.clone(),
@@ -712,6 +761,7 @@ impl Host {
                         closed: false,
                         message_id: None,
                         calls: HashMap::new(),
+                        rejected_changes: Vec::new(),
                     }),
                 },
                 record: record.uid.clone(),
@@ -836,10 +886,17 @@ impl Host {
                 ),
                 Err(error) => {
                     let partial = output.timeline.state.lock().await.text.clone();
-                    (
-                        format!("{partial}\n\nFiote stopped: {error}"),
-                        MessageState::Interrupted,
-                    )
+                    let reason = if error.starts_with("Stopped by you") {
+                        error
+                    } else {
+                        format!("Fiote stopped: {error}")
+                    };
+                    let body = if partial.is_empty() {
+                        reason
+                    } else {
+                        format!("{partial}\n\n{reason}")
+                    };
+                    (body, MessageState::Interrupted)
                 }
             };
             let saved = output
@@ -869,5 +926,87 @@ impl Host {
             }
         });
         Ok(outcome)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn ask(
+        agents: &Agents,
+        record: &str,
+        thread: &str,
+        id: &str,
+    ) -> oneshot::Receiver<Option<String>> {
+        let (response, received) = oneshot::channel();
+        agents.permissions.lock().await.insert(
+            id.into(),
+            PendingPermission {
+                record: record.into(),
+                thread: thread.into(),
+                response,
+                request: acp::Permission {
+                    id: id.into(),
+                    title: "Inspect files".into(),
+                    details: "Read the notes folder".into(),
+                    options: vec![acp::Choice {
+                        id: "once".into(),
+                        label: "Allow once".into(),
+                    }],
+                },
+            },
+        );
+        received
+    }
+
+    #[tokio::test]
+    async fn thread_decisions_are_independent_and_cannot_be_reused() {
+        let agents = Agents::default();
+        let design = ask(&agents, "Design", "review", "a").await;
+        let research = ask(&agents, "Research", "review", "b").await;
+        let other = ask(&agents, "Design", "notes", "c").await;
+        let scope = Scope::Thread("review");
+        let pending = agents.activity_in(scope).await;
+        assert_eq!(
+            pending
+                .iter()
+                .map(|p| p.record.as_str())
+                .collect::<Vec<_>>(),
+            ["Design", "Research"]
+        );
+        for (record, thread, option) in [
+            ("Design", "review", "once"),
+            ("Research", "notes", "once"),
+            ("Research", "review", "always"),
+        ] {
+            assert!(
+                agents
+                    .answer(record, thread, "b", Some(option.into()))
+                    .await
+                    .is_err()
+            );
+        }
+        agents
+            .answer("Research", "review", "b", Some("once".into()))
+            .await
+            .unwrap();
+        assert_eq!(research.await.unwrap().as_deref(), Some("once"));
+        assert!(
+            agents
+                .answer("Research", "review", "b", None)
+                .await
+                .is_err()
+        );
+        assert_eq!(agents.activity_in(scope).await.len(), 1);
+        agents.close_record("Design").await;
+        assert!(design.await.is_err() && other.await.is_err());
+        assert!(agents.activity_in(scope).await.is_empty());
+        assert!(
+            agents
+                .answer("Design", "review", "a", Some("once".into()))
+                .await
+                .is_err()
+        );
     }
 }

@@ -80,7 +80,8 @@ async fn boundaries(owner:&dyn Owner,request:&Call) {
     let marker="never-return-this-value";
     match name {
         "Configure"=>value["api_key"]=json!(marker),
-        "Connections" if value["request"]["operation"]=="select"=>value["request"]["api_key"]=json!(marker),
+        "Connections" if matches!(value["request"]["operation"].as_str(),Some("select"|"replace-key"))=>
+            value["request"]["api_key"]=json!(marker),
         "ConfigureEndpoint"=>value["credential"]=json!(marker),
         "AgentConfigure"=>value["config"]["environment"]=json!({"EXAMPLE":marker}),
         _=>return,
@@ -116,7 +117,8 @@ pub(super) async fn exercise(runtime:&cell::CellRuntime, dir:&std::path::Path, o
         let proposal=call(stream,service,args.clone());
         boundaries(owner.as_ref(),&proposal).await;
         let manual=matches!(key,"AgentPermission"|"AgentQuestionAnswer"|"ListeningSegment"|
-            "WokenSegment"|"StartLocal"|"StartEndpoint");
+            "WokenSegment"|"StartLocal"|"StartEndpoint")
+            || (key=="Connections" && form[key]["request"]["operation"]=="replace-key");
         let checked=owner.handle(None,Intent::Check(proposal.clone())).await;
         let refusal=if manual {
             let why=checked.unwrap_err();

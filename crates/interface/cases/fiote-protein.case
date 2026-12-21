@@ -1,0 +1,48 @@
+# A saved Records query, with an actual choice beyond "Any Protein". Only rule
+# Records match, so the prepared thread disappears until the query is cleared.
+case fiote_protein
+tags fiote
+output 1600x1000
+timeout 90
+patience 12
+
+place "Protein Castle"
+wait for field "Name" in "Protein Castle"
+click field "Name" in "Protein Castle"
+key Ctrl+A
+type "Review rules"
+click field "Slug" in "Protein Castle"
+key Ctrl+A
+type "review-rules"
+click button "Add a condition" in "Protein Castle"
+wait for combo "Condition" in "Protein Castle"
+choose combo "Condition" in "Protein Castle" "Kind"
+wait for field "Record kind" in "Protein Castle"
+click field "Record kind" in "Protein Castle"
+type "rule"
+click button "Save this query as a named Protein*" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Saved*"
+click button "Remove this Castle from the workspace" in "Protein Castle"
+wait gone group "Protein Castle"
+
+place "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+click field "Search" in "Fiote Castle"
+wait for combo "Protein" in "Fiote Castle" value "Any Protein"
+click combo "Protein" in "Fiote Castle"
+wait for button "Review rules"
+expect button "Any Protein" shown
+tree
+click button "Review rules"
+wait for combo "Protein" in "Fiote Castle" value "Review rules"
+wait for list "Threads" in "Fiote Castle" value "0 threads"
+expect button "Thread 1*" in "Fiote Castle" absent
+click button "Clear filter" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+expect combo "Protein" in "Fiote Castle" value "Any Protein"
+choose combo "Protein" in "Fiote Castle" "Review rules"
+wait for list "Threads" in "Fiote Castle" value "0 threads"
+choose combo "Protein" in "Fiote Castle" "Any Protein"
+wait for button "Thread 1*" in "Fiote Castle"
+expect list "Threads" in "Fiote Castle" value "1 thread"
+expect label "Threads found" in "Fiote Castle" absent

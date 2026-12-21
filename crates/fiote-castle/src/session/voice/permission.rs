@@ -119,6 +119,15 @@ impl Endpoint {
         }
     }
 
+    // The grant is consumed when the operation starts. Withdrawing access
+    // must also stop a running operation, without touching manual playback.
+    fn revoke(&self, w: &mut World) {
+        self.cancel(w);
+        for active in self.outstanding.take() {
+            self.panel.stop_operation(w, active.run);
+        }
+    }
+
     fn live(&self, w: &World) -> bool {
         let p = &self.panel;
         w.rt.scope_alive(self.scope)
@@ -238,7 +247,7 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
         outstanding: RefCell::default(),
     });
     if let Some(old) = registry.panels.borrow_mut().insert(id, slot.clone()) {
-        old.cancel(w);
+        old.revoke(w);
     }
     super::picks(panel, w);
     panel.sync_routing(w);
@@ -283,11 +292,11 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
     let row = parts::buttons(w, body);
     let cancel = slot.clone();
     parts::action(w, row, "Cancel voice permission", move |w| {
-        cancel.cancel(w);
+        cancel.revoke(w);
         w.set(cancel.panel.voice_status, "Voice permission cleared".into());
     });
     w.on_cleanup(move |w| {
-        slot.cancel(w);
+        slot.revoke(w);
         slot.panel.leave_voice(w);
         let mut map = registry.panels.borrow_mut();
         if map.get(&id).is_some_and(|s| Rc::ptr_eq(&slot, s)) {
@@ -387,20 +396,13 @@ pub fn release(w: &mut World, uid: &str, revision: u64) -> usize {
         .collect::<Vec<_>>();
     let mut stopped = 0;
     for slot in panels {
-        let p = &slot.panel;
-        let mut active = slot.outstanding.borrow_mut();
-        active.retain(|a| {
-            if a.binding != uid || a.revision != revision {
-                return true;
+        for active in slot.outstanding.take() {
+            if active.binding == uid && active.revision == revision {
+                stopped += usize::from(slot.panel.stop_operation(w, active.run));
+            } else {
+                slot.outstanding.borrow_mut().push(active);
             }
-            for job in [&p.jobs.input, &p.jobs.output] {
-                if job.get() == Some(a.run) {
-                    p.stop_voice(w, job);
-                    stopped += 1;
-                }
-            }
-            false
-        });
+        }
     }
     stopped
 }

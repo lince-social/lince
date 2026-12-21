@@ -540,12 +540,24 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/fiote-frame.case"),
     ),
     (
+        "fiote-drafts.case",
+        include_str!("../../cases/fiote-drafts.case"),
+    ),
+    (
+        "fiote-retry.case",
+        include_str!("../../cases/fiote-retry.case"),
+    ),
+    (
         "fiote-settings.case",
         include_str!("../../cases/fiote-settings.case"),
     ),
     (
         "fiote-quiet.case",
         include_str!("../../cases/fiote-quiet.case"),
+    ),
+    (
+        "fiote-protein.case",
+        include_str!("../../cases/fiote-protein.case"),
     ),
     (
         "fiote-history.case",
@@ -574,6 +586,54 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "fiote-tour.case",
         include_str!("../../cases/fiote-tour.case"),
+    ),
+    (
+        "fiote-accounts.case",
+        include_str!("../../cases/fiote-accounts.case"),
+    ),
+    (
+        "fiote-services.case",
+        include_str!("../../cases/fiote-services.case"),
+    ),
+    (
+        "fiote-ollama.case",
+        include_str!("../../cases/fiote-ollama.case"),
+    ),
+    (
+        "fiote-ollama-reopen.case",
+        include_str!("../../cases/fiote-ollama-reopen.case"),
+    ),
+    (
+        "fiote-chat.case",
+        include_str!("../../cases/fiote-chat.case"),
+    ),
+    (
+        "fiote-chat-reopen.case",
+        include_str!("../../cases/fiote-chat-reopen.case"),
+    ),
+    (
+        "fiote-workspace.case",
+        include_str!("../../cases/fiote-workspace.case"),
+    ),
+    (
+        "fiote-workspace-reopen.case",
+        include_str!("../../cases/fiote-workspace-reopen.case"),
+    ),
+    (
+        "fiote-packing.case",
+        include_str!("../../cases/fiote-packing.case"),
+    ),
+    (
+        "fiote-packing-reopen.case",
+        include_str!("../../cases/fiote-packing-reopen.case"),
+    ),
+    (
+        "fiote-shopping.case",
+        include_str!("../../cases/fiote-shopping.case"),
+    ),
+    (
+        "fiote-shopping-reopen.case",
+        include_str!("../../cases/fiote-shopping-reopen.case"),
     ),
     (
         "ailuros-project-round-trip.case",

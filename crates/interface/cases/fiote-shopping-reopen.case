@@ -1,0 +1,50 @@
+# Reuse the saved list with the server offline. Hidden items keep their
+# edits and the buttons in a copy point to that copy alone.
+case fiote_shopping_reopen
+after "fiote_shopping"
+tags fiote
+output 2200x1300
+timeout 30
+patience 10
+data "fiote-shopping"
+
+relaunch
+wait for group "Fiote Castle"
+wait for field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "Oat milk"
+expect field "Editable text in Sand" #2 value "Pears"
+camera -760 520
+settle 0.5
+place "Custom Castles"
+wait for button "Add Groceries"
+camera -680 0
+settle 0.5
+click button "Add Groceries"
+wait for label "Added “Groceries”: 4 items" shown
+camera 0 0
+settle 0.5
+wait for field "Editable text in Sand" count 4
+expect field "Editable text in Sand" #3 value "Oat milk"
+expect field "Editable text in Sand" #4 value "Pears"
+wait for button "Toggle item 1" count 2
+expect button "Hide fruit" count 2
+click field "Editable text in Sand" #3
+key Ctrl+A
+type "Tea"
+wait for field "Editable text in Sand" #3 value "Tea"
+click button "Toggle item 1" #1
+click button "Hide fruit" #2
+wait for field "Editable text in Sand" showing 2
+expect field "Editable text in Sand" #2 inside
+expect field "Editable text in Sand" #3 inside
+wait rest
+snapshot "independent"
+click button "Toggle item 1" #1
+click button "Hide fruit" #2
+wait for field "Editable text in Sand" showing 4
+expect field "Editable text in Sand" #1 value "Oat milk"
+expect field "Editable text in Sand" #2 value "Pears"
+expect field "Editable text in Sand" #3 value "Tea"
+expect field "Editable text in Sand" #4 value "Pears"
+wait rest
+snapshot "both-lists"

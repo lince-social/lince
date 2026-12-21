@@ -99,6 +99,7 @@ pub fn arguments() -> &'static Value {
             "save" => Save {profile:Profile},
             "remove" => Remove {id:String},
             "select" => Select {id:String, api_key:Option<Secret>},
+            "replace-key" => ReplaceKey {id:String, account:String, api_key:Secret},
             "check" => Check {id:String},
             "test" => Test {id:String},
             "logout" => Logout {id:String},

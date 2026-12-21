@@ -122,7 +122,7 @@ impl Private {
 /// A thread's messages, newest first (T7–T15, T73, T81, T82); Content's window takes the newest it
 /// shows. Each row: `body`, `author_name`, `message_state`, and when the message has them its
 /// `parts` (the stored parts as a JSON array), `plan` (`{"state","steps"}`), `tool` (`{"status",
-/// "preview","has_diff"}`), `transcript` (the tool call's thread), `mentions` (the Records the body
+/// "preview","has_diff"}` and the local request identity while running), `transcript` (the tool call's thread), `mentions` (the Records the body
 /// links to, in order, then the parts' Record references), `delivery` and `delivery_error`.
 pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, String> {
     let query = json!({
@@ -200,7 +200,32 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
                 "uid": uid, "body": body, "author_name": author_name, "message_state": state,
                 "created_at": text(r, "created_at"),
                 "parts": parts.map(J::to_string), "plan": plan,
-                "tool": tool.map(|t| json!({ "status": t["status"], "preview": t["preview"], "has_diff": t["has_diff"] }).to_string()),
+                "tool": tool.map(|t| {
+                    let mut step = json!({ "status": t["status"], "preview": t["preview"], "has_diff": t["has_diff"] });
+                    if private.is_none() && t["status"] == "completed"
+                        && let Some(reply) = t["workspace_reply"].as_str()
+                    {
+                        step["workspace_reply"] = reply.into();
+                        step["on_canvas"] = t["on_canvas"].clone();
+                        if t["workspace_retries"].is_array() {
+                            step["workspace_retries"] = t["workspace_retries"].clone();
+                        }
+                    }
+                    if private.is_none() && t["status"] == "failed"
+                        && t["has_diff"] != true && t["workspace_recheck"] == uid
+                    {
+                        step["workspace_recheck"] = uid.into();
+                    }
+                    // Match the local approval by both IDs, never by a display
+                    // name or by the tool transcript's separate thread.
+                    if private.is_none() && t["status"] == "in_progress"
+                        && let Some(author) = author
+                    {
+                        step["conversation"] = thread.into();
+                        step["speaker"] = author.as_str().into();
+                    }
+                    step.to_string()
+                }),
                 "transcript": tool.and_then(|t| t["thread"].as_str()).map(|t| json!([t])),
                 "mentions": (!mentions.is_empty()).then(|| json!(mentions)),
                 "delivery": delivered.and_then(|d| d["stage"].as_str()).map(delivery_label),

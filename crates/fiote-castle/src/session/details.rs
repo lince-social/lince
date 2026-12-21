@@ -284,42 +284,6 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
     agent::folders(p, w, part, s);
 }
 
-/// The models of account `id` among this computer's accounts.
-/// A model an account offers here.
-#[derive(Clone)]
-struct Offer {
-    account: String,
-    model: String,
-    name: String,
-    levels: Vec<String>,
-    fast: bool,
-}
-
-/// Every model this computer's accounts offer.
-fn models(accounts: &Value) -> Vec<Offer> {
-    let mut out = Vec::new();
-    for a in array(accounts) {
-        for m in array(&a["models"]) {
-            let model = text(m, "id").to_owned();
-            let name = match text(m, "name") {
-                "" => model.clone(),
-                name => name.to_owned(),
-            };
-            out.push(Offer {
-                account: text(a, "id").to_owned(),
-                name: format!("{name} · {}", text(a, "provider_label")),
-                levels: array(&m["reasoning"])
-                    .iter()
-                    .filter_map(|r| r.as_str().map(str::to_owned))
-                    .collect(),
-                fast: m["fast"] == true,
-                model,
-            });
-        }
-    }
-    out
-}
-
 /// Each Fiote that answers here with its model, thinking and speed in this thread (Fiote.md,
 /// Thread details: Who answers); choosing another model, thinking or speed changes this thread
 /// from its next reply, and **Use Fiote's settings again** goes back to the Fiote's own.
@@ -338,27 +302,17 @@ fn choices(
         let stored = array(&s["thread_choices"])
             .iter()
             .find(|c| text(c, "fiote") == fiote)
-            .cloned();
-        // The thread keeps a choice of its own for this Fiote (stored when it began).
-        let own_choice = stored.is_some();
-        let choice = stored.unwrap_or_else(
-            || json!({"fiote":fiote,"account":"","model":"","reasoning":null,"fast":false}),
-        );
-        let choice = &choice;
-        let model = text(choice, "model");
-        // Without a choice here, the model its own settings name, when the status says.
-        let own = array(&s["fiotes"])
-            .iter()
-            .find(|f| text(f, "record") == fiote)
-            .map(|f| text(&f["dashboard"], "model"))
-            .unwrap_or("");
-        let shown_model = match (model, own) {
-            ("", "") => "Its own model",
-            ("", own) => own,
-            (model, _) => model,
+            .cloned()
+            .unwrap_or_else(|| json!({"fiote":fiote}));
+        let selected = ThreadModel::resolve(accounts, array(&s["fiotes"]), fiote, &stored);
+        let chat_only = stored["chat_only"] == true;
+        let can_choose_chat = chat_only || uses_model(accounts, fiote);
+        let shown_model = match selected.model {
+            "" => "Its own model",
+            model => model,
         };
-        let thinking = choice["reasoning"].as_str().unwrap_or("Automatic");
-        let speed = if choice["fast"] == true {
+        let thinking = selected.reasoning.unwrap_or("Automatic");
+        let speed = if selected.fast {
             "Fast"
         } else {
             "Standard speed"
@@ -404,10 +358,11 @@ fn choices(
                 ..Default::default()
             },
         );
-        let offered = models(accounts);
+        let offered = model_offers(accounts);
+        let has_actions = selected.overridden || can_choose_chat || !offered.is_empty();
         // Its repair on the text column, as Browse's.
         if let Some(lacks) = lacks {
-            let row = if !own_choice && offered.is_empty() {
+            let row = if !has_actions {
                 settings::parts::last_buttons(w, one)
             } else {
                 settings::parts::buttons(w, one)
@@ -415,7 +370,7 @@ fn choices(
             lacks.repairs(p, w, row, fiote, name, false);
         }
         // Only when it holds something: an empty line would still take the column's gap.
-        if !own_choice && offered.is_empty() {
+        if !has_actions {
             continue;
         }
         let line = w.node(
@@ -427,63 +382,73 @@ fn choices(
                 .align(Align::Start, Align::Centre),
             Visual::NONE,
         );
-        // Back to what the Fiote's own settings say: an empty choice.
-        if own_choice {
+        // Changing models must never implicitly give a speaker tools.
+        if selected.overridden {
             let (q, thread_id, fiote) = (p.clone(), thread.to_owned(), fiote.to_owned());
             plain(w, line, "Use Fiote's settings again", move |w| {
                 q.call(
                     w,
                     "ThreadChoose",
-                    json!({"thread":thread_id,"choice":{"fiote":fiote,"account":"","model":"",
-                        "reasoning":null,"fast":false}}),
+                    json!({"thread":thread_id,"choice":{"fiote":fiote,"chat_only":chat_only}}),
                 );
             });
         }
-        if offered.is_empty() {
-            continue;
-        }
-        let base = choice.clone();
-        let current = offered
-            .iter()
-            .position(|o| o.model == model && o.account == text(choice, "account"))
-            .or_else(|| offered.iter().position(|o| o.model == model));
-        let names: Vec<Arc<str>> = offered.iter().map(|o| Arc::from(o.name.as_str())).collect();
-        let (q, thread_id, list) = (p.clone(), thread.to_owned(), offered.clone());
-        let combo = lince_controls::dropdown(
-            w,
-            line,
-            lince_controls::DropdownDef {
-                name: &format!("Model for {name}"),
-                placeholder: "Its model",
-            },
-            move |_| names.clone(),
-            move |_| current,
-            move |w, i| {
-                let Some(offer) = list.get(i) else {
-                    return;
-                };
+        if can_choose_chat {
+            let (q, thread_id, base) = (p.clone(), thread.to_owned(), stored.clone());
+            chat_only_button(w, line, name, chat_only, move |w| {
                 let mut choice = base.clone();
-                choice["account"] = offer.account.clone().into();
-                choice["model"] = offer.model.clone().into();
-                if !offer.fast {
-                    choice["fast"] = false.into();
-                }
-                // Keep the thinking when the new model offers it; otherwise say so.
-                let keep = choice["reasoning"]
-                    .as_str()
-                    .is_some_and(|r| offer.levels.iter().any(|l| l == r));
-                if !keep && !choice["reasoning"].is_null() {
-                    choice["reasoning"] = Value::Null;
-                    w.set(q.status, "Thinking is now Automatic".into());
-                }
+                choice["chat_only"] = (!chat_only).into();
                 q.call(
                     w,
                     "ThreadChoose",
                     json!({"thread":thread_id,"choice":choice}),
                 );
-            },
-        );
-        quiet_combo(w, combo);
+            });
+        }
+        if array(accounts).iter().any(|a| {
+            text(a, "id") == selected.account
+                && text(a, "route") == "model"
+                && array(&a["models"]).is_empty()
+        }) {
+            let (panel, id) = (p.clone(), fiote.to_owned());
+            let button = plain(w, line, "Check provider", move |w| {
+                settings::open_account_of(&panel, w, &id);
+            });
+            w.part_key(button, "geist-authority");
+        }
+        if offered.is_empty() {
+            continue;
+        }
+        // Only an explicit change to model, thinking or speed keeps these
+        // settings in the thread. Reopening this page follows the account.
+        let choice = json!({
+            "fiote":fiote, "account":selected.account, "model":selected.model,
+            "reasoning":selected.reasoning, "fast":selected.fast, "chat_only":chat_only
+        });
+        let base = choice.clone();
+        let current = selected.index(&offered);
+        let (q, thread_id) = (p.clone(), thread.to_owned());
+        thread_model_picker(w, line, name, &selected, &offered, move |w, offer| {
+            let mut choice = base.clone();
+            choice["account"] = offer.account.clone().into();
+            choice["model"] = offer.model.clone().into();
+            if !offer.fast {
+                choice["fast"] = false.into();
+            }
+            // Keep the thinking when the new model offers it; otherwise say so.
+            let keep = choice["reasoning"]
+                .as_str()
+                .is_some_and(|r| offer.levels.iter().any(|l| l == r));
+            if !keep && !choice["reasoning"].is_null() {
+                choice["reasoning"] = Value::Null;
+                w.set(q.status, "Thinking is now Automatic".into());
+            }
+            q.call(
+                w,
+                "ThreadChoose",
+                json!({"thread":thread_id,"choice":choice}),
+            );
+        });
         let now = current.and_then(|i| offered.get(i)).cloned();
         if let Some(offer) = now.as_ref().filter(|o| o.fast) {
             let on = choice["fast"] == true;
@@ -501,7 +466,7 @@ fn choices(
                 n,
                 Semantics {
                     role: Role::Button,
-                    name: Some(format!("Fast replies for {name} · {}", offer.name).into()),
+                    name: Some(format!("Fast replies for {name} · {}", offer.title()).into()),
                     checked: Some(on),
                     ..Default::default()
                 },

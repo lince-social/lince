@@ -20,11 +20,43 @@ pub(super) struct State {
     pub closed: bool,
     pub message_id: Option<String>,
     pub calls: HashMap<String, Call>,
+    pub rejected_changes: Vec<Rejected>,
+}
+
+pub(super) struct Rejected {
+    reply: String,
+    message: String,
+    change: Change,
+}
+
+/// These keys live only while the reply is running. A different successful
+/// edit or save must never hide an unresolved failure.
+enum Change {
+    Save { name: String, group: Option<String> },
+    Wording(String),
+}
+
+impl Change {
+    fn retries(&self, earlier: &Self) -> bool {
+        match (self, earlier) {
+            (
+                Self::Save { name, group },
+                Self::Save {
+                    name: old,
+                    group: prior,
+                },
+            ) => name == old && (prior.is_none() || group == prior),
+            (Self::Wording(key), Self::Wording(prior)) => key == prior,
+            _ => false,
+        }
+    }
 }
 
 pub(super) struct Call {
     message: String,
     thread: String,
+    workspace_reply: Option<String>,
+    change: Option<Change>,
     bytes: usize,
     previous: String,
     status: String,
@@ -207,12 +239,12 @@ impl Timeline<'_> {
         if !state.calls.contains_key(id) {
             self.close(&mut state).await?;
         }
-        self.record_call(&mut state, id, value).await
+        self.record_call(&mut state, id, value, false).await
     }
 
     pub(super) async fn native_activity(&self, id: &str, value: &Value) {
         let mut state = self.state.lock().await;
-        match self.record_call(&mut state, id, value).await {
+        match self.record_call(&mut state, id, value, true).await {
             Ok(()) if matches!(value["status"].as_str(), Some("completed" | "failed")) => {
                 state.calls.remove(id);
             }
@@ -231,7 +263,7 @@ impl Timeline<'_> {
             .collect();
         for id in pending {
             if let Err(error) = self
-                .record_call(&mut state, &id, &json!({"status":"interrupted"}))
+                .record_call(&mut state, &id, &json!({"status":"interrupted"}), false)
                 .await
             {
                 tracing::warn!(%error, "Could not mark Fiote tool as interrupted");
@@ -239,7 +271,13 @@ impl Timeline<'_> {
         }
     }
 
-    async fn record_call(&self, state: &mut State, id: &str, value: &Value) -> Result<(), String> {
+    async fn record_call(
+        &self,
+        state: &mut State,
+        id: &str,
+        value: &Value,
+        native: bool,
+    ) -> Result<(), String> {
         if !state.calls.contains_key(id) {
             if state.calls.len() >= 256 {
                 return Err("The turn reached its saved tool-call limit.".into());
@@ -263,6 +301,19 @@ impl Timeline<'_> {
                 .map_err(|error| error.to_string())?
                 .created
                 .ok_or("Could not save tool summary.")?;
+            // The sidebar can refresh after any action. Mark the source
+            // before the new thread exists, then fill in its ID below.
+            self.engine
+                .act(
+                    Action::SetExtension {
+                        target: message.clone(),
+                        namespace: "lince.tool-call".into(),
+                        fds: json!({"id":id,"status":"in_progress"}),
+                    },
+                    None,
+                )
+                .await
+                .map_err(|error| error.to_string())?;
             let thread = self
                 .engine
                 .act(
@@ -276,11 +327,34 @@ impl Timeline<'_> {
                 .map_err(|error| error.to_string())?
                 .created
                 .ok_or("Could not save tool transcript.")?;
+            let workspace = native && value["workspace"] == true;
+            let change = value["save_name"]
+                .as_str()
+                .filter(|name| {
+                    workspace
+                        && !name.trim().is_empty()
+                        && name.len() <= 512
+                        && value["save_group"]
+                            .as_str()
+                            .is_none_or(|id| id.len() <= 512)
+                })
+                .map(|name| Change::Save {
+                    name: name.into(),
+                    group: value["save_group"].as_str().map(str::to_owned),
+                })
+                .or_else(|| {
+                    value["edit_key"]
+                        .as_str()
+                        .filter(|_| workspace)
+                        .map(|key| Change::Wording(key.into()))
+                });
             state.calls.insert(
                 id.into(),
                 Call {
                     message,
                     thread,
+                    workspace_reply: workspace.then(|| state.message.clone()),
+                    change,
                     bytes: 0,
                     previous: String::new(),
                     status: String::new(),
@@ -319,11 +393,30 @@ impl Timeline<'_> {
         if let Some(diff) = value["diff"].as_str() {
             parts.push(diff.into());
         }
-        if let Some(output) = value.get("rawOutput").filter(|v| !v.is_null()) {
-            parts.push(format!(
-                "Output\n{}",
-                serde_json::to_string_pretty(output).map_err(|error| error.to_string())?
-            ));
+        // A person can stop a turn before or after the desktop releases
+        // its pending request. Both orders should show the same status.
+        let decision = if call.workspace_reply.is_some() && value["status"] == "failed" {
+            match value["rawOutput"].as_str() {
+                Some(engine::canvas::WorkspaceCall::DECLINED) => Some("declined"),
+                Some(engine::canvas::WorkspaceCall::STOPPED) => Some("interrupted"),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if decision.is_none()
+            && let Some(output) = value.get("rawOutput").filter(|v| !v.is_null())
+        {
+            if value["status"] == "failed"
+                && let Some(reason) = output.as_str()
+            {
+                parts.push(reason.to_owned());
+            } else {
+                parts.push(format!(
+                    "Output\n{}",
+                    serde_json::to_string_pretty(output).map_err(|error| error.to_string())?
+                ));
+            }
         }
         let detail = parts.join("\n\n");
         let retained = self.engine.store.pool.clone();
@@ -380,18 +473,83 @@ impl Timeline<'_> {
             || value["content"]
                 .as_array()
                 .is_some_and(|blocks| blocks.iter().any(|block| block["type"] == "diff"));
-        let status = value
-            .get("status")
-            .cloned()
-            .unwrap_or_else(|| old["status"].clone());
+        let status = if let Some(outcome) = decision {
+            json!(outcome)
+        } else {
+            value
+                .get("status")
+                .cloned()
+                .unwrap_or_else(|| old["status"].clone())
+        };
         call.status = status.as_str().unwrap_or_default().into();
         if detail.is_empty() {
             preview = old["preview"].as_str().unwrap_or("").into();
+        } else if call.workspace_reply.is_some()
+            && status == "failed"
+            && let Some(summary) = workspace_tool::failure_preview(&detail)
+        {
+            preview = summary.into();
         }
-        self.engine.act(Action::SetExtension {
-            target: call.message.clone(), namespace: "lince.tool-call".into(),
-            fds: json!({"id":id,"thread":call.thread,"status":status,"has_diff":has_diff,"preview":preview.chars().take(800).collect::<String>()}),
-        }, None).await.map_err(|error| error.to_string())?;
+        let mut fields = json!({
+            "id": id, "thread": call.thread, "status": status, "has_diff": has_diff,
+            "preview": preview.chars().take(800).collect::<String>()
+        });
+        if let Some(reply) = &call.workspace_reply
+            && status == "completed"
+            && preview.is_empty()
+            && !has_diff
+        {
+            fields["workspace_reply"] = json!(reply);
+            if let Some(controls) = value["on_canvas"].as_str() {
+                fields["on_canvas"] = controls.into();
+                if let Some(change) = &call.change {
+                    let mut retries = Vec::new();
+                    state.rejected_changes.retain(|earlier| {
+                        if earlier.reply == *reply && change.retries(&earlier.change) {
+                            retries.push(earlier.message.clone());
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                    if !retries.is_empty() {
+                        fields["workspace_retries"] = json!(retries);
+                    }
+                }
+            }
+        } else if status == "failed"
+            && !has_diff
+            && let Some(reply) = &call.workspace_reply
+        {
+            let retry = match (call.change.take(), detail.as_str()) {
+                (
+                    save @ Some(Change::Save { .. }),
+                    workspace_tool::SAVE | engine::canvas::WorkspaceCall::CHANGED,
+                ) => save,
+                _ => value["retry_edit"]
+                    .as_str()
+                    .map(|key| Change::Wording(key.into())),
+            };
+            if let Some(change) = retry {
+                fields["workspace_recheck"] = json!(call.message);
+                state.rejected_changes.push(Rejected {
+                    reply: reply.clone(),
+                    message: call.message.clone(),
+                    change,
+                });
+            }
+        }
+        self.engine
+            .act(
+                Action::SetExtension {
+                    target: call.message.clone(),
+                    namespace: "lince.tool-call".into(),
+                    fds: fields,
+                },
+                None,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
         Ok(())
     }
 }

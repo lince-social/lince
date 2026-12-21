@@ -52,7 +52,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         NodeKind::Box,
         LayoutStyle {
             padding: [0., 0., 8., 0.],
-            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.)
+            // A long first message can extend under the thread menu
+            // when the Castle is narrow. Keep the menu's column clear.
+            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.).clip()
         },
         Visual::NONE,
     );
@@ -106,7 +108,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
                 heading,
                 LayoutStyle {
                     padding: [0., 2., 2., 2.],
-                    ..LayoutStyle::default().w(Sizing::Fill(1.))
+                    ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
                 },
                 Visual::NONE,
                 look::text(look::TITLE, look::INK),
@@ -188,6 +190,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         heading,
         NodeKind::Box,
         LayoutStyle::row()
+            .w(Sizing::Fill(1.))
             .gap(12.)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
@@ -236,6 +239,31 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     }
 }
 
+/// A thread can belong to one Fiote and ask another to answer. Use the
+/// actual failed participant for a repair, even if Automatic has since
+/// changed. With several failures the general button has no unique target.
+fn provider_recipient(s: &Value) -> Option<String> {
+    let (people, chosen) = addressable(s);
+    let mut failed = people
+        .iter()
+        .filter(|p| p.fiote() && p.activity == "failed");
+    if let Some(first) = failed.next() {
+        return failed.next().is_none().then(|| first.id.clone());
+    }
+    let mut recipients = chosen.iter().filter(|(_, always)| *always);
+    let (id, _) = recipients.next()?;
+    if recipients.next().is_some() {
+        return None;
+    }
+    if id == AUTOMATIC {
+        return s["intake"]["record"].as_str().map(str::to_owned);
+    }
+    people
+        .iter()
+        .any(|p| p.fiote() && p.id == *id)
+        .then(|| id.clone())
+}
+
 /// No account yet (Fiote.md, Conversation, Moments): the portrait, "Connect a provider to talk
 /// with Fiote" and **Connect a provider**, then "You can write to people without one". The
 /// composer under it works. Nothing once an account exists; an Off Fiote says so on the next
@@ -280,7 +308,16 @@ fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             let buttons = w.node(moment, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
             let q = p.clone();
             let connect = main_button(w, buttons, "Connect a provider", move |w| {
-                settings::connect(&q, w)
+                let recipient = q
+                    .data
+                    .borrow()
+                    .as_ref()
+                    .and_then(|s| provider_recipient(&s.visible));
+                if let Some(id) = recipient {
+                    settings::connect_for(&q, w, &id);
+                } else {
+                    settings::connect(&q, w);
+                }
             });
             w.part_key(connect, "geist-authority");
             look::paragraph(
@@ -519,7 +556,7 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             return (Vec::new(), Vec::new());
         };
         let (people, chosen) = addressable(&s.visible);
-        let to: Vec<Addressed> = chosen
+        let mut to: Vec<Addressed> = chosen
             .into_iter()
             .filter_map(|(id, always)| {
                 let person = people.iter().find(|p| p.id == id).cloned()?;
@@ -527,13 +564,23 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             })
             .collect();
         // Who is linked with @ in the message hears it too, this time.
-        let extra: Vec<Person> = people
+        let mut extra: Vec<Person> = people
             .iter()
             .filter(|p| p.id != AUTOMATIC)
             .filter(|p| mentioned.iter().any(|m| m.eq_ignore_ascii_case(&p.name)))
             .filter(|p| !to.iter().any(|a| a.always && a.person.id == p.id))
             .cloned()
             .collect();
+        // Only annotate the displayed recipients, after resolving mentions by name.
+        for person in to.iter_mut().map(|a| &mut a.person).chain(&mut extra) {
+            if array(&s.visible["thread_choices"])
+                .iter()
+                .any(|choice| text(choice, "fiote") == person.id && choice["chat_only"] == true)
+            {
+                person.name.push_str(" · ");
+                person.name.push_str(look::tr(look::Tr::FioteChatOnly));
+            }
+        }
         (to, extra)
     });
     // As New thread's To: one composer everywhere, 4 above the message.
@@ -723,7 +770,7 @@ struct Moving {
     failed: Vec<((String, String), Failure)>,
 }
 
-fn moving(s: &Value, talk: Option<String>) -> Moving {
+fn moving(s: &Value, talk: Option<String>, asking: &[String]) -> Moving {
     let people: Vec<Person> = array(&s["participants"])
         .iter()
         .filter_map(|v| serde_json::from_value::<Person>(v.clone()).ok())
@@ -731,7 +778,9 @@ fn moving(s: &Value, talk: Option<String>) -> Moving {
     let names = |activity: &str| -> Vec<&str> {
         people
             .iter()
-            .filter(|p| p.activity == activity)
+            // The decision names its Fiote. Don't also say that Fiote is
+            // writing or working. Its turn is still available to Stop.
+            .filter(|p| p.activity == activity && !asking.contains(&p.id))
             .map(|p| p.name.as_str())
             .collect()
     };
@@ -775,16 +824,17 @@ fn moving(s: &Value, talk: Option<String>) -> Moving {
         )
         .collect::<Vec<_>>()
         .join(" · ");
-    let of = |activity: &[&str]| -> Vec<(String, String)> {
-        people
-            .iter()
-            .filter(|p| p.fiote() && activity.contains(&p.activity.as_str()))
-            .map(|p| (p.id.clone(), p.name.clone()))
-            .collect()
-    };
     Moving {
         said,
-        replying: of(&["working", "writing", "waiting"]),
+        replying: people
+            .iter()
+            .filter(|p| {
+                p.fiote()
+                    && (p.replying
+                        || matches!(p.activity.as_str(), "working" | "writing" | "waiting"))
+            })
+            .map(|p| (p.id.clone(), p.name.clone()))
+            .collect(),
         failed: people
             .iter()
             .filter(|p| p.fiote() && p.activity == "failed")
@@ -802,12 +852,19 @@ fn moving(s: &Value, talk: Option<String>) -> Moving {
 /// answering each other; a reply that failed, with Ask again. Stop sits beside Send ([`stop`]).
 pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let panel = p.clone();
+    let grants = w.ext::<lince_component_hosts::FioteGrants>();
     let now = w.memo(move |w| {
         w.get(panel.redraw);
         w.get(panel.rows);
         let talk = row(&panel, w).and_then(|r| r.talking());
+        let asking: Vec<_> = grants
+            .iter()
+            .flat_map(|g| (g.pending)(w, panel.item))
+            .filter_map(|(thread, record)| (thread == *panel.thread.borrow()).then_some(record))
+            .collect();
         let data = panel.data.borrow().clone();
-        data.map(|s| moving(&s.visible, talk)).unwrap_or_default()
+        data.map(|s| moving(&s.visible, talk, &asking))
+            .unwrap_or_default()
     });
     let col = w.node(
         parent,
@@ -876,6 +933,14 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                     });
                     // Accounts are the person's own.
                     w.part_key(n, "geist-authority");
+                } else if failure.repair == "choose-model" {
+                    // A thread can override its Fiote's saved model. Keep the
+                    // original message and let the person explicitly retry.
+                    let p = panel.clone();
+                    let n = plain(w, line, "Choose a model", move |w| {
+                        p.open_page(w, Page::Details);
+                    });
+                    w.part_key(n, "geist-authority");
                 }
                 let (p, thread) = (panel.clone(), panel.thread.borrow().clone());
                 let n = plain(w, line, "Ask again", move |w| {
@@ -910,7 +975,7 @@ pub(super) fn stop(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let replying = w.memo(move |w| {
         w.get(panel.redraw);
         let data = panel.data.borrow().clone();
-        data.map(|s| moving(&s.visible, None).replying)
+        data.map(|s| moving(&s.visible, None, &[]).replying)
             .unwrap_or_default()
     });
     let stop = w.node(
@@ -944,6 +1009,7 @@ pub(super) fn stop(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
 /// Ends one Fiote's reply in the shown thread; the others go on.
 fn stop_fiote(p: &Rc<Panel>, w: &mut World, fiote: &str) {
     let thread = p.thread.borrow().clone();
+    p.interrupt_workspace(w, Some((fiote, &thread)));
     p.quiet(
         w,
         "StopFiote",
@@ -996,26 +1062,36 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
     let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() else {
         return;
     };
+    let show = grants.show_sketch.clone();
     let (item, id) = (p.item, thread.to_owned());
     let held = w.memo(move |w| {
         (grants.list)(w, item)
             .into_iter()
             .filter(|g| g.thread == id)
-            .map(|g| g.allows)
             .collect::<Vec<_>>()
     });
-    let slot = w.node(parent, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let slot = look::wrap_row(w, parent);
     let (panel, thread) = (p.clone(), thread.to_owned());
     w.effect(move |w| {
-        let held = w.read(held);
-        if held.is_empty() {
-            return;
-        }
+        let live = w.read(held);
+        let summary = match live.as_slice() {
+            [] => return,
+            [one] => format!("{} {}", one.who, workspace_scope(one.shares_view)),
+            many => {
+                let count = many.len();
+                let sharing = many.iter().filter(|g| g.shares_view).count();
+                if sharing == 0 {
+                    format!("{count} Fiotes can edit sketches")
+                } else {
+                    format!("{count} Fiotes can edit sketches · Sharing the view with {sharing}")
+                }
+            }
+        };
         let (p, thread) = (panel.clone(), thread.clone());
         w.untrack(|w| {
             let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
             let at = anchor.clone();
-            let said = format!("Workspace access · {}", held.join(", "));
+            let said = format!("Workspace access · {summary}");
             let n = plain(w, slot, &said, move |w| {
                 access_popover(&p, w, at.get(), &thread)
             });
@@ -1029,6 +1105,18 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
                     ..Default::default()
                 },
             );
+            if let [one] = live.as_slice()
+                && one.has_sketch
+            {
+                let key = one.key.clone();
+                let show = show.clone();
+                let n = plain(w, slot, look::tr(look::Tr::FioteShowCanvas), move |w| {
+                    show(w, item, &key)
+                });
+                w.part_key(n, "geist-authority");
+                w.rows.handlers.entry(n).or_default().keep_selection = true;
+                look::tip(w, n, look::tr(look::Tr::FioteShowCanvasHelp), false);
+            }
         });
     });
 }
@@ -1036,28 +1124,44 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
 /// The workspace access controls in a popover: what the strip shows, or each grant to revoke.
 fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
     let (panel, thread) = (p.clone(), thread.to_owned());
-    let build = move |w: &mut World, root: NodeIdx, _: &Rc<dyn Fn(&mut World)>| {
+    let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {
         let col = w.node(
             root,
-            NodeKind::Box,
+            NodeKind::Scroll,
             LayoutStyle::column()
                 .w(Sizing::Fill(1.))
                 .h(Sizing::Fill(1.))
                 .pad(8.)
-                .gap(8.),
+                .gap(8.)
+                .scroll_y(),
             Visual::NONE,
         );
         // Access is the operator's to share or take back.
         let body = operator_group(w, col);
+        let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() else {
+            return col;
+        };
+        let item = panel.item;
+        // The access mark goes away with the last grant. A popup can no
+        // longer return focus to it, so continue in this thread's composer.
+        let (p, id, close, live) = (panel.clone(), thread.clone(), close.clone(), grants.clone());
+        w.effect(move |w| {
+            if !(live.list)(w, item).iter().any(|g| g.thread == id) {
+                w.untrack(|w| {
+                    close(w);
+                    if *p.thread.borrow() == id
+                        && let Some(handle) = p.handle.borrow().clone()
+                    {
+                        (handle.focus)(w);
+                    }
+                });
+            }
+        });
         let controls = panel.access.borrow().clone();
         if let Some(controls) = controls {
             controls(w, body);
             return col;
         }
-        let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() else {
-            return col;
-        };
-        let item = panel.item;
         for g in (grants.list)(w, item)
             .into_iter()
             .filter(|g| g.thread == thread)
@@ -1068,7 +1172,12 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
                 line,
                 look::BODY,
                 look::INK,
-                &format!("{} · {}", g.target, g.allows),
+                &format!(
+                    "{} · {} · {}",
+                    g.who,
+                    g.target,
+                    workspace_scope(g.shares_view)
+                ),
             );
             let (grants, key) = (grants.clone(), g.key.clone());
             plain(w, line, "Revoke", move |w| (grants.revoke)(w, &key));
@@ -1076,4 +1185,62 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
         col
     };
     popover(w, anchor, "Workspace access", [420., 180.], build, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{moving, provider_recipient};
+
+    #[test]
+    fn a_provider_repair_follows_the_reply_even_after_automatic_changes() {
+        let mut state = serde_json::json!({
+            "intake":{"record":"first"},
+            "recipients":[{"id":"automatic","mode":"always"}],
+            "participants":[
+                {"id":"first","name":"Design","kind":"fiote"},
+                {"id":"second","name":"Design","kind":"fiote"},
+                {"id":"friend","kind":"person"}
+            ]
+        });
+        assert_eq!(provider_recipient(&state).as_deref(), Some("first"));
+        state["recipients"][0]["id"] = "friend".into();
+        assert_eq!(provider_recipient(&state), None);
+        state["recipients"][0]["id"] = "first".into();
+        assert_eq!(provider_recipient(&state).as_deref(), Some("first"));
+        state["participants"][1]["activity"] = "failed".into();
+        assert_eq!(provider_recipient(&state).as_deref(), Some("second"));
+        state["participants"][0]["activity"] = "failed".into();
+        assert_eq!(provider_recipient(&state), None);
+    }
+
+    #[test]
+    fn only_a_live_question_keeps_stop_available() {
+        let state = serde_json::json!({"participants": [
+            {"id":"a","name":"Design","kind":"fiote","activity":"asked","replying":true},
+            {"id":"b","name":"Research","kind":"fiote","activity":"asked"}
+        ]});
+        let activity = moving(&state, None, &["a".into(), "b".into()]);
+        assert_eq!(activity.replying, vec![("a".into(), "Design".into())]);
+        assert!(activity.said.is_empty());
+    }
+
+    #[test]
+    fn a_workspace_decision_leaves_other_speakers_visible_and_both_replies_stoppable() {
+        let state = serde_json::json!({"participants": [
+            {"id":"a","name":"Design","kind":"fiote","activity":"working"},
+            {"id":"b","name":"Research","kind":"fiote","activity":"working"}
+        ]});
+        let waiting = moving(&state, None, &["a".into()]);
+        assert_eq!(waiting.said, "Research is working…");
+        assert_eq!(waiting.replying.len(), 2);
+        assert!(
+            moving(&state, None, &["a".into(), "b".into()])
+                .said
+                .is_empty()
+        );
+        assert_eq!(
+            moving(&state, None, &[]).said,
+            "Design and Research are working…"
+        );
+    }
 }

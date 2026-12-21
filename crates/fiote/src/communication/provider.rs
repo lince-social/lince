@@ -8,6 +8,7 @@ use genai::chat::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::time::Duration;
 
 use crate::config::{Secret, Settings};
 
@@ -196,6 +197,12 @@ pub trait Provider: Send + Sync {
         tools: &[ToolDefinition],
     ) -> Result<Reply, String>;
 
+    /// Total time for a single model request. Providers with their own
+    /// inactivity limit can allow more time for a progressing stream.
+    fn stream_timeout(&self) -> Duration {
+        REQUEST_TIMEOUT
+    }
+
     async fn stream(
         &self,
         system: &str,
@@ -211,6 +218,10 @@ pub trait Provider: Send + Sync {
         Ok(reply)
     }
 }
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+const STREAM_LIMIT: Duration = Duration::from_secs(600);
+const REPLY_LIMIT: &str = "The model reached its reply limit. Try a smaller step or another model.";
 
 pub struct GenaiProvider {
     client: genai::Client,
@@ -282,9 +293,19 @@ impl GenaiProvider {
         };
         let config = genai::resolver::ProviderConfig::from_endpoint(self.target.endpoint.clone())
             .with_auth(auth);
-        let models = tokio::time::timeout(std::time::Duration::from_secs(20), self.client.all_model_names(self.target.model.adapter_kind, config))
-            .await.map_err(|_| "Model discovery timed out.".to_string())?
-            .map_err(|_| "This connection could not list models; endpoint/authentication or model discovery support is unverified.".to_string())?;
+        let models = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            self.client
+                .all_model_names(self.target.model.adapter_kind, config),
+        )
+        .await
+        .map_err(|_| "The provider took too long to list models.")?
+        .map_err(|_| match self.target.model.adapter_kind {
+            genai::adapter::AdapterKind::Ollama => {
+                "Could not list models. Check that Ollama is running and the server address is correct."
+            }
+            _ => "Could not list models. Check the provider address and sign-in details.",
+        })?;
         if models.len() > 4096 || models.iter().any(|name| name.len() > 256) {
             return Err("The model catalog exceeds its limits.".into());
         }
@@ -342,7 +363,7 @@ impl GenaiProvider {
         };
         tokio::time::timeout(std::time::Duration::from_secs(20), read_list(request))
             .await
-            .map_err(|_| "Model discovery timed out.".to_string())?
+            .map_err(|_| "The provider took too long to list models.".to_string())?
     }
 
     pub fn new(settings: &Settings, key: &Secret) -> Result<Self, String> {
@@ -351,7 +372,10 @@ impl GenaiProvider {
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(15))
-            .timeout(std::time::Duration::from_secs(120))
+            // A local model can stream a tool call for longer than two
+            // minutes. Bound silence separately from the whole response.
+            .read_timeout(REQUEST_TIMEOUT)
+            .timeout(STREAM_LIMIT)
             .build()
             .map_err(|_| "Cannot initialize the provider connection.")?;
         Ok(Self {
@@ -369,34 +393,56 @@ impl GenaiProvider {
     }
 }
 
-/// The words for a request the provider refused for its sign-in, HTTP 401 or 403, which a
-/// failed reply's repair reads (`config::Failure`); `None` for any other failure.
+/// Report a sign-in or model repair without copying the provider's response body.
 fn refused(error: &genai::Error) -> Option<String> {
-    let status = match error {
+    let (status, body) = match error {
         genai::Error::WebModelCall { webc_error, .. }
         | genai::Error::WebAdapterCall { webc_error, .. } => match webc_error {
-            genai::webc::Error::ResponseFailedStatus { status, .. } => status.as_u16(),
+            genai::webc::Error::ResponseFailedStatus { status, body, .. } => {
+                (status.as_u16(), body.as_str())
+            }
             _ => return None,
         },
-        genai::Error::HttpError { status, .. } => status.as_u16(),
+        genai::Error::HttpError { status, body, .. } => (status.as_u16(), body.as_str()),
+        genai::Error::ChatResponse { body, .. } if super::native::model_unavailable(body) => {
+            return Some(super::native::MODEL_UNAVAILABLE.into());
+        }
         // A stream refused at its start carries the HTTP error inside.
         genai::Error::WebStream { error, cause, .. } => {
             if let Some(inner) = error.downcast_ref::<genai::Error>() {
                 return refused(inner);
             }
-            if cause.contains("Status: 401") {
+            let code = if cause.contains("Status: 401") {
                 401
             } else if cause.contains("Status: 403") {
                 403
+            } else if cause.contains("Status: 404") {
+                404
+            } else if cause.contains("Status: 400") {
+                400
+            } else if cause.contains("Status: 422") {
+                422
             } else {
                 return None;
-            }
+            };
+            (
+                code,
+                cause.split_once("Body: ").map_or("", |(_, body)| body),
+            )
         }
         _ => return None,
     };
+    if matches!(status, 400 | 403 | 404 | 422)
+        && body.len() <= 8192
+        && let Ok(value) = serde_json::from_str(body)
+        && super::native::model_unavailable(&value)
+    {
+        return Some(super::native::MODEL_UNAVAILABLE.into());
+    }
     match status {
         401 => Some("Authentication failed. Reconnect this account. (HTTP 401)".into()),
         403 => Some("The account or workspace does not authorize this request. (HTTP 403)".into()),
+        404 => Some("The model or provider address was not found. Check the model in Thread details and the address in Providers. (HTTP 404)".into()),
         _ => None,
     }
 }
@@ -406,7 +452,7 @@ async fn read_list(request: reqwest::RequestBuilder) -> Result<Vec<Model>, Strin
     let response = request
         .send()
         .await
-        .map_err(|_| "This connection could not list models; check its endpoint.")?;
+        .map_err(|_| "Could not list models. Check the provider address.")?;
     let status = response.status();
     let mut bytes = Vec::new();
     let mut stream = response.bytes_stream();
@@ -504,6 +550,10 @@ fn message(value: &Message) -> Result<ChatMessage, String> {
 
 #[async_trait]
 impl Provider for GenaiProvider {
+    fn stream_timeout(&self) -> Duration {
+        STREAM_LIMIT
+    }
+
     fn scene_capabilities(&self) -> SceneCapabilities {
         use genai::adapter::AdapterKind::*;
         // genai 0.6.5 serializes seed in the OpenAI-compatible request,
@@ -598,9 +648,12 @@ impl Provider for GenaiProvider {
         }
         let response = self.client.exec_chat(self.target.clone(), request, Some(&options)).await
             .map_err(|error| refused(&error).unwrap_or_else(|| "Provider request failed. Check the endpoint, model, API key and provider availability.".to_string()))?;
+        if matches!(response.stop_reason, Some(StopReason::MaxTokens(_))) {
+            return Err(REPLY_LIMIT.into());
+        }
         if matches!(
             response.stop_reason,
-            Some(StopReason::MaxTokens(_) | StopReason::ContentFilter(_) | StopReason::Other(_))
+            Some(StopReason::ContentFilter(_) | StopReason::Other(_))
         ) {
             return Err("The provider stopped before completing its reply. Try a shorter request or another model.".into());
         }
@@ -722,6 +775,9 @@ impl Provider for GenaiProvider {
                         output.usage(usage.clone()).await?;
                     }
                     output.update(&text).await?;
+                    if matches!(end.captured_stop_reason, Some(StopReason::MaxTokens(_))) {
+                        return Err(REPLY_LIMIT.into());
+                    }
                     if !matches!(
                         end.captured_stop_reason,
                         Some(
@@ -778,6 +834,41 @@ fn usage_report(
             .and_then(|value| value.try_into().ok()),
         usage.total_tokens.and_then(|value| value.try_into().ok()),
     )
+}
+
+#[cfg(test)]
+#[test]
+fn a_model_refusal_offers_repair_without_echoing_provider_details() {
+    let repair = |body: &str| {
+        refused(&genai::Error::HttpError {
+            status: reqwest::StatusCode::BAD_REQUEST,
+            canonical_reason: "Bad Request".into(),
+            body: body.into(),
+        })
+    };
+    let answer = repair(r#"{"error":{"message":"Unknown model private-model."}}"#);
+    assert_eq!(answer.as_deref(), Some(super::native::MODEL_UNAVAILABLE));
+    for body in [
+        r#"{"code":"invalid_request_error","type":"model_not_found"}"#,
+        r#"{"error":"model 'private-path' not found"}"#,
+        r#"{"error":{"message":"The model 'private' does not exist or you do not have access."}}"#,
+    ] {
+        assert_eq!(
+            repair(body).as_deref(),
+            Some(super::native::MODEL_UNAVAILABLE)
+        );
+        let native = super::native::http_error(
+            reqwest::StatusCode::BAD_REQUEST,
+            &serde_json::from_str(body).unwrap(),
+        );
+        assert!(native.starts_with(super::native::MODEL_UNAVAILABLE));
+        assert!(!native.contains("private"));
+    }
+    assert_eq!(repair(r#"{"error":{"message":"Malformed request"}}"#), None);
+    assert_eq!(
+        repair(r#"{"error":{"message":"The request does not exist."}}"#),
+        None
+    );
 }
 
 #[cfg(test)]

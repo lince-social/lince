@@ -11,6 +11,7 @@ use super::parts::{
     list, note, only_when, open_picker, picker, primary, readable, row, scroll, section, switch,
     text, trailing, watch, words, words_and_buttons,
 };
+use super::providers::model_account;
 use super::{Leave, Panel, account_label, connect_for, open_thread, refresh};
 use lince_content::{
     image::ImageFit,
@@ -79,9 +80,11 @@ impl Draft {
         if differs("enabled") {
             out.push("On");
         }
-        if self.account.is_some()
-            && (differs("model") || differs("provider") || differs("endpoint"))
-            || differs("model")
+        if differs("model")
+            || self
+                .account
+                .as_ref()
+                .is_some_and(|id| *id != model_account(&self.base))
         {
             out.push("Model");
         }
@@ -122,9 +125,10 @@ fn budget(typed: &str) -> Result<Option<u64>, String> {
 /// Whether the settings read back are the ones sent.
 fn same(read: &Value, sent: &Value) -> bool {
     let path = |v: &Value| text(v, "directory").trim_end_matches('/').to_owned();
-    ["enabled", "provider", "model", "context_budget_bytes"]
+    ["enabled", "model", "context_budget_bytes"]
         .into_iter()
         .all(|k| read[k] == sent[k])
+        && model_account(read) == model_account(sent)
         && path(read) == path(sent)
 }
 
@@ -229,7 +233,18 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     // Choose from its row in the list: the page opens at its Model picker.
     if p.settings.choose_model.borrow().as_deref() == Some(record) {
         p.settings.choose_model.replace(None);
-        open_picker(w, model_at.get());
+        // Populate the draft before selecting a model. Defer until layout so
+        // the popup is anchored to the actual field, including in narrow views.
+        let accounts = p.settings.accounts;
+        let ready = w.memo(move |w| w.read(stored).0.is_object() && !w.get(accounts).is_null());
+        w.effect(move |w| {
+            if !w.read(ready) {
+                return;
+            }
+            let at = model_at.get();
+            let id = w.after(16_000_000, move |w| open_picker(w, at));
+            w.on_cleanup(move |w| w.cancel_timer(id));
+        });
     }
     touches(p, w, body, record, status, &picking);
     doing(p, w, body, record, status);
@@ -666,10 +681,10 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     ..Visual::NONE
                 };
                 // Instructions: as tall as their text, from three lines up to six; past that
-                // they scroll inside their edge, and a line under it says more is below.
+                // they scroll inside their edge. The caret can be at either end.
                 let (parent, layout, visual) = if multiline {
                     let bounded = frame_layout(w, value);
-                    let frame = w.node(value, NodeKind::Scroll, bounded, edge);
+                    let frame = w.node(value, NodeKind::Box, bounded, edge);
                     let three = 3. * look::INPUT * look::INPUT_LINE_HEIGHT;
                     let layout = LayoutStyle {
                         padding: [
@@ -685,8 +700,20 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 } else {
                     (value, field_layout(w, value), edge)
                 };
+                // Keep the focus ring and padding outside the viewport.
+                // Otherwise a sliver of the seventh line shows in the border.
+                let editor = if multiline {
+                    w.node(
+                        parent,
+                        NodeKind::Scroll,
+                        LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y(),
+                        Visual::NONE,
+                    )
+                } else {
+                    parent
+                };
                 let f = w.field(
-                    parent,
+                    editor,
                     layout,
                     visual,
                     look::input_text(),
@@ -702,11 +729,18 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     },
                 );
                 if !multiline {
+                    crate::session::follow_height(w, f, layout);
                     continue;
                 }
                 let more = w.signal(false);
                 let cue = w.node(value, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
-                note(w, cue, "More below: scroll inside Instructions");
+                // A detached label can keep its last bounds in the accessible
+                // tree. Give the text the same lifetime as the overflow.
+                w.effect(move |w| {
+                    if w.get(more) {
+                        note(w, cue, "Scroll inside Instructions to read more");
+                    }
+                });
                 only_when(w, cue, move |w| w.get(more));
                 note(w, value, "Saves as you type");
                 overflows(w, parent, f, more);
@@ -732,50 +766,41 @@ fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     LayoutStyle {
         padding: [RING; 4],
         max: [f32::INFINITY, cap.ceil()],
-        ..LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().clip()
+        ..LayoutStyle::column().w(Sizing::Fill(1.)).clip()
     }
 }
 
-/// Sets `more` while the Instructions text has more lines than their edge shows, at once from the
-/// text (each paragraph wrapped at the text box's width at an average glyph's width: the box as
-/// laid out, or as the page will lay it out), and again once the page is laid out.
+/// Measure the editor's wrapped paragraphs. Character counts miss real word breaks.
 fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) {
-    let measure = Rc::new(move |w: &mut World, text: &str| {
-        if !w.rows.is_live(frame) || !w.rows.is_live(field) {
-            return;
-        }
-        let item = w.rows.item[field as usize];
-        let (font, pad) = {
-            let theme = w.theme_of(item);
-            (theme.font(), theme.padding())
-        };
-        let laid = w.rows.lbox[frame as usize].w;
-        let outer = if laid > 0. {
-            laid
-        } else {
-            super::parts::value_width(w, frame)
-        };
-        let width = outer - 2. * FIELD_PAD * pad;
-        // Proportional text averages about half its size per glyph.
-        let per_line = (width / (0.5 * look::INPUT * font)).floor().max(1.);
-        let lines: f32 = text
-            .split('\n')
-            .map(|p| (p.chars().count() as f32 / per_line).ceil().max(1.))
-            .sum();
-        w.set(more, lines > INSTRUCTIONS_LINES);
-    });
-    let again = measure.clone();
+    let item = w.rows.item[frame as usize];
+    let edited = w.fields[&field].changed;
     w.effect(move |w| {
-        let text = w.field_value(field).map(|(t, _)| t.to_string());
-        let text = text.unwrap_or_default();
-        w.untrack(|w| measure(w, &text));
+        w.track_signal(edited);
+        w.track_theme();
+        w.set_layout(frame, frame_layout(w, frame));
+        w.item_size(item);
+        // Effects run before layout. Coalesce edits and resizes and read the
+        // resulting extent once, without polling while the page is at rest.
+        let id = w.after(50_000_000, move |w| {
+            let Some(state) = w.fields.get_mut(&field) else { return };
+            let area = state.field.area_mut();
+            let count = area.para_count();
+            if count > INSTRUCTIONS_LINES as u32 {
+                w.set(more, true);
+                return;
+            }
+            // The editor estimates paragraphs outside its viewport. With at
+            // most six paragraphs we can resolve all of them at the real width.
+            for i in 0..count {
+                area.ensure(&mut w.text, i);
+            }
+            let style = area.style();
+            let cap = (INSTRUCTIONS_LINES * style.size * style.line_height).round();
+            let overflow = area.height() > cap;
+            w.set(more, overflow);
+        });
+        w.on_cleanup(move |w| w.cancel_timer(id));
     });
-    // Once the page is laid out, with the text box's real width.
-    let id = w.after(50_000_000, move |w| {
-        let text = w.field_text(field).unwrap_or_default().to_owned();
-        again(w, &text);
-    });
-    w.on_cleanup(move |w| w.cancel_timer(id));
 }
 
 /// The model the staged settings name, as its account lists it.
@@ -799,7 +824,16 @@ fn model_of(p: &Panel, w: &mut World, record: &str) -> (Value, Value) {
         .iter()
         .find(|m| text(m, "id") == model)
         .cloned()
-        .unwrap_or(Value::Null);
+        .unwrap_or_else(|| {
+            if array(&owner["models"]).is_empty()
+                && !model.is_empty()
+                && text(owner, "default_model") == model
+            {
+                json!({"id":model})
+            } else {
+                Value::Null
+            }
+        });
     (owner.clone(), m)
 }
 
@@ -812,29 +846,8 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: &Ce
         Rc::new(move |w: &mut World| {
             let (owner, model) = w.untrack(|w| model_of(&panel, w, &rec));
             let all = w.untrack(|w| w.get(panel.settings.accounts));
-            let mut out = Vec::new();
-            for a in array(&all["accounts"]) {
-                if matches!(text(a, "state"), "found" | "pending") {
-                    continue;
-                }
-                let label = account_label(a);
-                let favorites = array(&a["favorites"]);
-                let mut models: Vec<&Value> = array(&a["models"]).iter().collect();
-                models.sort_by_key(|m| !favorites.iter().any(|f| f == &m["id"]));
-                for m in models {
-                    let name = match text(m, "name") {
-                        "" => text(m, "id"),
-                        n => n,
-                    };
-                    out.push(Choice {
-                        key: format!("{}\n{}", text(a, "id"), text(m, "id")),
-                        name: format!("{name} · {label}"),
-                        detail: text(m, "id").into(),
-                        current: owner["id"] == a["id"] && model["id"] == m["id"],
-                    });
-                }
-            }
-            out
+            let offers = crate::session::model_offers(&all["accounts"]);
+            crate::session::model_choices(&offers, text(&owner, "id"), text(&model, "id"))
         })
     };
     let chosen: Chosen = {
@@ -901,7 +914,7 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: &Ce
             if owner.is_null() {
                 name.into()
             } else {
-                format!("{name} · {}", account_label(&owner)).into()
+                crate::session::model_caption(&name, &account_label(&owner))
             }
         },
         choices,
@@ -1640,6 +1653,12 @@ fn account_step(job: Rc<Job>, w: &mut World) {
         move |w, reply| match reply {
             Ok(s) if text(&s.visible, "saved").starts_with("Saved") => {
                 let stored = s.visible["settings"].clone();
+                if model_account(&stored) != account
+                    || stored["model"] != job.draft.settings["model"]
+                {
+                    return fail(&job, w, "The Fiote kept a different account or model.");
+                }
+                super::update_accounts(&job.panel, w, &s.visible["accounts"]);
                 configure_step(job, w, Some(stored));
             }
             Ok(s) => fail(&job, w, text(&s.visible, "saved")),
@@ -1676,6 +1695,11 @@ fn configure_step(job: Rc<Job>, w: &mut World, after: Option<Value>) {
                 }
                 if !same(&s.visible["settings"], &settings) {
                     return fail(&job, w, "The Fiote kept other settings than the ones sent.");
+                }
+                // The picker knows the account's slot. Only the saved
+                // settings have the native provider's account identifier.
+                if let Some(d) = job.panel.settings.drafts.borrow_mut().get_mut(&job.record) {
+                    d.settings["account"] = settings["account"].clone();
                 }
                 job.configured.replace(saved.to_owned());
                 folder_step(job, w);
@@ -1790,4 +1814,42 @@ fn fail(job: &Job, w: &mut World, reason: &str) {
     w.set(st.saved, line.into());
     w.set(st.leave, None);
     bump(&job.panel, w);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_manually_entered_model_is_available_until_the_account_lists_models() {
+        let mut accounts =
+            json!([{"id":"office","route":"model","default_model":"local-name","models":[]}]);
+        let choices = crate::session::model_offers(&accounts);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].account, "office");
+        assert_eq!(choices[0].model, "local-name");
+        accounts[0]["models"] = json!([{"id":"available"}]);
+        let choices = crate::session::model_offers(&accounts);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].model, "available");
+    }
+
+    #[test]
+    fn two_accounts_offering_the_same_model_are_distinct_choices() {
+        let base = json!({
+            "provider":"example", "auth_method":"browser", "endpoint":"https://example.invalid/",
+            "account":"personal", "model":"careful"
+        });
+        let mut d = Draft::new(&base, &Value::Null);
+        d.account = Some(model_account(&base));
+        assert!(d.changes().is_empty());
+        for field in ["account", "auth_method", "endpoint", "provider"] {
+            let mut selected = base.clone();
+            selected[field] = "another".into();
+            d.account = Some(model_account(&selected));
+            assert_eq!(d.changes(), ["Model"], "{field}");
+            assert!(!same(&base, &selected), "{field}");
+            assert!(same(&selected, &selected));
+        }
+    }
 }

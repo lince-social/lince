@@ -35,12 +35,14 @@ impl Canvas for Host {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Piece {
     id: String,
     kind: Option<String>,
     text: Option<String>,
+    from_text: Option<String>,
+    button: Option<String>,
     x: Option<f64>,
     y: Option<f64>,
     width: Option<f32>,
@@ -48,6 +50,79 @@ struct Piece {
     group: Option<String>,
     target: Option<String>,
     tone: Option<String>,
+}
+
+/// A new note or label can ask for its own button in one object. Expand
+/// it before grouping, layout and validation so the saved sketch has the
+/// same two independent pieces and local link as an explicit square.
+fn pair_buttons(list: &mut Vec<Piece>, pieces: &Pieces, automatic: bool) -> Result<(), String> {
+    if !list.iter().any(|p| p.button.is_some()) {
+        return Ok(());
+    }
+    let mut ids: BTreeSet<_> = pieces.ids.keys().cloned().collect();
+    ids.extend(list.iter().map(|p| p.id.clone()));
+    let mut buttons = Vec::new();
+    for (index, p) in list.iter().enumerate() {
+        let Some(label) = &p.button else { continue };
+        if !automatic
+            || !matches!(p.kind.as_deref(), Some("note" | "text"))
+            || label.trim().is_empty()
+            || p.target.is_some()
+            || list
+                .iter()
+                .any(|q| q.target.as_deref() == Some(p.id.as_str()))
+        {
+            return Err(
+                "The button could not be paired. Nothing changed. Retry the whole edit \
+                 using button only on a new note or text. Give it a visible label. \
+                 Omit positions and separate squares for the same item."
+                    .into(),
+            );
+        }
+        // Leave room in the 64-character alias for "_button" and a
+        // three-digit suffix. A sketch holds at most 128 pieces.
+        let stem = p.id.chars().take(54).collect::<String>();
+        let mut id = format!("{stem}_button");
+        let mut suffix = 2;
+        while !ids.insert(id.clone()) {
+            id = format!("{stem}_button{suffix}");
+            suffix += 1;
+        }
+        buttons.push((
+            index,
+            Piece {
+                id,
+                kind: Some("square".into()),
+                target: Some(p.id.clone()),
+                text: Some(label.clone()),
+                group: p.group.clone(),
+                ..Piece::default()
+            },
+        ));
+    }
+    for (index, button) in buttons.into_iter().rev() {
+        list.insert(index + 1, button);
+    }
+    Ok(())
+}
+
+impl Pieces {
+    fn remember_note(&mut self, scene: &Scene, pid: Pid) {
+        let Some(item) = saved(scene, pid) else {
+            return;
+        };
+        if kind(&item.placement) == Some(sands::EDITABLE)
+            && let Some(first) = sands::sand_def(sands::EDITABLE, &item.settings)
+                .areas
+                .first()
+        {
+            self.written.insert(pid, first.text.clone());
+        }
+    }
+
+    fn edited_since_write(&self, pid: Pid, text: &str) -> bool {
+        self.written.get(&pid).is_some_and(|last| &**last != text)
+    }
 }
 
 fn alias(name: &str) -> Result<(), String> {
@@ -62,11 +137,41 @@ fn alias(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn style(old: Option<&str>, tone: &str) -> Result<Setting, String> {
-    let mut own = match old {
-        Some(s) => crate::theme::tokens_of(s).ok_or("Invalid existing style")?,
-        None => TokenOverrides::default(),
-    };
+/// A model may say "Gate 12" instead of "gate12". Keep every possible id
+/// literal. For a new button, words that cannot be an id can name exactly
+/// one fixed label created in its group by this same edit. Never search the
+/// canvas, guess between duplicates or relink a person's existing button.
+fn button_target<'a>(button: &'a Piece, batch: &'a [Piece]) -> Option<&'a str> {
+    let target = button.target.as_deref()?;
+    if button.kind.as_deref() != Some("square")
+        || button.group.is_none()
+        || target.trim().is_empty()
+        || alias(target).is_ok()
+    {
+        return Some(target);
+    }
+    let mut labels = batch.iter().filter(|p| {
+        p.group == button.group
+            && p.kind.as_deref() == Some("text")
+            && p.text.as_deref() == Some(target)
+    });
+    match (labels.next(), labels.next()) {
+        (Some(label), None) => Some(&label.id),
+        _ => Some(target),
+    }
+}
+
+// Fiote can already have chosen a name like "copy_3" or "copy_group_1".
+// Keep every original address stable when adding an independent copy.
+fn name_copy(names: &mut BTreeMap<String, Pid>, prefix: &str, pid: Pid) {
+    let mut number = names.len();
+    while names.contains_key(&format!("{prefix}_{number}")) {
+        number += 1;
+    }
+    names.insert(format!("{prefix}_{number}"), pid);
+}
+
+fn apply_tone(own: &mut TokenOverrides, tone: &str) -> Result<(), String> {
     let (bg, ink, border) = match tone {
         "ink" => ([26, 31, 39, 255], [244, 247, 250, 255], [63, 72, 87, 255]),
         "paper" => (
@@ -88,9 +193,7 @@ fn style(old: Option<&str>, tone: &str) -> Result<Setting, String> {
     ] {
         own.set(key, TokenValue::Color(value));
     }
-    serde_json::to_string(&own)
-        .map(|s| Setting::Text(s.into()))
-        .map_err(|e| e.to_string())
+    Ok(())
 }
 
 pub(crate) fn free(scene: &Scene, ws: Pid, anchor: Option<Pid>, size: [f64; 2]) -> [f64; 2] {
@@ -102,36 +205,168 @@ pub(crate) fn free(scene: &Scene, ws: Pid, anchor: Option<Pid>, size: [f64; 2]) 
             let [x, y, _] = p.pos.to_units();
             [x + (p.natural[0] as f64 + size[0]) * 0.5 + 32., y]
         });
-    let mut far = x;
-    for radius in 0i32..=12 {
-        for a in -radius..=radius {
-            for b in -radius..=radius {
-                if a.abs().max(b.abs()) != radius {
-                    continue;
-                }
-                let at = [
-                    x + a as f64 * (size[0] + 28.),
-                    y + b as f64 * (size[1] + 28.),
-                ];
-                if space
-                    .z_order
-                    .iter()
-                    .filter_map(|id| scene.placements.get(id))
-                    .all(|p| {
-                        let [px, py, _] = p.pos.to_units();
-                        let dx = (size[0] + p.natural[0] as f64) * 0.5 + 16.;
-                        far = far.max(px + dx);
-                        matches!(p.content, Content::Area)
-                            || (px - at[0]).abs() >= dx
-                            || (py - at[1]).abs() >= (size[1] + p.natural[1] as f64) * 0.5 + 16.
-                    })
-                {
-                    return at;
-                }
-            }
+    free_near(scene, ws, [x, y], size)
+}
+
+fn free_near(scene: &Scene, ws: Pid, [x, y]: [f64; 2], size: [f64; 2]) -> [f64; 2] {
+    let space = &scene.workspaces[&ws];
+    // A Castle often covers the camera centre. Find the first free space
+    // along each axis, so a new sketch can sit beside it without jumping a
+    // whole grid cell or starting in a distant corner.
+    let mut across = Vec::new();
+    let mut down = Vec::new();
+    for p in space
+        .z_order
+        .iter()
+        .filter_map(|id| scene.placements.get(id))
+    {
+        if matches!(p.content, Content::Area) {
+            continue;
+        }
+        let [px, py, _] = p.pos.to_units();
+        let dx = (size[0] + p.natural[0] as f64) * 0.5 + 16.;
+        let dy = (size[1] + p.natural[1] as f64) * 0.5 + 16.;
+        if (py - y).abs() < dy {
+            across.push((px - dx, px + dx));
+        }
+        if (px - x).abs() < dx {
+            down.push((py - dy, py + dy));
         }
     }
-    [far, y]
+    // Merge overlapping blocked intervals. Positions exactly on the outer
+    // edge still have the 16-unit gap.
+    fn nearest(at: f64, mut spans: Vec<(f64, f64)>) -> f64 {
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut run: Option<(f64, f64)> = None;
+        for (lo, hi) in spans {
+            if let Some((start, end)) = run
+                && lo < end
+            {
+                run = Some((start, hi.max(end)));
+            } else if lo < at {
+                run = Some((lo, hi));
+            } else {
+                break;
+            }
+        }
+        match run {
+            Some((lo, hi)) if lo < at && at < hi => {
+                if at - lo < hi - at {
+                    lo
+                } else {
+                    hi
+                }
+            }
+            _ => at,
+        }
+    }
+    let side = nearest(x, across);
+    // On a landscape canvas there is usually more room on either side.
+    let vertical = nearest(y, down);
+    if (side - x).abs() <= (vertical - y).abs() * 1.5 {
+        [side, y]
+    } else {
+        [x, vertical]
+    }
+}
+
+/// A list has one toggle per editable item in the same group. Match the
+/// actual links, even when several buttons have the same caption. Leave
+/// mixed cards, shared targets and unrelated groups in their supplied order.
+fn list_buttons(pieces: &[Piece]) -> Option<BTreeMap<&str, usize>> {
+    let group = pieces.first()?.group.as_ref()?;
+    let mut notes = BTreeSet::new();
+    let mut buttons = BTreeMap::new();
+    for (i, piece) in pieces.iter().enumerate() {
+        if piece.group.as_ref() != Some(group) {
+            return None;
+        }
+        match piece.kind.as_deref()? {
+            "note" => {
+                notes.insert(piece.id.as_str());
+            }
+            "square" => {
+                if buttons.insert(piece.target.as_deref()?, i).is_some() {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+    }
+    (notes.len() >= 2 && notes.iter().eq(buttons.keys())).then_some(buttons)
+}
+
+/// Give a new, unpositioned sketch real positions in the journal. Otherwise
+/// the display separates overlapping pieces but inspection, saving and later
+/// edits still see every centre at the origin.
+fn arrange(
+    scene: &Scene,
+    ws: Pid,
+    origin: [f64; 2],
+    pieces: &[Piece],
+    ops: &mut [SceneOp],
+) -> Result<(), String> {
+    const GAP: f64 = 16.;
+    const HEIGHT: f64 = 480.;
+    let mut placed: Vec<_> = ops
+        .iter_mut()
+        .filter_map(|op| match op {
+            SceneOp::AddPlacement(item) => Some(&mut item.placement),
+            _ => None,
+        })
+        .collect();
+    if placed.len() != pieces.len() {
+        return Err("Automatic layout needs one new placement per piece".into());
+    }
+    let buttons = list_buttons(pieces);
+    let mut stack = Vec::new();
+    let mut columns: Vec<[f64; 2]> = Vec::new();
+    for (i, piece) in pieces.iter().enumerate() {
+        if buttons.is_some() && piece.kind.as_deref() == Some("square") {
+            continue;
+        }
+        let button = buttons
+            .as_ref()
+            .and_then(|b| b.get(piece.id.as_str()))
+            .copied();
+        // Reserve the complete pair before wrapping. Oversize controls
+        // still get individual columns, as do other tall pieces.
+        let pair_height =
+            button.map(|b| f64::from(placed[i].natural[1]) + GAP + f64::from(placed[b].natural[1]));
+        for part in std::iter::once(i).chain(button) {
+            let [width, height] = placed[part].natural.map(f64::from);
+            let needed = pair_height
+                .filter(|h| part == i && *h <= HEIGHT)
+                .unwrap_or(height);
+            if columns.last().is_none_or(|c| c[1] + GAP + needed > HEIGHT) {
+                columns.push([0., 0.]);
+            }
+            let index = columns.len() - 1;
+            let column = &mut columns[index];
+            let top = if column[1] == 0. { 0. } else { column[1] + GAP };
+            column[0] = column[0].max(width);
+            column[1] = top + height;
+            stack.push((part, index, top + height / 2.));
+        }
+    }
+    let width = columns.iter().map(|c| c[0] + GAP).sum::<f64>() - GAP;
+    let height = columns.iter().map(|c| c[1]).fold(0., f64::max);
+    let [x, y] = free_near(scene, ws, origin, [width, height]);
+    let mut left = x - width / 2.;
+    let mut starts = Vec::new();
+    for [width, height] in columns {
+        starts.push([left + width / 2., y - height / 2.]);
+        left += width + GAP;
+    }
+    for (piece, index, offset) in stack {
+        let [x, top] = starts[index];
+        let y = top + offset;
+        if (x - origin[0]).abs() > 32768. || (y - origin[1]).abs() > 32768. {
+            return Err("Create a smaller sketch near the workspace".into());
+        }
+        placed[piece].pos = WorldPos::from_units([x, y, 0.]);
+    }
+    Ok(())
 }
 
 fn add(n: NewItem) -> SceneOp {
@@ -182,12 +417,28 @@ impl Session {
                 .iter()
                 .find(|(_, g)| Some(**g) == p.group)
                 .map(|(k, _)| k);
-            let mut piece = json!({"id":id,"placement":placement_id(scene,pid),"kind":kind(p),"group":group,
-                "x":x-self.origin[0],"y":y-self.origin[1],"width":p.natural[0],"height":p.natural[1],
-                "editable":id!="subject"||self.grant.editable});
-            if matches!(kind(p), Some(sands::EDITABLE | sands::TEXT | sands::SQUARE)) {
-                let d = sands::sand_def(kind(p).unwrap(), &saved(scene, pid).unwrap().settings);
-                piece["text"] = json!(d.areas.first().map(|a| &*a.text));
+            let native = kind(p);
+            let piece_kind = match native {
+                Some(sands::EDITABLE) => Some("note"),
+                Some(sands::TEXT) => Some("text"),
+                Some(sands::SQUARE) => Some("square"),
+                other => other,
+            };
+            let mut piece = json!({
+                "id":id, "placement":placement_id(scene,pid), "kind":piece_kind, "group":group,
+                "x":x-self.origin[0], "y":y-self.origin[1], "width":p.natural[0], "height":p.natural[1],
+                "fiote_can_edit":id!="subject"||self.grant.editable
+            });
+            if let Some(k @ (sands::EDITABLE | sands::TEXT | sands::SQUARE)) = native {
+                let d = sands::sand_def(k, &saved(scene, pid).unwrap().settings);
+                // An agent can change a static label without the person
+                // being able to type into that label on the canvas.
+                let area = d.areas.first();
+                piece["text"] = json!(area.map(|a| &*a.text));
+                piece["user_can_type"] = json!(area.is_some_and(|a| a.editable));
+                if area.is_some_and(|a| self.pieces.edited_since_write(pid, &a.text)) {
+                    piece["edited_since_write"] = json!(true);
+                }
                 piece["target"] = json!(d.local_target.and_then(|t| {
                     self.pieces
                         .ids
@@ -210,20 +461,45 @@ impl Session {
         pieces: &mut Pieces,
         input: Value,
     ) -> Result<Vec<SceneOp>, String> {
-        let list: Vec<Piece> = serde_json::from_value(input).map_err(|e| e.to_string())?;
-        if list.is_empty() || list.len() > 48 {
+        let mut list: Vec<Piece> = serde_json::from_value(input).map_err(|e| e.to_string())?;
+        if list.is_empty() || list.len() + list.iter().filter(|p| p.button.is_some()).count() > 48 {
             return Err("Edit 1 to 48 pieces at once".into());
+        }
+        // One new component per unpositioned batch. Never infer a group
+        // around an existing piece, a selection or an explicitly placed item.
+        let automatic = list
+            .iter()
+            .all(|p| p.kind.is_some() && p.x.is_none() && p.y.is_none());
+        pair_buttons(&mut list, pieces, automatic)?;
+        if automatic && list.len() > 1 && list.iter().all(|p| p.group.is_none()) {
+            let mut name = "sketch".to_owned();
+            let mut next = 2;
+            while pieces.groups.contains_key(&name) {
+                name = format!("sketch-{next}");
+                next += 1;
+            }
+            for p in &mut list {
+                p.group = Some(name.clone());
+            }
         }
         let mut ops = Vec::new();
         let mut seen = BTreeSet::new();
         for c in &list {
-            alias(&c.id)?;
+            alias(&c.id).map_err(|_| {
+                "A piece has an invalid name. Nothing changed. Retry the whole edit \
+                 with 1–64 ASCII letters, digits, - or _ in each id. Use that id without \
+                 spaces in target too. Keep the requested words and spaces in text."
+            })?;
             if !seen.insert(&c.id) {
                 return Err("Provide each piece once".into());
             }
             if c.kind.is_some() {
                 if c.id == "subject" || pieces.ids.contains_key(&c.id) {
-                    return Err("For an existing id omit kind".into());
+                    return Err(
+                        "This edit tried to recreate an existing piece. Nothing changed. Retry the whole edit \
+                         with the same revision. Omit kind for existing pieces. For wording changes \
+                         send just two fields per changed item, id and text. Leave out target and untouched items.".into()
+                    );
                 }
                 pieces.ids.insert(c.id.clone(), Pid::generate());
             }
@@ -247,7 +523,7 @@ impl Session {
         if pieces.ids.len() > 128 {
             return Err("This sketch already has 128 pieces".into());
         }
-        for c in list {
+        for c in &list {
             let pid = *pieces
                 .ids
                 .get(&c.id)
@@ -262,8 +538,8 @@ impl Session {
             let mut n = if let Some(k) = &c.kind {
                 let (kind, title, size) = match k.as_str() {
                     "note" => (sands::EDITABLE, "Editable text", [280., 112.]),
-                    "square" => (sands::SQUARE, "Square", [128., 44.]),
-                    "text" => (sands::TEXT, "Plain text", [240., 52.]),
+                    "square" => (sands::SQUARE, "Square", [144., 56.]),
+                    "text" => (sands::TEXT, "Plain text", [240., 56.]),
                     _ => return Err("Choose note, text or square".into()),
                 };
                 let mut p = new_placement(
@@ -291,6 +567,28 @@ impl Session {
                 .ok_or("Choose a native Sand")?
                 .to_owned();
             let mut d = sands::sand_def(&k, &n.settings);
+            // The revision protects concurrent edits. A provider can also
+            // inspect again, then resend its entire *old* list with that new
+            // revision. Replacing a correction requires the current words.
+            let current = d.areas.first().map_or("", |a| &*a.text);
+            if let Some(expected) = c.from_text.as_deref() {
+                if new || k != sands::EDITABLE || c.text.is_none() || expected != current {
+                    return Err(
+                        "The note does not match the proposed replacement. Nothing changed. Retry the whole edit \
+                         after inspecting. Use from_text only with text on an existing editable note. \
+                         It must match the current words exactly.".into()
+                    );
+                }
+            } else if !new
+                && c.text.as_deref().is_some_and(|v| v != current)
+                && pieces.edited_since_write(pid, current)
+            {
+                return Err(
+                    "A note was edited on the canvas. Nothing changed. Retry the whole edit \
+                     leaving out notes marked edited_since_write. Only if the person asked to replace \
+                     one, include its exact current text in from_text and the new words in text.".into()
+                );
+            }
             let mut pos = p.pos.to_units();
             for (i, v) in [c.x, c.y].into_iter().enumerate() {
                 if let Some(v) = v {
@@ -309,8 +607,8 @@ impl Session {
                     p.natural[i] = v;
                 }
             }
-            if let Some(g) = c.group {
-                p.group = Some(pieces.groups[&g]);
+            if let Some(g) = &c.group {
+                p.group = Some(pieces.groups[g]);
             }
             let mut changes = Vec::new();
             if let Some(text) = c.text.as_deref() {
@@ -328,14 +626,22 @@ impl Session {
                     d.areas.push(TextArea::new(k == sands::EDITABLE, ""));
                 }
             }
-            if let Some(target) = &c.target {
-                if k != sands::SQUARE || target == "subject" || target == &c.id {
+            // Match the Castle's reading scale without restyling shared text.
+            if new && let Some(area) = d.areas.first_mut() {
+                area.text_size = Some(if k == sands::SQUARE { 14. } else { 16. });
+            }
+            if let Some(target) = button_target(c, &list) {
+                if k != sands::SQUARE || target == "subject" || target == c.id {
                     return Err("Link a Square to a different sketch piece".into());
                 }
                 d.local_target = if target.is_empty() {
                     None
                 } else {
-                    let to = pieces.ids.get(target).ok_or("Missing local target")?;
+                    let to = pieces.ids.get(target).ok_or(
+                        "The button needs something to show or hide. Nothing changed. Retry the whole edit \
+                         with a separate piece whose id matches the target, or link to an \
+                         existing piece from the sketch. Use kind \"text\" for a new label.",
+                    )?;
                     if !scene.placements.contains_key(to) && self.pieces.ids.contains_key(target) {
                         return Err("The target was removed".into());
                     }
@@ -346,6 +652,19 @@ impl Session {
                     changes.push((sands::key::LOCAL_TARGET.into(), None));
                 }
             }
+            // A provider sent a valid link and no caption. The result was an
+            // empty rectangle with no way to tell what pressing it would do.
+            if k == sands::SQUARE
+                && d.local_target.is_some()
+                && (new || c.target.is_some() || c.text.is_some())
+                && d.areas.first().is_none_or(|a| a.text.trim().is_empty())
+            {
+                return Err(
+                    "The button needs a visible label. Nothing changed. Retry the whole edit \
+                     with the requested label in the square's text and the other piece's id in target."
+                        .into(),
+                );
+            }
             for (key, v) in sands::sand_settings(&d) {
                 if new
                     || (&*key == sands::key::AREAS && c.text.is_some())
@@ -355,12 +674,30 @@ impl Session {
                     changes.push((key, Some(v)));
                 }
             }
-            if let Some(tone) = &c.tone {
+            // Each Sand inset is twice the theme's Padding. Pink would leave
+            // only 4 px inside a 56 px label. Reserve a line and its border on
+            // short new pieces. Keep the theme's own padding on larger notes.
+            let compact = new && !d.areas.is_empty() && p.natural[1] < 80.;
+            // A linked Square should look clickable beside ordinary text.
+            // Preserve explicit styling and leave existing items alone.
+            let tone = c.tone.as_deref().or_else(|| {
+                (new && k == sands::SQUARE && d.local_target.is_some()).then_some("accent")
+            });
+            if compact || tone.is_some() {
                 let key = crate::theme::ITEM_KEY;
-                changes.push((
-                    key.into(),
-                    Some(style(super::super::setting(scene, pid, key), tone)?),
-                ));
+                let mut own = match super::super::setting(scene, pid, key) {
+                    Some(s) => crate::theme::tokens_of(s).ok_or("Invalid existing style")?,
+                    None => TokenOverrides::default(),
+                };
+                if compact {
+                    let padding = ((p.natural[1] - 28.) / 4.).clamp(0., 8.);
+                    own.set(Token::Padding, TokenValue::Number(padding));
+                }
+                if let Some(tone) = tone {
+                    apply_tone(&mut own, tone)?;
+                }
+                let json = serde_json::to_string(&own).map_err(|e| e.to_string())?;
+                changes.push((key.into(), Some(Setting::Text(json.into()))));
             }
             if new {
                 n.settings = changes
@@ -386,6 +723,9 @@ impl Session {
                     }
                 }
             }
+        }
+        if automatic {
+            arrange(scene, self.grant.ws, self.origin, &list, &mut ops)?;
         }
         Ok(ops)
     }
@@ -437,11 +777,24 @@ impl Session {
                 })
                 && work.live()
         })?;
-        self.files
-            .insert(name.to_string(), (entry.file.to_string(), digest));
-        Ok(
-            json!({"file":&*entry.file,"status":format!("Saved {} · {} items",entry.name,entry.items),"count":entry.items,"revision":self.revision(scene)}),
-        )
+        self.files.insert(
+            name.to_string(),
+            SavedCastle {
+                file: entry.file.to_string(),
+                digest,
+                source_group: *g,
+            },
+        );
+        let revision = self.revision(scene);
+        // A copy refers to its source by the exact public name. Return the
+        // optional next request so a model needn't invent a destination name.
+        Ok(json!({
+            "name": &*entry.name,
+            "status": format!("Saved {} · {} items", entry.name, entry.items),
+            "count": entry.items,
+            "revision": revision,
+            "if_copy_requested": {"op": "add", "name": &*entry.name, "revision": revision}
+        }))
     }
 
     fn copy(
@@ -449,14 +802,27 @@ impl Session {
         scene: &Scene,
         library: &castles::Library,
         pieces: &mut Pieces,
-        name: &str,
+        request: &Value,
     ) -> Result<Vec<SceneOp>, String> {
-        let (file, digest) = self
-            .files
-            .get(name)
-            .ok_or("Choose a Castle saved in this conversation")?;
-        let c = library.load(file)?;
-        if &blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0)) != digest {
+        let name = request["name"].as_str().ok_or("Choose a saved name")?;
+        let saved = self.files.get(name).ok_or_else(|| {
+            // Never guess a source or reveal names from the wider library.
+            let mut names = self.files.keys();
+            if let (Some(saved), None) = (names.next(), names.next()) {
+                format!("To add a copy, use the exact saved name {}.", json!(saved))
+            } else {
+                "Choose a Castle saved in this conversation".to_owned()
+            }
+        })?;
+        // A provider can repeat the source group from save. Check it against
+        // this file before creating a new, independent group for the copy.
+        if let Some(group) = request.get("group")
+            && group.as_str().and_then(|g| self.pieces.groups.get(g)) != Some(&saved.source_group)
+        {
+            return Err("That group does not match the saved Castle. Check the source.".into());
+        }
+        let c = library.load(&saved.file)?;
+        if blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0)) != saved.digest {
             return Err("The Castle file changed. Review it by hand.".into());
         }
         let (items, groups, _) = castles::instantiate(&c.scene);
@@ -465,9 +831,7 @@ impl Session {
         }
         let mut ops = Vec::new();
         for g in groups {
-            pieces
-                .groups
-                .insert(format!("copy_group_{}", pieces.groups.len()), g.pid);
+            name_copy(&mut pieces.groups, "copy_group", g.pid);
             ops.push(SceneOp::AddGroup {
                 group: Box::new(g),
                 settings: vec![],
@@ -486,10 +850,7 @@ impl Session {
             p.workspace = self.grant.ws;
             let [x, y, z] = p.pos.to_units();
             p.pos = WorldPos::from_units([x + at[0], y + at[1], z]);
-            let key = format!("copy_{}", pieces.ids.len());
-            if pieces.ids.insert(key, p.pid).is_some() {
-                return Err("Reserved copy id in use".into());
-            }
+            name_copy(&mut pieces.ids, "copy", p.pid);
             ops.push(add(i));
         }
         Ok(ops)
@@ -520,9 +881,7 @@ impl Session {
             return Err("Renew access for another editing session".into());
         }
         if r["revision"] != self.revision(scene) {
-            return Err(
-                "The workspace changed. Inspect again and keep the person's corrections.".into(),
-            );
+            return Err(WorkspaceCall::CHANGED.into());
         }
         self.inspect(scene)?;
         let mut pieces = self.pieces.clone();
@@ -535,12 +894,7 @@ impl Session {
         } else {
             let ops = match op {
                 "edit" => self.plan(scene, &mut pieces, r["pieces"].clone())?,
-                "add" => self.copy(
-                    scene,
-                    library,
-                    &mut pieces,
-                    r["name"].as_str().ok_or("Choose a saved name")?,
-                )?,
+                "add" => self.copy(scene, library, &mut pieces, r)?,
                 "undo" => {
                     let id = r["receipt"].as_str().ok_or("Choose the edit receipt")?;
                     let prev = self
@@ -566,6 +920,9 @@ impl Session {
                         .ids
                         .retain(|_, pid| check.placements.contains_key(pid));
                     pieces
+                        .written
+                        .retain(|pid, _| check.placements.contains_key(pid));
+                    pieces
                         .groups
                         .retain(|_, pid| check.groups.contains_key(pid));
                     undo = Some(id);
@@ -580,11 +937,15 @@ impl Session {
                 changes.append(&mut inverse);
                 inverse = changes;
                 match op {
-                    SceneOp::Setting { pid, .. } => {
+                    SceneOp::Setting { pid, key, .. } => {
                         refresh.insert(*pid);
+                        if &**key == sands::key::AREAS {
+                            pieces.remember_note(&after, *pid);
+                        }
                     }
                     SceneOp::AddPlacement(n) => {
                         created.insert(n.placement.pid, fingerprint(&after, n.placement.pid));
+                        pieces.remember_note(&after, n.placement.pid);
                     }
                     _ => {}
                 }

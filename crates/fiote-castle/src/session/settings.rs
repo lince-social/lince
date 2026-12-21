@@ -43,6 +43,8 @@ const ADD: &str = "\u{0}Add";
 enum Providers {
     List,
     Connect,
+    More,
+    Program,
     Account(String),
 }
 
@@ -56,6 +58,10 @@ enum Leave {
 /// What the settings pages keep while the Castle is open.
 pub(super) struct State {
     providers: Signal<Providers>,
+    /// Only the last operation on the current provider page owns its status.
+    pub(super) provider_action: Cell<u64>,
+    /// Enter and a click on Connect submit the same form.
+    connecting: Cell<bool>,
     /// The Fiote whose page is open on Fiotes.
     open: Signal<Option<String>>,
     /// The last Accounts answer: accounts, providers and provider diagnostics.
@@ -104,6 +110,8 @@ impl State {
     pub(super) fn new(w: &mut World) -> Self {
         Self {
             providers: w.signal(Providers::List),
+            provider_action: Cell::new(0),
+            connecting: Cell::new(false),
             open: w.signal(None),
             accounts: w.signal(Arc::new(Value::Null)),
             list: w.signal(None),
@@ -128,6 +136,20 @@ impl State {
             choose_model: RefCell::default(),
         }
     }
+    /// User navigation leaves validation messages with the previous form.
+    /// A successful save can still carry its confirmation back to the list.
+    fn open_provider(&self, w: &mut World, page: Providers) {
+        w.set(self.note, "".into());
+        w.set(self.providers, page);
+    }
+
+    pub(super) fn begin_provider_action(&self) -> u64 {
+        self.connecting.set(false);
+        let next = self.provider_action.get().wrapping_add(1);
+        self.provider_action.set(next);
+        next
+    }
+
     /// The line that says what the last settings action did.
     pub(super) fn note(&self) -> Signal<Arc<str>> {
         self.note
@@ -247,11 +269,19 @@ pub(super) fn escape(p: &Rc<Panel>, w: &mut World, section: Section) -> bool {
             let opener = match w.peek(st.providers) {
                 Some(Providers::Account(id)) => Some(id),
                 Some(Providers::Connect) => Some(ADD.to_owned()),
+                Some(Providers::More) => {
+                    providers::back_to_connect(p, w);
+                    return true;
+                }
+                Some(Providers::Program) => {
+                    providers::back_to_more(p, w);
+                    return true;
+                }
                 _ => None,
             };
             if let Some(key) = opener {
                 st.want.replace(Some(key));
-                w.set(st.providers, Providers::List);
+                st.open_provider(w, Providers::List);
                 return true;
             }
         }
@@ -282,15 +312,47 @@ pub(super) fn connect(p: &Rc<Panel>, w: &mut World) {
     open_connect(p, w);
 }
 
-/// Sign in again for Fiote `fiote`: the page of the account it uses in Providers, else the
-/// Providers list; "←" returns to the page it was opened from.
+/// A failed reply may have used a per-thread override. A removed account
+/// leaves the list open so the person never signs into the wrong service.
+fn reply_account(accounts: &Value, choices: &Value, fiote: &str) -> Option<String> {
+    let choice = parts::array(choices)
+        .iter()
+        .find(|c| text(c, "fiote") == fiote)
+        .unwrap_or(&Value::Null);
+    let selected = super::ThreadModel::resolve(accounts, &[], fiote, choice);
+    parts::array(accounts)
+        .iter()
+        .find(|a| !selected.account.is_empty() && text(a, "id") == selected.account)
+        .map(|_| selected.account.to_owned())
+}
+
+#[test]
+fn the_repair_opens_the_account_that_answered_in_this_thread() {
+    let accounts = json!([{"id":"personal","used_by":["design"]},{"id":"team","used_by":[]}]);
+    let choices = json!([{"fiote":"design","account":"team","model":"same-name"}]);
+    assert_eq!(
+        reply_account(&accounts, &choices, "design").as_deref(),
+        Some("team")
+    );
+    assert_eq!(
+        reply_account(&accounts, &Value::Null, "design").as_deref(),
+        Some("personal")
+    );
+    assert_eq!(
+        reply_account(&json!([accounts[0]]), &choices, "design"),
+        None
+    );
+}
+
 pub(super) fn open_account_of(p: &Rc<Panel>, w: &mut World, fiote: &str) {
     let accounts = w.peek(p.accounts).unwrap_or_default();
-    let account = parts::array(&accounts)
-        .iter()
-        .find(|a| parts::array(&a["used_by"]).iter().any(|r| r == fiote))
-        .map(|a| text(a, "id").to_owned())
-        .filter(|id| !id.is_empty());
+    let account = {
+        let data = p.data.borrow();
+        let choices = data
+            .as_ref()
+            .map_or(&Value::Null, |s| &s.visible["thread_choices"]);
+        reply_account(&accounts, choices, fiote)
+    };
     let from = w.peek(p.page);
     if from.is_some_and(|page| !matches!(page, Page::Settings(Section::Providers))) {
         p.settings.back.set(from);
@@ -304,8 +366,10 @@ pub(super) fn open_account_of(p: &Rc<Panel>, w: &mut World, fiote: &str) {
 
 /// Opens Connect a provider for Fiote `record`: what it connects goes to that Fiote, which it
 /// turns on, and then the page it was opened from shows again.
-fn connect_for(p: &Rc<Panel>, w: &mut World, record: &str) {
-    p.settings.for_fiote.replace(Some(record.to_owned()));
+pub(super) fn connect_for(p: &Rc<Panel>, w: &mut World, record: &str) {
+    p.settings
+        .for_fiote
+        .replace((!record.is_empty()).then(|| record.to_owned()));
     open_connect(p, w);
 }
 
@@ -314,7 +378,7 @@ fn open_connect(p: &Rc<Panel>, w: &mut World) {
     if from.is_some_and(|page| !matches!(page, Page::Settings(Section::Providers))) {
         p.settings.back.set(from);
     }
-    w.set(p.settings.providers, Providers::Connect);
+    p.settings.open_provider(w, Providers::Connect);
     p.open_page(w, Page::Settings(Section::Providers));
 }
 
@@ -362,14 +426,14 @@ fn target(p: &Panel, w: &mut World) -> String {
 
 /// Returns `section` to its first page: Providers to its list, with Connect's way back
 /// forgotten; Fiotes to its list, asking first when a Fiote's page has unsaved changes. The
-/// navigation's button of the open section calls it.
+/// sidebar calls it when the person selects a section.
 pub(super) fn root(p: &Rc<Panel>, w: &mut World, section: Section) {
     match section {
         Section::Providers => {
             p.settings.back.set(None);
             p.settings.for_fiote.replace(None);
             if w.peek(p.settings.providers) != Some(Providers::List) {
-                w.set(p.settings.providers, Providers::List);
+                p.settings.open_provider(w, Providers::List);
             }
         }
         Section::Fiotes if w.peek(p.settings.open).flatten().is_some() => fiote::escape(p, w),
@@ -391,7 +455,7 @@ fn settings_of(p: &Panel, w: &mut World, record: &str) -> Value {
 }
 
 /// What an account is called: its provider's name, in plain words.
-fn account_label(a: &Value) -> String {
+pub(super) fn account_label(a: &Value) -> String {
     service(
         [
             text(a, "provider_label"),
@@ -476,8 +540,21 @@ fn names(p: &Panel, w: &mut World) -> BTreeMap<String, String> {
     names
 }
 
+/// An account action returns the current accounts, including who uses each
+/// one. Keep the editor and thread pickers in sync without losing the list
+/// of available providers or its diagnostics.
+fn update_accounts(p: &Panel, w: &mut World, rows: &Value) {
+    if !rows.is_array() {
+        return;
+    }
+    let mut all = w.peek(p.settings.accounts).unwrap_or_default();
+    Arc::make_mut(&mut all)["accounts"] = rows.clone();
+    w.set(p.settings.accounts, all);
+    w.set(p.accounts, Rc::new(rows.clone()));
+}
+
 /// Asks for every account again.
-fn refresh(p: &Rc<Panel>, w: &mut World) {
+pub(super) fn refresh(p: &Rc<Panel>, w: &mut World) {
     let (accounts, shared) = (p.settings.accounts, p.accounts);
     let note = p.settings.note;
     ask(p, w, "Accounts", Value::Null, move |w, reply| match reply {

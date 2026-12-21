@@ -126,6 +126,151 @@ async fn native_refresh_guards_serialize_separate_connections_and_release_on_dro
     assert!(other.refresh_guard().await.unwrap().is_some());
 }
 
+async fn sign_in_to_program(host: &Arc<Host>, record: &str) {
+    host.handle(Request::AgentAuthenticate {
+        record: record.to_owned(),
+        method: "browser".into(),
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while host.agents.info(record).await.unwrap()["loginPending"] == true {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        host.agents.info(record).await.unwrap()["loginResult"]
+            .as_str()
+            .unwrap()
+            .contains("Sign-in completed")
+    );
+}
+
+#[tokio::test]
+#[ignore = "Requires LINCE_TEST_AGENT_BIN; uses a local protocol fixture and no model"]
+async fn agent_login_check_and_conversation_workflow_from_saved_account() {
+    use ::fiote::communication::check::Stage;
+    use ::fiote::connection::{Connection, Profile, Request as Account};
+    let (host, _, root, record, _) = fixture(false).await;
+    let log = root.path().join("requests.log");
+    let executable = root.path().join("saved-agent");
+    std::fs::copy(std::env::var("LINCE_TEST_AGENT_BIN").unwrap(), &executable).unwrap();
+    let config = serde_json::from_value(json!({
+        "command":executable,"args":[],"directory":root.path(),
+        "environment":{"TEST_LOGIN_STATE":root.path().join("login"),"TEST_REQUEST_LOG":log}
+    }))
+    .unwrap();
+    let request = |request| Request::Connections {
+        record: record.clone(),
+        request,
+    };
+    let check = || {
+        request(Account::Check {
+            id: "harness".into(),
+        })
+    };
+    host.handle(request(Account::Save {
+        profile: Profile {
+            id: "harness".into(),
+            name: "Office".into(),
+            connection: Connection::Harness { config },
+        },
+    }))
+    .await
+    .unwrap();
+    host.handle(request(Account::Select {
+        id: "harness".into(),
+        api_key: None,
+    }))
+    .await
+    .unwrap();
+    assert!(!log.exists(), "saving should not launch the program");
+    let blocked = host.handle(check()).await.unwrap();
+    let status = blocked.connections.check.unwrap();
+    assert_eq!(status.stage, Stage::Authentication, "{}", status.detail);
+    assert!(!status.ready);
+    let info = blocked.agent_info.unwrap();
+    assert_eq!(info["authMethods"][0]["id"], "browser");
+    assert!(info["configOptions"].is_null());
+    sign_in_to_program(&host, &record).await;
+    assert!(host.profile_status(&record).await.unwrap().check.is_none());
+    let connected = host.handle(check()).await.unwrap();
+    let status = connected.connections.check.unwrap();
+    assert!(status.ready, "{}", status.detail);
+    let info = connected.agent_info.unwrap();
+    assert!(!info["configOptions"].as_array().unwrap().is_empty());
+    assert!(info["loginResult"].is_null());
+    host.handle(Request::AgentSetOption {
+        record: record.clone(),
+        option: "model".into(),
+        value: "small".into(),
+    })
+    .await
+    .unwrap();
+    // The folder changed in Thread details must also be the one used
+    // by the saved program on its first Check after restarting Lince.
+    let folder = root.path().join("work");
+    std::fs::create_dir(&folder).unwrap();
+    host.handle(Request::WorkingDirectory {
+        record: record.clone(),
+        directory: folder.clone(),
+    })
+    .await
+    .unwrap();
+    assert!(host.profile_status(&record).await.unwrap().check.is_none());
+    assert!(host.agents.info(&record).await.is_none());
+    let host = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    let active = host.load(&record).unwrap().unwrap().agent.unwrap();
+    assert_eq!(active.directory, folder.canonicalize().unwrap());
+    assert_eq!(active.options["model"], "small");
+    let profiles = host.profiles(&record).unwrap();
+    assert!(profiles.entries.iter().any(|profile| {
+        profiles.selected.as_ref() == Some(&profile.id)
+            && matches!(&profile.connection, Connection::Harness { config } if config == &active)
+    }));
+    let reopened = host.handle(check()).await.unwrap();
+    let info = reopened.agent_info.unwrap();
+    assert_eq!(info["configOptions"][1]["currentValue"], "small");
+    assert!(info["agentCapabilities"]["auth"]["logout"].is_object());
+    let signed_out = host
+        .handle(Request::AgentLogout {
+            record: record.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(signed_out.agent_info.is_none());
+    assert!(signed_out.connections.check.is_none());
+    assert!(!root.path().join("login").exists());
+    let blocked = host.handle(check()).await.unwrap();
+    assert_eq!(
+        blocked.connections.check.unwrap().stage,
+        Stage::Authentication
+    );
+    assert_eq!(
+        blocked.agent_info.unwrap()["authMethods"][0]["id"],
+        "browser"
+    );
+
+    // An executable can disappear between checks. Its former sign-in
+    // button and model choices must disappear too.
+    std::fs::remove_file(executable).unwrap();
+    let missing = host.handle(check()).await.unwrap();
+    assert!(!missing.connections.check.unwrap().ready);
+    assert!(missing.agent_info.is_none());
+
+    let requests = std::fs::read_to_string(log).unwrap();
+    let count = |method: &str| requests.lines().filter(|&line| line == method).count();
+    assert_eq!(count("authenticate"), 1);
+    assert_eq!(count("logout"), 1);
+    assert_eq!(count("session/new"), 4);
+    assert_eq!(count("session/set_config_option"), 2);
+    assert_eq!(count("session/prompt"), 0);
+}
+
 #[tokio::test]
 #[ignore = "Requires LINCE_TEST_AGENT_BIN pointing to lince-acp-test-agent; uses no model"]
 async fn agent_login_check_and_conversation_workflow() {
@@ -146,25 +291,7 @@ async fn agent_login_check_and_conversation_workflow() {
         status.agent_info.unwrap()["agentInfo"]["name"],
         "test-agent"
     );
-    host.handle(Request::AgentAuthenticate {
-        record: record.clone(),
-        method: "browser".into(),
-    })
-    .await
-    .unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while host.agents.info(&record).await.unwrap()["loginPending"] == true {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-    assert!(
-        host.agents.info(&record).await.unwrap()["loginResult"]
-            .as_str()
-            .unwrap()
-            .contains("Sign-in completed")
-    );
+    sign_in_to_program(&host, &record).await;
     let status = host
         .handle(Request::AgentCheck {
             record: record.clone(),
@@ -262,6 +389,18 @@ async fn agent_login_check_and_conversation_workflow() {
             while !host.running.lock().await.is_empty() {
                 for activity in host.agents.activity(&record).await {
                     if let Some(permission) = activity.permission {
+                        let state = host
+                            .handle(Request::InspectThread {
+                                thread: thread.clone(),
+                            })
+                            .await
+                            .unwrap();
+                        assert!(
+                            state
+                                .participants
+                                .iter()
+                                .any(|p| p.id == record && p.replying)
+                        );
                         host.agents
                             .answer(&record, &thread, &permission.id, Some("allow".into()))
                             .await
@@ -348,6 +487,10 @@ async fn agent_question_answers_stay_on_the_question_and_cancel_when_the_turn_st
             .unwrap();
         if cancel {
             host.stop_all().await;
+            assert!(
+                host.running.lock().await.is_empty(),
+                "the store must stay open until the interrupted reply is saved"
+            );
         } else {
             content["parts"][0]["question"]["state"] = "answered".into();
             content["parts"][0]["question"]["answers"] = json!({"choice":"right"});
@@ -1067,6 +1210,7 @@ async fn laboratory_profile_override_preserves_disabled_configuration_and_detect
         .unwrap();
     let profile = host
         .profile_status(&record)
+        .await
         .unwrap()
         .profiles
         .selected
@@ -3397,6 +3541,7 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
             closed: false,
             message_id: None,
             calls: HashMap::new(),
+            rejected_changes: Vec::new(),
         }),
     };
     timeline.update("Inspecting files.").await.unwrap();
@@ -3445,6 +3590,43 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
     assert!(metadata["preview"].as_str().unwrap().contains("+2 lines"));
     let transcript = metadata["thread"].as_str().unwrap();
     assert_eq!(rows(&host, transcript).await.len(), 2);
+    // A transcript is reachable from its message. It must not crowd out
+    // conversations in the sidebar, even when names coincide.
+    let same_title = host.fiote_thread(&record, "Tool transcript").await.unwrap();
+    let sidebar = threads::list(&host, Default::default()).await;
+    assert!(!sidebar.iter().any(|r| r.thread == transcript));
+    assert!(sidebar.iter().any(|r| r.thread == same_title));
+    assert_eq!(
+        threads::row(&sidebar, &thread).preview,
+        "Finished verification."
+    );
+    // A sidebar refresh can land just after the transcript is created,
+    // before its UID reaches the originating summary.
+    host.engine
+        .act(
+            Action::SetExtension {
+                target: summary.uid.clone(),
+                namespace: "lince.tool-call".into(),
+                fds: serde_json::json!({"id":"read","status":"in_progress"}),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let pending = threads::list(&host, Default::default()).await;
+    assert!(!pending.iter().any(|r| r.thread == transcript));
+    assert!(pending.iter().any(|r| r.thread == same_title));
+    host.engine
+        .act(
+            Action::SetExtension {
+                target: summary.uid.clone(),
+                namespace: "lince.tool-call".into(),
+                fds: metadata.clone(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
     host.engine
         .act(
             Action::DeleteRecord {
@@ -3457,6 +3639,115 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
     timeline.activity(&serde_json::json!({"sessionUpdate":"tool_call_update","toolCallId":"read","rawOutput":"late output"})).await.unwrap();
     assert_eq!(rows(&host, transcript).await.len(), 2);
     assert_eq!(rows(&host, &thread).await.len(), 3);
+    // Only a workspace request that the person refused gets that status.
+    // A genuine error remains visible without quotes around its message.
+    let declined = engine::canvas::WorkspaceCall::DECLINED;
+    let stopped = engine::canvas::WorkspaceCall::STOPPED;
+    let changed = "The workspace changed.";
+    let mut rejected = Vec::new();
+    for (id, workspace, error, status, preview) in [
+        ("visit", true, declined, "declined", ""),
+        ("stop", true, stopped, "interrupted", ""),
+        ("other", false, declined, "failed", declined),
+        ("change", true, changed, "failed", changed),
+        (
+            "save",
+            true,
+            workspace_tool::SAVE,
+            "failed",
+            "Fiote needs to check the group again before saving. Your changes are still on the canvas.",
+        ),
+        (
+            "other-save",
+            false,
+            workspace_tool::SAVE,
+            "failed",
+            workspace_tool::SAVE,
+        ),
+        (
+            "stale-save",
+            true,
+            engine::canvas::WorkspaceCall::CHANGED,
+            "failed",
+            "The canvas changed. Fiote needs to check your edits again.",
+        ),
+    ] {
+        timeline
+            .native_activity(
+                id,
+                &serde_json::json!({
+                    "title": id, "status": "in_progress", "workspace": workspace,
+                    "save_name": "Private name", "save_group": (id != "save").then_some("private-group"),
+                }),
+            )
+            .await;
+        timeline
+            .native_activity(
+                id,
+                &serde_json::json!({"status":"failed","rawOutput":error}),
+            )
+            .await;
+        let messages = rows(&host, &thread).await;
+        let row = messages.iter().find(|row| row.body == id).unwrap();
+        let task =
+            store::records::get_extension(&host.engine.store.pool, &row.uid, "lince.tool-call")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(task["status"], status);
+        assert_eq!(task["preview"], preview);
+        assert!(task["workspace_reply"].is_null());
+        if matches!(id, "save" | "stale-save") {
+            assert_eq!(task["workspace_recheck"], row.uid);
+            rejected.push(row.uid.clone());
+        } else {
+            assert!(task["workspace_recheck"].is_null());
+        }
+        if id == "save" {
+            let transcript = rows(&host, task["thread"].as_str().unwrap()).await;
+            assert!(
+                transcript
+                    .iter()
+                    .any(|row| row.body.contains(workspace_tool::SAVE))
+            );
+        }
+    }
+    // Only the successful save of that Castle in this reply names the
+    // earlier attempts. Nothing about the private group is published.
+    for (id, name) in [("another", "Other name"), ("saved", "Private name")] {
+        timeline
+            .native_activity(
+                id,
+                &serde_json::json!({
+                    "title":id, "status":"in_progress", "workspace":true,
+                    "save_name":name, "save_group":"private-group"
+                }),
+            )
+            .await;
+        timeline
+            .native_activity(
+                id,
+                &serde_json::json!({
+                    "status":"completed", "on_canvas":"Saved a Custom Castle"
+                }),
+            )
+            .await;
+        let messages = rows(&host, &thread).await;
+        let row = messages.iter().find(|row| row.body == id).unwrap();
+        let task =
+            store::records::get_extension(&host.engine.store.pool, &row.uid, "lince.tool-call")
+                .await
+                .unwrap()
+                .unwrap();
+        assert!(task["workspace_reply"].is_string());
+        if id == "saved" {
+            assert_eq!(task["workspace_retries"], serde_json::json!(rejected));
+        } else {
+            assert!(task["workspace_retries"].is_null());
+        }
+        assert!(!task.to_string().contains(name));
+        assert!(!task.to_string().contains("private-group"));
+    }
     native.close().await;
 }
 

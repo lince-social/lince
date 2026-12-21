@@ -2,7 +2,7 @@ use super::*;
 
 /// A private question from an agent: its prompt, its form or the page it asks to open, and its
 /// answers. The asking strip shows it; a question that changes is a new card.
-pub(super) fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, question: &Value) {
+pub(super) fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, actor: &str, question: &Value) {
     // Answers, permission choices and sign-in URLs share the same scope.
     let body = operator_group(w, body);
     let id = text(question, "id");
@@ -34,6 +34,7 @@ pub(super) fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, question: &Value
         }
     }
     let qid = id.to_owned();
+    let record = actor.to_owned();
     if let Ok(form) = form
         && (form.is_some() || question["url"].is_string())
     {
@@ -42,7 +43,7 @@ pub(super) fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, question: &Value
         } else {
             "Continue after browser interaction"
         };
-        p.button(w, body, label, move |p, w| {
+        p.operator_button(w, body, label, move |p, w| {
             let content = match &form {
                 None => None,
                 Some(form) => match form
@@ -56,20 +57,17 @@ pub(super) fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, question: &Value
                     }
                 },
             };
-            p.call(
-                w,
+            strip::answer(
+                p, w,
                 "AgentQuestionAnswer",
-                p.fields(json!({"request":qid,"answer":{"action":"accept","content":content}})),
+                json!({"record":record,"request":qid,"answer":{"action":"accept","content":content}}),
             );
         });
     }
     for (label, action) in [("Decline", "decline"), ("Cancel", "cancel")] {
-        p.send_button(
-            w,
-            body,
-            label,
-            "AgentQuestionAnswer",
-            p.fields(json!({"request":id,"answer":{"action":action}})),
-        );
+        let fields = json!({"record":actor, "request":id,"answer":{"action":action}});
+        p.operator_button(w, body, label, move |p, w| {
+            strip::answer(p, w, "AgentQuestionAnswer", fields.clone())
+        });
     }
 }

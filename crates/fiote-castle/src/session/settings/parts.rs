@@ -5,7 +5,7 @@
 //! fields, popovers and the main button; the accent marks the chosen row's bar, keyboard focus
 //! (the World's focus ring) and the main button. These are Fiote's own: other Castles keep the
 //! shared look of `lince_controls`.
-use crate::session::{PREFIX, Panel, Status, WATCH, Watch};
+use crate::session::{MARKER, MARKER_GLYPH, PREFIX, Panel, Status, WATCH, Watch};
 use lince_content::{
     reactive::{Memo, RtExt, Signal},
     rows::{NIL, NodeIdx, NodeKind, Role, Semantics, dirty},
@@ -52,10 +52,6 @@ const CAPTION: f32 = 112.;
 const CAPTION_GAP: f32 = 8.;
 /// A field's text from its left and right edges, as the composer's message.
 pub(in crate::session) const FIELD_PAD: f32 = 10.;
-/// A picker's or combo's marker and its size in px, as the conversation's: the font's full
-/// triangle (its ▾ is a few px across at any size), 8–9 px wide.
-const MARKER: f32 = 12.;
-const MARKER_GLYPH: &str = "▼";
 /// A field's text from its top and bottom edges: with 20 px of text and its edges, 34.
 pub(in crate::session) const FIELD_PAD_Y: f32 = 6.;
 /// A value's control height: every field, picker and short list of Settings is this high at
@@ -467,21 +463,6 @@ fn closed_as(
     body
 }
 
-/// How wide a [`line`]'s value is in the item of node `at` before it is laid out: the item's
-/// width less the page's padding and, beside the caption, the caption's column.
-pub(in crate::session) fn value_width(w: &mut World, at: NodeIdx) -> f32 {
-    let item = w.rows.item[at as usize];
-    let width = w.item_size(item)[0];
-    let theme = w.theme_of(item);
-    let (pad, gap) = (theme.padding(), theme.spacing());
-    let caption = if width < NARROW {
-        0.
-    } else {
-        CAPTION + CAPTION_GAP * gap
-    };
-    (width - 2. * 16. * pad - caption).max(0.)
-}
-
 /// A setting line: the caption in the 112 px column and the value beside it; on a page under
 /// 420 px the value goes under its caption. Returns the value's column.
 pub(in crate::session) fn line(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
@@ -814,7 +795,7 @@ pub(in crate::session) fn value_height(w: &World, at: NodeIdx) -> f32 {
 
 /// A picker's or combo's box: a field's padding and [`value_height`], its words and marker on
 /// one line.
-fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
+pub(in crate::session) fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
     LayoutStyle {
         padding: [FIELD_PAD, FIELD_PAD_Y, FIELD_PAD, FIELD_PAD_Y],
         ..LayoutStyle::row()
@@ -985,7 +966,7 @@ pub(in crate::session) fn toggle(
 }
 
 /// `words`: fixed words, or none for "On" or "Off".
-fn switch_as(
+pub(in crate::session) fn switch_as(
     w: &mut World,
     parent: NodeIdx,
     name: &str,
@@ -1083,6 +1064,7 @@ pub(in crate::session) fn field(
 ) -> NodeIdx {
     let layout = field_layout(w, parent);
     let f = look::input(w, parent, layout, name, initial, max);
+    crate::session::follow_height(w, f, layout);
     w.set_visual(f, FIELD);
     f
 }
@@ -1228,11 +1210,42 @@ pub(in crate::session) fn row(
     r: &Row,
     open: Option<Rc<dyn Fn(&mut World)>>,
 ) -> (NodeIdx, NodeIdx) {
+    let n = row_target(w, parent, &r.title, r.selected, open);
+    (n, row_contents(w, n, r))
+}
+
+/// The interactive part of a row can outlive its changing model and state.
+pub(super) fn row_target(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    selected: bool,
+    open: Option<Rc<dyn Fn(&mut World)>>,
+) -> NodeIdx {
+    let n = w.node(parent, NodeKind::Box, LayoutStyle::row(), REST);
+    if let Some(open) = open {
+        look::hover_visual(w, n, REST, HOVERED);
+        look::make_button(w, n, Some(title.into()), move |w| open(w));
+        if selected {
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(title.into()),
+                    selected: Some(true),
+                    ..Default::default()
+                },
+            );
+        }
+    }
+    n
+}
+
+pub(super) fn row_contents(w: &mut World, n: NodeIdx, r: &Row) -> NodeIdx {
+    // 32 high with one line, 44 with two (Fiote.md, Row): a button in it fits inside.
     let height = if r.detail.is_empty() { 32. } else { 44. };
-    let n = w.node(
-        parent,
-        NodeKind::Box,
-        // 32 high with one line, 44 with two (Fiote.md, Row): a button in it fits inside.
+    w.set_layout(
+        n,
         LayoutStyle {
             padding: [0., 1., INSET, 1.],
             ..LayoutStyle::row()
@@ -1240,7 +1253,6 @@ pub(in crate::session) fn row(
                 .min_h(height)
                 .align(Align::Start, Align::Centre)
         },
-        REST,
     );
     // Every row keeps the bar's place, so the chosen one's words do not move.
     w.node(
@@ -1314,22 +1326,7 @@ pub(in crate::session) fn row(
         );
         readable(w, n, &r.state);
     }
-    if let Some(open) = open {
-        look::hover_visual(w, n, REST, HOVERED);
-        look::make_button(w, n, Some(r.title.as_str().into()), move |w| open(w));
-        if r.selected {
-            w.semantics(
-                n,
-                Semantics {
-                    role: Role::Button,
-                    name: Some(r.title.as_str().into()),
-                    selected: Some(true),
-                    ..Default::default()
-                },
-            );
-        }
-    }
-    (n, slot)
+    slot
 }
 
 /// The rows of one list as one keyboard stop, like the sidebar's threads: Tab reaches the row
@@ -1448,9 +1445,11 @@ fn picker_as(
 ) -> NodeIdx {
     let boxed = value_box(w, parent);
     let toggle = w.node(parent, NodeKind::Box, boxed, FIELD);
+    crate::session::follow_height(w, toggle, boxed);
     let shown = w.memo(shown);
+    let line = crate::session::line_slot(w, toggle, look::BODY);
     w.bound_label(
-        toggle,
+        line,
         LayoutStyle::default().w(Sizing::Fill(1.)),
         look::text(look::BODY, look::INK),
         move |w| w.read(shown),
@@ -1777,20 +1776,7 @@ pub(in crate::session) fn combo(
         };
         w.untrack(|w| showing(w, toggle, now));
     });
-    w.set_visual(toggle, FIELD);
-    // The shared dropdown's own box, as high as every other value.
-    let boxed = value_box(w, toggle);
-    w.set_layout(toggle, boxed);
-    // The marker is the toggle's last label: the conversation's ▼, in secondary ink.
-    let marker = w.rows.children(toggle).last();
-    if let Some(marker) = marker {
-        let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
-        let quiet = w
-            .styles
-            .intern_text_in(scope, look::text(MARKER, SECONDARY));
-        w.set_text_style(marker, quiet);
-        w.set_text(marker, Arc::from(MARKER_GLYPH));
-    }
+    crate::session::quiet_combo(w, toggle);
     toggle
 }
 

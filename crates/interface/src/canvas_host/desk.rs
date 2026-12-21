@@ -9,7 +9,9 @@ pub(crate) use edits::free;
 mod view;
 use super::{Host, View, placement_id, saved, snapshot};
 use crate::{castles, sands};
-pub(crate) use access::{controls, grants, revoke, switched, turn};
+pub(crate) use access::{
+    Controls, controls, grants, pending, revoke, show_copy, show_sketch, stop, switched, turn,
+};
 use engine::canvas::WorkspaceCall;
 use lince_content::jobs::Poster;
 use lince_scene::{Content, Guarded, Pid, Scene, SceneOp};
@@ -85,6 +87,9 @@ impl Work {
 struct Pieces {
     ids: BTreeMap<String, Pid>,
     groups: BTreeMap<String, Pid>,
+    /// The words this Fiote last wrote. Inspecting a person's correction
+    /// must not make the correction look like part of an earlier response.
+    written: BTreeMap<Pid, Arc<str>>,
 }
 struct Receipt {
     hash: blake3::Hash,
@@ -93,12 +98,30 @@ struct Receipt {
     created: BTreeMap<Pid, blake3::Hash>,
     undone: bool,
 }
+struct SavedCastle {
+    file: String,
+    digest: blake3::Hash,
+    source_group: Pid,
+}
 struct Session {
     grant: Grant,
     origin: [f64; 2],
     pieces: Pieces,
-    files: BTreeMap<String, (String, blake3::Hash)>,
+    files: BTreeMap<String, SavedCastle>,
     receipts: BTreeMap<String, Receipt>,
+}
+
+impl Session {
+    /// A sketch may have been extended or undone since the last reply.
+    /// The inspected source is separate from the sketch beside it.
+    fn sketch(&self) -> Vec<Pid> {
+        self.pieces
+            .ids
+            .values()
+            .copied()
+            .filter(|id| Some(*id) != self.grant.subject)
+            .collect()
+    }
 }
 
 pub(super) struct Desk {
@@ -402,6 +425,7 @@ impl Desk {
             if nav && (!organ || page.is_none()) {
                 return work.fail("Choose a listed Organ destination");
             }
+            let sketch = s.sketch();
             poster.post(move |w| {
                 if !work.live() || w.gated() || crate::workspace::active(w) != Some(ws) {
                     return work.fail("Workspace is no longer available");
@@ -422,7 +446,7 @@ impl Desk {
                         Err(e) => return work.fail(&e),
                     }
                 }
-                access::status(w, key, &grant, "Access on".into());
+                access::status(w, key, &grant, "Access on".into(), sketch);
                 let _ = work.call.reply.send(Ok(answer));
             });
             return;
@@ -437,13 +461,14 @@ impl Desk {
             Err(_) => "Paused · check request".to_owned(),
         };
         let saved = op == "save" && result.is_ok();
+        let sketch = s.sketch();
         let generation = work.generation;
         poster.post(move |w| {
             if saved && let Some(castles) = w.ext::<lince_components::castles::Castles>() {
                 castles.refresh(w);
             }
             if generation == grant.generation.load(Ordering::Acquire) {
-                access::status(w, key, &grant, status)
+                access::status(w, key, &grant, status, sketch)
             }
         });
         let _ = work.call.reply.send(result);

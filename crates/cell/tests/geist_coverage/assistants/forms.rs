@@ -77,6 +77,7 @@ pub(super) fn samples() -> Vec<(&'static str,Value)> {
         json!({"operation":"save","profile":{"id":"example","name":"Private","connection":{"route":"external"}}}),
         json!({"operation":"remove","id":"example"}),
         json!({"operation":"select","id":"example","api_key":null}),
+        json!({"operation":"replace-key","id":"example","account":"local","api_key":"fixture"}),
         json!({"operation":"check","id":"example"}),
         json!({"operation":"test","id":"example"}),
         json!({"operation":"logout","id":"example"}),

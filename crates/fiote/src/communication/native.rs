@@ -32,7 +32,56 @@ pub fn provider(
     }
 }
 
+pub(super) const MODEL_UNAVAILABLE: &str =
+    "The selected model is unavailable. Choose another model in Thread details.";
+
+pub(super) fn model_unavailable(value: &serde_json::Value) -> bool {
+    // Some streaming adapters unwrap the error object. Other services
+    // send a string, or a generic code with the model error in "type".
+    let error = value.get("error").unwrap_or(value);
+    if [&error["code"], &error["type"], error].iter().any(|field| {
+        matches!(
+            field.as_str(),
+            Some(
+                "model_not_found"
+                    | "invalid_model"
+                    | "model_not_available"
+                    | "unsupported_model"
+                    | "unknown_model"
+            )
+        )
+    }) {
+        return true;
+    }
+    let message = error["message"]
+        .as_str()
+        .or_else(|| error.as_str())
+        .unwrap_or("");
+    let message = message
+        .chars()
+        .take(256)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let message = message.trim_start();
+    message.starts_with("unknown model")
+        || message.starts_with("unsupported model")
+        || ((message.starts_with("model ") || message.starts_with("the model "))
+            && [
+                "not found",
+                "does not exist",
+                "is not available",
+                "is not supported",
+            ]
+            .iter()
+            .any(|phrase| message.contains(phrase)))
+}
+
 pub fn http_error(status: reqwest::StatusCode, value: &serde_json::Value) -> String {
+    if matches!(status.as_u16(), 400 | 403 | 404 | 422) && model_unavailable(value) {
+        // In particular, never append a free-form local provider error
+        // as a code. It can include a private model name or a path.
+        return format!("{MODEL_UNAVAILABLE} (HTTP {})", status.as_u16());
+    }
     let code = value["error"]["code"]
         .as_str()
         .or_else(|| value["error"].as_str())

@@ -54,6 +54,24 @@ wait for field "Endpoint" in "Fiote Castle"
 click button "Connect endpoint" in "Fiote Castle"
 wait for label "Connect status" in "Fiote Castle" value "Enter the endpoint URL first."
 expect field "Endpoint" in "Fiote Castle" focused
+# The custom endpoint and agent program have their own pages. Back and
+# Escape return focus to the action that opened each one.
+click button "Another agent program" in "Fiote Castle"
+wait for field "Agent executable" in "Fiote Castle"
+expect button "Save agent" in "Fiote Castle" inside
+expect field "Endpoint" in "Fiote Castle" absent
+click button "Back to more ways" in "Fiote Castle"
+wait for button "Another agent program" in "Fiote Castle" focused
+click button "Back to connect a provider" in "Fiote Castle"
+wait for button "More ways" in "Fiote Castle" focused
+key Enter
+wait for button "Another agent program" in "Fiote Castle"
+click button "Another agent program" in "Fiote Castle"
+wait for field "Agent executable" in "Fiote Castle"
+key Escape
+wait for button "Another agent program" in "Fiote Castle" focused
+key Escape
+wait for button "More ways" in "Fiote Castle" focused
 click button "Back to providers" in "Fiote Castle"
 wait for button "Add" in "Fiote Castle"
 

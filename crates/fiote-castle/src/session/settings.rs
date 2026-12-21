@@ -59,7 +59,7 @@ enum Leave {
 pub(super) struct State {
     providers: Signal<Providers>,
     /// Only the last operation on the current provider page owns its status.
-    provider_action: Cell<u64>,
+    pub(super) provider_action: Cell<u64>,
     /// The Fiote whose page is open on Fiotes.
     open: Signal<Option<String>>,
     /// The last Accounts answer: accounts, providers and provider diagnostics.
@@ -133,6 +133,19 @@ impl State {
             choose_model: RefCell::default(),
         }
     }
+    /// User navigation leaves validation messages with the previous form.
+    /// A successful save can still carry its confirmation back to the list.
+    fn open_provider(&self, w: &mut World, page: Providers) {
+        w.set(self.note, "".into());
+        w.set(self.providers, page);
+    }
+
+    pub(super) fn begin_provider_action(&self) -> u64 {
+        let next = self.provider_action.get().wrapping_add(1);
+        self.provider_action.set(next);
+        next
+    }
+
     /// The line that says what the last settings action did.
     pub(super) fn note(&self) -> Signal<Arc<str>> {
         self.note
@@ -264,7 +277,7 @@ pub(super) fn escape(p: &Rc<Panel>, w: &mut World, section: Section) -> bool {
             };
             if let Some(key) = opener {
                 st.want.replace(Some(key));
-                w.set(st.providers, Providers::List);
+                st.open_provider(w, Providers::List);
                 return true;
             }
         }
@@ -329,7 +342,7 @@ fn open_connect(p: &Rc<Panel>, w: &mut World) {
     if from.is_some_and(|page| !matches!(page, Page::Settings(Section::Providers))) {
         p.settings.back.set(from);
     }
-    w.set(p.settings.providers, Providers::Connect);
+    p.settings.open_provider(w, Providers::Connect);
     p.open_page(w, Page::Settings(Section::Providers));
 }
 
@@ -384,7 +397,7 @@ pub(super) fn root(p: &Rc<Panel>, w: &mut World, section: Section) {
             p.settings.back.set(None);
             p.settings.for_fiote.replace(None);
             if w.peek(p.settings.providers) != Some(Providers::List) {
-                w.set(p.settings.providers, Providers::List);
+                p.settings.open_provider(w, Providers::List);
             }
         }
         Section::Fiotes if w.peek(p.settings.open).flatten().is_some() => fiote::escape(p, w),

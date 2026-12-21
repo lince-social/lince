@@ -599,16 +599,8 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     // A wrapped title used to push the activity (or source) out of the
     // 44 px row. Keep both labels to one line, with the full text still
     // available in the accessible name and tooltip.
-    // A clip applies to descendants, so put it on the line, not the text.
     let one_line = |w: &mut World, parent, size: f32, colour, text: &str| {
-        let layout = LayoutStyle::column().w(Sizing::Fill(1.)).clip();
-        let slot = w.node(parent, NodeKind::Box, layout, Visual::NONE);
-        let item = p.item;
-        w.effect(move |w| {
-            w.track_theme();
-            let height = size * w.theme_of(item).font() * look::LINE_HEIGHT;
-            w.set_layout(slot, layout.h(Sizing::Fixed(height.ceil())));
-        });
+        let slot = line_slot(w, parent, size);
         w.label(
             slot,
             LayoutStyle::default().w(Sizing::Fill(1.)),

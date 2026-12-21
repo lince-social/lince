@@ -1237,6 +1237,69 @@ mod tests {
     use super::*;
 
     #[test]
+    fn model_addresses_stay_inside_the_closed_field_after_a_resize() {
+        use lince_content::style::Overflow;
+        let mut stage = test_stage(
+            [388., 300.],
+            Rc::new(|w, _, root| {
+                settings::parts::picker(
+                    w,
+                    root,
+                    "Model for Design",
+                    |_| {
+                        model_caption(
+                            "Scripted Careful",
+                            "Custom endpoint · 127.0.0.1:39341/v1/blue",
+                        )
+                    },
+                    Rc::new(|_| Vec::new()),
+                    Rc::new(|_, _| {}),
+                );
+            }),
+        );
+        let combo = stage.find(Role::ComboBox, "Model for Design").unwrap();
+        let line = stage.w().rows.children(combo).next().unwrap();
+        let label = stage.w().rows.children(line).next().unwrap();
+        let height = stage.w().rows.lbox[combo as usize].h;
+        let layout = stage.w().rows.text[&label].layout.clone().unwrap();
+        assert_eq!(layout.lines.len(), 1);
+        stage.resize(1, [160., 300.]);
+        stage.pump();
+        let w = stage.w();
+        assert_eq!(w.rows.lbox[combo as usize].h, height);
+        assert_eq!(w.layout_of(line).overflow, [Overflow::Clip; 2]);
+        assert!(w.rows.lbox[line as usize].h <= layout.height.ceil());
+        assert!(w.rows.text[&label].layout.as_ref().unwrap().lines.len() > 1);
+        assert_eq!(
+            w.rows.semantics[&combo].value.as_deref(),
+            Some("Scripted Careful · 127.0.0.1:39341/v1/blue")
+        );
+    }
+
+    #[test]
+    fn selected_models_keep_the_distinguishing_part_of_an_endpoint_in_view() {
+        let accounts = json!([{
+            "id":"blue",
+            "provider_label":"Custom endpoint · 127.0.0.1:1234/v1/blue",
+            "models":[{"id":"careful-2","name":"Scripted Careful"}]
+        }]);
+        let offers = model_offers(&accounts);
+        let offer = &offers[0];
+        assert_eq!(
+            model_caption(&offer.name, &offer.service).as_ref(),
+            "Scripted Careful · 127.0.0.1:1234/v1/blue"
+        );
+        assert_eq!(
+            offer.title(),
+            "Scripted Careful · Custom endpoint · 127.0.0.1:1234/v1/blue"
+        );
+        assert_eq!(
+            model_caption("Local", "Ollama · localhost").as_ref(),
+            "Local · Ollama · localhost"
+        );
+    }
+
+    #[test]
     fn the_model_picker_keeps_favorites_first_and_searchable_by_id_on_each_account() {
         let accounts = json!([
             {"id":"a","provider_label":"Blue","models":[{"id":"small"},{"id":"large","name":"Careful"}],

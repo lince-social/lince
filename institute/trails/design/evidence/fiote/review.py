@@ -139,10 +139,13 @@ accounts = (accounts.replace("case fiote_accounts", "case narrow_models")
             .replace("output 1600x900", "output 2000x1100"))
 accounts = insert(accounts, 'wait for field "Thread title" in "Fiote Castle" value "Which endpoint first?"', narrow)
 accounts = insert(accounts, 'snapshot "thread-blue"', '''expect combo "Model for Design" in "Fiote Castle" inside
-expect combo "Model for Design" in "Fiote Castle" height 34 within 0.5''')
+expect combo "Model for Design" in "Fiote Castle" height 34 within 0.5
+expect combo "Model for Design" in "Fiote Castle" value "Scripted Careful · 127.0.0.1:*/v1/blue"
+tree''')
 accounts = insert(accounts, 'wait for row "Scripted Brisk*/v1/green" in "Model for Design choices"',
                   '''expect row "Scripted Brisk*/v1/green" in "Model for Design choices" inside
 expect row "Scripted Careful*/v1/green" in "Model for Design choices" inside
+expect row "Scripted Careful · Custom endpoint · */v1/green" in "Model for Design choices" inside
 tree''')
 write("narrow-models", accounts + 'snapshot "thread-restored"\n')
 

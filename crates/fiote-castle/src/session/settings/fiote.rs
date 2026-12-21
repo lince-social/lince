@@ -905,7 +905,7 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: &Ce
             if owner.is_null() {
                 name.into()
             } else {
-                format!("{name} · {}", account_label(&owner)).into()
+                crate::session::model_caption(&name, &account_label(&owner))
             }
         },
         choices,

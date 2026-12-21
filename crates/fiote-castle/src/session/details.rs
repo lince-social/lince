@@ -455,7 +455,7 @@ fn choices(
                 n,
                 Semantics {
                     role: Role::Button,
-                    name: Some(format!("Fast replies for {name} · {}", offer.name).into()),
+                    name: Some(format!("Fast replies for {name} · {}", offer.title()).into()),
                     checked: Some(on),
                     ..Default::default()
                 },

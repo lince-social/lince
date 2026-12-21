@@ -550,6 +550,20 @@ fn follow_height(w: &mut World, node: NodeIdx, layout: LayoutStyle) {
         w.set_layout(node, layout.min_h(settings::parts::value_height(w, node)));
     });
 }
+
+/// Clip a label to a single line at the current scale. A clip applies to
+/// descendants, so it belongs on the label's parent.
+fn line_slot(w: &mut World, parent: NodeIdx, size: f32) -> NodeIdx {
+    let layout = LayoutStyle::column().w(Sizing::Fill(1.)).clip();
+    let slot = w.node(parent, NodeKind::Box, layout, Visual::NONE);
+    let item = w.rows.item[slot as usize];
+    w.effect(move |w| {
+        w.track_theme();
+        let height = size * w.theme_of(item).font() * look::LINE_HEIGHT;
+        w.set_layout(slot, layout.h(Sizing::Fixed(height.ceil())));
+    });
+    slot
+}
 /// A picker's caption's width at its left ("In", "To"), so their fields start together.
 const CAPTION_W: f32 = 24.;
 /// A field's padding, as Settings' ([`settings::parts::field_layout`]): 10 at the sides, 6 above
@@ -935,10 +949,17 @@ fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'stat
 #[derive(Clone)]
 struct ModelOffer {
     account: String,
+    service: String,
     model: String,
     name: String,
     levels: Vec<String>,
     fast: bool,
+}
+
+impl ModelOffer {
+    fn title(&self) -> String {
+        format!("{} · {}", self.name, self.service)
+    }
 }
 
 /// What will answer now. Keep this separate from the saved thread choice:
@@ -1022,7 +1043,8 @@ fn model_offers(accounts: &Value) -> Rc<[ModelOffer]> {
             };
             out.push(ModelOffer {
                 account: text(a, "id").to_owned(),
-                name: format!("{name} · {label}"),
+                service: label.clone(),
+                name: name.to_owned(),
                 levels: array(&m["reasoning"])
                     .iter()
                     .filter_map(|r| r.as_str().map(str::to_owned))
@@ -1044,11 +1066,20 @@ fn model_choices(
         .iter()
         .map(|offer| settings::parts::Choice {
             key: format!("{}\n{}", offer.account, offer.model),
-            name: offer.name.clone(),
+            name: offer.title(),
             detail: offer.model.clone(),
             current: offer.account == account && offer.model == model,
         })
         .collect()
+}
+
+/// Keep the address that distinguishes two accounts with the same model in
+/// view. The full service name stays in the menu, search and tooltip.
+fn model_caption(model: &str, service: &str) -> Arc<str> {
+    let address = service
+        .strip_prefix("Custom endpoint · ")
+        .unwrap_or(service);
+    format!("{model} · {address}").into()
 }
 
 /// Use the same searchable rows as Settings. A long account address can
@@ -1063,9 +1094,10 @@ fn thread_model_picker(
     choose: impl Fn(&mut World, &ModelOffer) + 'static,
 ) {
     let current = selected.index(offers).and_then(|i| offers.get(i));
-    let shown: Arc<str> = current
-        .map_or(selected.placeholder(), |o| o.name.as_str())
-        .into();
+    let shown = current.map_or_else(
+        || selected.placeholder().into(),
+        |o| model_caption(&o.name, &o.service),
+    );
     let (account, model) = (selected.account.to_owned(), selected.model.to_owned());
     let (list, options) = (offers.clone(), offers.clone());
     let combo = settings::parts::picker(
@@ -1085,23 +1117,7 @@ fn thread_model_picker(
         }),
     );
     if let Some(offer) = current {
-        look::tip(w, combo, &offer.name, false);
-    }
-    let caption = w.rows.children(combo).next();
-    if let Some(caption) = caption {
-        w.effect(move |w| {
-            w.track_theme();
-            let font = w.theme_of(w.rows.item[combo as usize]).font();
-            w.set_layout(
-                caption,
-                LayoutStyle::default()
-                    .w(Sizing::Fill(1.))
-                    .h(Sizing::Fixed(
-                        (look::BODY * look::LINE_HEIGHT * font).ceil(),
-                    ))
-                    .clip(),
-            );
-        });
+        look::tip(w, combo, &offer.title(), false);
     }
 }
 
@@ -2414,4 +2430,23 @@ impl Panel {
             p.watch(w);
         })
     }
+}
+
+/// Exercise the real controls, text shaping, layout and hit testing without a Cell.
+#[cfg(test)]
+fn test_stage(size: [f32; 2], build: Builder) -> lince_content::harness::StageDouble {
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        text::{FontDb, face_from_bytes},
+        vocab::Lod,
+    };
+    let mut fonts = FontDb::default();
+    let lato = include_bytes!("../../../institute/assets/fonts/Lato/Lato-Regular.ttf");
+    fonts.push(face_from_bytes(Arc::new(lato.to_vec()), 0).unwrap());
+    let (content, block) = headless_content(Arc::new(fonts)).unwrap();
+    let mut stage = StageDouble::new(content, block, [1280., 800.]);
+    stage.w().add_item(1, "Fiote", build);
+    stage.place(1, [0., 0.], size, Lod::Live);
+    stage.attach();
+    stage
 }

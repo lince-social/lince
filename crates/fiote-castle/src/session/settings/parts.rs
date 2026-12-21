@@ -1447,8 +1447,9 @@ fn picker_as(
     let toggle = w.node(parent, NodeKind::Box, boxed, FIELD);
     crate::session::follow_height(w, toggle, boxed);
     let shown = w.memo(shown);
+    let line = crate::session::line_slot(w, toggle, look::BODY);
     w.bound_label(
-        toggle,
+        line,
         LayoutStyle::default().w(Sizing::Fill(1.)),
         look::text(look::BODY, look::INK),
         move |w| w.read(shown),

@@ -35,8 +35,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             let st = &owner.settings;
             if st.provider_action.get() != generation {
                 w.set(st.note, "".into());
-                st.provider_action.set(st.provider_action.get().wrapping_add(1));
             }
+            st.begin_provider_action();
         });
         w.untrack(|w| {
             // Each page starts at the top, even after a long list of services.
@@ -139,7 +139,7 @@ fn list(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let line = title_line(w, top, "Providers");
     let panel = p.clone();
     let add = primary(w, line, "Add", move |w| {
-        w.set(panel.settings.providers, Providers::Connect)
+        panel.settings.open_provider(w, Providers::Connect)
     });
     wanted(p, w, ADD, add);
     status(w, top, "Providers status", p.settings.note);
@@ -166,7 +166,9 @@ fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
         move |id: String| -> Rc<dyn Fn(&mut World)> {
             let panel = panel.clone();
             Rc::new(move |w: &mut World| {
-                w.set(panel.settings.providers, Providers::Account(id.clone()))
+                panel
+                    .settings
+                    .open_provider(w, Providers::Account(id.clone()))
             })
         }
     };
@@ -364,8 +366,7 @@ fn saved(
 fn operation(p: &Rc<Panel>, w: &mut World, a: &Value, op: &'static str) {
     let note = p.settings.note;
     let panel = p.clone();
-    let action = p.settings.provider_action.get().wrapping_add(1);
-    p.settings.provider_action.set(action);
+    let action = p.settings.begin_provider_action();
     w.set(note, "Waiting for the provider…".into());
     saved(p, w, a, move |w, record, id, active| {
         if op != "remove" || !active {
@@ -490,7 +491,7 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
     back(w, top, "Providers", move |w| {
         // The list gives the keyboard back to this account's row.
         panel.settings.want.replace(Some(opener.clone()));
-        w.set(panel.settings.providers, Providers::List)
+        panel.settings.open_provider(w, Providers::List)
     });
     let accounts = p.settings.accounts;
     let key = id.to_owned();
@@ -882,7 +883,7 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     back(w, top, "Providers", move |w| {
         // The list gives the keyboard back to its Add.
         panel.settings.want.replace(Some(ADD.to_owned()));
-        w.set(panel.settings.providers, Providers::List)
+        panel.settings.open_provider(w, Providers::List)
     });
     title(w, top, "Connect a provider");
     status(w, top, "Connect status", p.settings.note);
@@ -925,7 +926,7 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let panel = p.clone();
     let row = buttons(w, body);
     let open = action(w, row, MORE, move |w| {
-        w.set(panel.settings.providers, Providers::More);
+        panel.settings.open_provider(w, Providers::More);
     });
     wanted(p, w, MORE, open);
 }
@@ -1163,12 +1164,12 @@ const PROGRAM: &str = "Another agent program";
 
 pub(super) fn back_to_connect(p: &Panel, w: &mut World) {
     p.settings.want.replace(Some(MORE.into()));
-    w.set(p.settings.providers, Providers::Connect);
+    p.settings.open_provider(w, Providers::Connect);
 }
 
 pub(super) fn back_to_more(p: &Panel, w: &mut World) {
     p.settings.want.replace(Some(PROGRAM.into()));
-    w.set(p.settings.providers, Providers::More);
+    p.settings.open_provider(w, Providers::More);
 }
 
 /// Each section belongs directly to the scroller. Nesting the agent form and
@@ -1225,7 +1226,7 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let panel = p.clone();
     let row = buttons(w, body);
     let open = action(w, row, PROGRAM, move |w| {
-        w.set(panel.settings.providers, Providers::Program);
+        panel.settings.open_provider(w, Providers::Program);
     });
     wanted(p, w, PROGRAM, open);
     let s = section(w, body, "Outside app");
@@ -1261,4 +1262,58 @@ fn program(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     status(w, top, "Agent status", p.settings.note);
     let record = target(p, w);
     agent::new_program(p, w, body, &record);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::test_stage;
+    use lince_content::rows::Role;
+
+    #[test]
+    fn a_short_castle_can_reach_the_agent_form_and_leave_it_without_sharing_drafts() {
+        let mut stage = test_stage(
+            [420., 520.],
+            Rc::new(|w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                w.set(p.settings.providers, Providers::More);
+                show(&p, w, root);
+            }),
+        );
+        let enter = |stage: &mut lince_content::harness::StageDouble| {
+            stage.click(Role::Button, PROGRAM).unwrap();
+            stage.pump();
+            let status = stage.find(Role::Label, "Agent status").unwrap();
+            assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
+            let executable = stage.find(Role::TextInput, "Agent executable").unwrap();
+            assert_eq!(stage.w().field_text(executable), Some(""));
+            executable
+        };
+        stage.click(Role::Button, "Connect endpoint").unwrap();
+        stage.pump();
+        let status = stage.find(Role::Label, "Connect status").unwrap();
+        assert_eq!(
+            stage.w().rows.text[&status].text.as_ref(),
+            "Enter the endpoint URL first."
+        );
+        let executable = enter(&mut stage);
+        stage.click(Role::Button, "Save agent").unwrap();
+        stage.pump();
+        let status = stage.find(Role::Label, "Agent status").unwrap();
+        assert_eq!(
+            stage.w().rows.text[&status].text.as_ref(),
+            "Enter the agent executable."
+        );
+        stage.w().set_field_text(executable, "temporary");
+        stage.click(Role::Button, "Back to more ways").unwrap();
+        stage.pump();
+        let status = stage.find(Role::Label, "Connect status").unwrap();
+        assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
+        let opener = stage.find(Role::Button, PROGRAM).unwrap();
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(opener));
+        assert!(stage.find(Role::TextInput, "Agent executable").is_none());
+        stage.press(lince_content::text::keys::keysym::RETURN);
+        let executable = stage.find(Role::TextInput, "Agent executable").unwrap();
+        assert_eq!(stage.w().field_text(executable), Some(""));
+    }
 }

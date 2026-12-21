@@ -66,6 +66,41 @@ mod program_tests {
     use super::*;
 
     #[test]
+    fn closing_agent_options_keeps_the_entered_values_in_the_form() {
+        let mut stage = test_stage(
+            [420., 520.],
+            Rc::new(|w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                let body = settings::parts::scroll(w, root);
+                new_program(&p, w, body, "design");
+            }),
+        );
+        let toggle = |stage: &mut lince_content::harness::StageDouble| {
+            stage.click(Role::Button, "Agent options").unwrap();
+            stage.pump();
+        };
+        let args = "Arguments (JSON array)";
+        let env = "Environment (JSON object)";
+        assert!(stage.find(Role::TextInput, args).is_none());
+        toggle(&mut stage);
+        let a = stage.find(Role::TextInput, args).unwrap();
+        let e = stage.find(Role::TextInput, env).unwrap();
+        assert!(stage.w().rows.semantics[&e].secret);
+        stage.w().set_field_text(a, r#"["--mode","preview"]"#);
+        stage.w().set_field_text(e, r#"{"MODE":"preview"}"#);
+        stage.pump();
+        toggle(&mut stage);
+        assert!(stage.find(Role::TextInput, args).is_none());
+        assert!(stage.find(Role::TextInput, env).is_none());
+        toggle(&mut stage);
+        let a = stage.find(Role::TextInput, args).unwrap();
+        let e = stage.find(Role::TextInput, env).unwrap();
+        assert_eq!(stage.w().field_text(a), Some(r#"["--mode","preview"]"#));
+        assert_eq!(stage.w().field_text(e), Some(r#"{"MODE":"preview"}"#));
+        assert!(stage.w().rows.semantics[&e].secret);
+    }
+
+    #[test]
     fn a_new_program_needs_no_json_and_accepts_typed_options() {
         for ((key, label, fallback), valid, invalid) in [
             (
@@ -108,8 +143,12 @@ fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
     let saving = name == "AgentConfigure";
     let discovering = name == "AgentDiscover";
     let panel = p.clone();
+    let action = p.settings.begin_provider_action();
     w.set(note, "Waiting for the agent program…".into());
     settings::parts::ask(p, w, name, fields, move |w, reply| {
+        if panel.settings.provider_action.get() != action {
+            return;
+        }
         let line: Arc<str> = match &reply {
             Ok(s) => match (
                 text(&s.visible["agent_info"], "setupError"),
@@ -137,7 +176,12 @@ fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
 pub(super) fn load(p: &Rc<Panel>, w: &mut World, record: &str, current: &Value) {
     let note = p.settings.note();
     let fields = json!({"record":record,"config":current});
+    let panel = p.clone();
+    let action = p.settings.provider_action.get();
     settings::parts::ask(p, w, "AgentOptions", fields, move |w, reply| {
+        if panel.settings.provider_action.get() != action {
+            return;
+        }
         let error: Arc<str> = match &reply {
             Ok(s) => text(&s.visible["agent_info"], "setupError").into(),
             Err(e) => e.clone(),

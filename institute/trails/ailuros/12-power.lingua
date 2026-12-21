@@ -3,14 +3,14 @@ Begin with the interface limits from 02 and connections from 10. In Commodity in
 
 ## Rust implementation in Lince
 
-- [/] After 02 and 10, choose **Trace supply and return** from a load. Overlay the round trip, simultaneous consumers and worst margin. Change a contact resistance in the Inspector and show where the predicted losses move. Add timing limits and a source schedule to the saved experiment.
-- [/] Extend `crates/ecad/src/routing.rs` so the project can compile measured jumper and cable paths first, then use layer and via data from 11. Give every element a location, source revision and units. Supply a single resistance per modeled segment to `lince-network-solver`. Replacing an estimate must remove it from both the voltage and heat calculations.
-- [/] Test `power_path` with the two loop resistances below. Verify 4.60 V becomes 4.80 V and 0.80 W becomes 0.40 W. Remove the return and require an incomplete circuit. Preserve the prior prediction and withhold a fresh verdict until repaired.
+- [x] After 02 and 10, choose **Trace supply and return** from a load. Overlay the round trip, simultaneous consumers and worst margin. Change a contact resistance in the Inspector and show where the predicted losses move. Add timing limits and a source schedule to the saved experiment.
+- [x] Extend `crates/ecad/src/routing.rs` so the project can compile measured jumper and cable paths first, then use layer and via data from 11. Give every element a location, source revision and units. Supply a single resistance per modeled segment to `lince-network-solver`. Replacing an estimate must remove it from both the voltage and heat calculations.
+- [x] Test `power_path` with the two loop resistances below. Verify 4.60 V becomes 4.80 V and 0.80 W becomes 0.40 W. Remove the return and require an incomplete circuit. Preserve the prior prediction and withhold a fresh verdict until repaired.
 
 ## Account for every supply and return
 
 - [x] Follow power from an external supply or removable battery through converters, connectors, conductors and return paths to each load. Capture usable energy, conversion losses, idle draw, startup peaks, temperature dependence and source limits with their evidence. Keep unknown limits visible.
-- [/] Give the designer timelines for boot, sensing, communication, motion, idle and shutdown. Report peak current, minimum rail voltage, energy per task and estimated runtime over declared load and capacity ranges. Include simultaneous starts and a degraded pack. Show which assumptions dominate the result.
+- [x] Give the designer timelines for boot, sensing, communication, motion, idle and shutdown. Report peak current, minimum rail voltage, energy per task and estimated runtime over declared load and capacity ranges. Include simultaneous starts and a degraded pack. Show which assumptions dominate the result.
 - [x] Turn the estimates in `ecad::routing::inspect` into selectable path calculations. Include cable and contact resistance, vias, copper thickness, material and temperature. Identify the route, return and revision each estimate covers. Split branches into separate elements before solving. Deliver losses by location to 07 and the matching elements to 13. Replacing an estimated path with extracted elements must remove its old resistance.
 - [x] Check each proposed powered-down swap against polarity, shared reference, voltage ranges, current budgets, isolation and startup order. Identify backfeeding through a signal pin and competing sources. A compatible plug alone cannot establish compatibility.
 

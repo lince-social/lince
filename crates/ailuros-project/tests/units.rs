@@ -388,6 +388,13 @@ fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
     assert!(refusal(rate(first, meter, 5)).contains("before it arrived"));
     assert!(refusal(rate(first, meter, 25)).contains("kept in order"));
     assert!(refusal(rate(first, "  ", 40)).contains("what it was measured with"));
+    assert!(refusal(rate(second, "other", 20)).contains("already has a resistance reading"));
+    assert!(rate(first, "other", 30).is_ok(), "other quantities can share an instant");
+    let from = session.scene().placements[&second].service.clone();
+    let mut duplicate = from.clone();
+    duplicate.ratings.push(from.ratings[0].clone());
+    let why = refused(&session, vec![DocOp::Service { slot: second, from, to: duplicate }]);
+    assert!(why.contains("one reading per unit"), "{why}");
 
     // The document itself refuses a rating whose unit did not stand there at that instant.
     let mut forged = session.scene().placements[&second].service.clone();

@@ -53,7 +53,7 @@
 //! description a solver and the interference checker read.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::behavior::compare;
 use super::pose::{Rotation, from_degrees, multiply, normalized, rotate};
@@ -996,17 +996,19 @@ pub(super) fn check_service(
              that is not negative, and stands in order of its instant",
         ));
     }
+    let mut keys = BTreeSet::new();
     let rated = service.ratings.windows(2).all(|r| r[0].at <= r[1].at)
         && service.ratings.iter().all(|r| {
             valid_text(&r.unit)
                 && valid_text(&r.quantity)
                 && valid_text(&r.symbol)
                 && valid_text(&r.source)
+                && keys.insert((&*r.unit, r.at, &*r.quantity))
         });
     if !rated {
         return Err(DocError::Invalid(
             "a measured rating names its unit, its quantity, its symbol and its source, and \
-             stands in order of its instant",
+             stands in order with one reading per unit, instant and quantity",
         ));
     }
     Ok(())

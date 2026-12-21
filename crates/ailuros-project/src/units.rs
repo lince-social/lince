@@ -244,6 +244,14 @@ pub fn record_rating(
             last.at
         )));
     }
+    // A component record links a reading by serial, instant and quantity.
+    if here.service.ratings.iter().rev().take_while(|r| r.at == at)
+        .any(|r| r.unit == now.unit && &*r.quantity == quantity)
+    {
+        return Err(Error::Refused(format!(
+            "{} already has a {quantity} reading at {at}", now.unit
+        )));
+    }
     let mut kept = here.service.clone();
     kept.ratings.push(RatingReading {
         unit: now.unit.clone(),

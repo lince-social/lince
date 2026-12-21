@@ -7,7 +7,7 @@
 //! The observed exchange in [`service`] requires power off, removal, fitting, fresh identification
 //! and an explicit return. A new placement and new serial can record an initial installation.
 //! `Calibrate installation` records the measured pose of the fitted unit, which belongs to that
-//! installation. `Record wear` adds a reading of the unit fitted now. Each is one guarded scene
+//! installation. `Record wear` and `Record rating` add readings to the current unit. Each is one guarded scene
 //! edit through [`apply_edit`](super::apply_edit), answered by `lince_ailuros_project::units`,
 //! and saved in `assembly/scene.json`. A unit installed in two places at once is refused by the
 //! design itself.
@@ -126,13 +126,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    let row = look::wrap_row(w, section);
-    let [quantity, value, symbol] = [
-        ("Wear quantity", "", 64usize),
-        ("Wear value", "", 24),
-        ("Wear symbol", "", 16),
-    ]
-    .map(|(name, initial, max)| {
+    let field = |w: &mut World, row, (name, initial, max): (&str, &str, usize)| {
         let column = look::column(w, row, 2.);
         caption(w, column, name);
         look::input(
@@ -143,7 +137,14 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             initial,
             max,
         )
-    });
+    };
+    let row = look::wrap_row(w, section);
+    let [quantity, value, symbol] = [
+        ("Wear quantity", "", 64usize),
+        ("Wear value", "", 24),
+        ("Wear symbol", "", 16),
+    ]
+    .map(|entry| field(w, row, entry));
     {
         let v = view.clone();
         look::button(w, row, "Record wear", move |w| {
@@ -153,6 +154,27 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 let reading = parse_decimal(value.trim())
                     .ok_or_else(|| format!("{value:?} is not an exact reading"))?;
                 units::record_wear(doc, slot, &quantity, reading, &symbol, when(&at)?)
+                    .map_err(words)
+            });
+        });
+    }
+    let row = look::wrap_row(w, section);
+    let [quantity, value, symbol, source] = [
+        ("Rating quantity", "", 64usize),
+        ("Rating value", "", 24),
+        ("Rating unit", "", 16),
+        ("Rating instrument", "", 128),
+    ]
+    .map(|entry| field(w, row, entry));
+    {
+        let v = view.clone();
+        look::button(w, row, "Record rating", move |w| {
+            let [quantity, value, symbol, source, at] =
+                [quantity, value, symbol, source, instant].map(|field| look::field_text(w, field));
+            run(w, &v, "Record rating", |doc, slot| {
+                let reading = parse_decimal(value.trim())
+                    .ok_or_else(|| format!("{value:?} is not an exact reading"))?;
+                units::record_rating(doc, slot, &quantity, reading, &symbol, &source, when(&at)?)
                     .map_err(words)
             });
         });
@@ -280,7 +302,7 @@ fn installed_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
 }
 
 /// Every unit that stood at the selected placement, each with its whole history wherever it
-/// went: intervals, calibrations and wear.
+/// went, including intervals, calibrations, wear and measured ratings.
 fn history_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);

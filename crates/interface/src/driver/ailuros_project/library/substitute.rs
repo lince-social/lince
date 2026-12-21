@@ -589,7 +589,7 @@ fn seal(d: &Decision) -> Result<String, String> {
         .map(|b| sha256_hex(&b))
         .map_err(|e| e.to_string())
 }
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Review {
     token: Option<String>,
     seen: BTreeSet<&'static str>,
@@ -629,7 +629,12 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) {
         ("Affected designs", 251.),
     ]
     .map(|(label, width)| studies::forms::input(w, row, label, "", width));
-    let review = Rc::new(RefCell::new(Review::default()));
+    // A preview and its five decisions belong to one view of one open session.
+    // Reading this signal also refreshes the impact panel on a preview without a scene edit.
+    type Subject = (
+        lince_content::reactive::Signal<u64>, lince_ailuros_project::Generation, Fields,
+    );
+    let review = w.signal(None::<(Subject, Review)>);
     let row = look::wrap_row(w, panel);
     for action in [
         "Preview substitution",
@@ -645,26 +650,31 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) {
         } else {
             action.to_owned()
         };
-        let (v, review) = (view.clone(), review.clone());
+        let v = view.clone();
         look::button(w, row, &label, move |w| {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open a project first.");
             };
             let entries = fields.map(|f| studies::forms::text(w, f).trim().to_string());
+            let subject = (shared.turn, shared.session.borrow().generation(), entries.clone());
+            let mut book = w.get(review)
+                .filter(|(origin, _)| origin == &subject)
+                .map(|(_, book)| book)
+                .unwrap_or_default();
             let p = match proposal(&shared.session.borrow(), entries) {
                 Ok(p) => p,
                 Err(e) => return v.say(w, e),
             };
             let result = (|| -> Result<(), String> {
                 if action == "Preview substitution" {
-                    review.borrow_mut().show(&p)?;
+                    book.show(&p)?;
+                    w.set(review, Some((subject, book)));
                     v.say(w, p.text());
                 } else if action == "Approve substitution" {
-                    let edit = review.borrow().accept(&p)?;
+                    let edit = book.accept(&p)?;
                     apply_edit(w, &v, &shared, action, edit);
-                    *review.borrow_mut() = Review::default();
+                    w.set(review, None);
                 } else {
-                    let mut book = review.borrow_mut();
                     if book.token != Some(seal(&p.decision)?) {
                         return Err("Preview the current substitution first".into());
                     }
@@ -678,7 +688,9 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) {
                         p.decision.review.assets[i - 1].clone()
                     };
                     book.seen.insert(action);
-                    v.say(w, format!("{text} · reviewed {} of 5", book.seen.len()));
+                    let count = book.seen.len();
+                    w.set(review, Some((subject, book)));
+                    v.say(w, format!("{text} · reviewed {count} of 5"));
                 }
                 Ok(())
             })();
@@ -693,13 +705,19 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) {
             return Arc::from("No project opened.");
         };
         let _ = w.get(shared.turn);
-        let id = studies::forms::text(w, fields[0]);
+        let entries = fields.map(|f| studies::forms::text(w, f).trim().to_string());
         let s = shared.session.borrow();
-        if let Some(saved) = file(id.trim())
+        if let Some(saved) = file(&entries[0])
             .ok()
             .and_then(|p| s.bytes_of(&p))
             .and_then(|b| serde_json::from_slice::<Decision>(b).ok())
         {
+            if saved.id != entries[0] || saved.schema != "ailuros.substitution/1"
+                || saved.reviewed != ASSETS || !saved.review.blocked.is_empty()
+                || saved.selection.is_empty()
+            {
+                return Arc::from("Incomplete substitution record");
+            }
             return Arc::from(format!(
                 "Approved {} · {} {} → {} {} · {} · {}",
                 saved.id,
@@ -711,7 +729,13 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) {
                 saved.impact.join(" | ")
             ));
         }
-        Arc::from(review.borrow().summary.clone())
+        let subject = (shared.turn, s.generation(), entries);
+        w.with(review, |state| match state {
+            Some((origin, book)) if origin == &subject => Arc::from(format!(
+                "{} · reviewed {} of 5", book.summary, book.seen.len()
+            )),
+            _ => Arc::from("Preview the current substitution first"),
+        })
     });
 }
 

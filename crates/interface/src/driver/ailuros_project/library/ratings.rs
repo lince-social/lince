@@ -144,7 +144,61 @@ pub(super) fn snapshot(s: &Session, id: &str) -> Result<Snapshot, String> {
         analysis,
     })
 }
+/// Resolve the evidence against the scene once for the entire record. A saved value
+/// alone cannot establish that a measurement belongs to the claimed installation.
+struct Readings<'a> {
+    by_key: BTreeMap<(&'a str, u64, &'a str), Option<(
+        lince_scene::ids::SlotId, &'a lince_scene::doc::mount::RatingReading,
+    )>>,
+}
+impl<'a> Readings<'a> {
+    fn new(s: &'a Session) -> Self {
+        let mut by_key = BTreeMap::new();
+        for (&slot, placement) in &s.scene().placements {
+            for m in &placement.service.ratings {
+                by_key.entry((&*m.unit, m.at, &*m.quantity))
+                    .and_modify(|entry| *entry = None)
+                    .or_insert(Some((slot, m)));
+            }
+        }
+        Self { by_key }
+    }
+
+    fn observation(
+        &self, serial: &str, at: u64, quantity: &str, conditions: &str, uncertainty: &str,
+    ) -> Result<Observation, String> {
+        let (slot, m) = self.by_key.get(&(serial, at, quantity)).ok_or_else(|| {
+            format!("No {quantity} on {serial} at {at}. Record the physical reading first")
+        })?.ok_or("Ambiguous unit reading at that time")?;
+        Ok(Observation {
+            serial: serial.to_owned(),
+            slot: slot.to_string(),
+            at,
+            quantity: quantity.to_owned(),
+            value: m.value.to_string(),
+            unit: m.symbol.to_string(),
+            source: m.source.to_string(),
+            conditions: conditions.into(),
+            uncertainty: uncertainty.into(),
+        })
+    }
+}
+
 pub(super) fn current(s: &Session, r: &Record) -> Result<Snapshot, String> {
+    if !r.measured.is_empty() {
+        let readings = Readings::new(s);
+        for m in &r.measured {
+            let actual = readings.observation(
+                &m.serial, m.at, &m.quantity, &m.conditions, &m.uncertainty,
+            )?;
+            if &actual != m {
+                return Err(format!(
+                    "The {} reading on {} at {} differs from the physical history",
+                    m.quantity, m.serial, m.at
+                ));
+            }
+        }
+    }
     let snap = snapshot(s, &r.symbol)?;
     if snap.assets.len() != r.assets.len() {
         return Err(format!("{} asset set changed", r.id));
@@ -307,33 +361,16 @@ pub(super) fn parse(
         })
     }
     let mut measured = vec![];
+    let mut readings = None;
     for [serial, time, quantity, conditions, uncertainty] in rows(observations)? {
         let at = time
             .parse::<u64>()
             .map_err(|_| "Give the measurement time from Physical units")?;
-        let mut all = lince_ailuros_project::units::ratings_of(s.scene(), serial)
-            .into_iter()
-            .filter(|m| m.at == at && m.quantity == quantity);
-        let m = all.next().ok_or_else(|| {
-            format!("No {quantity} on {serial} at {time}. Record the physical reading first")
-        })?;
-        if all.next().is_some() {
-            return Err("Ambiguous unit reading at that time".into());
-        }
         if uncertainty != "?" && forms::number(uncertainty)? < 0. {
             return Err("Measurement uncertainty cannot be negative".into());
         }
-        measured.push(Observation {
-            serial: m.serial,
-            slot: m.slot.to_string(),
-            at,
-            quantity: m.quantity,
-            value: m.value.to_string(),
-            unit: m.symbol,
-            source: m.source,
-            conditions: conditions.into(),
-            uncertainty: uncertainty.into(),
-        });
+        let index = readings.get_or_insert_with(|| Readings::new(s));
+        measured.push(index.observation(serial, at, quantity, conditions, uncertainty)?);
     }
     let r = Record {
         schema: SCHEMA.into(),
@@ -626,6 +663,58 @@ pub(super) mod tests {
         s.apply(p).unwrap();
         r
     }
+    #[test]
+    fn only_the_original_unit_reading_supports_an_order_record() {
+        use lince_ailuros_project::{scene::parse_decimal, units};
+        let mut s = divider();
+        let sample = record(&mut s, "base", "R_Test");
+        let mut form = fields(&sample).0;
+        form[0] = "bench".into();
+        let project = s.project().clone();
+        let (_, placements) = super::super::super::placements::place_in(
+            &mut s, &project, None, "Fixture", 1,
+        ).unwrap();
+        let ObjectKey::Placement(slot) = placements[0].key else { panic!("expected a placement") };
+        let install = units::fit(s.scene(), slot, "R-01", 100).unwrap();
+        let p = s.preview(&Edit::Scene(install)).unwrap();
+        s.apply(p).unwrap();
+        let claim = "R-01|110|resistance|25 C|2";
+        assert!(parse(&s, form.clone(), claim).is_err());
+        let reading = units::record_rating(s.scene(), slot, "resistance",
+            parse_decimal("1002").unwrap(), "Ω", "DMM-5", 110).unwrap();
+        let p = s.preview(&Edit::Scene(reading)).unwrap();
+        s.apply(p).unwrap();
+        let r = parse(&s, form, claim).unwrap();
+        assert_eq!(r.measured[0].slot, slot.to_string());
+        assert_eq!(r.measured[0].source, "DMM-5");
+        assert_eq!(r.ratings, sample.ratings);
+        let p = s.preview(&edit(&s, &r).unwrap()).unwrap();
+        s.apply(p).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("measured.ailuros");
+        s.save_revision(&file, Expectation::absent()).unwrap().receipt().unwrap();
+        let mut a = Archive::open_path(&file).unwrap();
+        let (s, _) = Session::open(&mut a, Limits::DEFAULT).unwrap();
+        let saved = read(&s, "bench").unwrap();
+        assert_eq!(saved, r);
+        assert!(current(&s, &saved).is_ok());
+        for i in 0..7 {
+            let mut other = saved.clone();
+            let m = &mut other.measured[0];
+            match i {
+                0 => m.serial = "R-02".into(),
+                1 => m.slot = "other".into(),
+                2 => m.at += 1,
+                3 => m.quantity = "inductance".into(),
+                4 => m.value = "1003".into(),
+                5 => m.unit = "kΩ".into(),
+                _ => m.source = "other".into(),
+            }
+            assert!(current(&s, &other).is_err());
+            assert!(describe(&s, &other).contains("Historical revision"));
+        }
+    }
+
     #[test]
     fn supplier_limits_do_not_create_a_model() {
         let mut s = divider();

@@ -5880,6 +5880,39 @@
      "tolerance": "exact",
      "evidence": "Revision, worker identity, inputs, observed values and first failing comparison",
      "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Select the return pin on the split symbol in the installed editor",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_new_component"
+     },
+     "positive": "Assign the alternate VREF function to VIN, move RET to unit 2 and select terminal 3",
+     "failure": "A too-small body cannot accept the next pin and the alternate must never move to RET",
+     "expected": "Unit 1 retains VIN and SENSE, unit 2 highlights RET pin 3 and pad 3 in the component drawing",
+     "independent": "Read the three pin and pad numbers from the authored J1 drawing and the explicit unit assignment.",
+     "units": "named terminal, unit, pad and alternate function",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Trace a mirrored land to its sheet pin",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/ailuros_board_from_sheet.rs",
+       "name": "the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside"
+      }
+     },
+     "positive": "Route the divider and flip the second resistor to the back",
+     "failure": "Reject the old top-face pick, pre-flip coordinate and front trace to R2.2",
+     "expected": "Underside R2.2 maps to the original sheet pin at (18.6,13.81) and the old front connection opens",
+     "independent": "Reflect the old 8.73 mm ordinate about 11.27 mm to obtain 13.81 mm.",
+     "units": "mm, copper side, pin, connectivity",
+     "tolerance": "exact on the nm grid",
+     "evidence": "ECAD route, pick and cross-probe assertions",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
     }
    ]
   },
@@ -5946,6 +5979,39 @@
      "tolerance": "1e-8 Ω",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Separate a physical resistance from the family and order limits in the installed editor",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_component_orders"
+     },
+     "positive": "Install R-01, take a sourced 1002 Ω reading at 110 and link the evidence to the stock record",
+     "failure": "Refuse a reading before installation, a duplicate at 110 and a reference to instant 109",
+     "expected": "Keep 1002 ±2 Ω on R-01, 1 kΩ ±0.01 kΩ on A1 and 250 ±5 mW on the family with independent asset terms and explicit analysis limits",
+     "independent": "2% of 250 is 5 and 1% of 1 is 0.01. The hand-entered DMM value differs from the nominal by 2 Ω.",
+     "units": "Ω, kΩ, mW, seconds and instrument identity",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Require the exact physical history behind each observation",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/library/ratings.rs",
+       "name": "only_the_original_unit_reading_supports_an_order_record"
+      }
+     },
+     "positive": "Save and reopen the divider with one installed resistor measurement and two supplier limits",
+     "failure": "Change one of serial, placement, time, quantity, value, unit or instrument independently",
+     "expected": "Only the original observation is current, every alteration is historical",
+     "independent": "Read the stamped measurement from the installation and compare with the stored component record after reopening.",
+     "units": "serial, placement, seconds, resistance and source",
+     "tolerance": "exact",
+     "evidence": "Interface test results and the seven rejected record variants",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
     }
    ]
   },
@@ -5993,6 +6059,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
+    },
+    {
+     "claim": "Review one order substitution after previewing a wider scope",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_component_orders"
+     },
+     "positive": "Inspect R1, change to the whole sheet, then review the five assets for R1 and approve",
+     "failure": "Reject approval before part review and reject the old approval after a scope change",
+     "expected": "One then two purchases in the previews, five separate decisions on R1, one approval and the original unit reading intact",
+     "independent": "Divider contains R1 and R2 of the same part and a connector. A single reference can affect only one resistor.",
+     "units": "occurrences, order codes, pin names and independent review count",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_0JVPVQSVBG9H2ZMYNPZEBNHVPH"
     }
    ]

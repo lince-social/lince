@@ -1,0 +1,164 @@
+# Take a rating on one serial. Keep supplier limits and a built unit separate during substitution.
+case ailuros_component_orders
+tags ailuros-journey
+timeout 270
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Orders"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Orders*"
+
+click button "Place in Workspace" in "Ailuros Project"
+wait for label "Design placements" in "Ailuros Project" value "1 placement(s) of 1 design revision(s) · 0 with a unit installed now"
+click field "Placement number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Select placement" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "no unit installed at placement *"
+click field "Unit serial" in "Ailuros Project"
+key Ctrl+A
+type "R-01"
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click button "Install unit" in "Ailuros Project"
+wait for label "Installed unit" in "Ailuros Project" value "R-01 since 100 at placement *"
+
+click field "Rating quantity" in "Ailuros Project"
+key Ctrl+A
+type "resistance"
+click field "Rating value" in "Ailuros Project"
+key Ctrl+A
+type "1002"
+click field "Rating unit" in "Ailuros Project"
+key Ctrl+A
+type "Ω"
+click field "Rating instrument" in "Ailuros Project"
+key Ctrl+A
+type "DMM-5"
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "99"
+click button "Record rating" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Record rating was refused: R-01 was installed here at 100; a rating at 99 was measured before it arrived"
+click field "At instant" in "Ailuros Project"
+key Ctrl+A
+type "110"
+click button "Record rating" in "Ailuros Project"
+wait for label "Unit history" in "Ailuros Project" value "*R-01 rating at 110: resistance 1002 Ω at * · measured with DMM-5*"
+click field "Rating value" in "Ailuros Project"
+key Ctrl+A
+type "999"
+click button "Record rating" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Record rating was refused: R-01 already has a resistance reading at 110"
+
+# The family limit has a 5 mW tolerance. The order value has a 10 Ω tolerance.
+click field "Component record" in "Ailuros Project"
+key Ctrl+A
+type "stock"
+click field "Accepted symbol" in "Ailuros Project"
+key Ctrl+A
+type "R_Test"
+click field "Supplier family" in "Ailuros Project"
+key Ctrl+A
+type "resistive"
+click field "Part revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Manufacturer" in "Ailuros Project"
+key Ctrl+A
+type "maker"
+click field "Manufacturer reference" in "Ailuros Project"
+key Ctrl+A
+type "table-3"
+click field "Component function" in "Ailuros Project"
+key Ctrl+A
+type "divider"
+click field "Order codes" in "Ailuros Project"
+key Ctrl+A
+type "A1|axial|17|store receipt"
+click field "Supplier ratings" in "Ailuros Project"
+key Ctrl+A
+type "*|power|max|250|mW|2%|25 C|section 4; A1|resistance|nominal|1|kΩ|1%|25 C|table 8"
+click field "Asset permissions" in "Ailuros Project"
+key Ctrl+A
+type "symbol|a|author|local|yes yes yes no|terms 1; footprint|b|land designer|local|yes yes yes yes|terms 2"
+click field "Unit readings" in "Ailuros Project"
+key Ctrl+A
+type "R-01|109|resistance|25 C|2"
+click button "Save component record" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "No resistance on R-01 at 109. Record the physical reading first"
+click field "Unit readings" in "Ailuros Project"
+key Ctrl+A
+type "R-01|110|resistance|25 C|2"
+click button "Save component record" in "Ailuros Project"
+wait for label "Stored component ratings" in "Ailuros Project" value "Records · stock | Ailuros:R_Test · resistive revision 1 · maker table-3 · divider*Supplier family · power max 250 mW ±5 mW · 25 C · section 4*Supplier A1 · resistance nominal 1 kΩ ±0.01 kΩ · 25 C · table 8*Measured only on R-01 at 110 · resistance 1002 ±2 Ω · 25 C · DMM-5*author*terms 1*land designer*terms 2*Symbol and footprint placeable*DC and transient unavailable*"
+
+click field "Component record" in "Ailuros Project"
+key Ctrl+A
+type "new"
+click field "Part revision" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Order codes" in "Ailuros Project"
+key Ctrl+A
+type "A1|axial|21|store receipt"
+click field "Unit readings" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+click button "Save component record" in "Ailuros Project"
+wait for label "Stored component ratings" in "Ailuros Project" value "Records · new, stock | Ailuros:R_Test · resistive revision 2 · maker table-3 · divider*"
+
+# Changing scope invalidates the displayed preview. Review only one occurrence.
+click field "Approval name" in "Ailuros Project"
+key Ctrl+A
+type "review"
+click field "Original order" in "Ailuros Project"
+key Ctrl+A
+type "stock A1"
+click field "Candidate order" in "Ailuros Project"
+key Ctrl+A
+type "new A1"
+click field "Affected designs" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click button "Preview substitution" in "Ailuros Project"
+wait for label "Substitution impact" in "Ailuros Project" value "stock A1 → new A1 · R1 *Purchases · 1 × A1 → 1 × A1*Circuit *R1.1*Pin partition, routed pads, placements and existing nets retained*reviewed 0 of 5"
+click button "Approve substitution" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Review part first"
+click button "Review part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*reviewed 1 of 5"
+click field "Affected designs" in "Ailuros Project"
+key Ctrl+A
+type "divider.kicad_sch"
+wait for label "Substitution impact" in "Ailuros Project" value "Preview the current substitution first"
+click button "Approve substitution" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Preview the selections again. The inputs changed"
+click button "Preview substitution" in "Ailuros Project"
+wait for label "Substitution impact" in "Ailuros Project" value "stock A1 → new A1 · *R1 *Purchases · 2 × A1 → 2 × A1*reviewed 0 of 5"
+click field "Affected designs" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click button "Preview substitution" in "Ailuros Project"
+click button "Review part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*reviewed 1 of 5"
+click button "Review symbol" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*reviewed 2 of 5"
+click button "Review footprint" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*reviewed 3 of 5"
+click button "Review solid" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*reviewed 4 of 5"
+click button "Review simulation" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*reviewed 5 of 5"
+wait for label "Substitution impact" in "Ailuros Project" value "stock A1 → new A1 · R1 *reviewed 5 of 5"
+expect label "Substitution impact" in "Ailuros Project" painted
+snapshot "reviewed-order"
+click button "Approve substitution" in "Ailuros Project"
+wait for label "Substitution impact" in "Ailuros Project" value "Approved review · stock A1 → new A1 · R1 *Circuit *R1.1*"
+click field "Component record" in "Ailuros Project"
+key Ctrl+A
+type "stock"
+click button "Load component record" in "Ailuros Project"
+wait for label "Stored component ratings" in "Ailuros Project" value "Records · new, stock | Ailuros:R_Test · resistive revision 1*Measured only on R-01 at 110 · resistance 1002 ±2 Ω · 25 C · DMM-5*"

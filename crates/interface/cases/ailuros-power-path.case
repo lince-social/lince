@@ -241,3 +241,26 @@ click button "Remove timing limit" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "SDA: the rise limit is removed*"
 click button "Set source schedule" in "Ailuros Project"
 wait for label "Experiment timing and schedule" in "Ailuros Project" value "experiments/Harness.power.json*169.46 ns · no limit stated · margin unknown*2 interval(s), 18000 J (5 Wh)*"
+
+# Typing alone must refresh the report without touching the saved project.
+click field "Experiment" in "Ailuros Project"
+key Ctrl+A
+type "Missing"
+wait for label "Experiment timing and schedule" in "Ailuros Project" value "the project has no experiment *Missing*"
+click field "Experiment" in "Ailuros Project"
+key Ctrl+A
+type "Harness"
+wait for label "Experiment timing and schedule" in "Ailuros Project" value "experiments/Harness.power.json*169.46 ns · no limit stated · margin unknown*2 interval(s), 18000 J (5 Wh)*"
+
+# From 5 V times 2 A, the load receives 4.8 V times 2 A. The loop dissipates
+# the other 0.4 W. All the lines must withdraw that verdict on invalid input.
+wait for label "Energy and losses" in "Ailuros Project" value "source 2.0000 A, 10.0000 W · loads 9.6000 W · conversion 0.0000 W · conduction 0.4000 W*"
+click field "Ambient (°C)" in "Ailuros Project"
+key Ctrl+A
+type "-300"
+wait for label "Power tree" in "Ailuros Project" value "not accounted: *-300 °C is not an ambient temperature*"
+wait for label "Energy and losses" in "Ailuros Project" value "not accounted: *-300 °C is not an ambient temperature*"
+click field "Ambient (°C)" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+wait for label "Energy and losses" in "Ailuros Project" value "source 2.0000 A, 10.0000 W · loads 9.6000 W · conversion 0.0000 W · conduction 0.4000 W*"

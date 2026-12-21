@@ -1348,11 +1348,12 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("no project opened");
             };
             let _ = w.get(shared.turn);
-            let id = look::field_text(w, experiment);
+            let typed = super::studies::forms::text(w, experiment);
+            let id = typed.trim();
             if id.is_empty() {
                 return Arc::from("name the experiment whose limits and schedule to state");
             }
-            Arc::from(experiment_line(&shared.session.borrow(), &id))
+            Arc::from(experiment_line(&shared.session.borrow(), id))
         });
     }
     energy::controls(w, section, view, experiment);
@@ -1372,19 +1373,24 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             done(w, &v, &shared, said);
         });
     }
+    // All six lines describe one solve at the selected temperature. Editing
+    // the ambient alone changes the preview, never the retained evidence.
+    let v = view.clone();
+    let account = w.memo(move |w| -> Result<Rc<Account>, Arc<str>> {
+        let Some(shared) = v.shared(w) else {
+            return Err(Arc::from("no project opened"));
+        };
+        let _ = w.get(shared.turn);
+        let text = super::studies::forms::text(w, ambient);
+        ambient_of(&text)
+            .and_then(|t| account_in(&shared.session.borrow(), t))
+            .map(Rc::new)
+            .map_err(|why| Arc::from(format!("not accounted: {why}")))
+    });
     let accounted = |w: &mut World, name: &str, line: fn(&Account) -> String| {
-        let v = view.clone();
-        look::status(w, section, name, move |w| {
-            let Some(shared) = v.shared(w) else {
-                return Arc::from("no project opened");
-            };
-            let _ = w.get(shared.turn);
-            let said = ambient_of(&look::field_text(w, ambient))
-                .and_then(|t| account_in(&shared.session.borrow(), t));
-            match said {
-                Ok(a) => Arc::from(line(&a)),
-                Err(why) => Arc::from(format!("not accounted: {why}")),
-            }
+        look::status(w, section, name, move |w| match w.read(account) {
+            Ok(a) => Arc::from(line(&a)),
+            Err(why) => why,
         });
     };
     accounted(w, "Power tree", Account::tree_line);

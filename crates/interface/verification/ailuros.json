@@ -8217,6 +8217,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
+    },
+    {
+     "claim": "Reconcile the source, load and return while editing ambient temperature",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_power_path"
+     },
+     "positive": "Trace the closed supply at 2 A and clear an invalid ambient preview without changing the load.",
+     "failure": "Changing only the ambient field to −300 °C must withdraw the tree and energy verdict together.",
+     "expected": "The source supplies 10 W, the load takes 9.6 W and the loop conducts away 0.4 W before and after clearing the field.",
+     "independent": "Compute 5 V × 2 A, 4.8 V × 2 A and (2 A)² × 0.10 Ω independently of the displayed account.",
+     "units": "W",
+     "tolerance": "exact at four displayed decimal places",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_B18KWB46CMCCEJXRHZRG0CY729"
     }
    ]
   },

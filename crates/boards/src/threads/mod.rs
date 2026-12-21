@@ -524,7 +524,7 @@ pub fn thread_view(
         focus: Rc::new(move |w: &mut World| {
             let field = s3.composer.field.get();
             if w.rows.is_live(field) {
-                w.set_focus(Some(field));
+                w.focus_field(field);
             }
         }),
         open: Rc::new(move |w: &mut World, record| s4.open(w, record)),

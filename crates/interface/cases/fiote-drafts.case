@@ -31,6 +31,19 @@ wait rest
 expect field "Message" in "Fiote Castle" above button "Send" in "Fiote Castle" gap 7 within 2
 snapshot "new-edited"
 expect button "Send" in "Fiote Castle" inside
+
+# Setup leaves this draft unsent. Returning with the pointer must show
+# the insertion point even before the first key is pressed.
+key Enter
+wait for field "Search providers" in "Fiote Castle"
+click button "← New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect list "Threads" in "Fiote Castle" value "1 thread"
+wait rest
+expect field "Message" in "Fiote Castle" above button "Send" in "Fiote Castle" gap 7 within 2
+snapshot "new-restored"
+type " Now."
+wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details. Now."
 key Ctrl+A
 key Backspace
 wait for field "Message" in "Fiote Castle" value ""
@@ -61,6 +74,16 @@ wait rest
 expect field "Message" in "Fiote Castle" above button "Send message" in "Fiote Castle" gap 3 within 2
 snapshot "existing-edited"
 expect button "Send message" in "Fiote Castle" inside
+
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "← Thread 1" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+wait rest
+expect field "Message" in "Fiote Castle" above button "Send message" in "Fiote Castle" gap 3 within 2
+snapshot "existing-restored"
+type " Now."
+wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details. Now."
 key Ctrl+A
 key Backspace
 wait for field "Message" in "Fiote Castle" value ""

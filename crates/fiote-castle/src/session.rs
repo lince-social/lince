@@ -1424,7 +1424,7 @@ impl Panel {
                     self.open_new(w);
                 } else if w.rows.is_live(field) {
                     w.set(self.drawer, false);
-                    w.set_focus(Some(field));
+                    w.focus_field(field);
                 }
                 true
             }

@@ -1052,7 +1052,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     // The caret is in the message, unless the person is in Search or going there (Ctrl+F).
     let search = p.search.get();
     if p.refocus.get() != Refocus::Search && w.focus.map(|f| f.1) != Some(search) {
-        w.set_focus(Some(field));
+        w.focus_field(field);
     }
 }
 

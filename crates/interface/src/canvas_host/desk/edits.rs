@@ -448,7 +448,7 @@ impl Session {
                     None
                 } else {
                     let to = pieces.ids.get(target).ok_or(
-                        "The Square's target is missing. Nothing changed. Retry the whole edit \
+                        "The button needs something to show or hide. Nothing changed. Retry the whole edit \
                          with a separate piece whose id matches the target, or link to an \
                          existing piece from the sketch. Use kind \"text\" for a new label.",
                     )?;

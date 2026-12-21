@@ -47,13 +47,17 @@ pub(super) const SAVE: &str = r#"Nothing was saved. Call lince_workspace with {"
 
 /// Keep the provider's retry instructions in the expandable transcript.
 /// Leave ordinary desktop errors and permission decisions alone.
-pub(super) fn failure_preview(reason: &str) -> Option<&'static str> {
+pub(super) fn failure_preview(reason: &str) -> Option<&str> {
     if reason == SAVE {
         Some(
             "Fiote needs to check the group again before saving. Your changes are still on the canvas.",
         )
     } else if reason.ends_with(BUILD) {
         Some("Fiote sent an invalid workspace request. Nothing changed on the canvas.")
+    } else if let Some((summary, _)) = reason.split_once(" Retry the whole edit ")
+        && summary.ends_with("Nothing changed.")
+    {
+        Some(summary)
     } else {
         None
     }
@@ -234,6 +238,19 @@ To keep an existing component, inspect again. Save the current group with {"op":
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rejected_card_explains_the_problem_without_provider_instructions() {
+        for why in [
+            "The button needs a visible label.",
+            "The button needs something to show or hide.",
+        ] {
+            let summary = format!("{why} Nothing changed.");
+            let reason = format!("{summary} Retry the whole edit with both pieces.");
+            assert_eq!(failure_preview(&reason), Some(summary.as_str()));
+        }
+        assert_eq!(failure_preview("The workspace changed."), None);
+    }
 
     #[test]
     fn the_sketch_summary_counts_only_verified_controls_without_copying_their_text() {

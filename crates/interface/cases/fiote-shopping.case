@@ -1,0 +1,87 @@
+# Each item's button hides an editable note. The person can keep typing
+# in the second item while the first is hidden.
+case fiote_shopping
+tags fiote
+output 1600x900
+timeout 35
+patience 12
+limit 270
+provider scripted
+data "fiote-shopping"
+
+place "Fiote Castle"
+wait for group "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+type "Make me a shopping list right here with Milk and Apples. I want to edit each item and hide it when I buy it."
+key Enter
+wait for button "More ways" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+wait for field "Endpoint" in "Fiote Castle"
+click field "Endpoint" in "Fiote Castle"
+type "{provider}"
+click button "Connect endpoint" in "Fiote Castle"
+wait gone button "Connect endpoint" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect field "Message" in "Fiote Castle" value "Make me a shopping list*"
+key Enter
+wait for button "Allow here" in "Fiote Castle"
+expect field "Editable text in Sand" absent
+click button "Allow here" in "Fiote Castle"
+wait for label "Your shopping list is ready." in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait for label "2 editable notes · 2 toggle buttons" in "Fiote Castle"
+expect field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "Milk"
+expect field "Editable text in Sand" #2 value "Apples"
+expect button "Toggle item 1" inside
+expect button "Toggle item 2" inside
+wait rest
+snapshot "list"
+click field "Editable text in Sand" #1
+key Ctrl+A
+type "Oat milk"
+wait for field "Editable text in Sand" #1 value "Oat milk"
+click button "Toggle item 1"
+wait for field "Editable text in Sand" showing 1
+wait rest
+snapshot "one"
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "Pears"
+wait for field "Editable text in Sand" #2 value "Pears"
+click button "Toggle item 2"
+wait for field "Editable text in Sand" showing 0
+wait rest
+snapshot "none"
+click button "Toggle item 1"
+wait for field "Editable text in Sand" showing 1
+expect field "Editable text in Sand" #1 value "Oat milk"
+wait rest
+snapshot "first"
+click button "Toggle item 2"
+wait for field "Editable text in Sand" showing 2
+expect field "Editable text in Sand" #1 value "Oat milk"
+expect field "Editable text in Sand" #2 value "Pears"
+wait rest
+snapshot "both"
+
+# Keep the edited items and both links as one reusable component.
+edit on
+wait for group "Edit panel"
+wait rest
+click group "Editable text" #1
+wait rest
+key Ctrl+Shift+S
+wait for field "Castle name"
+wait for label "Castle contents" value "4 items*"
+click field "Castle name"
+key Ctrl+A
+type "Groceries"
+key Enter
+wait for button "Add copy"
+wait rest
+snapshot "saved"
+edit off
+wait gone group "Edit panel"
+wait rest
+expect field "Editable text in Sand" count 2

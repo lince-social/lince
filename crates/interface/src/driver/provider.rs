@@ -345,9 +345,10 @@ enum Answer {
     Workspace(&'static str, Value),
 }
 
-/// Reproduce a real model's mistake. It appended "copy" to the source
-/// name and kept retrying after a rejected add. The next turn can recover.
-fn packing_list(body: &Value, said: &str) -> Answer {
+/// The shopping list hides a note while keeping it editable. The packing
+/// list reproduces a model appending "copy" to the saved name and retrying
+/// after a rejected add. The next turn can recover.
+fn editable_list(body: &Value, said: &str) -> Answer {
     let Some(messages) = body["messages"].as_array() else {
         return Answer::Fail;
     };
@@ -355,7 +356,9 @@ fn packing_list(body: &Value, said: &str) -> Answer {
         return Answer::Fail;
     };
     if last["role"] == "user" {
-        let id = if said.contains("save the packing list") {
+        let id = if said.contains("shopping list") {
+            "read_shopping"
+        } else if said.contains("save the packing list") {
             "read_changes"
         } else if said.contains("saved packing list") {
             "read_again"
@@ -392,6 +395,18 @@ fn packing_list(body: &Value, said: &str) -> Answer {
         .map(Vec::as_slice)
         .unwrap_or_default();
     match call {
+        "read_shopping" if pieces.is_empty() => Answer::Workspace(
+            "make_shopping",
+            json!({"op":"edit","revision":revision,"pieces":[
+                {"kind":"note","id":"first","text":"Milk"},
+                {"kind":"square","id":"b1","text":"Toggle item 1","target":"first"},
+                {"kind":"note","id":"second","text":"Apples"},
+                {"kind":"square","id":"b2","text":"Toggle item 2","target":"second"}
+            ]}),
+        ),
+        "make_shopping" if result["on_canvas"] == "2 editable notes · 2 toggle buttons" => {
+            Answer::Reply(vec!["Your shopping list is ready.".into()], Duration::ZERO)
+        }
         "read_canvas" if pieces.is_empty() => Answer::Workspace(
             "make_list",
             json!({"op":"edit","revision":revision,"pieces":[
@@ -705,8 +720,8 @@ fn chat(
         project_card(body, false)
     } else if lower.contains("save the project card") {
         project_card(body, true)
-    } else if lower.contains("packing list") {
-        packing_list(body, &lower)
+    } else if lower.contains("packing list") || lower.contains("shopping list") {
+        editable_list(body, &lower)
     } else {
         answer(&said, &model, failed_once)
     };

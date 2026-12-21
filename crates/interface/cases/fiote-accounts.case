@@ -71,6 +71,16 @@ click button "Design" in "To"
 key Escape
 wait gone button "Automatic" in "To"
 wait for combo "In" in "Fiote Castle" value "Design's own threads"
+wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"
+click combo "Model for Design" in "Fiote Castle"
+wait for field "Search Model for Design" in "Model for Design choices" focused
+type "careful-2"
+wait gone row "Scripted Brisk*" in "Model for Design choices"
+expect row "Scripted Careful*/v1/blue" in "Model for Design choices" shown
+expect row "Scripted Careful*/v1/green" in "Model for Design choices" shown
+key Escape
+wait gone field "Search Model for Design" in "Model for Design choices"
+expect combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"
 click field "Message" in "Fiote Castle"
 type "Which endpoint first?"
 key Enter
@@ -139,7 +149,14 @@ click check "Chat only for Design" in "Fiote Castle"
 wait for check "Chat only for Design" in "Fiote Castle" checked
 wait rest
 snapshot "thread-blue"
-choose combo "Model for Design" in "Fiote Castle" "Scripted Brisk*/v1/green*"
+click combo "Model for Design" in "Fiote Castle"
+wait for field "Search Model for Design" in "Model for Design choices" focused
+type "green"
+wait gone row "Scripted Careful*/v1/blue" in "Model for Design choices"
+wait for row "Scripted Brisk*/v1/green" in "Model for Design choices"
+wait rest
+snapshot "thread-models"
+click row "Scripted Brisk*/v1/green" in "Model for Design choices"
 wait for combo "Model for Design" in "Fiote Castle" value "Scripted Brisk*/v1/green*"
 expect check "Chat only for Design" in "Fiote Castle" checked
 key Escape

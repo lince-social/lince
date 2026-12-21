@@ -1000,19 +1000,27 @@ impl<'a> ThreadModel<'a> {
     }
 }
 
-/// Every model this computer's accounts offer.
-fn thread_models(accounts: &Value) -> Vec<ModelOffer> {
+/// New thread, Thread details and the Fiote editor all show the same
+/// accounts, with each account's starred models first.
+fn model_offers(accounts: &Value) -> Rc<[ModelOffer]> {
     let mut out = Vec::new();
     for a in array(accounts) {
-        for m in array(&a["models"]) {
+        if matches!(text(a, "state"), "found" | "pending") {
+            continue;
+        }
+        let label = settings::account_label(a);
+        let favorites = array(&a["favorites"]);
+        let mut models: Vec<_> = array(&a["models"]).iter().collect();
+        models.sort_by_key(|m| !favorites.iter().any(|f| f == &m["id"]));
+        for m in models {
             let model = text(m, "id").to_owned();
             let name = match text(m, "name") {
-                "" => model.clone(),
-                name => name.to_owned(),
+                "" => &model,
+                name => name,
             };
             out.push(ModelOffer {
                 account: text(a, "id").to_owned(),
-                name: format!("{name} · {}", text(a, "provider_label")),
+                name: format!("{name} · {label}"),
                 levels: array(&m["reasoning"])
                     .iter()
                     .filter_map(|r| r.as_str().map(str::to_owned))
@@ -1022,14 +1030,59 @@ fn thread_models(accounts: &Value) -> Vec<ModelOffer> {
             });
         }
     }
-    out
+    out.into()
 }
 
-/// Keep long account names and addresses clear of the marker. The dropdown,
-/// its accessible value and the tooltip still have the full account name.
-fn thread_model_combo(w: &mut World, combo: NodeIdx, selected: Option<&ModelOffer>) {
-    quiet_combo(w, combo);
-    if let Some(offer) = selected {
+fn model_choices(
+    offers: &[ModelOffer],
+    account: &str,
+    model: &str,
+) -> Vec<settings::parts::Choice> {
+    offers
+        .iter()
+        .map(|offer| settings::parts::Choice {
+            key: format!("{}\n{}", offer.account, offer.model),
+            name: offer.name.clone(),
+            detail: offer.model.clone(),
+            current: offer.account == account && offer.model == model,
+        })
+        .collect()
+}
+
+/// Use the same searchable rows as Settings. A long account address can
+/// wrap there without running into the next choice. The closed field stays
+/// one line with a tooltip and the complete accessible value.
+fn thread_model_picker(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    selected: &ThreadModel<'_>,
+    offers: &Rc<[ModelOffer]>,
+    choose: impl Fn(&mut World, &ModelOffer) + 'static,
+) {
+    let current = selected.index(offers).and_then(|i| offers.get(i));
+    let shown: Arc<str> = current
+        .map_or(selected.placeholder(), |o| o.name.as_str())
+        .into();
+    let (account, model) = (selected.account.to_owned(), selected.model.to_owned());
+    let (list, options) = (offers.clone(), offers.clone());
+    let combo = settings::parts::picker(
+        w,
+        parent,
+        &format!("Model for {name}"),
+        move |_| shown.clone(),
+        Rc::new(move |_| model_choices(&list, &account, &model)),
+        Rc::new(move |w, choice| {
+            if let Some((account, model)) = choice.key.split_once('\n')
+                && let Some(offer) = options
+                    .iter()
+                    .find(|o| o.account == account && o.model == model)
+            {
+                choose(w, offer);
+            }
+        }),
+    );
+    if let Some(offer) = current {
         look::tip(w, combo, &offer.name, false);
     }
     let caption = w.rows.children(combo).next();

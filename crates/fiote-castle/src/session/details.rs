@@ -358,7 +358,7 @@ fn choices(
                 ..Default::default()
             },
         );
-        let offered = thread_models(accounts);
+        let offered = model_offers(accounts);
         let has_actions = selected.overridden || can_choose_chat || !offered.is_empty();
         // Its repair on the text column, as Browse's.
         if let Some(lacks) = lacks {
@@ -416,43 +416,28 @@ fn choices(
         });
         let base = choice.clone();
         let current = selected.index(&offered);
-        let names: Vec<Arc<str>> = offered.iter().map(|o| Arc::from(o.name.as_str())).collect();
-        let (q, thread_id, list) = (p.clone(), thread.to_owned(), offered.clone());
-        let combo = lince_controls::dropdown(
-            w,
-            line,
-            lince_controls::DropdownDef {
-                name: &format!("Model for {name}"),
-                placeholder: selected.placeholder(),
-            },
-            move |_| names.clone(),
-            move |_| current,
-            move |w, i| {
-                let Some(offer) = list.get(i) else {
-                    return;
-                };
-                let mut choice = base.clone();
-                choice["account"] = offer.account.clone().into();
-                choice["model"] = offer.model.clone().into();
-                if !offer.fast {
-                    choice["fast"] = false.into();
-                }
-                // Keep the thinking when the new model offers it; otherwise say so.
-                let keep = choice["reasoning"]
-                    .as_str()
-                    .is_some_and(|r| offer.levels.iter().any(|l| l == r));
-                if !keep && !choice["reasoning"].is_null() {
-                    choice["reasoning"] = Value::Null;
-                    w.set(q.status, "Thinking is now Automatic".into());
-                }
-                q.call(
-                    w,
-                    "ThreadChoose",
-                    json!({"thread":thread_id,"choice":choice}),
-                );
-            },
-        );
-        thread_model_combo(w, combo, current.and_then(|i| offered.get(i)));
+        let (q, thread_id) = (p.clone(), thread.to_owned());
+        thread_model_picker(w, line, name, &selected, &offered, move |w, offer| {
+            let mut choice = base.clone();
+            choice["account"] = offer.account.clone().into();
+            choice["model"] = offer.model.clone().into();
+            if !offer.fast {
+                choice["fast"] = false.into();
+            }
+            // Keep the thinking when the new model offers it; otherwise say so.
+            let keep = choice["reasoning"]
+                .as_str()
+                .is_some_and(|r| offer.levels.iter().any(|l| l == r));
+            if !keep && !choice["reasoning"].is_null() {
+                choice["reasoning"] = Value::Null;
+                w.set(q.status, "Thinking is now Automatic".into());
+            }
+            q.call(
+                w,
+                "ThreadChoose",
+                json!({"thread":thread_id,"choice":choice}),
+            );
+        });
         let now = current.and_then(|i| offered.get(i)).cloned();
         if let Some(offer) = now.as_ref().filter(|o| o.fast) {
             let on = choice["fast"] == true;

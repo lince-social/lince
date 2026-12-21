@@ -634,7 +634,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
             .map(|s| fiotes(&s.visible))
             .unwrap_or_default();
         let fresh = panel.fresh.borrow().clone();
-        let all = thread_models(&accounts);
+        let all = model_offers(&accounts);
         let stacked = w.read(stacked);
         let no_account = accounts.as_array().is_some_and(Vec::is_empty);
         w.untrack(|w| {
@@ -730,8 +730,12 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                     &name,
                 );
                 let choice = fresh.choices.get(id);
-                let saved = dashboards.as_ref().map(|s| array(&s.visible["fiotes"])).unwrap_or_default();
-                let selected = ThreadModel::resolve(&accounts, saved, id, choice.unwrap_or(&Value::Null));
+                let saved = dashboards
+                    .as_ref()
+                    .map(|s| array(&s.visible["fiotes"]))
+                    .unwrap_or_default();
+                let selected =
+                    ThreadModel::resolve(&accounts, saved, id, choice.unwrap_or(&Value::Null));
                 let at = selected.index(&all);
                 let thinking = selected.reasoning;
                 if thinking.is_some() || at.is_some_and(|i| !all[i].levels.is_empty()) {
@@ -750,33 +754,22 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                         model_row,
                         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                         look::text(look::BODY, SECONDARY),
-                        if selected.model.is_empty() { "Its model" } else { selected.model },
+                        if selected.model.is_empty() {
+                            "Its model"
+                        } else {
+                            selected.model
+                        },
                     );
                 } else {
-                    let names: Vec<Arc<str>> =
-                        all.iter().map(|o| Arc::from(o.name.as_str())).collect();
-                    let (q, fiote, list) = (panel.clone(), id.clone(), all.clone());
-                    let combo = lince_controls::dropdown(
-                        w,
-                        model_row,
-                        lince_controls::DropdownDef {
-                            name: &format!("Model for {name}"),
-                            placeholder: selected.placeholder(),
-                        },
-                        move |_| names.clone(),
-                        move |_| at,
-                        move |w, i| {
-                            if let Some(offer) = list.get(i) {
-                                q.fresh.borrow_mut().choices.insert(
-                                    fiote.clone(),
-                                    json!({"fiote":fiote,"account":offer.account,"model":offer.model,
-                                        "reasoning":null,"fast":false}),
-                                );
-                                w.notify(changed.id);
-                            }
-                        },
-                    );
-                    thread_model_combo(w, combo, at.and_then(|i| all.get(i)));
+                    let (q, fiote) = (panel.clone(), id.clone());
+                    thread_model_picker(w, model_row, &name, &selected, &all, move |w, offer| {
+                        q.fresh.borrow_mut().choices.insert(
+                            fiote.clone(),
+                            json!({"fiote":fiote,"account":offer.account,"model":offer.model,
+                                "reasoning":null,"fast":false}),
+                        );
+                        w.notify(changed.id);
+                    });
                 }
                 let chat_only = fresh.chat_only.contains(id);
                 if chat_only || uses_model(&accounts, id) {
@@ -1244,6 +1237,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_model_picker_keeps_favorites_first_and_searchable_by_id_on_each_account() {
+        let accounts = json!([
+            {"id":"a","provider_label":"Blue","models":[{"id":"small"},{"id":"large","name":"Careful"}],
+             "favorites":["large"]},
+            {"id":"b","provider_label":"Green","models":[{"id":"large","name":"Careful"}]},
+            {"id":"c","state":"pending","models":[{"id":"waiting"}]}
+        ]);
+        let choices = model_choices(&model_offers(&accounts), "b", "large");
+        assert_eq!(choices.len(), 3);
+        assert_eq!(choices[0].name, "Careful · Blue");
+        assert_eq!(choices[0].detail, "large");
+        assert!(!choices[0].current);
+        assert_eq!(choices[1].detail, "small");
+        assert_eq!(choices[2].name, "Careful · Green");
+        assert!(choices[2].current);
+        assert_ne!(choices[0].key, choices[2].key);
+    }
+
+    #[test]
     fn the_same_model_on_two_accounts_follows_the_speaker_only_after_reset() {
         let accounts = json!([
             {"id":"blue","models":[{"id":"same"}]},
@@ -1251,7 +1263,7 @@ mod tests {
         ]);
         let roster = json!([{"record":"design",
             "dashboard":{"model":"same","reasoning":"high","fast":true}}]);
-        let models = thread_models(&accounts);
+        let models = model_offers(&accounts);
         let pinned = json!({"account":"blue","model":"same","chat_only":true});
         let model = ThreadModel::resolve(&accounts, array(&roster), "design", &pinned);
         assert!(model.overridden);

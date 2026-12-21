@@ -109,7 +109,7 @@ assert marker
 chat = (chat.replace("case fiote_chat", "case narrow_chat")
         .replace('data "fiote-chat"', 'data "narrow-chat"')
         .replace("output 1600x900", "output 2000x1100"))
-chat = insert(chat, 'wait for button "Thread 1*" in "Fiote Castle"', '''wait rest
+narrow = '''wait rest
 edit on
 wait for group "Edit panel"
 settle 1
@@ -119,7 +119,8 @@ click button "Done editing"
 wait gone group "Edit panel"
 wait rest
 expect group "Fiote Castle" width 420 within 2
-expect group "Fiote Castle" height 520 within 2''')
+expect group "Fiote Castle" height 520 within 2'''
+chat = insert(chat, 'wait for button "Thread 1*" in "Fiote Castle"', narrow)
 write("narrow-chat", chat + '''click button "Thread menu" in "Fiote Castle"
 click button "Thread details" in "Thread menu"
 wait for check "Chat only for Lince Fiote" in "Fiote Castle" checked
@@ -129,6 +130,21 @@ wait rest
 tree
 snapshot "details"
 ''')
+
+# The same two models on two accounts exposed overlapping addresses in
+# the old fixed-height list. Exercise search, selection and reset at 420.
+accounts, marker, _ = (cases / "fiote-accounts.case").read_text().partition('snapshot "thread-restored"')
+assert marker
+accounts = (accounts.replace("case fiote_accounts", "case narrow_models")
+            .replace("output 1600x900", "output 2000x1100"))
+accounts = insert(accounts, 'wait for field "Thread title" in "Fiote Castle" value "Which endpoint first?"', narrow)
+accounts = insert(accounts, 'snapshot "thread-blue"', '''expect combo "Model for Design" in "Fiote Castle" inside
+expect combo "Model for Design" in "Fiote Castle" height 34 within 0.5''')
+accounts = insert(accounts, 'wait for row "Scripted Brisk*/v1/green" in "Model for Design choices"',
+                  '''expect row "Scripted Brisk*/v1/green" in "Model for Design choices" inside
+expect row "Scripted Careful*/v1/green" in "Model for Design choices" inside
+tree''')
+write("narrow-models", accounts + 'snapshot "thread-restored"\n')
 
 # The live access text gets longer while sharing. Both actions must still fit
 # under a narrow title and disappear when the person takes access back.

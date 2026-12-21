@@ -138,6 +138,8 @@ expect button "Sign in again" in "Fiote" absent
 click button "Custom endpoint · 127.0.0.1:*" in "Fiote"
 wait for button "Check" in "Fiote"
 click button "Check" in "Fiote"
+# The cached models are already here. Wait for this check to finish.
+wait for label "Account status" in "Fiote" value "Your model is listed. This check sent no message."
 wait for button "Scripted Brisk" in "Fiote"
 expect button "Scripted Careful" in "Fiote" shown
 expect any "brisk-1*" in "Fiote" shown
@@ -547,7 +549,12 @@ wait for field "Message" in "Fiote" value "An unsent note"
 click button "Thread menu" in "Fiote"
 click button "Thread details" in "Thread menu"
 wait for combo "Model for Design" in "Fiote" value "Scripted Careful*"
-choose combo "Model for Design" in "Fiote" "Scripted Brisk*"
+click combo "Model for Design" in "Fiote"
+wait for field "Search Model for Design" in "Model for Design choices" focused
+type "brisk-1"
+wait gone row "Scripted Careful*" in "Model for Design choices"
+wait for row "Scripted Brisk*" in "Model for Design choices"
+key Enter
 wait for combo "Model for Design" in "Fiote" value "Scripted Brisk*"
 expect button "Use Fiote's settings again" in "Fiote" shown
 tree

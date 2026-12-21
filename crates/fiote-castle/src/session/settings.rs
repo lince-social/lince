@@ -396,7 +396,7 @@ fn settings_of(p: &Panel, w: &mut World, record: &str) -> Value {
 }
 
 /// What an account is called: its provider's name, in plain words.
-fn account_label(a: &Value) -> String {
+pub(super) fn account_label(a: &Value) -> String {
     service(
         [
             text(a, "provider_label"),

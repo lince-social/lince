@@ -837,29 +837,8 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: &Ce
         Rc::new(move |w: &mut World| {
             let (owner, model) = w.untrack(|w| model_of(&panel, w, &rec));
             let all = w.untrack(|w| w.get(panel.settings.accounts));
-            let mut out = Vec::new();
-            for a in array(&all["accounts"]) {
-                if matches!(text(a, "state"), "found" | "pending") {
-                    continue;
-                }
-                let label = account_label(a);
-                let favorites = array(&a["favorites"]);
-                let mut models: Vec<&Value> = array(&a["models"]).iter().collect();
-                models.sort_by_key(|m| !favorites.iter().any(|f| f == &m["id"]));
-                for m in models {
-                    let name = match text(m, "name") {
-                        "" => text(m, "id"),
-                        n => n,
-                    };
-                    out.push(Choice {
-                        key: format!("{}\n{}", text(a, "id"), text(m, "id")),
-                        name: format!("{name} · {label}"),
-                        detail: text(m, "id").into(),
-                        current: owner["id"] == a["id"] && model["id"] == m["id"],
-                    });
-                }
-            }
-            out
+            let offers = crate::session::model_offers(&all["accounts"]);
+            crate::session::model_choices(&offers, text(&owner, "id"), text(&model, "id"))
         })
     };
     let chosen: Chosen = {

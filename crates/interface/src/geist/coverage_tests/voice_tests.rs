@@ -185,17 +185,22 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             }),
             tokens: BTreeMap::from([("thread".into(), Arc::from("synthetic-credential"))]),
         };
-        d.w().apply_envelope(&Envelope {
-            stamp: 0,
-            body: Body::Progress {
-                id,
-                progress: Progress {
-                    partial: Some(Reply::new(Arc::new(status))),
-                    ..Default::default()
+        let publish = |d: &mut StageDouble, pending: bool| {
+            let mut update = status.clone();
+            update.visible["agent_info"]["loginPending"] = pending.into();
+            d.w().apply_envelope(&Envelope {
+                stamp: 0,
+                body: Body::Progress {
+                    id,
+                    progress: Progress {
+                        partial: Some(Reply::new(Arc::new(update))),
+                        ..Default::default()
+                    },
                 },
-            },
-        });
-        d.pump();
+            });
+            d.pump();
+        };
+        publish(&mut d, true);
         if thread_tools {
             for label in [
                 "Close the connection",
@@ -224,11 +229,19 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             for label in [
                 "Save agent",
                 "Copy agent sign-in link",
+                "Cancel agent login",
                 "Browse and add directory",
-                "Log out of agent",
             ] {
                 protected(&mut d, label);
             }
+            assert!(d.find(Role::Button, "Log out of agent").is_none());
+            // A completed login may retain the old URL in its last report.
+            // The person can log out, but cannot copy or cancel that login.
+            publish(&mut d, false);
+            for label in ["Copy agent sign-in link", "Cancel agent login"] {
+                assert!(d.find(Role::Button, label).is_none());
+            }
+            protected(&mut d, "Log out of agent");
             click(&mut d, "Log out of agent");
             protected(&mut d, "Confirm Log out of agent");
         }

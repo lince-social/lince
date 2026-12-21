@@ -72,7 +72,8 @@ pub struct Timing {
     /// The bound on how fast that offset moves, parts per million.
     pub drift_ppm: f64,
     /// The bound on the whole timestamp: half the device's timestamp quantum, the observed
-    /// offset spread, and the drift accumulated since the mapping was fitted.
+    /// offset spread and accumulated drift, widened to include the wire
+    /// timestamp's full causal interval on arrival.
     pub error_ns: u64,
 }
 
@@ -288,6 +289,36 @@ impl Mapping {
         }
         self.highest = Some(self.highest.map_or(sequence, |h| h.max(sequence)));
         (Order::Advanced, timing)
+    }
+
+    /// One-way fitting cannot distinguish a constant delay from clock
+    /// offset. Include the interval implied by the device's Unix stamp as
+    /// well as the fit. The stamp counts completed seconds or milliseconds,
+    /// so its whole bucket, up to arrival, matters. This can only widen an
+    /// error bound. Never refresh an old sequence with a later clock read.
+    fn include_wire_time(
+        &mut self,
+        sequence: i64,
+        timing: &mut Timing,
+        before: u64,
+        wall: Option<u64>,
+        after: u64,
+    ) {
+        let bound = wall
+            .filter(|_| before <= after && timing.device_ns > 0)
+            .and_then(|now| now.checked_sub(timing.device_ns))
+            .map(|age| {
+                // Bracket the wall sample by two monotonic reads. Work in
+                // ages so a frame can predate the start of this process.
+                let oldest = age.saturating_sub(before.saturating_sub(timing.monotonic_ns));
+                let youngest = after
+                    .saturating_sub(timing.monotonic_ns)
+                    .saturating_sub(age.saturating_sub(self.quantum_ns));
+                oldest.max(youngest)
+            })
+            .unwrap_or(u64::MAX);
+        timing.error_ns = timing.error_ns.max(bound);
+        self.captures.insert(sequence, *timing);
     }
 
     /// The window a reading of `timing` is admissible in: it opens at the earliest the capture
@@ -515,6 +546,10 @@ impl Receiver {
         device_ns: u64,
     ) -> Received {
         let arrival_ns = self.now_ns();
+        let wall_ns = nucleus::execution::now()
+            .timestamp_nanos_opt()
+            .and_then(|t| u64::try_from(t).ok());
+        let after_ns = self.now_ns();
         let mut endpoints = self
             .endpoints
             .lock()
@@ -523,7 +558,10 @@ impl Receiver {
         if entry.0 != epoch {
             *entry = (epoch, fresh());
         }
-        let (order, timing) = entry.1.capture(sequence, device_ns, arrival_ns);
+        let (order, mut timing) = entry.1.capture(sequence, device_ns, arrival_ns);
+        if order == Order::Advanced {
+            entry.1.include_wire_time(sequence, &mut timing, arrival_ns, wall_ns, after_ns);
+        }
         Received {
             order,
             timing,
@@ -765,7 +803,46 @@ mod tests {
                 assert!(sample.clock_reset);
                 assert!(sample.fresh_for(now, 100 * MS).unwrap_err().contains("went backwards"));
             }
-            receive(4, 1_899_999_990_001).fresh_for(now, 100 * MS).unwrap();
+            let old = receive(4, 1_899_999_990_001);
+            assert!(!old.clock_reset);
+            assert!(old.fresh_for(now, 100 * MS).unwrap_err().contains("10249 ms"));
+            receiver.receive_picture("cam", 2, 1, 1_900_000_000_250)
+                .fresh_for(now, 100 * MS).unwrap();
+        });
+    }
+
+    #[test]
+    fn the_first_delayed_frame_and_a_constant_delay_cannot_calibrate_themselves_away() {
+        const UTC: i64 = 1_900_000_000_250;
+        let clock = nucleus::execution::Execution::new([17; 32], UTC).unwrap();
+        clock.with(|| {
+            let receiver = Receiver::default();
+            let first = receiver.receive_picture("delayed", 1, 1, UTC - 101);
+            let now = receiver.now_ns();
+            assert_eq!(first.timing.oldest_age_ns(now), 101 * MS);
+            assert!(first.fresh_for(now, 100 * MS).unwrap_err().contains("101 ms"));
+            let edge = receiver.receive_picture("edge", 1, 1, UTC - 100);
+            edge.fresh_for(now, 100 * MS).unwrap();
+            assert!(edge.fresh_for(now + 1, 100 * MS).is_err());
+            let scalar = receiver.receive("scalar", 1, 1, UTC / 1000 - 3);
+            assert_eq!(scalar.timing.oldest_age_ns(now), 3_250 * MS);
+            assert!(scalar.fresh_for(now, 2_000 * MS).is_err());
+            for stamp in [0, UTC + 1] {
+                let invalid = receiver.receive_picture("invalid", stamp, 1, stamp);
+                assert!(invalid.unusable_for_control().unwrap().contains("no finite clock bound"));
+            }
+
+            clock.set_time(UTC + 20).unwrap();
+            let repeated = receiver.receive_picture("delayed", 1, 1, UTC + 20);
+            assert_eq!(repeated.timing, first.timing);
+            assert_eq!(receiver.recorded_picture("delayed", 1, 1).unwrap().timing, first.timing);
+            assert_eq!(repeated.timing.oldest_age_ns(receiver.now_ns()), 121 * MS);
+            let next = receiver.receive_picture("delayed", 1, 2, UTC + 20 - 101);
+            assert_eq!(next.timing.oldest_age_ns(receiver.now_ns()), 101 * MS);
+            assert!(next.fresh_for(receiver.now_ns(), 100 * MS).is_err());
+            let current = receiver.receive_picture("delayed", 2, 1, UTC + 20);
+            assert_eq!(current.timing.error_ns, MS / 2);
+            current.fresh_for(receiver.now_ns(), 100 * MS).unwrap();
         });
     }
 
@@ -781,7 +858,9 @@ mod tests {
             let first = receiver.receive_picture("r_cam", 1, 1, 1_900_000_000_210);
             assert_eq!(first.order, Order::Advanced);
             assert_eq!(first.timing.offset_ns, 40_000_000);
-            assert_eq!(first.timing.error_ns, 500_000, "half of one millisecond");
+            assert_eq!(first.timing.error_ns, 40 * MS, "include the initial delay");
+            let prompt = receiver.receive_picture("prompt", 1, 1, 1_900_000_000_250);
+            assert_eq!(prompt.timing.error_ns, 500_000, "half of one millisecond");
             assert!(first.fresh_for(receiver.now_ns(), 100_000_000).is_ok());
             // The same device's reading is fitted apart, at its own one-second quantum.
             let reading = receiver.receive("r_cam", 1, 1, 1_900_000_000);

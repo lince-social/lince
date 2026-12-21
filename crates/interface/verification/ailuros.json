@@ -11259,6 +11259,24 @@
      "tolerance": "exact",
      "evidence": "Receiver unit test, checkout revision, first incorrect capture or refusal",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "An initially delayed device must not fit the whole delay as clock offset and then satisfy a tighter control window.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/engine/src/ailuros/receiver.rs",
+       "name": "the_first_delayed_frame_and_a_constant_delay_cannot_calibrate_themselves_away"
+      }
+     },
+     "positive": "Admit a 100 ms picture at a 100 ms deadline. Preserve half-millisecond quantization for prompt frames and resume on a new key epoch.",
+     "failure": "Delay the first and next frame by 101 ms, redeliver the first with a newer stamp, delay a seconds-resolution scalar, then submit zero and future times.",
+     "expected": "Reject each late or unbounded sample, including the boundary frame one nanosecond later. A repeated capture retains its original bound.",
+     "independent": "Subtract the whole signed Unix timestamp bucket from the known virtual arrival clock independently of the fitted offset and drift.",
+     "units": "Nanoseconds and sequence identity",
+     "tolerance": "Closed 100 ms limit for pictures, 2 s for the scalar, exact virtual timestamps and cache equality.",
+     "evidence": "First and constant delays, nanosecond boundary, repeated and independently read cached timing, fresh epoch and invalid stamps.",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ]
   },

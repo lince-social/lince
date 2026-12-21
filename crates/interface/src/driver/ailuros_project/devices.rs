@@ -3371,9 +3371,9 @@ mod tests {
                 1_900_000_000_210 * MS,
                 arrived,
                 40_000_000,
-                500_000,
-                arrived - 500_000,
-                arrived - 500_000 + 1_000_000 + 100 * MS
+                40 * MS,
+                arrived - 40 * MS,
+                arrived + 40 * MS + 100 * MS
             )
         );
         for (o, object, id, unit, sequence, calibration) in [
@@ -3414,14 +3414,21 @@ mod tests {
                 1_900_000_000_240 * MS,
                 arrived,
                 10_000_000,
-                500_000,
-                arrived - 500_000,
-                arrived - 500_000 + 1_000_000 + 2_000 * MS
+                10 * MS,
+                arrived - 10 * MS,
+                arrived + 10 * MS + 2_000 * MS
             )
         );
-        // The whole age interval decides: 90 + ½ ms fits 100 ms; a reading 1600 + 500 ms old
-        // does not fit 2000 ms.
-        assert_eq!(seen.usable(arrived + 90 * MS, 100 * MS), observation::Usable::Yes);
+        // At 60 ms after delivery the 40 ms already in flight reaches the
+        // limit exactly. Waiting 90 ms after delivery is too late.
+        assert_eq!(seen.usable(arrived + 60 * MS, 100 * MS), observation::Usable::Yes);
+        assert_eq!(
+            seen.usable(arrived + 90 * MS, 100 * MS),
+            observation::Usable::Stale {
+                age_ns: 130 * MS,
+                limit_ns: 100 * MS
+            }
+        );
         assert_eq!(t_seen.usable(arrived + 90 * MS, 2_000 * MS), observation::Usable::Yes);
         assert_eq!(
             t_seen.usable(arrived + 1_600 * MS, 2_000 * MS),

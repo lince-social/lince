@@ -91,33 +91,21 @@ bin="$out/lince"
 
 On NixOS, if the downloaded ELF needs a local loader, use `patchelf` from a Nix shell on the downloaded copy only. Copy the interpreter and RPATH from a working native Lince binary built for this machine. Make Vulkan available to the headless host through the local Vulkan loader and driver libraries. Record any local patch, GPU and driver. Keep GitHub authentication outside the disposable Lince session.
 
+### Run the full suite on one executable
+
+From the matching checkout, set `bin` to the executable from either archive or a Linux package. Build the local test agent once in the Nix shell. A prebuilt copy can be passed with `--agent /path/to/lince-acp-test-agent`.
+
 ```bash
-(
-  set -eu
-  export HOME="$out/home" XDG_CONFIG_HOME="$out/config" XDG_STATE_HOME="$out/state"
-  export XDG_DATA_HOME="$out/data" XDG_CACHE_HOME="$out/cache" XDG_RUNTIME_DIR="$out/runtime"
-  mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$out/pictures"
-  mkdir -m 700 "$XDG_RUNTIME_DIR"
-  unset DISPLAY WAYLAND_DISPLAY LINCE_DATA_DIR LINCE_INTERFACE_DATA
-  "$bin" drive --host headless --pictures "$out/pictures" \
-    institute/trails/design/evidence/fiote/look-*.case > "$out/walks.json"
-  "$bin" drive --host headless --pictures "$out/pictures" \
-    crates/interface/cases/fiote-ollama.case \
-    crates/interface/cases/fiote-ollama-reopen.case > "$out/ollama.json"
-  "$bin" drive --host headless --pictures "$out/pictures" \
-    crates/interface/cases/fiote-workspace.case \
-    crates/interface/cases/fiote-workspace-reopen.case > "$out/workspace.json"
-  "$bin" drive --host headless --pictures "$out/pictures" \
-    crates/interface/cases/fiote-packing.case \
-    crates/interface/cases/fiote-packing-reopen.case > "$out/packing.json"
-  "$bin" drive --host headless --pictures "$out/pictures" \
-    crates/interface/cases/fiote-chat.case \
-    crates/interface/cases/fiote-chat-reopen.case > "$out/chat.json"
-  "$bin" drive --host headless --pictures "$out/pictures" \
-    crates/interface/cases/fiote-shopping.case \
-    crates/interface/cases/fiote-shopping-reopen.case > "$out/shopping.json"
-)
+nix develop .#interface -c env CARGO_TARGET_DIR="$PWD/target" \
+  cargo build --locked -p lince-fiote --features test-agent --bin lince-acp-test-agent
+bash .github/test-fiote.sh binary "$bin"
 ```
+
+[The runner](evidence/fiote/verify.py) uses a fresh home and XDG directories. It compares the executable’s built-in Fiote cases with the checkout, then draws the conversations, settings, permissions, components and restarts. The scripted provider and agent run locally. The agent records which folder opened, what it wrote, and how many prompts it received. A rejected write must leave no file. Login and connection checks must send no prompts.
+
+Use the printed directory under `target/` or supply `--out "$out/results"`. Inspect `fiote-cases.json`, `fiote-pictures.json` and the pictures under each case’s name. A stale case list, incomplete run, missing picture, failed assertion or unexpected agent action fails the command. Actions uses the same runner for the drawing job and also checks the built-in suite on the merged Linux executable.
+
+For [the live shopping list](evidence/fiote/live-list.case.in), start a dedicated Ollama server with a single local model that supports tools. Append `--ollama-port PORT` to the command. Only the loopback address is used. Inspect `fiote-live.json` and the pictures after the restart. Record the model and any failed step independently from the repeatable results.
 
 The [four walks](evidence/fiote/) currently request 13 pictures per preset. Compare the 52 original views across Dark, Light, Comfy Pink and Moss. Inspect the rendered text, geometry and interaction states. A successful walk establishes reachability only. Extend the walks or add focused fixtures for missing states. Keep extra views identifiable separately. Add new bundled cases to [the suite](../../../crates/interface/src/driver/suite.rs). Collect all failures, fix related issues together, rerun the suite and repeat affected captures.
 
@@ -165,6 +153,12 @@ Cycle 5 preceded these changes. Confirm each change on a fresh build. Capture lo
 Append dated entries here. Include the tested SHA, Actions link, six job results, case report, machine and presets, each issue ID, expected and observed measurements, evidence location, fixes and rerun results. Keep durable redacted evidence or a checked-in summary for the next PC. A temporary path or an expiring artifact alone cannot carry the handoff. Never commit binaries or private data. List blocked or unrun checks, their exact prerequisites and who can finish them.
 
 **Exit.** Verify the agent-testable items above on the candidate build. Fix reproducible Fiote failures and repeat affected tests. Report any remaining blockers explicitly. Give the owner the exact build and [signed-in steps](30-Direction.md#doit) for **stage B**. The personal account, real-provider workspace acceptance and [Organ pilot](Design.md#pilot) belong to the owner. Leave [Geist and physical Park verification](Design.md#deferred-geist) deferred. Neither is required to start this work.
+
+### 21 December 2026 UTC · Regressions in the merged package
+
+[The Linux package at `c33d24446`](https://github.com/lince-social/lince/actions/runs/50821897386/artifacts/17458287709) passed 25 of 26 built-in cases and 37 of 39 rendered cases. The three failures all tested an inactive account from a second Fiote. The account action lost the Record that had saved the connection. The [account case](../../../crates/interface/cases/fiote-accounts.case) now runs on the merged executable too.
+
+An additional refusal test exposed **Choose a model** opening an empty page with **To → Automatic**. [The new case](../../../crates/interface/cases/fiote-repair.case) changes the actual speaker’s model, retries the original message once and verifies the choice after restart. [The catalog case](../../../crates/interface/cases/fiote-catalog.case) tests an empty refresh followed by a manual model identifier. The live model `lfm3:latest` built a working list but repeatedly sent its old Milk text after a hand edit. The [scripted list](../../../crates/interface/cases/fiote-shopping.case) now reproduces that second request as well as the first rejection.
 
 ### 21 December 2026 UTC · Final candidate for the ten Fiote tasks
 

@@ -802,7 +802,17 @@ fn management_inputs(a: &Value) -> Value {
         return Value::Null;
     }
     let mut inputs = json!({});
-    for key in ["id", "used_by", "route", "provider", "auth_method", "endpoint"] {
+    // An idle account can still be saved by a different Fiote. Keep the
+    // owner with the action even when nobody currently uses the account.
+    for key in [
+        "id",
+        "connection_record",
+        "used_by",
+        "route",
+        "provider",
+        "auth_method",
+        "endpoint",
+    ] {
         inputs[key] = a[key].clone();
     }
     inputs
@@ -822,12 +832,26 @@ fn checking_an_account_keeps_its_actions_until_the_target_changes() {
     account["state"] = json!("answered");
     assert_eq!(state(&account).split(',').next(), Some("Answered a test"));
     assert_eq!(management_inputs(&account), before);
-    for key in ["id", "used_by", "route", "provider", "auth_method", "endpoint"] {
+    for key in [
+        "id",
+        "used_by",
+        "route",
+        "provider",
+        "auth_method",
+        "endpoint",
+    ] {
         let mut changed = account.clone();
         changed[key] = Value::Null;
         assert_ne!(management_inputs(&changed), before, "{key}");
     }
     assert_eq!(management_inputs(&Value::Null), Value::Null);
+
+    account["used_by"] = json!([]);
+    account["connection_record"] = json!("original");
+    let idle = management_inputs(&account);
+    assert_eq!(idle["connection_record"], "original");
+    account["connection_record"] = json!("another");
+    assert_ne!(management_inputs(&account), idle);
 }
 
 /// Test, sign in again, log out, remove: each names the Fiotes it affects first.

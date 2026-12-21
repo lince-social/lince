@@ -1,0 +1,23 @@
+# A saved change of folder applies to the actual session, including after a restart.
+case fiote_program_folder
+after "fiote_program_reopen"
+tags fiote design
+output 1600x900
+timeout 40
+patience 12
+data "fiote-program"
+relaunch
+
+wait for field "Thread title" in "Fiote Castle" value "Hello"
+click button "Settings" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+wait for button "fiote-test-agent" in "Fiote Castle"
+click button "fiote-test-agent" in "Fiote Castle"
+wait for button "Check" in "Fiote Castle"
+click button "Check" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "The agent opened a session. Send a message in a thread to test it."
+click button "Advanced for this account" in "Fiote Castle"
+wait for field "Folder" in "Fiote Castle" value "@work@/next"
+expect field "Agent executable" in "Fiote Castle" value "@agent@"
+wait rest
+snapshot "folder"

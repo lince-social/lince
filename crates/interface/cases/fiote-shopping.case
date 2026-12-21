@@ -42,8 +42,8 @@ key Ctrl+A
 type "Oat milk"
 wait for field "Editable text in Sand" #1 value "Oat milk"
 
-# The provider tries to resend the old list with a fresh revision, then
-# changes only the second item. Both buttons must still work afterwards.
+# The provider repeats the old Milk text even on its second attempt.
+# Only the confirmed changes to the second item may land.
 click field "Message" in "Fiote Castle"
 type "On my shopping list change Apples to Plums and rename its button Hide fruit. Keep my other edit."
 key Enter

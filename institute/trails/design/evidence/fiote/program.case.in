@@ -1,4 +1,4 @@
-# The isolated drawing container supplies the in-tree test agent and a
+# The test runner supplies the in-tree test agent and a
 # private working folder. No installed agent or personal account is used.
 case fiote_program
 tags fiote design
@@ -27,7 +27,7 @@ snapshot "program"
 click button "Save agent" in "Fiote Castle"
 wait for label "Agent status" in "Fiote Castle" value "Enter the agent executable."
 click field "Agent executable" in "Fiote Castle"
-type "/usr/local/bin/fiote-test-agent"
+type "@agent@"
 click button "Save agent" in "Fiote Castle"
 wait for label "Agent status" in "Fiote Castle" value "Enter the full path to the working folder."
 click field "Folder" in "Fiote Castle"
@@ -40,14 +40,14 @@ type "[\"--log=@work@/requests\"]"
 wait for field "Environment (JSON object)" in "Fiote Castle"
 click field "Environment (JSON object)" in "Fiote Castle"
 key Ctrl+A
-type "{\"TEST_HOST_WORKFLOW\":\"1\",\"TEST_DELAY_PERMISSION\":\"1\",\"TEST_QUESTION_AFTER_WRITE\":\"1\",\"TEST_ANSWER_PATH\":\"@work@/answer\"}"
+type "{\"TEST_HOST_WORKFLOW\":\"1\",\"TEST_DELAY_PERMISSION\":\"1\",\"TEST_QUESTION_AFTER_WRITE\":\"1\",\"TEST_ANSWER_PATH\":\"@work@/answer\",\"TEST_SESSION_LOG\":\"@work@/sessions\"}"
 click button "Agent options" in "Fiote Castle"
 wait gone field "Arguments (JSON array)" in "Fiote Castle"
 wait for button "Save agent" in "Fiote Castle"
 wait rest
 click button "Discover agent" in "Fiote Castle"
 wait for label "Agent status" in "Fiote Castle" value "The agent responded. Choose Save agent to connect it."
-expect field "Agent executable" in "Fiote Castle" value "/usr/local/bin/fiote-test-agent"
+expect field "Agent executable" in "Fiote Castle" value "@agent@"
 click button "Save agent" in "Fiote Castle"
 wait for field "Message" in "Fiote Castle" focused
 expect field "Message" in "Fiote Castle" value "Hello"

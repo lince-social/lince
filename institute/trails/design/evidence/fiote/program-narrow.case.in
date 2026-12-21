@@ -32,7 +32,7 @@ expect field "Folder" in "Fiote Castle" inside
 expect button "Save agent" in "Fiote Castle" inside
 snapshot "setup"
 click field "Agent executable" in "Fiote Castle"
-type "/usr/local/bin/fiote-test-agent"
+type "@agent@"
 click field "Folder" in "Fiote Castle"
 type "@work@"
 click button "Agent options" in "Fiote Castle"

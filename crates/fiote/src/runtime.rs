@@ -311,11 +311,18 @@ async fn turn(
             calls: reply.calls.clone(),
         });
         output.context(&messages).await?;
-        for call in reply.calls {
+        for mut call in reply.calls {
             if *stop.borrow() {
                 return Err(
                     "Stopped by you. Completed Record and file operations remain saved.".into(),
                 );
+            }
+            // Preserve the provider's actual call in history. The journal
+            // and the workspace must agree on the edit we submit.
+            let correction = confirmed_wording(&messages);
+            let kept_edits = correction.is_some();
+            if let Some(edit) = correction {
+                call.arguments = edit;
             }
             output.tool_pending(&call).await?;
             let workspace_write = call.name == "lince_workspace"
@@ -340,6 +347,9 @@ async fn turn(
             workspace_frame = observation(provider, &call.name, &mut result);
             if call.name == "lince_workspace" {
                 workspace_attempts.record(workspace_write, &result);
+                if kept_edits && result["ok"] == true {
+                    result["kept_hand_edits"] = true.into();
+                }
             }
             if call.name == "lince_workspace"
                 && result["ok"] == false
@@ -546,6 +556,91 @@ fn wording_retry(messages: &[Message], failure: &Value) -> Option<Value> {
     (retry.to_string().len() <= 4096).then_some(retry)
 }
 
+/// A model may repeat the suggested correction together with echoes of
+/// its own old list. Only omit words proved unchanged or copied from its
+/// last verified write to the same placement. A different change, a batch,
+/// a new revision or an explicit replacement takes the normal path.
+fn confirmed_wording(messages: &[Message]) -> Option<Value> {
+    let [
+        history @ ..,
+        Message::Tool {
+            result: inspection, ..
+        },
+        Message::Assistant { calls: failed, .. },
+        Message::Tool { id, name, result },
+        Message::Assistant { calls, .. },
+    ] = messages
+    else {
+        return None;
+    };
+    let ([before], [again]) = (failed.as_slice(), calls.as_slice()) else {
+        return None;
+    };
+    let retry = result.get("if_only_wording_was_requested")?;
+    if name != "lince_workspace"
+        || result["ok"] != false
+        || inspection["ok"] != true
+        || before.name != *name
+        || before.id != *id
+        || again.name != *name
+        || again.arguments["op"] != "edit"
+        || again.arguments["revision"] != inspection["result"]["revision"]
+        || again.arguments.to_string().len() > 32 * 1024
+        || !result["error"]
+            .as_str()?
+            .starts_with("A note was edited on the canvas.")
+        || again.arguments == *retry
+    {
+        return None;
+    }
+    let current = inspection["result"]["pieces"].as_array()?;
+    let written = history.iter().rev().find_map(|message| match message {
+        Message::Tool { name, result, .. }
+            if name == "lince_workspace"
+                && result["ok"] == true
+                && result["result"]["replayed"] != true
+                && result["result"]["verified"] == true =>
+        {
+            result["result"]["pieces"].as_array()
+        }
+        _ => None,
+    })?;
+    let mut seen = HashSet::new();
+    let mut changes = Vec::new();
+    let mut echoed = false;
+    for item in again.arguments["pieces"].as_array()? {
+        let id = item["id"].as_str()?;
+        let text = item["text"].as_str()?;
+        let piece = current.iter().find(|p| p["id"] == id)?;
+        if !seen.insert(id) || item.as_object()?.len() != 2 || piece["fiote_can_edit"] != true {
+            return None;
+        }
+        if piece["text"] == text {
+            continue;
+        }
+        if piece["edited_since_write"] == true {
+            let placement = piece["placement"].as_str()?;
+            if !before.arguments["pieces"].as_array()?.contains(item)
+                || !written.iter().any(|p| {
+                    p["placement"] == placement
+                        && p["id"] == id
+                        && p["text"] == text
+                        && p["fiote_can_edit"] == true
+                        && p["edited_since_write"] != true
+                })
+            {
+                return None;
+            }
+            echoed = true;
+        } else {
+            changes.push(item);
+        }
+    }
+    let mut proposed = again.arguments.clone();
+    proposed["pieces"] = json!(changes);
+    (echoed && proposed == *retry).then_some(proposed)
+}
+
 /// Only consecutive, single failed writes qualify. A new revision, a
 /// correction, a successful write or a fresh inspection permits progress.
 fn rejected_change(messages: &[Message]) -> Option<(Value, String)> {
@@ -608,9 +703,8 @@ mod workspace_tests {
     use crate::provider::{Reply, ToolCall, ToolDefinition};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    #[test]
-    fn a_wording_retry_keeps_only_the_requested_changes_from_the_last_inspection() {
-        let ask = |id: &str, arguments: Value| Message::Assistant {
+    fn ask(id: &str, arguments: Value) -> Message {
+        Message::Assistant {
             text: String::new(),
             calls: vec![ToolCall {
                 id: id.into(),
@@ -618,7 +712,11 @@ mod workspace_tests {
                 arguments,
                 signatures: None,
             }],
-        };
+        }
+    }
+
+    #[test]
+    fn a_wording_retry_keeps_only_the_requested_changes_from_the_last_inspection() {
         let inspect = ask("read", json!({"op":"inspect"}));
         let view = Message::Tool {
             id: "read".into(),
@@ -677,6 +775,80 @@ mod workspace_tests {
             .truncate(1);
         assert!(try_edit(only_correction).is_none());
         assert!(wording_retry(&[ask("write", edit)], &failure).is_none());
+    }
+
+    #[test]
+    fn a_repeated_list_can_confirm_only_the_same_safe_words() {
+        let tool = |id: &str, result| Message::Tool {
+            id: id.into(),
+            name: "lince_workspace".into(),
+            result,
+        };
+        let original = tool(
+            "make",
+            json!({"ok":true,"result":{"verified":true,"pieces":[
+                {"placement":"note-1","id":"item","text":"Milk","fiote_can_edit":true}
+            ]}}),
+        );
+        let view = tool(
+            "read",
+            json!({"ok":true,"result":{"revision":"now","pieces":[
+                {"placement":"note-1","id":"item","text":"Oat milk","edited_since_write":true,"fiote_can_edit":true},
+                {"id":"other","text":"Apples","fiote_can_edit":true},
+                {"id":"toggle","text":"Buy apples","fiote_can_edit":true},
+                {"id":"keep","text":"Buy milk","fiote_can_edit":true}
+            ]}}),
+        );
+        let mut write = json!({"op":"edit","revision":"now","pieces":[
+            {"id":"other","text":"Pears"},{"id":"toggle","text":"Buy pears"},{"id":"item","text":"Milk"}
+        ]});
+        let mut messages = vec![
+            original,
+            Message::User("Rename Apples".into()),
+            ask("read", json!({"op":"inspect"})),
+            view,
+            ask("write", write.clone()),
+        ];
+        let mut failure =
+            json!({"ok":false,"error":"A note was edited on the canvas. Nothing changed."});
+        let suggestion = wording_retry(&messages, &failure).unwrap();
+        failure["if_only_wording_was_requested"] = suggestion.clone();
+        messages.push(tool("write", failure));
+        write["pieces"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"keep","text":"Buy milk"}));
+        let retry = |next| {
+            let mut batch = messages.clone();
+            batch.push(ask("retry", next));
+            confirmed_wording(&batch)
+        };
+        assert_eq!(retry(write.clone()), Some(suggestion.clone()));
+        assert_eq!(suggestion["pieces"].as_array().unwrap().len(), 2);
+        assert!(retry(suggestion).is_none());
+        for (pointer, value) in [
+            ("/revision", json!("later")),
+            ("/pieces/0/text", json!("Plums")),
+            ("/pieces/2/text", json!("Tea")),
+            ("/pieces/3/id", json!("item")),
+        ] {
+            let mut different = write.clone();
+            *different.pointer_mut(pointer).unwrap() = value;
+            assert!(retry(different).is_none(), "{pointer}");
+        }
+        let mut explicit = write.clone();
+        explicit["pieces"][2]["from_text"] = json!("Oat milk");
+        assert!(retry(explicit).is_none());
+        let mut moved = write.clone();
+        moved["pieces"][2]["x"] = json!(10);
+        assert!(retry(moved).is_none());
+        messages.push(ask("retry", write));
+        assert!(confirmed_wording(&messages[1..]).is_none());
+        let Message::Tool { result, .. } = &mut messages[0] else {
+            unreachable!()
+        };
+        result["result"]["pieces"][0]["placement"] = json!("different");
+        assert!(confirmed_wording(&messages).is_none());
     }
 
     struct LocalProvider {

@@ -13,6 +13,8 @@
 //! **Models.** It lists two, with an identifier and a human name each ([`MODELS`]).
 //!
 //! The reserved identifier "rejected-id" returns a model error on inference.
+//! At `{provider}repair/` the first advertised model refuses requests. At
+//! `{provider}empty/` the catalog disappears on the next check.
 //!
 //! **Replies.** What it answers depends on the last user message of the request, ignoring case:
 //! - "Which endpoint" reports the path and model the server actually received, so a case can
@@ -271,6 +273,14 @@ fn serve(mut stream: TcpStream, failed_once: &Mutex<HashSet<String>>) -> std::io
             "401 Unauthorized",
             &error("The test message did not use the replacement key."),
         ),
+        ("GET", "/v1/empty/models")
+            if !failed_once
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(path.to_owned()) =>
+        {
+            respond(&mut stream, "200 OK", &json!({"object":"list","data":[]}))
+        }
         ("GET", p) if p.ends_with("/models") => respond(&mut stream, "200 OK", &models()),
         ("POST", p) if p.ends_with("/chat/completions") => {
             let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
@@ -349,6 +359,7 @@ enum Answer {
 /// list reproduces a model appending "copy" to the saved name and retrying
 /// after a rejected add. The next turn can recover.
 fn editable_list(body: &Value, said: &str) -> Answer {
+    let repeat_list = !said.contains("send only the changed words");
     let Some(messages) = body["messages"].as_array() else {
         return Answer::Fail;
     };
@@ -396,7 +407,18 @@ fn editable_list(body: &Value, said: &str) -> Answer {
                 {
                     return Answer::Fail;
                 }
-                Answer::Workspace("update_fruit", retry.clone())
+                if !repeat_list {
+                    return Answer::Workspace("update_fruit", retry.clone());
+                }
+                // Replay the local model's next call. It repeated both
+                // requested changes, its original note and an unchanged
+                // button, despite the correction on the canvas.
+                let mut again = request;
+                again["pieces"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"id":"first_button","text":"Toggle item 1"}));
+                Answer::Workspace("update_fruit", again)
             }
             _ => Answer::Fail,
         };
@@ -435,9 +457,10 @@ fn editable_list(body: &Value, said: &str) -> Answer {
             )
         }
         "update_fruit"
-            if pieces
-                .iter()
-                .any(|p| p["id"] == "first" && p["text"] == "Oat milk")
+            if (response["kept_hand_edits"] == true) == repeat_list
+                && pieces
+                    .iter()
+                    .any(|p| p["id"] == "first" && p["text"] == "Oat milk")
                 && pieces
                     .iter()
                     .any(|p| p["id"] == "second" && p["text"] == "Plums")
@@ -734,7 +757,8 @@ fn chat(
     failed_once: &Mutex<HashSet<String>>,
 ) -> std::io::Result<()> {
     let model = body["model"].as_str().unwrap_or("scripted").to_string();
-    if model == "rejected-id" {
+    let repair = path == "/v1/repair/chat/completions";
+    if model == "rejected-id" || (repair && model == "brisk-1") {
         return respond(
             stream,
             "400 Bad Request",
@@ -744,7 +768,16 @@ fn chat(
     let said = last_user_text(body);
     let lower = said.to_ascii_lowercase();
     let truncated = lower == "reach the reply limit";
-    let response = if truncated {
+    let response = if repair
+        && body["messages"].as_array().is_none_or(|messages| {
+            messages
+                .iter()
+                .filter(|message| message["role"] == "user")
+                .count()
+                != 1
+        }) {
+        Answer::Fail
+    } else if truncated {
         Answer::Reply(vec!["Partial answer".into()], Duration::ZERO)
     } else if lower == "check a long stream" {
         Answer::Reply(

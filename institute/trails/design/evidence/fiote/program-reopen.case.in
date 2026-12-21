@@ -92,7 +92,7 @@ expect button "Send a test message" in "Fiote Castle" absent
 wait rest
 snapshot "checked"
 click button "Advanced for this account" in "Fiote Castle"
-wait for field "Agent executable" in "Fiote Castle" value "/usr/local/bin/fiote-test-agent"
+wait for field "Agent executable" in "Fiote Castle" value "@agent@"
 wait for field "Folder" in "Fiote Castle" value "@work@"
 wait for button "Save agent" in "Fiote Castle"
 wait rest
@@ -100,6 +100,11 @@ expect button "Save agent" in "Fiote Castle" inside
 snapshot "edit"
 wait for field "Arguments (JSON array)" in "Fiote Castle" value "*requests*"
 wait for button "Browse and add directory" in "Fiote Castle"
+click field "Folder" in "Fiote Castle"
+key Ctrl+A
+type "@work@/next"
+click button "Save agent" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Saved"
 wait for button "Advanced for this account" in "Fiote Castle"
 wait rest
 click button "Advanced for this account" in "Fiote Castle"

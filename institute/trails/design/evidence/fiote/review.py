@@ -20,6 +20,29 @@ def write(name, text):
     (out / f"{name}.case").write_text(text)
 
 
+# The same refusal must be repairable with either routing choice. Only a
+# named recipient owns the folder and access controls on this thread.
+repair = (cases / "fiote-repair.case").read_text()
+repair = (repair.replace("case fiote_repair", "case named_repair")
+          .replace('data "fiote-repair"', 'data "named-repair"')
+          .replace('value "Automatic"', 'value "Lince Fiote"')
+          .replace('expect label "Folders" in "Fiote Castle" absent',
+                   'expect label "Folders" in "Fiote Castle" shown'))
+write("named-repair", insert(repair, 'wait for field "Message" in "Fiote Castle" focused', '''click button "To" in "Fiote Castle"
+wait for button "Automatic" in "To" checked
+click button "Lince Fiote" in "To"
+wait for button "Lince Fiote" in "To" checked
+key Escape
+wait gone button "Lince Fiote" in "To"
+click field "Message" in "Fiote Castle"'''))
+
+# Also exercise the provider that follows the hint on its first retry.
+shopping = (cases / "fiote-shopping.case").read_text()
+write("shopping-retry", shopping.replace("case fiote_shopping", "case shopping_retry")
+      .replace('data "fiote-shopping"', 'data "shopping-retry"')
+      .replace("Keep my other edit.", "Send only the changed words."))
+
+
 protein = (cases / "fiote-protein.case").read_text()
 protein = insert(protein, 'expect button "Any Protein" shown',
                  'expect button "Review rules" painted\nwait rest\nsnapshot "protein-open"')

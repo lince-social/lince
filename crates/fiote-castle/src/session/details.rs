@@ -90,16 +90,25 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         w.untrack(|w| {
             let v = &s.visible;
             let fiotes = answering(v);
+            let has_record = !text(v, "record").is_empty();
             let part = section(w, content, "Who answers");
             usage::doing(w, part, v, &thread);
             if fiotes.is_empty() {
                 caption(
                     w,
                     part,
-                    "No Fiote answers in this thread. Choose one in To.",
+                    if automatic(v) {
+                        "Lince picks who answers."
+                    } else {
+                        "No Fiote answers in this thread. Choose one in To."
+                    },
                 );
             } else {
                 choices(&panel, w, part, v, &accounts, &thread, &fiotes);
+            }
+            // A model choice belongs to a speaker in the thread. Folders,
+            // instructions and outside access require a specific Record.
+            if has_record {
                 if !v["agent"].is_null() {
                     agent::session(&panel, w, part, v);
                 }
@@ -108,7 +117,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             }
             let part = section(w, content, "Use");
             usage::report(w, part, v);
-            if fiotes.is_empty() {
+            if !has_record {
                 return;
             }
             let part = section(w, content, "Folders");
@@ -144,15 +153,17 @@ fn section(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
     part
 }
 
-/// The Fiotes that answer in this thread: (record, name). Its participants that are Fiotes, its
-/// recipients that are, and those with a choice here; none when the thread has no Fiote (its
-/// status names no record).
+fn automatic(s: &Value) -> bool {
+    array(&s["recipients"])
+        .iter()
+        .any(|r| r["id"] == "automatic")
+}
+
+/// Automatic can have an actual speaker without a standing Fiote. Use
+/// the participants and choices from this thread, never today's default.
 fn answering(s: &Value) -> Vec<(String, String)> {
-    // A thread no Fiote answers reports no record (InspectThread), whoever answered before.
     let record = text(s, "record");
-    if record.is_empty() {
-        return Vec::new();
-    }
+    let routed = !record.is_empty() || automatic(s);
     let known = |id: &str| -> Option<String> {
         array(&s["fiotes"])
             .iter()
@@ -161,7 +172,9 @@ fn answering(s: &Value) -> Vec<(String, String)> {
     };
     let mut found: Vec<(String, Option<String>)> = Vec::new();
     for v in array(&s["participants"]) {
-        if text(v, "kind") == "fiote" {
+        if text(v, "kind") == "fiote"
+            && (routed || (v["activity"] == "failed" && v["failure"]["repair"] == "choose-model"))
+        {
             found.push((text(v, "id").to_owned(), Some(text(v, "name").to_owned())));
         }
     }
@@ -171,9 +184,11 @@ fn answering(s: &Value) -> Vec<(String, String)> {
             found.push((id.to_owned(), Some(name)));
         }
     }
-    for c in array(&s["thread_choices"]) {
-        let id = text(c, "fiote");
-        found.push((id.to_owned(), known(id)));
+    if routed {
+        for c in array(&s["thread_choices"]) {
+            let id = text(c, "fiote");
+            found.push((id.to_owned(), known(id)));
+        }
     }
     if found.is_empty() {
         found.push((record.to_owned(), known(record)));
@@ -186,6 +201,30 @@ fn answering(s: &Value) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+#[test]
+fn automatic_repairs_the_actual_speaker_without_assigning_a_thread_owner() {
+    let mut status = json!({
+        "record": "",
+        "recipients": [{"id":"automatic","mode":"always"}],
+        "fiotes": [{"record":"other","title":"Other"},{"record":"a","title":"Design"}],
+        "participants": [{"kind":"person","id":"person"}, {"kind":"fiote","id":"a",
+            "name":"Design","activity":"failed","failure":{"repair":"choose-model"}}]
+    });
+    let design = vec![("a".into(), "Design".into())];
+    assert_eq!(answering(&status), design);
+    status["thread_choices"] = json!([{"fiote":"a","model":"replacement"}]);
+    assert_eq!(answering(&status), design);
+    status["recipients"] = json!([]);
+    assert_eq!(answering(&status), design);
+    status["participants"][1]["activity"] = json!("rest");
+    assert!(answering(&status).is_empty());
+    status["recipients"] = json!([{"id":"automatic"}]);
+    status["participants"] = json!([]);
+    assert_eq!(answering(&status), design);
+    status["thread_choices"] = json!([]);
+    assert!(answering(&status).is_empty());
 }
 
 /// The folder the Folders section is choosing for, while the file picker is open.

@@ -1,0 +1,62 @@
+# Optional live run. A dedicated loopback Ollama instance supplies one local model.
+case fiote_live_list
+tags fiote
+data "fiote-live"
+output 1600x900
+timeout 600
+patience 0
+limit 1500
+
+place "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+type "Make me a shopping list right here with Milk and Apples. I want to edit each item and hide it when I buy it."
+key Enter
+wait for field "Search providers" in "Fiote Castle"
+click field "Search providers" in "Fiote Castle"
+type "ollama"
+wait for button "Ollama" in "Fiote Castle"
+click button "Ollama" in "Fiote Castle"
+wait for field "Ollama server" in "Fiote Castle"
+click field "Ollama server" in "Fiote Castle"
+key Ctrl+A
+type "http://127.0.0.1:@port@/"
+click button "Connect" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect field "Message" in "Fiote Castle" value "Make me a shopping list*"
+key Enter
+wait for button "Allow here" in "Fiote Castle"
+expect field "Editable text in Sand" absent
+snapshot "permission"
+click button "Allow here" in "Fiote Castle"
+wait gone button "Allow here" in "Fiote Castle"
+wait for button "Show on canvas" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+click button "Show on canvas" in "Fiote Castle"
+wait rest
+expect field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "Milk"
+expect field "Editable text in Sand" #2 value "Apples"
+snapshot "list"
+
+click field "Editable text in Sand" #1
+key Ctrl+A
+type "Oat milk"
+wait for field "Editable text in Sand" #1 value "Oat milk"
+wait rest
+snapshot "edited"
+click field "Message" in "Fiote Castle"
+type "On that same list change Apples to Pears and change its button to Buy pears. Keep my edit to the other item and both buttons working."
+key Enter
+wait for button "Stop" in "Fiote Castle"
+wait for button "Buy pears" inside
+wait gone button "Stop" in "Fiote Castle"
+wait rest
+expect field "Editable text in Sand" #1 value "Oat milk"
+expect field "Editable text in Sand" #2 value "Pears"
+snapshot "changed"
+click button "Buy pears"
+wait for field "Editable text in Sand" showing 1
+expect field "Editable text in Sand" #1 value "Oat milk"
+click button "Buy pears"
+wait for field "Editable text in Sand" showing 2
+expect field "Editable text in Sand" #2 value "Pears"

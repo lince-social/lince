@@ -1,0 +1,28 @@
+# Check the saved choice and conversation offline.
+case fiote_catalog_reopen
+after "fiote_catalog"
+tags fiote
+output 1600x900
+timeout 30
+patience 10
+limit 300
+data "fiote-catalog"
+
+relaunch
+wait for group "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Which endpoint was used?"
+wait for label "Received at /v1/empty/ with manual-4." in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+wait for button "Fiotes" in "Fiote Castle"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Lince Fiote" in "Fiote Castle"
+click button "Lince Fiote" in "Fiote Castle"
+wait for combo "Model" in "Fiote Castle" value "manual-4*"
+wait rest
+snapshot "reopened"
+click button "Providers" in "Fiote Castle"
+wait for button "Custom endpoint · 127.0.0.1:*" in "Fiote Castle"
+click button "Custom endpoint · 127.0.0.1:*" in "Fiote Castle"
+wait for field "Model identifier" in "Fiote Castle" value "manual-4"
+wait rest
+snapshot "prefilled"

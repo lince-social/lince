@@ -1,0 +1,70 @@
+# A second model check can return an empty list. Save a manual ID and verify the next request.
+case fiote_catalog
+tags fiote
+output 1600x900
+timeout 25
+patience 10
+limit 360
+provider scripted
+data "fiote-catalog"
+
+place "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+wait for any "No provider is connected yet." in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+wait for button "More ways" in "Fiote Castle"
+click button "More ways" in "Fiote Castle"
+wait for field "Endpoint" in "Fiote Castle"
+click field "Endpoint" in "Fiote Castle"
+type "{provider}empty/"
+click button "Connect endpoint" in "Fiote Castle"
+wait gone button "Connect endpoint" in "Fiote Castle"
+
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+click button "Providers" in "Fiote Castle"
+wait for button "Custom endpoint · 127.0.0.1:*" in "Fiote Castle"
+click button "Custom endpoint · 127.0.0.1:*" in "Fiote Castle"
+wait for button "Scripted Brisk" in "Fiote Castle"
+click button "Check" in "Fiote Castle"
+wait for field "Model identifier" in "Fiote Castle"
+expect button "Scripted Brisk" in "Fiote Castle" absent
+wait rest
+snapshot "empty"
+click field "Model identifier" in "Fiote Castle"
+type "manual-4"
+click button "Type an identifier" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "New Fiotes use this model."
+wait rest
+snapshot "typed"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Lince Fiote" in "Fiote Castle"
+click button "Lince Fiote" in "Fiote Castle"
+wait for combo "Model" in "Fiote Castle"
+click combo "Model" in "Fiote Castle"
+wait for row "manual-4*" in "Model choices"
+expect row "Scripted Brisk*" in "Model choices" absent
+snapshot "choice"
+click row "manual-4*" in "Model choices"
+wait for combo "Model" in "Fiote Castle" value "manual-4*"
+wait for button "Save changes" in "Fiote Castle"
+click button "Save changes" in "Fiote Castle"
+wait for label "Save state" in "Fiote Castle" value "Saved*"
+wait rest
+snapshot "saved"
+key Ctrl+N
+wait for label "New thread" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+type "Which endpoint was used?"
+key Enter
+wait for label "Received at /v1/empty/ with manual-4." in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+wait rest
+snapshot "answered"

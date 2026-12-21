@@ -46,6 +46,8 @@ REPORT
     desktop_suite all --host headless
     # Keep saved-scene pairs together so each readback sees the preceding case's data.
     desktop_suite design --host headless
+    # Check the merged executable, including provider recovery and canvas edits.
+    desktop_suite fiote --host null
     desktop_suite geist --host headless --limit 600
     desktop_suite health --host null
     python3 crates/radio/tests/serial.py "$application" || failed=1

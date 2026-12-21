@@ -109,7 +109,7 @@ pub struct Window {
 pub enum Order {
     /// Higher than every sequence seen: a new reading.
     Advanced,
-    /// A sequence already received: the capture time recorded then is returned unchanged.
+    /// The most recent sequence again, with the original capture time.
     Repeated,
     /// Lower than a sequence already received: unusable for control.
     Reversed,
@@ -131,6 +131,7 @@ pub struct Mapping {
     latest: Option<(u64, i64)>,
     spread_ns: u64,
     highest: Option<i64>,
+    reset_sequence: Option<i64>,
     captures: BTreeMap<i64, Timing>,
     reset_seen: bool,
     resets: u64,
@@ -154,6 +155,7 @@ impl Mapping {
             latest: None,
             spread_ns: 0,
             highest: None,
+            reset_sequence: None,
             captures: BTreeMap::new(),
             reset_seen: false,
             resets: 0,
@@ -180,6 +182,14 @@ impl Mapping {
         self.captures.get(&sequence).copied()
     }
 
+    fn recall(&self, sequence: i64) -> Option<Received> {
+        Some(Received {
+            timing: self.recorded(sequence)?,
+            order: if self.highest == Some(sequence) { Order::Repeated } else { Order::Reversed },
+            clock_reset: self.reset_sequence == Some(sequence),
+        })
+    }
+
     /// Forgets the fit: the next arrival starts a new one. Called when the device's clock is
     /// seen to go backwards, and after a key epoch resets the request sequence.
     pub fn reset(&mut self) {
@@ -187,6 +197,7 @@ impl Mapping {
         self.latest = None;
         self.spread_ns = 0;
         self.highest = None;
+        self.reset_sequence = None;
         self.captures.clear();
         self.reset_seen = true;
         self.resets = self.resets.saturating_add(1);
@@ -249,22 +260,25 @@ impl Mapping {
 
     /// Folds one arrival in and records it against its sequence.
     ///
-    /// A sequence already received comes back [`Order::Repeated`] with the capture recorded for
-    /// it: **receiving an old reading again leaves its capture time unchanged**. A sequence
-    /// below one already received comes back [`Order::Reversed`] and is not recorded.
+    /// A known sequence keeps its capture time. Only a repeat of the latest sequence
+    /// is [`Order::Repeated`]. Anything lower is [`Order::Reversed`] even in the cache.
     pub fn capture(
         &mut self,
         sequence: i64,
         device_ns: u64,
         monotonic_ns: u64,
     ) -> (Order, Timing) {
-        if let Some(stored) = self.captures.get(&sequence).copied() {
-            return (Order::Repeated, stored);
+        if let Some(received) = self.recall(sequence) {
+            return (received.order, received.timing);
         }
         if self.highest.is_some_and(|highest| sequence < highest) {
             return (Order::Reversed, self.map(device_ns, monotonic_ns));
         }
+        let before = self.resets;
         let timing = self.observe(device_ns, monotonic_ns);
+        if self.resets != before {
+            self.reset_sequence = Some(sequence);
+        }
         self.captures.insert(sequence, timing);
         while self.captures.len() > REMEMBERED {
             let Some(oldest) = self.captures.keys().next().copied() else {
@@ -480,7 +494,7 @@ impl Receiver {
     /// `epoch`, as [`Receiver::receive_picture`] placed it on arrival, or `None` when this
     /// receiver has not timed it (or no longer remembers it, past [`REMEMBERED`]). Asking leaves
     /// the mapping as it is: a frame read again keeps the capture time it arrived with.
-    pub fn picture_timing(&self, device: &str, epoch: i64, sequence: u64) -> Option<Timing> {
+    pub fn recorded_picture(&self, device: &str, epoch: i64, sequence: u64) -> Option<Received> {
         let endpoints = self
             .endpoints
             .lock()
@@ -489,7 +503,7 @@ impl Receiver {
         if *fitted != epoch {
             return None;
         }
-        mapping.recorded(i64::try_from(sequence).ok()?)
+        mapping.recall(i64::try_from(sequence).ok()?)
     }
 
     fn arrive(
@@ -509,12 +523,11 @@ impl Receiver {
         if entry.0 != epoch {
             *entry = (epoch, fresh());
         }
-        let before = entry.1.resets();
         let (order, timing) = entry.1.capture(sequence, device_ns, arrival_ns);
         Received {
             order,
             timing,
-            clock_reset: entry.1.resets() > before,
+            clock_reset: entry.1.reset_sequence == Some(sequence),
         }
     }
 }
@@ -570,7 +583,9 @@ mod tests {
             let next = receiver.receive("a", 1, 3, 1_899_999_992);
             assert!(!next.clock_reset, "only the arrival that reset the fit is marked");
             let again = receiver.receive("a", 1, 2, 1_899_999_992);
-            assert_eq!(again.order, Order::Repeated, "sequence 2 was recorded after the reset");
+            assert_eq!(again.order, Order::Reversed, "sequence 2 arrived after sequence 3");
+            assert_eq!(again.timing, back.timing, "the reset frame keeps its original time");
+            assert!(again.clock_reset && again.unusable_for_control().is_some());
             let lower = receiver.receive("a", 1, 1, 1_899_999_992);
             assert_eq!(lower.order, Order::Reversed);
             assert!(lower.unusable_for_control().unwrap().contains("sequence"));
@@ -722,6 +737,36 @@ mod tests {
         assert!(!mapping.reset_seen());
         mapping.observe(5_000 * MS, 10_020 * MS);
         assert!(mapping.reset_seen());
+    }
+
+    #[test]
+    fn a_cached_picture_keeps_its_capture_and_cannot_erase_a_reversal_or_clock_reset() {
+        let clock = nucleus::execution::Execution::new([5; 32], 1_900_000_000_250).unwrap();
+        clock.with(|| {
+            let receiver = Receiver::default();
+            let now = receiver.now_ns();
+            let receive = |seq, stamp| receiver.receive_picture("cam", 1, seq, stamp);
+            let first = receive(1, 1_900_000_000_210);
+            let next = receive(2, 1_900_000_000_211);
+            next.fresh_for(now, 100 * MS).unwrap();
+            let late = receive(1, 1_900_000_000_250);
+            assert_eq!(late.order, Order::Reversed);
+            assert_eq!(late.timing, first.timing);
+            assert!(late.fresh_for(now, 100 * MS).unwrap_err().contains("sequence"));
+            let saved = receiver.recorded_picture("cam", 1, 1).unwrap();
+            assert_eq!(saved.timing, first.timing);
+            assert_eq!(saved.order, Order::Reversed);
+            assert!(receiver.recorded_picture("cam", 2, 1).is_none());
+            let reset = receive(3, 1_899_999_990_000);
+            let duplicate = receive(3, 1_900_000_000_240);
+            assert_eq!(duplicate.order, Order::Repeated);
+            for sample in [duplicate, receiver.recorded_picture("cam", 1, 3).unwrap()] {
+                assert_eq!(sample.timing, reset.timing);
+                assert!(sample.clock_reset);
+                assert!(sample.fresh_for(now, 100 * MS).unwrap_err().contains("went backwards"));
+            }
+            receive(4, 1_899_999_990_001).fresh_for(now, 100 * MS).unwrap();
+        });
     }
 
     /// Ailuros 03: a camera frame's capture is mapped at millisecond resolution, so its bound is

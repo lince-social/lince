@@ -385,6 +385,8 @@ pub struct Admission {
     scope: Scope,
     generation: u64,
     last_sequence: Option<u64>,
+    highest_seen: Option<u64>,
+    refusal: Option<Usable>,
     recorded: BTreeMap<u64, Capture>,
     reset_seen: bool,
 }
@@ -396,6 +398,8 @@ impl Admission {
             scope,
             generation: generation(scope),
             last_sequence: None,
+            highest_seen: None,
+            refusal: None,
             recorded: BTreeMap::new(),
             reset_seen: false,
         }
@@ -435,20 +439,26 @@ impl Admission {
         if self.generation != generation(self.scope) {
             return Usable::Revoked;
         }
-        // Missing bounds are named as such before anything is compared: a capture with none is
-        // on no clock this consumer can order, so it is neither recorded nor called a reset.
+        // A repeated display of the newest sample keeps the original age.
+        // A delayed older sample is a reversal even while still cached.
+        if self.highest_seen.is_some_and(|high| obs.sequence < high) {
+            return Usable::SequenceReversed;
+        }
+        if self.highest_seen != Some(obs.sequence) {
+            self.highest_seen = Some(obs.sequence);
+            self.refusal = None;
+        }
+        if let Some(reason) = &self.refusal {
+            return reason.clone();
+        }
         if let Some(why) = obs.captured.unbounded_because() {
+            if !self.recorded.contains_key(&obs.sequence) {
+                self.refusal = Some(Usable::Unbounded(why));
+            }
             return Usable::Unbounded(why);
         }
         if let Some(stored) = self.recorded.get(&obs.sequence).copied() {
-            // The repeat keeps the capture recorded the first time.
             return admit(&stored, now_ns, window, limit_ns);
-        }
-        if self
-            .last_sequence
-            .is_some_and(|last| obs.sequence <= last)
-        {
-            return Usable::SequenceReversed;
         }
         let behind = self
             .recorded
@@ -456,6 +466,7 @@ impl Admission {
             .any(|seen| obs.captured.monotonic_ns.saturating_add(1) < seen.monotonic_ns);
         if behind || obs.captured.monotonic_ns > now_ns {
             self.reset_seen = true;
+            self.refusal = Some(Usable::ClockReset);
             return Usable::ClockReset;
         }
         let verdict = admit(&obs.captured, now_ns, window, limit_ns);

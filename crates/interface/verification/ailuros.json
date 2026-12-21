@@ -11121,6 +11121,24 @@
      "tolerance": "exact",
      "evidence": "age at decision, receiver refusal and final captured point count",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "Consumer admission preserves the original rejection even when a sequence is relabelled.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/av/tests/ailuros_sensing.rs",
+       "name": "a_cached_older_frame_or_a_relabelled_clock_reset_stays_out_of_control"
+      }
+     },
+     "positive": "Admit sequences one and two and recover on five in a 100 ms window.",
+     "failure": "Reoffer one before its expiry, move sequence three behind the clock after its reset and replace sequence four's missing bound.",
+     "expected": "Keep the original capture, refuse the reversal and both relabellings, and advance the last admitted sequence only through valid samples.",
+     "independent": "Use the fixed 1100 ms receiver clock, explicit validity window and stored first capture as independent references.",
+     "units": "sequence, milliseconds and admission verdict",
+     "tolerance": "exact",
+     "evidence": "Media integration test, offered sequence, receiver time and first differing verdict",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ]
   },
@@ -11222,6 +11240,24 @@
      "units": "timestamps and clock mappings",
      "tolerance": "exact",
      "evidence": "every mapping decision and subsequent recovery",
+     "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
+    },
+    {
+     "claim": "A receiver lookup cannot give an old sequence or a clock-reset frame fresh authority.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/engine/src/ailuros/receiver.rs",
+       "name": "a_cached_picture_keeps_its_capture_and_cannot_erase_a_reversal_or_clock_reset"
+      }
+     },
+     "positive": "Receive two pictures close enough to be fresh, then advance with a new frame after the clock restarts.",
+     "failure": "Resend the older sequence with a replacement timestamp and retrieve the reset frame both from cache and through a duplicate arrival.",
+     "expected": "Keep the first timestamps, refuse reversed and reset pictures and admit only the new sequence under the new fit.",
+     "independent": "Compare the live receiver with the cache by immutable sequence, test another key epoch and check both refusal reasons under a fixed clock.",
+     "units": "sequence numbers, nanoseconds and control eligibility",
+     "tolerance": "exact",
+     "evidence": "Receiver unit test, checkout revision, first incorrect capture or refusal",
      "limits": "r_G4FQ6PKW5ZNR8RRW45V62TZWWP"
     }
    ]

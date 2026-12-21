@@ -184,6 +184,32 @@ fn a_clock_reset_missing_bounds_and_a_reversed_sequence_each_give_their_own_reas
     );
 }
 
+#[test]
+fn a_cached_older_frame_or_a_relabelled_clock_reset_stays_out_of_control() {
+    let _turn = turn();
+    let mut consumer = Admission::new(Scope::Control);
+    let now = 1_100 * MS;
+    let window = Validity { from_ns: 0, to_ns: 2_000 * MS };
+    let sample = |seq, at| reading("A", "1", seq, at, Origin::Live);
+    let first = sample(1, 1_015);
+    assert_eq!(consumer.admit(&first, now, &window, LIMIT_NS), Usable::Yes);
+    assert_eq!(consumer.admit(&sample(2, 1_045), now, &window, LIMIT_NS), Usable::Yes);
+    assert_eq!(consumer.admit(&sample(1, 1_090), now, &window, LIMIT_NS), Usable::SequenceReversed);
+    assert_eq!(consumer.recorded(1), Some(first.captured));
+    assert_eq!(consumer.admit(&sample(3, 1_130), now, &window, LIMIT_NS), Usable::ClockReset);
+    assert_eq!(consumer.admit(&sample(3, 1_070), now, &window, LIMIT_NS), Usable::ClockReset);
+    assert_eq!(consumer.last_sequence(), Some(2));
+    let mut missing = sample(4, 1_075);
+    missing.captured = Capture::unbounded(0, 0);
+    assert!(matches!(consumer.admit(&missing, now, &window, LIMIT_NS), Usable::Unbounded(_)));
+    assert!(matches!(
+        consumer.admit(&sample(4, 1_075), now, &window, LIMIT_NS),
+        Usable::Unbounded(_)
+    ));
+    assert_eq!(consumer.admit(&sample(5, 1_080), now, &window, LIMIT_NS), Usable::Yes);
+    assert_eq!(consumer.last_sequence(), Some(5));
+}
+
 /// 16: "Receiving an old frame again leaves its capture time unchanged."
 #[test]
 fn receiving_an_old_frame_again_leaves_its_capture_time_unchanged() {

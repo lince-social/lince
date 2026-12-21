@@ -440,6 +440,7 @@ impl Camera {
                     .value
                     .and_then(|v| v.source.as_ref().map(|s| (s.device.clone(), s.key_epoch)));
                 let receiver = &self.engine.ailuros_receiver;
+                let mut restriction = None;
                 if let Ok(seen) = feeds.observe_timed(
                     DOORWAY,
                     VIEWERS[0],
@@ -449,15 +450,20 @@ impl Camera {
                     FRESH_NS,
                     |sequence| {
                         let (device, epoch) = signer.as_ref()?;
-                        receiver
-                            .picture_timing(device, *epoch, sequence)
-                            .map(|t| capture(&t))
+                        let Some(recorded) = receiver.recorded_picture(device, *epoch, sequence) else {
+                            restriction = Some("unusable for control: no capture for this camera session");
+                            return Some(Capture::unbounded(0, 0));
+                        };
+                        restriction = recorded.unusable_for_control();
+                        Some(capture(&recorded.timing))
                     },
                 ) {
                     // A capture the receiver placed is judged on the receiver's clock, by this
                     // session's memory of what it was offered.
-                    let usable =
-                        admission.admit(&seen, receiver.now_ns(), &seen.validity, FRESH_NS);
+                    let verdict = match restriction {
+                        Some(why) => why.to_owned(),
+                        None => admission.admit(&seen, receiver.now_ns(), &seen.validity, FRESH_NS).reason(),
+                    };
                     report.push_str(&format!(
                         "\nObservation · {} · calibration {} · sequence {} · captured {:.3} s ± \
                          {} · {}",
@@ -469,7 +475,7 @@ impl Camera {
                             Capture::UNBOUNDED => "unbounded".to_owned(),
                             error => format!("{:.3} ms", error as f64 / 1e6),
                         },
-                        usable.reason()
+                        verdict
                     ));
                     if let Reading::Frame(reference) = &seen.value {
                         feeds.release_ref(reference);

@@ -37,6 +37,12 @@ Capabilities:
     icepack.bitstream    IceStorm file conversion
     openroad.flow        OpenROAD's implementation flow (stage 23)
     opensta.timing       OpenSTA's static timing analysis (stage 23)
+
+    On x86_64 Linux, prepare the offline pair from the repository with
+    nix run .#ailuros-silicon -- /path/to/new-folder
+    Select the resulting openroad and sta programs in Tools.
+
+    Other providers
     cargo.build          the Rust toolchain for a firmware image (stage 14)
     cargo.vendor         the dependency fetch an offline firmware build resolves from (stage 14)
     cargo.metadata       the offline dependency graph and enabled firmware features

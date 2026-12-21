@@ -1217,6 +1217,8 @@
             inherit lince lince-ui;
             lince-source = mkLince { pname = "lince"; ui = false; };
             lince-ui-source = mkLince { pname = "lince-ui"; ui = true; };
+          } // lib.optionalAttrs (system == "x86_64-linux") {
+            ailuros-silicon = import ./institute/packaging/linux/ailuros-silicon.nix { inherit pkgs; };
           } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             # The Park session: its launcher starts `lince --park`, the one interface on the
             # displays themselves (institute/packaging/linux/park.md).

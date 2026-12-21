@@ -84,6 +84,24 @@ fn cells() -> (Library, Models) {
     (cells, models)
 }
 
+// A SPACINGTABLE also has WIDTH rows. Its first column is a threshold,
+// not the nominal width of the conductor.
+fn scalar(body: &str, key: &str) -> f64 {
+    let mut found = body.lines().filter_map(|line| {
+        let field = line.trim().strip_prefix(key)?.strip_suffix(';')?.trim();
+        field.parse::<f64>().ok()
+    });
+    let value = found.next().unwrap_or_else(|| panic!("missing LEF scalar {key}"));
+    assert!(found.next().is_none(), "ambiguous LEF scalar {key}");
+    value
+}
+
+#[test]
+fn routing_width_is_independent_of_spacing_table_thresholds() {
+    let layer = "SPACINGTABLE\n  WIDTH 0.0000 0.8000 0.8000\n  WIDTH 0.9000 0.8000 0.9000 ;\n  WIDTH 0.8 ;";
+    assert_eq!(scalar(layer, "WIDTH "), 0.8);
+}
+
 // Match the published LEF defaults. The study uses nominal widths and a
 // conservative grid for display. OpenROAD receives the complete LEF and
 // RCX model, including the spacing tables, unchanged.
@@ -127,15 +145,7 @@ fn layers(tech: &[u8]) -> (Stack, Rules) {
                 .0
         };
         let value = |name: &str, key: &str| -> f64 {
-            body(name)
-                .lines()
-                .find_map(|s| s.trim().strip_prefix(key))
-                .unwrap()
-                .split_whitespace()
-                .next()
-                .unwrap()
-                .parse()
-                .unwrap()
+            scalar(body(name), key)
         };
         let width = (1000. * value(&metal, "WIDTH ")).round() as u32;
         let direction = if n % 2 == 0 {
@@ -235,6 +245,11 @@ pub(super) fn local(s: &mut Session) -> Selection {
     let get = |path: &str| std::fs::read(folder.join(path)).unwrap();
     let tech = get("technology.lef");
     let (stack, rules) = layers(&tech);
+    for (number, width) in [70, 70, 70, 140, 140, 140, 400, 400, 800, 800].into_iter().enumerate() {
+        let layer = format!("metal{}", number + 1);
+        assert_eq!(stack.layers[&layer].nominal_nm, width, "{layer}");
+    }
+    stack.validate(&routing(), &rules).unwrap();
     let (lib, models) = cells();
     let corner = Corner {
         liberty: "lib".into(),

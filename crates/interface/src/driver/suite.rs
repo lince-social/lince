@@ -2998,6 +2998,7 @@ mod tests {
             "ailuros_open_example",
             "ailuros_packaged_study",
             "ailuros_connectors",
+            "ailuros_swap_polarity",
             "ailuros_replacement",
             "ailuros_release",
             "ailuros_release_reopen",

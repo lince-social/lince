@@ -26300,6 +26300,24 @@
      "tolerance": "exact identity",
      "evidence": "Run the packaged Workspace task, including preview and confirm on every R2 edit.",
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
+     "claim": "Under repeated full redraw misses, reuse the time before the selected refresh for static damage while preserving input coalescing.",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/stage/src/stage/mod.rs",
+       "name": "a_damaged_same_turn_reuses_slack_only_under_full_redraw_pressure"
+      }
+     },
+     "positive": "Arm a 60 Hz output over its displayed turn. Deliver damage under sustained full redraw pressure and a pending press.",
+     "failure": "Unchanged or partial pixels, old turns, idle outputs and a raised margin without a GPU miss keep the normal latch.",
+     "expected": "Only the damaged full redraw advances and it waits for the button. The target vblank remains unchanged.",
+     "independent": "Inspect the Stage timer and target before and after reserving the remaining time, then check real callback serials with the packaged binaries.",
+     "units": "nanoseconds, target vblank",
+     "tolerance": "same target, exact press window",
+     "evidence": "Compare callbacks and the visible feedback distribution with instrumentation on and repeat without it.",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     }
    ],
    "release": "commodity"

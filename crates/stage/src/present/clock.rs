@@ -200,6 +200,15 @@ impl LeadEstimator {
         measured.max(governor_predicted)
     }
 
+    /// The GPU recently missed a full redraw and the safety margin has saturated.
+    pub(crate) fn full_redraw_pressure(&self, class: FrameClass) -> bool {
+        let c = FrameClass::FullFlat as usize;
+        class == FrameClass::FullFlat
+            && self.safety_ns == SAFETY_MAX_NS
+            && self.late_gpu[c] != 0
+            && self.late_age[c] < SAFETY_DECAY_FRAMES
+    }
+
     /// `lead(o, class) = clamp(cpu_p95 + max(gpu_p95, governor.predicted) + safety
     ///                         + max over other outputs of their compose CPU p95,
     ///                         1.5 ms, period − 1.0 ms)`
@@ -227,11 +236,7 @@ impl LeadEstimator {
             // than one window apart. Allow the same clock swing as in a
             // spatial frame while safety is saturated, still capped at half
             // the period. Keep the queue estimate and partial updates intact.
-            if class == FrameClass::FullFlat
-                && self.safety_ns == SAFETY_MAX_NS
-                && self.late_gpu[c] != 0
-                && self.late_age[c] < SAFETY_DECAY_FRAMES
-            {
+            if self.full_redraw_pressure(class) {
                 let p95 = self.gpu_p95[c];
                 tail = tail.max(p95.saturating_add(p95 / 2));
             }
@@ -627,7 +632,7 @@ impl FrameClock {
         self.advance_local(ctx, action, answered)
     }
 
-    /// A new static Content turn is ready for a display plane. The ordinary
+    /// A static Content turn is ready for a display plane. The ordinary
     /// lead has already chosen a vblank. When the GPU tail takes a quarter
     /// refresh or a miss has raised the margin, use the remaining time for
     /// drawing this turn instead of waiting at the late latch. A second

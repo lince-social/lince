@@ -483,8 +483,15 @@ impl OutputState {
         self.flipped_turn != 0 && self.flipped_turn == turn
     }
 
-    /// Only an actual new Content transaction with visible damage can be
-    /// drawn early. Keep an unanswered button's original coalescing window.
+    /// A scroll or invalidation can require a fresh full redraw even when
+    /// Content hasn't rebuilt its rows. Keep the usual late latch for such
+    /// repaints until full redraws are missing their GPU deadlines.
+    fn ready_pixels(&self, turn: u64, class: FrameClass) -> bool {
+        turn > self.flipped_turn
+            || (self.repeats(turn) && self.clock.lead.full_redraw_pressure(class))
+    }
+
+    /// Preserve an unanswered button's original coalescing window.
     fn ready_turn(
         &mut self,
         ctx: &ArmCtx,
@@ -492,7 +499,7 @@ impl OutputState {
         turn: u64,
         button: ButtonReply,
     ) -> TimerAction {
-        if turn <= self.flipped_turn || self.damage.current.is_empty() {
+        if !self.ready_pixels(turn, ctx.class) || self.damage.current.is_empty() {
             return action;
         }
         let period = self.clock.period_ns;
@@ -1558,7 +1565,7 @@ impl<H: Host> Stage<H> {
                 repeat || waiting || first_upload
                     || self.button_reply.ready(now, period, out.flipped_turn)
             } else {
-                self.covers_turn > out.flipped_turn
+                out.ready_pixels(self.covers_turn, ctx.class)
             };
             let local = turn
                 && !cursor
@@ -3822,6 +3829,62 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::{ButtonReply, Sweep};
+
+    #[test]
+    fn a_damaged_same_turn_reuses_slack_only_under_full_redraw_pressure() {
+        use super::{ArmCtx, FrameClass, OutputDesc, OutputState, TimerAction};
+        use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
+
+        const P: u64 = 16_666_667;
+        let desc = OutputDesc {
+            name: "flat".into(),
+            width: 1600,
+            height: 900,
+            period_ns: P,
+            scale: 1.0,
+            phase: Some(100 * P),
+            present_latency_ns: 0,
+            needs_present_wait: false,
+            reports_presentation: true,
+            shows_at_once_when_idle: false,
+        };
+        let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC).unwrap();
+        let mut out = OutputState::new(&desc, timer, false);
+        out.flipped_turn = 37;
+        let mut ctx = ArmCtx {
+            now: 100 * P,
+            class: FrameClass::FullFlat,
+            orbit_phase: None,
+            governor_predicted: 0,
+            other_outputs_cpu: 0,
+            gpu_free_at: 0,
+            paced_until: 0,
+        };
+        let action = out.clock.on_damage(&ctx);
+        let TimerAction::Set(late) = action else { panic!("unarmed redraw") };
+        let target = out.clock.target();
+        let mut button = ButtonReply::default();
+        button.sent(1, ctx.now);
+        out.damage.add_full();
+        assert_eq!(out.ready_turn(&ctx, action, 37, button), action);
+        for _ in 0..4 {
+            out.clock.lead.record_flip(true);
+        }
+        assert_eq!(out.ready_turn(&ctx, action, 37, button), action);
+        out.clock.lead.record_late_gpu(ctx.class, 6_700_000);
+        out.damage.current.clear();
+        assert_eq!(out.ready_turn(&ctx, action, 37, button), action);
+        out.damage.add_full();
+        assert_eq!(out.ready_turn(&ctx, action, 36, button), action);
+        ctx.class = FrameClass::Partial;
+        assert_eq!(out.ready_turn(&ctx, action, 37, button), action);
+        ctx.class = FrameClass::FullFlat;
+        let until = ctx.now + P / 4;
+        assert!(until < late);
+        assert_eq!(out.ready_turn(&ctx, action, 37, button), TimerAction::Set(until));
+        assert_eq!(out.clock.target(), target);
+        assert_eq!(out.ready_turn(&ctx, TimerAction::Keep, 37, button), TimerAction::Keep);
+    }
 
     #[test]
     fn a_pending_same_turn_repaint_reserves_the_parent_slot_without_a_press() {

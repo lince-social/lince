@@ -1105,7 +1105,8 @@ jobs:
     if: ${{ needs.plan.outputs.installed == 'true' }}
     name: installed
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    # Build and paired installation steps retain their individual time limits.
+    timeout-minutes: 350
     env:
       BUILD_TARGET: x86_64-unknown-linux-gnu
       CARGO_PROFILE_RELEASE_LTO: thin
@@ -1159,6 +1160,66 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      # Start both retests as soon as the exact packaged archive is available.
+      # Each has a private filesystem, scratch profile and delegated cgroup.
+      # These are functional null-host checks. Timed comparisons run elsewhere.
+      - name: Download the packaged release for both installations
+        uses: actions/download-artifact@v4
+        with:
+          name: ailuros-release
+          path: ${{ runner.temp }}/retest
+      - name: Prepare isolated installations
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" "$RUNNER_TEMP/retest/lince-$BUILD_TARGET.tar.gz"
+          bash .github/actions/linux-build/ubuntu.sh bubblewrap
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Run both isolated installations in parallel
+        id: retest
+        timeout-minutes: 215
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$RUNNER_TEMP/retest
+          archive=$root/lince-$BUILD_TARGET.tar.gz
+          declare -A pids
+          for mode in absent provided; do
+            mkdir -p "$root/$mode/out"
+            RUNNER_TEMP="$root/$mode" TMPDIR="$root/$mode" \
+              bash .github/ailuros-installed.sh "$archive" "$mode" > "$root/$mode/out/installed-$mode.log" 2>&1 &
+            pids[$mode]=$!
+          done
+          failed=0
+          for mode in absent provided; do
+            result=0
+            wait "${pids[$mode]}" || result=$?
+            echo "installed ($mode) exit $result" | tee -a "$GITHUB_STEP_SUMMARY"
+            if (( result != 0 )); then
+              echo "::error::installed ($mode) failed with exit $result"
+              tail -c 12000 "$root/$mode/out/installed-$mode.log"
+              failed=1
+            fi
+          done
+          exit "$failed"
+      - name: Upload installed reports (absent)
+        if: ${{ !cancelled() && steps.retest.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-installed-absent
+          path: ${{ runner.temp }}/retest/absent/out/installed-absent*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload installed reports (provided)
+        if: ${{ !cancelled() && steps.retest.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-installed-provided
+          path: ${{ runner.temp }}/retest/provided/out/installed-provided*
+          if-no-files-found: error
+          retention-days: 14
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         continue-on-error: true
@@ -1166,45 +1227,3 @@ jobs:
         with:
           path: ${{ steps.cache.outputs.paths }}
           key: ${{ steps.cache.outputs.key }}
-
-  # Both installations use the same ELF and kernel. Keep their profiles,
-  # provider environments and reports independent even if one fails.
-  installed-retest:
-    needs: installed
-    name: installed (${{ matrix.mode }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 215
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [absent, provided]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: ailuros-release
-          path: ${{ runner.temp }}/package
-      - name: Prepare isolated installations
-        run: |
-          bash .github/actions/linux-build/ubuntu.sh bubblewrap
-          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-      - name: Run installed cases and provider checks
-        env:
-          MODE: ${{ matrix.mode }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/out"
-          bash .github/ailuros-installed.sh "$RUNNER_TEMP/package/lince-x86_64-unknown-linux-gnu.tar.gz" "$MODE" 2>&1 \
-            | tee "$RUNNER_TEMP/out/installed-$MODE.log"
-      - name: Upload the installed case reports
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ailuros-logs-installed-${{ matrix.mode }}
-          path: |
-            ${{ runner.temp }}/out/installed-*.log
-            ${{ runner.temp }}/out/installed-*-report.json
-            ${{ runner.temp }}/out/installed-*-identity.json
-          retention-days: 14

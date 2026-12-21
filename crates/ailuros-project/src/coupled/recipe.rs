@@ -2,6 +2,9 @@
 //! compilation. Persist the placement and port identities and resolve them
 //! afresh on every preview, edit, replay and restore.
 
+mod device;
+pub use device::place_device;
+
 use super::{Edge, Graph, Interpolation, Marked, Refusal, RunMetadata, Sign, Trace};
 use crate::{
     assembly_experiment::refusal_text,
@@ -69,6 +72,13 @@ impl Endpoint {
                     self.label
                 )
             })
+    }
+
+    /// Inspect an individual end even while the other end, sign or
+    /// interval of the proposed connection is invalid.
+    pub fn lookup(s: &Session, label: &str) -> Result<Self, String> {
+        let devices = endpoints::devices(s.scene()).map_err(|e| e.to_string())?;
+        Self::named(&devices, label.trim())
     }
 
     fn named(devices: &[Device], label: &str) -> Result<Self, String> {

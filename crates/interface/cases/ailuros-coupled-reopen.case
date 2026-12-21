@@ -1,0 +1,50 @@
+# Open in another installation. Restore connections by ID, check the clock
+# and both pulse edges. A changed input must invalidate the receipt.
+case ailuros_coupled_reopen
+after "ailuros_coupled"
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-coupled-reopen"
+grant read "ailuros-coupled/Stand.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-coupled/Stand.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Stand.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Stand · revision *"
+click button "Coupled experiment" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*Binding 1 · motor.supply → bench.feed*Binding 2 · motor.heat → bench.sink*Binding 3 · motor.shaft → bench.axis*Binding 4 · motor.speed → bench.sample*"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*motor.speed → bench.sample · V · negated · base frame · every 1000000 ns · delay 25 ns*3 physical nodes · * solver groups · 1 signal writers*"
+click button "Show energy balance" in "Ailuros Project"
+wait for label "Electrical replay report" in "Ailuros Project" value "Native electrical replay · synthetic input · external supply · 0.2 Ω loop*10.00000000 J supplied · 9.20000000 J delivered · 0.80000000 J dissipated*Trace load 9.20000000 J*within bound · measurement uncertainty unspecified*Checkpoint 75 ns · injected Laboratory pulse ↑100 ns ↓150 ns · 6 ordered inputs and * samples matched."
+click button "Show ordered inputs" in "Ailuros Project"
+# Adapter order comes from IdealLoad (current 2, supply 3) and the
+# Laboratory counter (value 0, count 1), independent of graph indices.
+wait for label "Electrical replay report" in "Ailuros Project" value "1 · 0.000000000 s · µ0 · source 1 · synthetic · supply → domain 0 port 3 = 5\n2 · 0.000000000 s · µ0 · source 1 · synthetic · current → domain 0 port 2 = 2\n3 · 0.000000100 s · µ0 · source 2 · pulse · rise → domain 1 port 1 = 1\n4 · 0.000000150 s · µ0 · source 2 · pulse · fall → domain 1 port 1 = 0\n5 · 1.000000000 s · µ0 · source 1 · synthetic · supply → domain 0 port 3 = 5\n6 · 1.000000000 s · µ0 · source 1 · synthetic · current → domain 0 port 2 = 2"
+expect button "Show ordered inputs" in "Ailuros Project" painted
+wait for field "Coupled input" in "Ailuros Project"
+expect label "Electrical replay report" in "Ailuros Project" painted
+snapshot "reopened-pulse"
+# The receipt must cease to be current after removing the heat port.
+click field "Binding number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Remove binding" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Staged experiments/machine.coupled.json"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*Binding 2 · motor.shaft → bench.axis*2 physical nodes · * solver groups · 1 signal writers*"
+wait for label "Electrical replay report" in "Ailuros Project" value "Replay result changed. Check the saved inputs and run again."
+click button "Undo" in "Ailuros Project"
+click button "Coupled experiment" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*Binding 2 · motor.heat → bench.sink*3 physical nodes · * solver groups · 1 signal writers*"
+click button "Replay electrical load" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Electrical replay complete."
+click button "Show energy balance" in "Ailuros Project"
+wait for label "Electrical replay report" in "Ailuros Project" value "Native electrical replay · synthetic input · external supply · 0.2 Ω loop*10.00000000 J supplied · 9.20000000 J delivered · 0.80000000 J dissipated*Trace load 9.20000000 J*within bound · measurement uncertainty unspecified*Checkpoint 75 ns · injected Laboratory pulse ↑100 ns ↓150 ns · 6 ordered inputs and * samples matched."

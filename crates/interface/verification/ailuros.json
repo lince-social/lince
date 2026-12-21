@@ -1212,6 +1212,24 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_55A7S5W9CJV2W1RYABDSGTCJM7"
+    },
+    {
+     "claim": "Resolve typed interfaces across graph reordering and reject replacement by name",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/src/coupled/recipe/device.rs",
+       "name": "keyed_devices_connect_electrical_thermal_mechanical_and_sampled_ports_from_a_blank_assembly"
+      }
+     },
+     "positive": "Place the motor and bench in a new assembly, connect terminal and sampled ports, verify the stream and renumber the devices",
+     "failure": "Reject duplicate keys, unknown units, incompatible domains and a new device reusing the removed key",
+     "expected": "Three physical nodes, one sampled writer and identical endpoint placement after reordering. Replacing the placement invalidates the saved links",
+     "independent": "Use typed physical domains and the original persistent placement identity independently of assigned graph indices",
+     "units": "placements, nodes, writers, nanoseconds, units and stream format",
+     "tolerance": "exact",
+     "evidence": "Project unit test in the Ailuros workflow",
+     "limits": "r_55A7S5W9CJV2W1RYABDSGTCJM7"
     }
    ]
   },
@@ -11109,6 +11127,36 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Create a motor and a bench, inspect both sides of a rejected binding, then connect typed ports",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_coupled"
+     },
+     "positive": "Declare electrical, thermal, rotation and observation ports in an empty assembly using the editor",
+     "failure": "Refuse a missing peer, shaft to supply, duplicate connection and a sign change after preview. Keep the surviving endpoint inspectable",
+     "expected": "Show units, sign, frame, delay and sampling period before each connection. Three physical nodes and one sampled writer remain",
+     "independent": "Supply, heat and shaft each form one pair. The tachometer has one voltage input at the bench",
+     "units": "nodes, writers, volts, watts, radians per second and nanoseconds",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Recover all four connections in a fresh installation, remove one and restore it",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_coupled_reopen"
+     },
+     "positive": "Open the saved project, read the coupled inspector and remove the second binding",
+     "failure": "Replacing the thermal input must invalidate the prior report. The inspector must not retain a third physical node after removal",
+     "expected": "The heat pair disappears, shaft becomes binding 2, then undo returns the original three physical nodes and four bindings",
+     "independent": "Count the three physical links separately from the voltage writer, then remove only motor.heat to bench.sink",
+     "units": "bindings, physical nodes and writer count",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
     }
    ]
   },
@@ -11174,6 +11222,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Resolve assembly endpoints and the input journal again in the recipient",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_coupled_reopen"
+     },
+     "positive": "Inspect the saved graph and repeat the study after undo",
+     "failure": "A retained receipt ceases to be current after changing the input graph",
+     "expected": "The two edges reappear in order and the three nodes and one signal writer are restored",
+     "independent": "Use the original three terminal pairs and the two independent 25 ns tick indices",
+     "units": "nodes, writers and nanoseconds",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
     }
    ]
@@ -11241,6 +11304,36 @@
      "tolerance": "1e-9 J",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Commission the saved loop and inspect the two pulse edges through the installed replay",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_coupled"
+     },
+     "positive": "Use the saved 5 V supply, 2 A load and 0.2 ohm loop for one second then request the energy balance and ordered inputs",
+     "failure": "A negative ideal load voltage, an unsaved input change or a seventh event must be refused",
+     "expected": "10 J supplied, 9.2 J delivered and 0.8 J lost. Both pulse edges at 100 and 150 ns survive the checkpoint at 75 ns",
+     "independent": "Compute VIt and I squared times resistance times duration separately. Four supply and current writes plus two pulse events give six inputs",
+     "units": "joules, nanoseconds, accepted input numbers",
+     "tolerance": "0.001 J and exact events",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Read back and repeat the coupled electrical experiment on a new installation",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_coupled_reopen"
+     },
+     "positive": "Open the project with the four accepted bindings and rerun the saved input after restoring it",
+     "failure": "An edited recipe cannot keep displaying the previous balance as current",
+     "expected": "The two clocks show the same 100 and 150 ns edges and the same 10, 9.2 and 0.8 J ledger",
+     "independent": "A 0.4 V drop at 2 A for one second dissipates 0.8 J of the supplied 10 J",
+     "units": "joules and nanoseconds",
+     "tolerance": "0.001 J and exact edge times",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
     }
    ]
   },
@@ -11288,6 +11381,21 @@
      "units": "V, A",
      "tolerance": "0.001 V and 0.001 A",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Generalize the connection editor to the assembly's own devices",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_coupled"
+     },
+     "positive": "Connect three separate domains and one sign-reversing signal in the declared base frame",
+     "failure": "Refuse the wrong domain, a negated terminal and a repeated physical edge",
+     "expected": "Three physical groups and one writer with a one millisecond sample period and 25 ns delay",
+     "independent": "Assign one independent node to each of the three different physical domains and a separate directed observation",
+     "units": "domains, node count, writer count and nanoseconds",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
     }
    ]
@@ -11402,6 +11510,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Read the accepted inputs of the pulse probe in timestamp order",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_coupled"
+     },
+     "positive": "Request the complete journal across the checkpoint",
+     "failure": "No seventh input is valid. Missing or swapped edges fail the ordered comparison",
+     "expected": "The third input rises at 100 ns and the fourth falls at 150 ns with microstep zero",
+     "independent": "Four 25 ns ticks before the rise and two more to the fall. The external DC load holds to one second",
+     "units": "nanoseconds, microsteps and levels",
+     "tolerance": "exact",
+     "evidence": "Installed case report with revision, control names, observed values and first differing step",
      "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
     }
    ]

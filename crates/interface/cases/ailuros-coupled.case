@@ -1,0 +1,196 @@
+# Couple three physical nodes and sample one observation every millisecond.
+# The electrical input check remains a separate 5 V, 2 A, 1 s sub-study.
+case ailuros_coupled
+tags ailuros-journey
+timeout 260
+recipient
+data "ailuros-coupled"
+grant create "ailuros-coupled/Stand.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Stand"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Stand · unsaved draft"
+
+# Declare the boundaries on an empty assembly. The same conductor cannot
+# stand in for a rotating shaft. Inspect one end even without its peer.
+click field "New device key" in "Ailuros Project"
+key Ctrl+A
+type "motor"
+click field "Port declarations" in "Ailuros Project"
+key Ctrl+A
+type "supply electrical; heat thermal; shaft rotation; speed out V; speed out V"
+click button "Place typed device" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Device refused · The device already declares port speed."
+click field "Port declarations" in "Ailuros Project"
+key Ctrl+A
+type "supply electrical; heat thermal; shaft rotation; speed out V"
+click button "Place typed device" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Place typed device motor · *applied as one guarded edit*"
+click button "Place typed device" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Device refused · Placement key motor already belongs to another occurrence."
+click field "New device key" in "Ailuros Project"
+key Ctrl+A
+type "bench"
+click field "Port declarations" in "Ailuros Project"
+key Ctrl+A
+type "feed electrical; sink thermal; axis rotation; sample in V"
+click button "Place typed device" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Place typed device bench · *applied as one guarded edit*"
+click button "Coupled experiment" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*bench.feed · terminal · Electrical: Voltage (V) equal at the node*Current (A) positive into each device*"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*motor.heat · terminal · Thermal: Temperature (K)*Heat flow (W)*"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*motor.shaft · terminal · Rotation: Angular velocity (rad/s)*Torque (N·m)*"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*motor.speed · out · Signal value (quantity in V)*"
+click field "From device.port" in "Ailuros Project"
+key Ctrl+A
+type "motor.shaft"
+click field "To device.port" in "Ailuros Project"
+key Ctrl+A
+type "bench.missing"
+click button "Preview binding" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "Refused · No assembly port named bench.missing.*"
+click button "Inspect from" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "motor.shaft · terminal · Rotation:* · placement * · port *"
+click field "To device.port" in "Ailuros Project"
+key Ctrl+A
+type "bench.feed"
+click button "Preview binding" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "Refused · motor.shaft *bench.feed *"
+click button "Inspect to" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "bench.feed · terminal · Electrical:* · placement * · port *"
+click button "Connect ports" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "Refused · Preview both ends of this connection first."
+
+# Changing the clock or sign after a preview requires a fresh proposal.
+click field "From device.port" in "Ailuros Project"
+key Ctrl+A
+type "motor.supply"
+click button "Preview binding" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*motor.supply → bench.feed · Electrical · as written · base frame · every 0 ns · delay 0 ns*"
+click field "Signal sign" in "Ailuros Project"
+key Ctrl+A
+type "-"
+click button "Connect ports" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "Refused · The assembly or the proposed binding changed. Preview again."
+click button "Preview binding" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "Refused · motor.supply *bench.feed *Only a numeric directed signal can be negated.*"
+click field "Signal sign" in "Ailuros Project"
+key Ctrl+A
+type "+"
+click field "From device.port" in "Ailuros Project"
+key Ctrl+A
+type "motor.supply"
+click field "To device.port" in "Ailuros Project"
+key Ctrl+A
+type "bench.feed"
+click button "Preview binding" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "motor.supply *bench.feed *motor.supply → bench.feed · Electrical · as written · base frame · every 0 ns · delay 0 ns*"
+click button "Connect ports" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Staged experiments/machine.coupled.json"
+click button "Preview binding" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "Refused · motor.supply → bench.feed is already joined in this assembly or experiment."
+click field "From device.port" in "Ailuros Project"
+key Ctrl+A
+type "motor.heat"
+click field "To device.port" in "Ailuros Project"
+key Ctrl+A
+type "bench.sink"
+click button "Preview binding" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "motor.heat *bench.sink *motor.heat → bench.sink · Thermal · as written · base frame · every 0 ns · delay 0 ns*"
+click button "Connect ports" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Staged experiments/machine.coupled.json"
+click field "From device.port" in "Ailuros Project"
+key Ctrl+A
+type "motor.shaft"
+click field "To device.port" in "Ailuros Project"
+key Ctrl+A
+type "bench.axis"
+click button "Preview binding" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "motor.shaft *bench.axis *motor.shaft → bench.axis · Rotation · as written · base frame · every 0 ns · delay 0 ns*"
+click button "Connect ports" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Staged experiments/machine.coupled.json"
+click field "Signal sign" in "Ailuros Project"
+key Ctrl+A
+type "-"
+click field "Exchange ns" in "Ailuros Project"
+key Ctrl+A
+type "1000000"
+click field "Delay ns" in "Ailuros Project"
+key Ctrl+A
+type "25"
+click field "From device.port" in "Ailuros Project"
+key Ctrl+A
+type "motor.speed"
+click field "To device.port" in "Ailuros Project"
+key Ctrl+A
+type "bench.sample"
+click button "Preview binding" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "motor.speed *bench.sample *motor.speed → bench.sample · V · negated · base frame · every 1000000 ns · delay 25 ns*"
+click button "Connect ports" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Staged experiments/machine.coupled.json"
+wait for label "Coupled Inspector" in "Ailuros Project" value "*Binding 4 · motor.speed → bench.sample*3 physical nodes · * solver groups · 1 signal writers*"
+expect button "Connect ports" in "Ailuros Project" painted
+wait for field "FMI experiment" in "Ailuros Project"
+expect label "Coupled Inspector" in "Ailuros Project" painted
+snapshot "binding-groups"
+
+# A 1 s run at 2 A through 0.2 Ω loses 0.8 J. The source supplies
+# 5 V × 2 A × 1 s = 10 J. Exactly 9.2 J remain at the load.
+click field "Ideal V A · loop Ω · duration s · tolerance J" in "Ailuros Project"
+key Ctrl+A
+type "5 2 0.2 1 0.001"
+click button "Save coupled input" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Staged experiments/machine.coupled.json"
+click button "Replay electrical load" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Electrical replay complete."
+click button "Show energy balance" in "Ailuros Project"
+wait for label "Electrical replay report" in "Ailuros Project" value "Native electrical replay · synthetic input · external supply · 0.2 Ω loop*10.00000000 J supplied · 9.20000000 J delivered · 0.80000000 J dissipated*Trace load 9.20000000 J*within bound · measurement uncertainty unspecified*Checkpoint 75 ns · injected Laboratory pulse ↑100 ns ↓150 ns · 6 ordered inputs and * samples matched."
+click button "Show ordered inputs" in "Ailuros Project"
+# Adapter order comes from IdealLoad (current 2, supply 3) and the
+# Laboratory counter (value 0, count 1), independent of graph indices.
+wait for label "Electrical replay report" in "Ailuros Project" value "1 · 0.000000000 s · µ0 · source 1 · synthetic · supply → domain 0 port 3 = 5\n2 · 0.000000000 s · µ0 · source 1 · synthetic · current → domain 0 port 2 = 2\n3 · 0.000000100 s · µ0 · source 2 · pulse · rise → domain 1 port 1 = 1\n4 · 0.000000150 s · µ0 · source 2 · pulse · fall → domain 1 port 1 = 0\n5 · 1.000000000 s · µ0 · source 1 · synthetic · supply → domain 0 port 3 = 5\n6 · 1.000000000 s · µ0 · source 1 · synthetic · current → domain 0 port 2 = 2"
+click field "First input" in "Ailuros Project"
+key Ctrl+A
+type "7"
+click button "Show ordered inputs" in "Ailuros Project"
+wait for label "Electrical replay report" in "Ailuros Project" value "Choose an input between 1 and 6."
+click field "First input" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Show energy balance" in "Ailuros Project"
+wait for label "Electrical replay report" in "Ailuros Project" value "Native electrical replay · synthetic input · external supply · 0.2 Ω loop*10.00000000 J supplied · 9.20000000 J delivered · 0.80000000 J dissipated*Trace load 9.20000000 J*within bound · measurement uncertainty unspecified*Checkpoint 75 ns · injected Laboratory pulse ↑100 ns ↓150 ns · 6 ordered inputs and * samples matched."
+
+# The visible answer belongs to the saved loop. Change the source before
+# running it again. Refuse impossible voltage and stale publication.
+click field "Ideal V A · loop Ω · duration s · tolerance J" in "Ailuros Project"
+key Ctrl+A
+type "5 2 3 1 0.001"
+wait for label "Electrical replay report" in "Ailuros Project" value "Replay inputs changed. Request the matching result."
+click button "Save coupled input" in "Ailuros Project"
+wait for label "Coupled Inspector" in "Ailuros Project" value "Refused · The ideal load would require a negative terminal voltage."
+click field "Ideal V A · loop Ω · duration s · tolerance J" in "Ailuros Project"
+key Ctrl+A
+type "5 2 0.1 1 0.001"
+click button "Replay electrical load" in "Ailuros Project"
+wait for label "Electrical replay report" in "Ailuros Project" value "Save coupled input to include the edited source in the replay."
+click button "Coupled experiment" in "Ailuros Project"
+click button "Show energy balance" in "Ailuros Project"
+wait for label "Electrical replay report" in "Ailuros Project" value "Native electrical replay · synthetic input · external supply · 0.2 Ω loop*10.00000000 J supplied · 9.20000000 J delivered · 0.80000000 J dissipated*Trace load 9.20000000 J*within bound · measurement uncertainty unspecified*Checkpoint 75 ns · injected Laboratory pulse ↑100 ns ↓150 ns · 6 ordered inputs and * samples matched."
+expect button "Show energy balance" in "Ailuros Project" painted
+wait for field "Coupled input" in "Ailuros Project"
+expect label "Electrical replay report" in "Ailuros Project" painted
+snapshot "pulse-after-checkpoint"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-coupled"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-coupled"
+click field "Name" in "File picker"
+type "Stand.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Stand · revision * · digest *"

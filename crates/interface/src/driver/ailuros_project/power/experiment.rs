@@ -31,17 +31,22 @@ impl Fields {
         let [a, b, frame, sign, sample, delay] = self.pair.map(|n| look::field_text(w, n));
         Binding::new(s, &a, &b, &frame, &sign, &sample, &delay)
     }
-    fn source(self, w: &World, s: &Session) -> Result<Stimulus, String> {
-        let input = Stimulus::parse(
+    fn stimulus(self, w: &World) -> Result<Stimulus, String> {
+        Stimulus::parse(
             &look::field_text(w, self.values),
             &look::field_text(w, self.recording),
-        )?;
+        )
+    }
+    fn source(self, w: &World, s: &Session) -> Result<Stimulus, String> {
+        let input = self.stimulus(w)?;
         input.input(s)?;
         Ok(input)
     }
 }
 
 struct Review {
+    attachment: u64,
+    generation: u64,
     revision: RevisionId,
     id: String,
     binding: Binding,
@@ -71,6 +76,37 @@ fn save(w: &mut World, shared: &Shared, id: &str, recipe: &Recipe) -> Result<Str
 
 pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = super::super::group(w, body, "Coupled experiment");
+    let row = look::wrap_row(w, section);
+    let device = field(w, row, "New device key", "", 140.);
+    let ports = field(w, row, "Port declarations", "", 420.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Place typed device", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open an assembly project first.");
+            };
+            let key = look::field_text(w, device);
+            let result =
+                recipe::place_device(&shared.session.borrow(), &key, &look::field_text(w, ports));
+            match result {
+                Err(why) => v.say(w, format!("Device refused · {why}")),
+                Ok(edit) => super::super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!("Place typed device {}", key.trim()),
+                    edit,
+                ),
+            }
+        });
+    }
+    look::paragraph(
+        w,
+        section,
+        look::SMALL,
+        look::MUTED,
+        "Separate ports with semicolons. For example, supply electrical; case thermal; shaft rotation; speed out V; stop in bool; image out stream rgb. Other terminal domains include translation and hydraulic. Place a device to declare its interface. Choose its model separately.",
+    );
     let title = field(w, section, "Coupled name", "machine", 140.);
     let row = look::wrap_row(w, section);
     let pair = [
@@ -104,9 +140,7 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         "Open the assembly ports below. Use 0 ns for a physical node or direct wire. Sample first at the next exchange boundary, then apply the delay. A recording supplies time_ns, supply_V, current_A and load_V in place of the ideal values. The loop and tolerance apply to both.",
     );
     let review = Rc::new(RefCell::new(None::<Review>));
-    let status = w.signal(Arc::<str>::from(
-        "Open Coupled experiment to list the keyed assembly ports.",
-    ));
+    let status = w.signal(None::<(u64, u64, Arc<str>)>);
     let row = look::wrap_row(w, section);
     for action in [
         "Coupled experiment",
@@ -123,11 +157,26 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open an assembly project first.");
             };
             let id = fields.id(w);
+            if matches!(action, "Preview binding" | "Coupled experiment") {
+                r.borrow_mut().take();
+            }
             let result = (|| -> Result<String, String> {
+                // An error at the other end (or in the sign, clock or
+                // recipe) must not prevent inspecting this placement.
+                if matches!(action, "Inspect from" | "Inspect to") {
+                    let at = if action == "Inspect from" { 0 } else { 1 };
+                    let name = look::field_text(w, fields.pair[at]);
+                    let end = recipe::Endpoint::lookup(&shared.session.borrow(), &name)?;
+                    let (object, line) = end.placement(&shared.session.borrow())?;
+                    shared.select(w, Some(object));
+                    return Ok(format!(
+                        "{line} · placement {} · port {}",
+                        end.slot, end.port
+                    ));
+                }
                 let mut recipe = Recipe::read(&shared.session.borrow(), &id)?;
                 match action {
                     "Coupled experiment" => {
-                        r.borrow_mut().take();
                         w.set_field_text(fields.values, &recipe.source.numbers());
                         w.set_field_text(
                             fields.recording,
@@ -136,12 +185,13 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                         recipe.inspect(&shared.session.borrow())
                     }
                     "Preview binding" => {
-                        r.borrow_mut().take();
                         let s = shared.session.borrow();
                         let binding = fields.binding(w, &s)?;
                         recipe.source = fields.source(w, &s)?;
                         let (recipe, preview) = recipe.propose(&s, &binding)?;
                         *r.borrow_mut() = Some(Review {
+                            attachment: w.get(v.attached),
+                            generation: s.generation().0,
                             revision: revision(&s),
                             id,
                             binding,
@@ -157,6 +207,8 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                         {
                             let s = shared.session.borrow();
                             if ready.id != id
+                                || ready.attachment != w.get(v.attached)
+                                || ready.generation != s.generation().0
                                 || ready.revision != revision(&s)
                                 || ready.binding != fields.binding(w, &s)?
                                 || ready.recipe.source != fields.source(w, &s)?
@@ -168,20 +220,6 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                             }
                         }
                         save(w, &shared, &id, &ready.recipe)
-                    }
-                    "Inspect from" | "Inspect to" => {
-                        let binding = fields.binding(w, &shared.session.borrow())?;
-                        let end = if action == "Inspect from" {
-                            binding.from
-                        } else {
-                            binding.to
-                        };
-                        let (object, line) = end.placement(&shared.session.borrow())?;
-                        shared.select(w, Some(object));
-                        Ok(format!(
-                            "{line} · placement {} · port {}",
-                            end.slot, end.port
-                        ))
                     }
                     "Remove binding" => {
                         let number = look::field_text(w, fields.index)
@@ -212,10 +250,26 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     .unwrap_or("Coupled experiment")
                     .to_owned(),
             );
-            w.set(status, Arc::from(message));
+            let stamp = (w.get(v.attached), shared.session.borrow().generation().0);
+            w.set(status, Some((stamp.0, stamp.1, Arc::from(message))));
         });
     }
-    look::status(w, section, "Coupled Inspector", move |w| w.get(status));
+    let inspector = view.clone();
+    look::status(w, section, "Coupled Inspector", move |w| {
+        let Some(shared) = inspector.shared(w) else {
+            return Arc::from("Open an assembly project first.");
+        };
+        let _ = w.get(shared.turn);
+        match w.get(status) {
+            Some((attachment, generation, message))
+                if attachment == w.get(inspector.attached)
+                    && generation == shared.session.borrow().generation().0 =>
+            {
+                message
+            }
+            _ => Arc::from("Open Coupled experiment to list the keyed assembly ports."),
+        }
+    });
     external::controls(w, section, view, fields);
     replay::controls(w, section, view, fields);
     native::controls(w, section, view);

@@ -501,6 +501,7 @@ pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)]
             cargo::ENVIRONMENT
         }
         id if id == cargo::VENDOR.id => cargo::VENDOR_ENVIRONMENT,
+        id if id == openroad::FLOW.id || id == openroad::TIMING.id => &[("OMP_NUM_THREADS", "2")],
         _ => &[],
     }
 }
@@ -527,6 +528,9 @@ pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'stat
         // Resolving ~ without HOME can invoke a host account lookup through
         // a socket. No account service, network or startup file is granted.
         id if id == ngspice::BATCH.id || kicad::engine(adapter).is_some() => &[("HOME", "home")],
+        id if id == openroad::FLOW.id || id == openroad::TIMING.id => {
+            &[("HOME", "home"), ("TMPDIR", "tmp")]
+        }
         _ => &[],
     }
 }
@@ -1723,6 +1727,12 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
         .iter()
         .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
         .collect();
+    if (adapter.id == openroad::FLOW.id || adapter.id == openroad::TIMING.id)
+        && let Some(tcl) = openroad::tcl_runtime(&readable)
+    {
+        env.push(("TCL_LIBRARY".into(), tcl.display().to_string()));
+        readable.push(tcl);
+    }
     // Both Cargo steps ask the selected `cargo`'s own `rustc` (a build compiles with it, a fetch
     // asks it `-vV` before it reads the lockfile), never whichever one `PATH` finds: that program
     // and its toolchain's `lib/` are granted, and `RUSTC` names it. See `cargo::toolchain`.

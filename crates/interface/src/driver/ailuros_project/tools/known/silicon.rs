@@ -169,3 +169,34 @@ report_checks -path_delay max -digits 6 >> timing.rpt
     }
     Ok("Input to output setup slack is 4 ns.".into())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check(name: &str, version: &str, probe: fn(&Program, &Path) -> Result<String, String>) {
+        let path = PathBuf::from(std::env::var_os("LINCE_SILICON_BIN").unwrap()).join(name);
+        let shim = PathBuf::from(std::env::var_os("LINCE_BOUNDED_WORKER").unwrap());
+        let digest = || blake3::hash(&std::fs::read(&path).unwrap());
+        let before = digest();
+        let program = Program {
+            path: path.clone(),
+            version: version.into(),
+        };
+        let answer = probe(&program, &shim).unwrap();
+        assert_eq!(digest(), before);
+        println!("{name} {version} {before} {answer}");
+    }
+
+    #[test]
+    #[ignore = "runs in Actions with the pinned OpenROAD and delegated worker cgroup"]
+    fn placed_buffer_with_openroad() {
+        check("openroad", "26Q3", layout);
+    }
+
+    #[test]
+    #[ignore = "runs in Actions with the pinned OpenSTA and delegated worker cgroup"]
+    fn intrinsic_buffer_slack_with_opensta() {
+        check("sta", "3.1.0", timing);
+    }
+}

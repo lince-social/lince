@@ -23,6 +23,8 @@
 //! support an independent release: the caller asks before it packages anything, and the answer
 //! comes from the declared roles, not from a guess about a file's contents.
 
+use std::path::{Path, PathBuf};
+
 use crate::limits::{Limits, Requirement};
 use crate::tool::{Adapter, Arg, Invocation, Redistribute, Rights, STDERR, STDOUT, supported, text};
 
@@ -36,6 +38,29 @@ const RUNTIME: &[&str] = &[
     "/usr/share/tcltk",
     "/usr/lib/tcl8.6",
 ];
+
+/// Tcl loads its core library of scripts at startup. A Nix build puts it beside
+/// the selected ELF dependency, outside the distribution's usual runtime paths.
+/// Permit only the matching library directory of that immutable store entry.
+pub(super) fn tcl_runtime(loaded: &[PathBuf]) -> Option<PathBuf> {
+    loaded.iter().find_map(|file| {
+        let name = file.file_name()?.to_str()?;
+        let version = name.strip_prefix("libtcl")?.strip_suffix(".so")?;
+        if !matches!(version, "8.6" | "9.0") {
+            return None;
+        }
+        let lib = file.parent()?;
+        let entry = lib.parent()?;
+        if lib.file_name()? != "lib" || entry.parent()? != Path::new("/nix/store")
+            || !entry.file_name()?.to_str()?.contains(&format!("-tcl-{version}."))
+        {
+            return None;
+        }
+        let runtime = lib.join(format!("tcl{version}"));
+        let init = runtime.join("init.tcl");
+        (init.is_file() && init.canonicalize().ok()? == init).then_some(runtime)
+    })
+}
 
 /// The notes both adapters carry: one line per rights item a reviewer must open separately.
 const NOTES: &str = "a process kit, standard cell library, memory block, timing data, rule deck \
@@ -56,7 +81,7 @@ pub const RESTRICTED: [&str; 6] = [
 pub const FLOW: Adapter = Adapter {
     id: "openroad.flow",
     program: "openroad",
-    reviewed: &["2.0"],
+    reviewed: &["2.0", "26Q3"],
     arguments: &[
         Arg::Word("-no_init"),
         Arg::Word("-exit"),
@@ -101,7 +126,7 @@ pub const FLOW: Adapter = Adapter {
 pub const TIMING: Adapter = Adapter {
     id: "opensta.timing",
     program: "sta",
-    reviewed: &["2.7.0"],
+    reviewed: &["2.7.0", "3.1.0"],
     arguments: &[
         Arg::Word("-no_init"),
         Arg::Word("-exit"),

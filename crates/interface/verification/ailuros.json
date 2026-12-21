@@ -16779,6 +16779,42 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Run the placed buffer under the selected OpenROAD worker",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/tools/known/silicon.rs",
+       "name": "placed_buffer_with_openroad"
+      }
+     },
+     "positive": "Select the immutable OpenROAD binary and grant the technology, cell, placement and constraints to its confined job.",
+     "failure": "Refuse missing output roles, a changed executable, or a changed buffer placement.",
+     "expected": "The returned DEF retains u of type B1 at (4000,4000) and its design exposes two ports.",
+     "independent": "The independent, fixed input DEF supplies the buffer location and port count.",
+     "units": "database units and ports",
+     "tolerance": "exact",
+     "evidence": "The worker returns its layout, report, Verilog and estimated SPEF and the reference job logs both executable digests.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
+    },
+    {
+     "claim": "Read known slack from a confined OpenSTA job",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/tools/known/silicon.rs",
+       "name": "intrinsic_buffer_slack_with_opensta"
+      }
+     },
+     "positive": "Check a Liberty buffer and the 10 ns constraint under the reviewed OpenSTA executable.",
+     "failure": "Fail on an unconstrained report, a changed executable, a missing setup path or unexpected slack.",
+     "expected": "The input to output path has 4 ns setup slack.",
+     "independent": "Subtract the 2 ns input delay, 1 ns intrinsic arc and 3 ns output delay from the clock period.",
+     "units": "ns",
+     "tolerance": "exact at six reported decimal places",
+     "evidence": "The reviewed STA worker returns the timing report and the reference job logs the measured slack and program digest.",
+     "limits": "r_RSYMMPR92FWSNPPPQ9B9WQ3231"
     }
    ],
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."

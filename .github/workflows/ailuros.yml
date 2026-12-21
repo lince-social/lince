@@ -926,9 +926,12 @@ jobs:
             --ignored --exact driver::ailuros_project::logic::external::tests::logic_comparison_with_icarus \
             --test-threads=1 --show-output 2>&1 | tee -a "$log"
           grep -F 'logic_comparison_with_icarus ... ok' "$log"
+      - name: Verify a placed buffer and its intrinsic timing with OpenROAD and OpenSTA
+        if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}
+        run: bash .github/ailuros-silicon.sh
       - name: Report any refused simulator calls
         if: failure()
-        run: sudo journalctl -k --grep='(type=1326|SECCOMP).*comm="(ngspice|iverilog|ivl|ivlpp|vvp|sh|dash)"' --no-pager || true
+        run: sudo journalctl -k --grep='(type=1326|SECCOMP).*comm="(ngspice|iverilog|ivl|ivlpp|vvp|openroad|sta|sh|dash)"' --no-pager || true
       - name: Upload the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

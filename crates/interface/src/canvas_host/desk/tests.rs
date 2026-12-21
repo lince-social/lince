@@ -150,6 +150,58 @@ fn a_new_sketch_stays_beside_the_centre_castle_and_copies_use_free_space() {
 }
 
 #[test]
+fn paired_buttons_are_ordinary_pieces_and_do_not_steal_another_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let before = s.inspect(&d.scene).unwrap();
+    let note = json!({"id":"tea","kind":"note","text":"Tea","button":"Buy tea"});
+    for pieces in [
+        json!([{"id":"tea","kind":"note","button":" "}]),
+        json!([{"id":"tea","kind":"square","button":"Buy tea"}]),
+        json!([note,{"id":"duplicate","kind":"square","target":"tea","text":"Done"}]),
+        json!([note,{"id":"extra","kind":"text","x":20}]),
+        json!(
+            (0..25)
+                .map(|i| json!({"id":format!("i{i}"),"kind":"note","button":"Hide"}))
+                .collect::<Vec<_>>()
+        ),
+    ] {
+        assert!(
+            change(
+                &mut d,
+                &mut s,
+                &library,
+                json!({"op":"edit","request_id":"try","pieces":pieces})
+            )
+            .is_err()
+        );
+        assert_eq!(s.inspect(&d.scene).unwrap(), before);
+    }
+    let made = change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({
+            "op":"edit","request_id":"card","pieces":[
+                note, {"id":"tea_button","kind":"text","text":"Friday","button":"Details"}
+            ]
+        }),
+    )
+    .unwrap();
+    let pieces = made["pieces"].as_array().unwrap();
+    assert_eq!(s.sketch().len(), 4);
+    for (label, target, editable) in [("Buy tea", "tea", true), ("Details", "tea_button", false)] {
+        let button = pieces.iter().find(|p| p["text"] == label).unwrap();
+        let item = pieces.iter().find(|p| p["id"] == target).unwrap();
+        assert_eq!(button["kind"], "square");
+        assert_eq!(button["target"], target);
+        assert_eq!(button["group"], item["group"]);
+        assert_eq!(item["user_can_type"], editable);
+    }
+}
+
+#[test]
 fn a_second_inspection_does_not_authorize_restoring_old_note_text() {
     let dir = tempfile::tempdir().unwrap();
     let library = castles::Library::new(dir.path());

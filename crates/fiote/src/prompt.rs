@@ -69,8 +69,8 @@ When lince_workspace is offered and the person asks to make or change something 
         lince_workspace with op \"edit\", the exact revision just returned and a pieces array. \
         Send the new pieces together in reading order. Omit coordinates for automatic layout. \
         Use kind \"note\" for each editable text box and kind \"text\" for fixed labels and titles. \
-        For a toggle, include the button (kind \"square\", text set to its visible label) \
-        and the piece it shows or hides. Set the button's target to that piece's id. \
+        To give a new note or text its own button that shows and hides it, put the visible \
+        button label in its button field. Send one object per item. \
         On a follow-up, inspect again before editing. To change wording, send only the id \
         and text of each changed piece. Omit kind on existing pieces. Leave the person's \
         edits alone unless explicitly asked to replace them. \

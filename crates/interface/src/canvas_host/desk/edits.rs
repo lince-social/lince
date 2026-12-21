@@ -35,13 +35,14 @@ impl Canvas for Host {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Piece {
     id: String,
     kind: Option<String>,
     text: Option<String>,
     from_text: Option<String>,
+    button: Option<String>,
     x: Option<f64>,
     y: Option<f64>,
     width: Option<f32>,
@@ -49,6 +50,60 @@ struct Piece {
     group: Option<String>,
     target: Option<String>,
     tone: Option<String>,
+}
+
+/// A new note or label can ask for its own button in one object. Expand
+/// it before grouping, layout and validation so the saved sketch has the
+/// same two independent pieces and local link as an explicit square.
+fn pair_buttons(list: &mut Vec<Piece>, pieces: &Pieces, automatic: bool) -> Result<(), String> {
+    if !list.iter().any(|p| p.button.is_some()) {
+        return Ok(());
+    }
+    let mut ids: BTreeSet<_> = pieces.ids.keys().cloned().collect();
+    ids.extend(list.iter().map(|p| p.id.clone()));
+    let mut buttons = Vec::new();
+    for (index, p) in list.iter().enumerate() {
+        let Some(label) = &p.button else { continue };
+        if !automatic
+            || !matches!(p.kind.as_deref(), Some("note" | "text"))
+            || label.trim().is_empty()
+            || p.target.is_some()
+            || list
+                .iter()
+                .any(|q| q.target.as_deref() == Some(p.id.as_str()))
+        {
+            return Err(
+                "The button could not be paired. Nothing changed. Retry the whole edit \
+                 using button only on a new note or text. Give it a visible label. \
+                 Omit positions and separate squares for the same item."
+                    .into(),
+            );
+        }
+        // Leave room in the 64-character alias for "_button" and a
+        // three-digit suffix. A sketch holds at most 128 pieces.
+        let stem = p.id.chars().take(54).collect::<String>();
+        let mut id = format!("{stem}_button");
+        let mut suffix = 2;
+        while !ids.insert(id.clone()) {
+            id = format!("{stem}_button{suffix}");
+            suffix += 1;
+        }
+        buttons.push((
+            index,
+            Piece {
+                id,
+                kind: Some("square".into()),
+                target: Some(p.id.clone()),
+                text: Some(label.clone()),
+                group: p.group.clone(),
+                ..Piece::default()
+            },
+        ));
+    }
+    for (index, button) in buttons.into_iter().rev() {
+        list.insert(index + 1, button);
+    }
+    Ok(())
 }
 
 impl Pieces {
@@ -407,7 +462,7 @@ impl Session {
         input: Value,
     ) -> Result<Vec<SceneOp>, String> {
         let mut list: Vec<Piece> = serde_json::from_value(input).map_err(|e| e.to_string())?;
-        if list.is_empty() || list.len() > 48 {
+        if list.is_empty() || list.len() + list.iter().filter(|p| p.button.is_some()).count() > 48 {
             return Err("Edit 1 to 48 pieces at once".into());
         }
         // One new component per unpositioned batch. Never infer a group
@@ -415,6 +470,7 @@ impl Session {
         let automatic = list
             .iter()
             .all(|p| p.kind.is_some() && p.x.is_none() && p.y.is_none());
+        pair_buttons(&mut list, pieces, automatic)?;
         if automatic && list.len() > 1 && list.iter().all(|p| p.group.is_none()) {
             let mut name = "sketch".to_owned();
             let mut next = 2;

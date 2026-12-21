@@ -405,10 +405,8 @@ fn editable_list(body: &Value, said: &str) -> Answer {
         "read_shopping" if pieces.is_empty() => Answer::Workspace(
             "make_shopping",
             json!({"op":"edit","revision":revision,"pieces":[
-                {"kind":"note","id":"first","text":"Milk"},
-                {"kind":"note","id":"second","text":"Apples"},
-                {"kind":"square","id":"b1","text":"Toggle item 1","target":"first"},
-                {"kind":"square","id":"b2","text":"Toggle item 2","target":"second"}
+                {"kind":"note","id":"first","text":"Milk","button":"Toggle item 1"},
+                {"kind":"note","id":"second","text":"Apples","button":"Toggle item 2"}
             ]}),
         ),
         "make_shopping" if result["on_canvas"] == "2 editable notes · 2 toggle buttons" => {

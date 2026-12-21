@@ -89,6 +89,16 @@ jobs:
       - name: Draw the card in four presets and reopen both examples offline
         if: matrix.part == 'cases'
         run: bash .github/test-fiote.sh pictures
+      - name: Offer the two working examples without the executable
+        if: matrix.part == 'cases'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fiote-examples-${{ github.sha }}
+          path: |
+            fiote-out/project-plan.castle
+            fiote-out/road-trip.castle
+          if-no-files-found: error
+          retention-days: 14
       - name: Keep Fiote pictures and the drawing report
         if: matrix.part == 'cases' && !cancelled()
         uses: actions/upload-artifact@v4

@@ -738,6 +738,22 @@ impl NestedHost {
 }
 
 impl Host for NestedHost {
+    fn offer_clipboard(&mut self, id: u32, mimes: &[Box<str>]) {
+        if let Some(seat) = self.seat.as_mut() {
+            seat.offer_clipboard(id, mimes);
+        }
+    }
+
+    fn clipboard_event(&mut self) -> Option<super::ClipboardEvent> {
+        self.seat.as_mut()?.clipboard_event()
+    }
+
+    fn read_clipboard(&mut self, ticket: u64, mime: &str) -> bool {
+        self.seat
+            .as_mut()
+            .is_some_and(|seat| seat.read_clipboard(ticket, mime))
+    }
+
     fn outputs(&self) -> &[OutputDesc] {
         &self.descs
     }
@@ -853,11 +869,14 @@ impl Host for NestedHost {
     }
 
     /// The parent connection's socket first (`after_wake` reads it when its bit is set), the
-    /// timeout timer, the present threads' wake. The toolkit's own descriptor is not among them:
+    /// timeout timer, the present threads' wake and clipboard reads. The toolkit's own fd is absent:
     /// the toolkit is pumped after each read (DR-59).
     fn sources(&self) -> Vec<BorrowedFd<'_>> {
         let mut fds = vec![self.tap.poll_fd(), self.timer.as_fd()];
         if let Some(fd) = self.wake.fd() {
+            fds.push(fd);
+        }
+        if let Some(fd) = self.seat.as_ref().and_then(SeatReader::clipboard_fd) {
             fds.push(fd);
         }
         fds
@@ -1090,6 +1109,9 @@ impl Host for NestedHost {
             }
         }
         self.wake.drain();
+        if let Some(seat) = &self.seat {
+            seat.drain_clipboard_wake();
+        }
         let mut buf = [0u8; 8];
         let _ = rustix::io::read(&self.timer, &mut buf);
 

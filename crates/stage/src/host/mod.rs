@@ -336,8 +336,34 @@ pub enum HostEvent {
     Lid { closed: bool },
 }
 
+/// Clipboard traffic with the desktop around a nested window. Kept separate
+/// from the small, copyable frame and input events because these carry pipes.
+#[derive(Debug)]
+pub enum ClipboardEvent {
+    Selection(Vec<Box<str>>),
+    Cancelled(u32),
+    Send {
+        id: u32,
+        mime: Box<str>,
+        fd: std::os::fd::OwnedFd,
+    },
+    Read {
+        ticket: u64,
+        data: Option<std::sync::Arc<[u8]>>,
+    },
+}
+
 /// The interface between the Stage and whatever shows its frames.
 pub trait Host {
+    /// Only a window inside another desktop has a parent clipboard.
+    fn offer_clipboard(&mut self, _id: u32, _mimes: &[Box<str>]) {}
+    fn clipboard_event(&mut self) -> Option<ClipboardEvent> {
+        None
+    }
+    fn read_clipboard(&mut self, _ticket: u64, _mime: &str) -> bool {
+        false
+    }
+
     fn outputs(&self) -> &[OutputDesc];
 
     /// File descriptors to add to the Stage's `epoll` set. The set is fixed for the host's

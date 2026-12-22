@@ -1,4 +1,5 @@
 //! Fiote placements, scoped Record entry points and shared character settings.
+mod browser;
 mod character;
 pub(crate) mod login;
 use crate::{
@@ -435,6 +436,28 @@ fn browser_command(
         lince_stage::gpu::driver_env::remove_from(&mut command);
         command
     };
+    // The Nix wrapper saves the original settings before loading Lince's
+    // graphics libraries. A directly started browser needs its own drivers.
+    for key in [
+        "LD_LIBRARY_PATH",
+        "GBM_BACKENDS_PATH",
+        "__EGL_VENDOR_LIBRARY_DIRS",
+    ] {
+        let saved = format!("LINCE_HOST_{key}");
+        if let Some(value) = std::env::var_os(&saved) {
+            use std::os::unix::ffi::OsStrExt;
+            command.env_remove(saved);
+            match value.as_bytes() {
+                b"0" => {
+                    command.env_remove(key);
+                }
+                [b'1', rest @ ..] => {
+                    command.env(key, std::ffi::OsStr::from_bytes(rest));
+                }
+                _ => {}
+            }
+        }
+    }
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -462,23 +485,22 @@ fn open_sign_in(w: &mut World, url: &str, status: lince_content::reactive::Signa
     let url = url.to_owned();
     let opening: Arc<str> = "Opening browser… If no tab appears, choose Copy link.".into();
     w.set(status, opening.clone());
-    let launched = std::thread::Builder::new().name("fiote-browser".into()).spawn(move || {
-        // The URL may carry an identity hint. Never put it in a shell, diagnostic or log.
-        let opened = [("xdg-open", vec![url.clone()]), ("gio", vec!["open".into(), url])]
-            .into_iter().any(|(program, args)| {
-                let mut command = browser_command(display.as_ref(), program, &args);
-                crate::launch::at_base(|| command.status()).is_ok_and(|s| s.success())
+    let launched = std::thread::Builder::new()
+        .name("fiote-browser".into())
+        .spawn(move || {
+            // Never put the URL in a shell, diagnostic or log.
+            let result = browser::open(&url, display.is_some(), |program, args| {
+                let mut command = browser_command(display.as_ref(), program, args);
+                crate::launch::at_base(|| command.spawn())
             });
-        poster.post(move |w| {
-            if w.peek(status).is_some_and(|now| Arc::ptr_eq(&now, &opening)) {
-                w.set(status, if opened {
-                    "Finish in your browser. If no tab appeared, choose Copy link."
-                } else {
-                    "Could not open the browser. Choose Copy link and paste it in your browser on this computer."
-                }.into());
-            }
+            poster.post(move |w| {
+                if w.peek(status)
+                    .is_some_and(|now| Arc::ptr_eq(&now, &opening))
+                {
+                    w.set(status, result.message().into());
+                }
+            });
         });
-    });
     if launched.is_err() {
         w.set(
             status,

@@ -59,6 +59,15 @@ fn event(delta: Value, finish: Value) -> String {
 
 #[tokio::test]
 async fn genai_emits_text_before_completion_and_collects_complete_tool_arguments() {
+    streaming_reply("openai", "test-model").await;
+}
+
+#[tokio::test]
+async fn openrouter_streams_tools_and_keeps_the_model_owner_and_variant() {
+    streaming_reply("open_router", "fixture-lab/test-model:free").await;
+}
+
+async fn streaming_reply(adapter: &str, model: &'static str) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let seen = Arc::new(Notify::new());
@@ -67,6 +76,7 @@ async fn genai_emits_text_before_completion_and_collects_complete_tool_arguments
         let (mut socket, _) = listener.accept().await.unwrap();
         let request = request(&mut socket).await;
         assert_eq!(request["stream"], true);
+        assert_eq!(request["model"], model);
         let first = event(
             json!({"role":"assistant","content":"Hello 👋"}),
             Value::Null,
@@ -96,12 +106,12 @@ async fn genai_emits_text_before_completion_and_collects_complete_tool_arguments
         provider: catalog
             .descriptors
             .iter()
-            .find(|p| p.id.0 == "openai")
+            .find(|p| p.id.0 == adapter)
             .unwrap()
             .id
             .clone(),
         auth_method: String::new(),
-        model: "test-model".into(),
+        model: model.into(),
         endpoint: format!("http://{address}/v1/"),
         directory: Default::default(),
         ..Default::default()

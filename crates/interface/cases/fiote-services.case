@@ -66,3 +66,14 @@ click button "Ollama" in "Fiote Castle"
 wait for field "Ollama server" in "Fiote Castle" value "http://localhost:11434/"
 expect field "Ollama Cloud key" in "Fiote Castle" absent
 expect label "Connect status" in "Fiote Castle" value ""
+
+# The provider id uses an underscore. Search by its public name and
+# verify the API key form without submitting a key or contacting the service.
+click field "Search providers" in "Fiote Castle"
+key Ctrl+A
+type "openrouter"
+wait for button "OpenRouter" in "Fiote Castle"
+key Enter
+wait for field "OpenRouter key" in "Fiote Castle" focused
+expect field "OpenRouter key" in "Fiote Castle" value ""
+expect field "Ollama server" in "Fiote Castle" absent

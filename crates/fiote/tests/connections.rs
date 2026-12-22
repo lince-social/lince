@@ -40,6 +40,15 @@ async fn a_missing_executable_is_a_diagnostic_and_external_tools_do_not_claim_ch
 
 #[tokio::test]
 async fn api_model_discovery_uses_the_configured_endpoint_without_an_inference_request() {
+    discover("openai", "my-own-model").await;
+}
+
+#[tokio::test]
+async fn openrouter_discovers_model_ids_from_the_service() {
+    discover("open_router", "fixture-lab/test-model:free").await;
+}
+
+async fn discover(adapter: &str, model: &'static str) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let root = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -64,7 +73,10 @@ async fn api_model_discovery_uses_the_configured_endpoint_without_an_inference_r
                 .to_ascii_lowercase()
                 .contains("authorization: bearer fixture-key")
         );
-        let body = r#"{"object":"list","data":[{"id":"my-own-model","object":"model"}]}"#;
+        let body = serde_json::json!({
+            "object": "list", "data": [{"id": model, "name": "A live model"}]
+        })
+        .to_string();
         let response = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
@@ -77,8 +89,8 @@ async fn api_model_discovery_uses_the_configured_endpoint_without_an_inference_r
         name: "My endpoint".into(),
         connection: Connection::Model {
             settings: Settings {
-                provider: ProviderKind("openai".into()),
-                model: "my-own-model".into(),
+                provider: ProviderKind(adapter.into()),
+                model: model.into(),
                 endpoint: format!("http://{address}/v1/"),
                 ..Default::default()
             },
@@ -91,8 +103,9 @@ async fn api_model_discovery_uses_the_configured_endpoint_without_an_inference_r
     assert!(check.ready, "{}", check.detail);
     assert_eq!(check.stage, Stage::ModelDiscovery);
     assert_eq!(check.capabilities.settings, Support::Supported);
-    assert_eq!(check.settings["models"][0]["id"], "my-own-model");
-    assert!(check.detail.contains("inference"));
+    assert_eq!(check.settings["models"][0]["id"], model);
+    assert_eq!(check.settings["models"][0]["name"], "A live model");
+    assert!(check.detail.contains("sent no message"));
     server.await.unwrap();
 }
 

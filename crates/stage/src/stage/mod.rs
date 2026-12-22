@@ -616,7 +616,7 @@ pub struct StageCounters {
     pub woken_by_programs: u64,
     pub woken_by_rings: u64,
     /// Turns woken by each of the host's sources, in its `sources()` order (the nested host: the
-    /// parent connection, its latch timeout, the present threads' wake), and the turns woken by the
+    /// parent connection, latch timeout, present threads and clipboard), and the turns woken by the
     /// host that brought no host event (the nested host: what the parent sent was for another
     /// queue, the WSI's) — render's round 12, the wake-ups per program frame.
     pub woken_by_host_source: [u64; 4],
@@ -1917,6 +1917,9 @@ impl<H: Host> Stage<H> {
         self.host_events.clear();
         let mut events = std::mem::take(&mut self.host_events);
         self.host.poll(now, &mut events);
+        while let Some(event) = self.host.clipboard_event() {
+            self.desktop_clipboard_event(event);
+        }
         self.counters.host_turns_empty += u64::from(events.is_empty());
         for ev in &events {
             self.host_event(*ev);

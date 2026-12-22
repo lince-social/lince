@@ -30,9 +30,11 @@
 //! - **Types** are compared without case; a paste that names none asks for text
 //!   ([`TEXT_MIMES`]). The answer names the type as the paste asked for it.
 //! - **Without a glue** (no Compositor) native elements still copy to each other. The glue says
-//!   it is there with [`Stage::share_selections`]; only then are native selections announced.
+//!   it is there with [`Stage::share_selections`]; only then are native selections announced to
+//!   programs. In a window the parent seat independently shares the clipboard with the desktop.
+//!   Reads carry the same tickets and use the same limits as reads from programs.
 
-use crate::host::Host;
+use crate::host::{ClipboardEvent, Host};
 use crate::stage::Stage;
 use crate::stage::input::ProgramEv;
 use crate::time::{Ns, now_ns};
@@ -72,6 +74,8 @@ enum Owner {
     Nobody,
     /// Native content: Content's id for it and the types it offers.
     Native { id: u32, mimes: Vec<Box<str>> },
+    /// The desktop around the nested window. Read only on a native paste.
+    Desktop { mimes: Vec<Box<str>> },
     /// A program: the types it offers.
     Programs { mimes: Vec<Box<str>> },
 }
@@ -137,6 +141,26 @@ fn pick(wanted: &[Box<str>], offered: &[Box<str>]) -> Option<(Box<str>, Box<str>
     } else {
         wanted.iter().find_map(|w| find(w))
     }
+}
+
+/// Only answer a request for a type we advertised, including the plain-text
+/// aliases offered by the nested seat for UTF-8.
+fn desktop_mime(offered: &[Box<str>], requested: &str) -> Option<Box<str>> {
+    offered
+        .iter()
+        .find(|mime| mime.eq_ignore_ascii_case(requested))
+        .or_else(|| {
+            if !TEXT_MIMES[1..=2]
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(requested))
+            {
+                return None;
+            }
+            offered
+                .iter()
+                .find(|mime| mime.eq_ignore_ascii_case(TEXT_MIMES[0]))
+        })
+        .cloned()
 }
 
 /// Reads `fd` to its end, on a worker's thread: at most `limit` bytes — a byte more is a failure
@@ -257,6 +281,44 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Service the parent seat without exposing its clipboard to programs inside
+    /// Lince. The clipboard is shared on explicit copy, never on text selection.
+    pub(crate) fn desktop_clipboard_event(&mut self, event: ClipboardEvent) {
+        let owner = &mut self.shell.clipboard.owners[0];
+        match event {
+            ClipboardEvent::Selection(mimes) => {
+                if !matches!(owner, Owner::Programs { .. }) {
+                    *owner = if mimes.is_empty() {
+                        Owner::Nobody
+                    } else {
+                        Owner::Desktop { mimes }
+                    };
+                }
+            }
+            ClipboardEvent::Cancelled(id) => {
+                if matches!(owner, Owner::Native { id: current, .. } if *current == id) {
+                    *owner = Owner::Nobody;
+                    if self.shell.clipboard.shared {
+                        self.tell_glue(ProgramEv::Selection {
+                            primary: false,
+                            mimes: None,
+                        });
+                    }
+                }
+            }
+            ClipboardEvent::Send { id, mime, fd } => {
+                // A late request for a previous copy must never receive a newer secret.
+                if let Owner::Native { id: current, mimes } = owner
+                    && *current == id
+                    && let Some(offered) = desktop_mime(mimes, &mime)
+                {
+                    self.selection_requested(false, &offered, fd);
+                }
+            }
+            ClipboardEvent::Read { ticket, data } => self.selection_read(ticket, data),
+        }
+    }
+
     /// `ShellRequest::SetSelection` and `SetPrimary`: native content holds the clipboard
     /// (`primary`: the primary selection) as Content's `id`, offering `mimes`; with no types it
     /// lets go of it. Programs hear of it through the glue.
@@ -268,6 +330,9 @@ impl<H: Host> Stage<H> {
                 return;
             }
             c.owners[k] = Owner::Nobody;
+            if !primary {
+                self.host.offer_clipboard(id, &[]);
+            }
             if c.shared {
                 self.tell_glue(ProgramEv::Selection {
                     primary,
@@ -275,6 +340,9 @@ impl<H: Host> Stage<H> {
                 });
             }
             return;
+        }
+        if !primary {
+            self.host.offer_clipboard(id, &mimes);
         }
         let offered: Arc<[Box<str>]> = mimes.clone().into();
         c.owners[k] = Owner::Native { id, mimes };
@@ -300,7 +368,7 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::Paste` and `PastePrimary`: element `item` asks for the clipboard (`primary`:
     /// the primary selection) as the first of `mimes` its owner offers (text when empty), for
     /// input `seq`. Answered once with `UiEvent::Paste`: from Content's own data when native
-    /// content holds the selection, else by the glue, which reads the program's pipe on a worker.
+    /// content holds the selection, else by a worker reading from the parent seat or a program.
     pub fn paste(&mut self, primary: bool, item: ItemId, seq: InputSeq, mimes: &[Box<str>]) {
         let now = now_ns();
         match self.shell.clipboard.owners[usize::from(primary)].clone() {
@@ -317,18 +385,25 @@ impl<H: Host> Stage<H> {
                 }
                 None => self.answer_paste(item, seq, None),
             },
-            Owner::Programs { mimes: offered } => match pick(mimes, &offered) {
-                Some((asked, mime)) => {
-                    let c = &mut self.shell.clipboard;
-                    c.next_ticket += 1;
-                    let ticket = c.next_ticket;
-                    c.reading.push(Reading {
-                        ticket,
-                        item,
-                        seq,
-                        asked,
-                        until: now + READ_WAIT_NS,
-                    });
+            Owner::Programs { mimes: offered } | Owner::Desktop { mimes: offered } => {
+                let Some((asked, mime)) = pick(mimes, &offered) else {
+                    return self.answer_paste(item, seq, None);
+                };
+                let c = &mut self.shell.clipboard;
+                c.next_ticket += 1;
+                let ticket = c.next_ticket;
+                c.reading.push(Reading {
+                    ticket,
+                    item,
+                    seq,
+                    asked,
+                    until: now + READ_WAIT_NS,
+                });
+                if matches!(c.owners[usize::from(primary)], Owner::Desktop { .. }) {
+                    if !self.host.read_clipboard(ticket, &mime) {
+                        self.selection_read(ticket, None);
+                    }
+                } else {
                     self.tell_glue(ProgramEv::SelectionRead {
                         ticket,
                         primary,
@@ -336,8 +411,7 @@ impl<H: Host> Stage<H> {
                         limit: PASTE_LIMIT,
                     });
                 }
-                None => self.answer_paste(item, seq, None),
-            },
+            }
         }
     }
 

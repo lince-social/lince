@@ -13,6 +13,8 @@
 //! socket while the Stage is blocked, and dispatches this queue with [`SeatReader::dispatch`];
 //! `NestedHost::poll` turns what it gives into `HostEvent`s.
 
+mod clipboard;
+
 use crate::stage::input::{AxisFrame, AxisSource, PointerCtl, TouchPhase};
 use crate::time::{Ns, now_ns};
 use std::os::fd::OwnedFd;
@@ -111,6 +113,7 @@ enum Held {
 }
 
 struct SeatState {
+    clipboard: clipboard::Clipboard,
     seat: Option<wl_seat::WlSeat>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
@@ -215,6 +218,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for SeatState {
                     (),
                 ))
             }
+            "wl_data_device_manager" if state.clipboard.manager.is_none() => {
+                state.clipboard.manager = Some(registry.bind(name, version.min(3), qh, ()))
+            }
             "zwp_relative_pointer_manager_v1" if state.relative_manager.is_none() => {
                 state.relative_manager = Some(registry.bind(name, 1, qh, ()))
             }
@@ -233,6 +239,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for SeatState {
                 }
             }
             _ => {}
+        }
+        if let Some(seat) = &state.seat {
+            state.clipboard.bind(seat, qh);
         }
     }
 }
@@ -319,13 +328,14 @@ impl Dispatch<wl_touch::WlTouch, ()> for SeatState {
     ) {
         match event {
             wl_touch::Event::Down {
+                serial,
                 time,
                 surface,
                 id,
                 x,
                 y,
-                ..
             } => {
+                state.clipboard.serial = Some(serial);
                 if let Some(output) = state.output_of(&surface) {
                     state.touches.retain(|t| t.0 != id);
                     state.touches.push((id, output, [x, y]));
@@ -401,11 +411,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for SeatState {
                 }
             }
             wl_keyboard::Event::Key {
+                serial,
                 time,
                 key,
                 state: WEnum::Value(s),
-                ..
             } => {
+                state.clipboard.serial = Some(serial);
                 state.out.push(SeatEvent::Key {
                     code: key,
                     pressed: s == wl_keyboard::KeyState::Pressed,
@@ -492,11 +503,12 @@ impl Dispatch<wl_pointer::WlPointer, ()> for SeatState {
                 }
             }
             wl_pointer::Event::Button {
+                serial,
                 time,
                 button,
                 state: WEnum::Value(s),
-                ..
             } => {
+                state.clipboard.serial = Some(serial);
                 if let Some((output, pos)) = state.pointer_at {
                     let kind = if s == wl_pointer::ButtonState::Pressed {
                         PointerCtl::Press { button }
@@ -738,6 +750,7 @@ impl SeatReader {
         let _registry = conn.display().get_registry(&qh, ());
         let lock_parts = Arc::new(Mutex::new(LockParts::default()));
         let mut state = SeatState {
+            clipboard: clipboard::Clipboard::new().map_err(|e| e.to_string())?,
             seat: None,
             keyboard: None,
             pointer: None,
@@ -774,7 +787,7 @@ impl SeatReader {
     /// the connection) into `out`, in order. Never reads the socket. Returns how many events.
     pub fn dispatch(&mut self, out: &mut Vec<SeatEvent>) -> usize {
         let _ = self.queue.dispatch_pending(&mut self.state);
-        let n = self.state.out.len();
+        let n = self.state.out.len() + self.state.clipboard.queued();
         out.append(&mut self.state.out);
         n
     }

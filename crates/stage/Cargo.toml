@@ -55,6 +55,8 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 
 [dev-dependencies]
+# A private desktop socket for the nested seat clipboard test.
+wayland-server = "=0.31.14"
 # the tests' virtual clock (shell's DS-79: `lince_wire::time::test_clock`), never in the product
 lince-wire = { path = "../wire", features = ["test-clock"] }
 

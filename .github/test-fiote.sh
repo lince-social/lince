@@ -45,6 +45,7 @@ case "${1:-}" in
     castle)
         run python3 -B institute/trails/design/evidence/fiote/test_verify.py
         run cargo test --locked -p lince-fiote --lib
+        run cargo test --locked -p lince-fiote --test connections --test streaming --no-fail-fast
         run cargo test --locked -p lince-fiote --test native native_models_preserve_account_order_and_advertised_settings
         # Every Fiote request has a control in the Castle that sends it, or a reason none does.
         run cargo test --locked -p lince-fiote --test castle_ledger
@@ -62,7 +63,9 @@ case "${1:-}" in
         run cargo test --locked -p protein --lib
         # Keyboard focus the Castle relies on (Tab, Shift+Tab as ISO_Left_Tab).
         run cargo test --locked -p lince-content --lib
-        run cargo test --locked -p lince-stage --lib scene::table::tests::a_whole_flush_fills_the_buffer_past_the_shadow
+        run cargo test --locked -p lince-stage --lib -- \
+            scene::table::tests::a_whole_flush_fills_the_buffer_past_the_shadow clipboard::
+        run cargo test --locked -p lince-stage --test clipboard_null
         ;;
     interface)
         run python3 -B .github/scripts/geist_inventory_cases.py PrivateButton

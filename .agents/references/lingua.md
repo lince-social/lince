@@ -1,8 +1,3 @@
----
-name: lingua
-description: How to read `.lingua` Records — the owner-authored files under `institute/trails/` that hold Lince's documentation, declarations, and task plan. Use before reading or quoting a `.lingua`, when planning from one, when reconciling it against an adjacent `.md`, or when asked to change what a Record says.
----
-
 # Lingua
 
 `.lingua` files under `institute/trails/` contain **Records**, which hold the

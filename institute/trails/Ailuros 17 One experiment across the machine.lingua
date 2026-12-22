@@ -1,0 +1,48 @@
+Ailuros 17 One experiment across the machine (@ailuros-17: 0) { r_YB51PQNMM5S5W1NSNX97HZ4XRF
+What happens to the camera when both wheels start turning? Connect the mass, contact and heat models in 06–08 to the supply, circuit, firmware and sensor models in 12–16. Follow a load change through supply voltage, motor current, acceleration, vibration, camera pose and frame delivery.
+
+## Rust implementation in Lince
+
+- [ ] After 08, 12–14 and 16, open **Coupled experiment** on an assembly. Bind electrical, thermal, mechanical and observation ports in the Inspector. Show units, sign, frame and sampling interval before connecting. Use recorded inputs or ideal loads until a controller is available. Inspect a failed connection at both ends.
+- [ ] Implement a graph compiler in `lince-ailuros-project` targeting `lince_kernel::ports` and the existing `Master` in `crates/kernel/src/master.rs`. Put domain adapters beside their solvers using `lince_wire::stepping::Stepping`. Validate terminal groups, causal dependencies and unique writers before execution. Keep one clock authority, journal the input sequence and invalidate checkpoints on changed model or assembly hashes.
+- [ ] Test `coupled_replay` on the electrical case below. Recover 10 J supplied, 9.2 J delivered and 0.8 J dissipated. Verify the two pulse edges across restore. Double-count the thermal input in a separate proposal and require an explicit balance failure. Repeat without an FMI installation.
+
+## Compose an experiment
+
+- [ ] Generalize Laboratory's device ports and motor examples to the selected assembly. Resolve stable interface identities through `lince_kernel::ports`. Group connected physical terminals into solver nodes. At an electrical node share voltage and balance signed currents. Reject an open return. Keep closed physical circuits legal while refusing instantaneous cycles of directed signals.
+- [ ] Bind each solver's inputs and outputs to the local port indices of its `Stepping` adapter. Preserve dimensions, frames, signs, delays and feedthrough. Reuse the mixed-signal and Dynamics adapters. Add explicit adapters for firmware and thermal models. Schedule frame timestamps through the master and keep image bytes in the media service.
+- [ ] Order events by nanoseconds, microstep and source. Schedule both edges of a short pulse even between mechanical updates. Report overruns, failed convergence and the first divergent signal. Show how device cycles map to time and where a timing comparison lacks evidence.
+- [ ] Let a person replace one detailed model with a measured response or a simpler equivalent. Show exactly what becomes unobservable. Transfer compatible state at a recorded boundary and require an explicit restart where state cannot be mapped. Mark injected signals, externally supplied energy and hypothetical material properties throughout the report.
+- [ ] Compare supplied energy with stored energy changes, useful mechanical work and losses over the same boundary and interval. Avoid counting electrical losses a second time when they enter the thermal model. Inspect residuals beside numerical tolerances and measurement uncertainty.
+
+## Exchanging a model
+
+Use the shared [FMI 3 plan](FMI.lingua) for importing external dynamic models. Implement Co-Simulation first, behind an optional worker. Keep the ordinary native path available. Save the experiment and bindings in the [same .ailuros revision](Package.lingua) as the circuit or assembly. Prove the power-to-temperature example before closing a feedback loop. A successful exchange and an accurate prediction require different evidence.
+
+## Synthetic checks
+
+Export numeric traces as UTF-8 CSV with `name_unit` headers, digital edges as VCD and run metadata as JSON. Include revision, clock origin, source, uncertainties and model assumptions. Here a separate ideal load draws constant current over one second.
+
+```csv
+time_ns,supply_V,current_A,load_V
+0,5,2,4.6
+1000000000,5,2,4.6
+```
+
+```json
+{"source":"synthetic","revision":1,"clock_origin":"run start","interpolation":"constant","loop_ohm":0.2,"absolute_error_J":0.001}
+```
+
+Recover 10 J supplied, 9.2 J delivered and 0.8 J dissipated in the loop. Require a residual within 0.001 J. Separately send edges at 100 and 150 ns on the 25 ns Laboratory timebase. Verify both stamps after checkpoint replay even if the next mechanical update sees the original level.
+
+On the virtual base from 08, use two 50 mm radius wheels 200 mm apart and an aligned passive caster. Prescribe 2 rad/s forward on each wheel for one second with ideal rolling. Check for 100 mm straight travel within 0.1 mm and yaw change below 0.001 rad. Account for prescribed motion separately from powered travel.
+
+## Bring in one physical device
+
+- [ ] Connect a real controller to a simulated drive through a timed input and output adapter. Keep physical drive outputs disconnected. Record timestamps, jitter, dropped samples and overruns. Permit replay from the capture without reopening a device. Disable rewind across a live device boundary.
+
+## Evidence
+
+- [ ] Start with a known electrical load and free rolling case. Refine the exchange interval twice and compare peak current, wheel speed, temperature rise and energy balance against independent references and preset error bounds.
+- [ ] Replay the complete simulated run from a checkpoint and compare ordered events and sampled values. Repeat with a slower controller, a heavier head and a disconnected sensor. Separate model errors, real-time overruns and experimental uncertainty in each result.
+} r_YB51PQNMM5S5W1NSNX97HZ4XRF

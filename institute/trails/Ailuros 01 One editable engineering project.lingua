@@ -1,0 +1,50 @@
+Ailuros 01 One editable engineering project (@ailuros-01: 0) { r_V461VZB6XB9TT3XYKZ0EPDNC3G
+Start in an empty Workspace. Create two design alternatives, each with a placement of the same head definition. Assign a physical unit only to the configuration actually on the bench. Open the drawing beside the circuit when both editors are available. Select either head. Lince should answer which design it uses, which physical unit is fitted, what it is supposed to do and what we have actually measured. This is the starting stage.
+
+## Rust implementation in Lince
+
+- [ ] Follow [the native authoring route](Authoring.lingua). Register Ailuros Project in `crates/interface/src/store.rs`. Extend `crates/files/src/explorer.rs` and `crates/files/src/drop.rs` with the same Open action. Pass a grant to the Program and show the selected source, revision and save state in every attached view.
+- [ ] Implement the session in `lince-ailuros-project`. Dispatch commands to scene, journal and ECAD adapters. Add `load`, `validate` and `write_snapshot` in `lince-ailuros-package`. A new blank sheet must be a valid KiCad project with an entry source before any components exist. Restore selection after reopen when its object still resolves.
+- [ ] Test `blank_project` through the store. Create a sheet, save twice, close every view and reopen via Files. Confirm there is one root sheet and no board. Add a component, revoke destination access and try to save. Preserve the draft and the last readable file. Grant a new destination and recover the edit.
+
+## Turn experiments into authoring tools
+
+- [ ] Inventory the paths from the Store, Laboratory and Karma into the model, solver, firmware and export owners. For each, distinguish a fixed example, editable parameters and a complete create, edit, save and reopen workflow. Retain B42, B43 and the bracket as regression examples. Offer a blank project and opening an existing one through those same controls.
+- [ ] Extend Workspace definitions, slots, occurrence paths and Record bindings in `crates/scene/src/doc`. Distinguish a design revision, a placement in a configuration and a serialized physical unit. Two identical drive pods share a design and keep separate wear and calibration histories. Moving a unit keeps its history and ends its previous installation interval. Its pose calibration belongs to that installation. Reject simultaneous active installation of a unit in two places. Cloning the design creates no physical stock.
+- [ ] Let a person attach requirements with units, operating conditions, tolerances, verification method and evidence. Follow one requirement in both directions through its parts, analyses, drawings and trials. Show unknowns and conflicts before accepting a build.
+- [ ] Use the journal's guarded edits, drafts, change sets and recovery. Opening a different archive with the same project and revision IDs but different content must surface a conflict. Let each discipline publish its own changes against the same selected revision. Give cross-discipline changes an all-or-nothing adoption path. Preserve older projects and report unavailable capabilities when opening them.
+- [ ] Derive the affected work from what each result read. Display pending, stale, failed and current results at the selection. Cancel or resume costly jobs and reuse unaffected results. A late mesh or simulation may stay attached to its old revision.
+
+## The project commands in Lince
+
+| Action | Required behavior |
+| --- | --- |
+| New project | Start with one part, sheet or experiment. Establish the project identity and first editable entry. A blank draft can wait for its first source before packing. |
+| Open .ailuros | Inspect the version, inventory, dependencies and integrity first. Open the selected source and show related parts and results without executing code. |
+| Save revision | Gather changes against the opened base. Present conflicts, missing resources and results made stale. Commit one verified snapshot through [Package](Package.lingua). |
+| Save a copy | Keep a byte-for-byte copy of the saved snapshot for transport. List unsaved edits separately. |
+| Fork | Create a new project identity and link to the source revision. Keep installation history as evidence without duplicating any physical unit or authority. |
+| Add board from sheet | Preview changes to packages and pads, retain physical bench records and check Custom dependencies. Leave an unresolved proposal editable. |
+| Check | Run the checks that apply to the selection. Navigate from each finding back to the object and its editable source. |
+| Run experiment | Explicitly select the revision, model and worker. Attach a result only to the exact inputs that ran. A late result stays with its original inputs. |
+| Prepare a handoff | Select a recipient and check [redistribution terms](Openness.lingua). Generate a workshop delivery from the accepted sources. Preserve the editable project separately. |
+
+## A portable revision from the first day
+
+- [ ] Implement [opening and packing .ailuros](Package.lingua) for a chosen revision. Keep the unpacked workspace editable. Save a new revision atomically, reopen it offline and identify every dependency that must still be supplied. Loading a snapshot grants no authority over real hardware.
+- [ ] Start with a project and sheet in Commodity. Make PCB presence optional. On entering Custom, add the board to the existing project and retain the previous contact map. Moving one resistor on the protoboard changes its observed contacts. Changing its intended net changes the sheet. Check the physical implementations against that revision independently.
+- [ ] Before adopting a part or tool in Custom, show its [terms and replacement path](Openness.lingua) beside the operations it affects. Test a draft in which a required check depends on a subscription. Keep the draft editable, block acceptance and name the missing independent test. Remove the subscription service and show that a verified alternative can satisfy the same check.
+- [ ] Keep phase, format version and project revision independent. The same package version must admit a project with a protoboard, a project with a board and one with both. Preserve an earlier design when upgrading a reader or an editor.
+
+## Accept one set of sources
+
+- [ ] Keep the [KiCad project files](https://docs.kicad.org/10.0/en/kicad/kicad.html) together. Capture the project, every referenced sheet, any boards, custom rules, library tables, symbols, footprints and authorized model dependencies by relative path and content digest. Exclude `.kicad_prl`, recovery files, caches and local secrets. Preserve original files for unsupported versions and open them read-only with a precise reason.
+- [ ] Parse the accepted sources into an editable graph. On save, apply changes to a candidate set, reopen it, compare identities, intended nets, geometry and constraints, then publish the complete revision through `crates/journal/src/model`. Detect changes on disk against the opened base before export. If an external edit conflicts, show both alternatives. Prevent a partial write from becoming the next accepted set.
+- [ ] Retain the schema 1 JSON reader in `crates/ecad/src/lib.rs`. For B43, preview a conversion and verify six placements, twelve terminals and five nets. Preserve each pin-to-pad mapping. Ask for review wherever the old source lacks information, including real part values. Keep the original available. Reject a conversion that silently fills gaps.
+
+## First two tests
+
+**Before general CAD.** Place a saved bracket twice. Open two views of one placement. Change its bore from 10 mm to 12 mm as a local variant. Both views must agree after reopening and the other placement must remain at 10 mm. Publish a shared change, inspect affected occurrences and undo it. Interrupt publication before and after commitment. Recover exactly the last committed revision in a fresh process.
+
+**After 09–11.** For an interoperability test, open a disposable working copy of the [divider](Divider.lingua) in Lince and KiCad. Move J1 locally while another tool changes R1. Show which fields can be reconciled and reject a second incompatible move of J1. Save and reopen in both Lince and KiCad. Require the same terminal sets, dimensions, library links and placement sides. Keep a previous simulation on its original inputs. Repeat with an unfamiliar design.
+} r_V461VZB6XB9TT3XYKZ0EPDNC3G

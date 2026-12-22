@@ -1,0 +1,43 @@
+Ailuros 06 Materials and processes (@ailuros-06: 0) { r_X6JKJEWTERZQRGYPA5AQJ5J8X4
+Start with 01. Develop the material library alongside 04. Compare a folded sheet and a printed shell for the same sensor head. A change of stock, print direction or wall thickness can change the mounting fit, heat path and moving mass together. Let a person see which measurements support each prediction.
+
+## Rust implementation in Lince
+
+- [ ] Start a **Material** from a supplier property, a measurement or a specimen. Assign a revision to a region from 04. Enter units, valid temperature range and uncertainty before accepting a value. Show the effect of a substitute on the selected part and offer to keep the old assignment.
+- [ ] Extend `lince_specimen::properties` and the evidence import behind `crates/laboratory/src/material_import.rs`. Convert inputs to consistent units while retaining the originals, source, preparation, orientation and limits. Store material revisions in `materials/` and raw observations in `evidence/`. Give 07, 08 and 12 a query by property, direction and operating point with an explicit unavailable result.
+- [ ] Test `coupon_assignment` by entering the table below and checking the density bounds. Remove conductivity. The mass remains available and the thermal study names its missing input. Undo, save and reopen with the original property revision and sample evidence.
+
+## From a sample to a usable property
+
+- [ ] Extend Laboratory's material importer and selection tools. Link a material grade to a lot, supplier evidence, composition, fabrication process, treatment, orientation, environment, date and permitted uses. Separate measured values, estimates and assumptions.
+- [ ] Where a structure is known, link an atomic or crystal specimen from `crates/specimen` to the material. Follow a prediction from unit cell or grain to a macroscopic property, stating the averaging assumptions and length scale. Require independent coupon evidence before applying that estimate to a manufactured part.
+- [ ] Support density, stiffness, strength, thermal expansion, heat capacity, conductivity, electrical resistivity and dielectric properties with units, test conditions, uncertainty and valid ranges. Store curves and direction-dependent values where needed. Treat friction as a property of a pair under specified conditions.
+- [ ] Turn the coupon studies into reusable experiments. Record sample dimensions, conditioning, instrument calibration and raw observations. Fit a model on one set of samples and test it on others. Show residuals, sample variation and the effect of extrapolation. Keep a failed fit available for inspection.
+
+## Design with the evidence
+
+- [ ] Assign materials by solid, region, ply or coating. Compare build orientations, infill, bend allowances, minimum features, stock availability, cost and recovery after disassembly. Let a designer change a layup and inspect the resulting thickness and direction axes.
+- [ ] Propagate an accepted revision through affected uses in 05, 07 and 08. Show changed mass, uncertainty and thermal or structural limits before adoption. Follow [Geist's material accounting](../geist/13-materials.lingua) when recording actual stock and offcuts for 19. Keep forecast consumption separate.
+
+## Check the measurement path
+
+Exchange observations as UTF-8 CSV with units in numeric headers. Pair each table with JSON metadata for the source, revision, conditions and uncertainty model. This synthetic rectangular coupon has absolute error bounds.
+
+```csv
+sample_id,length_mm,width_mm,thickness_mm,mass_g
+C1,100.00,20.00,2.00,10.00
+```
+
+```json
+{
+  "source": "synthetic",
+  "revision": 1,
+  "temperature_C": 20,
+  "absolute_bounds": {"length_mm": 0.01, "width_mm": 0.01, "thickness_mm": 0.01, "mass_g": 0.02}
+}
+```
+
+Recover 4 cm³ and 2,500 kg/m³. Divide minimum mass by maximum volume and vice versa. Round outwards to 2,481–2,520 kg/m³. That interval fits a test band of 2,475–2,525 kg/m³. For 2,490–2,510 kg/m³ report uncertainty. Leave physical validation open until a separate coupon has been measured.
+
+Rotate an anisotropic ply and check that directional response changes while mass remains constant. Try a missing conductivity and an out-of-range temperature. Keep mass available while withholding the unsupported thermal result. Undo the selection and recover the assignments.
+} r_X6JKJEWTERZQRGYPA5AQJ5J8X4

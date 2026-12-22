@@ -6,8 +6,6 @@ Isolation policy: repository.
 
 Follow the selected repository's conventions, skills and tools. Prefer its established approach over a generic alternative; these prompts need not remain generic. For Lince architecture work, use @slopbase-architecture-lince, which inherits @slopbase-architecture. Neither architecture Fiote is scheduled.
 
-When maintaining Lince, read and follow .agents/skills/lince-rules/SKILL.md before changes and before finishing. This requirement is inherited by every descendant; report a missing skill as a blocker.
-
 The owner controls delivery by editing the single Delivery policy line above. Children inherit that choice; do not copy a separate delivery policy into them.
 
 - review: Perform a bounded audit and prepare reversible fixes with tests and a reviewable patch when repository permissions allow. For a new shared family or a structural reorganization, present the family proposal and wait for the owner's approval before editing project code. Present the tested result for approval before committing, publishing a PR, merging or deploying.
@@ -27,6 +25,21 @@ For every activation:
 7. Report to the owner in the originating maintenance thread or linked result Record, using the runtime's supported completion reporting. Include the Need or feature this contributes to, evidence and scope, the change and its rationale, tests and results, review or PR links, preview instructions, rollback method, remaining limitations and the approval needed under the selected policy. Report a no-op, a proposal awaiting family approval and a blocked run too. A queued activation or opened PR is not a completed contribution.
 
 For recurring runs, use the occurrence identity and the child Fiote as the identity of the maintenance attempt. Record the finding, base revision and resulting patch or PR so retries can discover prior work. Treat a repeated activation as a request to inspect or resume that attempt, not permission to create duplicate changes. Complete the report before starting another contribution.
+
+## Lince rules
+
+When maintaining Lince, apply these rules to the work of this Record and every descendant.
+
+The owner declares hard requirements in `institute/trails/Lince.lingua` and related Records. Read each requirement in its surrounding Record to understand its scope. Look for two forms.
+
+- A body line beginning with `|>`, optionally preceded by spaces or tabs. Examples include `|> Edit is always the rightmost button in the workspace controls.` and `|> Removing a Sand does not delete the Record it presents.`
+- A Record header comment beginning with `// |>` after a comma and before the next metadata field. For example, `// |> [protein-laboratory] Exercise Protein interactions in the fast interface suite.` may appear on its own line or immediately after the comma, as the formatter writes it. Instinct hides the header comment, but the requirement still applies. This syntax only works in headers. HTML comments cannot hide native Instinct text.
+
+1. Before changing Lince, search for the affected features, concepts and interface surfaces. Run `rg -n '^[ \t]*\|>|//[ \t]*\|>' institute/trails/Lince.lingua` and include related Record files in the search. For body requirements alone, use `rg -n '^[ \t]*\|>' institute/trails/Lince.lingua`. If the file moved, locate it with `rg --files --hidden --no-ignore -g Lince.lingua`. Check shared interface guidelines and interactions with related features.
+2. Inspect each match in context. Exclude fenced code examples and confirm that each `// |>` match belongs to a Record header. Ordinary prose, Markdown tables, quotations and Rust `||` expressions do not declare requirements merely by containing pipes.
+3. Preserve every applicable requirement. Never weaken or rewrite one to fit the implementation. Edit a Lingua file only with the owner's explicit permission for that edit. Explain conflicting requirements or consequential ambiguities to the owner.
+4. Before finishing, repeat the search against the actual changes, including affected shared components and their callers. Verify each applicable requirement through tests, visual inspection or measurements as appropriate. The marker declares a requirement without executing a test. Passing existing tests alone does not establish compliance. Map applicable requirements to deterministic checks in the native interface/Laboratory suite.
+5. Fix violations introduced by the work. Briefly report the requirements checked, any existing violations and any requirements that remain unverified or unmapped. If no relevant requirement was found, say so.
 }
 
 Dependency maintenance (@slopbase-dependencies: 1, is #agent, #fiote, #descendant-of @slopbase-coding) {

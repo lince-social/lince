@@ -13,6 +13,7 @@ trash/
 .claude
 .agents/*
 !.agents/skills/
+!.agents/references/
 *.gcloud
 *.glb
 !institute/assets/characters/fiote/fiote.glb

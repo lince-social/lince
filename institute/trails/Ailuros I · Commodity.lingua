@@ -1,0 +1,45 @@
+Ailuros I · Commodity (@ailuros-commodity: 0) { r_SE8MFX7QEHC8P3HZ7JGTB1E34E
+Build with what we can buy. Put two resistors on a solderless protoboard, use a meter and make a prediction before taking a reading. By the end, we want a removable sensor head, a useful Workspace session and one portable project that another person can reproduce on a desk. We can get there without ordering a PCB.
+
+Use proprietary instruments, development kits, software and services when they help us learn. Respect their terms and record what depends on them. Check what we may share before including a supplier's files or results in the [package](Package.lingua). An experiment can be useful even if only the original bench can repeat it.
+
+## Deliver the Commodity tools in this order
+
+| Milestone in Lince | Work that unlocks it | What a builder must demonstrate |
+| --- | --- | --- |
+| Save the first sheet | [01](01-project.lingua), [package I/O](Package.lingua) and the [Project Castle](Authoring.lingua) | Create a blank circuit, save a named `.ailuros`, close Lince and reopen it through Files. No external electronics tools are needed. |
+| Build the bench circuit | [02](02-interfaces.lingua), [09](09-components.lingua) and [10](10-schematics.lingua) | Create a part and draw the sheet. Place the real contacts on a protoboard, diagnose a misplaced wire and undo it. Use measured envelopes and ratings while solid modeling is pending. |
+| Predict and measure | [12](12-power.lingua) and [13](13-circuits.lingua) | Calculate the power budget, run both probe loads and record a reading with its uncertainty. Open the saved prediction without the solver. |
+| Connect the computer | Start the camera in [03](03-bench.lingua) after 02. Add [14](14-firmware.lingua) for the separate wired head, then [15](15-computing.lingua). | Edit Rust in IDE, build, install on a verified target and observe the sensor through Karma. Exchange the head with power off and recover the session. |
+
+Begin the [dependency inventory](Openness.lingua) with the first imported asset. No Commodity operation requires the later PCB, a complete solids kernel, an FMI provider or a custom processor.
+
+## First afternoon
+
+| Work | What to do | What to keep |
+| --- | --- | --- |
+| [01 Project](01-project.lingua) and [02 interfaces](02-interfaces.lingua) | Open a [package](Package.lingua) or start a project. Give the head, connector and each contact a stable identity. | A design, a particular placement and the identity of the real unit on the bench |
+| [09 Components](09-components.lingua) and [10 schematic](10-schematics.lingua) | Draw the [divider](Divider.lingua) in Lince's sheet editor and save the KiCad sources with the project. Select actual leaded resistors for the bench. Record which sockets and jumpers touch. | The intended three nets, an independent contact map and a continuity result |
+| [12 Power](12-power.lingua) and [13 circuits](13-circuits.lingua) | Predict the reading twice, first with an ideal probe and then with a simulated load. Move one lead in a copy. | Predicted voltages, currents and the first discrepancy between the sheet and the physical connections |
+
+The example uses 5 V only in simulation. For the physical exercise, first compare continuity on an unpowered board. Select the real source, meter and component ratings separately. Record the actual resistances, supply, probe loading and uncertainty. Predict the midpoint from those values. Do not connect the synthetic circuit to the controller. Explain a disagreement before changing the prediction.
+
+## From a reading to a working head
+
+1. Follow [03](03-bench.lingua) with a purchased camera on a computer already running Lince. Save a drawing while watching the feed. Power down to exchange the head. Identify the replacement and recover the drawing.
+2. Use [14](14-firmware.lingua) for a separate scalar sensor. Our first firmware target is a purchased ESP32-C3 RISC-V development board. Write the sensor path in Rust. Start with a wired observation, then join the existing Ailuros enrollment and Signal workflow. Test the camera and the scalar head according to their actual capabilities.
+3. Use [15](15-computing.lingua) to record which unit owns each service and its data. Try a missing sensor and an older recording. Reconnecting must never silently reactivate a device.
+4. Give the project to a second builder. Ask them to locate J1.2, reproduce the circuit and identify a misplaced jumper using the saved information. A result from a recording must remain distinguishable from a measurement.
+
+## Hand the project to another builder
+
+Give them one [version 1 package](Package.lingua). Have them follow J1.2 from the sheet to its socket, inspect the saved calculation and rerun the native study. In a separate comparison use Lince's reference worker to run ngspice. Repeat without ngspice installed. The drawing, wiring, native calculation and saved results must remain available. Identify the unavailable comparison. Check the [openness of the build](Openness.lingua) separately from whether a purchased board works.
+
+## What moves into Custom?
+
+Keep the project ID, the shared schematic and a workload worth repeating. Review the symbols, connector contracts, Rust dependencies, instruments and observations [before reuse](Openness.lingua). Replace anything the Custom design cannot depend on in a new revision of the same project. Keep the original protoboard revision available locally under its terms even after we add a PCB. Preserve which physical parts actually fit the bench. A substitute surface-mount resistor can keep the same electrical function and require a different land pattern.
+
+- [ ] Add the proposed native case `ailuros_commodity`. Start empty with the external CAD and simulation tools unavailable. Build the seven-terminal circuit, attach a synthetic recording labelled as replay, save and reopen in a clean installation. Select J1.2, verify socket A2, compare the two probe loads and confirm that no live access transferred. Repeat the workflow separately with the real sensor and a second builder.
+
+The bench is ready to inform [Custom](Custom.lingua) when we can explain the measured circuit, recover a working session after a swap and name a limitation that a board or enclosure of our own should address. A loose jumper, awkward harness or unreliable mounting point is enough. The synthetic example alone cannot establish this.
+} r_SE8MFX7QEHC8P3HZ7JGTB1E34E

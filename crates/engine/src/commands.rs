@@ -892,14 +892,44 @@ impl Engine {
             .fetch_optional(&self.store.pool)
             .await?
             .ok_or_else(|| invalid("Command deleted"))?;
-            let history = store::sqlx::query("SELECT uid, status, stdout, stderr, value, error, context, created_at, finished_at FROM karma_command_invocation WHERE command_uid = ? ORDER BY created_at DESC, uid DESC LIMIT 20").bind(&signal).fetch_all(&self.store.pool).await?;
+            let history = store::sqlx::query("SELECT uid, status, stdout, stderr, value, error, context, created_at, finished_at FROM karma_command_invocation WHERE command_uid = ? ORDER BY rowid DESC LIMIT 20").bind(&signal).fetch_all(&self.store.pool).await?;
             let history: Vec<_> = history.iter().map(|row| serde_json::json!({"request":row.get::<String,_>("uid"),"status":row.get::<String,_>("status"),"stdout":row.get::<Option<String>,_>("stdout"),"stderr":row.get::<Option<String>,_>("stderr"),"value":row.get::<Option<String>,_>("value"),"error":row.get::<Option<String>,_>("error"),"context":row.get::<Option<String>,_>("context"),"at":row.get::<String,_>("created_at"),"finished_at":row.get::<Option<String>,_>("finished_at")})).collect();
             let sample = self
                 .saved_signal_reading(&signal)
                 .await
                 .ok()
                 .map(|value| value.to_string());
-            rows.push(serde_json::json!({"uid":definition.uid,"slug":slug,"head":head,"revision":definition.revision,"configuration":definition.configuration,"host":definition.host,"unlimited":definition.unlimited,"sample":sample,"history":history}));
+            // A Signal retains its last successful sample. A newer request can
+            // be pending or failed, even outside the bounded display history.
+            // Compare invocation identities, since values and times can repeat.
+            let latest_numeric = store::sqlx::query(
+                "SELECT i.uid, i.command_revision, i.status, i.created_at, i.finished_at,
+                        s.invocation_uid, s.value
+                 FROM karma_command_invocation i
+                 LEFT JOIN karma_signal_sample s ON s.signal_uid = i.command_uid
+                 WHERE i.command_uid = ? AND i.numeric = 1 ORDER BY i.rowid DESC LIMIT 1",
+            )
+            .bind(&signal)
+            .fetch_optional(&self.store.pool)
+            .await?
+            .map(|row| {
+                let request = row.get::<String, _>("uid");
+                let revision = row.get::<Option<i64>, _>("command_revision");
+                let status = row.get::<String, _>("status");
+                let finished = row.get::<Option<String>, _>("finished_at");
+                let current = status == "completed"
+                    && finished.is_some()
+                    && revision == Some(definition.revision)
+                    && row.get::<Option<String>, _>("invocation_uid").as_ref() == Some(&request)
+                    && sample.is_some()
+                    && row.get::<Option<String>, _>("value") == sample;
+                serde_json::json!({
+                    "request": request, "revision": revision, "status": status,
+                    "at": row.get::<String, _>("created_at"), "finished_at": finished,
+                    "current": current, "value": current.then_some(&sample),
+                })
+            });
+            rows.push(serde_json::json!({"uid":definition.uid,"slug":slug,"head":head,"revision":definition.revision,"configuration":definition.configuration,"host":definition.host,"unlimited":definition.unlimited,"sample":sample,"latest_numeric":latest_numeric,"history":history}));
         }
         Ok(serde_json::json!({"commands":rows}))
     }

@@ -12,6 +12,7 @@ async fn writing(host: &Host, thread: &str, fiote: &str) {
     host.running.lock().await.insert(
         (thread.into(), fiote.into()),
         Running {
+            shutdown: Default::default(),
             record: fiote.into(),
             stop,
         },

@@ -325,6 +325,7 @@ async fn agent_login_check_and_conversation_workflow() {
     host.running.lock().await.insert(
         (thread.clone(), record.clone()),
         Running {
+            shutdown: Default::default(),
             record: record.clone(),
             stop,
         },
@@ -644,6 +645,7 @@ async fn agent_settings_save_directory_and_accept_changes_while_running() {
     host.running.lock().await.insert(
         (thread.clone(), record.clone()),
         Running {
+            shutdown: Default::default(),
             record: record.clone(),
             stop,
         },
@@ -962,6 +964,7 @@ async fn the_live_digest_moves_with_changes_and_not_with_reads() {
     host.running.lock().await.insert(
         (thread.clone(), record.clone()),
         Running {
+            shutdown: Default::default(),
             record: record.clone(),
             stop,
         },
@@ -1026,6 +1029,7 @@ async fn the_change_counter_marks_changes_and_not_reads() {
     host.running.lock().await.insert(
         run.clone(),
         Running {
+            shutdown: Default::default(),
             record: record.clone(),
             stop: stop.clone(),
         },
@@ -2536,6 +2540,17 @@ async fn local_thread_runs_tools_and_persists_attributed_replies_with_session_is
             0o600
         );
     }
+}
+
+#[tokio::test]
+async fn shutdown_is_distinct_from_stopping_a_reply_by_hand() {
+    let (host, _, _root, _, thread) = fixture(true).await;
+    let mut session = local(&host);
+    session.handle(send(&thread, "hello")).await;
+    host.stop_all().await;
+    let messages = rows(&host, &thread).await;
+    assert!(messages.iter().any(|row| row.body.contains("interrupted when the Cell stopped")));
+    assert!(!messages.iter().any(|row| row.body.contains("Stopped by you")));
 }
 
 #[tokio::test]

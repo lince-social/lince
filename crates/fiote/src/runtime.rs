@@ -5,6 +5,8 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
+mod wording;
+
 use crate::{
     provider::{DiscardText, Message, Provider, TextOutput},
     tools::{
@@ -154,6 +156,7 @@ pub async fn run_in_thread(
 struct Prefix<'a> {
     text: &'a str,
     output: &'a dyn TextOutput,
+    defer: bool,
 }
 
 #[async_trait::async_trait]
@@ -162,6 +165,14 @@ impl TextOutput for Prefix<'_> {
         self.output.usage(usage).await
     }
     async fn update(&self, text: &str) -> Result<(), String> {
+        if self.defer {
+            if text.len() > MAX_CONTEXT_BYTES {
+                return Err("The reply exceeds the text limit.".into());
+            }
+            // A draft often describes the previous sketch while the model
+            // is still calling tools. Publish the verified result instead.
+            return Ok(());
+        }
         let combined = if self.text.is_empty() {
             text.into()
         } else if text.is_empty() {
@@ -187,6 +198,7 @@ async fn turn(
 ) -> Result<String, String> {
     let mut definitions = tools.definitions();
     definitions.retain(|definition| definition.name != receipts::READ_TOOL_OUTPUT);
+    let mut wording = wording::Wording::focus(&messages, &mut definitions);
     let tool_outputs = if definitions.is_empty() {
         None
     } else {
@@ -213,6 +225,7 @@ async fn turn(
     let mut workspace_frame: Option<Message> = None;
     let mut rejected_changes = std::collections::VecDeque::new();
     let mut workspace_attempts = WorkspaceAttempts::default();
+    let mut errors = ToolErrors::default();
     let mut force_compact = false;
     let mut overflow_retried = false;
     loop {
@@ -235,6 +248,7 @@ async fn turn(
         let progress = Prefix {
             text: &text,
             output,
+            defer: wording.is_some(),
         };
         let limit = provider.stream_timeout();
         let reply = tokio::select! {
@@ -244,7 +258,7 @@ async fn turn(
             }
         };
         drop(projected);
-        let reply = match reply {
+        let mut reply = match reply {
             Ok(reply) => reply,
             Err(error)
                 if !overflow_retried
@@ -270,7 +284,15 @@ async fn turn(
             used.is_some_and(|used| used >= capacity.saturating_mul(4) / 5)
         });
         progress.update(&reply.text).await?;
-        if !reply.text.is_empty() {
+        if let Some(focus) = &mut wording
+            && reply.calls.is_empty()
+        {
+            if let Some(partial) = focus.partial.take() {
+                reply.text = partial;
+            }
+            output.update(&reply.text).await?;
+            text = reply.text.clone();
+        } else if wording.is_none() && !reply.text.is_empty() {
             if !text.is_empty() {
                 text.push_str("\n\n");
             }
@@ -311,6 +333,8 @@ async fn turn(
             calls: reply.calls.clone(),
         });
         output.context(&messages).await?;
+        let single = reply.calls.len() == 1;
+        let mut confirmation = None;
         for mut call in reply.calls {
             if *stop.borrow() {
                 return Err(
@@ -330,7 +354,20 @@ async fn turn(
                     call.arguments["op"].as_str(),
                     Some("edit" | "save" | "add" | "undo")
                 );
-            let mut result = if call.name == receipts::READ_TOOL_OUTPUT
+            let op = (call.name == "lince_workspace")
+                .then(|| call.arguments["op"].as_str().unwrap_or_default().to_owned());
+            let blocked = if errors.exhausted() || wording.as_ref().is_some_and(|w| w.exhausted()) {
+                Some("Skipped because this turn reached its retry limit.")
+            } else if wording.is_some() && !single {
+                Some("Inspect first, then send all wording changes in a single edit call.")
+            } else if call.name != receipts::READ_TOOL_OUTPUT {
+                wording.as_ref().and_then(|w| w.check(&call))
+            } else {
+                None
+            };
+            let mut result = if let Some(reason) = blocked {
+                json!({"ok":false,"error":reason})
+            } else if call.name == receipts::READ_TOOL_OUTPUT
                 && let Some(tool_outputs) = &tool_outputs
             {
                 match tool_outputs.read(call.arguments) {
@@ -345,6 +382,10 @@ async fn turn(
                 }
             };
             workspace_frame = observation(provider, &call.name, &mut result);
+            errors.record(result["ok"] == false || result["result"]["success"] == false);
+            if let Some(focus) = &mut wording {
+                confirmation = focus.observe(op.as_deref().unwrap_or_default(), &result);
+            }
             if call.name == "lince_workspace" {
                 workspace_attempts.record(workspace_write, &result);
                 if kept_edits && result["ok"] == true {
@@ -393,6 +434,15 @@ async fn turn(
                     .await;
             }
         }
+        if single && let Some(summary) = confirmation {
+            messages.push(Message::Assistant {
+                text: summary.clone(),
+                calls: Vec::new(),
+            });
+            output.context(&messages).await?;
+            output.update(&summary).await?;
+            return Ok(summary);
+        }
         // A provider can alternate between two invalid versions of an
         // edit under fresh call IDs. Check after recording both results
         // so a stopped reply leaves no unfinished calls in the journal.
@@ -420,6 +470,26 @@ async fn turn(
                 "Fiote kept checking the same canvas after a failed change. Earlier edits are safe. Check the canvas and ask for one change at a time.".into(),
             );
         }
+        if errors.exhausted() || wording.as_ref().is_some_and(|w| w.exhausted()) {
+            return Err("Fiote stopped after repeated tool attempts without progress. Check the steps and retry with one specific change. Completed operations remain saved.".into());
+        }
+    }
+}
+
+/// Fresh call IDs, a different tool, or an occasional successful lookup
+/// shouldn't allow an unbounded stream of failures. Count a rolling window
+/// so longer productive sessions can recover their retry budget. Stop at
+/// four consecutive failures or six failures in the last twelve calls.
+#[derive(Default)]
+struct ToolErrors(u16);
+
+impl ToolErrors {
+    fn record(&mut self, failed: bool) {
+        self.0 = ((self.0 << 1) | u16::from(failed)) & 0xfff;
+    }
+
+    fn exhausted(&self) -> bool {
+        self.0 & 0xf == 0xf || self.0.count_ones() >= 6
     }
 }
 
@@ -928,6 +998,58 @@ mod workspace_tests {
     }
 
     struct Copies(&'static [&'static str]);
+
+    struct BadReads;
+    #[async_trait::async_trait]
+    impl Provider for BadReads {
+        async fn complete(
+            &self,
+            _: &str,
+            messages: &[Message],
+            _: &[ToolDefinition],
+        ) -> Result<Reply, String> {
+            let step = messages
+                .iter()
+                .filter(|m| matches!(m, Message::Tool { .. }))
+                .count();
+            assert!(step < 4, "invalid reads must stop before a fifth request");
+            Ok(Reply {
+                calls: vec![ToolCall {
+                    id: format!("bad{step}"),
+                    name: "lince_read_record".into(),
+                    arguments: json!({"id":step}),
+                    signatures: None,
+                }],
+                ..Default::default()
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_reads_are_bounded_across_call_ids_and_intermittent_success() {
+        let (_send, rx) = watch::channel(false);
+        let error = run(
+            &BadReads,
+            "",
+            vec![Message::User("Read".into())],
+            &Registry::default(),
+            rx,
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("repeated tool attempts") && error.contains("bad3"));
+        let mut errors = ToolErrors::default();
+        for _ in 0..6 {
+            errors.record(false);
+            errors.record(true);
+        }
+        assert!(errors.exhausted());
+        let mut productive = ToolErrors::default();
+        for step in 0..100 {
+            productive.record(step % 4 == 0);
+            assert!(!productive.exhausted());
+        }
+    }
 
     #[async_trait::async_trait]
     impl Provider for Copies {

@@ -4,7 +4,9 @@
 
 ## Verify both coding rounds on the next build
 
-**No build or test run was requested for these changes.** The earlier results below predate the MCP pairing work in `2b927c4ba` and the call changes in this revision. Keep the checks open until there is evidence for the exact binary. Record the commit, platform, models, enabled inputs and outputs, result and log or capture for each check. Keep credentials and private conversation content out of the evidence.
+**Recheck the fixes on the new desktop bundle.** The [previous release](https://github.com/lince-social/lince/commit/534f35079101a926f55d8e7addac1874879100c2) kept the hand edit but missed the live deadline and described the old note. Repeat the live list and offline reopen. Record the model, elapsed time from the edit request to the new button, and the final confirmation. Check explicit Stop and Cell shutdown separately. Verify the MCP keyboard paths, pinned thread restart and incomplete report handling. Check that a pending, failed or superseded numeric attempt cannot present a previous pass as current.
+
+Keep the checks open until there is evidence for the exact binary. Record the commit, platform, models, enabled inputs and outputs, result and log or capture for each check. Keep credentials and private conversation content out of the evidence.
 
 ### Previous round and shared features
 
@@ -44,9 +46,9 @@ Use `lince_describe` for the current Action schemas. Query `frequency` and `karm
 
 - **Give each attempt an identity.** For example, create a parent Record `@fiote-17` and one child per required check, such as `@fiote-17-local` and `@fiote-17-actions`. Start each quantity at `0`. Keep the full commit SHA, run ID and attempt, binary identity, timestamps and evidence paths with the round. Give retries fresh directories under `target/` and keep earlier evidence. Store scripts outside `target/`.
 - **Start Actions once.** Use the [Fiote workflow](../../../.github/workflows/fiote.yml) on a `fiote-*` push or dispatch it explicitly on `main`. The optimized desktop trial is a separate dispatch. Match the run to the intended SHA. If the run ID is still pending when you stop, leave a Command to find it by workflow, ref and SHA. Have Lince fetch the matching artifact only if we chose automatic download.
-- **Start the local suite once.** Save an ordinary Command that runs the [binary suite](#run) from the matching checkout with the matching test agent. For example, use `bash .github/test-fiote.sh binary "$bin" --agent "$peer" --out "$out"`. Trigger it explicitly with `run-karma-command` or have a Karma rule call `run(@runner)` when the verified binary arrives. Use a per-attempt lock and a completion file so repeated ticks cannot relaunch it. Keep the installed scheduler separate from the candidate. Use scratch HOME and XDG directories for tests, keep credentials out of the child environment and logs, and run any local Cargo commands through a Nix shell.
+- **Start the local suite once.** Save an ordinary Command that runs the [binary suite](#run) from the matching checkout with the matching test agent. For example, use `bash .github/test-fiote.sh binary "$bin" --agent "$peer" --out "$out" --attempt "$attempt"`. Trigger it explicitly with `run-karma-command` or have a Karma rule call `run(@runner)` when the verified binary arrives. Use a per-attempt lock and a completion file so repeated ticks cannot relaunch it. Keep the installed scheduler separate from the candidate. Use scratch HOME and XDG directories for tests, keep credentials out of the child environment and logs, and run any local Cargo commands through a Nix shell.
 - **Collect the evidence.** Save exit status, stdout, stderr, `fiote-cases.json`, `fiote-pictures.json` and pictures. Keep the Actions URL, job conclusions, logs and artifact names alongside them. Use a Frequency for short status checks. A shell script or `awk` can read local results, and `gh run view` can read the pinned Actions run. Keep diagnostic text separate from the numeric result.
-- **Publish the result.** Have each status Command print exactly one number and exit successfully when it has classified the check, even for a failed test. Use `query_command(@reader)` for a fresh reading. A Karma rule should carry that value into the corresponding Record's quantity, including zero. A failed query can leave an old Signal intact. Surface stale checks, missing evidence, cancelled runs and timeouts as problems with a reason. If a build fails, mark dependent tests blocked so they cannot wait forever.
+- **Publish the result.** Have each status Command print exactly one number and exit successfully when it has classified the check, even for a failed test. Use `query_command(@reader)` for a fresh reading. A Karma rule should carry that value into the corresponding Record's quantity, including zero. A failed query can leave an old Signal intact. In `inspect-karma-commands`, `sample` is historical. Check that `latest_numeric.current` is true, the request matches this poll and `finished_at` is recent before accepting its value. The request identifies the poll. The attempt identifies the suite being polled. Surface stale checks, missing evidence, cancelled runs and timeouts as problems with a reason. If a build fails, mark dependent tests blocked so they cannot wait forever.
 
 | Quantity | Individual check | Whole round |
 | --- | --- | --- |
@@ -129,13 +131,13 @@ out=$(mktemp -d "$PWD/target/fiote-review.XXXXXXXX")
 gh run download "$run" -R "$repo" -n "fiote-interface-$sha" -D "$out"
 gh run download "$run" -R "$repo" -n "fiote-pictures-$sha" -D "$out/actions"
 bin="$out/lince-interface"
-chmod +x "$bin"
+chmod +x "$bin" "$out/lince-acp-test-agent"
 ls -l "$bin" "$out/fiote-cases.json" "$out/actions/fiote-pictures.json" "$out/"{project-plan,road-trip,travel-card,groceries}.castle
 ```
 
 **Just the components.** The cases job also keeps a small download for 14 days after all four examples successfully reopen offline. Use `gh run download "$run" -R "$repo" -n "fiote-examples-$sha" -D "$out/examples"` and [try a component](30-Direction.md).
 
-**Optimized desktop trial.** To test the full Linux app, dispatch `gh workflow run fiote.yml -R "$repo" --ref "$ref" -f desktop=true`. This runs the Fiote conversations and drawing checks against the same optimized executable. A passing trial keeps the app and all four examples together for 14 days. The ordinary push jobs still run all six parts. Only the main Linux workflow handles releases.
+**Optimized desktop trial.** To test the full Linux app, dispatch `gh workflow run fiote.yml -R "$repo" --ref "$ref" -f desktop=true`. This runs the Fiote conversations and drawing checks against the same optimized executable. A passing trial keeps the app, the matching ACP test agent and all four examples together for 14 days. The ordinary push jobs still run all six parts. Only the main Linux workflow handles releases.
 
 ```bash
 read -rp 'Fiote desktop trial run ID: ' trial
@@ -153,15 +155,22 @@ On NixOS, if the downloaded ELF needs a local loader, use `patchelf` from a Nix 
 
 ### Run the full suite on one executable
 
-From the matching checkout, set `bin` to the executable from either archive or a Linux package. Build the local test agent once in the Nix shell. A prebuilt copy can be passed with `--agent /path/to/lince-acp-test-agent`.
+From the matching checkout, set `bin` to the executable from either Fiote archive. The runner picks up `lince-acp-test-agent` next to it. For a standalone Linux package, pass the matching peer with `--agent /path/to/lince-acp-test-agent` or build it in the Nix shell.
 
 ```bash
-nix develop .#interface -c env CARGO_TARGET_DIR="$PWD/target" \
-  cargo build --locked -p lince-fiote --features test-agent --bin lince-acp-test-agent
-bash .github/test-fiote.sh binary "$bin"
+if [[ ! -x "$(dirname "$bin")/lince-acp-test-agent" ]]; then
+  nix develop .#interface -c env CARGO_TARGET_DIR="$PWD/target" \
+    cargo build --locked -p lince-fiote --features test-agent --bin lince-acp-test-agent
+fi
+mkdir -p target
+reports=$(mktemp -d "$PWD/target/fiote-round.XXXXXXXX")
+attempt=$(basename "$reports")
+bash .github/test-fiote.sh binary "$bin" --out "$reports" --attempt "$attempt"
 ```
 
-[The runner](evidence/fiote/verify.py) uses a fresh home and XDG directories. It compares the executable’s built-in Fiote cases with the checkout, then draws the conversations, settings, permissions, components and restarts. The scripted provider and agent run locally. The agent records which folder opened, what it wrote, and how many prompts it received. A rejected write must leave no file. Login and connection checks must send no prompts.
+For a separate status Command, save the literal report path and attempt ID with the round. Run `python3 -B institute/trails/design/evidence/fiote/attempt.py "$reports/fiote-status.json" "$attempt" --max-age 7200` once the runner has started. Choose the age in seconds to cover the expected run and polling interval. The [reader](evidence/fiote/attempt.py) emits only `0` while running, `1` for a matching fresh pass and `-1` for a failure or unusable evidence. The deadline applies to the start of running attempts and the end of completed attempts. A killed runner eventually expires. Each retry needs its own directory and attempt.
+
+[The runner](evidence/fiote/verify.py) uses a fresh home and XDG directories under the system temporary directory or `TMPDIR`. It compares the executable’s built-in Fiote cases with the checkout, then draws the conversations, settings, permissions, components and restarts. The scripted provider and agent run locally. The agent records which folder opened, what it wrote, and how many prompts it received. A rejected write must leave no file. Login and connection checks must send no prompts.
 
 Use the printed directory under `target/` or supply `--out "$out/results"`. Inspect `fiote-cases.json`, `fiote-pictures.json` and the pictures under each case’s name. A stale case list, incomplete run, missing picture, failed assertion or unexpected agent action fails the command. Actions uses the same runner for the drawing job and also checks the built-in suite on the merged Linux executable.
 

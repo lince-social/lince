@@ -17,7 +17,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 use runs::{Automatic, InThread, Input, Runs, Target, Waiting};
@@ -65,6 +65,7 @@ struct Configuration {
 }
 
 struct Running {
+    shutdown: Arc<AtomicBool>,
     record: String,
     stop: watch::Sender<bool>,
 }
@@ -710,7 +711,7 @@ impl Host {
         let result = self
             .engine
             .access_scope(true, async {
-                self.stop_all_inner().await;
+                self.stop_all_inner(true).await;
                 Ok(())
             })
             .await;
@@ -747,7 +748,7 @@ impl Host {
     /// session and its pending questions, every outside access (tool connections, whose tokens
     /// end with them) and a browser sign-in still waiting. Accounts stay signed in: no credential
     /// is touched.
-    async fn stop_all_inner(&self) {
+    async fn stop_all_inner(&self, shutdown: bool) {
         self.call_epoch.fetch_add(1, Ordering::AcqRel);
         if let Err(error) = store::sqlx::query("UPDATE fiote_activation SET state = 'cancelled', detail = 'Stopped by the person' WHERE state IN ('queued','waiting')").execute(&self.engine.store.pool).await {
             tracing::warn!(%error, "Could not stop pending activations");
@@ -758,6 +759,9 @@ impl Host {
         let running = self.running.lock().await;
         for run in running.values() {
             // A turn may already have dropped its receiver while saving its final message.
+            if shutdown && !*run.stop.borrow() {
+                run.shutdown.store(true, Ordering::Release);
+            }
             run.stop.send_replace(true);
         }
         self.waiting.lock().await.clear();
@@ -1021,7 +1025,7 @@ impl Service for Host {
                 });
             }
             Request::StopAll => {
-                self.stop_all_inner().await;
+                self.stop_all_inner(false).await;
                 #[cfg(unix)]
                 self.pairings.lock().await.stop(false).await?;
                 return Ok(Status {
@@ -2141,10 +2145,12 @@ impl Host {
         let context_path = self.run_path("context", thread, &record.uid);
         let (stop, receiver) = watch::channel(false);
         let this_run = stop.clone();
+        let shutdown = Arc::new(AtomicBool::new(false));
         let run = (thread.to_string(), record.uid.clone());
         running.insert(
             run.clone(),
             Running {
+                shutdown: shutdown.clone(),
                 record: record.uid,
                 stop,
             },
@@ -2226,13 +2232,20 @@ impl Host {
                     // Native conversations already show each tool's outcome
                     // next to its speaker. A deliberate stop needs no second
                     // list of internal call IDs or failure heading.
-                    let ending = if output.timeline.is_some()
+                    let ending = if shutdown.load(Ordering::Acquire) && error.starts_with("Stopped by you.") {
+                        "Reply interrupted when the Cell stopped.".to_owned()
+                    } else if output.timeline.is_some()
                         && *this_run.borrow()
                         && error.starts_with("Stopped by you.")
                     {
                         "Stopped by you.".to_owned()
                     } else {
                         format!("Fiote stopped: {error}")
+                    };
+                    let ending = if let Some(summary) = output.saved_sketch() {
+                        format!("Canvas changes were saved. {summary}\n\n{ending}")
+                    } else {
+                        ending
                     };
                     (
                         if partial.is_empty() {

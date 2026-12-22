@@ -40,7 +40,7 @@ click field "Message" in "Fiote Castle"'''))
 shopping = (cases / "fiote-shopping.case").read_text()
 write("shopping-retry", shopping.replace("case fiote_shopping", "case shopping_retry")
       .replace('data "fiote-shopping"', 'data "shopping-retry"')
-      .replace("Keep my other edit.", "Send only the changed words."))
+      .replace("Keep my other edit.", "Use only the changed words."))
 
 
 protein = (cases / "fiote-protein.case").read_text()

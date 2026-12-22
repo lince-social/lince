@@ -161,7 +161,7 @@ jobs:
       - name: Preserve the executable bit in the test bundle
         run: |
           cd fiote-out
-          files=(lince project-plan.castle road-trip.castle travel-card.castle groceries.castle build-info.json fiote-cases.json)
+          files=(lince lince-acp-test-agent project-plan.castle road-trip.castle travel-card.castle groceries.castle build-info.json fiote-cases.json)
           sha256sum "${files[@]}" > SHA256SUMS
           tar -czf ../fiote-desktop.tar.gz "${files[@]}" SHA256SUMS
       - uses: actions/upload-artifact@v4
@@ -178,8 +178,10 @@ jobs:
         run: |
           cd fiote-out || exit 0
           [[ -x lince && -s build-info.json ]] || exit 0
-          sha256sum lince build-info.json > SHA256SUMS
-          tar -czf ../fiote-desktop-failed.tar.gz lince build-info.json SHA256SUMS
+          files=(lince build-info.json)
+          if [[ -x lince-acp-test-agent ]]; then files+=(lince-acp-test-agent); fi
+          sha256sum "${files[@]}" > SHA256SUMS
+          tar -czf ../fiote-desktop-failed.tar.gz "${files[@]}" SHA256SUMS
       - uses: actions/upload-artifact@v4
         if: ${{ failure() && !cancelled() }}
         with:

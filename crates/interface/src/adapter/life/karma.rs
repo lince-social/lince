@@ -196,6 +196,7 @@ fn command_row(c: &J) -> Option<J> {
             "host": c.get("host").and_then(J::as_str),
             "unlimited": c.get("unlimited") == Some(&J::Bool(true)),
             "sample": c.get("sample").and_then(J::as_str),
+            "latest_numeric": c.get("latest_numeric"),
             "history": history,
         },
     }))

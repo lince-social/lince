@@ -2,6 +2,7 @@
 # reopens, in a new process, the Cell and canvas fiote-steps.case saved: the Castle opens on the
 # thread it showed, with the title, its Record and the message ready; the pin is durable.
 case fiote_steps_reopen
+after "fiote_steps"
 tags fiote design
 output 1600x900
 timeout 60

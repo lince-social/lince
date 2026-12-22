@@ -1,0 +1,51 @@
+# The local bridge is available on Unix. Use only this case's disposable Cell.
+case fiote_mcp
+tags fiote design
+output 1600x900
+timeout 30
+patience 10
+
+place "Fiote Castle"
+wait for button "Settings" in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle" focused
+key Up
+key Up
+expect button "Advanced" in "Fiote Castle" focused
+key Up
+expect button "MCP" in "Fiote Castle" focused
+key Up
+expect button "Permissions" in "Fiote Castle" focused
+key Down
+expect button "MCP" in "Fiote Castle" focused
+key Enter
+wait for button "MCP" in "Fiote Castle" selected
+wait for button "Pair an agent" in "Fiote Castle"
+key Down
+expect button "Advanced" in "Fiote Castle" focused
+key Up
+key Enter
+click button "Pair an agent" in "Fiote Castle"
+wait for field "Agent name" in "Fiote Castle"
+click field "Agent name" in "Fiote Castle"
+type "Reviewer"
+expect check "Read Records" in "Fiote Castle" checked
+expect check "Change Records" in "Fiote Castle" unchecked
+click check "All Records" in "Fiote Castle"
+expect check "Execute Commands" in "Fiote Castle" unchecked
+click button "Pair agent" in "Fiote Castle"
+click button "Confirm Pair agent" in "Fiote Castle"
+wait for button "MCP agent Reviewer" in "Fiote Castle"
+click button "MCP agent Reviewer" in "Fiote Castle"
+wait for button "Copy TOML" in "Fiote Castle"
+expect button "Copy JSON" in "Fiote Castle" shown
+click button "Disconnect" in "Fiote Castle"
+wait for label "MCP status" in "Fiote Castle" value "Agent disconnected."
+click button "MCP agent Reviewer" in "Fiote Castle"
+click button "Reconnect" in "Fiote Castle"
+wait for label "MCP status" in "Fiote Castle" value "Pairing enabled."
+click button "MCP agent Reviewer" in "Fiote Castle"
+click button "Revoke" in "Fiote Castle"
+click button "Confirm Revoke" in "Fiote Castle"
+wait for label "MCP status" in "Fiote Castle" value "Pairing revoked."
+expect button "MCP agent Reviewer" in "Fiote Castle" absent

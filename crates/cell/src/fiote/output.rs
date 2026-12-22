@@ -18,6 +18,20 @@ pub(super) struct Output<'a> {
 }
 
 impl Output<'_> {
+    /// Use only this turn's completed, verified desktop receipts. A stopped
+    /// reply cannot undo an edit the desktop has already applied.
+    pub(super) fn saved_sketch(&self) -> Option<String> {
+        let journal = history::load(self.journal_path.as_ref()?).ok()??;
+        journal.frames.iter().rev().find_map(|frame| {
+            let Message::Tool { name, result, .. } = frame else { return None };
+            let view = &result["result"];
+            if name != "lince_workspace" || result["ok"] != true || view["replayed"] == true {
+                return None;
+            }
+            workspace_tool::sketch_controls(view)
+        })
+    }
+
     async fn write(&self, operation: &str, text: &str) -> Result<(), String> {
         let result = self.tools.run("lince_message", serde_json::json!({
             "operation":operation,"request_id":nucleus::new_uid("stream"),"message_uid":self.message,"text":text,

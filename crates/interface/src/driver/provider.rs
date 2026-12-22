@@ -359,7 +359,7 @@ enum Answer {
 /// list reproduces a model appending "copy" to the saved name and retrying
 /// after a rejected add. The next turn can recover.
 fn editable_list(body: &Value, said: &str) -> Answer {
-    let repeat_list = !said.contains("send only the changed words");
+    let repeat_list = !said.contains("use only the changed words");
     let Some(messages) = body["messages"].as_array() else {
         return Answer::Fail;
     };
@@ -456,23 +456,9 @@ fn editable_list(body: &Value, said: &str) -> Answer {
                 ]}),
             )
         }
-        "update_fruit"
-            if (response["kept_hand_edits"] == true) == repeat_list
-                && pieces
-                    .iter()
-                    .any(|p| p["id"] == "first" && p["text"] == "Oat milk")
-                && pieces
-                    .iter()
-                    .any(|p| p["id"] == "second" && p["text"] == "Plums")
-                && pieces
-                    .iter()
-                    .any(|p| p["text"] == "Hide fruit" && p["target"] == "second")
-                && pieces
-                    .iter()
-                    .any(|p| p["text"] == "Toggle item 1" && p["target"] == "first") =>
-        {
-            Answer::Reply(vec!["I changed Apples to Plums.".into()], Duration::ZERO)
-        }
+        // A verified revision ends locally. A model asked to describe its
+        // previous draft could repeat words the person has since changed.
+        "update_fruit" => Answer::Fail,
         "read_canvas" if pieces.is_empty() => Answer::Workspace(
             "make_list",
             json!({"op":"edit","revision":revision,"pieces":[

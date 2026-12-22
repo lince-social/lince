@@ -65,15 +65,9 @@ key Down
 expect button "Voice" in "Fiote Castle" focused
 key Down
 expect button "Permissions" in "Fiote Castle" focused
-key Down
-expect button "Advanced" in "Fiote Castle" focused
-key Enter
-wait for button "Advanced" in "Fiote Castle" selected
-wait for button "Stop everything" in "Fiote Castle"
 
-# 4. Up wraps from "←" to the last section and back; Enter on "←" returns to New thread with
-#    the caret in its message.
-key Up
+# 4. Reach the last section from the back arrow on every platform.
+# fiote-mcp.case walks the additional Unix section in both directions.
 key Up
 key Up
 key Up
@@ -82,6 +76,9 @@ key Up
 expect button "← New thread" in "Fiote Castle" focused
 key Up
 expect button "Advanced" in "Fiote Castle" focused
+key Enter
+wait for button "Advanced" in "Fiote Castle" selected
+wait for button "Stop everything" in "Fiote Castle"
 key Down
 expect button "← New thread" in "Fiote Castle" focused
 key Enter

@@ -710,6 +710,7 @@ async fn a_ninth_run_waits_instead_of_being_refused() {
         host.running.lock().await.insert(
             (format!("busy-{index}"), design.clone()),
             Running {
+                shutdown: Default::default(),
                 record: design.clone(),
                 stop,
             },

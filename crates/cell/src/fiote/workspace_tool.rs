@@ -216,7 +216,7 @@ fn save_hint(view: &Value) -> Option<Value> {
 
 /// Use the desktop's readback, never the proposed pieces or a model's
 /// description of them. No text from a private sketch goes into the thread.
-fn sketch_controls(answer: &Value) -> Option<String> {
+pub(super) fn sketch_controls(answer: &Value) -> Option<String> {
     if answer["verified"] != true || answer["replayed"] == true {
         return None;
     }

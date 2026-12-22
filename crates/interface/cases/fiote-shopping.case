@@ -47,7 +47,7 @@ wait for field "Editable text in Sand" #1 value "Oat milk"
 click field "Message" in "Fiote Castle"
 type "On my shopping list change Apples to Plums and rename its button Hide fruit. Keep my other edit."
 key Enter
-wait for label "I changed Apples to Plums." in "Fiote Castle"
+wait for label "Updated the wording on 2 canvas items. Your other edit is still in place." in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 expect field "Editable text in Sand" #1 value "Oat milk"
 expect field "Editable text in Sand" #2 value "Plums"

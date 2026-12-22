@@ -9,6 +9,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from uuid import uuid4
+
+from attempt import recording
 
 
 HERE = Path(__file__).resolve().parent
@@ -30,31 +33,47 @@ def check(path, expected, host, errors):
     try:
         report = json.loads(path.read_text())
         cases = report["cases"]
-    except (OSError, ValueError, KeyError) as error:
+        if not isinstance(cases, list) or not all(
+            isinstance(case, dict) and isinstance(case.get("case"), str) for case in cases
+        ):
+            raise ValueError("invalid case list")
+    except (OSError, ValueError, KeyError, TypeError) as error:
         errors.append(f"Could not read {path.name} ({error})")
         return
-    if report["host"] != host or report["stopped"] or report["total"] != len(cases):
+    passed = sum(case.get("passed") is True for case in cases)
+    if (report.get("host") != host or report.get("stopped") is not False
+            or report.get("total") != len(cases) or report.get("passed") != passed):
         errors.append(f"{path.name} did not complete on the {host} host")
     actual = {case["case"] for case in cases}
     if actual != set(expected) or len(cases) != len(expected):
         errors.append(f"{path.name} has a different case list. Check the binary revision. "
                       f"Missing {sorted(set(expected) - actual)}, extra {sorted(actual - set(expected))}")
-    steps = sum(case["steps_run"] for case in cases)
-    print(f"{path.name}  {report['passed']}/{len(cases)} passed in {steps} steps", flush=True)
+    # Crashes and blocked dependants have a reason but no step counters.
+    steps = sum(n for case in cases if type(n := case.get("steps_run")) is int and n > 0)
+    print(f"{path.name}  {passed}/{len(cases)} passed in {steps} recorded steps", flush=True)
     for case in cases:
-        if not case["passed"]:
-            problem = case.get("failure") or {}
-            errors.append(f"{case['case']} line {problem.get('line', '?')} — "
-                          f"{problem.get('reason', 'no result')[:300]}")
+        if case.get("passed") is not True:
+            problem = case.get("failure")
+            if not isinstance(problem, dict):
+                problem = {}
+            errors.append(f"{case['case']} line {problem.get('line') or '?'} — "
+                          f"{str(problem.get('reason') or 'no result')[:300]}")
             continue
-        if case["failed_steps"] or case["steps_run"] != case["steps_total"] or not case["steps_run"]:
+        count = case.get("steps_run")
+        if (type(count) is not int or count <= 0 or count != case.get("steps_total")
+                or case.get("failed_steps") != 0 or not isinstance(case.get("steps"), list)
+                or len(case["steps"]) != count):
             errors.append(f"{case['case']} left unfinished steps")
+            continue
         if host == "headless":
             for step in case["steps"]:
-                if step["step"].startswith("snapshot "):
-                    picture = (step.get("detail") or {}).get("picture")
-                    if not picture or not Path(picture).is_file() or not Path(picture).stat().st_size:
-                        errors.append(f"{case['case']} line {step['line']} did not save its picture")
+                if not isinstance(step, dict) or not isinstance(step.get("step"), str):
+                    errors.append(f"{case['case']} has an incomplete step")
+                elif step["step"].startswith("snapshot "):
+                    detail = step.get("detail")
+                    picture = detail.get("picture") if isinstance(detail, dict) else None
+                    if not isinstance(picture, str) or not Path(picture).is_file() or not Path(picture).stat().st_size:
+                        errors.append(f"{case['case']} line {step.get('line', '?')} did not save its picture")
 
 
 def agent_journeys(peer, home, review):
@@ -116,7 +135,8 @@ def verify(args, home):
         if status.returncode:
             errors.append(f"{report.name} driver exited with {status.returncode}")
 
-    native = journeys(CASES.glob("fiote-*.case"))
+    native = journeys(path for path in CASES.glob("fiote-*.case")
+                      if os.name == "posix" or path.name != "fiote-mcp.case")
     logic = args.logic_report or args.out / "fiote-cases.json"
     if not args.logic_report:
         drive(logic, "--host", "null", "--suite", "fiote")
@@ -149,25 +169,34 @@ def verify(args, home):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--agent", type=Path, default=Path("target/debug/lince-acp-test-agent"))
+    parser.add_argument("--agent", type=Path, help="ACP test peer from the same build")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--attempt", default=uuid4().hex, help="Unique ID for the status Command")
     parser.add_argument("--logic-report", type=Path, help="Reuse the logic report from the CI build step")
     parser.add_argument("--ollama-port", type=int, help="Also exercise a dedicated local Ollama server")
     args = parser.parse_args()
     if args.ollama_port is not None and not 0 < args.ollama_port <= 65535:
         parser.error("Ollama needs a valid port on 127.0.0.1")
-    for path in [args.binary, args.agent]:
-        if not path.is_file() or not os.access(path, os.X_OK):
-            parser.error(f"Expected an executable at {path}")
-    args.binary = args.binary.resolve()
+    if args.agent is None:
+        args.agent = args.binary.with_name("lince-acp-test-agent")
+        if not args.agent.is_file():
+            args.agent = Path("target/debug/lince-acp-test-agent")
     if not args.out:
         Path("target").mkdir(exist_ok=True)
         args.out = Path(tempfile.mkdtemp(prefix="fiote-verification.", dir="target"))
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
-    print(f"Fiote reports in {args.out}", flush=True)
-    with tempfile.TemporaryDirectory(prefix="fiote-", dir="/tmp") as folder:
-        errors = verify(args, Path(folder))
+    print(f"Fiote attempt {args.attempt} in {args.out}", flush=True)
+    with recording(args.out, args.attempt) as errors:
+        for path in [args.binary, args.agent]:
+            if not path.is_file() or not os.access(path, os.X_OK):
+                parser.error(f"Expected an executable at {path}")
+        args.binary = args.binary.resolve()
+        try:
+            with tempfile.TemporaryDirectory(prefix="fiote-") as folder:
+                errors.extend(verify(args, Path(folder)))
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            errors.append(f"Verification interrupted ({error})")
     for message in errors:
         print(message, file=sys.stderr)
     return int(bool(errors))

@@ -104,20 +104,28 @@ impl Kept {
     }
 }
 
-/// A command's line (K100): "@{slug} · saved value {sample}"; its id without a slug.
+/// Keep historical readings distinct from the latest numeric attempt.
 pub fn command_line(r: &form::Row) -> String {
     let name = if r.slug.is_empty() {
         form::jstr(&r.data, "uid")
     } else {
         &r.slug
     };
-    format!(
-        "@{name} · saved value {}",
-        r.data
-            .get("sample")
-            .and_then(J::as_str)
-            .unwrap_or("unavailable")
-    )
+    let latest = &r.data["latest_numeric"];
+    if latest["current"] == true
+        && let Some(value) = latest["value"].as_str()
+    {
+        return format!("@{name} · saved value {value}");
+    }
+    let state = match latest["status"].as_str() {
+        Some("completed") | None => "stale",
+        Some(status) => status,
+    };
+    match r.data["sample"].as_str() {
+        Some(last) => format!("@{name} · reading {state} · last saved {last}"),
+        None if latest.is_null() => format!("@{name} · saved value unavailable"),
+        None => format!("@{name} · reading {state}"),
+    }
 }
 
 /// A run's line (K100): "{at} · {status} · {error, value or output}" with " · {stderr}".
@@ -380,10 +388,23 @@ mod tests {
         assert_eq!(
             command_line(&row(
                 "practice-number",
-                json!({"uid": "r_c", "sample": "7"})
+                json!({"uid": "r_c", "sample": "7", "latest_numeric": {"current":true,"value":"7"}})
             )),
             "@practice-number · saved value 7"
         );
+        for (status, state) in [
+            ("failed", "failed"),
+            ("queued", "queued"),
+            ("completed", "stale"),
+        ] {
+            assert_eq!(
+                command_line(&row(
+                    "reader",
+                    json!({"sample":"1","latest_numeric":{"current":false,"status":status}})
+                )),
+                format!("@reader · reading {state} · last saved 1")
+            );
+        }
         assert_eq!(
             command_line(&row("", json!({"uid": "r_c"}))),
             "@r_c · saved value unavailable"

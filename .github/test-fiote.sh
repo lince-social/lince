@@ -43,6 +43,7 @@ case "${1:-}" in
         run cargo test --locked -p lince-cell --test geist_coverage
         ;;
     castle)
+        run python3 -B institute/trails/design/evidence/fiote/test_verify.py
         run cargo test --locked -p lince-fiote --lib
         # Every Fiote request has a control in the Castle that sends it, or a reason none does.
         run cargo test --locked -p lince-fiote --test castle_ledger
@@ -53,6 +54,8 @@ case "${1:-}" in
         run cargo test --locked -p lince-fiote-castle
         run cargo test --locked -p engine --lib -- presence operation_origin::tests::
         run cargo test --locked -p engine --test calls call_fiote
+        run cargo test --locked -p engine --test command_queries
+        run cargo test --locked -p lince-life --lib karma::commands::
         run cargo test --locked -p transport --features mcp --lib
         run cargo test --locked -p transport --test session fiote_writing
         run cargo test --locked -p protein --lib
@@ -70,18 +73,19 @@ case "${1:-}" in
         ;;
     cases|desktop)
         mkdir -p fiote-out
-        # Build the in-tree ACP peer with the app's dependency graph. It is
-        # mounted separately for the drawing trial and never enters fiote-out.
+        # Keep the matching ACP peer with the test executable, including on a failed walk.
         peer=(-p lince-fiote --features lince-fiote/test-agent --bin lince-acp-test-agent)
         if [[ $1 == desktop ]]; then
             cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park "${peer[@]}"
             binary=fiote-out/lince
             cp "target/$BUILD_TARGET/release/lince" "$binary"
+            cp "target/$BUILD_TARGET/release/lince-acp-test-agent" fiote-out/
             "$binary" --build-info > fiote-out/build-info.json
         else
             cargo build --locked -p lince-interface --bin lince-interface "${peer[@]}"
             binary=fiote-out/lince-interface
             cp target/debug/lince-interface "$binary"
+            cp target/debug/lince-acp-test-agent fiote-out/
         fi
         # The null host draws nothing: every wait and expectation but `painted`.
         run bash -c 'TMPDIR="$HOME" "$1" drive --keep --host null --suite fiote > fiote-out/fiote-cases.json' bash "$binary"

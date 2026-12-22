@@ -226,6 +226,16 @@ async fn logical_guards_do_not_execute_commands_and_editor_inspection_does_not_r
     assert_eq!(count, 0);
 }
 
+async fn latest_reading(engine: &Engine) -> serde_json::Value {
+    let rows = engine
+        .act(Action::InspectKarmaCommands, None)
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    rows["commands"][0]["latest_numeric"].clone()
+}
+
 #[tokio::test]
 async fn malformed_numeric_output_is_not_zero_and_does_not_replace_a_good_sample() {
     let engine = support::karma::engine().await;
@@ -241,7 +251,15 @@ async fn malformed_numeric_output_is_not_zero_and_does_not_replace_a_good_sample
         )
         .await
         .unwrap();
+    let pending = latest_reading(&engine).await;
+    assert_eq!(pending["request"], "sample-good");
+    assert_eq!(pending["status"], "queued");
+    assert_eq!(pending["current"], false);
     engine.run_due_effects().await.unwrap();
+    let good = latest_reading(&engine).await;
+    assert_eq!(good["current"], true);
+    assert_eq!(good["value"], "12");
+    assert!(good["finished_at"].is_string());
     engine
         .act(
             Action::SaveKarmaCommand {
@@ -259,6 +277,9 @@ async fn malformed_numeric_output_is_not_zero_and_does_not_replace_a_good_sample
         )
         .await
         .unwrap();
+    let obsolete = latest_reading(&engine).await;
+    assert_eq!(obsolete["current"], false);
+    assert!(obsolete["value"].is_null());
     let (trigger, target, rule_uid) = rule(&engine, "@trigger * query_command(@reader)").await;
     engine.append_user(&trigger, 1.0).await.unwrap();
     let outcomes = engine.run_due_effects().await.unwrap();
@@ -282,6 +303,15 @@ async fn malformed_numeric_output_is_not_zero_and_does_not_replace_a_good_sample
         .unwrap();
     assert_eq!(rows["commands"][0]["sample"], "12");
     assert_eq!(rows["commands"][0]["history"][0]["status"], "failed");
+    let failed = &rows["commands"][0]["latest_numeric"];
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(
+        failed["request"],
+        rows["commands"][0]["history"][0]["request"]
+    );
+    assert_ne!(failed["request"], good["request"]);
+    assert_eq!(failed["current"], false);
+    assert!(failed["value"].is_null());
 }
 
 #[tokio::test]

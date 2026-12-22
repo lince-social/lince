@@ -579,6 +579,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "fiote-keys.case",
         include_str!("../../cases/fiote-keys.case"),
     ),
+    #[cfg(unix)]
+    (
+        "fiote-mcp.case",
+        include_str!("../../cases/fiote-mcp.case"),
+    ),
     (
         "fiote-sand.case",
         include_str!("../../cases/fiote-sand.case"),

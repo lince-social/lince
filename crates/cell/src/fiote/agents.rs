@@ -727,9 +727,11 @@ impl Host {
         }
         let (stop, receiver) = watch::channel(false);
         let this_run = stop.clone();
+        let shutdown = Arc::new(AtomicBool::new(false));
         running.insert(
             key.clone(),
             Running {
+                shutdown: shutdown.clone(),
                 record: record.uid.clone(),
                 stop,
             },
@@ -886,7 +888,9 @@ impl Host {
                 ),
                 Err(error) => {
                     let partial = output.timeline.state.lock().await.text.clone();
-                    let reason = if error.starts_with("Stopped by you") {
+                    let reason = if shutdown.load(Ordering::Acquire) && error.starts_with("Stopped by you") {
+                        "Reply interrupted when the Cell stopped.".into()
+                    } else if error.starts_with("Stopped by you") {
                         error
                     } else {
                         format!("Fiote stopped: {error}")

@@ -2,23 +2,52 @@
 
 <a id="stage-0"></a>
 
-## Verify both coding rounds on the next build
+## Resume here · 22 December 2026
 
-**Recheck the fixes on the new desktop bundle.** On the [previous desktop](https://github.com/lince-social/lince/actions/runs/50934293059), LFM3 1.7B saved the list, then made the right edit in about eight minutes. It tried twice to undo the hand edit and the thread reported a failure. The list still worked offline.
+**Next turn is a review.** The owner will say when the builds are ready. The seven agreed fixes are on [`main` at `7e74bc903`](https://github.com/lince-social/lince/commit/7e74bc903e3a5bb451b26c18f75677e153127bce). Collect the three runs below, any local results the owner identifies and [the matching binaries](#run). No local build was requested from the owner. Reuse these binaries for independent checks, including failure paths. Continue everything unaffected by a failure. Bring back **one report** of findings, evidence, proposed fixes and remaining unknowns. Discuss it with the owner before another code change.
 
-- [ ] Repeat the live list and offline reopen. Record the model, time to the new button and final confirmation. Verify that the turn ends once the item and its linked button match, with the hand edit intact. Test both edit orders, a save before the follow-up, and both “Send only” and “Use only” phrasings.
-- [ ] Try a wrong button, wrong name, extra item, hand edit echoed with `from_text`, inspection without a write and a rejected write followed by a success claim. Check the actual items, both links and the final reply. Also check an explicitly requested replacement of a hand edit.
-- [ ] Pair a fresh Codex client using the exported TOML unchanged. Verify tool discovery and a scheduled quantity update after restart. Existing copies need to be exported again for runtime directory forwarding.
-- [ ] Check explicit Stop and Cell shutdown separately. Verify the MCP keyboard paths, pinned thread restart and incomplete report handling. Check that a pending, failed or superseded numeric attempt cannot present a previous pass as current.
+**Acceptance goal.** I can configure a provider, choose a model, talk to an agent in a thread, ask Fiote to build an editable component beside me, change it myself and ask for another change without losing mine. The thread should tell me what actually happened. The component and its controls must survive reopening. Codex and native Fiote should each be able to set up the same test cycle through Lince.
 
-Keep the checks open until there is evidence for the exact binary. Record the commit, platform, models, enabled inputs and outputs, result and log or capture for each check. Keep credentials and private conversation content out of the evidence.
+| Run on `main`, attempt 1 | What to collect | Last observation at 16:55 UTC on 22 December |
+|---|---|---|
+| [Fiote checks · 51109168279](https://github.com/lince-social/lince/actions/runs/51109168279) | Six job logs, interface executable, ACP peer, built-in report, drawings and examples | Check, Cell, coverage, Castle and interface passed. Cases was running. |
+| [Optimized desktop · 51109178491](https://github.com/lince-social/lince/actions/runs/51109178491) | Full Linux app, checksums, matching peer and separate drawing evidence | Running |
+| [Release Build · 51109144517](https://github.com/lince-social/lince/actions/runs/51109144517) | Normal packaged Linux binary and build identity. Check publication separately. | Running |
+
+Refresh those observations once on return. The two Fiote dispatches deliberately skip each other’s jobs. The release workflow packages the app independently. A successful build can skip publication if `main` advances first. Read the run artifact when that happens. **Do not dispatch a duplicate while an existing run is usable.**
+
+Merge `b79df89b6` brought the owner’s [testing instructions](../../../AGENTS.md) into the same history as `7e74bc903`. This handoff and those instructions are the only changes since that candidate. The documentation push to `main` triggers another release build. Keep the three runs above together for the review and use the full SHA in [the commands](#run) for their artifacts. Follow the [personal workflow](#personal-workflow) for the next round.
+
+[Prior observations and limits](#round-evidence) · [Test commands](#run) · [Remaining F4 checks](#remaining) · [Calls](#call-checks) · [Where to debug](#code) · [How to report](#results)
+
+### Verify the seven changes together
+
+Use the [live list](evidence/fiote/live-list.case.in) and [reopen](evidence/fiote/live-list-reopen.case) as the common scenario. Start with Milk and Apples, each with a button. Type **Oat milk** by hand. Then ask for **Pears** and **Buy pears**, keeping the other edit and both buttons. The scripted [shopping walk](../../../crates/interface/cases/fiote-shopping.case) deliberately uses **Plums** and **Hide fruit** before the person edits it again. Check the desktop fields, links, expanded steps and final reply independently. A completed driver or a model’s success claim alone proves little.
+
+| Check | Reproduction and pass condition |
+|---|---|
+| Hand edits | Include an extra change from Oat milk back to Milk with `from_text` set to Oat milk. The whole unsolicited edit must fail without losing the hand edit. Try with the full tool menu too. Explicitly request “Change Oat milk to Cashew milk” as the positive control. |
+| Codex MCP | [Pair a new client](#pairing-check) with unmodified exported TOML and verify a real write, readback and restart. Repeat the connection with JSON. |
+| Saved sketch | Compare a follow-up directly after creation, after saving as Pantry and after another inspection of the same revision. A simple rename should offer only the workspace and receipt tools and inspect afresh. Discard stale or ambiguous references. |
+| Complete edit | Try note first, button first and both in one call. Stop after the complete verified result. If only one changed, name what remains. Reject Bananas, the other button, an extra item or a changed placement. Toggle each item after reopening. |
+| Honest confirmation | Have the provider claim completion without a tool, after inspection alone and after submitting an old revision. Expect no confirmed change. Inspect a partial result and verify no private note is copied into the summary. |
+| Phrasing | Compare “Send only the changed words” with “Use only the changed words”, “entry” with “control”, and the Portuguese and Spanish examples in [the tests](../../../crates/fiote/src/runtime/wording.rs). A genuine request to send the result to someone or modify a file must keep other tools available. |
+| Retry limit | Repeat failed tool requests with fresh IDs. Expect bounded retries, earlier successful work retained and a single stop explanation in the thread. |
+
+The [literal request parser](../../../crates/fiote/src/runtime/wording/request.rs) covers specific substitutions. Try ambiguous duplicate labels, punctuation, quoted names, a compound label such as “Milk and honey”, a changed canvas during a reply and unfamiliar phrasing. Record any unsafe write or misleading answer. The checks above cover the failures that motivated this patch. They do not establish general language understanding.
+
+- [ ] Record live model, time to the actual edit, time to final reply, evidence of the two button targets and result after restart. Verify there are no more writes after the two correct changes.
+- [ ] Recheck explicit Stop and Cell shutdown separately, MCP keyboard paths, pinned thread restart, incomplete reports and numeric results from failed, pending or superseded attempts.
+- [ ] Check all three runs and update [the evidence log](#results) for this exact SHA. Keep incomplete or blocked checks open.
 
 ### Previous round and shared features
 
-- [ ] Run the [Fiote suite](../../../.github/test-fiote.sh) for this commit in the existing Fiote workflow. Check the Cell, Castle, interface, coverage, compile and example jobs. The new tests include selected Record writes, Karma authorization, pairing, call routing, audio transport and simulated Realtime replies. A main push alone does not dispatch that workflow.
+- [ ] Review the [Fiote suite](../../../.github/test-fiote.sh) in the already dispatched [checks run](https://github.com/lince-social/lince/actions/runs/51109168279). Check the Cell, Castle, interface, coverage, compile and example jobs. The new tests include selected Record writes, Karma authorization, pairing, call routing, audio transport and simulated Realtime replies. A main push alone does not dispatch that workflow.
 - [ ] Repeat the [ten existing checks](#remaining) for account setup, providers, threads, components and speech. Include a non-OpenAI provider, a real agent program, switching models, restarting the Cell and reopening a component offline.
 - [ ] In a disposable Unix Cell, pair Codex through **Fiote → Settings → MCP**. Try a second client with JSON. Verify the advertised permissions and private configuration, restart the Cell, edit access, reject stale revisions, disconnect, reconnect and revoke a live client. Check that activity excludes prompts, tool arguments, results and tokens.
 - [ ] Have both native Fiote and the paired client set up a harmless Command with a Frequency and Karma Rule. Verify a real local completion, cancellation, failure and retry against the same status Records. Check Protein quantities `0`, `1` and `-1`, receipt reuse and preservation of prior evidence. Repeat with restricted grants and prove that a saved rule cannot bypass them. Follow the [personal workflow](#personal-workflow) for installation-specific work.
+
+<a id="call-checks"></a>
 
 ### Fiotes in calls
 
@@ -41,9 +70,19 @@ Use two devices with this build and a scratch Cell on each. Install the local re
 
 This setup is still to be done in my own Cell. Keep the scripts, GitHub integration, Protein view, any custom component and any future agent skill local to my installation. They need no dedicated Fiote feature. The [Stage 0 status](#stage-0-status) and test instructions below describe the project being tested.
 
-1. **Connect the agent.** Fiote can use its native tools with any tool-capable provider. For Codex or another external client, use a Unix build containing `2b927c4ba` or later. In **Fiote → Settings → MCP → Pair an agent**, give each client its own name. Copy TOML for Codex or JSON for a compatible client. Keep the key private, put the updated `lince` on the client's PATH and keep the Cell open. Pairing is independent of the model and thread. Confirm access with `lince_describe` before writing. The pairing code was pushed without a runtime trial.
+1. **Connect the agent.** Fiote can use its native tools with any tool-capable provider. For Codex or another external client, use the same tested Unix desktop as the bridge. In **Fiote → Settings → MCP → Pair an agent**, give each client its own name. Copy TOML for Codex or JSON for a compatible client. Keep the key private, put the updated `lince` on the client's PATH and keep the Cell open. Pairing is independent of the model and thread. Confirm access with `lince_describe` before writing. The previous build connected after a manual environment fix. Verify the new export unchanged before setting up any personal workflow.
 2. **Agree on access.** A client setting up the full cycle needs All Records, Read Records, Change Records, Manage Karma and Frequencies, Manage Commands and Execute Commands. Execution lets programs run on the chosen host. A reviewer can instead have read access to selected status Records. Git access, coding tools, workspace permissions and GitHub authentication are separate. Use approved Lince tools for live data. Never edit the owner's database, configuration or Park files directly.
 3. **Choose the inputs with me.** Record the checkout, branch, execution Cell, required suites, binary source, evidence directory, polling interval and timeout. Decide whether I will supply the binary or a local Command should fetch the exact artifact. Inspect existing Records, Commands, Frequencies and Rules first. Reuse their UIDs and current revisions so a second setup cannot double the work.
+
+<a id="pairing-check"></a>
+
+### Prove the integration in a disposable Cell
+
+1. Start the candidate `lince` using scratch HOME and XDG directories. Give Codex a private `CODEX_HOME` and the same `XDG_RUNTIME_DIR`. Put the candidate’s directory first on the test client’s PATH. Pair a fresh agent with the [setup grants](#personal-workflow). Keep the exported config private, readable only by the test user. No model sign-in is needed to test the bridge.
+2. Use **Copy TOML** exactly as generated. Verify `env_vars = ["XDG_RUNTIME_DIR"]` is under `[mcp_servers.lince]` before `[mcp_servers.lince.env]`. Verify **Copy JSON** with a second client, including the runtime directory when set. The bridge is `lince --mcp-stdio`. The control socket belongs to the running Cell. An absolute path alone did not fix the earlier failure. Retain the directory ownership and permission checks.
+3. `codex mcp get lince` only checks parsing. Do not print its private output. The earlier trial used `codex app-server` with `initialize`, `initialized`, an ephemeral `thread/start`, `mcpServerStatus/list` and `mcpServer/tool/call`. Confirm all six tools appear and answer. Expect `lince_describe`, `lince_query`, `lince_read_record`, `lince_release_reads`, `lince_edit_text` and `lince_action`. Inspect the actual Action schemas and use the current read IDs for an existing Record. Retry a write with the same request ID and check that it has one receipt. Reject a stale read and a read ID from a previous connection.
+4. Use a scratch status file containing one decimal number. Have the client create a plain Record `@trial-status` at zero, a saved process Command `@reader` running `/usr/bin/cat` with that file’s absolute path as its sole argument, and a two-second Frequency `@pulse`. Save the three text fields of the Karma Rule in order as `freq(@pulse) * query_command(@reader)`, `>=-1` and `@trial-status`. The Frequency drives the poll and this gate includes zero. Change the file to `1 → 0 → -1 → 1`, waiting for each new receipt and reading the Record each time. Do not set the Record quantity by hand during this test. Restart the original scratch Cell midway and reconnect.
+5. Run the same setup through a native Fiote with fresh slugs. Distinguish scripted calls from a real model choosing them. Try invalid numeric output after a pass and confirm the old sample is no longer current. Exercise disconnect, reconnect, access changes and revocation with a live client. Pause the schedule and remove the scratch configuration and Cell. Record only redacted outcomes. The personal installation remains a separate decision.
 
 ### Wire one round
 
@@ -69,7 +108,7 @@ Use `lince_describe` for the current Action schemas. Query `frequency` and `karm
 
 ## Stage 0 status
 
-**21 December 2026 · Stage 0.** [Try a card beside Fiote](30-Direction.md) or see [the desktop build and results](#results). A local model made an editable card and answered a question after a restart. The repeatable Actions cases use a loopback provider. The owner's [signed-in trial](30-Direction.md#doit) is still separate. F1–F3 landed in main with `7c1e8680c`. This branch continues F4. The earlier Phase 0 in Design.md describes the workspace features already built.
+**22 December 2026 · F4 verification is open.** F1–F3 landed in main with `7c1e8680c`. Start with [the current round](#stage-0), then use the ten F4 checks and the calls checklist. The earlier Phase 0 in Design.md describes the workspace features already built. [Try a card beside Fiote](30-Direction.md) or see the [signed-in trial](30-Direction.md#doit).
 
 [Fixes and remaining tasks](#remaining) · [Start testing](#run) · [Verification queue](#queue) · [Record results](#results) · [Previous evidence](#evidence) · [Code map](#code)
 
@@ -112,82 +151,145 @@ The [Organ pilot](Design.md#pilot) follows this handoff. Physical Park and the [
 1. Read the repository instructions, the Lince rules and Lingua skills, and the [owner's Records](../Lince.lingua) for `@fiote`, `@learn-fiote`, `@step-fiote-inspect`, `@conversations` and `@protein`. Recheck relevant `|>` rules, including header comments. Keep the prepared learning routes usable without credentials. Record changes to this plan in Markdown.
 2. Use the existing checkout. No worktrees. Use disposable Cells, scratch HOME and XDG folders for tests and captures. Never write to the owner's Lince data, settings or Park state. Keep Cargo outputs under the repository's `target/`, with source changes outside it. Run every local Cargo command through nix shell. No compatibility shims. Use fake accounts, providers and peers. Keep credentials out of logs, screenshots and fixtures.
 3. From the repo root inspect `git status -sb` and `git rev-parse HEAD`. To repeat a recorded run, use its tested revision. For new work, check which Fiote changes are on main before choosing the starting point. Preserve unrelated edits. Record the exact revision under test. No need for the old `fiote-cell` branch. If using a new `fiote-*` branch for fixes, the [Fiote workflow](../../../.github/workflows/fiote.yml) runs on push. It also supports manual dispatch on main. A newer set of checks on the same ref supersedes earlier checks. The optional desktop trial runs separately.
-4. Get a fresh Actions run for the revision being tested. [The script](../../../.github/test-fiote.sh) covers check, cell, coverage, castle, interface and cases. Inspect **all six** jobs and both JSON reports. The cases job runs the bundled Fiote suite on the null host, then draws the project cards, the restart, the two window sizes and the Protein filter in the Linux test image. Use the debug binary from that same run for hardware screenshots. The artifacts expire after seven days. An old green run is historical evidence only.
+4. Reuse the [three runs already requested](#stage-0). Review all six Fiote jobs, their individual test logs, both case reports and the optimized desktop job. Keep job failures, test failures, blocked dependants and missing evidence separate. Use the [workflow](../../../.github/workflows/fiote.yml) and [build script](../../../.github/test-fiote.sh) for the exact steps.
 
 ### Get and exercise the binary
 
-On a Linux machine with GitHub CLI access, use the Actions UI or these Bash commands from the repository root. Dispatch once if there is no usable run. Substitute the current branch for main when testing fixes. Check the run SHA against the intended commit before continuing.
+Use Bash from the repository root with GitHub CLI access to the repository, `jq`, Python 3, `tar` and `sha256sum`. Run the following blocks in the same shell. This is the pinned **22 December** round. For a later round replace the SHA and all three run IDs together. The old candidate branch and a rolling release named `main-binary` are unreliable identifiers for this review.
 
 ```bash
 repo=lince-social/lince
-ref=fiote-stage-0-candidate
-gh workflow run fiote.yml --ref "$ref" -R "$repo"
-gh run list -R "$repo" --workflow fiote.yml --branch "$ref" --limit 5
-```
-
-After the matching run finishes, keep the same shell for the download and capture steps. Use a fresh output directory for each attempt.
-
-```bash
-read -rp 'Fiote Actions run ID: ' run
-sha=$(gh run view "$run" -R "$repo" --json headSha --jq .headSha)
-printf 'Run %s, checkout %s\n' "$sha" "$(git rev-parse HEAD)"
+sha=7e74bc903e3a5bb451b26c18f75677e153127bce
+checks=51109168279
+trial=51109178491
+release=51109144517
+git status -sb
+git rev-parse HEAD
+git diff --name-only "$sha" --
 mkdir -p target
 out=$(mktemp -d "$PWD/target/fiote-review.XXXXXXXX")
-gh run download "$run" -R "$repo" -n "fiote-interface-$sha" -D "$out"
-gh run download "$run" -R "$repo" -n "fiote-pictures-$sha" -D "$out/actions"
-bin="$out/lince-interface"
-chmod +x "$bin" "$out/lince-acp-test-agent"
-ls -l "$bin" "$out/fiote-cases.json" "$out/actions/fiote-pictures.json" "$out/"{project-plan,road-trip,travel-card,groceries}.castle
+printf 'Review directory %s\n' "$out"
+for id in "$checks" "$trial" "$release"; do
+  gh run view "$id" -R "$repo" --json databaseId,attempt,headSha,status,conclusion,url,jobs \
+    > "$out/$id.json" || continue
+  jq -r '[.headSha,.attempt,.status,.conclusion,.url],(.jobs[]|[.name,.status,.conclusion])|@tsv' "$out/$id.json"
+  jq -e --arg sha "$sha" '.headSha == $sha and .status == "completed"' "$out/$id.json" >/dev/null || continue
+  gh api "repos/$repo/actions/runs/$id/artifacts?per_page=100" > "$out/$id-artifacts.json"
+  jq -r '.artifacts[]|[.name,.expired,.digest]|@tsv' "$out/$id-artifacts.json"
+  gh run view "$id" -R "$repo" --log > "$out/$id.log"
+done
 ```
 
-**Just the components.** The cases job also keeps a small download for 14 days after all four examples successfully reopen offline. Use `gh run download "$run" -R "$repo" -n "fiote-examples-$sha" -D "$out/examples"` and [try a component](30-Direction.md).
-
-**Optimized desktop trial.** To test the full Linux app, dispatch `gh workflow run fiote.yml -R "$repo" --ref "$ref" -f desktop=true`. This runs the Fiote conversations and drawing checks against the same optimized executable. A passing trial keeps the app, the matching ACP test agent and all four examples together for 14 days. The ordinary push jobs still run all six parts. Only the main Linux workflow handles releases.
+Review differences before using the checkout’s verifier or cases with a candidate. Keep unrelated local work intact. A log for an unfinished or mismatched run is pending or unrelated. Continue the other checks. Check the attempt number if a job was retried. The downloadable interface, reports and pictures usually expire after seven days. Examples and a passing desktop bundle last 14 days. If an artifact is missing, inspect the failed job and use the other **same-SHA** binary for applicable checks. Record the substitution.
 
 ```bash
-read -rp 'Fiote desktop trial run ID: ' trial
-sha=$(gh run view "$trial" -R "$repo" --json headSha --jq .headSha)
-mkdir -p target
-out=$(mktemp -d "$PWD/target/fiote-desktop.XXXXXXXX")
-gh run download "$trial" -R "$repo" -n "fiote-desktop-test-$sha" -D "$out"
-tar -xzf "$out/fiote-desktop.tar.gz" -C "$out"
-(cd "$out" && sha256sum -c SHA256SUMS)
-jq -e --arg sha "$sha" '.revision == $sha and .optimized and .features.ui' "$out/build-info.json"
-bin="$out/lince"
+fetch_fiote_artifact() {
+  local id=$1 name=$2 folder=$3
+  jq -e --arg sha "$sha" '.headSha == $sha and .status == "completed"' "$out/$id.json" >/dev/null &&
+    jq -e --arg name "$name" 'any(.artifacts[]; .name == $name and .expired == false)' \
+      "$out/$id-artifacts.json" >/dev/null &&
+    gh run download "$id" -R "$repo" -n "$name" -D "$out/$folder"
+}
+
+fetch_fiote_artifact "$checks" "fiote-interface-$sha" interface &&
+  chmod +x "$out/interface/"{lince-interface,lince-acp-test-agent}
+fetch_fiote_artifact "$checks" "fiote-report-$sha" logic
+fetch_fiote_artifact "$checks" "fiote-pictures-$sha" pictures
+fetch_fiote_artifact "$trial" "fiote-desktop-evidence-$sha" desktop-evidence
+fetch_fiote_artifact "$trial" "fiote-desktop-test-$sha" desktop &&
+  (cd "$out/desktop" && tar -xzf fiote-desktop.tar.gz && sha256sum -c SHA256SUMS &&
+   jq -e --arg sha "$sha" '.revision == $sha and .optimized and .features.ui' build-info.json)
+
+platform=x86_64-unknown-linux-gnu
+fetch_fiote_artifact "$release" "lince-binary-artifacts-$platform" release &&
+  (cd "$out/release" && sha256sum -c "lince-$platform.tar.gz.sha256" &&
+   tar -xzf "lince-$platform.tar.gz" &&
+   jq -e --arg sha "$sha" '.revision == $sha and .optimized and .features.ui' lince/build-info.json)
 ```
+
+Use only downloads whose extraction and checks succeeded. Record hashes of the executables used. The interface artifact usually includes its built-in report and four examples. For [the examples alone](30-Direction.md), use `fetch_fiote_artifact "$checks" "fiote-examples-$sha" examples`. If a desktop walk failed, try `fetch_fiote_artifact "$trial" "fiote-desktop-failed-$sha" failed`. Unpack `fiote-desktop-failed.tar.gz` inside that directory and check `SHA256SUMS` and `build-info.json` as above. Use it only to diagnose failures.
+
+**Inspect the reports even when a job is red.** Each run can produce several copies of a report. Check its path, host, case list, step counts, pictures and the first failure in each affected workflow. One failed producer can block several reopens. The test provider intentionally returns some HTTP 500 errors. Correlate them with the failed steps and final state. The two additional review walks bring the expected Linux totals for this checkout to 31 built-in and 68 rendered cases, with overlapping coverage. The separate live trial adds two cases. The source of truth is [verify.py](evidence/fiote/verify.py).
+
+```bash
+find "$out" -type f \( -name fiote-cases.json -o -name fiote-pictures.json -o -name fiote-live.json \) \
+  -exec jq -c '({file:input_filename,host,passed,failed,total,stopped}),
+    (.cases[] | select(.passed != true or .steps_run != .steps_total or .failed_steps != 0)
+    | {case,steps_run,steps_total,failure,failures})' {} \;
+```
+
+**Choose a binary.** Start with `bin="$out/desktop/lince"` for live testing. Use `bin="$out/interface/lince-interface"` for quick scripted reproduction. The normal package is `bin="$out/release/lince/bin/lince"`. Compare the packaged and trial hashes before deciding which scenarios to repeat. `lince-acp-test-agent` is a scripted external program used for agent cases. It is separate from the desktop executable. Both the optimized app and interface include the `drive` command. Neither requires installing the candidate over the owner’s Lince.
 
 On NixOS, if the downloaded ELF needs a local loader, use `patchelf` from a Nix shell on the downloaded copy only. Copy the interpreter and RPATH from a working native Lince binary built for this machine. Make Vulkan available to the headless host through the local Vulkan loader and driver libraries. Record any local patch, GPU and driver. Keep GitHub authentication outside the disposable Lince session.
 
 ### Run the full suite on one executable
 
-From the matching checkout, set `bin` to the executable from either Fiote archive. The runner picks up `lince-acp-test-agent` next to it. For a standalone Linux package, pass the matching peer with `--agent /path/to/lince-acp-test-agent` or build it in the Nix shell.
+Use a new directory and attempt for each binary or retry. Keep the chosen path and digest. For the release package, select the ACP peer from a verified download of the same commit. If the peer is missing from both downloads, build it in the project Nix shell from matching sources with `nix develop .#interface -c env CARGO_TARGET_DIR="$PWD/target" cargo build --locked -p lince-fiote --features test-agent --bin lince-acp-test-agent` and use `peer="$PWD/target/debug/lince-acp-test-agent"`. A missing peer blocks agent acceptance. Continue the independent built-in cases.
 
 ```bash
-if [[ ! -x "$(dirname "$bin")/lince-acp-test-agent" ]]; then
-  nix develop .#interface -c env CARGO_TARGET_DIR="$PWD/target" \
-    cargo build --locked -p lince-fiote --features test-agent --bin lince-acp-test-agent
-fi
-mkdir -p target
-reports=$(mktemp -d "$PWD/target/fiote-round.XXXXXXXX")
+bin="$out/desktop/lince"  # Change this for an interface or packaged run.
+peer="$(dirname "$bin")/lince-acp-test-agent"
+if [[ ! -x "$peer" ]]; then peer="$out/desktop/lince-acp-test-agent"; fi
+if [[ ! -x "$peer" ]]; then peer="$out/interface/lince-acp-test-agent"; fi
+reports=$(mktemp -d "$out/attempt.XXXXXXXX")
 attempt=$(basename "$reports")
-bash .github/test-fiote.sh binary "$bin" --out "$reports" --attempt "$attempt"
+printf '%s\n' "$sha" "$attempt" > "$reports/identity.txt"
+sha256sum "$bin" "$peer" >> "$reports/identity.txt"
+options=()
+# For a dedicated tool-capable Ollama server, set options=(--ollama-port 11435).
+if [[ -x "$bin" && -x "$peer" ]]; then
+  rc=0
+  bash .github/test-fiote.sh binary "$bin" --agent "$peer" --out "$reports" \
+    --attempt "$attempt" "${options[@]}" >"$reports/stdout.log" 2>"$reports/stderr.log" || rc=$?
+  printf '%s\n' "$rc" > "$reports/exit-status"
+  tail -n 10 "$reports/stdout.log" "$reports/stderr.log"
+  python3 -B institute/trails/design/evidence/fiote/attempt.py \
+    "$reports/fiote-status.json" "$attempt" --max-age 7200
+else
+  printf 'Blocked. Check the executable and the ACP peer in %s\n' "$reports/identity.txt"
+fi
 ```
 
 For a separate status Command, save the literal report path and attempt ID with the round. Run `python3 -B institute/trails/design/evidence/fiote/attempt.py "$reports/fiote-status.json" "$attempt" --max-age 7200` once the runner has started. Choose the age in seconds to cover the expected run and polling interval. The [reader](evidence/fiote/attempt.py) emits only `0` while running, `1` for a matching fresh pass and `-1` for a failure or unusable evidence. The deadline applies to the start of running attempts and the end of completed attempts. A killed runner eventually expires. Each retry needs its own directory and attempt.
 
 [The runner](evidence/fiote/verify.py) uses a fresh home and XDG directories under the system temporary directory or `TMPDIR`. It compares the executable’s built-in Fiote cases with the checkout, then draws the conversations, settings, permissions, components and restarts. The scripted provider and agent run locally. The agent records which folder opened, what it wrote, and how many prompts it received. A rejected write must leave no file. Login and connection checks must send no prompts.
 
-Use the printed directory under `target/` or supply `--out "$out/results"`. Inspect `fiote-cases.json`, `fiote-pictures.json` and the pictures under each case’s name. A stale case list, incomplete run, missing picture, failed assertion or unexpected agent action fails the command. Actions uses the same runner for the drawing job and also checks the built-in suite on the merged Linux executable.
+The block above writes to `$reports`. If `--out` is omitted, use the printed directory under `target/`. Inspect `fiote-cases.json`, `fiote-pictures.json` and the pictures under each case’s name. A stale case list, incomplete run, missing picture, failed assertion or unexpected agent action fails the command. The two Fiote workflows use this runner for the drawings and their own built-in reports. Verify the normal package separately.
 
-For [the live shopping list](evidence/fiote/live-list.case.in), start a dedicated Ollama server with a single local model that supports tools. Append `--ollama-port PORT` to the command. Only the loopback address is used. Inspect `fiote-live.json` and the pictures after the restart. Record the model and any failed step independently from the repeatable results.
+**If the ACP peer is unavailable**, this runs the independent built-in cases. It also gives a disposable environment for driver diagnostics. Use a separate directory for each invocation. A pass here covers only the built-in cases.
 
-The [four walks](evidence/fiote/) currently request 13 pictures per preset. Compare the 52 original views across Dark, Light, Comfy Pink and Moss. Inspect the rendered text, geometry and interaction states. A successful walk establishes reachability only. Extend the walks or add focused fixtures for missing states. Keep extra views identifiable separately. Add new bundled cases to [the suite](../../../crates/interface/src/driver/suite.rs). Collect all failures, fix related issues together, rerun the suite and repeat affected captures.
+```bash
+(
+  set -eu
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  export HOME="$scratch" TMPDIR="$scratch" XDG_CONFIG_HOME="$scratch/config"
+  export XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state"
+  export XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
+  mkdir -m 700 "$XDG_RUNTIME_DIR"
+  unset LINCE_DATA_DIR LINCE_INTERFACE_DATA DISPLAY WAYLAND_DISPLAY
+  export RUST_MIN_STACK=33554432
+  independent=$(mktemp -d "$out/built-in.XXXXXXXX")
+  printf 'Independent report in %s\n' "$independent"
+  "$bin" drive --host null --suite fiote > "$independent/fiote-cases.json" 2> "$independent/driver.log"
+)
+```
+
+**Live trial.** Use an isolated loopback Ollama server with one installed, tool-capable model. The reference was `lfm3:latest`, LFM3 1.7B Q4_K_M. Record the exact model digest and the port from the dedicated server’s `/api/tags`. Keep the server’s HOME and XDG paths disposable. Never stop an existing personal server. Set `options=(--ollama-port 11435)` in the block above before the run, using the actual port. The [live case](evidence/fiote/live-list.case.in) waits for Stop to disappear and then checks the final message, fields and buttons. Its per-wait timeout is 600 seconds and its case limit is 1,500 seconds. Capture the time of the verified edit independently of the reply time. Inspect `fiote-live.json`, `fiote_live_list/` and `fiote_live_list_reopen/`.
+
+The [reopen walk](evidence/fiote/live-list-reopen.case) checks persistence across a process restart. A true offline claim also needs the provider unavailable. For independent diagnosis, prepare a temporary copy of the live case outside `target/` with `@port@` replaced, use a fresh scratch HOME, XDG directories and TMPDIR, and run `"$bin" drive --keep --host headless --pictures "$reports"` with that case and the reopen file. Keep the original scratch Cell for the offline check. If the producer failed, the driver can block its dependent reopen. Report that dependency separately. Check the retained original Cell with the dedicated server stopped, without copying its database to another location. Do this before the scratch shell exits. The full verifier removes its temporary home on exit.
+
+For a retained run, redirect the first driver’s JSON to a new file. Read `.kept` from that report and verify that the path belongs to this attempt under the same scratch `TMPDIR`. With `root` set to that path, check that `$root/home/fiote-live/cell` exists. Use `$root/home` for HOME and its `.config`, `.local/share`, `.local/state` and `.cache` for the corresponding XDG directories. Keep the scratch runtime directory. Create a new case directory with `offline=$(mktemp -d "$root/offline.XXXXXXXX")` and run `"$bin" drive --one "$offline" --host headless --pictures "$offline" institute/trails/design/evidence/fiote/live-list-reopen.case`. Inspect `$offline/result.json` and save redacted evidence outside the scratch directory. Record whether the offline check actually ran. Remove scratch tokens and Cells when done.
+
+The [four walks](evidence/fiote/) currently request 13 pictures per preset. Compare the 52 original views across Dark, Light, Comfy Pink and Moss. Inspect the rendered text, geometry and interaction states. A successful walk establishes reachability only. Extend the walks or add focused fixtures for missing states. Keep extra views identifiable separately. Add new bundled cases to [the suite](../../../crates/interface/src/driver/suite.rs). Collect all failures for discussion. After approval, fix related issues together and repeat the affected captures on the next build.
 
 <a id="queue"></a>
 
-## Verification queue in execution order
+## Earlier verification queue and regression reference
 
-### 1. Verify the nine fixes from cycle 6
+Use the [current handoff](#stage-0) to choose what to run next. These cycle 6 checks and earlier checkmarks describe their original revisions.
+
+### 1. Nine fixes from cycle 6
 
 Cycle 5 preceded these changes. Confirm each change on a fresh build. Capture long instructions, an unconfigured account, a Fiote that cannot reply and an overflowing provider list explicitly if the default walk skips them.
 
@@ -226,7 +328,45 @@ Cycle 5 preceded these changes. Confirm each change on a fresh build. Capture lo
 
 Append dated entries here. Include the tested SHA, Actions link, six job results, case report, machine and presets, each issue ID, expected and observed measurements, evidence location, fixes and rerun results. Keep durable redacted evidence or a checked-in summary for the next PC. A temporary path or an expiring artifact alone cannot carry the handoff. Never commit binaries or private data. List blocked or unrun checks, their exact prerequisites and who can finish them.
 
-**Exit.** Verify the agent-testable items above on the candidate build. Fix reproducible Fiote failures and repeat affected tests. Report any remaining blockers explicitly. Give the owner the exact build and [signed-in steps](30-Direction.md#doit) for **stage B**. The personal account, real-provider workspace acceptance and [Organ pilot](Design.md#pilot) belong to the owner. Leave [Geist and physical Park verification](Design.md#deferred-geist) deferred. Neither is required to start this work.
+**Exit.** Verify the agent-testable items above on the candidate build. Discuss reproducible failures with the owner, batch the approved fixes and repeat affected tests on the next build. Report any remaining blockers explicitly. Give the owner the exact build and [signed-in steps](30-Direction.md#doit) for **stage B**. The personal account, real-provider workspace acceptance and [Organ pilot](Design.md#pilot) belong to the owner. Leave [Geist and physical Park verification](Design.md#deferred-geist) deferred. Neither is required to start this work.
+
+### What to return to the owner
+
+Report the exact revision and binary, job and attempt URLs, passes, failures, skips, blocked dependants and evidence paths. Group failures by probable cause. For each, include the shortest reproduction, expected and actual outcome, impact, recommended fix and a regression check. Distinguish a provider mistake from what the host allowed, persisted or told the person. Flag any live test that needs the owner’s device, account or permission. Keep unapproved changes out of this review.
+
+After agreement, batch the fixes and regression tests. Push only the intended changes. For a new approved push to `main`, verify the remote commit and use both manual dispatches below if they have not already been started. A push to `fiote-*` starts the ordinary checks automatically. Only a push to `main` starts the normal rolling release in this cycle. A diagnostic rebuild of a missing release can use `build.yml` with `publish_release=false` against a ref resolving to the intended SHA.
+
+```bash
+gh workflow run fiote.yml -R "$repo" --ref main -f desktop=false
+gh workflow run fiote.yml -R "$repo" --ref main -f desktop=true
+```
+
+Verify the new runs’ `headSha` values against the pushed commit, update the handoff with the run IDs, and stop. Do not wait for a build or keep a background task alive. If a local build would add coverage, give the owner the exact Nix command and output path. Run interactive acceptance together when automated checks stop uncovering useful issues.
+
+**Optional local fallback for a later round.** If a local desktop will help, give the owner the command below from the repo root. Record the checkout and relevant differences first. This produces `target/debug/lince` and `target/debug/lince-acp-test-agent`. Use them together with the same verifier. Record them as a local debug build. They cannot establish the performance or packaging of a release.
+
+```bash
+nix develop .#interface -c env CARGO_TARGET_DIR="$PWD/target" \
+  cargo build --locked -p lince --bin lince --features instinct,park \
+  -p lince-fiote --features lince-fiote/test-agent --bin lince-acp-test-agent
+```
+
+<a id="round-evidence"></a>
+
+### 22 December 2026 UTC · Evidence for the next review
+
+**Candidate `7e74bc903`.** On Linux x86-64 the final local `lince-fiote` library run passed 106 tests, with five opt-in tests ignored. Four Python verifier tests passed. The driver parsed `shopping_retry`, `shopping_send` and `shopping_saved`, 93 steps each. Parsing did not exercise those walks. The local Cell test timed out during compilation. The [Actions Cell job](https://github.com/lince-social/lince/actions/runs/51109168279) subsequently passed. The [run table](#stage-0) records the cutoff for these observations. Confirm final outcomes and inspect the actual artifacts on return. Candidate-specific live model, generated client export and two-device acceptance remain open. On the original machine, `target/fiote-tests.dm6ftXm2/updated.log`, `cell.log` and `case-list` under that directory cover the local checks.
+
+**Baseline, before the seven fixes.** The [optimized desktop at `64dde6361`](https://github.com/lince-social/lince/actions/runs/50934293059) and a local review of [release `78b1961cd`](https://github.com/lince-social/lince/actions/runs/50937785938) each passed 31 built-in and 66 rendered cases. The local debug binary passed all 31 across two attempts. The second attempt completed the 11 cases affected by a temporary storage error. None of those passes verified the current patch. The additional 27 scripted editing trials included controls and repeats. They compared actual canvas state with the reply. The temporary provider scripts are gone. Use [the seven reproductions](#stage-0), the checked-in runtime tests and the new desktop walks to repeat their findings.
+
+| Earlier trial | What actually happened |
+|---|---|
+| Real LFM3 | The model created and saved the list. At 03:35:31 UTC the manual edit was visible. The first follow-up used the old revision. After inspection it tried to recreate items, then wrote the correct linked pair at 03:43:36. Both subsequent attempts to restore Milk were rejected. At 03:45:20 the thread showed failure. The final confirmation could no longer arrive. The tester stopped that wait, so the driver reported termination and blocked the dependent reopen. With the server stopped, a separate 26-step reopen on the original Cell passed both toggles. The misleading thread error persisted. |
+| Scripted edits | A matching `from_text` could overwrite Oat milk. A button-first request stopped before updating Apples. Wrong labels, a wrong target and unrelated edits were accepted. A provider could report success after inspection or a refused write. A save, another inspection or changing “Use” to “Send” switched a simple rename from two tools to 15. Repeated invalid lookups duplicated the stop message. |
+| Codex CLI 0.179.0 | A disposable configuration matching the old exporter parsed but failed the MCP handshake. Forwarding `XDG_RUNTIME_DIR` exposed all six tools. The earlier test reconstructed the fields and did not exercise clipboard transfer. Repeat with the new export unchanged. |
+| Integrations | Codex with runtime forwarding and native Fiote with a scripted provider each configured a real Command, Frequency and Karma Rule. Both observed `1 → 0 → -1 → 1`. A JSON-RPC client reconnected after restart. Stale reads were rejected. Eleven status readings covered freshness and invalid output. Four slow-provider checks distinguished Stop from Cell shutdown across restarts. No personal dashboard or installation was created. |
+
+Local evidence, if still available, is under `target/fiote-64dd.DUCkNK/report/`. Use `findings.md`, `edits.csv`, `integration.txt`, `live.txt`, `suite.csv` and `images/`, or the adjacent `fiote-results.zip`. Keep the summary above when moving to another machine. The earlier runs leave microphone and wake quality, live multimodal calls, authenticated cloud providers, installed agent coding and the signed-in component walkthrough open.
 
 ### 21 December 2026 UTC · Regressions in the merged package
 
@@ -1030,6 +1170,10 @@ Not run here: the signed-in trial with a real account; faces moving within their
 
 | Start here | Trace |
 |---|---|
+| [Turn loop](../../../crates/fiote/src/runtime.rs), [wording and regressions](../../../crates/fiote/src/runtime/wording.rs), [literal requests](../../../crates/fiote/src/runtime/wording/request.rs), [workspace tool](../../../crates/cell/src/fiote/workspace_tool.rs), [desktop edits](../../../crates/interface/src/canvas_host/desk/edits.rs) | Follow the user request, recent sketch, current inspection, exact placement and target, verified readback, retries and final message. |
+| [MCP settings](../../../crates/fiote-castle/src/session/settings/mcp.rs), [pairings and export](../../../crates/cell/src/fiote/pairings.rs), [private directory](../../../crates/utils/src/instance.rs), [bridge](../../../crates/transport/src/mcp/paired.rs), [tool permissions](../../../crates/transport/src/native/paired.rs), [pairing checks](../../../crates/cell/src/fiote/tests/calls_and_pairings.rs) | Trace the client’s environment, connection, grant revision and Record scope. Check [Command readings](../../../crates/engine/tests/command_queries.rs) separately from historical samples. |
+| [Call controls](../../../crates/media-components/src/calls/fiotes.rs), [media adapter](../../../crates/interface/src/adapter/media/calls/agents.rs), [Cell call](../../../crates/cell/src/fiote/call.rs), [provider transport](../../../crates/fiote/src/communication/call.rs), [speech](../../../crates/fiote/src/communication/speech.rs), [handoffs](../../../crates/cell/src/fiote/handoff.rs) | Trace consent, allowed sources, wake and context, output channels, cancellation and relay limits. |
+| [Workflow](../../../.github/workflows/fiote.yml), [release](../../../.github/workflows/build.yml), [driver provider](../../../crates/interface/src/driver/provider.rs), [extra case generator](evidence/fiote/review.py), [report checker](evidence/fiote/verify.py), [status reader](evidence/fiote/attempt.py) | Match artifact names, reproduce a failure, distinguish a scripted refusal from a regression and check status freshness. |
 | [Panel](../../../crates/fiote-castle/src/session.rs), [sidebar](../../../crates/fiote-castle/src/session/sidebar.rs), [new thread](../../../crates/fiote-castle/src/session/new_thread.rs), [conversation](../../../crates/fiote-castle/src/session/conversation.rs), [details](../../../crates/fiote-castle/src/session/details.rs) | Combo layout, account state, filters, recipient choices, Stop and thread overrides. |
 | [Settings](../../../crates/fiote-castle/src/session/settings/), [provider UI](../../../crates/fiote-castle/src/session/settings/providers.rs), [Fiote editor](../../../crates/fiote-castle/src/session/settings/fiote.rs), [parts](../../../crates/fiote-castle/src/session/settings/parts.rs) | Save, Instructions overflow, section gaps, field sizes and placeholders. |
 | [Faces](../../../crates/fiote-castle/src/session/faces.rs), [strip](../../../crates/fiote-castle/src/session/strip.rs), [portrait](../../../crates/interface/src/fiote/character.rs), [adapter](../../../crates/interface/src/adapter/fiote.rs) | Tint and contrast, questions, permissions, transparent portraits and wakeups on changes. |

@@ -58,12 +58,20 @@ pub fn blob_hash(bytes: &[u8]) -> Hash {
 
 /// The chunk that holds `root`, and its name.
 pub fn root_chunk(root: &SourceRoot) -> (Hash, Vec<u8>) {
-    // At least one byte of length and 32 digest bytes per path.
-    let mut chunk = Vec::with_capacity(2 + 33 * root.len());
+    encode_root(root.iter().map(|(path, hash)| (&**path, hash)))
+}
+
+fn encode_root<'a>(
+    entries: impl ExactSizeIterator<Item = (&'a str, &'a Hash)> + Clone,
+) -> (Hash, Vec<u8>) {
+    // The paths typically take as much room as the hashes. Leave room for
+    // the length prefixes too, so a large board does not double the buffer.
+    let paths: usize = entries.clone().map(|(path, _)| path.len()).sum();
+    let mut chunk = Vec::with_capacity(11 + 34 * entries.len() + paths);
     chunk.push(SOURCES);
     let mut w = Writer { buf: &mut chunk };
-    w.var(root.len() as u64);
-    for (path, hash) in root {
+    w.var(entries.len() as u64);
+    for (path, hash) in entries {
         w.text(path);
         put_hash(&mut w, hash);
     }
@@ -76,33 +84,43 @@ pub fn read_root(
     hash: &Hash,
 ) -> Result<SourceRoot, LoadError> {
     let bytes = tree::read_chunk(get, hash)?;
-    let mut r = Reader::new(&bytes);
-    let decoded = (|| -> Result<SourceRoot, DecodeError> {
-        let kind = r.u8()?;
-        if kind != SOURCES {
+    let mut root = SourceRoot::new();
+    visit_root(&bytes, |path, blob| {
+        root.insert(Text::from(path), blob);
+    })
+    .map_err(|e| LoadError::Decode(*hash, e))?;
+    Ok(root)
+}
+
+/// The editor only needs borrowed paths. Check the entire encoding, including
+/// untouched entries, with the same reader used for history and recovery.
+fn visit_root<'a>(
+    bytes: &'a [u8],
+    mut visit: impl FnMut(&'a str, Hash),
+) -> Result<(), DecodeError> {
+    let mut r = Reader::new(bytes);
+    let kind = r.u8()?;
+    if kind != SOURCES {
+        return Err(DecodeError::Tag {
+            what: "source root chunk",
+            tag: kind,
+        });
+    }
+    let n = r.count(33)?;
+    let mut previous = None;
+    for _ in 0..n {
+        let path = std::str::from_utf8(r.bytes()?).map_err(|_| DecodeError::Utf8)?;
+        let blob = get_hash(&mut r)?;
+        if previous.is_some_and(|last| last >= path) {
             return Err(DecodeError::Tag {
-                what: "source root chunk",
-                tag: kind,
+                what: "source root order",
+                tag: 0,
             });
         }
-        let n = r.count(33)?;
-        let mut root = SourceRoot::new();
-        for _ in 0..n {
-            let path = r.text()?;
-            let blob = get_hash(&mut r)?;
-            // Ascending and unique, as written: a root reads one way only.
-            if root.last_key_value().is_some_and(|(last, _)| *last >= path) {
-                return Err(DecodeError::Tag {
-                    what: "source root order",
-                    tag: 0,
-                });
-            }
-            root.insert(path, blob);
-        }
-        r.finish()?;
-        Ok(root)
-    })();
-    decoded.map_err(|e| LoadError::Decode(*hash, e))
+        visit(path, blob);
+        previous = Some(path);
+    }
+    r.finish()
 }
 
 /// Reads the blob named `hash`: the file's bytes, checked against the name.
@@ -143,34 +161,60 @@ pub fn differences<'a>(
     changes
 }
 
-pub(super) type Prepared = (SourceRoot, Vec<(Hash, Vec<u8>)>);
+pub(super) struct Prepared {
+    pub root: (Hash, Vec<u8>),
+    pub blobs: Vec<(Hash, Vec<u8>)>,
+}
 
-/// Prepare a sorted, unique set of borrowed members against a checked root.
-/// Hash each candidate once. Copy changed bytes directly into their final
-/// chunk, including on undo. A deletion has no blob but still needs a root.
+/// Merge two sorted sequences. A single edit in a large assembly need not
+/// allocate a string and a map entry for every unaffected board. The borrowed
+/// paths are valid only while making this revision, never across edits.
 pub(super) fn prepare_members(
-    mut root: SourceRoot,
+    get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
+    current: Option<&Hash>,
     members: &[(&str, Option<&[u8]>)],
-) -> Option<Prepared> {
+) -> Result<Option<Prepared>, LoadError> {
+    let bytes;
+    let mut entries = Vec::new();
     let mut blobs = Vec::new();
     let mut removed = false;
-    for &(path, bytes) in members {
-        if let Some(bytes) = bytes {
-            let hash = blob_hash(bytes);
-            if let Some(current) = root.get_mut(path) {
-                if *current == hash {
-                    continue;
-                }
-                *current = hash;
-            } else {
-                root.insert(Text::from(path), hash);
+    let mut changes = members.iter().copied().peekable();
+    if let Some(hash) = current {
+        bytes = tree::read_chunk(get, hash)?;
+        // Each row needs a length byte and a 32-byte hash at minimum.
+        entries.reserve(bytes.len() / 33);
+        visit_root(&bytes, |path, old| {
+            while let Some((name, data)) = changes.next_if(|(name, _)| *name < path) {
+                let Some(data) = data else { continue };
+                let chunk = blob_chunk(data);
+                entries.push((name, chunk.0));
+                blobs.push(chunk);
             }
-            blobs.push((hash, tagged_blob(bytes)));
-        } else if root.remove(path).is_some() {
-            removed = true;
+            match changes.next_if(|(name, _)| *name == path) {
+                Some((_, None)) => removed = true,
+                Some((_, Some(data))) => {
+                    let new = blob_hash(data);
+                    if new != old {
+                        blobs.push((new, tagged_blob(data)));
+                    }
+                    entries.push((path, new));
+                }
+                None => entries.push((path, old)),
+            }
+        })
+        .map_err(|e| LoadError::Decode(*hash, e))?;
+    }
+    for (path, data) in changes {
+        if let Some(data) = data {
+            let chunk = blob_chunk(data);
+            entries.push((path, chunk.0));
+            blobs.push(chunk);
         }
     }
-    (removed || !blobs.is_empty()).then_some((root, blobs))
+    Ok((removed || !blobs.is_empty()).then(|| Prepared {
+        root: encode_root(entries.iter().map(|(path, hash)| (*path, hash))),
+        blobs,
+    }))
 }
 
 /// Apply the changes to the decoded root in memory. The stored root and all
@@ -190,4 +234,66 @@ pub fn apply(mut next: SourceRoot, changes: &[SourceChange]) -> (SourceRoot, Vec
         }
     }
     (next, blobs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merging_edits_across_the_root_count_boundary_matches_explicit_changes() {
+        let before: SourceRoot = (0..127)
+            .map(|i| (Text::from(format!("slot-{i:03}")), blob_hash(b"board")))
+            .collect();
+        let changes: &[(&str, Option<&[u8]>)] = &[
+            ("first", Some(b"first")),
+            ("slot-000", None),
+            ("slot-001", Some(b"board")),
+            ("slot-003a", None),
+            ("slot-004a", Some(b"inserted")),
+            ("slot-063", Some(b"moved")),
+            ("slot-126", None),
+            ("tail", Some(b"")),
+        ];
+        let (hash, bytes) = root_chunk(&before);
+        let get = |key: &Hash| {
+            assert_eq!(key, &hash);
+            Ok(bytes.clone())
+        };
+        let prepared = prepare_members(&get, Some(&hash), changes)
+            .unwrap()
+            .unwrap();
+        let explicit = differences(&before, changes.iter().copied());
+        let (after, blobs) = apply(before, &explicit);
+        assert_eq!(after.len(), 128);
+        assert_eq!(prepared.root, root_chunk(&after));
+        assert_eq!(prepared.blobs, blobs);
+        assert!(
+            prepare_members(&get, Some(&hash), &changes[2..4])
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn an_early_change_still_checks_the_untouched_tail_of_the_root() {
+        let paths = ["a", "b", "c"];
+        let blob = blob_hash(b"board");
+        let (_, good) = encode_root(paths.iter().map(|path| (*path, &blob)));
+        let (_, duplicate) = encode_root(["a", "b", "b"].into_iter().map(|path| (path, &blob)));
+        let (_, reversed) = encode_root(["a", "c", "b"].into_iter().map(|path| (path, &blob)));
+        let mut trailing = good.clone();
+        trailing.push(0);
+        let mut truncated = good;
+        truncated.truncate(truncated.len() - 1);
+        for bytes in [duplicate, reversed, trailing, truncated] {
+            let hash = tree::digest(&bytes);
+            let get = |_: &Hash| Ok(bytes.clone());
+            assert!(matches!(read_root(&get, &hash), Err(LoadError::Decode(..))));
+            assert!(matches!(
+                prepare_members(&get, Some(&hash), &[("a", Some(b"moved"))]),
+                Err(LoadError::Decode(..))
+            ));
+        }
+    }
 }

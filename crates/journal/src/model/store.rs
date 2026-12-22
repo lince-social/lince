@@ -820,7 +820,11 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         }
         self.accept_changes(edit, guard, |store| {
             let current = store.source_files().map_err(Refusal::Disk)?;
-            Ok(sources::apply(current, changes))
+            let (next, blobs) = sources::apply(current, changes);
+            Ok(sources::Prepared {
+                root: sources::root_chunk(&next),
+                blobs,
+            })
         })
     }
 
@@ -839,8 +843,10 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         {
             return Err(Refusal::Request);
         }
-        let current = self.source_files().map_err(Refusal::Disk)?;
-        let Some(prepared) = sources::prepare_members(current, members) else {
+        let prepared =
+            sources::prepare_members(&|h| self.chunks.get(h), self.sources.as_ref(), members)
+                .map_err(|e| Refusal::Disk(invalid(e)))?;
+        let Some(prepared) = prepared else {
             return self.accept_guarded(edit, guard);
         };
         self.accept_changes(edit, guard, |_| Ok(prepared))
@@ -885,8 +891,10 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             });
         }
         self.check(guard)?;
-        let (next, mut blobs) = prepare(self)?;
-        let (root, root_bytes) = sources::root_chunk(&next);
+        let sources::Prepared {
+            root: (root, root_bytes),
+            mut blobs,
+        } = prepare(self)?;
         blobs.push((root, root_bytes));
         self.chunks.put_all(&blobs).map_err(Refusal::Disk)?;
         self.chunks.sync().map_err(Refusal::Disk)?;
@@ -1019,7 +1027,11 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             self.tree.note(op);
         }
         let previous = self.revision;
-        self.revision = self.tree.revision(&self.doc);
+        // A source-only change (including undo) leaves every scene field
+        // intact. Its new source root is recorded separately below.
+        if !edit.ops.is_empty() {
+            self.revision = self.tree.revision(&self.doc);
+        }
         let seq = self.next_seq;
         let writes = doc::field::writes(&edit.ops);
         let versions = writes

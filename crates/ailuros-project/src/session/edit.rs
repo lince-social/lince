@@ -368,7 +368,13 @@ impl Undoable {
     }
 
     pub(super) fn holds(&self, path: &str, current: Option<&Staged>) -> bool {
-        self.after.get(path) == current.map(Self::identity).as_ref()
+        match (self.after.get(path), current) {
+            (Some((role, digest, basis)), Some(file)) => {
+                *role == file.role && digest == &file.digest && basis == &file.basis
+            }
+            (None, None) => true,
+            _ => false,
+        }
     }
 }
 
@@ -882,14 +888,26 @@ impl Session {
         undoable.scene = inverses(&journal.ops);
         // Swap only after the journal has committed. The next guard must see
         // the exact restored state, including absence when undoing a creation.
-        undoable.after.clear();
         for (path, previous) in &mut undoable.before {
             *previous = match previous.take() {
                 Some(staged) => {
-                    undoable.after.insert(path.clone(), Undoable::identity(&staged));
+                    // Most edits replace an existing member. Reuse its guard on
+                    // every undo and redo instead of rebuilding the whole map.
+                    if let Some((role, digest, basis)) = undoable.after.get_mut(path) {
+                        *role = staged.role;
+                        digest.clone_from(&staged.digest);
+                        basis.clone_from(&staged.basis);
+                    } else {
+                        undoable
+                            .after
+                            .insert(path.clone(), Undoable::identity(&staged));
+                    }
                     self.replace_staged(path, staged)
                 }
-                None => self.drop_staged(path),
+                None => {
+                    undoable.after.remove(path);
+                    self.drop_staged(path)
+                }
             };
         }
         if undoable.before.keys().any(|p| super::review_document(p)) {

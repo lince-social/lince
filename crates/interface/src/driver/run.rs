@@ -5,9 +5,8 @@
 //! on a control (`wait for`, `expect`, `wait gone`, and the look for the control a press, a hover,
 //! a drag or a wheel acts on) fails at once, with the reason it would have given at the timeout,
 //! when one of two rules says that waiting longer cannot change its outcome:
-//! - **off the output**: the control is there and placed off the output, and scrolling it into
-//!   view ([`Run::reveal`]) leaves it at the same place [`OFF_TRIES`] times over at least
-//!   [`OFF_FOR`];
+//! - **off the output**: scrolling leaves a control off the output, or a label clipped during
+//!   a painted check, at the same place [`OFF_TRIES`] times over at least [`OFF_FOR`];
 //! - **no progress**: nothing in the program changed for the case's `patience` (5 s by default):
 //!   not the accessible tree (its controls, names, values, states and boxes), not the jobs (none
 //!   in flight, none started or landed), not the Stage's transactions from Content, not where the
@@ -121,6 +120,17 @@ impl Seen {
             })
         })
     }
+
+    /// A scroll intent uses logical coordinates, but the Stage snaps the viewport edges to
+    /// pixels. Leave a little room at the fold without making a tall label exceed its panel.
+    fn label_margin(&self) -> f32 {
+        self.found
+            .viewports
+            .iter()
+            .fold(3.0_f32, |margin, (_, bounds)| {
+                margin.min(((bounds[3] - self.found.rect[3]) * 0.5).max(0.0))
+            })
+    }
 }
 
 /// How many tries to scroll a control into view, at least, before the off-output rule ends its
@@ -168,6 +178,15 @@ struct OffOutput {
 }
 
 impl OffOutput {
+    /// A moving clip or a new label at the same position is progress too.
+    fn stuck_label(&mut self, last: Option<&Seen>, seen: &Seen, now: Instant) -> bool {
+        if last.is_none_or(|s| !s.same_target(seen) || s.found.value != seen.found.value) {
+            *self = Self::default();
+        }
+        seen.placed
+            .is_some_and(|at| self.stuck(seen.found.node, at, now))
+    }
+
     /// Notes a try at `now` to scroll control `node`, placed at `at` off the output, into view:
     /// whether it has stayed at that place through [`OFF_TRIES`] tries over [`OFF_FOR`]. Another
     /// control or another place starts the count again.
@@ -312,7 +331,7 @@ struct Run<'a> {
     off: OffOutput,
     /// The no-progress rule's last look at the program's CPU time: when, and the time then (ms).
     cpu_seen: Option<(Instant, f64)>,
-    /// Why the poll under way gives up now (the off-output rule), set by [`Run::sought`].
+    /// Why the poll under way gives up now (the off-output rule).
     give_up: Option<String>,
     /// The usable rectangle the case set, logical px.
     usable: Option<[f32; 4]>,
@@ -1017,8 +1036,12 @@ impl Run<'_> {
     /// already), then has the Stage draw a frame with the move: a control below a panel's fold is
     /// otherwise pressed where the panel clips it, on nothing.
     fn reveal(&mut self, node: NodeIdx) -> Result<(), String> {
+        self.reveal_with_margin(node, 0.0)
+    }
+
+    fn reveal_with_margin(&mut self, node: NodeIdx, margin: f32) -> Result<(), String> {
         find::ask(self.poster()?, move |w: &mut World| {
-            w.scroll_into_view(node, 0.0)
+            w.scroll_into_view(node, margin)
         })?;
         // A turn later, the transaction that carries the move has gone to the Stage.
         find::ask(self.poster()?, |_: &mut World| ())?;
@@ -1436,15 +1459,28 @@ impl Run<'_> {
     /// Reveal the whole row, wait for the displayed layout, then check the same label again
     /// after readback. A replaced row or a moving scroll offset needs another frame.
     fn label_frame(&mut self, t: &Target) -> Result<(Seen, SnapshotImage, Vec<LineInfo>), String> {
+        let mut previous: Option<Seen> = None;
+        let mut clipped = OffOutput::default();
         self.watched(t, |r| {
+            let last = previous.take();
             let seen = r.sought(t)?;
             let (item, node) = (seen.found.item, seen.found.node);
             if !seen.fully_visible() {
-                r.reveal(node)?;
-                return Err(format!(
+                // Our own redraws count as frames. Track the label and its clip directly so
+                // they cannot keep an impossible capture alive for the whole case timeout.
+                r.reveal_with_margin(node, seen.label_margin())?;
+                if clipped.stuck_label(last.as_ref(), &seen, Instant::now()) {
+                    r.give_up = Some(format!(
+                        "the label stays clipped after {} tries to scroll it into view",
+                        clipped.tries
+                    ));
+                }
+                let reason = format!(
                     "{t} is clipped at {:?} within {:?}",
                     seen.placed, seen.visible
-                ));
+                );
+                previous = Some(seen);
+                return Err(reason);
             }
             let lines = find::ask(r.poster()?, move |w: &mut World| {
                 if !page_settled(w, item)
@@ -3100,6 +3136,12 @@ mod tests {
                 lince_controls::look::status(w, panel, "Decision", |_| {
                     Arc::from("Procedure\nPrediction\nInputs current")
                 });
+                w.node(
+                    panel,
+                    NodeKind::Box,
+                    LayoutStyle::default().h(Sizing::Fixed(20.)),
+                    Visual::NONE,
+                );
             }),
         );
         stage.place(1, [0., 0.], [320., 100.], lince_wire::Lod::Live);
@@ -3137,6 +3179,33 @@ mod tests {
         let after = read(&stage);
         assert!(after.fully_visible());
         assert!(!before.same_target(&after));
+
+        // The reopened observation and sheet panels leave 0.61 px below the fold when
+        // the snapped viewport and the label's logical box disagree.
+        let clipped = |stage: &StageDouble| {
+            let mut seen = read(stage);
+            seen.visible = meets(seen.placed.unwrap(), [0., 0., 320., 99.39]);
+            seen
+        };
+        let edge = clipped(&stage);
+        assert!(!edge.fully_visible());
+        stage.w().scroll_into_view(found.node, edge.label_margin());
+        stage.pump();
+        stage.pump();
+        assert!(clipped(&stage).fully_visible());
+
+        let mut attempts = OffOutput::default();
+        let now = Instant::now();
+        assert!(!attempts.stuck_label(None, &edge, now));
+        assert!(!attempts.stuck_label(Some(&edge), &edge, now));
+        assert!(attempts.stuck_label(Some(&edge), &edge, now + OFF_FOR));
+        let mut changed = edge.clone();
+        changed.visible.as_mut().unwrap()[3] -= 2.;
+        assert!(!attempts.stuck_label(Some(&edge), &changed, now + OFF_FOR));
+        let mut replaced = changed.clone();
+        replaced.found.value = Some(Arc::from("New result"));
+        assert!(!attempts.stuck_label(Some(&changed), &replaced, now + OFF_FOR * 2));
+        assert!(!attempts.stuck_label(Some(&replaced), &replaced, now + OFF_FOR * 2));
     }
 
     #[test]

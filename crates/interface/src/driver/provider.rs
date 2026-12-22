@@ -359,7 +359,7 @@ enum Answer {
 /// list reproduces a model appending "copy" to the saved name and retrying
 /// after a rejected add. The next turn can recover.
 fn editable_list(body: &Value, said: &str) -> Answer {
-    let repeat_list = !said.contains("use only the changed words");
+    let repeat_list = !said.contains("only the changed words");
     let Some(messages) = body["messages"].as_array() else {
         return Answer::Fail;
     };
@@ -368,6 +368,18 @@ fn editable_list(body: &Value, said: &str) -> Answer {
     };
     if last["role"] == "user" {
         let id = if said.contains("shopping list") && said.contains("plums") {
+            // The prior turn can end in a save. A plain rename should
+            // still start with just the workspace and receipt tools.
+            if body["tools"].as_array().is_none_or(|tools| {
+                !tools
+                    .iter()
+                    .any(|t| t["function"]["name"] == "lince_workspace")
+                    || tools
+                        .iter()
+                        .any(|t| t["function"]["name"] == "lince_read_record")
+            }) {
+                return Answer::Fail;
+            }
             "read_groceries"
         } else if said.contains("shopping list") {
             "read_shopping"
@@ -439,6 +451,14 @@ fn editable_list(body: &Value, said: &str) -> Answer {
             ]}),
         ),
         "make_shopping" if result["on_canvas"] == "2 editable notes · 2 toggle buttons" => {
+            if said.contains("save it as pantry") {
+                let mut save = result["if_save_requested"]["fields"].clone();
+                save["name"] = "Pantry".into();
+                return Answer::Workspace("save_shopping", save);
+            }
+            Answer::Reply(vec!["Your shopping list is ready.".into()], Duration::ZERO)
+        }
+        "save_shopping" if result["name"] == "Pantry" && result["count"] == 4 => {
             Answer::Reply(vec!["Your shopping list is ready.".into()], Duration::ZERO)
         }
         // A model inspected again but still sent the original contents of

@@ -4,7 +4,12 @@
 
 ## Verify both coding rounds on the next build
 
-**Recheck the fixes on the new desktop bundle.** The [previous release](https://github.com/lince-social/lince/commit/534f35079101a926f55d8e7addac1874879100c2) kept the hand edit but missed the live deadline and described the old note. Repeat the live list and offline reopen. Record the model, elapsed time from the edit request to the new button, and the final confirmation. Check explicit Stop and Cell shutdown separately. Verify the MCP keyboard paths, pinned thread restart and incomplete report handling. Check that a pending, failed or superseded numeric attempt cannot present a previous pass as current.
+**Recheck the fixes on the new desktop bundle.** On the [previous desktop](https://github.com/lince-social/lince/actions/runs/50934293059), LFM3 1.7B saved the list, then made the right edit in about eight minutes. It tried twice to undo the hand edit and the thread reported a failure. The list still worked offline.
+
+- [ ] Repeat the live list and offline reopen. Record the model, time to the new button and final confirmation. Verify that the turn ends once the item and its linked button match, with the hand edit intact. Test both edit orders, a save before the follow-up, and both “Send only” and “Use only” phrasings.
+- [ ] Try a wrong button, wrong name, extra item, hand edit echoed with `from_text`, inspection without a write and a rejected write followed by a success claim. Check the actual items, both links and the final reply. Also check an explicitly requested replacement of a hand edit.
+- [ ] Pair a fresh Codex client using the exported TOML unchanged. Verify tool discovery and a scheduled quantity update after restart. Existing copies need to be exported again for runtime directory forwarding.
+- [ ] Check explicit Stop and Cell shutdown separately. Verify the MCP keyboard paths, pinned thread restart and incomplete report handling. Check that a pending, failed or superseded numeric attempt cannot present a previous pass as current.
 
 Keep the checks open until there is evidence for the exact binary. Record the commit, platform, models, enabled inputs and outputs, result and log or capture for each check. Keep credentials and private conversation content out of the evidence.
 

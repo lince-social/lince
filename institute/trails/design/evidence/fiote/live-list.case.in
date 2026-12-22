@@ -48,10 +48,10 @@ click field "Message" in "Fiote Castle"
 type "On that same list change Apples to Pears and change its button to Buy pears. Keep my edit to the other item and both buttons working."
 key Enter
 wait for button "Stop" in "Fiote Castle"
-wait for button "Buy pears" inside
-wait for label "Updated the wording on 2 canvas items. Your other edit is still in place." in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait rest
+expect button "Buy pears" inside
+expect label "Updated the wording on 2 canvas items. Your other edit is still in place." in "Fiote Castle" shown
 expect field "Editable text in Sand" #1 value "Oat milk"
 expect field "Editable text in Sand" #2 value "Pears"
 snapshot "changed"

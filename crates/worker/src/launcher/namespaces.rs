@@ -12,7 +12,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 use std::ptr;
 
+use rustix::thread::{CpuSet, sched_getaffinity, sched_setaffinity};
+
 use super::{ToolJob, ToolRequest};
+use crate::limits::Limits;
 
 pub(super) enum Plan {
     Offline,
@@ -20,7 +23,25 @@ pub(super) enum Plan {
     PrivateTemp {
         staging: CString,
         alias: &'static CStr,
+        affinity: Option<CpuSet>,
     },
+}
+
+// KiCad sizes its pool from the CPUs it can see. cpu.max limits time, but
+// leaves all those CPUs visible. On a wide host the pool alone can exhaust
+// pids.max before KiCad reads the sheet. Keep both kernel limits in force.
+fn kicad_affinity(allowed: &CpuSet) -> Result<CpuSet, String> {
+    let mut cpus = CpuSet::new();
+    for cpu in (0..CpuSet::MAX_CPU)
+        .filter(|&cpu| allowed.is_set(cpu))
+        .take(Limits::CAD_KERNEL.cores as usize)
+    {
+        cpus.set(cpu);
+    }
+    if cpus.count() == 0 {
+        return Err("No CPU is available for the KiCad worker".into());
+    }
+    Ok(cpus)
 }
 
 impl Plan {
@@ -77,7 +98,18 @@ impl Plan {
         }
         job.work = PathBuf::from("/tmp");
         job.check()?;
-        Ok(Self::PrivateTemp { staging, alias })
+        let affinity = if kicad {
+            let allowed = sched_getaffinity(None)
+                .map_err(|e| format!("Cannot read the CPUs available to KiCad: {e}"))?;
+            Some(kicad_affinity(&allowed)?)
+        } else {
+            None
+        };
+        Ok(Self::PrivateTemp {
+            staging,
+            alias,
+            affinity,
+        })
     }
 
     /// Called between fork and exec, using only preallocated strings and
@@ -102,7 +134,16 @@ impl Plan {
                 }
             }
         }
-        if let Self::PrivateTemp { staging, alias } = self {
+        if let Self::PrivateTemp {
+            staging,
+            alias,
+            affinity,
+        } = self
+        {
+            // Only the forked child and its descendants inherit this mask.
+            if let Some(cpus) = affinity {
+                sched_setaffinity(None, cpus)?;
+            }
             // Disable propagation before making either bind mount. Both
             // bindings disappear when this job's processes exit.
             mount(None, c"/", libc::MS_REC | libc::MS_PRIVATE)?;
@@ -148,6 +189,22 @@ fn mount(source: Option<&CStr>, target: &CStr, flags: libc::c_ulong) -> io::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kicad_sees_only_its_budget_even_on_wide_or_sparse_hosts() {
+        assert!(kicad_affinity(&CpuSet::new()).is_err());
+        for count in [1, 6, 7, 8, 64] {
+            let mut available = CpuSet::new();
+            for index in 0..count {
+                available.set(3 + index * 2);
+            }
+            let cpus = kicad_affinity(&available).unwrap();
+            assert_eq!(cpus.count(), 1);
+            assert!(cpus.is_set(3));
+            assert_eq!(available.count() as usize, count);
+        }
+        assert_eq!(Limits::CAD_KERNEL.processes, 8);
+    }
 
     #[test]
     fn the_batch_solver_can_read_only_its_declared_inputs_from_the_old_tmp() {

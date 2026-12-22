@@ -5,9 +5,8 @@
 //! on a control (`wait for`, `expect`, `wait gone`, and the look for the control a press, a hover,
 //! a drag or a wheel acts on) fails at once, with the reason it would have given at the timeout,
 //! when one of two rules says that waiting longer cannot change its outcome:
-//! - **off the output**: the control is there and placed off the output, and scrolling it into
-//!   view ([`Run::reveal`]) leaves it at the same place [`OFF_TRIES`] times over at least
-//!   [`OFF_FOR`];
+//! - **off the output**: scrolling leaves a control off the output, or a label clipped during
+//!   a painted check, at the same place [`OFF_TRIES`] times over at least [`OFF_FOR`];
 //! - **no progress**: nothing in the program changed for the case's `patience` (5 s by default):
 //!   not the accessible tree (its controls, names, values, states and boxes), not the jobs (none
 //!   in flight, none started or landed), not the Stage's transactions from Content, not where the
@@ -48,9 +47,10 @@ use std::time::{Duration, Instant};
 use lince_content::jobs::Poster;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, Role};
+use lince_content::text::LineInfo;
 use lince_content::world::World;
 use lince_stage::stage::proto::StageCtl;
-use lince_stage::stage::{PointerCtl, StageStatus};
+use lince_stage::stage::{PointerCtl, SnapshotImage, StageStatus};
 use serde_json::json;
 
 use super::case::{Case, Line, Payload, State, Step, Target};
@@ -111,6 +111,26 @@ impl Seen {
                 a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= 0.5)
             })
     }
+
+    fn fully_visible(&self) -> bool {
+        self.placed.zip(self.visible).is_some_and(|(full, clip)| {
+            (0..2).all(|i| {
+                (full[i] - clip[i]).abs() <= 0.5
+                    && (full[i] + full[i + 2] - clip[i] - clip[i + 2]).abs() <= 0.5
+            })
+        })
+    }
+
+    /// A scroll intent uses logical coordinates, but the Stage snaps the viewport edges to
+    /// pixels. Leave a little room at the fold without making a tall label exceed its panel.
+    fn label_margin(&self) -> f32 {
+        self.found
+            .viewports
+            .iter()
+            .fold(3.0_f32, |margin, (_, bounds)| {
+                margin.min(((bounds[3] - self.found.rect[3]) * 0.5).max(0.0))
+            })
+    }
 }
 
 /// How many tries to scroll a control into view, at least, before the off-output rule ends its
@@ -158,6 +178,15 @@ struct OffOutput {
 }
 
 impl OffOutput {
+    /// A moving clip or a new label at the same position is progress too.
+    fn stuck_label(&mut self, last: Option<&Seen>, seen: &Seen, now: Instant) -> bool {
+        if last.is_none_or(|s| !s.same_target(seen) || s.found.value != seen.found.value) {
+            *self = Self::default();
+        }
+        seen.placed
+            .is_some_and(|at| self.stuck(seen.found.node, at, now))
+    }
+
     /// Notes a try at `now` to scroll control `node`, placed at `at` off the output, into view:
     /// whether it has stayed at that place through [`OFF_TRIES`] tries over [`OFF_FOR`]. Another
     /// control or another place starts the count again.
@@ -302,10 +331,12 @@ struct Run<'a> {
     off: OffOutput,
     /// The no-progress rule's last look at the program's CPU time: when, and the time then (ms).
     cpu_seen: Option<(Instant, f64)>,
-    /// Why the poll under way gives up now (the off-output rule), set by [`Run::sought`].
+    /// Why the poll under way gives up now (the off-output rule).
     give_up: Option<String>,
     /// The usable rectangle the case set, logical px.
     usable: Option<[f32; 4]>,
+    /// An immediately following snapshot keeps the exact frame checked for readable text.
+    painted_frame: Option<SnapshotImage>,
     /// The case's time limit: no wait polls past it.
     case_deadline: Option<Instant>,
     /// The clock `advance` moves, installed on this thread and on the Content thread; `None`
@@ -725,6 +756,46 @@ pub(super) fn ink(pixels: &[[u8; 3]]) -> ([u8; 3], usize) {
     )
 }
 
+/// A long first line cannot supply the contrast evidence for a missing last line.
+/// Use the actual wrapped lines from Content, including the label's top padding.
+fn line_ink(
+    crop: &[[u8; 3]],
+    width: usize,
+    background: [u8; 3],
+    lines: &[LineInfo],
+    offset: f32,
+    scale: f32,
+) -> Result<Vec<usize>, String> {
+    if width == 0 || !scale.is_finite() || scale <= 0.0 {
+        return Err("invalid label geometry".into());
+    }
+    let mut counts = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        let glyphs = line.glyphs.1 - line.glyphs.0;
+        if glyphs == 0 {
+            continue;
+        }
+        let start = (offset + line.top * scale).round();
+        let end = (offset + (line.top + line.height) * scale).round();
+        if start < 0.0 || end <= start || end > (crop.len() / width) as f32 {
+            return Err(format!("line {} extends beyond the picture", index + 1));
+        }
+        let pixels = crop[start as usize * width..end as usize * width]
+            .iter()
+            .filter(|p| contrast(**p, background) >= 3.0)
+            .count();
+        let needed = glyphs as usize * 3;
+        if pixels < needed {
+            return Err(format!(
+                "line {} has {pixels} contrasting pixels, needs {needed}",
+                index + 1
+            ));
+        }
+        counts.push(pixels);
+    }
+    Ok(counts)
+}
+
 impl Run<'_> {
     fn poster(&self) -> Result<&Poster, String> {
         self.r
@@ -965,8 +1036,12 @@ impl Run<'_> {
     /// already), then has the Stage draw a frame with the move: a control below a panel's fold is
     /// otherwise pressed where the panel clips it, on nothing.
     fn reveal(&mut self, node: NodeIdx) -> Result<(), String> {
+        self.reveal_with_margin(node, 0.0)
+    }
+
+    fn reveal_with_margin(&mut self, node: NodeIdx, margin: f32) -> Result<(), String> {
         find::ask(self.poster()?, move |w: &mut World| {
-            w.scroll_into_view(node, 0.0)
+            w.scroll_into_view(node, margin)
         })?;
         // A turn later, the transaction that carries the move has gone to the Stage.
         find::ask(self.poster()?, |_: &mut World| ())?;
@@ -1380,16 +1455,86 @@ impl Run<'_> {
         Ok(path)
     }
 
+    /// A value can appear while its label is still growing or partially below the fold.
+    /// Reveal the whole row, wait for the displayed layout, then check the same label again
+    /// after readback. A replaced row or a moving scroll offset needs another frame.
+    fn label_frame(&mut self, t: &Target) -> Result<(Seen, SnapshotImage, Vec<LineInfo>), String> {
+        let mut previous: Option<Seen> = None;
+        let mut clipped = OffOutput::default();
+        self.watched(t, |r| {
+            let last = previous.take();
+            let seen = r.sought(t)?;
+            let (item, node) = (seen.found.item, seen.found.node);
+            if !seen.fully_visible() {
+                // Our own redraws count as frames. Track the label and its clip directly so
+                // they cannot keep an impossible capture alive for the whole case timeout.
+                r.reveal_with_margin(node, seen.label_margin())?;
+                if clipped.stuck_label(last.as_ref(), &seen, Instant::now()) {
+                    r.give_up = Some(format!(
+                        "the label stays clipped after {} tries to scroll it into view",
+                        clipped.tries
+                    ));
+                }
+                let reason = format!(
+                    "{t} is clipped at {:?} within {:?}",
+                    seen.placed, seen.visible
+                );
+                previous = Some(seen);
+                return Err(reason);
+            }
+            let lines = find::ask(r.poster()?, move |w: &mut World| {
+                if !page_settled(w, item)
+                    || !w.rows.is_live(node)
+                    || w.rows.item[node as usize] != item
+                {
+                    return None;
+                }
+                let Some(text) = w.rows.text.get(&node) else {
+                    // A semantic label on a container has no text layout of its own.
+                    return Some(Vec::new());
+                };
+                let mut lines = text.layout.as_ref()?.lines.clone();
+                let padding = w.layout_of(node).padding[1];
+                for line in &mut lines {
+                    line.top += padding;
+                }
+                Some(lines)
+            })?
+            .ok_or_else(|| format!("{t} is still being laid out"))?;
+            let (turn, shown) = r.hit_turn(item)?;
+            if turn.is_some_and(|turn| turn > shown) {
+                r.send(StageCtl::Redraw { output: 0 });
+                return Err(format!("{t}'s new layout has not reached the output"));
+            }
+            let image = r.picture()?;
+            let after = r.one(t)?;
+            if !after.fully_visible()
+                || !seen.same_target(&after)
+                || seen.found.value != after.found.value
+            {
+                return Err(format!("{t} changed during capture"));
+            }
+            Ok((seen, image, lines))
+        })
+    }
+
     /// A control's text on the frame (`05am` §5): inside its box, pixels that stand out from the
     /// box's background with a contrast of 3, three for each character of its name at least. A
     /// failed check keeps the crop.
-    fn painted(&mut self, t: &Target, seen: &Seen) -> Told {
+    fn painted(&mut self, t: &Target) -> Told {
         if !self.r.picture {
+            self.watched(t, |r| r.sought(t))?;
             return Ok(Some(
                 json!({ "skipped": "this host gives no picture; run with --host headless" }),
             ));
         }
-        let image = self.picture()?;
+        let (seen, image, lines) = if t.role == Some(Role::Label) {
+            self.label_frame(t)?
+        } else {
+            let seen = self.watched(t, |r| r.sought(t))?;
+            thread::sleep(Duration::from_millis(60));
+            (seen, self.picture()?, Vec::new())
+        };
         let scale = self.r.output.1;
         let b = seen.visible.ok_or_else(|| format!("{t} is not on the output"))?;
         let (x0, y0) = (
@@ -1422,22 +1567,40 @@ impl Run<'_> {
             .count()
             * 3)
         .max(12);
-        if standing_out >= needed {
-            return Ok(Some(
-                json!({ "pixels": standing_out, "background": background }),
-            ));
+        let unpainted = |why: String| {
+            let path = self.write_png(
+                &format!("unpainted-{}", seen.found.node),
+                x1 - x0,
+                y1 - y0,
+                &crop,
+            );
+            let kept = path
+                .map(|p| format!("; its crop is {}", p.display()))
+                .unwrap_or_default();
+            format!("{t} is not painted: {why}{kept}")
+        };
+        if standing_out < needed {
+            return Err(unpainted(format!(
+                "{standing_out} of the {needed} pixels needed stand out from its background"
+            )));
         }
-        let kept = self.write_png(
-            &format!("unpainted-{}", seen.found.node),
-            x1 - x0,
-            y1 - y0,
-            &crop,
-        );
-        Err(format!(
-            "{t} is not painted: {standing_out} of the {needed} pixels needed stand out from its background{}",
-            kept.map(|p| format!("; its crop is {}", p.display()))
-                .unwrap_or_default()
-        ))
+        let mut detail = json!({ "pixels": standing_out, "background": background });
+        if t.role == Some(Role::Label) {
+            let counts = line_ink(
+                &crop,
+                (x1 - x0) as usize,
+                background,
+                &lines,
+                b[1] * scale - y0 as f32,
+                scale * b[3] / seen.found.rect[3],
+            )
+            .map_err(unpainted)?;
+            detail["box"] = json!(seen.placed);
+            detail["visible"] = json!(b);
+            detail["line_pixels"] = json!(counts);
+            self.painted_frame = Some(image);
+        }
+        Ok(Some(detail))
     }
 
     fn expect(&mut self, t: &Target, state: &State) -> Told {
@@ -1494,11 +1657,7 @@ impl Run<'_> {
                     }
                 });
             }
-            State::Painted => {
-                let seen = self.watched(t, |r| r.sought(t))?;
-                thread::sleep(Duration::from_millis(60));
-                return self.painted(t, &seen);
-            }
+            State::Painted => return self.painted(t),
             _ => {}
         }
         self.watched(t, |r| {
@@ -2161,6 +2320,9 @@ impl Run<'_> {
     }
 
     fn step(&mut self, step: &Step) -> Told {
+        if !matches!(step, Step::Snapshot(_)) {
+            self.painted_frame = None;
+        }
         // Install before placing anything. Otherwise the program integrates
         // real time until the first advance and then jumps backwards.
         if !self.clock_ready && let Some(clock) = self.clock.clone() {
@@ -2320,7 +2482,10 @@ impl Run<'_> {
                         json!({ "skipped": "this host gives no picture; run with --host headless" }),
                     ));
                 }
-                let image = self.picture()?;
+                let image = match self.painted_frame.take() {
+                    Some(frame) => frame,
+                    None => self.picture()?,
+                };
                 let rgb: Vec<[u8; 3]> = image
                     .bgra
                     .chunks_exact(4)
@@ -2731,6 +2896,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         cpu_seen: None,
         give_up: None,
         usable: None,
+        painted_frame: None,
         case_deadline: None,
         clock,
         clock_ready: false,
@@ -2941,6 +3107,130 @@ mod tests {
                 "{scheme:?} selected contrast {ratio}"
             );
         }
+    }
+
+    #[test]
+    fn a_partly_visible_status_needs_a_second_look_after_scrolling() {
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::rows::NodeKind;
+        use lince_content::style::{LayoutStyle, Sizing, Visual};
+
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(c, block, [800., 480.]);
+        stage.w().add_item(
+            1,
+            "Results",
+            Rc::new(|w: &mut World, _, root| {
+                let panel = w.owner_node(
+                    root,
+                    NodeKind::Scroll,
+                    LayoutStyle::column().fixed(320., 100.).scroll_y(),
+                    Visual::NONE,
+                );
+                w.node(
+                    panel,
+                    NodeKind::Box,
+                    LayoutStyle::default().h(Sizing::Fixed(80.)),
+                    Visual::NONE,
+                );
+                lince_controls::look::status(w, panel, "Decision", |_| {
+                    Arc::from("Procedure\nPrediction\nInputs current")
+                });
+                w.node(
+                    panel,
+                    NodeKind::Box,
+                    LayoutStyle::default().h(Sizing::Fixed(20.)),
+                    Visual::NONE,
+                );
+            }),
+        );
+        stage.place(1, [0., 0.], [320., 100.], lince_wire::Lod::Live);
+        stage.pump();
+        let found = find::look(
+            stage.w(),
+            &Target {
+                role: Some(Role::Label),
+                name: "Decision".into(),
+                nth: None,
+                within: Some("Results".into()),
+            },
+        )
+        .pop()
+        .unwrap();
+        let panel = stage.w().rows.parent[found.node as usize];
+        let slot = stage.w().rows.inner[panel as usize];
+        let read = |stage: &StageDouble| {
+            let mut rect = found.rect;
+            rect[1] -= stage.scroll_offset(1, slot).unwrap();
+            Seen {
+                found: found.clone(),
+                at: Some(rect),
+                visible: meets(rect, [0., 0., 320., 100.]),
+                placed: Some(rect),
+                hidden: false,
+            }
+        };
+        let before = read(&stage);
+        assert!(before.visible.is_some());
+        assert!(!before.fully_visible());
+        stage.w().scroll_into_view(found.node, 0.);
+        stage.pump();
+        stage.pump();
+        let after = read(&stage);
+        assert!(after.fully_visible());
+        assert!(!before.same_target(&after));
+
+        // The reopened observation and sheet panels leave 0.61 px below the fold when
+        // the snapped viewport and the label's logical box disagree.
+        let clipped = |stage: &StageDouble| {
+            let mut seen = read(stage);
+            seen.visible = meets(seen.placed.unwrap(), [0., 0., 320., 99.39]);
+            seen
+        };
+        let edge = clipped(&stage);
+        assert!(!edge.fully_visible());
+        stage.w().scroll_into_view(found.node, edge.label_margin());
+        stage.pump();
+        stage.pump();
+        assert!(clipped(&stage).fully_visible());
+
+        let mut attempts = OffOutput::default();
+        let now = Instant::now();
+        assert!(!attempts.stuck_label(None, &edge, now));
+        assert!(!attempts.stuck_label(Some(&edge), &edge, now));
+        assert!(attempts.stuck_label(Some(&edge), &edge, now + OFF_FOR));
+        let mut changed = edge.clone();
+        changed.visible.as_mut().unwrap()[3] -= 2.;
+        assert!(!attempts.stuck_label(Some(&edge), &changed, now + OFF_FOR));
+        let mut replaced = changed.clone();
+        replaced.found.value = Some(Arc::from("New result"));
+        assert!(!attempts.stuck_label(Some(&changed), &replaced, now + OFF_FOR * 2));
+        assert!(!attempts.stuck_label(Some(&replaced), &replaced, now + OFF_FOR * 2));
+    }
+
+    #[test]
+    fn a_bright_first_line_does_not_validate_a_blank_or_clipped_last_line() {
+        let lines = [
+            LineInfo {
+                top: 0.,
+                height: 5.,
+                glyphs: (0, 4),
+                ..LineInfo::default()
+            },
+            LineInfo {
+                top: 5.,
+                height: 5.,
+                glyphs: (4, 6),
+                ..LineInfo::default()
+            },
+        ];
+        let mut crop = vec![[0; 3]; 200];
+        crop[20..60].fill([255; 3]);
+        let check = |pixels: &[[u8; 3]]| line_ink(pixels, 10, [0; 3], &lines, 0., 2.);
+        assert!(check(&crop).unwrap_err().contains("line 2"));
+        crop[140..146].fill([255; 3]);
+        assert_eq!(check(&crop).unwrap(), [40, 6]);
+        assert!(check(&crop[..150]).unwrap_err().contains("line 2"));
     }
 
     #[test]

@@ -313,14 +313,20 @@ fn current<'a>(clients: &'a mut Clients, id: &str, revision: u64) -> Result<&'a 
 fn configuration(saved: &Saved, toml: bool) -> Secret {
     let id = &saved.client.id;
     let token = &saved.token.0;
+    // Codex filters the child's environment. The bridge must find the
+    // private control socket in the same runtime directory as this Cell.
     if toml {
         Secret(format!(
-            "[mcp_servers.lince]\ncommand = \"lince\"\nargs = [\"--mcp-stdio\"]\n[mcp_servers.lince.env]\nLINCE_MCP_PAIRING = \"{id}\"\nLINCE_MCP_TOKEN = \"{token}\"\n"
+            "[mcp_servers.lince]\ncommand = \"lince\"\nargs = [\"--mcp-stdio\"]\nenv_vars = [\"XDG_RUNTIME_DIR\"]\n[mcp_servers.lince.env]\nLINCE_MCP_PAIRING = \"{id}\"\nLINCE_MCP_TOKEN = \"{token}\"\n"
         ))
     } else {
+        let mut env = json!({"LINCE_MCP_PAIRING":id,"LINCE_MCP_TOKEN":token});
+        if let Ok(runtime) = std::env::var("XDG_RUNTIME_DIR") {
+            env["XDG_RUNTIME_DIR"] = runtime.into();
+        }
         Secret(
             json!({"mcpServers":{"lince":{"command":"lince","args":["--mcp-stdio"],
-            "env":{"LINCE_MCP_PAIRING":id,"LINCE_MCP_TOKEN":token}}}})
+            "env":env}}})
             .to_string(),
         )
     }

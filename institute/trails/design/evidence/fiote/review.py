@@ -36,11 +36,20 @@ key Escape
 wait gone button "Lince Fiote" in "To"
 click field "Message" in "Fiote Castle"'''))
 
-# Also exercise the provider that follows the hint on its first retry.
+# Keep the provider response identical for both ways of requesting just
+# the changed words. Also exercise the local model's create/save sequence.
 shopping = (cases / "fiote-shopping.case").read_text()
-write("shopping-retry", shopping.replace("case fiote_shopping", "case shopping_retry")
-      .replace('data "fiote-shopping"', 'data "shopping-retry"')
-      .replace("Keep my other edit.", "Use only the changed words."))
+for suffix, verb in (("retry", "Use"), ("send", "Send"), ("saved", "Send")):
+    walk = (shopping.replace("case fiote_shopping", f"case shopping_{suffix}")
+            .replace('data "fiote-shopping"', f'data "shopping-{suffix}"')
+            .replace("Keep my other edit.", f"{verb} only the changed words."))
+    if suffix == "saved":
+        # Both the save turn and the revision have three steps.
+        walk = (walk.replace("when I buy it.", "when I buy it. Save it as Pantry.")
+                .replace('wait for label "2 editable notes · 2 toggle buttons"',
+                         'wait for label "Saved a Custom Castle"')
+                .replace('button "Show 3 steps" in', 'button "Show 3 steps" #2 in'))
+    write(f"shopping-{suffix}", walk)
 
 
 protein = (cases / "fiote-protein.case").read_text()

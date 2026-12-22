@@ -19,6 +19,10 @@ async fn external_clients_restore_scopes_reject_stale_edits_and_revoke_the_liste
     let editor = &config["mcpServers"]["lince"];
     assert_eq!(editor["args"], json!(["--mcp-stdio"]));
     assert_eq!(&editor["env"]["LINCE_MCP_PAIRING"], id);
+    assert_eq!(
+        editor["env"]["XDG_RUNTIME_DIR"].as_str(),
+        std::env::var("XDG_RUNTIME_DIR").ok().as_deref()
+    );
     let token = editor["env"]["LINCE_MCP_TOKEN"].as_str().unwrap();
     assert!(transport::mcp::paired::valid_token(token));
     let (listing, toml) = host
@@ -26,7 +30,13 @@ async fn external_clients_restore_scopes_reject_stale_edits_and_revoke_the_liste
         .await
         .unwrap();
     let toml = toml.unwrap();
-    assert!(toml.0.contains("[mcp_servers.lince.env]") && toml.0.contains(token));
+    let (server, environment) = toml.0.split_once("[mcp_servers.lince.env]").unwrap();
+    assert!(
+        server
+            .lines()
+            .any(|line| line == r#"env_vars = ["XDG_RUNTIME_DIR"]"#)
+    );
+    assert!(environment.contains(token));
     assert!(!listing.to_string().contains(token));
 
     let update = json!({"op":"update","id":id,"revision":1,"name":"Editor",

@@ -45,7 +45,7 @@ use lince_worker::limits::Interfaces;
 use lince_worker::protocol::{Output, ToWorker};
 use lince_worker::{
     Adopt, Budget, CHILD_COMMAND, Cancel, ContentDir, Discard, Input, Job, JobResult, Launcher,
-    Limits, MIB, Outcome, Probe, Requirement, Staging, ToolJob, cgroup, frame,
+    Limit, Limits, MIB, Outcome, Probe, Requirement, Staging, ToolJob, cgroup, frame,
 };
 
 // The reference host unpacks the CI test and its worker side by side.
@@ -381,10 +381,39 @@ fn batch_solver_tmp_is_private_and_the_deck_is_read_only() {
     assert_eq!(fs::read(&private).unwrap(), b"other\n");
 }
 
+#[test]
+#[ignore = "requires delegated cgroups, user and mount namespaces, Landlock and taskset"]
+fn kicad_workers_inherit_only_the_reserved_cpu() {
+    use lince_worker::tool::kicad;
+
+    let parent = rustix::thread::sched_getaffinity(None).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let launcher = launcher(&dir.path().join("scratch"));
+    for adapter in [&kicad::NETLIST, &kicad::ERC, &kicad::DRC, &kicad::IPC2581] {
+        let mut request = tool_request(adapter.id, vec![], vec![]);
+        request.requirement = Requirement::Confined;
+        request.limits = adapter.limits;
+        request.readable = system_paths();
+        // Query the shim's inherited mask after exec. nproc can report the
+        // cgroup quota even when all host CPUs are visible to the process.
+        request.job = Job::Tool(ToolJob {
+            argv: vec!["-c".into(), "exec /usr/bin/taskset -pc $$".into()],
+            ..job()
+        });
+        let report = run(&launcher, request);
+        assert_eq!(report.status, Some(0), "{}", report.lines().join("\n"));
+        let line = std::str::from_utf8(&report.stdout).unwrap().trim();
+        let (_, list) = line.rsplit_once(':').expect("taskset CPU list");
+        let cpu: usize = list.trim().parse().expect("exactly one CPU");
+        assert!(parent.is_set(cpu), "{}: {line}", adapter.id);
+        assert_eq!(rustix::thread::sched_getaffinity(None).unwrap(), parent);
+    }
+}
+
 // ------------------------------------------------------------------ the exit a tool reaches
 
 #[test]
-fn any_exit_a_tool_reaches_completes_and_only_a_signal_fails() {
+fn numeric_exits_complete_unless_the_kernel_recorded_a_limit() {
     let none = cgroup::Counters::default();
     let outputs = vec![Output {
         name: "report".into(),
@@ -415,7 +444,19 @@ fn any_exit_a_tool_reaches_completes_and_only_a_signal_fails() {
         Outcome::Completed(JobResult::Tool { status: 0, .. })
     ));
 
-    // A signal is the other case, and the only one.
+    // The process can exit between the last poll and the pidfd notification.
+    // Even a successful exit must not publish a partial result in that race.
+    let full = cgroup::Counters {
+        process_limit_hits: 1,
+        ..none
+    };
+    for code in [0, 3, 255] {
+        assert_eq!(
+            tool_outcome(ExitStatus::from_raw(code << 8), full, "", outputs.clone()),
+            (Outcome::Stopped(Limit::Processes), None)
+        );
+    }
+
     let killed = ExitStatus::from_raw(9);
     let (failed, status) = tool_outcome(killed, none, "", outputs.clone());
     assert!(matches!(failed, Outcome::Failed(_)), "{}", failed.words());
@@ -424,6 +465,10 @@ fn any_exit_a_tool_reaches_completes_and_only_a_signal_fails() {
         oom_kills: 1,
         ..none
     };
+    assert_eq!(
+        tool_outcome(ExitStatus::from_raw(0), starved, "", outputs.clone()),
+        (Outcome::Stopped(Limit::Memory), None)
+    );
     assert_eq!(
         tool_outcome(killed, starved, "", outputs).0.words(),
         "stopped at its memory limit"

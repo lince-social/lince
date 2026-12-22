@@ -40,9 +40,9 @@
 //! - it reads **one** [`ConfinementReport`](crate::protocol::ConfinementReport) and then waits for
 //!   the process to exit, instead of waiting for an answer; the channel's end of file marks the
 //!   exec, not the end of the run;
-//! - the exit status comes from `wait`, and **any exit the tool reached completes**
-//!   ([`JobResult::Tool`]). A non-zero status is a finding, not a failure:
-//!   [`tool::interpret`](crate::tool::interpret) reads it, this module never does.
+//! - the exit status comes from `wait`. Absent a kernel limit, every numeric exit completes
+//!   ([`JobResult::Tool`]). Only [`tool::interpret`](crate::tool::interpret) decides what the
+//!   number means.
 
 use std::ffi::OsString;
 use std::fs;
@@ -944,8 +944,7 @@ impl Launcher {
             Ran::Exited(exit) => {
                 let outputs = declared_outputs_unless(&worker.staging, &request.outputs, &|| cancel.is_cancelled());
                 match tool_outcome(exit, worker.counters(), &shim_stderr, outputs) {
-                    // Any exit the tool reached completed, and this is the one place a tool's
-                    // outputs are adopted.
+                    // Only a completion can publish the tool's outputs.
                     (Outcome::Completed(JobResult::Tool { status, outputs }), _) => {
                         match staging::adopt_unless(&worker.staging, &outputs, store, &|| cancel.is_cancelled()) {
                             Ok(None) => (Outcome::Cancelled, None, Vec::new()),
@@ -957,7 +956,7 @@ impl Launcher {
                             Err(why) => (Outcome::Failed(why), Some(status), Vec::new()),
                         }
                     }
-                    // A signal: a limit or a fault, and nothing is adopted from either.
+                    // A signal or a limit recorded between the last poll and exit.
                     (outcome, status) => (outcome, status, Vec::new()),
                 }
             }
@@ -976,6 +975,10 @@ impl Launcher {
         {
             outcome = Outcome::Failed(why);
         }
+        let cause = match (&outcome, cause) {
+            (Outcome::Stopped(_), Cause::Finished) => Cause::Limit,
+            _ => cause,
+        };
         let cancelled = late_cancellation(cancel, cause, &outcome);
         counters.worker_memory_peak = worker.counters().memory_peak;
         worker.remove();
@@ -1200,13 +1203,10 @@ fn cancellation(cancel: &Cancel) -> (Instant, Duration) {
 
 /// The outcome of an exit a **tool** reached, and the status to report with it.
 ///
-/// Public because it is the rule most likely to be got wrong, and a test proves it here without a
-/// kernel, a shim or a tool: **any exit the tool reached completed, zero or not**.
-/// `kicad-cli --exit-code-violations` exits non-zero exactly when it worked and found something,
-/// so reading the number is the adapter layer's decision
-/// ([`tool::interpret`](crate::tool::interpret)); this module only reports it. A signal is the
-/// other case, and the only one: there [`classify`] says whether a limit ended the tool (memory,
-/// the process count, the system-call filter, CPU time) or whether it broke.
+/// A failed thread creation can make KiCad exit before the next poll of `pids.events`.
+/// Check the leaf's final counters before adopting anything, even on a numeric exit.
+/// Without a limit, `kicad-cli --exit-code-violations` may legitimately exit non-zero.
+/// Interpreting that number remains [`tool::interpret`](crate::tool::interpret)'s job.
 pub fn tool_outcome(
     status: ExitStatus,
     counters: cgroup::Counters,
@@ -1214,11 +1214,11 @@ pub fn tool_outcome(
     outputs: Vec<Output>,
 ) -> (Outcome, Option<i32>) {
     match status.code() {
-        Some(status) => (
+        Some(status) if counters.process_limit_hits == 0 && counters.oom_kills == 0 => (
             Outcome::Completed(JobResult::Tool { status, outputs }),
             Some(status),
         ),
-        None => (classify(status, counters, stderr), None),
+        _ => (classify(status, counters, stderr), None),
     }
 }
 
@@ -1764,7 +1764,7 @@ impl Worker {
             (ran, Some(enforcement.clone()), now, cause, Duration::ZERO)
         };
         match ended {
-            // Any exit the tool reached is the tool finishing, whatever the number says.
+            // tool_outcome checks the final kernel counters after descendants exit.
             Ended::Exited(status) => decided(Ran::Exited(status), Cause::Finished),
             Ended::Shim(why) => decided(Ran::Decided(Outcome::Failed(why)), Cause::Fault),
             Ended::Gone => decided(

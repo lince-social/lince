@@ -198,7 +198,8 @@ async fn turn(
 ) -> Result<String, String> {
     let mut definitions = tools.definitions();
     definitions.retain(|definition| definition.name != receipts::READ_TOOL_OUTPUT);
-    let mut wording = wording::Wording::focus(&messages, &mut definitions);
+    let requested = wording::Request::from_messages(&messages);
+    let mut wording = wording::Wording::focus(&messages, &mut definitions, &requested);
     let tool_outputs = if definitions.is_empty() {
         None
     } else {
@@ -225,6 +226,7 @@ async fn turn(
     let mut workspace_frame: Option<Message> = None;
     let mut rejected_changes = std::collections::VecDeque::new();
     let mut workspace_attempts = WorkspaceAttempts::default();
+    let mut unverified_edit = false;
     let mut errors = ToolErrors::default();
     let mut force_compact = false;
     let mut overflow_retried = false;
@@ -248,7 +250,7 @@ async fn turn(
         let progress = Prefix {
             text: &text,
             output,
-            defer: wording.is_some(),
+            defer: wording.is_some() || unverified_edit,
         };
         let limit = provider.stream_timeout();
         let reply = tokio::select! {
@@ -284,15 +286,19 @@ async fn turn(
             used.is_some_and(|used| used >= capacity.saturating_mul(4) / 5)
         });
         progress.update(&reply.text).await?;
-        if let Some(focus) = &mut wording
-            && reply.calls.is_empty()
-        {
-            if let Some(partial) = focus.partial.take() {
-                reply.text = partial;
-            }
+        if reply.calls.is_empty() && (wording.is_some() || unverified_edit) {
+            // A rejection is authoritative even when the request needed
+            // other tools as well and never used the narrow menu.
+            reply.text = wording.as_ref().map_or_else(
+                || {
+                    "I couldn't verify the last canvas edit. Check the steps before retrying."
+                        .into()
+                },
+                wording::Wording::finish,
+            );
             output.update(&reply.text).await?;
             text = reply.text.clone();
-        } else if wording.is_none() && !reply.text.is_empty() {
+        } else if wording.is_none() && !unverified_edit && !reply.text.is_empty() {
             if !text.is_empty() {
                 text.push_str("\n\n");
             }
@@ -356,8 +362,18 @@ async fn turn(
                 );
             let op = (call.name == "lince_workspace")
                 .then(|| call.arguments["op"].as_str().unwrap_or_default().to_owned());
+            let inspect_current =
+                op.as_deref() == Some("inspect") && call.arguments.get("subject").is_none();
             let blocked = if errors.exhausted() || wording.as_ref().is_some_and(|w| w.exhausted()) {
                 Some("Skipped because this turn reached its retry limit.")
+            } else if op.as_deref() == Some("edit")
+                && !requested.permits_replacement(&call.arguments["pieces"])
+            {
+                // from_text is a freshness check. It cannot grant a model
+                // permission to replace a hand edit, even with all tools open.
+                Some(
+                    "A note was edited on the canvas. Nothing changed. Retry the whole edit leaving out notes marked edited_since_write unless the person explicitly names the current and replacement words.",
+                )
             } else if wording.is_some() && !single {
                 Some("Inspect first, then send all wording changes in a single edit call.")
             } else if call.name != receipts::READ_TOOL_OUTPUT {
@@ -383,10 +399,26 @@ async fn turn(
             };
             workspace_frame = observation(provider, &call.name, &mut result);
             errors.record(result["ok"] == false || result["result"]["success"] == false);
+            // Even without a usable prior turn (e.g. after compaction),
+            // recognize a literal follow-up from a fresh consented read.
+            if wording.is_none()
+                && single
+                && inspect_current
+                && result["ok"] == true
+                && result["result"]["replayed"] != true
+                && requested.refers_to(&result["result"])
+            {
+                wording = Some(wording::Wording::new(&requested));
+            }
             if let Some(focus) = &mut wording {
                 confirmation = focus.observe(op.as_deref().unwrap_or_default(), &result);
             }
             if call.name == "lince_workspace" {
+                if op.as_deref() == Some("edit") {
+                    unverified_edit = result["ok"] != true
+                        || result["result"]["verified"] != true
+                        || result["result"]["replayed"] == true;
+                }
                 workspace_attempts.record(workspace_write, &result);
                 if kept_edits && result["ok"] == true {
                     result["kept_hand_edits"] = true.into();
@@ -471,7 +503,7 @@ async fn turn(
             );
         }
         if errors.exhausted() || wording.as_ref().is_some_and(|w| w.exhausted()) {
-            return Err("Fiote stopped after repeated tool attempts without progress. Check the steps and retry with one specific change. Completed operations remain saved.".into());
+            return Err("No progress after repeated tool attempts. Check the steps and retry with one specific change. Completed operations remain saved.".into());
         }
     }
 }
@@ -1037,7 +1069,10 @@ mod workspace_tests {
         )
         .await
         .unwrap_err();
-        assert!(error.contains("repeated tool attempts") && error.contains("bad3"));
+        assert!(
+            error.starts_with("No progress after repeated tool attempts.")
+                && error.contains("bad3")
+        );
         let mut errors = ToolErrors::default();
         for _ in 0..6 {
             errors.record(false);

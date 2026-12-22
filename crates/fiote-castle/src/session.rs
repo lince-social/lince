@@ -975,16 +975,17 @@ impl ModelOffer {
 
 /// What will answer now. Keep this separate from the saved thread choice:
 /// reading the Fiote's defaults or changing Chat only must never pin them.
-struct ThreadModel<'a> {
-    account: &'a str,
-    model: &'a str,
-    reasoning: Option<&'a str>,
+#[derive(Clone, PartialEq)]
+struct ThreadModel {
+    account: String,
+    model: String,
+    reasoning: Option<String>,
     fast: bool,
     overridden: bool,
 }
 
-impl<'a> ThreadModel<'a> {
-    fn resolve(accounts: &'a Value, roster: &'a [Value], fiote: &str, choice: &'a Value) -> Self {
+impl ThreadModel {
+    fn resolve(accounts: &Value, roster: &[Value], fiote: &str, choice: &Value) -> Self {
         let own = roster
             .iter()
             .find(|f| text(f, "record") == fiote)
@@ -1005,13 +1006,13 @@ impl<'a> ThreadModel<'a> {
             account
         };
         Self {
-            account,
+            account: account.to_owned(),
             model: if model.is_empty() {
-                text(own, "model")
+                text(own, "model").to_owned()
             } else {
-                model
+                model.to_owned()
             },
-            reasoning: settings["reasoning"].as_str(),
+            reasoning: settings["reasoning"].as_str().map(str::to_owned),
             fast: settings["fast"] == true,
             overridden,
         }
@@ -1133,7 +1134,7 @@ fn thread_model_picker(
     w: &mut World,
     parent: NodeIdx,
     name: &str,
-    selected: &ThreadModel<'_>,
+    selected: &ThreadModel,
     offers: &Rc<[ModelOffer]>,
     choose: impl Fn(&mut World, &ModelOffer) + 'static,
 ) {

@@ -1635,7 +1635,12 @@ fn menu(
         popover_visual(),
     );
     look::block_input(w, frame);
-    let search = field(w, frame, &format!("Search {name}"), "", 256);
+    let search_name = format!("Search {name}");
+    let search = if matches!(&follow, Source::Models(_)) {
+        hinted(w, frame, &search_name, "Search by name, ID or account", 256)
+    } else {
+        field(w, frame, &search_name, "", 256)
+    };
     if let Source::Models(panel) = &follow {
         guard(w, frame);
         let buttons = buttons(w, frame);
@@ -1700,6 +1705,7 @@ fn menu(
         }
         w.untrack(|w| {
             let all = choices(w);
+            let had_choices = !all.is_empty();
             let mut made = Vec::new();
             for choice in all.into_iter().filter(|c| {
                 query.is_empty()
@@ -1771,21 +1777,7 @@ fn menu(
                 let message = match &follow {
                     Source::Models(p) => {
                         let accounts = w.get(p.settings.accounts);
-                        let rows = array(&accounts["accounts"]);
-                        if rows.is_empty() {
-                            "Connect an account in Providers."
-                        } else if rows.iter().all(|a| {
-                            matches!(
-                                text(a, "state"),
-                                "sign-in-again" | "pending" | "plan-unavailable"
-                            )
-                        }) {
-                            "Finish sign-in in Providers."
-                        } else if rows.iter().all(|a| array(&a["models"]).is_empty()) {
-                            "No catalog yet. Refresh or enter an ID in Providers."
-                        } else {
-                            "No matching model. Refresh or add an ID in Providers."
-                        }
+                        super::empty_models(array(&accounts["accounts"]), had_choices)
                     }
                     _ => "Nothing matches",
                 };

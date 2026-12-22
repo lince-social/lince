@@ -577,6 +577,66 @@ pub(super) fn update_accounts(p: &Panel, w: &mut World, rows: &Value) {
     }
 }
 
+fn can_refresh_models(account: &Value) -> bool {
+    text(account, "route") == "model"
+        && matches!(text(account, "state"), "ready" | "answered" | "unreachable")
+}
+
+/// An installed agent or an external tools connection cannot supply a model catalog.
+fn empty_models(accounts: &[Value], had_choices: bool) -> &'static str {
+    let mut models = accounts.iter().filter(|a| text(a, "route") == "model");
+    let needs_sign_in = models
+        .clone()
+        .any(|a| matches!(text(a, "state"), "sign-in-again" | "pending"));
+    if had_choices && needs_sign_in {
+        "No match. Some accounts need sign-in in Providers."
+    } else if had_choices {
+        "No matching model. Refresh or add an ID in Providers."
+    } else if accounts.iter().any(can_refresh_models) {
+        "No catalog yet. Refresh or enter an ID in Providers."
+    } else if needs_sign_in {
+        "Finish sign-in in Providers."
+    } else if models.any(|a| text(a, "state") == "plan-unavailable") {
+        "Plan unavailable. Check your account in Providers."
+    } else {
+        "Connect an account in Providers."
+    }
+}
+
+#[test]
+fn model_search_distinguishes_expired_accounts_from_missing_matches() {
+    let agent = json!({"route":"harness","state":"ready"});
+    let expired = json!({"route":"model","state":"sign-in-again","models":[{"id":"old"}]});
+    let ready = json!({"route":"model","state":"ready"});
+    assert_eq!(
+        empty_models(std::slice::from_ref(&agent), false),
+        "Connect an account in Providers."
+    );
+    assert_eq!(
+        empty_models(&[agent, expired.clone()], false),
+        "Finish sign-in in Providers."
+    );
+    assert_eq!(
+        empty_models(&[expired.clone(), ready.clone()], true),
+        "No match. Some accounts need sign-in in Providers."
+    );
+    assert_eq!(
+        empty_models(&[expired, ready.clone()], false),
+        "No catalog yet. Refresh or enter an ID in Providers."
+    );
+    assert_eq!(
+        empty_models(&[ready], true),
+        "No matching model. Refresh or add an ID in Providers."
+    );
+    assert_eq!(
+        empty_models(
+            &[json!({"route":"model","state":"plan-unavailable"})],
+            false
+        ),
+        "Plan unavailable. Check your account in Providers."
+    );
+}
+
 /// Model menus read the saved list immediately. Refresh only old catalogs
 /// on open, and never start ACP programs or send an inference request.
 fn refresh_models(p: &Rc<Panel>, w: &mut World, force: bool) {
@@ -587,10 +647,7 @@ fn refresh_models(p: &Rc<Panel>, w: &mut World, force: bool) {
     let now = chrono::Utc::now();
     let ids: Vec<String> = parts::array(&accounts["accounts"])
         .iter()
-        .filter(|a| {
-            text(a, "route") == "model"
-                && matches!(text(a, "state"), "ready" | "answered" | "unreachable")
-        })
+        .filter(|a| can_refresh_models(a))
         .filter(|a| {
             force
                 || chrono::DateTime::parse_from_rfc3339(text(a, "catalog_at")).map_or(true, |at| {
@@ -604,7 +661,7 @@ fn refresh_models(p: &Rc<Panel>, w: &mut World, force: bool) {
         w.set(
             note,
             if force {
-                "Check sign-in in Providers."
+                "No connected account to refresh."
             } else {
                 ""
             }

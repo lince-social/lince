@@ -98,7 +98,9 @@ expect button "Save changes" in "Fiote" absent
 #    gives the keyboard back to Model.
 click combo "Model" in "Fiote"
 wait for field "Search Model" in "Model choices" focused
-expect any "Nothing matches" in "Model choices" shown
+expect any "Connect an account in Providers." in "Model choices" shown
+expect button "Providers" in "Model choices" shown
+expect button "Refresh models" in "Model choices" shown
 key Escape
 wait for combo "Model" in "Fiote" focused
 expect field "Search Model" absent

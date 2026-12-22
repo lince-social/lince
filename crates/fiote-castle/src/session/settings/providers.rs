@@ -732,6 +732,7 @@ fn facts(m: &Value) -> String {
 fn preference(p: &Rc<Panel>, w: &mut World, request: &str, fields: Value, message: &'static str) {
     let panel = p.clone();
     let action = p.settings.begin_provider_action();
+    w.set(p.settings.note, "Saving…".into());
     ask(p, w, request, fields, move |w, reply| {
         if let Ok(s) = &reply {
             super::update_accounts(&panel, w, &s.visible["accounts"]);
@@ -781,7 +782,7 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let manual = look::column(w, s, 8.);
     only_when(w, manual, move |w| !w.read(failed));
     let panel = p.clone();
-    let typed_id = field(w, manual, "Unlisted model ID", "", 256);
+    let typed_id = hinted(w, manual, "Unlisted model ID", "Unlisted model ID", 256);
     let actions = buttons(w, manual);
     action(w, actions, "Add model ID", move |w| {
         let model = look::field_text(w, typed_id);
@@ -1560,6 +1561,37 @@ mod tests {
                 }),
             );
         (stage, host.get().unwrap().clone())
+    }
+
+    #[test]
+    fn pending_sign_in_can_be_reopened_or_copied_only_while_active() {
+        let (mut stage, panel) = service_stage([680., 520.]);
+        let opened = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let calls = opened.clone();
+        stage.w().set_ext(Rc::new(Browser(Rc::new(move |_, url, _| {
+            calls.borrow_mut().push(url.to_owned());
+        }))));
+        stage.w().set(panel.settings.providers, Providers::List);
+        stage.pump();
+        assert!(stage.find(Role::Button, "Copy link").is_none());
+
+        let link = "https://example.invalid/login?state=test&step=1";
+        let login = panel.settings.login;
+        stage.w().set(login, Some(("design".into(), link.into())));
+        stage.pump();
+        stage.click(Role::Button, "Open again").unwrap();
+        stage.pump();
+        assert_eq!(opened.borrow().as_slice(), [link]);
+        stage.click(Role::Button, "Copy link").unwrap();
+        stage.pump();
+        assert!(stage.w().selections.values().any(|s| s.as_ref() == link));
+        assert!(stage.find(Role::Button, "Cancel").is_some());
+
+        stage.w().set(login, None);
+        stage.pump();
+        for action in ["Open again", "Copy link", "Cancel"] {
+            assert!(stage.find(Role::Button, action).is_none(), "{action}");
+        }
     }
 
     #[test]

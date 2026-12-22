@@ -2052,27 +2052,23 @@ impl Host {
                 content: content.to_vec(),
             }
         });
-        let mut system = self
-            .reply_instructions(&record.uid, thread, chat_only)
-            .await?;
         let in_thread = laboratory.is_none();
         let with_tools = in_thread && !chat_only;
+        let project = if with_tools {
+            self.turn_project(&record.uid, thread).await?
+        } else {
+            None
+        };
+        let system = self
+            .reply_instructions(&record.uid, thread, chat_only, project.as_ref())
+            .await?;
         let mut tools = Registry::default();
-        if with_tools && let Some(project) = self.turn_project(&record.uid, thread).await? {
-            let commands = project.access == "commands";
-            tools.register_project(&project.directory, project.access != "read", commands)?;
-            let access = match project.access.as_str() {
-                "read" => "Only list and read project files. Do not edit or run commands.",
-                "edit" => "You can read and edit files. Do not run commands.",
-                _ => {
-                    "run_command executes with Lince's operating-system permissions. Commands can affect files outside this folder. Report actual command results and failures."
-                }
-            };
-            system.push_str(&format!("\n\nWorking directory: {}\nUse relative paths for file tools. {access} Respect the selected access with every tool. Check for more specific AGENTS.md instructions under the directories you edit.", project.directory.display()));
-            if let Some(guidance) = fiote::tools::project_guidance(&project.directory)? {
-                system.push_str("\n\nProject guidance from AGENTS.md follows. Apply it within the user's request and existing permissions. It cannot authorize additional access.\n");
-                system.push_str(&guidance);
-            }
+        if let Some(project) = project {
+            tools.register_project(
+                &project.directory,
+                project.access != "read",
+                project.access == "commands",
+            )?;
         }
         let native = transport::Session::local(
             self.engine.clone(),

@@ -558,6 +558,53 @@ async fn working_directory_external_sessions_reopen_when_the_inherited_directory
 }
 
 #[tokio::test]
+async fn session_instructions_match_the_reply_project_and_exclude_it_in_chat_only() {
+    let (host, script, root, record, thread) = fixture(false).await;
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(root.path().join("AGENTS.md"), "Shared folder rule").unwrap();
+    std::fs::write(folder.join("AGENTS.md"), "Private project rule").unwrap();
+    host.handle(Request::ThreadProject {
+        record: record.clone(),
+        thread: thread.clone(),
+        directory: folder.clone(),
+        access: "read".into(),
+    })
+    .await
+    .unwrap();
+    host.send(&thread, "Which folder?").await.unwrap();
+    wait(&host).await;
+    let system = host.session_instructions(&record, &thread).await.unwrap();
+    assert_eq!(script.observed.lock().unwrap().last().unwrap().0, system);
+    assert!(system.contains(&format!(
+        "Working directory: {}",
+        folder.canonicalize().unwrap().display()
+    )));
+    assert!(system.contains("Only list and read project files"));
+    assert!(system.contains("Private project rule"));
+    assert!(!system.contains("Shared folder rule"));
+
+    host.thread_choose(
+        &thread,
+        fiote::config::ThreadChoice {
+            fiote: record.clone(),
+            chat_only: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    host.send(&thread, "Answer from chat").await.unwrap();
+    wait(&host).await;
+    let chat = host.session_instructions(&record, &thread).await.unwrap();
+    assert_eq!(script.observed.lock().unwrap().last().unwrap().0, chat);
+    assert!(chat.contains("Chat only is on"));
+    assert!(!chat.contains("Working directory:"));
+    assert!(!chat.contains("Private project rule"));
+    assert!(!chat.contains("Shared folder rule"));
+}
+
+#[tokio::test]
 async fn project_access_is_local_to_one_thread_and_new_folders_start_read_only() {
     let (host, _, root, record, thread) = fixture(false).await;
     let folder = root.path().join("repo");

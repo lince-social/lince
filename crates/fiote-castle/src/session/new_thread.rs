@@ -770,7 +770,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                 let selected =
                     ThreadModel::resolve(&accounts, saved, id, choice.unwrap_or(&Value::Null));
                 let at = selected.index(&all);
-                let thinking = selected.reasoning;
+                let thinking = selected.reasoning.as_deref();
                 if thinking.is_some() || at.is_some_and(|i| !all[i].levels.is_empty()) {
                     words(
                         w,
@@ -790,7 +790,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                         if selected.model.is_empty() {
                             "Its model"
                         } else {
-                            selected.model
+                            &selected.model
                         },
                     );
                 } else {
@@ -1502,7 +1502,7 @@ mod tests {
         let model = ThreadModel::resolve(&accounts, array(&roster), "design", &chat);
         assert!(!model.overridden);
         assert_eq!(model.index(&models), Some(1));
-        assert_eq!(model.reasoning, Some("high"));
+        assert_eq!(model.reasoning.as_deref(), Some("high"));
         assert!(model.fast);
     }
 

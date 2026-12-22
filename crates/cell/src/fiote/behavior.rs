@@ -1,7 +1,7 @@
 // non-lean-yet
 
 use super::*;
-use fiote::config::{Behavior, FioteChoice, PromptSource};
+use fiote::config::{Behavior, FioteChoice, Project, PromptSource};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
@@ -559,11 +559,30 @@ impl Host {
         record: &str,
         thread: &str,
     ) -> Result<String, String> {
-        let mut system = self.reply_instructions(record, thread, false).await?;
-        if store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
-            .await
-            .map_err(|error| error.to_string())?
-            .is_none()
+        let in_thread =
+            store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
+                .await
+                .map_err(|error| error.to_string())?
+                .is_none();
+        let agent = self
+            .load(record)?
+            .is_some_and(|config| config.agent.is_some());
+        let chat_only = in_thread
+            && !agent
+            && self
+                .thread_choice(thread, record)?
+                .is_some_and(|c| c.chat_only);
+        let project = if in_thread && !agent && !chat_only {
+            self.turn_project(record, thread).await?
+        } else {
+            None
+        };
+        let mut system = self
+            .reply_instructions(record, thread, chat_only, project.as_ref())
+            .await?;
+        // An ACP program uses its own launch folder and manages its own tools.
+        if in_thread
+            && agent
             && let Some((directory, _)) = self.effective_working_directory(record).await?
         {
             system.push_str(&format!("\n\nWorking directory: {}\nFile tools use paths relative to this directory. run_command executes shell commands in this directory with the same operating-system permissions as Lince; the working directory is not a filesystem sandbox. Use these tools to inspect, edit and test the project when requested. Read project instructions such as AGENTS.md before changing project files. Commands may change files; report their actual results and failures.", directory.display()));
@@ -576,6 +595,7 @@ impl Host {
         record: &str,
         thread: &str,
         chat_only: bool,
+        project: Option<&Project>,
     ) -> Result<String, String> {
         let value = match self.instruction_snapshot(thread, record)? {
             Some(value) if value["fiote"] == record => value,
@@ -633,6 +653,20 @@ impl Host {
                 .take(8)
             {
                 system.push_str(&format!("\nConversation Record {}: {}. Read its current description and properties with Lince tools when relevant.", parent.uid, parent.head));
+            }
+        }
+        if let Some(project) = project {
+            let access = match project.access.as_str() {
+                "read" => "Only list and read project files. Do not edit or run commands.",
+                "edit" => "You can read and edit files. Do not run commands.",
+                _ => {
+                    "run_command executes with Lince's operating-system permissions. Commands can affect files outside this folder. Report actual command results and failures."
+                }
+            };
+            system.push_str(&format!("\n\nWorking directory: {}\nUse relative paths for file tools. {access} Respect the selected access with every tool. Check for more specific AGENTS.md instructions under the directories you edit.", project.directory.display()));
+            if let Some(guidance) = fiote::tools::project_guidance(&project.directory)? {
+                system.push_str("\n\nProject guidance from AGENTS.md follows. Apply it within the user's request and existing permissions. It cannot authorize additional access.\n");
+                system.push_str(&guidance);
             }
         }
         Ok(system)

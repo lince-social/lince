@@ -120,6 +120,18 @@ wait for row "Scripted Careful*/v1/blue" in "Model choices"
 wait for row "Scripted Careful*/v1/green" in "Model choices"
 wait rest
 snapshot "accounts"
+# Refresh both catalogs without losing the search or merging identical IDs.
+type "missing-model"
+wait for any "No matching model. Refresh or add an ID in Providers." in "Model choices"
+key Ctrl+A
+type "careful-2"
+wait for row "Scripted Careful*/v1/blue" in "Model choices"
+click button "Refresh models" in "Model choices"
+wait for label "Model discovery" in "Model choices" value "Models refreshed."
+expect field "Search Model" in "Model choices" value "careful-2"
+expect row "Scripted Brisk*" in "Model choices" absent
+expect row "Scripted Careful*/v1/blue" in "Model choices" shown
+expect row "Scripted Careful*/v1/green" in "Model choices" shown
 click row "Scripted Careful*/v1/green" in "Model choices"
 wait for combo "Model" in "Fiote Castle" value "Scripted Careful*/v1/green"
 wait for button "Save changes" in "Fiote Castle"
@@ -228,3 +240,29 @@ wait for label "Account status" in "Fiote Castle" value "Key replaced."
 click button "Send a test message" in "Fiote Castle"
 wait for label "Account status" in "Fiote Castle" value "Test reply · *"
 expect button "Replace key" in "Fiote Castle" shown
+
+# A nickname and an unlisted ID belong only to the account where they were added.
+click field "Account name" in "Fiote Castle"
+type "Shared account"
+click button "Save account name" in "Fiote Castle"
+wait for label "Custom endpoint */v1/keyed*Shared account" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "Account name saved."
+click field "Unlisted model ID" in "Fiote Castle"
+type "fresh-manual-id"
+click button "Add model ID" in "Fiote Castle"
+wait for button "fresh-manual-id" in "Fiote Castle"
+wait for label "Account status" in "Fiote Castle" value "ID added.*"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Change model for Design" in "Fiote Castle"
+click button "Change model for Design" in "Fiote Castle"
+wait for field "Search Model" in "Model choices" focused
+type "ShArEd"
+wait for row "Scripted Careful*/v1/keyed*Shared account" in "Model choices"
+expect row "Scripted Careful*/v1/blue" in "Model choices" absent
+click button "Refresh models" in "Model choices"
+wait for label "Model discovery" in "Model choices" value "Models refreshed."
+expect field "Search Model" in "Model choices" value "ShArEd"
+expect row "fresh-manual-id*Shared account*unverified" in "Model choices" shown
+click button "Providers" in "Model choices"
+wait gone field "Search Model" in "Model choices"
+wait for button "Custom endpoint */v1/keyed*Shared account" in "Fiote Castle"

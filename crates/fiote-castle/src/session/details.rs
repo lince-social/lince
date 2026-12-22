@@ -70,7 +70,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 .unwrap_or_default(),
         })
     });
-    let accounts = p.accounts;
     let content = w.node(
         page,
         NodeKind::Box,
@@ -82,31 +81,49 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     look::status(w, page, "Fiote conversation status", move |w| w.get(note));
     let pick: FolderPick = Rc::default();
     folder_granted(p, w, &pick);
+    // A dashboard or usage update can arrive between press and release. Only
+    // rebuild the model controls when the choices they display actually change.
+    let part = section(w, content, "Who answers");
+    let controls = look::column(w, part, 0.);
+    let accounts = p.accounts;
+    let speaker_rows = w.memo(move |w| {
+        let status = w.read(shown)?;
+        let v = &status.visible;
+        let accounts = w.get(accounts);
+        let rows = speakers(v, &accounts);
+        Some((rows, accounts, automatic(v)))
+    });
     let panel = p.clone();
+    let id = thread.clone();
     w.effect(move |w| {
-        let Some(s) = w.read(shown) else {
+        let Some((rows, accounts, automatic)) = w.read(speaker_rows) else {
             return;
         };
-        let accounts = w.get(accounts);
         w.untrack(|w| {
-            let v = &s.visible;
-            let fiotes = answering(v);
-            let has_record = !text(v, "record").is_empty();
-            let part = section(w, content, "Who answers");
-            usage::doing(w, part, v, &thread);
-            if fiotes.is_empty() {
+            if rows.is_empty() {
                 caption(
                     w,
-                    part,
-                    if automatic(v) {
+                    controls,
+                    if automatic {
                         "Lince picks who answers."
                     } else {
                         "No Fiote answers in this thread. Choose one in To."
                     },
                 );
             } else {
-                choices(&panel, w, part, v, &accounts, &thread, &fiotes);
+                choices(&panel, w, controls, &accounts, &id, rows);
             }
+        });
+    });
+    let panel = p.clone();
+    w.effect(move |w| {
+        let Some(s) = w.read(shown) else {
+            return;
+        };
+        w.untrack(|w| {
+            let v = &s.visible;
+            let has_record = !text(v, "record").is_empty();
+            usage::doing(w, part, v, &thread);
             // A model choice belongs to a speaker in the thread. Folders,
             // instructions and outside access require a specific Record.
             if has_record {
@@ -202,6 +219,60 @@ fn answering(s: &Value) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+#[test]
+fn reset_button_survives_a_late_dashboard_but_tracks_real_choice_changes() {
+    let host = Rc::new(std::cell::OnceCell::new());
+    let mounted = host.clone();
+    let status = |choice: Value| {
+        Arc::new(Status {
+            visible: json!({
+                "fiotes":[{"record":"design","title":"Design"}],
+                "recipients":[{"id":"design"}],
+                "thread_choices":[choice]
+            }),
+            tokens: BTreeMap::new(),
+        })
+    };
+    let mut stage = test_stage(
+        [720., 540.],
+        Rc::new(move |w, item, root| {
+            let p = Panel::new(w, item, "design", "thread", "");
+            p.data.replace(Some(status(json!({
+                "fiote":"design","account":"work","model":"fast","chat_only":true
+            }))));
+            w.set(
+                p.accounts,
+                Rc::new(json!([{
+                    "id":"work","route":"model","used_by":["design"],"models":[{"id":"fast"}]
+                }])),
+            );
+            show(&p, w, root);
+            assert!(mounted.set(p).is_ok());
+        }),
+    );
+    let p = host.get().unwrap();
+    let button = "Use Fiote's settings again";
+    let reset = stage.find(Role::Button, button).unwrap();
+    let [x, y, width, height] = stage.node_rect(reset).unwrap();
+    let point = [x + width / 2., y + height / 2.];
+    let before = stage.hit(point).unwrap();
+    let dashboard = Arc::new(Status {
+        visible: json!({"fiotes":[{"record":"design","title":"Design",
+            "dashboard":{"ready":true,"enabled":true,"model":"careful"}}]}),
+        tokens: BTreeMap::new(),
+    });
+    stage.w().set(p.dashboards, Some(dashboard));
+    stage.pump();
+    let after = stage.hit(point).unwrap();
+    assert_eq!((before.1, before.2), (after.1, after.2));
+    stage.click(Role::Button, button).unwrap();
+    p.data
+        .replace(Some(status(json!({"fiote":"design","chat_only":true}))));
+    stage.w().notify(p.redraw.id);
+    stage.pump();
+    assert!(stage.find(Role::Button, button).is_none());
 }
 
 #[test]
@@ -400,6 +471,36 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
     agent::folders(p, w, part, s);
 }
 
+#[derive(Clone, PartialEq)]
+struct Speaker {
+    fiote: String,
+    name: String,
+    stored: Value,
+    selected: ThreadModel,
+    lacks: Option<Lacks>,
+}
+
+fn speakers(s: &Value, accounts: &Value) -> Vec<Speaker> {
+    let no_account = accounts.as_array().is_some_and(Vec::is_empty);
+    answering(s)
+        .into_iter()
+        .map(|(fiote, name)| {
+            let stored = array(&s["thread_choices"])
+                .iter()
+                .find(|c| text(c, "fiote") == fiote)
+                .cloned()
+                .unwrap_or_else(|| json!({"fiote":fiote}));
+            Speaker {
+                selected: ThreadModel::resolve(accounts, array(&s["fiotes"]), &fiote, &stored),
+                lacks: Lacks::of(s, &fiote, no_account),
+                fiote,
+                name,
+                stored,
+            }
+        })
+        .collect()
+}
+
 /// Each Fiote that answers here with its model, thinking and speed in this thread (Fiote.md,
 /// Thread details: Who answers); choosing another model, thinking or speed changes this thread
 /// from its next reply, and **Use Fiote's settings again** goes back to the Fiote's own.
@@ -407,27 +508,27 @@ fn choices(
     p: &Rc<Panel>,
     w: &mut World,
     part: NodeIdx,
-    s: &Value,
     accounts: &Value,
     thread: &str,
-    fiotes: &[(String, String)],
+    rows: Vec<Speaker>,
 ) {
     let body = operator_group(w, part);
-    for (fiote, name) in fiotes {
+    for Speaker {
+        fiote,
+        name,
+        stored,
+        selected,
+        lacks,
+    } in rows
+    {
         let (fiote, name) = (fiote.as_str(), name.as_str());
-        let stored = array(&s["thread_choices"])
-            .iter()
-            .find(|c| text(c, "fiote") == fiote)
-            .cloned()
-            .unwrap_or_else(|| json!({"fiote":fiote}));
-        let selected = ThreadModel::resolve(accounts, array(&s["fiotes"]), fiote, &stored);
         let chat_only = stored["chat_only"] == true;
         let can_choose_chat = chat_only || uses_model(accounts, fiote);
-        let shown_model = match selected.model {
+        let shown_model = match selected.model.as_str() {
             "" => "Its own model",
             model => model,
         };
-        let thinking = selected.reasoning.unwrap_or("Automatic");
+        let thinking = selected.reasoning.as_deref().unwrap_or("Automatic");
         let speed = if selected.fast {
             "Fast"
         } else {
@@ -453,8 +554,6 @@ fn choices(
         );
         // A Fiote that can't answer says what it lacks, in Settings' words, not settings it
         // doesn't have (its repairs follow under it).
-        let no_account = accounts.as_array().is_some_and(Vec::is_empty);
-        let lacks = Lacks::of(s, fiote, no_account);
         let summary = match lacks {
             Some(lacks) => lacks.state(),
             None => format!("{shown_model} · {thinking} thinking · {speed}"),

@@ -229,7 +229,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     header(p, w, top, record, status, pictured, model_at.clone());
     super::parts::status(w, top, "Fiote settings status", p.settings.note);
     who(p, w, body, record, status, pictured, &picking);
-    uses(p, w, body, record, &model_at);
+    uses(p, w, body, record, model_at.clone());
     // Choose from its row in the list: the page opens at its Model picker.
     if p.settings.choose_model.borrow().as_deref() == Some(record) {
         p.settings.choose_model.replace(None);
@@ -241,8 +241,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
             if !w.read(ready) {
                 return;
             }
-            let at = model_at.get();
-            let id = w.after(16_000_000, move |w| open_picker(w, at));
+            let at = model_at.clone();
+            let id = w.after(16_000_000, move |w| open_picker(w, at.get()));
             w.on_cleanup(move |w| w.cancel_timer(id));
         });
     }
@@ -476,7 +476,9 @@ fn status_line(
             )
         });
         let Some((model, on, changed)) = staged else {
-            return saved;
+            // The dashboard can arrive before the editable settings. Its
+            // Choose and Turn on actions both need a draft to write to.
+            return "";
         };
         if matches!(saved, "Working" | "Ready") && !changed {
             saved
@@ -838,8 +840,31 @@ fn model_of(p: &Panel, w: &mut World, record: &str) -> (Value, Value) {
 }
 
 /// What it uses: one picker of every account's models, then thinking and speed when offered.
-fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: &Cell<NodeIdx>) {
+fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: Rc<Cell<NodeIdx>>) {
     let s = section(w, body, "What it uses");
+    // A catalog can already be cached while a new Fiote is still loading.
+    // Mount the picker once the draft exists so a press can never be lost
+    // to an empty draft or an unrelated edit.
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let ready = w.memo(move |w| read(&panel, w, &rec, |_| ()).is_some());
+    only_when(w, s, move |w| w.read(ready));
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        if w.read(ready) {
+            w.untrack(|w| model_controls(&panel, w, s, &rec, &model_at));
+        } else {
+            model_at.set(NIL);
+        }
+    });
+}
+
+fn model_controls(
+    p: &Rc<Panel>,
+    w: &mut World,
+    s: NodeIdx,
+    record: &str,
+    model_at: &Cell<NodeIdx>,
+) {
     let value = line(w, s, "Model");
     let choices: Choices = {
         let (panel, rec) = (p.clone(), record.to_owned());
@@ -1820,6 +1845,35 @@ fn fail(job: &Job, w: &mut World, reason: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cached_catalog_cannot_be_selected_before_the_editor_has_a_draft() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let mut stage = crate::session::test_stage(
+            [640., 420.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                w.set(
+                    p.settings.accounts,
+                    Arc::new(json!({"accounts":[{
+                        "id":"work","route":"model","state":"ready","models":[{"id":"fresh"}]
+                    }]})),
+                );
+                uses(&p, w, root, "design", Rc::new(Cell::new(NIL)));
+                assert!(mounted.set(p).is_ok());
+            }),
+        );
+        let p = host.get().unwrap();
+        assert!(stage.find(Role::ComboBox, "Model").is_none());
+        p.settings.drafts.borrow_mut().insert(
+            "design".into(),
+            Draft::new(&json!({"model":""}), &Value::Null),
+        );
+        bump(p, stage.w());
+        stage.pump();
+        assert!(stage.find(Role::ComboBox, "Model").is_some());
+    }
 
     #[test]
     fn a_manually_entered_model_is_available_until_the_account_lists_models() {

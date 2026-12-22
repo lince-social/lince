@@ -670,22 +670,18 @@ impl Host {
         {
             return Ok((record, current.settings));
         }
-        Ok((
-            record,
-            self.profiles(&record)?
-                .entries
-                .into_iter()
-                .find_map(|p| {
-                    if let Connection::Model { settings } = p.connection
-                        && credentials::slot(&settings) == id
-                    {
-                        Some(settings)
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or(settings),
-        ))
+        let settings = self
+            .profiles(&record)?
+            .entries
+            .into_iter()
+            .find_map(|p| match p.connection {
+                Connection::Model { settings } if credentials::slot(&settings) == id => {
+                    Some(settings)
+                }
+                _ => None,
+            })
+            .unwrap_or(settings);
+        Ok((record, settings))
     }
 
     /// Probe only a saved model provider. Never launch a program or send a message.

@@ -1188,8 +1188,12 @@ async fn chatgpt_repairs_target_saved_accounts_and_duplicate_subjects_do_not_cre
         rows.iter()
             .all(|a| a.hint.starts_with("a…@example.org") && a.state == AccountState::SignInAgain)
     );
+    // Resolving the inactive subscription must leave the selected one alone.
+    let selected = selected_model(&host, &record);
+    assert_eq!(selected.1, "second-model");
     let (owner, settings) = host.saved_model_account(&slots[0]).await.unwrap();
     assert_eq!(owner, record);
     assert_eq!(settings.model, "first-model");
     assert_eq!(credentials::slot(&settings), slots[0]);
+    assert_eq!(selected_model(&host, &record), selected);
 }

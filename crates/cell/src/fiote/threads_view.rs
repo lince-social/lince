@@ -1221,10 +1221,7 @@ impl Host {
             return Err("Choose an account and model from the lists.".into());
         }
         if let Some(reasoning) = &choice.reasoning
-            && !matches!(
-                reasoning.as_str(),
-                "none" | "minimal" | "low" | "medium" | "high" | "xhigh"
-            )
+            && !fiote::config::valid_effort(reasoning)
         {
             return Err("Choose a thinking level from the list.".into());
         }

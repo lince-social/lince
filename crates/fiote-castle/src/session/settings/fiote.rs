@@ -891,7 +891,8 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: &Ce
         })
     };
     let (panel, rec) = (p.clone(), record.to_owned());
-    let model = picker(
+    let model = super::parts::model_picker(
+        p,
         w,
         value,
         "Model",

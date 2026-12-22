@@ -28,7 +28,33 @@ struct FileTool {
     operation: Operation,
 }
 
-pub(super) fn register(registry: &mut Registry, root: &Path) -> Result<(), String> {
+/// Read only the regular, root-level instructions in the chosen project.
+/// Opening relative to the capability keeps even a replaced path inside it.
+pub fn project_guidance(root: &Path) -> Result<Option<String>, String> {
+    const LIMIT: u64 = 32 * 1024;
+    let dir = cap_std::fs::Dir::open_ambient_dir(root, cap_std::ambient_authority())
+        .map_err(|e| e.to_string())?;
+    let path = "AGENTS.md";
+    match dir.symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => (),
+        Ok(_) => return Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Cannot inspect AGENTS.md. {e}")),
+    }
+    let mut bytes = Vec::new();
+    dir.open(path)
+        .and_then(|file| file.take(LIMIT + 1).read_to_end(&mut bytes))
+        .map_err(|e| format!("Cannot read AGENTS.md. {e}"))?;
+    let truncated = bytes.len() as u64 > LIMIT;
+    bytes.truncate(LIMIT as usize);
+    let mut guidance = String::from_utf8_lossy(&bytes).into_owned();
+    if truncated {
+        guidance.push_str("\n[Truncated. Read the rest of AGENTS.md before editing.]");
+    }
+    Ok(Some(guidance))
+}
+
+pub(super) fn register(registry: &mut Registry, root: &Path, write: bool) -> Result<(), String> {
     let directory = Arc::new(
         cap_std::fs::Dir::open_ambient_dir(root, cap_std::ambient_authority())
             .map_err(|e| e.to_string())?,
@@ -39,6 +65,9 @@ pub(super) fn register(registry: &mut Registry, root: &Path) -> Result<(), Strin
         Operation::Edit,
         Operation::List,
     ] {
+        if !write && matches!(operation, Operation::Write | Operation::Edit) {
+            continue;
+        }
         registry.register(FileTool {
             directory: directory.clone(),
             operation,

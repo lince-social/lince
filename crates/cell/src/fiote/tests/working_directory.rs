@@ -556,3 +556,92 @@ async fn working_directory_external_sessions_reopen_when_the_inherited_directory
     assert!(!root.path().join("hello.txt").exists());
     host.stop_all().await;
 }
+
+#[tokio::test]
+async fn project_access_is_local_to_one_thread_and_new_folders_start_read_only() {
+    let (host, _, root, record, thread) = fixture(false).await;
+    let folder = root.path().join("repo");
+    std::fs::create_dir(&folder).unwrap();
+    let guide = folder.join("AGENTS.md");
+    std::fs::write(&guide, "Use the repository test script.").unwrap();
+    let request = |directory: &Path, access: &str| Request::ThreadProject {
+        record: record.clone(),
+        thread: thread.clone(),
+        directory: directory.into(),
+        access: access.into(),
+    };
+    let status = host.handle(request(&folder, "read")).await.unwrap();
+    let project = status.project.unwrap();
+    assert_eq!(project.directory, folder.canonicalize().unwrap());
+    assert_eq!(project.access, "read");
+    assert_eq!(
+        fiote::tools::project_guidance(&folder).unwrap().as_deref(),
+        Some("Use the repository test script.")
+    );
+    let inherited = root.path().canonicalize().unwrap();
+    assert_eq!(status.working_directory.effective, Some(inherited.clone()));
+    let other = host
+        .handle(Request::NewThread {
+            source: None,
+            title: "Other work".into(),
+            recipients: vec![threads::always(&record)],
+            choices: vec![],
+        })
+        .await
+        .unwrap()
+        .opened_thread
+        .unwrap();
+    assert!(host.project(&record, &other).unwrap().is_none());
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    for (level, write, commands) in [
+        ("read", false, false),
+        ("edit", true, false),
+        ("commands", true, true),
+    ] {
+        if level != "read" {
+            reopened
+                .handle(request(Path::new(""), level))
+                .await
+                .unwrap();
+        }
+        let project = reopened
+            .turn_project(&record, &thread)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(project.access, level);
+        let mut tools = Registry::default();
+        tools
+            .register_project(
+                &project.directory,
+                project.access != "read",
+                project.access == "commands",
+            )
+            .unwrap();
+        let has = |name: &str| tools.definitions().iter().any(|t| t.name == name);
+        assert!(has("list_directory") && has("read_file"));
+        for name in ["write_file", "edit_file", "create_file"] {
+            assert_eq!(has(name), write, "{level}: {name}");
+        }
+        assert_eq!(has("run_command"), commands);
+    }
+    assert!(reopened.handle(request(&folder, "unknown")).await.is_err());
+    std::fs::remove_file(&guide).unwrap();
+    std::fs::remove_dir(&folder).unwrap();
+    assert!(reopened.turn_project(&record, &thread).await.is_err());
+    reopened
+        .handle(request(Path::new(""), "inherit"))
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened
+            .turn_project(&record, &thread)
+            .await
+            .unwrap()
+            .unwrap()
+            .directory,
+        inherited
+    );
+}

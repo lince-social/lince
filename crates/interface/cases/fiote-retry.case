@@ -12,6 +12,14 @@ click button "Thread 1*" in "Fiote Castle"
 wait for field "Thread title" in "Fiote Castle" value "Thread 1"
 wait for button "To" in "Fiote Castle" value "Development Fiote"
 click button "To" in "Fiote Castle"
+wait for button "Always · Automatic"
+click button "To" in "Fiote Castle"
+wait gone button "Always · Automatic"
+click button "To" in "Fiote Castle"
+wait for button "Always · Automatic"
+key Escape
+wait gone button "Always · Automatic"
+click button "To" in "Fiote Castle"
 wait for button "Always · Development Fiote" checked
 click button "Always · Development Fiote"
 wait for button "Always · Development Fiote" unchecked

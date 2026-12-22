@@ -29,8 +29,19 @@ impl Host {
         settings: &Settings,
     ) -> Result<(), String> {
         let _lock = self.profile_lock.lock().await;
+        self.store_model_profile(record, settings, true).map(|_| ())
+    }
+
+    /// A repair may be for an idle account. It must never make it active.
+    pub(super) fn store_model_profile(
+        &self,
+        record: &str,
+        settings: &Settings,
+        select: bool,
+    ) -> Result<Profile, String> {
         let mut profiles = self.profiles(record)?;
-        let id = if settings.account.is_empty() {
+        let slot = credentials::slot(settings);
+        let preferred = if settings.account.is_empty() {
             "native".to_string()
         } else {
             format!(
@@ -38,20 +49,17 @@ impl Host {
                 settings.account.rsplit(':').next().unwrap_or("account")
             )
         };
+        let id = profiles
+            .entries
+            .iter()
+            .find(|p| accounts::account_id(&p.connection) == slot)
+            .map(|p| p.id.clone())
+            .unwrap_or_else(|| accounts::free_id(&profiles, Some(&preferred), &slot));
         let name = self
-            .credentials
-            .key(&credentials::slot(settings))
-            .await
-            .ok()
-            .flatten()
-            .as_ref()
-            .and_then(|key| fiote::communication::native::account_label(settings, key))
-            .unwrap_or_else(|| {
-                self.catalog
-                    .descriptor(&settings.provider)
-                    .map(|d| d.label.clone())
-                    .unwrap_or_else(|_| "Native Fiote".into())
-            });
+            .catalog
+            .descriptor(&settings.provider)
+            .map(|d| d.label.clone())
+            .unwrap_or_else(|_| "Native Fiote".into());
         let profile = connection::Profile {
             id: id.clone(),
             name: name.chars().take(80).collect(),
@@ -60,13 +68,16 @@ impl Host {
             },
         };
         if let Some(existing) = profiles.entries.iter_mut().find(|p| p.id == id) {
-            *existing = profile;
+            *existing = profile.clone();
         } else {
-            profiles.entries.push(profile);
+            profiles.entries.push(profile.clone());
         }
-        profiles.selected = Some(id);
+        if select {
+            profiles.selected = Some(id);
+        }
         profiles.validate()?;
-        save(&self.profile_path(record)?, &profiles)
+        save(&self.profile_path(record)?, &profiles)?;
+        Ok(profile)
     }
 
     pub(super) fn profile_path(&self, record: &str) -> Result<PathBuf, String> {
@@ -128,11 +139,18 @@ impl Host {
         profile: &Profile,
         check: &connection::Check,
     ) -> Result<(), String> {
+        let mut check = check.clone();
+        if check.ready
+            && check.stage == fiote::communication::check::Stage::ModelDiscovery
+            && check.settings["models"].is_array()
+        {
+            check.settings["catalog_at"] = chrono::Utc::now().to_rfc3339().into();
+        }
         save(
             &self.check_path(record, profile)?,
             &SavedCheck {
                 account: check_identity(&profile.connection)?,
-                check: check.clone(),
+                check,
             },
         )
     }
@@ -665,9 +683,13 @@ impl Host {
                 new_check = Some(checked);
             }
         }
-        if let Some(check) = &new_check
+        if let Some(check) = &mut new_check
             && let Some(profile) = profiles.entries.iter().find(|p| p.id == check.profile)
         {
+            if matches!(profile.connection, Connection::Model { .. }) {
+                self.retain_catalog(&accounts::account_id(&profile.connection), check)
+                    .await?;
+            }
             self.save_profile_check(record, checked_launch.as_ref().unwrap_or(profile), check)?;
         }
         let mut response = self.status(record).await?;

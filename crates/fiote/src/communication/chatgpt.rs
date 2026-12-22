@@ -61,9 +61,15 @@ impl ChatGpt {
         for model in models.iter().filter(|m| m["visibility"] == "list") {
             let id = model["slug"]
                 .as_str()
-                .filter(|id| !id.is_empty() && id.len() <= 256)
+                .filter(|id| {
+                    !id.trim().is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+                })
                 .ok_or("Invalid catalog model ID.")?;
-            let name = model["display_name"].as_str().unwrap_or(id);
+            let name = model["display_name"]
+                .as_str()
+                .map(str::trim)
+                .filter(|name| !name.is_empty() && !name.chars().any(char::is_control))
+                .unwrap_or(id);
             let reasoning = model["supported_reasoning_levels"]
                 .as_array()
                 .or_else(|| model["supported_reasoning_efforts"].as_array())
@@ -71,9 +77,8 @@ impl ChatGpt {
                     levels
                         .iter()
                         .filter_map(|l| l.as_str().or_else(|| l["effort"].as_str()))
-                        .filter(|s| {
-                            matches!(*s, "none" | "minimal" | "low" | "medium" | "high" | "xhigh")
-                        })
+                        .filter(|s| crate::config::valid_effort(s))
+                        .take(32)
                         .map(String::from)
                         .collect()
                 })

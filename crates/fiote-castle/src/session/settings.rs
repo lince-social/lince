@@ -69,7 +69,10 @@ pub(super) struct State {
     /// The Fiote whose page is open on Fiotes.
     open: Signal<Option<String>>,
     /// The last Accounts answer: accounts, providers and provider diagnostics.
-    accounts: Signal<Arc<Value>>,
+    pub(super) accounts: Signal<Arc<Value>>,
+    model_menu: Cell<bool>,
+    refreshing_models: Cell<bool>,
+    catalog_note: Signal<Arc<str>>,
     /// Every Fiote and its dashboard.
     list: Signal<Option<Arc<Status>>>,
     /// Everything the open Fiote's page shows.
@@ -118,6 +121,9 @@ impl State {
             connecting: Cell::new(false),
             open: w.signal(None),
             accounts: w.signal(Arc::new(Value::Null)),
+            model_menu: Cell::new(false),
+            refreshing_models: Cell::new(false),
+            catalog_note: w.signal("".into()),
             list: w.signal(None),
             fiote: w.signal(None),
             note: w.signal("".into()),
@@ -176,7 +182,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
         // Every page here changes accounts, keys, settings, recipients, permissions or
         // microphones: the whole page is the operator's.
         guard(w, page);
-        poll(p, w);
         // Back to a thread (its "←", or Open thread on a Fiote's page): the caret goes back to
         // its message field, where it was before Settings (Fiote.md F1: the same thread, draft
         // and focus). Ctrl+F keeps the Search it asked for.
@@ -462,7 +467,7 @@ fn settings_of(p: &Panel, w: &mut World, record: &str) -> Value {
 
 /// What an account is called: its provider's name, in plain words.
 pub(super) fn account_label(a: &Value) -> String {
-    service(
+    let label = service(
         [
             text(a, "provider_label"),
             text(a, "provider"),
@@ -471,7 +476,18 @@ pub(super) fn account_label(a: &Value) -> String {
         .into_iter()
         .find(|s| !s.is_empty())
         .unwrap_or(""),
-    )
+    );
+    let nickname = text(a, "nickname");
+    if text(a, "provider") == "chatgpt" {
+        let mut parts = vec!["ChatGPT", nickname, text(a, "hint")];
+        parts.retain(|s| !s.is_empty());
+        return parts.join(" · ");
+    }
+    if nickname.is_empty() {
+        label
+    } else {
+        format!("{label} · {nickname}")
+    }
 }
 
 /// A service's name as people write it: the Cell names some by their code ("BedrockApi").
@@ -549,24 +565,127 @@ fn names(p: &Panel, w: &mut World) -> BTreeMap<String, String> {
 /// An account action returns the current accounts, including who uses each
 /// one. Keep the editor and thread pickers in sync without losing the list
 /// of available providers or its diagnostics.
-fn update_accounts(p: &Panel, w: &mut World, rows: &Value) {
+pub(super) fn update_accounts(p: &Panel, w: &mut World, rows: &Value) {
     if !rows.is_array() {
         return;
     }
     let mut all = w.peek(p.settings.accounts).unwrap_or_default();
     Arc::make_mut(&mut all)["accounts"] = rows.clone();
     w.set(p.settings.accounts, all);
-    w.set(p.accounts, Rc::new(rows.clone()));
+    if !p.settings.model_menu.get() {
+        w.set(p.accounts, Rc::new(rows.clone()));
+    }
+}
+
+/// Model menus read the saved list immediately. Refresh only old catalogs
+/// on open, and never start ACP programs or send an inference request.
+fn refresh_models(p: &Rc<Panel>, w: &mut World, force: bool) {
+    if p.settings.refreshing_models.get() {
+        return;
+    }
+    let accounts = w.peek(p.settings.accounts).unwrap_or_default();
+    let now = chrono::Utc::now();
+    let ids: Vec<String> = parts::array(&accounts["accounts"])
+        .iter()
+        .filter(|a| {
+            text(a, "route") == "model"
+                && matches!(text(a, "state"), "ready" | "answered" | "unreachable")
+        })
+        .filter(|a| {
+            force
+                || chrono::DateTime::parse_from_rfc3339(text(a, "catalog_at")).map_or(true, |at| {
+                    now.signed_duration_since(at) >= chrono::Duration::minutes(15)
+                })
+        })
+        .map(|a| text(a, "id").to_owned())
+        .collect();
+    let note = p.settings.catalog_note;
+    if ids.is_empty() {
+        w.set(
+            note,
+            if force {
+                "Check sign-in in Providers."
+            } else {
+                ""
+            }
+            .into(),
+        );
+        return;
+    }
+    p.settings.refreshing_models.set(true);
+    w.set(note, "Refreshing models…".into());
+    let remaining = Rc::new(Cell::new(ids.len()));
+    let failed = Rc::new(Cell::new(false));
+    for id in ids {
+        let (panel, remaining, failed) = (p.clone(), remaining.clone(), failed.clone());
+        ask(
+            p,
+            w,
+            "RefreshModels",
+            json!({"account":id}),
+            move |w, reply| {
+                if !w.rt.signal_alive(note.id) {
+                    return;
+                }
+                let refreshed = reply.as_ref().ok().and_then(|s| {
+                    parts::array(&s.visible["accounts"])
+                        .iter()
+                        .find(|a| text(a, "id") == id)
+                });
+                if let Some(account) = refreshed {
+                    if account["catalog_stale"] == true
+                        || matches!(text(account, "state"), "unreachable" | "sign-in-again")
+                    {
+                        failed.set(true);
+                    }
+                    // A slow or offline service must not delay results from another.
+                    if panel.settings.model_menu.get() {
+                        let signal = panel.settings.accounts;
+                        let mut all = w.peek(signal).unwrap_or_default();
+                        if let Some(previous) = Arc::make_mut(&mut all)["accounts"]
+                            .as_array_mut()
+                            .and_then(|rows| rows.iter_mut().find(|a| text(a, "id") == id))
+                        {
+                            *previous = account.clone();
+                            w.set(signal, all);
+                        }
+                    }
+                } else {
+                    failed.set(true);
+                }
+                remaining.set(remaining.get() - 1);
+                if remaining.get() == 0 {
+                    panel.settings.refreshing_models.set(false);
+                    w.set(
+                        note,
+                        if failed.get() {
+                            "Some lists could not refresh. See Providers."
+                        } else {
+                            "Models refreshed."
+                        }
+                        .into(),
+                    );
+                    // Re-read once after all accounts finish rather than letting one late
+                    // response replace another account's newer catalog.
+                    refresh(&panel, w);
+                }
+            },
+        );
+    }
 }
 
 /// Asks for every account again.
 pub(super) fn refresh(p: &Rc<Panel>, w: &mut World) {
     let (accounts, shared) = (p.settings.accounts, p.accounts);
+    let panel = p.clone();
     let note = p.settings.note;
     ask(p, w, "Accounts", Value::Null, move |w, reply| match reply {
         Ok(s) => {
             // New thread and thread details read the frame's copy.
-            w.set(shared, Rc::new(s.visible["accounts"].clone()));
+            // Replacing those rows during a search would destroy its anchor.
+            if !panel.settings.model_menu.get() {
+                w.set(shared, Rc::new(s.visible["accounts"].clone()));
+            }
             w.set(accounts, Arc::new(s.visible.clone()));
         }
         Err(e) => {
@@ -592,12 +711,12 @@ fn said(w: &mut World, note: Signal<Arc<str>>, reply: &Reply, done: &str) {
 }
 
 /// While a browser sign-in is under way, asks every three seconds whether it finished.
-fn poll(p: &Rc<Panel>, w: &mut World) {
+pub(super) fn poll(p: &Rc<Panel>, w: &mut World) {
     let panel = p.clone();
     w.effect(move |w| {
         let login = w.get(panel.settings.login);
         w.get(panel.settings.polls);
-        let Some((record, _)) = login else { return };
+        let Some((record, url)) = login else { return };
         let p = panel.clone();
         let timer = w.after(3_000_000_000, move |w| {
             let st = &p.settings;
@@ -611,22 +730,31 @@ fn poll(p: &Rc<Panel>, w: &mut World) {
                 w,
                 "BrowserPoll",
                 json!({"record":record}),
-                move |w, reply| match &reply {
-                    Ok(s) if s.visible["login_pending"] == true => {
-                        let n = w.peek(polls).unwrap_or_default();
-                        w.set(polls, n.wrapping_add(1));
+                move |w, reply| {
+                    // A cancelled attempt or an answer to an older poll must never
+                    // clear a later sign-in, even if it uses the same Fiote.
+                    if w.peek(login).flatten() != Some((record, url)) {
                         return;
                     }
-                    Ok(_) => {
-                        w.set(login, None);
-                        said(w, note, &reply, "Signed in.");
-                        refresh(&panel, w);
-                        connected(&panel, w);
-                    }
-                    Err(_) => {
-                        w.set(login, None);
-                        said(w, note, &reply, "");
-                        refresh(&panel, w);
+                    match &reply {
+                        Ok(s) if s.visible["login_pending"] == true => {
+                            let n = w.peek(polls).unwrap_or_default();
+                            w.set(polls, n.wrapping_add(1));
+                            return;
+                        }
+                        Ok(_) => {
+                            w.set(login, None);
+                            said(w, note, &reply, "Signed in.");
+                            refresh(&panel, w);
+                            if w.peek(panel.page) == Some(Page::Settings(Section::Providers)) {
+                                connected(&panel, w);
+                            }
+                        }
+                        Err(_) => {
+                            w.set(login, None);
+                            said(w, note, &reply, "");
+                            refresh(&panel, w);
+                        }
                     }
                 },
             );

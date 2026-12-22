@@ -402,6 +402,7 @@ pub struct Panel {
     voice_changed: Signal<()>,
     voice_status: Signal<Arc<str>>,
     recipient: RefCell<Option<String>>,
+    recipient_menu: Rc<Cell<Option<ItemId>>>,
     record: RefCell<String>,
     thread: RefCell<String>,
     page: Signal<Page>,
@@ -1038,7 +1039,10 @@ impl<'a> ThreadModel<'a> {
 fn model_offers(accounts: &Value) -> Rc<[ModelOffer]> {
     let mut out = Vec::new();
     for a in array(accounts) {
-        if matches!(text(a, "state"), "found" | "pending") {
+        if matches!(
+            text(a, "state"),
+            "found" | "pending" | "sign-in-again" | "plan-unavailable"
+        ) {
             continue;
         }
         let label = settings::account_label(a);
@@ -1047,8 +1051,22 @@ fn model_offers(accounts: &Value) -> Rc<[ModelOffer]> {
         // With no catalog the Cell exposes a default only for an ID the
         // person entered. Offer it in all three pickers, without inventing
         // reasoning or speed options the service never advertised.
+        for id in array(&a["manual_models"]).iter().filter_map(Value::as_str) {
+            out.push(ModelOffer {
+                account: text(a, "id").to_owned(),
+                service: format!("{label} · unverified"),
+                model: id.into(),
+                name: id.into(),
+                levels: Vec::new(),
+                fast: false,
+            });
+        }
         let manual = text(a, "default_model");
-        if models.is_empty() && text(a, "route") == "model" && !manual.is_empty() {
+        if models.is_empty()
+            && text(a, "route") == "model"
+            && !manual.is_empty()
+            && !array(&a["manual_models"]).iter().any(|id| id == manual)
+        {
             out.push(ModelOffer {
                 account: text(a, "id").to_owned(),
                 service: label,
@@ -1111,6 +1129,7 @@ fn model_caption(model: &str, service: &str) -> Arc<str> {
 /// wrap there without running into the next choice. The closed field stays
 /// one line with a tooltip and the complete accessible value.
 fn thread_model_picker(
+    panel: &Rc<Panel>,
     w: &mut World,
     parent: NodeIdx,
     name: &str,
@@ -1124,14 +1143,22 @@ fn thread_model_picker(
         |o| model_caption(&o.name, &o.service),
     );
     let (account, model) = (selected.account.to_owned(), selected.model.to_owned());
-    let (list, options) = (offers.clone(), offers.clone());
-    let combo = settings::parts::picker(
+    let accounts = panel.settings.accounts;
+    let combo = settings::parts::model_picker(
+        panel,
         w,
         parent,
         &format!("Model for {name}"),
         move |_| shown.clone(),
-        Rc::new(move |_| model_choices(&list, &account, &model)),
+        Rc::new(move |w| {
+            model_choices(
+                &model_offers(&w.get(accounts)["accounts"]),
+                &account,
+                &model,
+            )
+        }),
         Rc::new(move |w, choice| {
+            let options = model_offers(&w.get(accounts)["accounts"]);
             if let Some((account, model)) = choice.key.split_once('\n')
                 && let Some(offer) = options
                     .iter()
@@ -1300,6 +1327,57 @@ fn bare(mods: lince_content::vocab::Mods) -> bool {
     use lince_content::vocab::Mods;
     mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER) == 0
 }
+/// The recipient list stays open for multiple selections. A second click on
+/// its own anchor or Escape there must dismiss it even before rows take focus.
+fn recipient_toggle(
+    p: &Panel,
+    w: &mut World,
+    line: NodeIdx,
+    show: impl Fn(&mut World, lince_controls::popup::OnClose) -> Option<ItemId> + 'static,
+) {
+    use lince_content::text::keys::keysym;
+    use lince_controls::popup;
+    let shown = p.recipient_menu.clone();
+    let slot = shown.clone();
+    let expanded = move |w: &mut World, open: bool| {
+        if let Some(sem) = w.rows.semantics.get_mut(&line) {
+            sem.expanded = Some(open);
+            w.sem_dirty.insert(line);
+        }
+    };
+    look::make_button(w, line, Some("To".into()), move |w| {
+        if let Some(item) = slot.take() {
+            popup::close(w, item);
+            return;
+        }
+        let closed = slot.clone();
+        let popup = show(
+            w,
+            Rc::new(move |w| {
+                closed.set(None);
+                expanded(w, false);
+            }),
+        );
+        slot.set(popup);
+        expanded(w, popup.is_some());
+    });
+    let slot = shown.clone();
+    look::on_key(w, line, move |w, _, key, _| {
+        if key == keysym::ESCAPE
+            && let Some(item) = slot.take()
+        {
+            popup::close(w, item);
+            return true;
+        }
+        false
+    });
+    w.on_cleanup(move |w| {
+        if let Some(item) = shown.take() {
+            popup::close(w, item);
+        }
+    });
+}
+
 /// A popover for control `anchor`, built by `build` under its root (given the way to close it;
 /// it returns what it built). Its first control takes the keyboard, Up and Down move between its
 /// controls, and Escape closes it; closing gives the keyboard back to `anchor` unless the person
@@ -1350,9 +1428,14 @@ fn popover_at(
         };
         w.set_visual(col, ground);
         popup::escape_closes(w, col, close.clone());
+        let dismiss = close.clone();
         w.rows.handlers.entry(root).or_default().key_mods = Some(Rc::new(
             move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, _: bool| {
                 let by: isize = match ks {
+                    keysym::ESCAPE if bare(mods) => {
+                        dismiss(w);
+                        return true;
+                    }
                     keysym::DOWN if bare(mods) => 1,
                     keysym::UP if bare(mods) => -1,
                     _ => return false,
@@ -1372,8 +1455,19 @@ fn popover_at(
                 true
             },
         ));
+        // Reactive lists can build their buttons after the popup itself.
+        // Give Escape a target immediately, then focus the first available row.
         if let Some(first) = first_focusable(w, col) {
             w.set_focus(Some(first));
+        } else {
+            w.set_focus(Some(col));
+            w.effect(move |w| {
+                if w.focus_tracked() == Some(col)
+                    && let Some(first) = first_focusable(w, col)
+                {
+                    w.set_focus(Some(first));
+                }
+            });
         }
     });
     let shown = open.clone();
@@ -1486,6 +1580,7 @@ impl Panel {
             voice_changed: w.signal(()),
             voice_status: w.signal("".into()),
             recipient: Default::default(),
+            recipient_menu: Default::default(),
             record: RefCell::new(record.into()),
             thread: RefCell::new(thread.into()),
             page: w.signal(if thread.is_empty() {
@@ -1684,6 +1779,10 @@ impl Panel {
                 true
             }
             keysym::ESCAPE if bare(mods) => {
+                if let Some(menu) = self.recipient_menu.take() {
+                    lince_controls::popup::close(w, menu);
+                    return true;
+                }
                 if let Page::Settings(section) = page
                     && !w.peek(self.drawer).unwrap_or(false)
                 {
@@ -2048,7 +2147,7 @@ impl Panel {
     fn ask_accounts(self: &Rc<Self>, w: &mut World) {
         self.quiet(w, "Accounts", Value::Null, |p, w, reply| {
             if let Some(s) = reply {
-                w.set(p.accounts, Rc::new(s["accounts"].clone()));
+                settings::update_accounts(p, w, &s["accounts"]);
             }
         });
     }
@@ -2155,6 +2254,8 @@ impl Panel {
 
     pub fn watch(self: &Rc<Self>, w: &mut World) {
         directories::listen(self, w);
+        // A sign-in started in Settings finishes even if the person returns to chat.
+        settings::poll(self, w);
         let panel = self.clone();
         let full = w.memo(move |w| {
             !matches!(

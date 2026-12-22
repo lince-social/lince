@@ -1352,6 +1352,12 @@ pub fn run_on(
                     content_document_cell.clone(),
                     &lesson_dir,
                 );
+                if desktop_session && let Some(socket) = &desktop_socket {
+                    c.w.set_ext(std::rc::Rc::new(crate::fiote::BrowserDisplay(
+                        socket.clone(),
+                        desktop_x_display,
+                    )));
+                }
                 crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
                 let opening_uids = content_uids.clone();
                 crate::records::install(&mut c.w, content_uids.clone());

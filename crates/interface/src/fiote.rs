@@ -417,23 +417,102 @@ fn picture() -> impl Fn(&mut World, &str) -> Option<lince_content::image::ImageK
     }
 }
 
+/// A Park session owns its display. In a window use the enclosing desktop instead.
+#[derive(Clone)]
+pub(crate) struct BrowserDisplay(pub String, pub Option<u32>);
+
+fn browser_command(
+    display: Option<&BrowserDisplay>,
+    program: &str,
+    args: &[String],
+) -> std::process::Command {
+    use std::process::{Command, Stdio};
+    let mut command = if let Some(BrowserDisplay(socket, x)) = display {
+        crate::launch::direct(program, args, None, socket, *x)
+    } else {
+        let mut command = Command::new(program);
+        command.args(args).env_remove("LD_LIBRARY_PATH");
+        lince_stage::gpu::driver_env::remove_from(&mut command);
+        command
+    };
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
+}
+
+fn open_sign_in(w: &mut World, url: &str, status: lince_content::reactive::Signal<Arc<str>>) {
+    let host = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .and_then(|s| s.split(['/', '?', '#']).next())
+        .filter(|host| !host.is_empty());
+    if host.is_none()
+        || url.len() > 16_384
+        || url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
+        w.set(status, "This sign-in address cannot be opened.".into());
+        return;
+    }
+    let display = w.ext::<BrowserDisplay>().as_deref().cloned();
+    let poster = w.poster();
+    let url = url.to_owned();
+    let opening: Arc<str> = "Opening browser… If no tab appears, choose Copy link.".into();
+    w.set(status, opening.clone());
+    let launched = std::thread::Builder::new().name("fiote-browser".into()).spawn(move || {
+        // The URL may carry an identity hint. Never put it in a shell, diagnostic or log.
+        let opened = [("xdg-open", vec![url.clone()]), ("gio", vec!["open".into(), url])]
+            .into_iter().any(|(program, args)| {
+                let mut command = browser_command(display.as_ref(), program, &args);
+                crate::launch::at_base(|| command.status()).is_ok_and(|s| s.success())
+            });
+        poster.post(move |w| {
+            if w.peek(status).is_some_and(|now| Arc::ptr_eq(&now, &opening)) {
+                w.set(status, if opened {
+                    "Finish in your browser. If no tab appeared, choose Copy link."
+                } else {
+                    "Could not open the browser. Choose Copy link and paste it in your browser on this computer."
+                }.into());
+            }
+        });
+    });
+    if launched.is_err() {
+        w.set(
+            status,
+            "Could not start the browser. Choose Copy link to continue.".into(),
+        );
+    }
+}
+
+#[test]
+fn fiote_sign_in_uses_the_park_display_and_literal_arguments() {
+    let url = "https://example.invalid/?a=b&c=d";
+    let display = BrowserDisplay("wayland-test".into(), Some(5));
+    let command = browser_command(Some(&display), "xdg-open", &[url.to_owned()]);
+    assert_eq!(
+        command.get_args().collect::<Vec<_>>(),
+        [std::ffi::OsStr::new(url)]
+    );
+    let env = |key: &str| {
+        command
+            .get_envs()
+            .find(|(name, _)| *name == key)
+            .and_then(|(_, value)| value)
+            .and_then(|v| v.to_str())
+    };
+    assert_eq!(env("WAYLAND_DISPLAY"), Some("wayland-test"));
+    assert_eq!(env("DISPLAY"), Some(":5"));
+}
+
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     login::install(w);
     w.set_ext(Rc::new(crate::canvas_host::balloon::LocalIds(uids.clone())));
-    w.set_ext(Rc::new(lince_fiote_castle::session::Browser(Rc::new(move|w,url,status|{
-        let host=url.strip_prefix("https://").or_else(||url.strip_prefix("http://"))
-            .and_then(|s|s.split(['/', '?','#']).next()).filter(|host|!host.is_empty());
-        if host.is_none() || url.len()>16_384 || url.chars().any(|c|c.is_control() || c.is_whitespace() || c=='\\') {
-            w.set(status,"This sign-in address cannot be opened".into());return;
-        }
-        let poster=w.poster();let url=url.to_owned();
-        let launched=std::thread::Builder::new().name("fiote-browser".into()).spawn(move||{
-            let opened=std::process::Command::new("xdg-open").arg(url).stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s|s.success());
-            poster.post(move|w|if w.rt.signal_alive(status.id){w.set(status,if opened {"Continue sign-in in the browser"}else{"Could not open the browser. Copy the private address to continue."}.into());});
-        });
-        if launched.is_err(){w.set(status,"Could not start the browser launcher".into());}
-    }))));
+    w.set_ext(Rc::new(lince_fiote_castle::session::Browser(Rc::new(
+        open_sign_in,
+    ))));
     w.set_ext(Rc::new(Castles(RefCell::new(HashMap::new()))));
     let records = uids.clone();
     w.set_ext(Rc::new(lince_boards::threads::AgentHost(Rc::new(

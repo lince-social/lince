@@ -60,7 +60,7 @@ fn state(a: &Value) -> String {
         "found" => "Found here".into(),
         "pending" => "Finish in your browser".into(),
         "sign-in-again" if text(a, "route") == "harness" => "Sign-in required".into(),
-        "sign-in-again" => "Sign in again".into(),
+        "sign-in-again" => "Signed out".into(),
         "plan-unavailable" => "Signed in, plan not available".into(),
         "unreachable" => "Not reachable".into(),
         "answered" => match clock(text(a, "checked_at")).as_str() {
@@ -106,7 +106,12 @@ fn owner(p: &Panel, w: &mut World, a: &Value) -> String {
 
 fn detail(p: &Panel, w: &mut World, a: &Value) -> String {
     let used = users(p, w, a);
-    let mut parts = vec![text(a, "hint").to_owned()];
+    let mut parts = Vec::new();
+    if text(a, "provider") != "chatgpt" {
+        parts.push(text(a, "hint").to_owned());
+    } else if let Some(count) = a["models"].as_array().map(Vec::len).filter(|n| *n > 0) {
+        parts.push(format!("{count} models"));
+    }
     if !used.is_empty() {
         parts.push(format!("used by {}", used.join(", ")));
     }
@@ -124,11 +129,24 @@ fn step(p: &Rc<Panel>, w: &mut World, slot: NodeIdx, a: &Value) {
             action(w, slot, "Use it", move |w| use_account(&panel, w, &a));
         }
         "pending" => {
-            action(w, slot, "Cancel", move |w| cancel(&panel, w, &a));
+            if w.peek(panel.settings.login).flatten().is_none() {
+                let record = owner(p, w, &a);
+                action(w, slot, "Cancel", move |w| cancel(&panel, w, &record));
+            }
         }
         "sign-in-again" if text(&a, "route") == "harness" => {
             let id = text(&a, "id").to_owned();
             action(w, slot, "Sign in", move |w| {
+                panel
+                    .settings
+                    .open_provider(w, Providers::Account(id.clone()));
+            });
+        }
+        "sign-in-again"
+            if text(&a, "provider") != "chatgpt" && text(&a, "auth_kind") != "browser" =>
+        {
+            let id = text(&a, "id").to_owned();
+            action(w, slot, "Manage", move |w| {
                 panel
                     .settings
                     .open_provider(w, Providers::Account(id.clone()));
@@ -157,6 +175,7 @@ fn list(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     });
     wanted(p, w, ADD, add);
     status(w, top, "Providers status", p.settings.note);
+    pending_actions(p, w, top);
     let rest = look::column(w, body, 24.);
     let accounts = p.settings.accounts;
     let all = w.memo(move |w| (*w.get(accounts)).clone());
@@ -247,10 +266,10 @@ fn use_account(p: &Rc<Panel>, w: &mut World, a: &Value) {
     );
 }
 
-fn cancel(p: &Rc<Panel>, w: &mut World, a: &Value) {
-    let record = owner(p, w, a);
+fn cancel(p: &Rc<Panel>, w: &mut World, record: &str) {
     let note = p.settings.note;
     let login = p.settings.login;
+    let attempt = w.peek(login).flatten();
     let panel = p.clone();
     ask(
         p,
@@ -258,52 +277,77 @@ fn cancel(p: &Rc<Panel>, w: &mut World, a: &Value) {
         "BrowserCancel",
         json!({"record":record}),
         move |w, reply| {
-            w.set(login, None);
+            if w.peek(login).flatten() != attempt {
+                return;
+            }
+            if reply.is_ok() {
+                w.set(login, None);
+            }
             said(w, note, &reply, "Sign-in cancelled.");
             refresh(&panel, w);
         },
     );
 }
 
-/// Starts a browser sign-in for `record` with `settings` and opens the page to finish it.
-fn browser(p: &Rc<Panel>, w: &mut World, record: String, settings: Value) {
+/// Open and copy are available on the page where sign-in started, including repairs.
+fn pending_actions(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+    let panel = p.clone();
+    w.effect(move |w| {
+        let Some((record, url)) = w.get(panel.settings.login) else {
+            return;
+        };
+        w.untrack(|w| {
+            let row = buttons(w, parent);
+            let status = panel.settings.note;
+            if let Some(open) = w.ext::<Browser>() {
+                let link = url.clone();
+                action(w, row, "Open again", move |w| (open.0)(w, &link, status));
+            }
+            action(w, row, "Copy link", move |w| {
+                w.copy_text(&url);
+                w.set(
+                    status,
+                    "Private link copied. Paste it in your browser on this computer.".into(),
+                );
+            });
+            let p = panel.clone();
+            action(w, row, "Cancel", move |w| cancel(&p, w, &record));
+        });
+    });
+}
+
+fn browser(p: &Rc<Panel>, w: &mut World, request: &str, fields: Value) {
     let note = p.settings.note;
-    if record.is_empty() {
-        w.set(note, "Add a Fiote first, then connect it.".into());
-        return;
-    }
     let login = p.settings.login;
     let panel = p.clone();
     w.set(note, "Opening your browser…".into());
-    ask(
-        p,
-        w,
-        "BrowserStart",
-        json!({"record":record,"settings":settings}),
-        move |w, reply| match reply {
-            Ok(s) => {
-                let url = text(&s.visible, "login_url").to_owned();
-                w.set(login, Some((record, url.clone())));
-                w.set(note, "Finish in your browser.".into());
-                if let Some(open) = w.ext::<Browser>()
-                    && !url.is_empty()
-                {
-                    (open.0)(w, &url, note);
-                }
+    ask(p, w, request, fields, move |w, reply| match reply {
+        Ok(s) => {
+            let url = text(&s.visible, "login_url").to_owned();
+            let record = text(&s.visible, "record").to_owned();
+            if url.is_empty() || record.is_empty() {
+                w.set(
+                    note,
+                    "Sign-in did not return a browser link. Cancel and try again.".into(),
+                );
                 refresh(&panel, w);
+                return;
             }
-            Err(e) => w.set(note, e),
-        },
-    );
+            w.set(login, Some((record, url.clone())));
+            w.set(note, "Finish in your browser.".into());
+            if let Some(open) = w.ext::<Browser>()
+                && !url.is_empty()
+            {
+                (open.0)(w, &url, note);
+            }
+            refresh(&panel, w);
+        }
+        Err(e) => w.set(note, e),
+    });
 }
 
 fn sign_in(p: &Rc<Panel>, w: &mut World, a: &Value) {
-    let record = owner(p, w, a);
-    let mut settings = settings_of(p, w, &record);
-    for key in ["provider", "auth_method", "endpoint"] {
-        settings[key] = a[key].clone();
-    }
-    browser(p, w, record, settings);
+    browser(p, w, "Reauthenticate", json!({"account":text(a, "id")}));
 }
 
 /// The Cell identifies a model account by its credential slot.
@@ -377,6 +421,21 @@ fn operation(p: &Rc<Panel>, w: &mut World, a: &Value, op: &'static str) {
     let panel = p.clone();
     let action = p.settings.begin_provider_action();
     w.set(note, "Waiting for the provider…".into());
+    if op == "check" && text(a, "route") == "model" {
+        ask(
+            p,
+            w,
+            "RefreshModels",
+            json!({"account":text(a,"id")}),
+            move |w, reply| {
+                if action == panel.settings.provider_action.get() {
+                    said(w, note, &reply, "Checked.");
+                }
+                refresh(&panel, w);
+            },
+        );
+        return;
+    }
     saved(p, w, a, move |w, record, id, active| {
         if op != "remove" || !active {
             on_connection(&panel, w, record, id, op, action);
@@ -519,6 +578,7 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
         w.untrack(|w| header(&panel, w, heading, &a));
     });
     status(w, top, "Account status", p.settings.note);
+    pending_actions(p, w, top);
     models(p, w, body, acct);
     let actions = section(w, body, "");
     // Check can finish between pressing and releasing Send a test message.
@@ -529,6 +589,23 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
         let a = w.read(controls);
         w.untrack(|w| manage(&panel, w, actions, &a));
     });
+    let display = w.untrack(|w| w.read(acct));
+    if text(&display, "route") == "model" {
+        let section = section(w, body, "Account name on this computer");
+        let input = field(w, section, "Account name", text(&display, "nickname"), 48);
+        let actions = buttons(w, section);
+        let panel = p.clone();
+        action(w, actions, "Save account name", move |w| {
+            let name = look::field_text(w, input);
+            preference(
+                &panel,
+                w,
+                "AccountName",
+                json!({"account":text(&display,"id"),"name":name}),
+                "Account name saved.",
+            );
+        });
+    }
     replace_key(p, w, body, acct);
     // An agent program: its sign-in, check and choices, with its private terminal in place.
     let program = w.signal(Arc::new(Value::Null));
@@ -623,6 +700,9 @@ fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
 
 /// What a model is known to do.
 fn facts(m: &Value) -> String {
+    if m["manual"] == true {
+        return "Entered manually · availability unverified".into();
+    }
     let mut out = Vec::new();
     let (name, id) = (text(m, "name"), text(m, "id"));
     if !name.is_empty() && !id.is_empty() && name != id {
@@ -649,10 +729,42 @@ fn facts(m: &Value) -> String {
     out.join(" · ")
 }
 
+fn preference(p: &Rc<Panel>, w: &mut World, request: &str, fields: Value, message: &'static str) {
+    let panel = p.clone();
+    let action = p.settings.begin_provider_action();
+    ask(p, w, request, fields, move |w, reply| {
+        if let Ok(s) = &reply {
+            super::update_accounts(&panel, w, &s.visible["accounts"]);
+        }
+        if action == panel.settings.provider_action.get() {
+            said(w, panel.settings.note, &reply, message);
+        }
+    });
+}
+
 fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let s = section(w, body, "Models");
     only_when(w, s, move |w| text(&w.read(acct), "route") == "model");
     let search = hinted(w, s, "Search models", "Search models", 256);
+    let catalog = look::column(w, s, 4.);
+    w.effect(move |w| {
+        let a = w.read(acct);
+        w.untrack(|w| {
+            let at = clock(text(&a, "catalog_at"));
+            if !at.is_empty() {
+                let state = if a["catalog_stale"] == true {
+                    "Showing the last saved list"
+                } else {
+                    "Updated"
+                };
+                note(
+                    w,
+                    catalog,
+                    &format!("{} models · {state} {at}", array(&a["models"]).len()),
+                );
+            }
+        });
+    });
     let list = super::parts::list(w, s);
     let panel = p.clone();
     let query = typed(w, search);
@@ -665,6 +777,22 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
         let a = w.read(acct);
         // An agent program chooses its own models; a provider account lists them.
         text(&a, "route") == "model" && array(&a["models"]).is_empty()
+    });
+    let manual = look::column(w, s, 8.);
+    only_when(w, manual, move |w| !w.read(failed));
+    let panel = p.clone();
+    let typed_id = field(w, manual, "Unlisted model ID", "", 256);
+    let actions = buttons(w, manual);
+    action(w, actions, "Add model ID", move |w| {
+        let model = look::field_text(w, typed_id);
+        let a = w.untrack(|w| w.read(acct));
+        preference(
+            &panel,
+            w,
+            "ManualModel",
+            json!({"account":text(&a,"id"),"model":model}),
+            "ID added. Choose it in the model picker. Availability is unverified.",
+        );
     });
     let rescue = look::column(w, s, 8.);
     only_when(w, rescue, move |w| w.read(failed));
@@ -707,8 +835,13 @@ fn model_rows(p: &Rc<Panel>, w: &mut World, list: NodeIdx, a: &Value, query: &st
         .filter_map(Value::as_str)
         .collect();
     let default = text(a, "default_model");
+    let manual: Vec<Value> = array(&a["manual_models"])
+        .iter()
+        .map(|id| json!({"id":id, "name":id, "manual":true}))
+        .collect();
     let mut all: Vec<&Value> = array(&a["models"])
         .iter()
+        .chain(manual.iter())
         .filter(|m| {
             query.is_empty()
                 || text(m, "name").to_lowercase().contains(query)
@@ -718,7 +851,11 @@ fn model_rows(p: &Rc<Panel>, w: &mut World, list: NodeIdx, a: &Value, query: &st
     all.sort_by_key(|m| !favorites.contains(&text(m, "id")));
     if all.is_empty() && !array(&a["models"]).is_empty() {
         let said = in_list(w, list);
-        note(w, said, "No model matches.");
+        note(
+            w,
+            said,
+            "No model matches. Choose Check to refresh or add an ID below.",
+        );
     }
     for m in all {
         let id = text(m, "id").to_owned();
@@ -1000,53 +1137,52 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 
 fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx, choosing: Memo<bool>) {
     let s = section(w, body, "");
+    pending_actions(p, w, s);
     let login = p.settings.login;
     let panel = p.clone();
     w.effect(move |w| {
-        let pending = w.get(login);
-        let main = pending.is_none() && w.read(choosing);
+        if w.get(login).is_some() {
+            return;
+        }
+        let main = w.read(choosing);
         w.untrack(|w| {
-            let Some((record, url)) = pending else {
-                let p = panel.clone();
-                let start = move |w: &mut World| {
-                    let record = target(&p, w);
-                    let mut settings = settings_of(&p, w, &record);
-                    let all = w.untrack(|w| w.get(p.settings.accounts));
-                    let endpoint = array(&all["providers"])
-                        .iter()
-                        .find(|d| text(d, "id") == "chatgpt")
-                        .map(|d| d["endpoint"].clone())
-                        .unwrap_or_else(|| "".into());
-                    settings["provider"] = "chatgpt".into();
-                    settings["auth_method"] = "browser".into();
-                    settings["endpoint"] = endpoint;
-                    settings["model"] = "".into();
-                    settings["account"] = "".into();
-                    browser(&p, w, record, settings);
-                };
-                // Once a service is chosen, Connect is the one main action.
-                if main {
-                    let row = main_buttons(w, s);
-                    primary(w, row, "Continue with ChatGPT", start);
-                } else {
-                    let row = buttons(w, s);
-                    action(w, row, "Continue with ChatGPT", start);
-                }
-                return;
-            };
-            words(w, s, "Finish in your browser");
-            note(w, s, "This page notices by itself when you have signed in.");
-            let row = buttons(w, s);
-            if let Some(open) = w.ext::<Browser>() {
-                let (link, note) = (url.clone(), panel.settings.note);
-                action(w, row, "Open again", move |w| (open.0)(w, &link, note));
-            }
-            let link = url.clone();
-            action(w, row, "Copy link", move |w| w.copy_text(&link));
             let p = panel.clone();
-            action(w, row, "Cancel", move |w| {
-                cancel(&p, w, &json!({"used_by":[record.clone()]}))
-            });
+            let start = move |w: &mut World| {
+                let record = target(&p, w);
+                let mut settings = settings_of(&p, w, &record);
+                let all = w.untrack(|w| w.get(p.settings.accounts));
+                let endpoint = array(&all["providers"])
+                    .iter()
+                    .find(|d| text(d, "id") == "chatgpt")
+                    .map(|d| d["endpoint"].clone())
+                    .unwrap_or_else(|| "".into());
+                settings["provider"] = "chatgpt".into();
+                settings["auth_method"] = "browser".into();
+                settings["endpoint"] = endpoint;
+                settings["model"] = "".into();
+                settings["account"] = "".into();
+                if record.is_empty() {
+                    w.set(
+                        p.settings.note,
+                        "Add a Fiote first, then connect it.".into(),
+                    );
+                    return;
+                }
+                browser(
+                    &p,
+                    w,
+                    "BrowserStart",
+                    json!({"record":record,"settings":settings}),
+                );
+            };
+            // Once a service is chosen, Connect is the one main action.
+            if main {
+                let row = main_buttons(w, s);
+                primary(w, row, "Continue with ChatGPT", start);
+            } else {
+                let row = buttons(w, s);
+                action(w, row, "Continue with ChatGPT", start);
+            }
         });
     });
 }

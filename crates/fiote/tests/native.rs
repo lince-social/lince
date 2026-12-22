@@ -350,7 +350,7 @@ async fn native_models_preserve_account_order_and_advertised_settings() {
         let (mut socket, _) = listener.accept().await.unwrap();
         let (headers, _) = read(&mut socket).await;
         assert!(headers.starts_with("GET /v1/models "));
-        let data = json!({"models":[{"slug":"second","display_name":"Second","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}],"supports_fast_mode":true},{"slug":"hidden","visibility":"hide"},{"slug":"first","display_name":"First","visibility":"list"}]}).to_string();
+        let data = json!({"models":[{"slug":"second","display_name":"Second","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"},{"effort":"max"},{"effort":"future-level"},{"effort":"bad value"}],"supports_fast_mode":true},{"slug":"hidden","visibility":"hide"},{"slug":"first","display_name":"First","visibility":"list"}]}).to_string();
         socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",data.len()).as_bytes()).await.unwrap();
     });
     let models = provider(&endpoint).models().await.unwrap();
@@ -358,7 +358,7 @@ async fn native_models_preserve_account_order_and_advertised_settings() {
         models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
         ["second", "first"]
     );
-    assert_eq!(models[0].reasoning, ["low", "high"]);
+    assert_eq!(models[0].reasoning, ["low", "high", "max", "future-level"]);
     assert!(models[0].fast);
     server.await.unwrap();
 }

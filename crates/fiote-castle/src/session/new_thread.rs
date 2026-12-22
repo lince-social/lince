@@ -356,8 +356,8 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     // Who answers is the person's own choice: the operator's.
     w.part_key(line, "geist-authority");
     let panel = p.clone();
-    look::make_button(w, line, Some("To".into()), move |w| {
-        picker(&panel, w, line, changed)
+    recipient_toggle(p, w, line, move |w, closed| {
+        picker(&panel, w, line, changed, closed)
     });
     w.rows.handlers.entry(line).or_default().tooltip = Some("Choose who answers".into());
     let panel = p.clone();
@@ -416,7 +416,13 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
 
 /// The picker of who answers the new thread: Automatic, then each Fiote, on or off; a Fiote that
 /// cannot answer says so. Automatic alone, or any Fiotes.
-fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
+fn picker(
+    p: &Rc<Panel>,
+    w: &mut World,
+    anchor: NodeIdx,
+    changed: Signal<()>,
+    closed: lince_controls::popup::OnClose,
+) -> Option<ItemId> {
     let panel = p.clone();
     let count = p
         .data
@@ -475,22 +481,8 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
         });
         col
     };
-    let expanded = move |w: &mut World, open: bool| {
-        if let Some(sem) = w.rows.semantics.get_mut(&anchor) {
-            sem.expanded = Some(open);
-            w.sem_dirty.insert(anchor);
-        }
-    };
     let height = (10. + 34. * (count + 1) as f32).min(360.);
-    let popup = popover(
-        w,
-        anchor,
-        "To",
-        [320., height],
-        build,
-        Some(Rc::new(move |w: &mut World| expanded(w, false))),
-    );
-    expanded(w, popup.is_some());
+    popover(w, anchor, "To", [320., height], build, Some(closed))
 }
 
 /// One choice of the picker: a check while it is on, the face, the name and what it says; the
@@ -789,7 +781,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                     );
                 }
                 let model_row = if stacked { one } else { line };
-                if all.is_empty() {
+                if all.is_empty() && !array(&accounts).iter().any(|a| text(a, "route") == "model") {
                     words(
                         w,
                         model_row,
@@ -803,14 +795,22 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                     );
                 } else {
                     let (q, fiote) = (panel.clone(), id.clone());
-                    thread_model_picker(w, model_row, &name, &selected, &all, move |w, offer| {
-                        q.fresh.borrow_mut().choices.insert(
-                            fiote.clone(),
-                            json!({"fiote":fiote,"account":offer.account,"model":offer.model,
+                    thread_model_picker(
+                        &panel,
+                        w,
+                        model_row,
+                        &name,
+                        &selected,
+                        &all,
+                        move |w, offer| {
+                            q.fresh.borrow_mut().choices.insert(
+                                fiote.clone(),
+                                json!({"fiote":fiote,"account":offer.account,"model":offer.model,
                                 "reasoning":null,"fast":false}),
-                        );
-                        w.notify(changed.id);
-                    });
+                            );
+                            w.notify(changed.id);
+                        },
+                    );
                 }
                 let chat_only = fresh.chat_only.contains(id);
                 if chat_only || uses_model(&accounts, id) {
@@ -1456,6 +1456,28 @@ mod tests {
         assert_eq!(choices[2].name, "Careful · Green");
         assert!(choices[2].current);
         assert_ne!(choices[0].key, choices[2].key);
+    }
+
+    #[test]
+    fn saved_accounts_keep_their_identity_in_discovery_and_expired_rows_cannot_be_chosen() {
+        let accounts = json!([
+            {"id":"one","route":"model","provider":"chatgpt","nickname":"Work","hint":"a…@example.org",
+             "models":[{"id":"fresh","name":"Provider name","reasoning":["future"]}], "manual_models":["custom"]},
+            {"id":"two","state":"sign-in-again","models":[{"id":"old"}]}
+        ]);
+        let offers = model_offers(&accounts);
+        assert_eq!(offers.len(), 2);
+        let listed = offers.iter().find(|o| o.model == "fresh").unwrap();
+        assert_eq!(
+            listed.title(),
+            "Provider name · ChatGPT · Work · a…@example.org"
+        );
+        assert_eq!(listed.levels, ["future"]);
+        assert!(
+            offers
+                .iter()
+                .any(|o| o.model == "custom" && o.title().contains("unverified"))
+        );
     }
 
     #[test]

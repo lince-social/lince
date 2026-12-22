@@ -34,6 +34,10 @@ struct Preferences {
 #[derive(Default, Serialize, Deserialize)]
 struct Choices {
     #[serde(default)]
+    nickname: String,
+    #[serde(default)]
+    manual_models: Vec<String>,
+    #[serde(default)]
     favorites: Vec<String>,
     #[serde(default)]
     default_model: Option<String>,
@@ -213,7 +217,7 @@ fn profile_name(name: &str) -> String {
 
 /// An identifier no connection of `profiles` has: `preferred` when it is free, else one derived
 /// from the account.
-fn free_id(profiles: &Profiles, preferred: Option<&str>, account: &str) -> String {
+pub(super) fn free_id(profiles: &Profiles, preferred: Option<&str>, account: &str) -> String {
     let hash: String = Sha256::digest(account.as_bytes())
         .iter()
         .take(4)
@@ -400,13 +404,14 @@ impl Host {
             .lock()
             .await
             .as_ref()
-            .map(|login| login.settings.clone());
-        if let Some(settings) = pending {
+            .map(|login| (login.record.clone(), login.settings.clone()));
+        if let Some((record, settings)) = pending {
             let connection = Connection::Model { settings };
-            found
+            let entry = found
                 .entry(account_id(&connection))
-                .or_insert_with(|| self.gathered(connection, ""))
-                .pending = true;
+                .or_insert_with(|| self.gathered(connection, ""));
+            entry.account.connection_record = Some(record);
+            entry.pending = true;
         }
         let discovery: Option<Discovery> = std::fs::read(self.directory.join("discovery.json"))
             .ok()
@@ -454,7 +459,13 @@ impl Host {
                                     if let Some(email) = &signed.email {
                                         account.hint = masked(email);
                                     }
-                                    if signed.enabled() {
+                                    if signed.enabled()
+                                        && signed.refresh_token.0.is_empty()
+                                        && signed.expires_at
+                                            <= nucleus::operation::now_ms() / 1000 + 60
+                                    {
+                                        AccountState::SignInAgain
+                                    } else if signed.enabled() {
                                         AccountState::Ready
                                     } else if signed.access_token.0.is_empty() {
                                         AccountState::SignInAgain
@@ -480,7 +491,7 @@ impl Host {
                 };
                 // A custom endpoint's name already says where it is.
                 if account.hint.is_empty() {
-                    account.hint = if !native && !settings.account.is_empty() {
+                    account.hint = if native || !settings.account.is_empty() {
                         masked(&settings.account)
                     } else if self.catalog.custom_endpoint(settings) {
                         String::new()
@@ -504,6 +515,8 @@ impl Host {
         }
         if let Some((at, check)) = &gathered.checked {
             account.models = listed(check);
+            account.catalog_at = check.settings["catalog_at"].as_str().map(str::to_owned);
+            account.catalog_stale = check.settings["catalog_stale"] == true;
             let current = saved_at.is_none_or(|saved| saved <= *at);
             // Retain the model list after rotating an API key. Only a
             // response using the new key can confirm that it works.
@@ -523,7 +536,7 @@ impl Host {
                     account.state = match check.stage {
                         Stage::Configuration => AccountState::Ready,
                         Stage::Authentication => AccountState::SignInAgain,
-                        Stage::Inference if account.route == "model" => {
+                        Stage::ModelDiscovery | Stage::Inference if account.route == "model" => {
                             match Failure::of_reply(&check.detail).repair {
                                 Repair::ChooseModel => AccountState::Ready,
                                 Repair::SignIn => AccountState::SignInAgain,
@@ -536,12 +549,20 @@ impl Host {
             }
         }
         if let Some(choices) = preferences.accounts.get(&account.id) {
+            account.nickname = choices.nickname.clone();
+            account.manual_models = choices
+                .manual_models
+                .iter()
+                .filter(|id| !account.models.iter().any(|m| m.id == id.as_str()))
+                .cloned()
+                .collect();
             account.favorites = choices.favorites.clone();
             account.default_model = choices
                 .default_model
                 .as_ref()
                 .filter(|id| {
                     (choices.typed_default && account.models.is_empty())
+                        || choices.manual_models.contains(*id)
                         || account.models.iter().any(|model| model.id == id.as_str())
                 })
                 .cloned();
@@ -561,6 +582,214 @@ impl Host {
         }
     }
 
+    /// A failed refresh and a test message are observations about connectivity.
+    /// Neither may delete a successful catalog or make an old list look fresh.
+    pub(super) async fn retain_catalog(
+        &self,
+        account: &str,
+        check: &mut Check,
+    ) -> Result<(), String> {
+        if check.stage != Stage::Inference && (check.ready || check.stage == Stage::Authentication)
+        {
+            return Ok(());
+        }
+        if let Some((_, old)) = self
+            .saved_accounts()
+            .await?
+            .remove(account)
+            .and_then(|g| g.checked)
+            && old.settings["models"].is_array()
+        {
+            check.settings = old.settings;
+            if check.stage != Stage::Inference {
+                check.settings["catalog_stale"] = true.into();
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) async fn account_preference(
+        &self,
+        account: String,
+        name: Option<String>,
+        model: Option<String>,
+    ) -> Result<(), String> {
+        let _lock = self.profile_lock.lock().await;
+        let saved = self
+            .saved_accounts()
+            .await?
+            .remove(&account)
+            .ok_or("The account is no longer saved here.")?;
+        if !matches!(saved.connection, Connection::Model { .. }) {
+            return Err("Choose a model account.".into());
+        }
+        let mut preferences = self.preferences();
+        let choices = preferences.accounts.entry(account).or_default();
+        if let Some(name) = name {
+            let name = name.trim();
+            if name.chars().count() > 48 || name.chars().any(char::is_control) {
+                return Err("Use a single line of up to 48 characters.".into());
+            }
+            choices.nickname = name.into();
+        }
+        if let Some(model) = model {
+            let model = model.trim();
+            if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) {
+                return Err("Enter a model ID up to 256 bytes long.".into());
+            }
+            if !choices.manual_models.iter().any(|id| id == model) {
+                if choices.manual_models.len() >= 64 {
+                    return Err("This account already has 64 manual model IDs.".into());
+                }
+                choices.manual_models.push(model.into());
+            }
+        }
+        save(&self.directory.join(PREFERENCES), &preferences)
+    }
+
+    /// Resolve the clicked row on the host. A different Fiote's current selection
+    /// and the Castle's cached editor state have no bearing on reauthentication.
+    pub(super) async fn saved_model_account(&self, id: &str) -> Result<(String, Settings), String> {
+        let entry = self
+            .saved_accounts()
+            .await?
+            .remove(id)
+            .ok_or("This account is no longer on this computer.")?;
+        let Connection::Model { settings } = entry.connection else {
+            return Err("Choose a model account.".into());
+        };
+        let record = entry
+            .account
+            .connection_record
+            .or_else(|| entry.account.used_by.first().cloned())
+            .ok_or("This account is no longer attached to a Fiote.")?;
+        // Read the matching launch on this record, including its own directory.
+        if let Some(current) = self.load(&record)?
+            && current.agent.is_none()
+            && credentials::slot(&current.settings) == id
+        {
+            return Ok((record, current.settings));
+        }
+        Ok((
+            record,
+            self.profiles(&record)?
+                .entries
+                .into_iter()
+                .find_map(|p| {
+                    if let Connection::Model { settings } = p.connection
+                        && credentials::slot(&settings) == id
+                    {
+                        Some(settings)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(settings),
+        ))
+    }
+
+    /// Probe only a saved model provider. Never launch a program or send a message.
+    pub(super) async fn refresh_models(&self, id: &str) -> Result<Check, String> {
+        let (record, settings) = self.saved_model_account(id).await?;
+        let (mut profile, previous) = {
+            let _lock = self.profile_lock.lock().await;
+            let profiles = self.profiles(&record)?;
+            let profile = if let Some(p) = profiles
+                .entries
+                .into_iter()
+                .find(|p| account_id(&p.connection) == id)
+            {
+                p
+            } else {
+                let current = self
+                    .load(&record)?
+                    .filter(|c| c.agent.is_none() && credentials::slot(&c.settings) == id)
+                    .ok_or("The selected account changed.")?;
+                self.store_model_profile(&record, &current.settings, false)?
+            };
+            let previous = self
+                .profile_check(&record, &profile)
+                .await
+                .map(|(at, _)| at);
+            (profile, previous)
+        };
+        // A deleted checkout does not prevent account discovery.
+        if let Connection::Model { settings } = &mut profile.connection {
+            settings.directory.clear();
+        }
+        let credential = self.credentials.key(id).await?;
+        let session = if fiote::communication::native::has_native_login(&settings) {
+            let lock = self
+                .refresh_locks
+                .lock()
+                .await
+                .entry(id.into())
+                .or_default()
+                .clone();
+            Some(fiote::communication::native::session(
+                Arc::new(credentials::Credential {
+                    store: self.credentials.clone(),
+                    slot: id.into(),
+                }),
+                lock,
+            )?)
+        } else {
+            None
+        };
+        let (mut check, _) = fiote::communication::check::probe_account(
+            &profile,
+            &self.catalog,
+            credential.as_ref(),
+            session,
+        )
+        .await;
+        let _lock = self.profile_lock.lock().await;
+        let current = self
+            .profiles(&record)?
+            .entries
+            .into_iter()
+            .find(|p| p.id == profile.id && account_id(&p.connection) == id)
+            .ok_or("The selected account changed.")?;
+        if self
+            .profile_check(&record, &current)
+            .await
+            .map(|(at, _)| at)
+            != previous
+        {
+            return Err("A newer check is already available.".into());
+        }
+        self.retain_catalog(id, &mut check).await?;
+        self.save_profile_check(&record, &current, &check)?;
+        Ok(check)
+    }
+
+    /// Compare only verified provider subjects, never masked addresses.
+    pub(super) async fn reject_duplicate_login(
+        &self,
+        slot: &str,
+        key: &Secret,
+    ) -> Result<(), String> {
+        let signed = fiote::communication::auth::Account::decode(key)?;
+        for (id, entry) in self.saved_accounts().await? {
+            if id != slot
+                && entry.account.provider == fiote::communication::auth::PROVIDER
+                && let Some(other) = self.credentials.key(&id).await?
+                && let Ok(other) = fiote::communication::auth::Account::decode(&other)
+                && other.subject == signed.subject
+            {
+                let hint = other
+                    .email
+                    .as_deref()
+                    .map(masked)
+                    .unwrap_or_else(|| masked(&id));
+                return Err(format!(
+                    "ChatGPT · {hint} is already saved. Use that account's models or choose Sign in again on its row."
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Every account on this computer, those in use first and those only found last.
     pub(super) async fn accounts(&self) -> Result<Vec<Account>, String> {
         let preferences = self.preferences();
@@ -575,6 +804,16 @@ impl Host {
                 .then_with(|| a.hint.cmp(&b.hint))
                 .then_with(|| a.id.cmp(&b.id))
         });
+        // Two addresses can share the same masked form. A short, local slot
+        // fingerprint distinguishes the rows without exposing either address.
+        for group in accounts.chunk_by_mut(|a, b| a.provider == b.provider && a.hint == b.hint) {
+            if group.len() > 1 && group[0].provider == fiote::communication::auth::PROVIDER {
+                for a in group {
+                    let tag = Sha256::digest(a.id.as_bytes());
+                    a.hint.push_str(&format!(" · {:02x}{:02x}", tag[0], tag[1]));
+                }
+            }
+        }
         // A gateway may serve several catalogs at different paths on one
         // host. Show the path only when the host alone would be ambiguous.
         for group in accounts.chunk_by_mut(|a, b| a.provider_label == b.provider_label) {
@@ -825,7 +1064,9 @@ impl Host {
             {
                 return Err("This account is no longer on this computer.".into());
             }
-            self.save_profile_check(record, &profile, &check)?;
+            let mut persisted = check.clone();
+            self.retain_catalog(&account, &mut persisted).await?;
+            self.save_profile_check(record, &profile, &persisted)?;
         }
         // Connecting does not opt into an old model when discovery failed
         // or the refreshed catalog was empty. A typed ID is a separate choice.
@@ -870,13 +1111,17 @@ impl Host {
             .as_ref()
             .map(|(_, check)| listed(check))
             .unwrap_or_default();
-        if default && !models.is_empty() && !models.iter().any(|m| m.id == model) {
+        let mut preferences = self.preferences();
+        let choices = preferences.accounts.entry(account.to_owned()).or_default();
+        if default
+            && !models.is_empty()
+            && !models.iter().any(|m| m.id == model)
+            && !choices.manual_models.iter().any(|m| m == model)
+        {
             return Err(
                 "This model is no longer listed. Choose another model in Providers.".into(),
             );
         }
-        let mut preferences = self.preferences();
-        let choices = preferences.accounts.entry(account.to_owned()).or_default();
         match favorite {
             Some(true) if !choices.favorites.iter().any(|starred| starred == model) => {
                 if choices.favorites.len() >= MAX_FAVORITES {

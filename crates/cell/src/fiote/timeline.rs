@@ -490,6 +490,40 @@ impl Timeline<'_> {
         {
             preview = summary.into();
         }
+        // The expanded transcript keeps the exact input, output and patch.
+        // For a native shell step put the actual command and result up front.
+        if native {
+            if let Some(command) = value["rawInput"]["command"].as_str() {
+                preview = format!("$ {}", command.trim());
+            } else if let Some(path) = value["rawInput"]["path"].as_str() {
+                preview = path.to_owned();
+            } else if value["rawOutput"].get("exit_code").is_some() {
+                let result = &value["rawOutput"];
+                let outcome = if result["timed_out"] == true {
+                    "Timed out".to_owned()
+                } else if let Some(code) = result["exit_code"].as_i64() {
+                    format!("Exit {code}")
+                } else {
+                    "Terminated".to_owned()
+                };
+                let command = old["preview"]
+                    .as_str()
+                    .unwrap_or("")
+                    .lines()
+                    .next()
+                    .unwrap_or("");
+                let changed = if has_diff { " · View diff" } else { "" };
+                let first = ["stderr", "stdout"]
+                    .iter()
+                    .filter_map(|key| result[*key].as_str())
+                    .flat_map(str::lines)
+                    .find(|line| !line.trim().is_empty())
+                    .unwrap_or("");
+                preview = format!("{outcome}{changed} · {command}\n{first}")
+                    .trim()
+                    .to_owned();
+            }
+        }
         let mut fields = json!({
             "id": id, "thread": call.thread, "status": status, "has_diff": has_diff,
             "preview": preview.chars().take(800).collect::<String>()

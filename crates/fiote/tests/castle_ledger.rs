@@ -229,6 +229,26 @@ const LEDGER: &[(&str, Home)] = &[
         ),
     ),
     (
+        "fiote.Reauthenticate",
+        Control("Sign in again", "Providers → saved ChatGPT account"),
+    ),
+    (
+        "fiote.AccountName",
+        Control("Save account name", "Providers → local account name"),
+    ),
+    (
+        "fiote.ManualModel",
+        Control("Add model ID", "Providers → Models"),
+    ),
+    (
+        "fiote.RefreshModels",
+        Control("Refresh models", "The model picker"),
+    ),
+    (
+        "fiote.ThreadProject",
+        Control("Choose project folder", "Thread details → Folders"),
+    ),
+    (
         "fiote.BrowserStart",
         Control(
             "Continue with ChatGPT",

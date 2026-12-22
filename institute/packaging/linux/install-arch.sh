@@ -38,7 +38,7 @@ if [[ -d $destination && ! -f $destination/$receipt && ! -f $destination/build-i
 fi
 
 dependencies=(curl diffutils tar gzip alsa-lib dbus libinput libpipewire libxkbcommon
-    mesa seatd vulkan-icd-loader vulkan-driver xorg-xwayland)
+    mesa seatd vulkan-icd-loader vulkan-driver xorg-xwayland xdg-utils glib2)
 if missing=$(pacman -T "${dependencies[@]}"); then
     printf '%s\n' 'Arch dependencies are installed.'
 else

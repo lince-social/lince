@@ -1057,3 +1057,139 @@ async fn fiote_keeps_the_model_when_discovery_is_unsupported() {
     assert!(account.used_by.is_empty());
     assert!(!status.saved.unwrap().starts_with("Saved"));
 }
+
+#[tokio::test]
+async fn refresh_keeps_the_last_good_list_and_manual_ids_separate_from_discovery() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let endpoint = named_endpoint().await;
+    let status = connect(&host, &record, &endpoint).await;
+    let account = status
+        .accounts
+        .into_iter()
+        .find(|a| a.endpoint == endpoint)
+        .unwrap();
+    assert!(account.catalog_at.is_some());
+    let id = account.id;
+    host.handle(Request::AccountName {
+        account: id.clone(),
+        name: "  Work  ".into(),
+    })
+    .await
+    .unwrap();
+    host.handle(Request::ManualModel {
+        account: id.clone(),
+        model: "private-id".into(),
+    })
+    .await
+    .unwrap();
+    host.account_model(&id, "private-id", None, true)
+        .await
+        .unwrap();
+    let stored = host.profile_status(&record).await.unwrap();
+    let profile = stored
+        .profiles
+        .entries
+        .iter()
+        .find(|p| Some(&p.id) == stored.profiles.selected.as_ref())
+        .unwrap();
+    let mut failure = stored.check.unwrap();
+    failure.ready = false;
+    failure.detail = "Cannot connect to this account.".into();
+    failure.settings = serde_json::Value::Null;
+    host.retain_catalog(&id, &mut failure).await.unwrap();
+    host.save_profile_check(&record, profile, &failure).unwrap();
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    let stale = reopened
+        .accounts()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|a| a.id == id)
+        .unwrap();
+    assert!(stale.catalog_stale);
+    assert_eq!(stale.catalog_at, account.catalog_at);
+    assert_eq!(stale.models, account.models);
+    assert_eq!(stale.nickname, "Work");
+    assert_eq!(stale.manual_models, ["private-id"]);
+    assert_eq!(stale.default_model.as_deref(), Some("private-id"));
+    let other = named_endpoint().await;
+    connect(&reopened, &record, &other).await;
+    let before = selected_model(&reopened, &record);
+    let refreshed = reopened
+        .handle(Request::RefreshModels {
+            account: id.clone(),
+        })
+        .await
+        .unwrap();
+    let live = refreshed.accounts.iter().find(|a| a.id == id).unwrap();
+    assert_eq!(live.models, account.models);
+    assert!(!live.catalog_stale);
+    assert_eq!(live.manual_models, ["private-id"]);
+    assert_eq!(selected_model(&reopened, &record), before);
+    let other = refreshed
+        .accounts
+        .iter()
+        .find(|a| a.endpoint == other)
+        .unwrap();
+    assert!(other.manual_models.is_empty() && other.nickname.is_empty());
+}
+
+#[tokio::test]
+async fn chatgpt_repairs_target_saved_accounts_and_duplicate_subjects_do_not_create_rows() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let mut slots = Vec::new();
+    for (suffix, email) in [
+        ("first", "anna@example.org"),
+        ("second", "alice@example.org"),
+    ] {
+        let mut settings = Settings {
+            enabled: true,
+            provider: fiote::config::ProviderKind(fiote::communication::auth::PROVIDER.into()),
+            model: format!("{suffix}-model"),
+            account: format!("host:{suffix}"),
+            ..Default::default()
+        };
+        host.catalog.validate_account(&mut settings).unwrap();
+        let key = fiote::communication::auth::Account {
+            client_id: format!("oaiapp_{suffix}"),
+            subject: suffix.into(),
+            email: Some(email.into()),
+            host_id: "fixture".into(),
+            access_token: Secret("expired".into()),
+            refresh_token: Secret::default(),
+            id_token: Secret::default(),
+            scopes: vec!["chatgpt.tokens.use.direct".into()],
+            expires_at: 1,
+        }
+        .encode()
+        .unwrap();
+        let slot = credentials::slot(&settings);
+        host.reject_duplicate_login(&slot, &key).await.unwrap();
+        host.save_native_profile(&record, &settings).await.unwrap();
+        host.credentials
+            .put(slot.clone(), key.clone())
+            .await
+            .unwrap();
+        assert!(host.reject_duplicate_login("new-slot", &key).await.is_err());
+        slots.push(slot);
+    }
+    let rows = host
+        .accounts()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|a| slots.contains(&a.id))
+        .collect::<Vec<_>>();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0].hint, rows[1].hint);
+    assert!(
+        rows.iter()
+            .all(|a| a.hint.starts_with("a…@example.org") && a.state == AccountState::SignInAgain)
+    );
+    let (owner, settings) = host.saved_model_account(&slots[0]).await.unwrap();
+    assert_eq!(owner, record);
+    assert_eq!(settings.model, "first-model");
+    assert_eq!(credentials::slot(&settings), slots[0]);
+}

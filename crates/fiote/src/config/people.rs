@@ -62,6 +62,16 @@ pub struct Account {
     pub endpoint: String,
     /// A safe hint of the account, never a secret.
     pub hint: String,
+    #[serde(default)]
+    pub nickname: String,
+    /// Typed identifiers that the current catalog does not confirm.
+    #[serde(default)]
+    pub manual_models: Vec<String>,
+    /// Last successful discovery, independent of test messages or failed refreshes.
+    #[serde(default)]
+    pub catalog_at: Option<String>,
+    #[serde(default)]
+    pub catalog_stale: bool,
     pub state: AccountState,
     /// When it was last checked, RFC 3339.
     #[serde(default)]

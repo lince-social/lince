@@ -64,6 +64,15 @@ pub struct Settings {
     pub context_budget_bytes: Option<usize>,
 }
 
+/// Reasoning identifiers come from the provider. Bound them like other wire identifiers.
+pub fn valid_effort(level: &str) -> bool {
+    !level.is_empty()
+        && level.len() <= 64
+        && level
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
 impl Settings {
     /// Validates and normalizes the model, endpoint, and working directory in that order.
     /// Earlier normalizations are retained if a later check fails.
@@ -80,12 +89,11 @@ impl Settings {
         if self.account.len() > MAX_ACCOUNT_BYTES || self.account.chars().any(char::is_control) {
             return Err("Invalid native account identifier.".into());
         }
-        if self.reasoning.as_deref().is_some_and(|value| {
-            !matches!(
-                value,
-                "none" | "minimal" | "low" | "medium" | "high" | "xhigh"
-            )
-        }) {
+        if self
+            .reasoning
+            .as_deref()
+            .is_some_and(|value| !valid_effort(value))
+        {
             return Err("Choose an available reasoning effort.".into());
         }
         self.model.truncate(self.model.trim_end().len());

@@ -16,6 +16,7 @@ pub use people::{
     ProteinChoice, Recipient, RecipientMode, Repair, ThreadChoice, ThreadList, ThreadQuery,
     ThreadRow, WaitingMessage, face,
 };
+pub use settings::valid_effort;
 pub use settings::{ProviderKind, Secret, Settings};
 
 /// An operation sent to the Fiote configuration service.
@@ -142,6 +143,26 @@ pub enum Request {
     },
     Prepare {
         record: String,
+    },
+    Reauthenticate {
+        account: String,
+    },
+    AccountName {
+        account: String,
+        name: String,
+    },
+    ManualModel {
+        account: String,
+        model: String,
+    },
+    RefreshModels {
+        account: String,
+    },
+    ThreadProject {
+        record: String,
+        thread: String,
+        directory: PathBuf,
+        access: String,
     },
     BrowserStart {
         record: String,
@@ -274,6 +295,9 @@ pub struct Status {
     pub handoffs: Vec<assistant::Handoff>,
     #[serde(default)]
     pub working_directory: WorkingDirectory,
+    /// A local, speaker-specific override for this thread's native project tools.
+    #[serde(default)]
+    pub project: Option<Project>,
     #[serde(default)]
     pub connections: connection::Status,
     #[serde(default)]
@@ -337,6 +361,13 @@ pub struct Status {
     /// The local person's participant id: the author of their own messages.
     #[serde(default)]
     pub me: Option<String>,
+}
+
+/// Local project permissions. Never part of the shared conversation.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Project {
+    pub directory: PathBuf,
+    pub access: String,
 }
 
 /// The configured and resolved directory, including any resolution error.

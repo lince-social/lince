@@ -1417,7 +1417,7 @@ pub(in crate::session) fn picker(
     choices: Choices,
     chosen: Chosen,
 ) -> NodeIdx {
-    picker_as(w, parent, name, shown, choices, chosen, None)
+    picker_as(w, parent, name, shown, choices, chosen, Source::Fixed)
 }
 
 /// [`picker`] whose open popover lists its choices again whenever `follow` reads something new
@@ -1431,7 +1431,42 @@ pub(in crate::session) fn picker_following(
     chosen: Chosen,
     follow: Rc<dyn Fn(&mut World)>,
 ) -> NodeIdx {
-    picker_as(w, parent, name, shown, choices, chosen, Some(follow))
+    picker_as(
+        w,
+        parent,
+        name,
+        shown,
+        choices,
+        chosen,
+        Source::Following(follow),
+    )
+}
+
+#[derive(Clone)]
+enum Source {
+    Fixed,
+    Following(Rc<dyn Fn(&mut World)>),
+    Models(Rc<Panel>),
+}
+
+pub(in crate::session) fn model_picker(
+    panel: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    shown: impl FnMut(&mut World) -> Arc<str> + 'static,
+    choices: Choices,
+    chosen: Chosen,
+) -> NodeIdx {
+    picker_as(
+        w,
+        parent,
+        name,
+        shown,
+        choices,
+        chosen,
+        Source::Models(panel.clone()),
+    )
 }
 
 fn picker_as(
@@ -1441,7 +1476,7 @@ fn picker_as(
     shown: impl FnMut(&mut World) -> Arc<str> + 'static,
     choices: Choices,
     chosen: Chosen,
-    follow: Option<Rc<dyn Fn(&mut World)>>,
+    follow: Source,
 ) -> NodeIdx {
     let boxed = value_box(w, parent);
     let toggle = w.node(parent, NodeKind::Box, boxed, FIELD);
@@ -1470,10 +1505,18 @@ fn picker_as(
         }
         let all = choices(w);
         let width = w.rows.lbox[toggle as usize].w.max(280.);
-        let height = all.len().clamp(1, 8) as f32 * 46. + 56.;
+        let height = if matches!(&follow, Source::Models(_)) {
+            all.len().clamp(3, 7) as f32 * 46. + 106.
+        } else {
+            all.len().clamp(1, 8) as f32 * 46. + 56.
+        };
         let (list, pick) = (choices.clone(), chosen.clone());
         let name = title.clone();
-        let follow = follow.clone();
+        let models = match &follow {
+            Source::Models(panel) => Some(panel.clone()),
+            _ => None,
+        };
+        let source = follow.clone();
         let build: Builder = Rc::new(move |w: &mut World, item, root| {
             menu(
                 w,
@@ -1483,13 +1526,19 @@ fn picker_as(
                 &name,
                 list.clone(),
                 pick.clone(),
-                follow.clone(),
+                source.clone(),
             )
         });
         let closed = slot.clone();
         let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
             closed.set(None);
             expanded(w, toggle, false);
+            if let Some(panel) = &models {
+                panel.settings.model_menu.set(false);
+                if let Some(all) = w.peek(panel.settings.accounts) {
+                    w.set(panel.accounts, Rc::new(all["accounts"].clone()));
+                }
+            }
         });
         let id = popup::open(
             w,
@@ -1503,6 +1552,9 @@ fn picker_as(
             build,
             Some(on_close),
         );
+        if let Source::Models(panel) = &follow {
+            panel.settings.model_menu.set(id.is_some());
+        }
         slot.set(id);
         expanded(w, toggle, id.is_some());
     });
@@ -1569,7 +1621,7 @@ fn menu(
     name: &str,
     choices: Choices,
     chosen: Chosen,
-    follow: Option<Rc<dyn Fn(&mut World)>>,
+    follow: Source,
 ) {
     let frame = w.node(
         root,
@@ -1584,6 +1636,26 @@ fn menu(
     );
     look::block_input(w, frame);
     let search = field(w, frame, &format!("Search {name}"), "", 256);
+    if let Source::Models(panel) = &follow {
+        guard(w, frame);
+        let buttons = buttons(w, frame);
+        let refresh = panel.clone();
+        action(w, buttons, "Refresh models", move |w| {
+            super::refresh_models(&refresh, w, true);
+            w.set_focus(Some(search));
+        });
+        let manage = panel.clone();
+        action(w, buttons, "Providers", move |w| {
+            popup::close(w, item);
+            manage.open_page(
+                w,
+                crate::session::Page::Settings(crate::session::Section::Providers),
+            );
+        });
+        let info = panel.settings.catalog_note;
+        status(w, frame, "Model discovery", info);
+        super::refresh_models(panel, w, false);
+    }
     let list = w.node(
         frame,
         NodeKind::Scroll,
@@ -1619,8 +1691,12 @@ fn menu(
     let query = typed(w, search);
     w.effect(move |w| {
         let query = w.read(query);
-        if let Some(follow) = &follow {
-            follow(w);
+        match &follow {
+            Source::Fixed => (),
+            Source::Following(f) => f(w),
+            Source::Models(panel) => {
+                let _ = w.get(panel.settings.accounts);
+            }
         }
         w.untrack(|w| {
             let all = choices(w);
@@ -1692,7 +1768,28 @@ fn menu(
                 made.push((n, choice));
             }
             if made.is_empty() {
-                look::label(w, list, look::BODY, SECONDARY, "Nothing matches");
+                let message = match &follow {
+                    Source::Models(p) => {
+                        let accounts = w.get(p.settings.accounts);
+                        let rows = array(&accounts["accounts"]);
+                        if rows.is_empty() {
+                            "Connect an account in Providers."
+                        } else if rows.iter().all(|a| {
+                            matches!(
+                                text(a, "state"),
+                                "sign-in-again" | "pending" | "plan-unavailable"
+                            )
+                        }) {
+                            "Finish sign-in in Providers."
+                        } else if rows.iter().all(|a| array(&a["models"]).is_empty()) {
+                            "No catalog yet. Refresh or enter an ID in Providers."
+                        } else {
+                            "No matching model. Refresh or add an ID in Providers."
+                        }
+                    }
+                    _ => "Nothing matches",
+                };
+                look::paragraph(w, list, look::SMALL, SECONDARY, message);
             }
             let count = made.len();
             for (i, (n, _)) in made.iter().enumerate() {

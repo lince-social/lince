@@ -1534,6 +1534,7 @@ async fn activation_runs_native_commands_in_its_working_directory_and_persists_t
     assert!(transcript.iter().any(|row| row.body.contains("Hello.txt")));
     let history = host.saved_tool_history(thread, &reply.uid).await.unwrap();
     assert!(history.contains("run_command · completed"));
+    assert!(receipt["preview"].as_str().unwrap().contains("Exit 0"));
     assert!(!host.history(thread, &record).await.unwrap().iter().any(|message| {
         matches!(message, Message::Assistant { text, calls } if text == "run_command" && calls.is_empty())
     }));

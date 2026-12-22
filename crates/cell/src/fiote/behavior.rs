@@ -559,7 +559,16 @@ impl Host {
         record: &str,
         thread: &str,
     ) -> Result<String, String> {
-        self.reply_instructions(record, thread, false).await
+        let mut system = self.reply_instructions(record, thread, false).await?;
+        if store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
+            .await
+            .map_err(|error| error.to_string())?
+            .is_none()
+            && let Some((directory, _)) = self.effective_working_directory(record).await?
+        {
+            system.push_str(&format!("\n\nWorking directory: {}\nFile tools use paths relative to this directory. run_command executes shell commands in this directory with the same operating-system permissions as Lince; the working directory is not a filesystem sandbox. Use these tools to inspect, edit and test the project when requested. Read project instructions such as AGENTS.md before changing project files. Commands may change files; report their actual results and failures.", directory.display()));
+        }
+        Ok(system)
     }
 
     pub(super) async fn reply_instructions(
@@ -625,14 +634,6 @@ impl Host {
             {
                 system.push_str(&format!("\nConversation Record {}: {}. Read its current description and properties with Lince tools when relevant.", parent.uid, parent.head));
             }
-        }
-        if store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
-            .await
-            .map_err(|error| error.to_string())?
-            .is_none()
-            && let Some((directory, _)) = self.effective_working_directory(record).await?
-        {
-            system.push_str(&format!("\n\nWorking directory: {}\nFile tools use paths relative to this directory. run_command executes shell commands in this directory with the same operating-system permissions as Lince; the working directory is not a filesystem sandbox. Use these tools to inspect, edit and test the project when requested. Read project instructions such as AGENTS.md before changing project files. Commands may change files; report their actual results and failures.", directory.display()));
         }
         Ok(system)
     }

@@ -9,7 +9,7 @@ use lince_content::{
 };
 
 /// The parts of a thread's status this page shows: it draws again only when one changes.
-const SHOWN: [&str; 15] = [
+const SHOWN: [&str; 16] = [
     "record",
     "agent",
     "agent_session",
@@ -25,6 +25,7 @@ const SHOWN: [&str; 15] = [
     "settings",
     "recipients",
     "working_directory",
+    "project",
 ];
 
 /// The details page of the shown thread under `body`: five short sections (Fiote.md, Thread
@@ -228,7 +229,25 @@ fn automatic_repairs_the_actual_speaker_without_assigning_a_thread_owner() {
 }
 
 /// The folder the Folders section is choosing for, while the file picker is open.
-type FolderPick = Rc<RefCell<Option<String>>>;
+type FolderPick = Rc<RefCell<Option<(String, Option<String>)>>>;
+
+fn choose_folder(
+    p: &Rc<Panel>,
+    w: &mut World,
+    pick: &FolderPick,
+    record: &str,
+    thread: Option<String>,
+) {
+    if pick.borrow().is_some()
+        || p.directory_pick.borrow().is_some()
+        || p.entry.pick.get().is_some()
+    {
+        w.set(p.status, "Finish choosing the other file first.".into());
+        return;
+    }
+    pick.replace(Some((record.to_owned(), thread)));
+    w.pick_file(p.item, FileMode::Read, FileScope::Folder, false);
+}
 
 /// What the picker grants while Thread details is open: the chosen folder becomes the Fiote's
 /// working folder, sent as "name [file:…]", which the adapter resolves to the granted path.
@@ -236,7 +255,7 @@ fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
     let (panel, pick) = (p.clone(), pick.clone());
     w.on_shell(Rc::new(move |w, event| match event {
         ShellEvent::FileGranted { item, grants } if *item == panel.item => {
-            let Some(record) = pick.borrow_mut().take() else {
+            let Some((record, thread)) = pick.borrow_mut().take() else {
                 return;
             };
             let Some(g) = grants.first() else {
@@ -244,6 +263,14 @@ fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
             };
             let name = g.name.replace(['\r', '\n', '[', ']'], " ");
             let chosen = format!("{name} [{}]", g.source);
+            if let Some(thread) = thread {
+                panel.call(
+                    w,
+                    "ThreadProject",
+                    json!({"record":record,"thread":thread,"directory":chosen,"access":"read"}),
+                );
+                return;
+            }
             panel.quiet(
                 w,
                 "WorkingDirectory",
@@ -267,6 +294,64 @@ fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
 /// **Folders**: the working folder and where it comes from, then **Browse** (the file picker;
 /// from the next reply, in every thread of the Fiote) and **Remove** for the Fiote's own folder.
 fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &FolderPick) {
+    if s["agent"].is_null() {
+        let record = text(s, "record").to_owned();
+        let thread = p.thread.borrow().clone();
+        let project = &s["project"];
+        let current = text(project, "access");
+        let access = match current {
+            "read" => "Read files",
+            "edit" => "Read and edit files",
+            "commands" => "Read, edit and run commands",
+            _ => "Use Fiote folder",
+        };
+        let path = text(project, "directory");
+        caption(
+            w,
+            part,
+            &if path.is_empty() {
+                "This thread uses the Fiote folder. New project folders start with read access."
+                    .to_string()
+            } else {
+                format!("This thread · {path} · {access}")
+            },
+        );
+        let row = settings::parts::buttons(w, part);
+        let (fiote, id, selected) = (record.clone(), thread.clone(), pick.clone());
+        p.operator_button(w, row, "Choose project folder", move |p, w| {
+            choose_folder(p, w, &selected, &fiote, Some(id.clone()));
+        });
+        if !path.is_empty() {
+            for (level, label) in [
+                ("read", "Read files"),
+                ("edit", "Edit files"),
+                ("commands", "Allow commands"),
+                ("inherit", "Use Fiote folder"),
+            ] {
+                if level == current {
+                    continue;
+                }
+                let (record, thread) = (record.clone(), thread.clone());
+                p.operator_button(w, row, label, move |p, w| {
+                    p.call(
+                        w,
+                        "ThreadProject",
+                        json!({"record":record,"thread":thread,"directory":"","access":level}),
+                    );
+                });
+            }
+            caption(
+                w,
+                part,
+                "Project settings control file and shell tools from the next reply. Commands run as you, even outside the folder. Lince permissions are separate.",
+            );
+        }
+        caption(
+            w,
+            part,
+            "Fiote folder · applies across threads and allows commands",
+        );
+    }
     let wd = &s["working_directory"];
     let effective = text(wd, "effective");
     let source = text(wd, "source");
@@ -293,15 +378,7 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
         };
         let (fiote, pick) = (record.clone(), pick.clone());
         p.operator_button(w, row, "Browse", move |p, w| {
-            if pick.borrow().is_some()
-                || p.directory_pick.borrow().is_some()
-                || p.entry.pick.get().is_some()
-            {
-                w.set(p.status, "Finish choosing the other file first.".into());
-                return;
-            }
-            pick.replace(Some(fiote.clone()));
-            w.pick_file(p.item, FileMode::Read, FileScope::Folder, false);
+            choose_folder(p, w, &pick, &fiote, None);
         });
         // The Fiote's own folder (not one it takes from an ancestor) can go from here.
         if !text(wd, "configured").is_empty() {
@@ -398,7 +475,9 @@ fn choices(
             },
         );
         let offered = model_offers(accounts);
-        let has_actions = selected.overridden || can_choose_chat || !offered.is_empty();
+        let has_models =
+            !offered.is_empty() || array(accounts).iter().any(|a| text(a, "route") == "model");
+        let has_actions = selected.overridden || can_choose_chat || has_models;
         // Its repair on the text column, as Browse's.
         if let Some(lacks) = lacks {
             let row = if !has_actions {
@@ -455,7 +534,7 @@ fn choices(
             });
             w.part_key(button, "geist-authority");
         }
-        if offered.is_empty() {
+        if !has_models {
             continue;
         }
         // Only an explicit change to model, thinking or speed keeps these
@@ -467,7 +546,7 @@ fn choices(
         let base = choice.clone();
         let current = selected.index(&offered);
         let (q, thread_id) = (p.clone(), thread.to_owned());
-        thread_model_picker(w, line, name, &selected, &offered, move |w, offer| {
+        thread_model_picker(p, w, line, name, &selected, &offered, move |w, offer| {
             let mut choice = base.clone();
             choice["account"] = offer.account.clone().into();
             choice["model"] = offer.model.clone().into();

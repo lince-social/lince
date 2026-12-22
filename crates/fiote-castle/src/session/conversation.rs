@@ -595,7 +595,7 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     );
     let line = picker_line(w, holder);
     let panel = p.clone();
-    look::make_button(w, line, Some("To".into()), move |w| picker(&panel, w, line));
+    recipient_toggle(p, w, line, move |w, close| picker(&panel, w, line, close));
     w.rows.handlers.entry(line).or_default().tooltip =
         Some("Choose who answers your messages here".into());
     let panel = p.clone();
@@ -632,6 +632,13 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                     role: Role::Button,
                     name: Some("To".into()),
                     value: Some(said.into()),
+                    expanded: Some(
+                        w.rows
+                            .semantics
+                            .get(&line)
+                            .and_then(|s| s.expanded)
+                            .unwrap_or(false),
+                    ),
                     ..Default::default()
                 },
             );
@@ -641,10 +648,15 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
 
 /// The picker of who answers the person's messages in this thread: Always or When mentioned,
 /// for each Fiote and person here. It changes only the person's own recipients.
-fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
+fn picker(
+    p: &Rc<Panel>,
+    w: &mut World,
+    anchor: NodeIdx,
+    closed: lince_controls::popup::OnClose,
+) -> Option<ItemId> {
     let thread = p.thread.borrow().clone();
     if thread.is_empty() {
-        return;
+        return None;
     }
     let panel = p.clone();
     let build = move |w: &mut World, root: NodeIdx, _: &Rc<dyn Fn(&mut World)>| {
@@ -673,11 +685,15 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
         // The choice that had the keyboard keeps it when the choices are drawn again.
         let again: Rc<RefCell<Option<String>>> = Rc::default();
         let drawn: Rc<RefCell<Vec<(NodeIdx, String)>>> = Rc::default();
-        w.effect(move |w| {
+        let roster = w.memo(move |w| {
             w.get(p.redraw);
-            let data = p.data.borrow().clone();
-            let Some(s) = data else { return };
-            let (people, chosen) = addressable(&s.visible);
+            p.data.borrow().as_ref().map(|s| addressable(&s.visible))
+        });
+        let p = panel.clone();
+        w.effect(move |w| {
+            let Some((people, chosen)) = w.read(roster) else {
+                return;
+            };
             let (again, drawn) = (again.clone(), drawn.clone());
             w.untrack(|w| {
                 let wanted = again.borrow_mut().take();
@@ -756,7 +772,7 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
         });
         col
     };
-    popover(w, anchor, "To", [360., 320.], build, None);
+    popover(w, anchor, "To", [360., 320.], build, Some(closed))
 }
 
 /// What moves in the shown thread now: who works, writes or waits; Fiotes answering each other;

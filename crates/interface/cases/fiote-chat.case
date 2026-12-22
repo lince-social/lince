@@ -36,6 +36,14 @@ wait gone field "Ollama server" in "Fiote Castle"
 wait for field "Message" in "Fiote Castle" value "Our project is Orion. What is our project called?"
 wait for button "To" in "Fiote Castle" value "Automatic"
 click button "To" in "Fiote Castle"
+wait for button "Automatic" in "To"
+click button "To" in "Fiote Castle"
+wait gone button "Automatic" in "To"
+click button "To" in "Fiote Castle"
+wait for button "Automatic" in "To"
+key Escape
+wait gone button "Automatic" in "To"
+click button "To" in "Fiote Castle"
 wait for button "Automatic" in "To" checked
 click button "Lince Fiote" in "To"
 wait for button "Lince Fiote" in "To" checked

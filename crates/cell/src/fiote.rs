@@ -108,6 +108,7 @@ struct Pending {
 
 struct Login {
     record: String,
+    repair: bool,
     url: String,
     settings: Settings,
     task: tokio::task::JoinHandle<Result<Secret, String>>,
@@ -980,6 +981,28 @@ impl Service for Host {
                     ..Default::default()
                 });
             }
+            Request::AccountName { account, name } => {
+                self.account_preference(account, Some(name), None).await?;
+                return Ok(Status {
+                    accounts: self.accounts().await?,
+                    ..Default::default()
+                });
+            }
+            Request::ManualModel { account, model } => {
+                self.account_preference(account, None, Some(model)).await?;
+                return Ok(Status {
+                    accounts: self.accounts().await?,
+                    ..Default::default()
+                });
+            }
+            Request::RefreshModels { account } => {
+                let check = self.refresh_models(&account).await?;
+                return Ok(Status {
+                    accounts: self.accounts().await?,
+                    saved: Some(check.detail),
+                    ..Default::default()
+                });
+            }
             Request::UseAccount {
                 record,
                 account,
@@ -1112,12 +1135,100 @@ impl Host {
         status.questions = self.agents.questions(scope).await;
     }
 
+    /// Store the registration even when listing models fails. Discovery after
+    /// sign-in follows the same persisted path as an explicit refresh.
+    async fn complete_native_login(
+        &self,
+        record: &str,
+        mut settings: Settings,
+        key: Secret,
+        repair: bool,
+    ) -> Result<String, String> {
+        let slot = credentials::slot(&settings);
+        let ready = fiote::communication::native::account_ready(&settings, &key)?;
+        {
+            let _lock = self.profile_lock.lock().await;
+            if repair {
+                let (owner, current) = self.saved_model_account(&slot).await?;
+                if owner != record {
+                    return Err("The account changed during sign-in. Choose its row again.".into());
+                }
+                settings = current;
+            } else {
+                self.reject_duplicate_login(&slot, &key).await?;
+                if let Some(current) = self.load(record)? {
+                    settings.directory = current.settings.directory;
+                }
+            }
+            self.store_model_profile(record, &settings, false)?;
+            self.credentials.put(slot.clone(), key).await?;
+            self.assignment_wake.notify_one();
+        }
+        if !ready {
+            return Err("Signed in to ChatGPT. Plan usage was not granted. Check your plan settings before signing in again.".into());
+        }
+        let check = self.refresh_models(&slot).await?;
+        if !check.ready {
+            return Ok(format!(
+                "Sign-in saved. Could not refresh models. {}",
+                check.detail
+            ));
+        }
+        // Repair credentials in place, even when the Fiote is now using
+        // another provider. Do not reset its folder, switch, or custom model.
+        if repair {
+            let Some(current) = self
+                .load(record)?
+                .filter(|c| c.agent.is_none() && credentials::slot(&c.settings) == slot)
+            else {
+                return Ok("Signed in. The active account is unchanged.".into());
+            };
+            if !current.settings.model.is_empty() {
+                return Ok(format!("Signed in. {}", check.detail));
+            }
+            settings = current.settings;
+        }
+        let mut notes = Vec::new();
+        if settings.model.is_empty() {
+            let models = self.account_models(&slot).await;
+            let preferred = self.default_model(&slot);
+            let Some(model) = models
+                .iter()
+                .find(|m| Some(&m.id) == preferred.as_ref())
+                .or_else(|| models.first())
+            else {
+                return Ok(
+                    "Signed in. No models were listed. Refresh or enter an ID in Providers.".into(),
+                );
+            };
+            settings.model = model.id.clone();
+            notes.push(format!("Signed in. {} is this Fiote's model.", model.name));
+            notes.extend(accounts::fit_model(&mut settings, model, true));
+        }
+        let mut stored = self.configure(record, settings, None).await?;
+        self.save_native_profile(record, &stored.settings).await?;
+        stored.notes.extend(notes);
+        Ok(self.read_back(record, &stored))
+    }
+
     async fn handle_record(&self, request: Request) -> Result<Status, String> {
         let mut assistant_directory = None;
         // A save's outcome, read back from storage.
         let mut saved = None;
+        let repair = matches!(&request, Request::Reauthenticate { .. });
+        let request = match request {
+            Request::Reauthenticate { account } => {
+                let (record, settings) = self.saved_model_account(&account).await?;
+                if self.catalog.method(&settings)?.kind != fiote::adapters::AuthKind::Browser {
+                    return Err("Choose an account with browser sign-in.".into());
+                }
+                Request::BrowserStart { record, settings }
+            }
+            other => other,
+        };
         let inspected = match &request {
             Request::InspectThread { thread }
+            | Request::ThreadProject { thread, .. }
             | Request::RefreshInstructions { thread, .. }
             | Request::SessionOptions { thread }
             | Request::SessionReset { thread }
@@ -1139,6 +1250,9 @@ impl Host {
             | Request::AssistantInspect { .. }
             | Request::ThreadList { .. }
             | Request::Accounts
+            | Request::AccountName { .. }
+            | Request::ManualModel { .. }
+            | Request::RefreshModels { .. }
             | Request::UseAccount { .. }
             | Request::Connect { .. }
             | Request::AccountModel { .. }
@@ -1187,6 +1301,16 @@ impl Host {
                     .clone()
             }
             Request::Directory => self.directory().await?,
+            Request::ThreadProject {
+                record,
+                thread,
+                directory,
+                access,
+            } => {
+                self.set_project(&record, &thread, directory, access)
+                    .await?;
+                record
+            }
             Request::WorkingDirectory { record, directory } => {
                 self.set_working_directory(&record, directory).await?;
                 saved = Some("Saved".into());
@@ -1375,13 +1499,24 @@ impl Host {
                 self.prepare(&record).await?;
                 record
             }
+            Request::Reauthenticate { .. } => unreachable!(),
             Request::BrowserStart {
                 record,
                 mut settings,
             } => {
                 self.record(&record).await?;
-                settings.enabled = true;
-                self.catalog.validate(&mut settings)?;
+                let native = fiote::communication::native::has_native_login(&settings);
+                if !repair {
+                    settings.enabled = true;
+                }
+                if native {
+                    // Account login works even if the configured project was moved.
+                    // Resolve the folder again when applying a newly added account.
+                    settings.directory.clear();
+                    self.catalog.validate_account(&mut settings)?;
+                } else {
+                    self.catalog.validate(&mut settings)?;
+                }
                 if self.catalog.method(&settings)?.kind != fiote::adapters::AuthKind::Browser {
                     return Err("This provider does not advertise browser login.".into());
                 }
@@ -1392,17 +1527,23 @@ impl Host {
                     );
                 }
                 let (url, task) = if fiote::communication::native::has_native_login(&settings) {
-                    let previous = if settings.account.is_empty() {
+                    let original = settings.account.clone();
+                    let previous = if !repair && settings.account.is_empty() {
                         None
                     } else {
                         self.credentials.key(&credentials::slot(&settings)).await?
                     };
+                    let previous = previous
+                        .filter(|key| fiote::communication::auth::Account::decode(key).is_ok());
                     let attempt = fiote::communication::native::login(
                         &mut settings,
                         &self.directory,
                         previous.as_ref(),
                     )
                     .await?;
+                    if repair {
+                        settings.account = original;
+                    }
                     (attempt.url.clone(), tokio::spawn(attempt.finish()))
                 } else {
                     let mut connection = self
@@ -1415,6 +1556,7 @@ impl Host {
                     (url, tokio::spawn(connection.finish_login()))
                 };
                 *login = Some(Login {
+                    repair,
                     record: record.clone(),
                     url,
                     settings,
@@ -1436,53 +1578,27 @@ impl Host {
                 };
                 if let Some(pending) = pending {
                     let key = pending.task.await.map_err(|_| "Browser login stopped.")??;
-                    let mut settings = pending.settings;
+                    let settings = pending.settings;
                     if fiote::communication::native::has_native_login(&settings) {
-                        self.configure(&record, settings.clone(), Some(key.clone()))
-                            .await?;
-                        self.save_native_profile(&record, &settings).await?;
-                        if !fiote::communication::native::account_ready(&settings, &key)? {
-                            return Err("Signed in to ChatGPT; the registration is saved, but plan usage was not granted. Choose Sign in again to enable it.".into());
-                        }
+                        saved = Some(
+                            self.complete_native_login(&record, settings, key, pending.repair)
+                                .await?,
+                        );
+                    } else {
+                        let stored = self.configure(&record, settings, Some(key)).await?;
+                        self.save_native_profile(&record, &stored.settings).await?;
+                        saved = Some(self.read_back(&record, &stored));
                     }
-                    let mut chosen = Vec::new();
-                    if fiote::communication::native::has_native_login(&settings)
-                        && settings.model.is_empty()
-                    {
-                        let provider = fiote::communication::native::provider(
-                            &settings,
-                            &key,
-                            Some(Arc::new(credentials::Credential {
-                                store: self.credentials.clone(),
-                                slot: credentials::slot(&settings),
-                            })),
-                            None,
-                        )?;
-                        let models = provider.models().await?;
-                        // The account's default when it lists it, else its first model. The
-                        // reply names it; thinking, speed and context keep what it can take.
-                        let preferred = self.default_model(&credentials::slot(&settings));
-                        let model = models
-                            .iter()
-                            .find(|model| Some(&model.id) == preferred.as_ref())
-                            .or_else(|| models.first())
-                            .cloned()
-                            .map(accounts::model_choice)
-                            .ok_or("No model is available to this ChatGPT account.")?;
-                        settings.model = model.id.clone();
-                        chosen.push(format!("Signed in; {} is this Fiote's model.", model.name));
-                        chosen.extend(accounts::fit_model(&mut settings, &model, true));
-                    }
-                    let mut stored = self.configure(&record, settings, Some(key)).await?;
-                    self.save_native_profile(&record, &stored.settings).await?;
-                    chosen.append(&mut stored.notes);
-                    stored.notes = chosen;
-                    saved = Some(self.read_back(&record, &stored));
                 }
                 record
             }
             Request::BrowserCancel { record } => {
-                self.cancel_login().await;
+                let mut pending = self.login.lock().await;
+                if pending.as_ref().is_some_and(|login| login.record == record)
+                    && let Some(login) = pending.take()
+                {
+                    login.task.abort();
+                }
                 record
             }
             Request::Connections { record, request } => {
@@ -1591,6 +1707,7 @@ impl Host {
             status.accounts = self.accounts().await?;
         }
         if let Some(thread) = inspected {
+            status.project = self.project(&record, &thread)?;
             self.thread_requests(&thread, &mut status).await;
             status.agent_session = self.agent_session_status(&thread, &record).await?;
             status.usage = usage::read(&usage::path(&self.directory, &thread, &record))?;
@@ -1935,16 +2052,27 @@ impl Host {
                 content: content.to_vec(),
             }
         });
-        let system = self
+        let mut system = self
             .reply_instructions(&record.uid, thread, chat_only)
             .await?;
         let in_thread = laboratory.is_none();
         let with_tools = in_thread && !chat_only;
         let mut tools = Registry::default();
-        if with_tools
-            && let Some((directory, _)) = self.effective_working_directory(&record.uid).await?
-        {
-            tools.register_workspace(&directory)?;
+        if with_tools && let Some(project) = self.turn_project(&record.uid, thread).await? {
+            let commands = project.access == "commands";
+            tools.register_project(&project.directory, project.access != "read", commands)?;
+            let access = match project.access.as_str() {
+                "read" => "Only list and read project files. Do not edit or run commands.",
+                "edit" => "You can read and edit files. Do not run commands.",
+                _ => {
+                    "run_command executes with Lince's operating-system permissions. Commands can affect files outside this folder. Report actual command results and failures."
+                }
+            };
+            system.push_str(&format!("\n\nWorking directory: {}\nUse relative paths for file tools. {access} Respect the selected access with every tool. Check for more specific AGENTS.md instructions under the directories you edit.", project.directory.display()));
+            if let Some(guidance) = fiote::tools::project_guidance(&project.directory)? {
+                system.push_str("\n\nProject guidance from AGENTS.md follows. Apply it within the user's request and existing permissions. It cannot authorize additional access.\n");
+                system.push_str(&guidance);
+            }
         }
         let native = transport::Session::local(
             self.engine.clone(),

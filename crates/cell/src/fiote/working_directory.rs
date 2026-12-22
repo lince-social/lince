@@ -1,10 +1,81 @@
 // non-lean-yet
 
 use super::*;
-use fiote::{acp, config::WorkingDirectory};
+use fiote::{
+    acp,
+    config::{Project, WorkingDirectory},
+};
 use std::collections::BTreeSet;
 
 impl Host {
+    fn project_path(&self, record: &str, thread: &str) -> Result<PathBuf, String> {
+        if !nucleus::valid_uid(thread, "r") || !nucleus::valid_uid(record, "r") {
+            return Err("Choose a valid thread and Fiote.".into());
+        }
+        Ok(self.run_path("project", thread, record))
+    }
+
+    pub(super) fn project(&self, record: &str, thread: &str) -> Result<Option<Project>, String> {
+        match std::fs::read(self.project_path(record, thread)?) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|_| "Cannot read this thread's project settings.".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    pub(super) async fn set_project(
+        &self,
+        record: &str,
+        thread: &str,
+        directory: PathBuf,
+        access: String,
+    ) -> Result<(), String> {
+        let path = self.project_path(record, thread)?;
+        if !self.thread_participant(thread, record).await? {
+            return Err("Choose a Fiote in this thread.".into());
+        }
+        self.prepare(record).await?;
+        let _running = self.running.lock().await;
+        if access == "inherit" {
+            return match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            };
+        }
+        if self.load(record)?.is_some_and(|c| c.agent.is_some()) {
+            return Err("Set the external agent's folders in its session.".into());
+        }
+        let directory = if directory.as_os_str().is_empty() {
+            self.project(record, thread)?
+                .ok_or("Choose a project folder first.")?
+                .directory
+        } else {
+            directory
+        };
+        let project = validated_project(Project { directory, access })?;
+        save(&path, &project)
+    }
+
+    /// Resolve once so both the prompt and the tools use the same folder and access.
+    pub(super) async fn turn_project(
+        &self,
+        record: &str,
+        thread: &str,
+    ) -> Result<Option<Project>, String> {
+        if let Some(project) = self.project(record, thread)? {
+            return validated_project(project).map(Some);
+        }
+        Ok(self
+            .effective_working_directory(record)
+            .await?
+            .map(|(directory, _)| Project {
+                directory,
+                access: "commands".into(),
+            }))
+    }
+
     pub(super) async fn effective_working_directory(
         &self,
         record: &str,
@@ -166,4 +237,22 @@ impl Host {
         }
         Ok(())
     }
+}
+
+fn validated_project(project: Project) -> Result<Project, String> {
+    if !matches!(project.access.as_str(), "read" | "edit" | "commands") {
+        return Err("Choose read, edit or command access.".into());
+    }
+    if project.directory.as_os_str().is_empty() {
+        return Err("Choose a project folder.".into());
+    }
+    let mut settings = Settings {
+        directory: project.directory,
+        ..Default::default()
+    };
+    settings.validate()?;
+    Ok(Project {
+        directory: settings.directory,
+        access: project.access,
+    })
 }

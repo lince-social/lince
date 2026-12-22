@@ -97,7 +97,7 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
         dirs.retain(|path| unique.insert(path.clone()));
     }
     // A Fiote's folder chosen in Settings comes as the picker's grant too.
-    if let WorkingDirectory { directory, .. } = &mut request {
+    if let WorkingDirectory { directory, .. } | ThreadProject { directory, .. } = &mut request {
         granted(&cell, directory, engine::file_grants::Scope::Folder)?;
     }
     if let cell::FioteRequest::Activate { request_id, .. } = &mut request

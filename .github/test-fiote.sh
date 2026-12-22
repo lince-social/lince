@@ -45,6 +45,7 @@ case "${1:-}" in
     castle)
         run python3 -B institute/trails/design/evidence/fiote/test_verify.py
         run cargo test --locked -p lince-fiote --lib
+        run cargo test --locked -p lince-fiote --test native native_models_preserve_account_order_and_advertised_settings
         # Every Fiote request has a control in the Castle that sends it, or a reason none does.
         run cargo test --locked -p lince-fiote --test castle_ledger
         run cargo test --locked -p lince-fiote --features test-agent --test acp -- \

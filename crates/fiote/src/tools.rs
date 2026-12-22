@@ -20,6 +20,7 @@ mod workspace;
 
 pub use changes::file_diff;
 pub use command::RunCommand;
+pub use workspace::project_guidance;
 
 #[async_trait]
 pub trait Tool: Send + Sync {
@@ -46,11 +47,25 @@ impl Entry {
 
 impl Registry {
     pub fn register_workspace(&mut self, directory: &Path) -> Result<(), String> {
-        self.register(CreateFile::new(directory)?);
-        workspace::register(self, directory)?;
-        let command = RunCommand::new(directory)?;
-        self.0
-            .insert(command.definition().name, Entry::Command(command));
+        self.register_project(directory, true, true)
+    }
+
+    /// Construct the file and shell tools permitted for this turn.
+    pub fn register_project(
+        &mut self,
+        directory: &Path,
+        write: bool,
+        commands: bool,
+    ) -> Result<(), String> {
+        if write {
+            self.register(CreateFile::new(directory)?);
+        }
+        workspace::register(self, directory, write)?;
+        if commands {
+            let command = RunCommand::new(directory)?;
+            self.0
+                .insert(command.definition().name, Entry::Command(command));
+        }
         Ok(())
     }
 

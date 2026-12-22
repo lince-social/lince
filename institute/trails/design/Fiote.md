@@ -766,7 +766,7 @@ A page with five short sections. Each shows its current answer and opens for the
 1. **Who answers.** Each Fiote with its model, thinking and speed in this thread. For a model account, **Chat only** withholds tools from that Fiote's next replies. The same switch appears in New thread when you choose the speaker in **To**. It stays with this speaker and thread across restarts. **Use Fiote's settings again** restores model settings and keeps the tool choice. Agent programs manage their own tools and list the options they offer.
 2. **Instructions.** What this thread started with, ancestor first, and the context sent. If they changed since, **Use the new instructions**, available when no reply is running.
 3. **Use.** Context used of its limit, tokens per reply, cost when reported. “Not reported” when it is unknown. Private to this account.
-4. **Folders.** The working folder and any added ones, with Browse and Remove.
+4. **Folders.** A native Fiote can use a project just in this thread. **Choose project folder** starts with read access. **Edit files** adds writes and **Allow commands** adds a shell running as the user, including access outside the folder. Changes take effect on the next reply. **Use Fiote folder** returns to the shared default. Browse and Remove change that default across threads. Lince permissions are separate. Chat only disables all project tools. With a folder, native replies read up to 32 KiB of its root AGENTS.md and report when it is truncated.
 5. **Outside access.** Open a connection for another app, copy it, copy its private token, close it. Closing revokes the token.
 
 <a id="p-providers"></a>
@@ -786,7 +786,9 @@ Advanced                  │
                           │ Local model service                       Use it
 ```
 
-**The list.** One row per account: name, a safe hint, its [state](#states) and who uses it. At most one button, the next useful step. A healthy account has none.
+**The list.** Each row shows the account's local name, safe hint, [state](#states) and who uses it. Matching masked addresses get short distinguishing tags. A signed-out ChatGPT row offers **Sign in again**. Repair stays on that row, with **Open again**, **Copy link** and **Cancel** on the page. Adding an existing identity points back to its saved account.
+
+**Discovery.** Sign-in fetches the account's models. Opening a model picker refreshes missing lists and those at least 15 minutes old. **Refresh models** asks again on demand. Searching filters the current lists by model name, identifier and account. A failed refresh marks the last good list stale. A successful empty list clears it. **Add model ID** keeps a manually entered ID separate and unverified until the provider lists it. Model names and thinking levels come from the account.
 
 **Add** opens **Connect a provider**. Found on this computer comes first, with **Use it**. Then **Continue with ChatGPT**, which opens the browser. Then one searchable field for every service that takes a key. **More ways** holds a custom endpoint, another agent program and an outside app. Choosing one asks only for what that one needs. While the browser is open: “Finish in your browser”, Open again, Copy link, Cancel. It notices completion by itself. Connecting from an empty Fiote saves the account, picks a usable model for that Fiote, says which, and returns to the waiting message.
 
@@ -1133,6 +1135,7 @@ Use Design and Research as default Fiotes, Gabriel as an authorized human defaul
 | Evidence to leave | Pass condition |
 |---|---|
 | [ ] Provider and persistence tests | F1 exit check, fresh sign-in, existing account, unsupported discovery, catalog failure, rejected ID, account switching during Check and restart. One regression per row of [what is wrong](#wrong). Read back durable values independently of the widget. |
+| [ ] Coding rehearsal | In disposable copies of Lince and a second project, give Fiote and Codex the same read-only investigation and a small approved change. Check root instructions, chosen account, model and folder, permission changes, command status, diff, test result and the untouched neighboring thread. Reopen and verify both choices. Record any difference before claiming parity. |
 | [ ] Native Castle and Sand cases | F2 exit check plus managed selection, back navigation, keyboard focus, pending question, approval, Stop and recovery. Update old navigation selectors while preserving the original assertions. Exercise the prepared learning link without a live call. |
 | [ ] Thread and Cell tests | F3 matrix plus ordinary human delivery, duplicate names, remote trigger refusal, per-recipient cancellation, stale events, retry idempotence and two reopen cycles. |
 | [ ] Nothing left behind | Every line of the [ledger](#ledger) is checked in the running Castle. A test lists every [Fiote request](../../../crates/fiote/src/config.rs), connection request and voice operation with the control that sends it, or the reason none does. Adding one without a home fails. |

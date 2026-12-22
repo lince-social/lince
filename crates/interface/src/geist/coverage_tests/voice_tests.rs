@@ -721,15 +721,10 @@ fn fiote_switching_accounts_keeps_a_late_check_on_its_own_account() {
     protected(&mut d, "Check");
     protected(&mut d, "Send a test message");
     click(&mut d, "Check");
-    let inspect = pending(&mut d, "\"operation\":\"inspect\"");
-    answer(
+    let check = pending(
         &mut d,
-        inspect,
-        json!({"connections":{"profiles":{"selected":"one","entries":[
-            {"id":"one","connection":{"route":"model","settings":{"provider":"openai","auth_method":"none","endpoint":"first"}}}
-        ]}}}),
+        r#""RefreshModels":{"account":"openai:none:first:"}"#,
     );
-    let check = pending(&mut d, "\"operation\":\"check\"");
     click(&mut d, "Back to providers");
     click(&mut d, "Second account");
     click(&mut d, "Check");
@@ -738,13 +733,71 @@ fn fiote_switching_accounts_keeps_a_late_check_on_its_own_account() {
         d.w().text_of(note).as_deref(),
         Some("Waiting for the provider…")
     );
-    answer(
-        &mut d,
-        check,
-        json!({"connections":{"check":{"detail":"First account answered"}}}),
-    );
+    answer(&mut d, check, json!({"saved":"First account answered"}));
     assert_eq!(
         d.w().text_of(note).as_deref(),
         Some("Waiting for the provider…")
     );
+}
+
+#[test]
+fn fiote_repair_offers_private_recovery_on_the_original_provider_list() {
+    use lince_fiote_castle::session::{Browser, PREFIX, Status};
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut d = StageDouble::new(content, block, [1340., 1460.]);
+    install(d.w());
+    let calls = Rc::new(std::cell::Cell::new(0));
+    let launched = calls.clone();
+    d.w().set_ext(Rc::new(Browser(Rc::new(move |_, url, _| {
+        assert_eq!(url, "https://example.invalid/private");
+        launched.set(launched.get() + 1);
+    }))));
+    let scope = d.w().kept_scope(ITEM);
+    let panel = d
+        .w()
+        .within(scope, |w| Panel::new(w, ITEM, "reference", "thread", VIEW));
+    d.w().add_item(ITEM, "Fiote", panel.builder());
+    d.place(ITEM, [0., 0.], [1300., 1400.], Lod::Live);
+    d.attach();
+    d.pump();
+    click(&mut d, "Settings");
+    click(&mut d, "Providers");
+    show_account(
+        &mut d,
+        json!({"id":"work-slot","route":"model","provider":"chatgpt",
+        "hint":"a…@example.org","nickname":"Work","used_by":["different-fiote"],"state":"sign-in-again"}),
+    );
+    protected(&mut d, "Sign in again");
+    click(&mut d, "Sign in again");
+    let start = d
+        .w()
+        .store
+        .out
+        .drain(..)
+        .find_map(|r| match r {
+            Bus::Run { id, spec, .. }
+                if spec.starts_with(PREFIX)
+                    && spec.contains(r#""Reauthenticate":{"account":"work-slot"}"#) =>
+            {
+                Some(id)
+            }
+            _ => None,
+        })
+        .unwrap();
+    reply(
+        d.w(),
+        start,
+        Reply::new(Arc::new(Status {
+            visible: json!({"record":"different-fiote","login_pending":true,"login_url":"https://example.invalid/private"}),
+            tokens: BTreeMap::new(),
+        })),
+    );
+    d.pump();
+    assert_eq!(calls.get(), 1);
+    for name in ["Open again", "Copy link", "Cancel"] {
+        protected(&mut d, name);
+    }
+    click(&mut d, "Open again");
+    assert_eq!(calls.get(), 2);
 }

@@ -93,7 +93,7 @@
 
       # Xwayland is started by the interface's own compositor (crates/compositor) for X11
       # programs, in Park and when a window opens other programs.
-      parkRuntimeTools = pkgs: runtimeTools pkgs ++ [ pkgs.xwayland ];
+      parkRuntimeTools = pkgs: runtimeTools pkgs ++ [ pkgs.xwayland pkgs.xdg-utils pkgs.glib ];
 
       # Workspace crates are compiled with -Zhigher-ranked-assumptions (rust-lang/rust#110338), as
       # CI (.github/actions/linux-build) does: without it `engine` does not compile.

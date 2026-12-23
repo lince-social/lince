@@ -478,7 +478,7 @@ wait for button "Stop all"
 click button "Stop all"
 wait gone button "Stop" in "Fiote"
 wait for button "Review this, please.* · Stopped · *" in "Fiote"
-wait for label "Fiote status" in "Fiote" height 0
+wait gone label "Fiote status" in "Fiote"
 
 # 18. Keyboard (F2). Test the recipient picker beside the title, the
 #     project access shortcut, and the inline composer in visual order.

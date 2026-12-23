@@ -101,9 +101,10 @@ expect button "Send message" in "Fiote Castle" shown
 wait for any "Connect a provider to talk with Fiote" in "Fiote Castle"
 expect button "Connect a provider" in "Fiote Castle" shown
 
-# 6. Nothing else. Buttons: New thread, Thread 1, Settings, the source, …, Connect a provider, To,
-#    + and Send. Fields: Search, the title and the message. No model, no access, no activity.
-expect button "*" in "Fiote Castle" showing 9
+# 6. Show the active access level alongside the source. Keep model and
+#    folder settings in Thread details.
+expect button "Lince tools" in "Fiote Castle" shown
+expect button "*" in "Fiote Castle" showing 10
 expect field "*" in "Fiote Castle" showing 3
 expect combo "*" in "Fiote Castle" absent
 expect check "*" in "Fiote Castle" absent

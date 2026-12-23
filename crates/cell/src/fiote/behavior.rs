@@ -546,8 +546,10 @@ impl Host {
             .iter()
             .map(|source| (source.record.as_str(), source.revision.as_str()))
             .collect();
-        self.engine.record_fiote_session(thread,record,&revisions)
-            .await.map_err(|e|e.to_string())?;
+        self.engine
+            .record_fiote_session(thread, record, &revisions)
+            .await
+            .map_err(|e| e.to_string())?;
         // A refusal must not leave an unrecorded instruction snapshot that
         // a later retry would accept as a fully initialized child session.
         save(&self.instruction_path(thread, record)?, &value)?;
@@ -665,7 +667,7 @@ impl Host {
         if native_thread {
             system.push_str("\n\nUse the tools offered on this turn, even if older messages describe different access. Call lince_describe with {} to list Lince Actions before requesting an exact action name. Project tools are separate functions, never Action names.");
             if project.is_none() {
-                system.push_str(" You have Lince tools but no project folder or terminal. If the request requires project access, explain how to open Thread details → Folders → Choose project folder. The user can then choose Edit files or Allow commands. Changes apply to the next reply.");
+                system.push_str(" You have Lince tools but no project folder or terminal. If the request requires project access, explain how to open Thread details → Folders → Choose project folder. Allow commands is enabled by default for a newly chosen folder. Changes apply to the next reply.");
             }
         }
         if let Some(project) = project {

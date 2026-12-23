@@ -320,8 +320,7 @@ fn choose_folder(
     w.pick_file(p.item, FileMode::Read, FileScope::Folder, false);
 }
 
-/// What the picker grants while Thread details is open: the chosen folder becomes the Fiote's
-/// working folder, sent as "name [file:…]", which the adapter resolves to the granted path.
+/// The picker grants a folder reference. The adapter resolves it for the thread or the Fiote.
 fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
     let (panel, pick) = (p.clone(), pick.clone());
     w.on_shell(Rc::new(move |w, event| match event {
@@ -338,7 +337,7 @@ fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
                 panel.call(
                     w,
                     "ThreadProject",
-                    json!({"record":record,"thread":thread,"directory":chosen,"access":"read"}),
+                    json!({"record":record,"thread":thread,"directory":chosen,"access":"commands"}),
                 );
                 return;
             }
@@ -360,6 +359,45 @@ fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
         }
         _ => (),
     }));
+}
+
+#[test]
+fn choosing_a_project_grants_commands_to_the_selected_thread() {
+    use lince_content::{bus::Request, vocab::FileGrant};
+
+    let mut stage = test_stage(
+        [760., 540.],
+        Rc::new(|w, item, root| {
+            w.set_file_picker(Rc::new(|_, ask| {
+                assert_eq!(ask.scope, FileScope::Folder);
+                Some(2)
+            }));
+            let p = Panel::new(w, item, "dev", "thread", "");
+            let pick = FolderPick::default();
+            folder_granted(&p, w, &pick);
+            folders(&p, w, root, &json!({"record":"dev"}), &pick);
+        }),
+    );
+    stage.click(Role::Button, "Choose project folder").unwrap();
+    let w = stage.w();
+    w.shell_event(&ShellEvent::FileGranted {
+        item: 1,
+        grants: vec![FileGrant {
+            source: "file:0123456789abcdef0123456789abcdef".into(),
+            name: "repo".into(),
+            mode: FileMode::Read,
+            scope: FileScope::Folder,
+        }],
+    });
+    let Some(Request::Run { spec, .. }) = w.store.out.last() else {
+        panic!("Expected a thread project request");
+    };
+    let request: Value = serde_json::from_str(spec.strip_prefix(PREFIX).unwrap()).unwrap();
+    assert_eq!(
+        request["ThreadProject"],
+        json!({"record":"dev","thread":"thread","access":"commands",
+            "directory":"repo [file:0123456789abcdef0123456789abcdef]"})
+    );
 }
 
 /// **Folders**: the working folder and where it comes from, then **Browse** (the file picker;
@@ -387,12 +425,17 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
                 "Chat only disables all tools. Turn it off under Who answers to use these settings."
                     .to_string()
             } else if path.is_empty() && text(&s["working_directory"], "effective").is_empty() {
-                "Lince tools are available. Choose a project folder to read files, then select Allow commands for terminal access.".to_string()
+                "Only Lince tools are available until you choose a folder.".to_string()
             } else if path.is_empty() {
-                "This thread can read, edit and run commands in the Fiote folder. A new project folder starts with read access.".to_string()
+                "This thread can read, edit and run commands in the Fiote folder.".to_string()
             } else {
                 format!("This thread · {path} · {access}")
             },
+        );
+        caption(
+            w,
+            part,
+            "Choosing a project folder enables edits and commands by default. Commands run as you and can affect files outside the folder.",
         );
         let row = settings::parts::buttons(w, part);
         let (fiote, id, selected) = (record.clone(), thread.clone(), pick.clone());
@@ -421,7 +464,7 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
             caption(
                 w,
                 part,
-                "Project settings control file and shell tools from the next reply. Commands run as you, even outside the folder. Lince permissions are separate.",
+                "Changes apply to the next reply. Lince permissions are separate.",
             );
         }
         caption(

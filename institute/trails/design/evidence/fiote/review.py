@@ -136,8 +136,9 @@ snapshot "details"
 
 # At 420 px the provider address used to run across the dropdown arrow.
 # Exercise the same model and switch checks as the full-size conversation.
-chat, marker, _ = (cases / "fiote-chat.case").read_text().partition('# Model reset')
+chat, marker, _ = (cases / "fiote-chat.case").read_text().partition('snapshot "answer"')
 assert marker
+chat += marker + "\n"
 chat = (chat.replace("case fiote_chat", "case narrow_chat")
         .replace('data "fiote-chat"', 'data "narrow-chat"')
         .replace("output 1600x900", "output 2000x1100"))

@@ -611,7 +611,7 @@ async fn no_project_explains_how_to_enable_commands_without_granting_them() {
     set_directory(&host, &record, Path::new("")).await;
     let prompt = host.session_instructions(&record, &thread).await.unwrap();
     assert!(prompt.contains("Choose project folder"));
-    assert!(prompt.contains("Allow commands"));
+    assert!(prompt.contains("Allow commands is enabled by default"));
     assert!(host.turn_project(&record, &thread).await.unwrap().is_none());
     set_directory(&host, &record, root.path()).await;
     let prompt = host.session_instructions(&record, &thread).await.unwrap();
@@ -620,7 +620,7 @@ async fn no_project_explains_how_to_enable_commands_without_granting_them() {
 }
 
 #[tokio::test]
-async fn project_access_is_local_to_one_thread_and_new_folders_start_read_only() {
+async fn project_access_is_local_to_one_thread_and_can_be_restricted_after_selection() {
     let (host, _, root, record, thread) = fixture(false).await;
     let folder = root.path().join("repo");
     std::fs::create_dir(&folder).unwrap();
@@ -632,10 +632,10 @@ async fn project_access_is_local_to_one_thread_and_new_folders_start_read_only()
         directory: directory.into(),
         access: access.into(),
     };
-    let status = host.handle(request(&folder, "read")).await.unwrap();
+    let status = host.handle(request(&folder, "commands")).await.unwrap();
     let project = status.project.unwrap();
     assert_eq!(project.directory, folder.canonicalize().unwrap());
-    assert_eq!(project.access, "read");
+    assert_eq!(project.access, "commands");
     assert_eq!(
         fiote::tools::project_guidance(&folder).unwrap().as_deref(),
         Some("Use the repository test script.")
@@ -654,6 +654,7 @@ async fn project_access_is_local_to_one_thread_and_new_folders_start_read_only()
         .opened_thread
         .unwrap();
     assert!(host.project(&record, &other).unwrap().is_none());
+    host.handle(request(Path::new(""), "read")).await.unwrap();
     let reopened = Host::open(host.engine.clone(), host.directory.clone())
         .await
         .unwrap();

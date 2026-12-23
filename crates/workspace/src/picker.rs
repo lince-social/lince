@@ -108,7 +108,7 @@ pub fn explanation(name: &str, scope: FileScope) -> String {
     match scope {
         FileScope::File => format!("Only the file you choose here is shared with {name}."),
         FileScope::Folder => format!(
-            "{name} will reach everything inside the folder you choose here, and nothing else."
+            "This shares the folder and its contents with {name}. If commands are enabled, they can also affect files elsewhere."
         ),
     }
 }

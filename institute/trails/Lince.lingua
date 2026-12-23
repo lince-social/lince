@@ -555,7 +555,7 @@ A script can select a Lince directory with `dir = "..."`; `--directory` takes pr
 
 `print` can show values, Record quantities and properties, Protein query results, and existing declarations. For example, `print("Quantity is: " + str(quantity(@my-record) + 2))` prints `Quantity is: 12` when that Record's quantity is 10. Printing a definition does not run its conditions or actions. Running a script leaves its source and database data unchanged. Checking and formatting work without a database, and importing or syncing a document never executes script statements.
 
-Scripts support `if` / `else if` / `else` and `for item in array` with brace blocks. Each block has its own local names; assignments can update a variable declared outside it. Use `result = push(result, value)` to collect values, then `print(result)`. Examples of declarations, expressions, conditions, loops, printing, and database reads are in `institute/trails/ergon/habits/lingua-examples/`.
+Scripts support `if` / `else if` / `else` and `for item in array` with brace blocks. Each block has its own local names; assignments can update a variable declared outside it. Use `result = push(result, value)` to collect values, then `print(result)`. Examples of declarations, expressions, conditions, loops, printing, and database reads are in `institute/examples/lingua/`.
 }
 
 Blood (@blood: 0, #instinct, #part-of @ontology) {

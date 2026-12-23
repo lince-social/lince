@@ -744,6 +744,50 @@ async fn a_missing_file_is_debounced_then_deletes_the_imported_record() {
 }
 
 #[tokio::test]
+async fn a_slug_conflict_cannot_export_another_copy_under_the_record_title() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let (engine, organ) = configured(dir).await;
+    let mut state = FileSyncState::new();
+    tick(&engine, dir, &organ, &mut state).await;
+    let local = engine
+        .act(
+            Action::CreateRecord {
+                slug: Some("same-project".into()),
+                kind: nucleus::RecordKind::Plain,
+                head: "Local copy".into(),
+                body: "Keep the local text".into(),
+                quantity: 0.,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let uid = nucleus::new_uid("r");
+    let source = format!("Project (@same-project: 0) {{ {uid}\nKeep the file text\n}} {uid}\n");
+    let path = dir.join("source.lingua");
+    std::fs::write(&path, &source).unwrap();
+    for _ in 0..2 {
+        let report = engine
+            .file_sync_tick(dir, &organ, &mut state)
+            .await
+            .unwrap();
+        assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+        assert!(report.conflicts[0].reason.contains("Duplicate"));
+        assert!(!report.written_to_disk.contains(&local));
+        assert!(!dir.join("Local copy.lingua").exists());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+    }
+    let record = store::records::get(&engine.store.pool, &local)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(record.body, "Keep the local text");
+}
+
+#[tokio::test]
 async fn a_record_created_in_lince_exports_with_current_syntax() {
     let directory = copy_user_file();
     let (engine, organ) = configured(&directory).await;

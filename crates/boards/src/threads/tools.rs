@@ -214,7 +214,7 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         w.effect(move |w| {
             if w.read(present) {
                 let list = w.node(
-                    col,
+                    slot,
                     NodeKind::Scroll,
                     LayoutStyle {
                         max: [f32::INFINITY, 120.0],

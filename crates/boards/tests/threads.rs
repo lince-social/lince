@@ -640,6 +640,8 @@ fn grant_notes(d: &mut StageDouble) -> u64 {
 #[test]
 fn fiote_shows_the_attached_file_after_its_tools_close() {
     let (mut d, _boards, _) = single_thread("Example");
+    let send = d.find(Role::Button, "Send message").unwrap();
+    let before = d.node_rect(send).unwrap();
     d.w().set_file_picker(Rc::new(|_, _| Some(77)));
     d.click(Role::Button, "Add to message").unwrap();
     d.click(Role::Button, "Attach files").unwrap();
@@ -656,6 +658,10 @@ fn fiote_shows_the_attached_file_after_its_tools_close() {
     d.pump();
     let name = "notes.txt · text/plain · 5 bytes";
     d.wait(Wait::Visible(Role::Label, name.into()), 3).unwrap();
+    let file = d.find(Role::Label, name).unwrap();
+    let field = d.find(Role::TextInput, "Message").unwrap();
+    assert!(d.node_rect(file).unwrap()[1] < d.node_rect(field).unwrap()[1]);
+    assert_eq!(d.node_rect(send).unwrap(), before);
     d.click(Role::Button, "Remove 1").unwrap();
     assert!(d.find(Role::Label, name).is_none());
     assert!(d.find(Role::TextInput, "Message").is_some());

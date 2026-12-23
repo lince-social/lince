@@ -492,6 +492,57 @@ fn a_press_on_a_recycled_row_acts_on_nothing() {
     );
 }
 
+#[test]
+fn growing_a_measured_row_across_the_viewport_keeps_the_reading_position() {
+    let mut d = double();
+    let words = d.w().signal(200);
+    d.w().add_item(
+        1,
+        "Thread",
+        Rc::new(move |w: &mut World, _, root| {
+            w.list(
+                root,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0)),
+                panel(),
+                ListDef {
+                    count: 1,
+                    row_h: 20.0,
+                    estimate: Some(&|_| 20.0),
+                },
+                Rc::new(move |w, list, _| {
+                    w.bound_label(
+                        list,
+                        LayoutStyle::default().w(Sizing::Fill(1.0)),
+                        ink(13.0),
+                        move |w| "word ".repeat(w.get(words)).into(),
+                    )
+                }),
+            );
+        }),
+    );
+    d.place(1, [0.0, 0.0], [200.0, 300.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let list = *d.c.w.lists.keys().next().unwrap();
+    let slot = d.c.w.rows.inner[list as usize];
+    let height = |d: &mut StageDouble| match &mut d.c.w.lists.get_mut(&list).unwrap().extents {
+        lince_content::list::Extents::Measured { tree, .. } => tree.offset_of(1),
+        _ => unreachable!(),
+    };
+    d.wheel([50.0, 150.0], 120.0);
+    d.pump();
+    let before = d.scroll_offset(1, slot).unwrap();
+    let old_height = height(&mut d);
+    assert!(before > 0.0 && before + 300.0 < old_height);
+    d.w().set(words, 400);
+    d.pump();
+    assert!(height(&mut d) > old_height);
+    let after = d.scroll_offset(1, slot).unwrap();
+    assert!((after - before).abs() < 0.5, "{before} → {after}");
+}
+
 /// Rows of a measured list turn out taller than estimated above the viewport: what the user
 /// reads does not move (`05e` §8, the `05s` E2 check: no anchor drift).
 #[test]

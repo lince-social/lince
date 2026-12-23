@@ -811,12 +811,14 @@ pub fn layout_rows(w: &mut World, list: NodeIdx) {
         let top = l.offset_of(i);
         let offset = l.offset;
         if let Extents::Measured { tree, measured } = &mut l.extents {
-            let d = tree.set(i as usize, h);
-            measured[i as usize] = true;
-            // Compensate only for a row entirely above the viewport. A long
-            // streamed reply can start above it and grow below the reader.
-            let old_bottom = top + (h - d);
-            if d != 0.0 && old_bottom <= offset {
+            let index = i as usize;
+            let was_measured = measured[index];
+            let old_bottom = top + tree.get(index);
+            let d = tree.set(index, h);
+            measured[index] = true;
+            // Replacing an estimate anchors the next row in view. Once the
+            // row is measured, its own text can grow below the reader.
+            if d != 0.0 && top < offset && (!was_measured || old_bottom <= offset) {
                 l.adjusts.push((top, d));
                 l.offset += d;
                 l.stats.adjusts += 1;

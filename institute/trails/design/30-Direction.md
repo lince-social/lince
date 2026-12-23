@@ -1,6 +1,8 @@
 # One design session with Fiote
 
-[Next · Stage 0 · Verify Fiote](Fiote.md) · [Work order](Design.md#plan) · [Stage B · Live session](Design.md#in-lince) · [Phase 0 capabilities](Design.md#setup) · [Organ pilot](Design.md#pilot) · [Critique vocabulary](Design.md#alpha) · [Component index](31-Index.md) · [Native evidence](Design.md#proof)
+[Current design work](Design-System.md) · [Work order](Design.md#plan) · [Later sessions](Design.md#in-lince) · [Workspace capabilities](Design.md#setup) · [Organ pilot](Design.md#pilot) · [Component index](31-Index.md) · [Fiote follow-ups](Fiote.md)
+
+Use this field guide when comparing layouts together. The first design tasks work directly from the shared controls and tests. They require no Fiote account or desktop session.
 
 [Connect and talk](#talk) · [Build beside the conversation](#build) · [Use the four examples offline](#examples) · [Run the signed-in trial](#doit)
 
@@ -78,7 +80,7 @@ Fiote can place editable notes, text and Squares, link a Square to show or hide 
 
 ## Use the four examples offline
 
-Get [the examples or the full Linux bundle](Fiote.md#results). In a test workspace open **Custom Castles** and use the info button to find its folder. Copy the `.castle` files there, keeping any existing files. Choose **Refresh custom Castles from disk**. The scripted sessions saved these components.
+Download the examples or the desktop bundle from a [matching Fiote run](Fiote.md#results). In a test workspace open **Custom Castles** and use the info button to find its folder. Copy the `.castle` files there, keeping any existing files. Choose **Refresh custom Castles from disk**. The scripted sessions saved these components.
 
 | Choose | File | Try it |
 |---|---|---|
@@ -155,7 +157,7 @@ For the [remaining Fiote checks](Fiote.md#remaining), first verify your chosen m
 
 **Voice is separate.** In **Settings → Voice** choose your input and output. **Check microphone (3 seconds)** reports the level and discards the sample. With the English voice installed, **Test speaker** plays a fixed phrase. **Stop test** or leaving the page ends the test. For a one-time grant, use **Settings → Permissions → Allow one voice action**. **Cancel voice permission** withdraws that grant and stops the action it started.
 
-Run the [Phase 0 acceptance scenario](Design.md#acceptance) with the shipped tool registry. Start with no prepared notes, candidate, library, custom behavior or Laboratory window. Use invented values. Keep an unrelated placement near the work.
+During the Organ pilot, try the [workspace scenario](Design.md#acceptance) with the shipped tool registry. Start with no prepared notes, candidate, library, custom behavior or Laboratory window. Use invented values. Keep an unrelated placement near the work.
 
 | Check | Pass condition |
 |---|---|
@@ -174,12 +176,12 @@ Record any request for manual setup, repeated permission, person-supplied captur
 
 **For developers.** These are implementation details and limits of the current tools. Use the existing paths behind the conversation. Names, internal IDs, permission checks and operation receipts belong in the implementation and diagnostics.
 
-### Where to add regression tests
+### Where to check regressions
 
-| Task | Build on | Assertion to add |
+| Task | Build on | Behavior to protect |
 |---|---|---|
-| [0.1 · Delivery](Design.md#isolation) | [Event scopes](../../../crates/content/src/reactive.rs), [Square dispatch](../../../crates/sands/src/sand.rs) and the [Area replay](evidence/workspace/isolation.case) | Check the exact recipient IDs, including a hidden detail. Move a target after registration. One press should reach each permitted target once and none across an isolating edge. Reload an older file with an intentional broadcast. |
-| [0.2 · Save](Design.md#save) | [Stage selection](../../../crates/stage/src/shell/select.rs), [Castle round trips](../../../crates/interface/src/castles.rs) and [library guards](../../../crates/interface/src/geist/coverage_tests/library_tests.rs) | Run the [unpinned gesture](evidence/workspace/unpinned.case) against the fixed build. Require a saved pair and the same membership on Add. Change one included child during naming. A stale preview must preserve the name and write nothing. |
+| [0.1 · Delivery](Design.md#isolation) | [Event scopes](../../../crates/content/src/reactive.rs), [Square dispatch](../../../crates/sands/src/sand.rs) and the [Area test](../../../crates/interface/cases/design-isolation.case) | Check the exact recipient IDs, including a hidden detail. Move a target after registration. One press should reach each permitted target once and none across an isolating edge. Reopen with an intentional broadcast. |
+| [0.2 · Save](Design.md#save) | [Stage selection](../../../crates/stage/src/shell/select.rs), [Castle round trips](../../../crates/interface/src/castles.rs) and [library guards](../../../crates/interface/src/geist/coverage_tests/library_tests.rs) | Use the [selection case](../../../crates/interface/cases/design-selection.case). Require a saved pair and the same membership on Add. Change one included child during naming. A stale preview must preserve the name and write nothing. |
 | [0.3 · Conversation](Design.md#fiote) | [Scripted Fiote turns](../../../crates/cell/tests/geist/fiote_turn.rs), [control coverage](../../../crates/interface/src/geist/coverage_tests/controls_tests.rs) and [Canvas tests](../../../crates/engine/tests/canvas.rs) | Run a whole request through the native registry. Verify target retention across composer focus, authorization, creation, one save after a retry and interruption before a late write. Repeat from another thread. Follow with the signed-in run above. |
 
 Keep the historical replays as evidence of the original behavior. Add separate positive cases for the changed build to the [native suite](../../../crates/interface/cases/). Preserve the first mandatory [Protein filter check](../../../crates/interface/cases/protein-filter.case) and the [narrow Edit check](../../../crates/interface/cases/edit-panel-narrow.case). A test suite running in Laboratory is independent of how a person starts a Fiote conversation.
@@ -221,7 +223,7 @@ Use [the native tools](../../../crates/transport/src/native/catalog/tools.rs) in
 2. Explicitly switch to a broadcast with two matching recipients. Verify the preview and a two-to-zero change in one press. Put one pair inside an Area and select Isolation. Each trigger should now affect one detail. Move the Area, disable Isolation and repeat. An old, unmodified file must retain its documented behavior.
 3. Run the same operations by hand and through Fiote. Verify the identities of the affected details as well as the count. Neither case should run a camera or a commit operation.
 
-**Current baseline.** [The named toggle](evidence/workspace/behavior.case) has an empty *Event sent on click* field. The *Shows or hides Squares named* setting alone broadcasts. [Changing both endpoints](evidence/workspace/isolated.png) made one pair independent. [The isolation replay](evidence/workspace/isolation.case) shows the old behavior in both directions. Keep these observations distinct from the [new requirements](Design.md#isolation).
+**Original replay.** [The named toggle](evidence/workspace/behavior.case) has an empty *Event sent on click* field. The *Shows or hides Squares named* setting alone broadcasts. [Changing both endpoints](evidence/workspace/isolated.png) made one pair independent. [The isolation replay](evidence/workspace/isolation.case) shows the old behavior in both directions. Keep these observations distinct from the [new requirements](Design.md#isolation).
 
 **Where the editor slows the work.** In the [test fixture](evidence/workspace/behavior.case), Square name started at y 2173 and Shows or hides Squares named at y 2288 in the scrolling Item controls content. The operator needs the event, target, scope and text together. Try showing these first for an interactive Square or a text Sand, and remember the inspector section when moving to the other end of a link. Keep lighting and material controls reachable for spatial work.
 
@@ -233,7 +235,7 @@ Use [the native tools](../../../crates/transport/src/native/catalog/tools.rs) in
 
 ### Save the right thing
 
-**Implementation task for [0.2](Design.md#save) and [0.3](Design.md#fiote).** The current guarded `castle/save` compares the ordered IDs to the live selection. Keep that check for selection-based callers. Add a path for an explicitly identified group, guarded by the same capture preview, current member identities, workspace, revision and permission checks. A user can be typing in a note while Fiote saves the sketch. Do not change global selection behind their back. Return the saved file and actual members, then the new placements on Add. Keep a local Custom Castle as the editable deliverable. Portable export is a separate choice.
+**Two ways to save.** For a [manual save](Design.md#save), check the selected members and the capture preview. For a [conversation](Design.md#fiote), identify the intended group and verify the workspace, permission, revision and actual members. Change the selection to an unrelated item during the trial. The saved sketch must still have the requested pieces and leave the other item untouched. Compare both copies after reopening. Portable export is a separate choice.
 
 | Route | What survives and what to verify |
 |---|---|

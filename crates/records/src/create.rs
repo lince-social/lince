@@ -1071,10 +1071,7 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
             .clip(),
         Visual {
             fill: kit::PANEL,
-            border: lince_controls::look::EDGE,
-            border_colour: kit::ACCENT,
-            radius: 0.0,
-            shadow: None,
+            ..kit::field_visual()
         },
     );
     let (head, slug) = (w.schema.id("head"), w.schema.id("slug"));

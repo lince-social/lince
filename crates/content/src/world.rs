@@ -1811,6 +1811,13 @@ impl World {
         if td.text == text {
             return;
         }
+        // A selection refers to byte offsets in the old readout. Never
+        // copy the same offsets from an unrelated replacement value.
+        if let Some(h) = self.rows.handlers.get_mut(&n)
+            && h.selectable.is_some()
+        {
+            h.selected = None;
+        }
         td.text = text;
         td.layout = None;
         td.version = td.version.wrapping_add(1);

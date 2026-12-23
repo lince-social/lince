@@ -10,10 +10,10 @@
 //! (a `pattern`, the `uri`, `date` and `date-time` formats) are checked by the backend when the
 //! answers are sent, and its refusal names them.
 
-use crate::look::{self, BODY, INK, MUTED, SELECTED, SMALL};
+use crate::look::{self, BODY, INK, MUTED, SMALL};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::{FieldBinding, World};
 use serde_json::{Map, Value, json};
 use std::rc::Rc;
@@ -542,15 +542,7 @@ pub fn question_form(
                 None => "No selection".into(),
             },
         );
-        let row = w.node(
-            col,
-            NodeKind::Box,
-            LayoutStyle::row()
-                .w(Sizing::Fill(1.0))
-                .gap(6.0)
-                .align(Align::Start, Align::Centre),
-            Visual::NONE,
-        );
+        let row = look::wrap_row(w, col);
         for (label, v) in choices {
             let b = look::button(w, row, &label, {
                 let v = v.clone();
@@ -576,14 +568,7 @@ pub fn question_form(
                     Some(x) => x == v,
                     None => false,
                 };
-                w.set_visual(
-                    b,
-                    Visual {
-                        fill: if on { SELECTED } else { 0 },
-                        radius: look::RADIUS,
-                        ..Visual::NONE
-                    },
-                );
+                w.set_visual(b, look::option_visual(on));
                 if let Some(s) = w.rows.semantics.get_mut(&b) {
                     s.checked = Some(on);
                 }

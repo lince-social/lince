@@ -856,6 +856,9 @@ pub struct MdLook {
 /// What a task item's checkbox does when pressed (the card flips the state in the Record's body).
 pub type TaskFn = Rc<dyn Fn(&mut World, &Block)>;
 
+/// Copies the original source when there is no rendered text selection.
+pub type CopySource = Rc<dyn Fn(&mut World)>;
+
 /// What a host does when a link of rendered Markdown is opened, found in the World
 /// (`World::set_ext`): `(world, node, target)`, `node` being the text or the link's control,
 /// whose item says where the text sits. With one installed, a press on a link in the text itself
@@ -1436,7 +1439,27 @@ impl World {
         look: MdLook,
         on_task: Option<TaskFn>,
     ) -> NodeIdx {
+        self.markdown_list_with_copy(parent, l, v, blocks, look, on_task, None)
+    }
+
+    /// Virtual Markdown with opt-in selection. Attach selection to each block
+    /// as it materialises, including recycled rows, without taking over links.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the Markdown list builder with an optional source copy action"
+    )]
+    pub fn markdown_list_with_copy(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        v: Visual,
+        blocks: crate::reactive::Signal<Arc<[Block]>>,
+        look: MdLook,
+        on_task: Option<TaskFn>,
+        copy: Option<CopySource>,
+    ) -> NodeIdx {
         use crate::reactive::RtExt;
+        let selectable = copy.is_some();
         let line = (look.body.size * look.body.line_height).ceil();
         let est = estimate(line);
         let now: Arc<[Block]> = self.peek(blocks).unwrap_or_else(|| Arc::from([]));
@@ -1459,7 +1482,10 @@ impl World {
             let on_task = on_task.clone();
             w.effect(move |w| {
                 if let Some(b) = w.read(block) {
-                    w.md_block(row, &b, &look, on_task.clone());
+                    let block = w.md_block(row, &b, &look, on_task.clone());
+                    if selectable {
+                        w.selectable_block(list, block);
+                    }
                 }
             });
             row
@@ -1475,6 +1501,9 @@ impl World {
             },
             build,
         );
+        if let Some(copy) = copy {
+            self.copyable_text(list, move |w| copy(w));
+        }
         let made = std::cell::Cell::new(Some(now));
         self.effect(move |w| {
             let b = w.get(blocks);

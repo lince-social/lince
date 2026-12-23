@@ -7,8 +7,8 @@
 use lince_content::{
     image::ImageKey,
     reactive::{RtExt, Signal},
-    rows::{NodeIdx, NodeKind},
-    style::{LayoutStyle, Sizing, Visual},
+    rows::NodeIdx,
+    style::LayoutStyle,
     vocab::ItemId,
     world::World,
 };
@@ -212,16 +212,7 @@ pub(super) fn open(
         title,
         Rc::new(move |w, _, root| {
             let frame = look::castle_frame(w, root, &caption);
-            let p = w.node(
-                frame,
-                NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.))
-                    .h(Sizing::Fill(1.))
-                    .gap(look::CASTLE_GAP)
-                    .scroll_y(),
-                Visual::NONE,
-            );
+            let p = look::form_body(w, frame);
             panel(w, p, item, s, &state)
         }),
     );
@@ -315,14 +306,21 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
                     .and_then(|r| r.inputs.get(i))
                     .map(String::as_str)
                     .unwrap_or(default);
-                look::field(w, p, label, value, 128)
+                look::sized_field(
+                    w,
+                    p,
+                    label,
+                    value,
+                    128,
+                    look::FieldWidth::for_sample(default),
+                )
             })
             .collect::<Vec<_>>();
         let file = s
             .file
             .then(|| look::field(w, p, "Optional SPK kernel path", "", 1024));
         let model = state.clone();
-        let row = look::row(w, p, 4.);
+        let row = look::wrap_row(w, p);
         let ui = Shown {
             status,
             receipt: shown,
@@ -345,7 +343,7 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
         });
     }
     look::status(w, p, "Study status", move |w| w.get(status));
-    look::status(w, p, "Accepted study", move |w| w.get(shown));
+    look::report(w, p, "Accepted study", move |w| w.get(shown));
     let holder = look::column(w, p, 0.);
     look::keyed(
         w,

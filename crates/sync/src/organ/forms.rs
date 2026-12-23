@@ -1,7 +1,5 @@
-//! The old Organ Castle's forms (`organ_castle/forms.rs`): each field a 14 px caption over the
-//! old captioned editor, or a choice whose caption names the chosen value over its buttons; the
-//! answer above the form's button; a form with a question asks it with "Confirm" and "Cancel"
-//! before it sends.
+//! Organ forms keep each caption with its editor and ask for confirmation
+//! before sending operations that require it.
 use super::*;
 
 pub(super) enum Kind {
@@ -234,7 +232,12 @@ pub(super) fn form_then(
                         str::to_owned,
                     ),
                 };
-                let n = crate::field(w, field, &caption, &initial, 8192);
+                let width = match kind {
+                    Kind::Number => look::FieldWidth::Columns(16),
+                    Kind::DateTime => look::FieldWidth::Columns(32),
+                    _ => look::FieldWidth::Full,
+                };
+                let n = look::sized_field(w, field, &caption, &initial, 8192, width);
                 editors.push(n);
                 let parse = match kind {
                     Kind::Number => Parse::Number,

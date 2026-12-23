@@ -373,7 +373,7 @@ pub(crate) const CARD_GAP: f32 = 8.0;
 const SECTION_GAP: f32 = 6.0;
 const PROPERTY_PAD: f32 = 4.0;
 const PROPERTY_MIN_W: f32 = 140.0;
-const LABEL: f32 = 13.0;
+const LABEL: f32 = lince_controls::look::SMALL;
 const EDITOR: f32 = 22.0;
 const EDITOR_PAD: f32 = 6.0;
 /// A displayed property's text (the old 18 px).
@@ -381,9 +381,9 @@ const DISPLAY: f32 = 18.0;
 const TITLE_MIN_H: f32 = 32.0;
 /// The old text editor's line height.
 const EDITOR_LINE: f32 = 1.25;
-const FIELD_TEXT: f32 = 16.0;
-const FIELD_PAD: f32 = 4.0;
-const BODY: f32 = 14.0;
+const FIELD_TEXT: f32 = lince_controls::look::INPUT;
+const FIELD_PAD: f32 = lince_controls::look::INPUT_PAD;
+const BODY: f32 = lince_controls::look::BODY;
 const BODY_H: f32 = 280.0;
 const TOOLBAR_MIN_H: f32 = 28.0;
 const ARROW: f32 = 18.0;
@@ -568,7 +568,7 @@ fn divider(w: &mut World, parent: NodeIdx) {
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fixed(1.0)),
         Visual {
-            fill: ACCENT,
+            fill: lince_controls::look::DIVIDER,
             ..Visual::NONE
         },
     );
@@ -739,7 +739,11 @@ pub fn body_document(
             w.edit_text(record, body, r.start, r.len(), s);
         }
     });
-    Some(w.markdown_list(parent, l, Visual::NONE, blocks, look, Some(on_task)))
+    let copy = Rc::new(move |w: &mut World| {
+        let source = w.store.peek(record, body).display();
+        w.copy_text(&source);
+    });
+    Some(w.markdown_list_with_copy(parent, l, Visual::NONE, blocks, look, Some(on_task), Some(copy)))
 }
 
 /// A card's text as a program takes it: its title, then its body after a blank line.
@@ -898,7 +902,7 @@ pub fn record_card_body(
                 .w(Sizing::Fill(1.0))
                 .h(Sizing::Fixed(1.0)),
             Visual {
-                fill: ACCENT,
+                fill: lince_controls::look::DIVIDER,
                 ..Visual::NONE
             },
         );

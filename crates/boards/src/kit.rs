@@ -4,11 +4,11 @@
 //! and Space press them).
 
 use lince_content::reactive::{RtExt, ScopeId, Signal};
-use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics, dirty};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics, dirty};
 use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
-use lince_content::world::{FieldBinding, World};
+use lince_content::world::World;
 use lince_controls::look;
-use lince_controls::theme::{Token, length, token};
+use lince_controls::theme::{Token, token};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -17,24 +17,11 @@ use std::sync::Arc;
 /// that comes as English text (a table of constants) goes through `kit::tr_text`.
 pub use lince_content::lang::{Token as Tr, tr, tr_text};
 
-/// Text.
-pub const INK: u32 = look::INK;
-/// Secondary text: counts, hints, ids.
-pub const MUTED: u32 = look::MUTED;
-/// Controls.
-pub const ACCENT: u32 = look::ACCENT;
-/// Errors and destructive controls.
-pub const DANGER: u32 = look::DANGER;
-/// A component's frame.
-pub const PANEL: u32 = look::PANEL;
-/// Lists, fields, cards.
-pub const SURFACE: u32 = look::SURFACE;
-/// The selected row.
-pub const SELECTED: u32 = look::SELECTED;
-/// Field borders and separators.
-pub const BORDER: u32 = look::BORDER;
-/// A rule and a quote's bar: lighter than a field's border.
-pub const EDGE: u32 = look::mixed(Token::Surface, Token::Ink, 3);
+pub use look::{
+    ACCENT, BORDER, DANGER, DIVIDER as EDGE, EDGE as CONTROL_BORDER, INK, MUTED, PANEL,
+    RADIUS as CONTROL_RADIUS, SELECTED, SURFACE, SURFACE as BACKGROUND,
+};
+
 /// Emphasised text: between the text and the secondary text.
 pub const EMPHASIS: u32 = look::mixed(Token::Ink, Token::Surface, 3);
 /// Inline code.
@@ -45,22 +32,13 @@ pub const CODE_FILL: u32 = look::mixed(Token::Surface, Token::Ink, 2);
 /// A text style of the shared face.
 pub fn text(size: f32, colour: u32) -> TextStyle {
     TextStyle {
-        face: 0,
-        size,
         line_height: 1.3,
-        colour,
+        ..look::text(size, colour)
     }
 }
 
-/// The product's panel background ("Panel background"), as the old Castles, cards and controls
-/// took it: the token itself, not a step off it.
-pub const BACKGROUND: u32 = token(Token::Surface);
-/// The canvas background ("Canvas background"): the body of a Castle that shows Records.
+/// The canvas background behind a board's Records.
 pub const CANVAS: u32 = token(Token::CanvasBackground);
-/// A control's border thickness ("Control border thickness") and corner radius ("Button
-/// roundness"), for a `Visual`.
-pub const CONTROL_BORDER: f32 = length(Token::ControlBorder);
-pub const CONTROL_RADIUS: f32 = length(Token::ControlRoundness);
 
 /// The frame a Castle draws its rows in, as the product's Castle frame: a column filling the
 /// item on the panel background, 8 px padding, 6 px between rows, square.
@@ -71,13 +49,10 @@ pub fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
         LayoutStyle::column()
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fill(1.0))
-            .pad(8.0)
-            .gap(6.0)
+            .pad(look::CASTLE_PAD)
+            .gap(look::CASTLE_GAP)
             .clip(),
-        Visual {
-            fill: BACKGROUND,
-            ..Visual::NONE
-        },
+        look::castle_visual(),
     )
 }
 
@@ -93,45 +68,15 @@ pub fn header(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// The look of the product's buttons: no fill of their own, the accent border at the control
-/// border thickness, the button roundness.
-pub const fn button_visual() -> Visual {
-    Visual {
-        fill: 0,
-        border: CONTROL_BORDER,
-        border_colour: ACCENT,
-        radius: CONTROL_RADIUS,
-        shadow: None,
-    }
-}
-
-/// The look of the product's cards and floating panels: the panel background, a 1 px accent
-/// border, square.
-pub const fn card_visual() -> Visual {
-    Visual {
-        fill: BACKGROUND,
-        border: 1.0,
-        border_colour: ACCENT,
-        radius: 0.0,
-        shadow: None,
-    }
-}
+pub use look::{button_visual, floating_visual as card_visual};
 
 /// `l` with `x` px of padding left and right and `y` px top and bottom.
 pub fn pad_xy(l: LayoutStyle, x: f32, y: f32) -> LayoutStyle {
-    LayoutStyle {
-        padding: [x, y, x, y],
-        ..l
-    }
+    l.pad_xy(x, y)
 }
 
-/// A button's layout: 8 × 4 px padding, at least 30 px tall.
 pub fn button_layout(l: LayoutStyle) -> LayoutStyle {
-    LayoutStyle {
-        min: [l.min[0], 30.0],
-        align: [l.align[0], Align::Centre],
-        ..pad_xy(l, 8.0, 4.0)
-    }
+    look::button_size(l).align(l.align[0], Align::Centre)
 }
 
 /// A button's box.
@@ -230,26 +175,9 @@ pub fn status(
     n
 }
 
-fn make_button(
-    w: &mut World,
-    n: NodeIdx,
-    name: Option<Arc<str>>,
-    f: impl Fn(&mut World) + 'static,
-) {
-    w.on_click(n, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
-    w.rows.handlers.entry(n).or_default().focusable = true;
-    w.semantics(
-        n,
-        Semantics {
-            role: Role::Button,
-            name,
-            ..Default::default()
-        },
-    );
-}
+use look::make_button;
 
-/// A button with a fixed label, as the product's Castle buttons: a bordered box (8 × 4 px
-/// padding, at least 30 px tall) around a 14 px label; its accessible name is the label.
+/// A bordered button named by its label.
 pub fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -297,44 +225,18 @@ pub fn text_button(
     b
 }
 
-/// The look of an editable field, as the product's editors: no fill of their own, the accent
-/// border at the control border thickness, square.
-pub fn field_visual() -> Visual {
-    Visual {
-        fill: 0,
-        border: CONTROL_BORDER,
-        border_colour: ACCENT,
-        radius: 0.0,
-        shadow: None,
-    }
-}
+pub use look::{field_text, field_visual, on_submit};
 
-/// A one-line text input of its own (not bound to a Record), at most `max_chars` characters: the
-/// product's single-line editor (16 px text on 20 px lines, 4 px padding).
+/// A local one-line field. The caller owns the length limit.
 pub fn input(w: &mut World, parent: NodeIdx, name: &str, max_chars: usize) -> NodeIdx {
-    let f = w.field(
+    look::input(
+        w,
         parent,
-        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
-        field_visual(),
-        TextStyle {
-            line_height: 1.25,
-            ..text(16.0, INK)
-        },
-        FieldBinding::Local,
-        false,
-    );
-    w.semantics(
-        f,
-        Semantics {
-            role: Role::TextInput,
-            name: Some(name.into()),
-            ..Default::default()
-        },
-    );
-    if let Some(fs) = w.fields.get_mut(&f) {
-        fs.field.max_chars = max_chars;
-    }
-    f
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        name,
+        "",
+        max_chars,
+    )
 }
 
 thread_local! {
@@ -456,24 +358,9 @@ pub fn close_dialog(w: &mut World, item: lince_content::vocab::ItemId) {
     w.remove_item(item);
 }
 
-/// The committed text of a field, trimmed.
-pub fn field_text(w: &World, f: NodeIdx) -> String {
-    w.field_text(f)
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
-}
-
 /// Replaces a field's text (clearing it after a send).
 pub fn set_field_text(w: &mut World, f: NodeIdx, s: &str) {
     w.set_field_text(f, s);
-}
-
-/// Runs `action` when Enter is pressed in field `f` (not while composing, not on key repeat:
-/// the field reports Enter only then).
-pub fn on_submit(w: &mut World, f: NodeIdx, action: impl Fn(&mut World) + 'static) {
-    if let Some(fs) = w.fields.get_mut(&f) {
-        fs.on_submit = Some(Action::Fn(Rc::new(move |w: &mut World, _| action(w))));
-    }
 }
 
 /// The rows of subscription `sub`, as Records, tracked.

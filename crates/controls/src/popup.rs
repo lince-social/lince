@@ -109,6 +109,7 @@ pub fn open(
             layer: def.layer,
         },
     );
+    w.inherit_item_theme(popup, anchor_item);
     w.build_item(popup);
     if !w.popup(popup, anchor, def.size, def.side, def.layer) {
         w.remove_item(popup);
@@ -241,6 +242,16 @@ fn wrap(w: &mut World, n: NodeIdx, f: &Rc<dyn Fn(&mut World)>, wrapped: &Wrapped
     let f = f.clone();
     let key: KeyHandler = Rc::new(move |w: &mut World, node, ks, repeat| {
         if ks == lince_content::text::keys::keysym::ESCAPE {
+            // A nested menu can still have focus on its trigger. Give that
+            // control the first Escape before dismissing its parent.
+            if w.rows
+                .semantics
+                .get(&node)
+                .is_some_and(|s| s.expanded == Some(true))
+                && old.as_ref().is_some_and(|o| o(w, node, ks, repeat))
+            {
+                return true;
+            }
             f(w);
             return true;
         }

@@ -380,7 +380,7 @@ pub fn threads_at(
             .gap(6.0),
         Visual {
             border: 1.0,
-            border_colour: kit::ACCENT,
+            border_colour: kit::BORDER,
             ..Visual::NONE
         },
     );

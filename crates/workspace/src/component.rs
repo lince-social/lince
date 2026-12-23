@@ -329,15 +329,19 @@ fn builder(st: Rc<State>) -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
         w.set_layout(
             root,
-            LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
         );
         let card = w.node(
             root,
-            NodeKind::Box,
+            NodeKind::Scroll,
             LayoutStyle::column()
                 .w(Sizing::Fill(1.0))
-                .pad(12.0)
-                .gap(6.0),
+                .h(Sizing::Fill(1.0))
+                .pad(look::PANEL_PAD)
+                .gap(look::CASTLE_GAP)
+                .scroll_y(),
             look::floating_visual(),
         );
         w.semantics(
@@ -359,7 +363,7 @@ fn builder(st: Rc<State>) -> Builder {
             DEFAULT_NAME,
             128,
         );
-        let row = look::row(w, card, 8.0);
+        let row = look::wrap_row(w, card);
         let s = st.clone();
         look::button(w, row, REFRESH, move |w| {
             refresh(w, &s);
@@ -381,7 +385,7 @@ fn builder(st: Rc<State>) -> Builder {
                 act(w, &s, Command::Reset { part });
             }
         });
-        let row = look::row(w, card, 8.0);
+        let row = look::wrap_row(w, card);
         let s = st.clone();
         look::button(w, row, REMOVE, move |w| {
             if let Some(part) = chosen(w, &s) {
@@ -392,7 +396,7 @@ fn builder(st: Rc<State>) -> Builder {
         look::button(w, row, DUPLICATE, move |w| act(w, &s, Command::Duplicate));
         let s = st.clone();
         look::button(w, row, UNDO, move |w| act(w, &s, Command::Undo));
-        let row = look::row(w, card, 8.0);
+        let row = look::wrap_row(w, card);
         let s = st.clone();
         look::button(w, row, SAVE, move |w| {
             let name = look::field_text(w, name);
@@ -446,10 +450,11 @@ fn draw(
         } else {
             part_line(p)
         };
-        look::button(w, list, &line, move |w| w.set(choice, Some(node)));
+        let b = look::button(w, list, &line, move |w| w.set(choice, Some(node)));
+        look::set_button_selected(w, b, selected == Some(node));
     }
     if all.len() > PAGE {
-        let pages = look::row(w, holder, 8.0);
+        let pages = look::wrap_row(w, holder);
         let first = st.offset;
         look::button(w, pages, FIRST, move |w| w.set(first, 0));
         if offset + PAGE < all.len() {
@@ -459,7 +464,8 @@ fn draw(
     let Some(p) = selected.and_then(|n| all.iter().find(|p| p.node == n)) else {
         return;
     };
-    look::paragraph(w, holder, SMALL, MUTED, &part_details(p));
+    let details = look::paragraph(w, holder, SMALL, MUTED, &part_details(p));
+    look::copyable_output(w, details);
     look::label(w, holder, SMALL, MUTED, PART_TEXT);
     let editor = look::input(
         w,
@@ -490,31 +496,17 @@ fn properties(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>) {
             )
         });
     };
-    let row = look::row(w, holder, 8.0);
+    let row = look::wrap_row(w, holder);
     set(w, row, "Row", Property::Row(true));
     set(w, row, "Column", Property::Row(false));
     set(w, row, "Wrap", Property::Wrap(true));
     set(w, row, "No wrap", Property::Wrap(false));
     set(w, row, "Show", Property::Show(true));
     set(w, row, "Hide", Property::Show(false));
-    let row = look::row(w, holder, 8.0);
-    let token = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        "Token",
-        "FontSize",
-        64,
-    );
-    let value = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        "Value",
-        "16",
-        64,
-    );
-    let row = look::row(w, holder, 8.0);
+    let row = look::wrap_row(w, holder);
+    let token = look::field(w, row, "Token", "FontSize", 64);
+    let value = look::field(w, row, "Value", "16", 64);
+    let row = look::wrap_row(w, holder);
     let (s, p) = (st.clone(), part.clone());
     look::button(w, row, "Set token", move |w| {
         let (token, value) = (look::field_text(w, token), look::field_text(w, value));
@@ -542,23 +534,9 @@ fn properties(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>) {
             },
         );
     });
-    let row = look::row(w, holder, 8.0);
-    let width = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        "Width (px or auto)",
-        "auto",
-        16,
-    );
-    let height = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        "Height (px or auto)",
-        "auto",
-        16,
-    );
+    let row = look::wrap_row(w, holder);
+    let width = look::field(w, row, "Width (px or auto)", "auto", 16);
+    let height = look::field(w, row, "Height (px or auto)", "auto", 16);
     let (s, p) = (st.clone(), part.clone());
     look::button(w, holder, "Set dimensions", move |w| {
         let (width, height) = (look::field_text(w, width), look::field_text(w, height));

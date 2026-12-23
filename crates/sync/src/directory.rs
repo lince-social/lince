@@ -30,25 +30,10 @@ pub enum Command {
     },
     Remove(String),
 }
-/// The old Personal folder's buttons (`information::action_button`): "Panel background", a 1 px
-/// accent line, padding 10 × 7, a 15 px label; the column's width.
+/// A directory action spans its column and carries the label as its name.
 fn action(w: &mut W, p: Node, label: &str, f: impl Fn(&mut W) + 'static) -> Node {
-    let n = w.label(
-        p,
-        LayoutStyle::default().pad_xy(10., 7.),
-        look::text(15., look::INK),
-        label,
-    );
-    w.set_visual(
-        n,
-        Visual {
-            fill: look::SURFACE,
-            border: look::LINE,
-            border_colour: look::ACCENT,
-            ..Visual::NONE
-        },
-    );
-    look::make_button(w, n, Some(label.into()), f);
+    let n = look::button(w, p, label, f);
+    w.set_visual(n, look::control_visual());
     n
 }
 /// The old names of the two formats.

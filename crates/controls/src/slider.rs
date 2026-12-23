@@ -23,10 +23,10 @@ use std::sync::Arc;
 pub const HEIGHT: f32 = 36.0;
 /// The thumb's diameter.
 pub const THUMB: f32 = 16.0;
-/// The old `Square` outline of the track and of the readout: 1 px of "Accent".
+/// The track and its readout share the resting control edge.
 const OUTLINE: Visual = Visual {
     border: look::LINE,
-    border_colour: look::ACCENT,
+    border_colour: look::BORDER,
     ..Visual::NONE
 };
 /// Most steps the Stage rounds a drag to; a finer range is dragged continuously and snapped here.

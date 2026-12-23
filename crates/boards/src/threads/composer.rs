@@ -140,7 +140,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                 .w(Sizing::Fill(1.0))
                 .h(Sizing::Fixed(1.0)),
             Visual {
-                fill: kit::ACCENT,
+                fill: kit::EDGE,
                 ..Visual::NONE
             },
         );
@@ -654,13 +654,7 @@ fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
                     .gap(2.0)
                     .clip()
             },
-            Visual {
-                fill: kit::BACKGROUND,
-                border: 1.0,
-                border_colour: kit::ACCENT,
-                radius: 0.0,
-                shadow: None,
-            },
+            kit::card_visual(),
         );
         w.semantics(
             list,

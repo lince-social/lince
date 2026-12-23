@@ -73,6 +73,7 @@ mod bus_trace;
 mod capture;
 mod capture_fft;
 mod clocks;
+mod design_system;
 mod device_ports;
 mod draft_work;
 mod elasticity;
@@ -144,7 +145,7 @@ pub const REMOVE: &str = "Remove this Castle from the workspace";
 pub const ENTRY: Entry = Entry {
     kind: KIND,
     name: TITLE,
-    description: "Performance & Behavior: run the interface cases and the stress run on a temporary Cell, and read what each element here holds.",
+    description: "Explore the design system, run interface and stress checks on a temporary Cell, and inspect resource use.",
     size: SIZE,
     group: StoreGroup::Castles,
 };
@@ -1141,6 +1142,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
             },
         );
         w.rows.handlers.entry(title).or_default().drag = true;
+        design_system::button(w, header);
         let remove = w.label(
             header,
             LayoutStyle::default().pad(4.0),

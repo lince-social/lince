@@ -562,7 +562,7 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
         Visual {
             fill: 0,
             border: 1.0,
-            border_colour: kit::ACCENT,
+            border_colour: kit::BORDER,
             radius: 6.0,
             shadow: None,
         },

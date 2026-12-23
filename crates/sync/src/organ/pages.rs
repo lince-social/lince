@@ -720,7 +720,6 @@ fn nearby_form(
     initial: &str,
     pair: bool,
 ) {
-    line(w, parent, field);
     let name = crate::field(w, parent, field, initial, 256);
     let asking = w.signal(false);
     let answer = w.signal(Value::Null);
@@ -819,7 +818,14 @@ fn scanner(p: &Rc<Panel>, w: &mut W, root: Node, target: Node) {
             );
         },
     );
-    let camera = crate::field(w, root, "Camera number", "0", 4);
+    let camera = look::sized_field(
+        w,
+        root,
+        "Camera number",
+        "0",
+        4,
+        look::FieldWidth::Columns(4),
+    );
     let panel = p.clone();
     button(w, root, "Scan with camera", move |w| {
         let Ok(index) = value(w, camera).trim().parse::<u32>() else {

@@ -130,8 +130,18 @@ impl World {
             {
                 out.push(n);
             }
-            for child in w.rows.children(n) {
-                collect(w, group, child, out);
+            if let Some(list) = w.lists.get(&n) {
+                // Recycled rows attach in materialisation order. Copy the
+                // selected passage in document order, even after scrolling up.
+                let mut rows: Vec<_> = list.rows.iter().collect();
+                rows.sort_unstable_by_key(|(index, _)| **index);
+                for (_, row) in rows {
+                    collect(w, group, row.root, out);
+                }
+            } else {
+                for child in w.rows.children(n) {
+                    collect(w, group, child, out);
+                }
             }
         }
         let mut labels = Vec::new();

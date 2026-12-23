@@ -871,14 +871,10 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
     let search = kit::boxed_button(w, top, "Search", |_| {});
     w.set_layout(
         search,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.0))
-            .pad_xy(8.0, 5.0)
-            .min_h(30.0)
-            .align(
-                lince_content::style::Align::Start,
-                lince_content::style::Align::Centre,
-            ),
+        lince_controls::look::button_size(LayoutStyle::row().w(Sizing::Fill(1.0))).align(
+            lince_content::style::Align::Start,
+            lince_content::style::Align::Centre,
+        ),
     );
     let matching: Memo<Vec<RecordId>> = w.memo(move |w| {
         let text = w

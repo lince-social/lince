@@ -11,6 +11,7 @@ use super::mentions;
 use super::parts::{self, Part};
 use super::{Row, St, TRANSCRIPT, unsubscribe};
 use crate::kit;
+use lince_controls::look::copyable_output;
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
 use lince_content::markdown::{self, Block, BlockKind, MdLook};
 use lince_content::reactive::{Memo, RtExt, Signal};
@@ -1317,16 +1318,6 @@ pub(super) fn write_attachment(w: &mut World, fetch: u64, target: &str, status: 
         ),
     }
     w.cancel_fetch(fetch);
-}
-
-/// A tool's preview and each live transcript entry can be copied independently.
-fn copyable_output(w: &mut World, label: NodeIdx) {
-    w.copyable_text(label, move |w| {
-        if let Some(value) = w.rows.text.get(&label).map(|data| data.text.clone()) {
-            w.copy_text(&value);
-        }
-    });
-    w.selectable_block(label, label);
 }
 
 /// A tool call (T73–T75): its status (default "working") and preview, and its transcript shown

@@ -13,7 +13,7 @@
 //! with the new choices and the keyboard on the choice (or the toggle) it was on
 //! (`Handover`).
 
-use crate::look::{self, ACCENT, BODY, INK, MUTED, SELECTED};
+use crate::look::{self, BODY, INK, MUTED};
 use crate::popup::{self, PopupDef};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -25,7 +25,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Height of a choice in the menu.
+/// Minimum height of a choice in the menu.
 pub const ROW_H: f32 = 32.0;
 /// Choices shown before the menu scrolls.
 pub const MAX_ROWS: usize = 8;
@@ -39,6 +39,18 @@ pub const NO_CHOICES: &str = "No choices";
 /// keyboard stays on the list, moving a highlight (a menu of thousands opens as fast as one of
 /// tens).
 pub const LONG_MENU: usize = 64;
+
+const FRAME_PAD: f32 = 4.0;
+const ROW_GAP: f32 = 2.0;
+const ROW_PAD: f32 = look::CHOICE_PAD[1] - look::LINE;
+
+fn choice_layout() -> LayoutStyle {
+    LayoutStyle::row()
+        .w(Sizing::Fill(1.0))
+        .pad_xy(look::CHOICE_PAD[0], ROW_PAD)
+        .gap(look::ROW_GAP[0])
+        .align(Align::Start, Align::Centre)
+}
 
 /// How a dropdown is named and what it shows with nothing chosen.
 #[derive(Clone, Copy, Debug)]
@@ -62,6 +74,8 @@ struct State {
     is_open: Signal<bool>,
     choices: Memo<Vec<Arc<str>>>,
     selected: Memo<Option<usize>>,
+    /// The popup owns this copy. It can outlive the toggle for one handover turn.
+    current: Cell<Option<Signal<Option<usize>>>>,
     on_choose: OnChoose,
     /// The open menu's choice rows, in order.
     rows: RefCell<Vec<NodeIdx>>,
@@ -160,6 +174,7 @@ pub fn with_preview(
         is_open,
         choices,
         selected,
+        current: Cell::new(None),
         on_choose: Rc::new(on_choose),
         rows: RefCell::new(Vec::new()),
         long: Cell::new(None),
@@ -170,13 +185,9 @@ pub fn with_preview(
     let toggle = w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle {
-            padding: [10.0, 7.0, 10.0, 7.0],
-            ..LayoutStyle::row()
-                .w(Sizing::Fill(1.0))
-                .gap(8.0)
-                .align(Align::Start, Align::Centre)
-        },
+        choice_layout()
+            .pad_xy(look::CHOICE_PAD[0], look::CHOICE_PAD[1])
+            .min_h(ROW_H),
         look::control_visual(),
     );
     st.toggle.set(toggle);
@@ -204,7 +215,7 @@ pub fn with_preview(
     w.label(
         toggle,
         LayoutStyle::default(),
-        look::text(BODY, ACCENT),
+        look::text(BODY, INK),
         MARKER,
     );
     let s1 = st.clone();
@@ -229,7 +240,9 @@ pub fn with_preview(
         keysym::TAB | keysym::DOWN if s2.open.get().is_some() => {
             if let Some((list, hl)) = s2.long.get() {
                 let at = if ks == keysym::DOWN {
-                    w.untrack(|w| w.read(s2.selected)).unwrap_or(0)
+                    w.untrack(|w| w.read(s2.selected))
+                        .filter(|&i| i < s2.shown.borrow().len())
+                        .unwrap_or(0)
                 } else {
                     0
                 };
@@ -248,6 +261,7 @@ pub fn with_preview(
             };
             if let Some(&r) = rows.get(at) {
                 w.set_focus(Some(r));
+                w.scroll_into_view(r, 0.0);
             }
             true
         }
@@ -260,6 +274,13 @@ pub fn with_preview(
             true
         }
         _ => false,
+    });
+    let state = st.clone();
+    w.effect(move |w| {
+        let selected = w.read(state.selected);
+        if let Some(current) = state.current.get() {
+            w.set(current, selected);
+        }
     });
     let s3 = st.clone();
     let mut first = true;
@@ -379,15 +400,26 @@ fn open(w: &mut World, st: &Rc<State>) {
     let all = w.untrack(|w| w.read(st.choices));
     let shown = all.len().clamp(1, MAX_ROWS) as f32;
     let width = w.rows.lbox[toggle as usize].w.max(MIN_WIDTH);
-    let size = [width, shown * (ROW_H + 2.0) + 8.0];
+    // Content scales text, padding and gaps. The popup and virtual list
+    // both need the resulting row height in logical pixels.
+    let theme = w.theme_of(st.item.get());
+    let row_h = ROW_H.max(
+        (BODY * look::LINE_HEIGHT * theme.font() + 2.0 * (ROW_PAD * theme.padding() + look::LINE))
+            .ceil(),
+    );
+    let height = shown * row_h
+        + (shown - 1.0) * ROW_GAP * theme.spacing()
+        + 2.0 * (FRAME_PAD * theme.padding() + look::LINE);
+    let size = [width, height];
     let s = st.clone();
-    let build: Builder = Rc::new(move |w: &mut World, _item, root| menu(w, root, &s));
+    let build: Builder = Rc::new(move |w: &mut World, _item, root| menu(w, root, &s, row_h));
     let s = st.clone();
     let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
         s.open.set(None);
         s.rows.borrow_mut().clear();
         s.shown.borrow_mut().clear();
         s.long.set(None);
+        s.current.set(None);
         w.set(s.is_open, false);
         set_expanded(w, s.toggle.get(), false);
     });
@@ -430,9 +462,11 @@ fn choose(w: &mut World, st: &Rc<State>, i: usize) {
 }
 
 /// The menu's rows, built in the popup's item.
-fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
+fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>, row_h: f32) {
     let all = w.untrack(|w| w.read(st.choices));
     let chosen = w.untrack(|w| w.read(st.selected));
+    let current = w.signal(chosen);
+    st.current.set(Some(current));
     st.shown.borrow_mut().clone_from(&all);
     if let Some(preview) = st.preview.clone() {
         w.on_cleanup(move |w| preview(w, None));
@@ -443,32 +477,24 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         LayoutStyle::column()
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fill(1.0))
-            .pad(4.0),
+            .pad(FRAME_PAD),
         look::floating_visual(),
     );
     look::block_input(w, frame);
     if all.len() > LONG_MENU {
-        return long_menu(w, frame, st, all, chosen);
+        return long_menu(w, frame, st, all, current, row_h);
     }
-    let list = if all.len() > MAX_ROWS {
-        w.node(
-            frame,
-            NodeKind::Scroll,
-            LayoutStyle::column()
-                .w(Sizing::Fill(1.0))
-                .h(Sizing::Fill(1.0))
-                .gap(2.0)
-                .scroll_y(),
-            Visual::NONE,
-        )
-    } else {
-        w.node(
-            frame,
-            NodeKind::Box,
-            LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0),
-            Visual::NONE,
-        )
-    };
+    // Wrapped labels or a constrained viewport can overflow even a short list.
+    let list = w.node(
+        frame,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .gap(ROW_GAP)
+            .scroll_y(),
+        Visual::NONE,
+    );
     w.semantics(
         list,
         Semantics {
@@ -483,21 +509,27 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     }
     let n = all.len() as u32;
     for (i, text) in all.iter().enumerate() {
-        let fill = if chosen == Some(i) { SELECTED } else { 0 };
         let b = w.node(
             list,
             NodeKind::Box,
-            LayoutStyle {
-                padding: [10.0, 7.0, 10.0, 7.0],
-                ..LayoutStyle::row()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fixed(ROW_H))
-                    .align(Align::Start, Align::Centre)
-            },
-            Visual {
-                fill,
-                radius: crate::look::RADIUS,
-                ..Visual::NONE
+            choice_layout().min_h(row_h),
+            Visual::NONE,
+        );
+        let s = st.clone();
+        look::make_button(w, b, Some(text.clone()), move |w| choose(w, &s, i));
+        if let Some(sem) = w.rows.semantics.get_mut(&b) {
+            sem.set = Some((i as u32 + 1, n));
+        }
+        let preview = st.preview.clone();
+        look::choice(
+            w,
+            b,
+            move |w| w.get(current) == Some(i),
+            |_| false,
+            move |w, over| {
+                if let Some(f) = &preview {
+                    f(w, over.then_some(i));
+                }
             },
         );
         w.label(
@@ -506,14 +538,6 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
             look::text(BODY, INK),
             text,
         );
-        let s = st.clone();
-        look::make_button(w, b, Some(text.clone()), move |w| choose(w, &s, i));
-        if let Some(preview) = st.preview.clone() {
-            w.on_hover(b, move |w, _, over| preview(w, over.then_some(i)));
-        }
-        if let Some(sem) = w.rows.semantics.get_mut(&b) {
-            sem.set = Some((i as u32 + 1, n));
-        }
         let s = st.clone();
         look::on_key(w, b, move |w, node, ks, _repeat| {
             let rows = s.rows.borrow().clone();
@@ -534,41 +558,40 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
             };
             if let Some(&r) = rows.get(to) {
                 w.set_focus(Some(r));
+                w.scroll_into_view(r, 0.0);
             }
             true
         });
         rows.push(b);
     }
     *st.rows.borrow_mut() = rows;
-}
-
-/// Paints a long menu's choice row highlighted or not.
-fn paint(w: &mut World, row: NodeIdx, on: bool) {
-    w.set_visual(
-        row,
-        Visual {
-            fill: if on { SELECTED } else { 0 },
-            radius: crate::look::RADIUS,
-            ..Visual::NONE
-        },
-    );
-    if let Some(sem) = w.rows.semantics.get_mut(&row) {
-        sem.selected = Some(on);
-    }
-    w.sem_dirty.insert(row);
+    // Real row heights are known after layout. A handover or a key press
+    // before then takes precedence over revealing the original choice.
+    let state = st.clone();
+    w.after(0, move |w| {
+        let Some(selected) = w.peek(current) else {
+            return;
+        };
+        let rows = state.rows.borrow();
+        let focused = w.focus.map(|(_, n)| n).filter(|n| rows.contains(n));
+        if let Some(row) = focused.or_else(|| selected.and_then(|i| rows.get(i).copied())) {
+            w.scroll_into_view(row, 0.0);
+        }
+    });
 }
 
 /// A long menu (more than [`LONG_MENU`] choices): a virtual list whose rows exist only in view.
 /// The keyboard stays on the list and moves a highlight (Up, Down, Home, End, Page Up and Page
-/// Down; Return or Space chooses it; Escape closes); a press on a row chooses it. A move restyles
-/// the two rows it concerns, when they show.
+/// Down; Return or Space chooses it; Escape closes). Only mounted rows follow the cursor.
 fn long_menu(
     w: &mut World,
     frame: NodeIdx,
     st: &Rc<State>,
     all: Vec<Arc<str>>,
-    chosen: Option<usize>,
+    current: Signal<Option<usize>>,
+    row_h: f32,
 ) {
+    let chosen = w.peek(current).flatten();
     let all: Rc<Vec<Arc<str>>> = Rc::new(all);
     let n = all.len();
     let hl = w.signal(chosen.filter(|i| *i < n).unwrap_or(0));
@@ -578,14 +601,21 @@ fn long_menu(
             let row = w.owner_node(
                 list,
                 NodeKind::Box,
-                LayoutStyle {
-                    padding: [10.0, 7.0, 10.0, 7.0],
-                    ..LayoutStyle::row()
-                        .w(Sizing::Fill(1.0))
-                        .h(Sizing::Fixed(ROW_H))
-                        .align(Align::Start, Align::Centre)
-                },
+                choice_layout().h(Sizing::Fixed(row_h)).clip(),
                 Visual::NONE,
+            );
+            let preview = s.preview.clone();
+            look::choice(
+                w,
+                row,
+                move |w| w.get(current) == Some(w.get(index) as usize),
+                move |w| w.get(hl) == w.get(index) as usize && w.focus_tracked() == Some(list),
+                move |w, over| {
+                    if let Some(f) = &preview {
+                        let i = w.peek(index).map(|i| i as usize);
+                        f(w, if over { i } else { None });
+                    }
+                },
             );
             let label = w.label(
                 row,
@@ -593,39 +623,28 @@ fn long_menu(
                 look::text(BODY, INK),
                 "",
             );
-            w.semantics(
-                row,
-                Semantics {
-                    role: Role::Button,
-                    ..Default::default()
-                },
-            );
             let a2 = a.clone();
             w.effect(move |w| {
                 let i = w.get(index) as usize;
                 w.untrack(|w| {
                     let text = a2.get(i).cloned().unwrap_or_else(|| Arc::from(""));
                     w.set_text(label, text.clone());
+                    // A virtual row has a fixed height. Keep a wrapped or
+                    // clipped name available in full as its index changes.
+                    w.rows.handlers.entry(row).or_default().tooltip = Some(text.clone());
                     w.semantics(
                         row,
                         Semantics {
                             role: Role::Button,
                             name: Some(text),
                             set: Some((i as u32 + 1, a2.len() as u32)),
+                            selected: Some(w.peek(current).flatten() == Some(i)),
                             ..Default::default()
                         },
                     );
-                    let on = w.peek(hl) == Some(i);
-                    paint(w, row, on);
                 });
             });
             let s2 = s.clone();
-            if let Some(preview) = s.preview.clone() {
-                w.on_hover(row, move |w, _, over| {
-                    let i = w.peek(index).map(|i| i as usize);
-                    preview(w, if over { i } else { None });
-                });
-            }
             w.on_click(
                 row,
                 lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
@@ -643,7 +662,7 @@ fn long_menu(
         Visual::NONE,
         lince_content::list::ListDef {
             count: n as u32,
-            row_h: ROW_H,
+            row_h,
             estimate: None,
         },
         build,
@@ -660,23 +679,6 @@ fn long_menu(
     if let Some(i) = chosen.filter(|i| *i < n) {
         w.list_scroll_to(list, i as u32);
     }
-    let mut was: Option<usize> = None;
-    w.effect(move |w| {
-        let now = w.get(hl);
-        w.untrack(|w| {
-            for i in [was, Some(now)].into_iter().flatten() {
-                let row = w
-                    .lists
-                    .get(&list)
-                    .and_then(|l| l.rows.get(&(i as u32)))
-                    .map(|r| r.root);
-                if let Some(row) = row {
-                    paint(w, row, i == now);
-                }
-            }
-        });
-        was = Some(now);
-    });
     let s = st.clone();
     let h = w.rows.handlers.entry(list).or_default();
     h.focusable = true;

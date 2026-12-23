@@ -1,9 +1,8 @@
 //! Native editable Laboratory forms with one accepted document per placed item.
 //! Reducers return a complete candidate. A failed preview/edit leaves the saved source intact.
 use lince_content::{
-    reactive::RtExt,
-    rows::NodeKind,
-    style::{LayoutStyle, Sizing, Visual},
+    reactive::{RtExt, Signal},
+    rows::NodeIdx,
     vocab::ItemId,
     world::World,
 };
@@ -55,6 +54,137 @@ impl FormSource for (Form, FileExchange) {
         (&self.0, Some(self.1))
     }
 }
+fn exchange(
+    form: &Form,
+    files: FileExchange,
+    path: &str,
+    opening: bool,
+    captured: &str,
+) -> Result<(String, String), String> {
+    use std::io::{Read, Write};
+    if opening {
+        let mut text = String::new();
+        std::fs::File::open(path)
+            .and_then(|f| f.take(4_194_305).read_to_string(&mut text))
+            .map_err(|e| e.to_string())?;
+        if text.len() > 4_194_304 {
+            return Err("exchange exceeds 4 MiB".into());
+        }
+        let next = (files.read)(&text)?;
+        let info = (form.describe)(&next)?;
+        Ok((next, info))
+    } else {
+        let output = (files.write)(captured)?;
+        let mut target = std::fs::File::create_new(path).map_err(|e| e.to_string())?;
+        if let Err(e) = target
+            .write_all(output.as_bytes())
+            .and_then(|_| target.sync_all())
+        {
+            drop(target);
+            let _ = std::fs::remove_file(path);
+            return Err(e.to_string());
+        }
+        Ok((captured.to_owned(), format!("Published {path}")))
+    }
+}
+
+fn file_controls(
+    w: &mut World,
+    body: NodeIdx,
+    form: &'static Form,
+    files: FileExchange,
+    source: Rc<RefCell<String>>,
+    inputs: Rc<Vec<NodeIdx>>,
+    report: Signal<Arc<str>>,
+) {
+    let path_field = look::field(w, body, "Exchange file path", "", 4096);
+    let row = look::wrap_row(w, body);
+    let pending = w.signal(false);
+    let notice = w.signal(Arc::<str>::from(""));
+    look::status(w, body, "File exchange", move |w| w.get(notice));
+    for (action, opening) in [("Open file", true), ("Publish new file", false)] {
+        let source = source.clone();
+        let inputs = inputs.clone();
+        look::guarded_button(w, row, action, pending, move |w| {
+            let path = look::field_text(w, path_field);
+            if path.is_empty() {
+                w.set(notice, "Enter an exchange file path.".into());
+                return;
+            }
+            let accepted = source.clone();
+            let fields = inputs.clone();
+            let prior = accepted.borrow().clone();
+            let captured = prior.clone();
+            let filename = path.clone();
+            // Compare the exact drafts, including whitespace, before a read
+            // replaces anything. An edit can land while the worker is busy.
+            let drafts: Vec<_> = fields
+                .iter()
+                .map(|&n| w.field_text(n).unwrap_or_default().to_owned())
+                .collect();
+            let progress = if opening {
+                "Opening file…"
+            } else {
+                "Publishing accepted document…"
+            };
+            w.set(pending, true);
+            w.set(notice, progress.into());
+            let started = w.try_job(
+                (),
+                move |()| exchange(form, files, &filename, opening, &captured),
+                move |w, reply| {
+                    if w.peek(pending).is_none() {
+                        return;
+                    }
+                    w.set(pending, false);
+                    let changed = *accepted.borrow() != prior;
+                    let message = match reply {
+                        Err(e) => format!("Exchange failed · {e}"),
+                        Ok((_, info)) if !opening => {
+                            if changed {
+                                format!("{info} · the published version predates your latest edit")
+                            } else {
+                                info
+                            }
+                        }
+                        Ok(_)
+                            if changed
+                                || look::field_text(w, path_field) != path
+                                || fields
+                                    .iter()
+                                    .zip(&drafts)
+                                    .any(|(&n, draft)| w.field_text(n) != Some(draft.as_str())) =>
+                        {
+                            "Open skipped because the form changed. Your edits are still here."
+                                .into()
+                        }
+                        Ok((next, info)) => {
+                            let values = (form.fields_of)(&next);
+                            for (i, &n) in fields.iter().enumerate() {
+                                let value = values
+                                    .get(i)
+                                    .and_then(Option::as_deref)
+                                    .unwrap_or(form.fields[i].1);
+                                if w.field_text(n) != Some(value) {
+                                    w.set_field_text(n, value);
+                                }
+                            }
+                            *accepted.borrow_mut() = next;
+                            w.set(report, info.into());
+                            format!("Opened {path}")
+                        }
+                    };
+                    w.set(notice, message.into());
+                },
+            );
+            if started.is_err() {
+                w.set(pending, false);
+                w.set(notice, "File exchange unavailable. Try again.".into());
+            }
+        });
+    }
+}
+
 pub(crate) fn open(
     w: &mut World,
     item: ItemId,
@@ -109,18 +239,11 @@ pub(crate) fn open(
         title,
         Rc::new(move |w, _, root| {
             let frame = look::castle_frame(w, root, &title_owned);
-            let body = w.node(
-                frame,
-                NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.))
-                    .h(Sizing::Fill(1.))
-                    .gap(6.)
-                    .scroll_y(),
-                Visual::NONE,
-            );
+            let body = look::form_body(w, frame);
             let report = w.signal(Arc::<str>::from(
-                study.borrow().as_ref()
+                study
+                    .borrow()
+                    .as_ref()
                     .filter(|(snapshot, _)| snapshot == &*source.borrow())
                     .map(|(_, result)| result.clone())
                     .unwrap_or_else(|| (form.describe)(&source.borrow()).unwrap_or_else(|e| e)),
@@ -137,58 +260,23 @@ pub(crate) fn open(
                 };
                 let mut inputs = Vec::new();
                 for (i, &(label, initial)) in form.fields.iter().enumerate() {
-                    let row = look::row(w, body, 6.);
-                    look::label(w, row, look::BODY, look::INK, label);
-                    let value = restored.get(i).cloned().flatten();
-                    inputs.push(look::input(
+                    let value = restored
+                        .get(i)
+                        .and_then(Option::as_deref)
+                        .unwrap_or(initial);
+                    inputs.push(look::sized_field(
                         w,
-                        row,
-                        LayoutStyle::default().w(Sizing::Fill(1.)),
+                        body,
                         label,
-                        value.as_deref().unwrap_or(initial),
+                        value,
                         4096,
+                        look::FieldWidth::for_sample(initial),
                     ));
                 }
-                if let Some(files)=files {
-                    let row=look::row(w,body,6.);
-                    let path=look::input(w,row,LayoutStyle::default().w(Sizing::Fill(1.)),"Exchange file path","",4096);
-                    let generation=Rc::new(std::cell::Cell::new(0u64));
-                    for (action,opening) in [("Open file",true),("Publish new file",false)] {
-                        let source=source.clone();
-                        let generation=generation.clone();
-                        look::button(w,row,action,move|w|{
-                            let path=look::field_text(w,path);
-                            if path.is_empty(){w.set(report,Arc::from("Enter an exchange file path."));return}
-                            let ticket=generation.get().wrapping_add(1);generation.set(ticket);
-                            let current=generation.clone();let accepted=source.clone();let captured=source.borrow().clone();let prior=captured.clone();
-                            w.job(move||->Result<(String,String),String>{
-                                use std::io::{Read,Write};
-                                if opening {
-                                    let mut text=String::new();std::fs::File::open(&path).and_then(|f|f.take(4_194_305).read_to_string(&mut text)).map_err(|e|e.to_string())?;
-                                    if text.len()>4_194_304 {return Err("exchange exceeds 4 MiB".into())}
-                                    let next=(files.read)(&text)?;let info=(form.describe)(&next)?;
-                                    Ok((next,info))
-                                }else{
-                                    let output=(files.write)(&captured)?;
-                                    let mut target=std::fs::File::create_new(&path).map_err(|e|e.to_string())?;
-                                    if let Err(e)=target.write_all(output.as_bytes()).and_then(|_|target.sync_all()){
-                                        drop(target);let _=std::fs::remove_file(&path);return Err(e.to_string())
-                                    }
-                                    Ok((captured,format!("Published {path}")))
-                                }
-                            },move|w,reply|{
-                                if current.get()!=ticket || w.peek(report).is_none(){return}
-                                let message=match reply {
-                                    Ok((next,info)) if *accepted.borrow()==prior=>{*accepted.borrow_mut()=next;info},
-                                    Ok(_) if opening=>"The document changed during open; current edits were retained.".into(),
-                                    Ok((_,info))=>info,
-                                    Err(e)=>format!("Exchange failed · {e}"),
-                                };w.set(report,Arc::from(message));
-                            });
-                        });
-                    }
-                }
                 let inputs = Rc::new(inputs);
+                if let Some(files) = files {
+                    file_controls(w, body, form, files, source.clone(), inputs.clone(), report);
+                }
                 let row = look::wrap_row(w, body);
                 for &action in form.actions {
                     let source = source.clone();
@@ -210,11 +298,22 @@ pub(crate) fn open(
                     });
                 }
             }
+            let result = look::column(w, body, look::CASTLE_GAP);
+            if !w.is_inert(item) {
+                w.copyable_text(result, move |w| {
+                    if let Some(value) = w.peek(report) {
+                        w.copy_text(&value);
+                    }
+                });
+            }
             w.effect(move |w| {
                 let output = w.get(report);
                 w.untrack(|w| {
                     for line in output.lines() {
-                        look::paragraph(w, body, look::BODY, look::INK, line);
+                        let label = look::paragraph(w, result, look::BODY, look::INK, line);
+                        if !w.is_inert(item) {
+                            w.selectable_block(result, label);
+                        }
                     }
                 });
             });

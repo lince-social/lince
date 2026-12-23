@@ -472,7 +472,7 @@ fn line(w: &mut World, parent: NodeIdx) {
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fixed(1.0)),
         Visual {
-            fill: kit::ACCENT,
+            fill: kit::EDGE,
             ..Visual::NONE
         },
     );
@@ -1344,15 +1344,16 @@ fn assertions_text(w: &mut World, parent: NodeIdx, record: RecordId) {
     let Some(f) = w.schema.id("assertions") else {
         return;
     };
-    kit::value_label(
+    let label = kit::value_label(
         w,
         parent,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        13.0,
+        lince_controls::look::SMALL,
         kit::SAND_INK,
         "Assertions",
         move |w| Arc::from(assertion_line(&w.cell(record, f))),
     );
+    lince_controls::look::copyable_output(w, label);
 }
 
 /// "#predicate → object" for each assertion of an `assertions` cell (the Record query's JSON

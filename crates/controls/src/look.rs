@@ -11,7 +11,7 @@
 use crate::theme::Token;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual, rgba};
+use lince_content::style::{Align, Dir, LayoutStyle, Sizing, TextStyle, Visual, rgba};
 use lince_content::world::{FieldBinding, World};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -26,10 +26,9 @@ pub use lince_content::lang::{Token as Tr, tr, tr_text};
 /// colour ("Sand text"), as the old interface's text was: Content's table for a styled item
 /// gives this slot the item's Sand text (`theme::table`).
 pub const INK: u32 = token(Token::Ink);
-/// Secondary text: hints, descriptions, counts. The old interface had no second text colour:
-/// its descriptions were Ink, at a smaller size.
-pub const MUTED: u32 = token(Token::Ink);
-/// Controls ("Accent and focus"): a button's and a field's border, the caret, a divider.
+/// A step back from primary text, still resolved against the item's own surface.
+pub const MUTED: u32 = mixed(Token::Ink, Token::Surface, 2);
+/// Focus, active actions and deliberate decoration.
 pub const ACCENT: u32 = token(Token::Accent);
 /// Errors and destructive controls.
 pub const DANGER: u32 = token(Token::Error);
@@ -39,10 +38,13 @@ pub const WARNING: u32 = token(Token::Warning);
 pub const PANEL: u32 = token(Token::Surface);
 /// Menus, dropdowns, popups, tooltips, icon buttons: the old ones were "Panel background" too.
 pub const SURFACE: u32 = token(Token::Surface);
-/// The highlighted or chosen row: the old interface filled it with the accent.
-pub const SELECTED: u32 = token(Token::Accent);
-/// Borders of fields, panels, popups and separators: the old interface's were the accent.
-pub const BORDER: u32 = token(Token::Accent);
+/// The foreground stays Ink for both selected and ordinary rows. Tint the
+/// surface toward it slightly, independently of the user's accent colour.
+pub const SELECTED: u32 = mixed(Token::Surface, Token::Ink, 3);
+/// Resting edges are quieter than the focus ring.
+pub const BORDER: u32 = mixed(Token::Surface, Token::Ink, 8);
+/// Dividers carry no interaction.
+pub const DIVIDER: u32 = mixed(Token::Surface, Token::Ink, 3);
 /// A slider's track and its value box's border ("Canvas grid", as the old slider's).
 pub const TRACK: u32 = token(Token::CanvasGrid);
 /// A table's lines ("Table grid").
@@ -73,6 +75,8 @@ pub const LINE: f32 = 1.0;
 pub const BODY: f32 = 14.0;
 /// A field's caption (the old 13 px).
 pub const SMALL: f32 = 13.0;
+/// Compact panel status lines.
+pub const STATUS: f32 = 12.0;
 /// A field's text (the old editors' 16 px).
 pub const INPUT: f32 = 16.0;
 /// A panel's or Castle's title (the old 20 px).
@@ -122,77 +126,76 @@ pub fn input_text() -> TextStyle {
     }
 }
 
-/// The look of an editable field: no fill, the control border in the accent (the old editors';
-/// their corners were square).
-pub fn field_visual() -> Visual {
+/// Shared geometry for resting controls. Focus is drawn separately by Content.
+pub const fn button_visual() -> Visual {
     Visual {
         fill: 0,
         border: EDGE,
-        border_colour: ACCENT,
-        radius: 0.0,
-        shadow: None,
-    }
-}
-
-/// The look of a button: no fill, the control border in the accent, the button roundness (the
-/// old `sand_panel::button`, its border and roundness set for every button by the old
-/// `button_borders` and `button_roundness`).
-pub fn button_visual() -> Visual {
-    Visual {
-        fill: 0,
-        border: EDGE,
-        border_colour: ACCENT,
+        border_colour: BORDER,
         radius: RADIUS,
         shadow: None,
     }
 }
 
-/// The look of a bordered control on a panel background (a dropdown's toggle, a menu's choice, an
-/// icon button): "Panel background", the control border in the accent, the button roundness.
-pub fn control_visual() -> Visual {
+/// A button with a lasting selected or checked state. Focus remains a
+/// separate ring and does not affect the selected fill.
+pub const fn option_visual(selected: bool) -> Visual {
     Visual {
-        fill: SURFACE,
-        border: EDGE,
-        border_colour: ACCENT,
-        radius: RADIUS,
-        shadow: None,
+        fill: if selected { SELECTED } else { 0 },
+        border_colour: if selected { INK } else { BORDER },
+        ..button_visual()
     }
 }
 
-/// The look of a popup or a panel floating above the canvas (a menu, the canvas item bar):
-/// "Panel background" with a 1 px accent line and square corners, as the old ones.
-pub fn floating_visual() -> Visual {
+pub fn set_button_selected(w: &mut World, n: NodeIdx, selected: bool) {
+    w.set_visual(n, option_visual(selected));
+    if let Some(sem) = w.rows.semantics.get_mut(&n)
+        && sem.selected != Some(selected)
+    {
+        sem.selected = Some(selected);
+        w.sem_dirty.insert(n);
+    }
+}
+
+pub const fn field_visual() -> Visual {
     Visual {
-        fill: SURFACE,
-        border: LINE,
-        border_colour: ACCENT,
         radius: 0.0,
-        shadow: None,
+        ..button_visual()
     }
 }
 
-/// The look of a panel (an edit panel, a dialog): "Panel background", square, no border.
-pub fn panel_visual() -> Visual {
+pub const fn control_visual() -> Visual {
+    Visual {
+        fill: SURFACE,
+        ..button_visual()
+    }
+}
+
+pub const fn panel_visual() -> Visual {
     Visual {
         fill: PANEL,
         ..Visual::NONE
     }
 }
 
-/// The look of a tooltip: "Panel background", a 1 px accent line, "Tooltip roundness".
-pub fn tip_visual() -> Visual {
+pub const fn floating_visual() -> Visual {
     Visual {
-        fill: SURFACE,
         border: LINE,
-        border_colour: ACCENT,
+        border_colour: BORDER,
+        ..panel_visual()
+    }
+}
+
+pub const fn tip_visual() -> Visual {
+    Visual {
         radius: TIP_RADIUS,
-        shadow: None,
+        ..floating_visual()
     }
 }
 
 /// The frame of a Sand or a Castle on the canvas: "Sand background", "Sand border" at "Sand
 /// border thickness", "Sand roundness" (the old interface gave every canvas item this frame).
-pub fn sand_visual() -> Visual {
+pub const fn sand_visual() -> Visual {
     Visual {
         fill: SAND_FILL,
         border: SAND_BORDER,
@@ -203,11 +206,8 @@ pub fn sand_visual() -> Visual {
 }
 
 /// A Castle's own frame inside its Sand: "Panel background", square corners (the old Castles').
-pub fn castle_visual() -> Visual {
-    Visual {
-        fill: PANEL,
-        ..Visual::NONE
-    }
+pub const fn castle_visual() -> Visual {
+    panel_visual()
 }
 
 /// A row of controls.
@@ -277,9 +277,41 @@ fn titled(w: &mut World, parent: NodeIdx, title: &str, pad: f32, gap: f32) -> No
     )
 }
 
-/// A captioned one-line field: a 13 px Ink caption, then the old one-line editor (16 px Ink,
-/// padding 4, the accent border at "Control border thickness"), the width of `parent`, holding
-/// `value`. Its accessible name is the caption. The old `sand_panel::field`.
+/// A scrollable form body inside a Castle. Narrow windows and enlarged text
+/// must still leave the last action reachable.
+pub fn form_body(w: &mut World, frame: NodeIdx) -> NodeIdx {
+    w.node(
+        frame,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .gap(CASTLE_GAP)
+            .scroll_y(),
+        Visual::NONE,
+    )
+}
+
+/// A preferred display width. This never changes what the editor accepts.
+#[derive(Clone, Copy)]
+pub enum FieldWidth {
+    Full,
+    Columns(usize),
+}
+
+impl FieldWidth {
+    /// Older form declarations supply a sample, not a type. Only a scalar
+    /// sample suggests a compact field. Never resize from the user's draft.
+    pub fn for_sample(sample: &str) -> Self {
+        if sample.parse::<f64>().is_ok_and(f64::is_finite) {
+            Self::Columns(16.max(sample.len()))
+        } else {
+            Self::Full
+        }
+    }
+}
+
+/// A caption stays visible, including any unit, even when the field is empty.
 #[track_caller]
 pub fn field(
     w: &mut World,
@@ -288,15 +320,39 @@ pub fn field(
     value: &str,
     max_chars: usize,
 ) -> NodeIdx {
-    label(w, parent, SMALL, INK, caption);
-    input(
-        w,
-        parent,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        caption,
-        value,
-        max_chars,
-    )
+    sized_field(w, parent, caption, value, max_chars, FieldWidth::Full)
+}
+
+#[track_caller]
+pub fn sized_field(
+    w: &mut World,
+    parent: NodeIdx,
+    caption: &str,
+    value: &str,
+    max_chars: usize,
+    width: FieldWidth,
+) -> NodeIdx {
+    // A wrapping line must never strand the caption on the previous line
+    // or interleave a group of captions with unrelated answers.
+    let parent = match w.layout_of(parent).dir {
+        Dir::Row | Dir::Wrap => column(w, parent, INPUT_PAD),
+        _ => parent,
+    };
+    paragraph(w, parent, SMALL, INK, caption);
+    let layout = LayoutStyle::default().w(Sizing::Fill(1.0)).pad(INPUT_PAD);
+    let field = input(w, parent, layout, caption, value, max_chars);
+    if let FieldWidth::Columns(columns) = width {
+        let item = w.rows.item[field as usize];
+        w.effect(move |w| {
+            w.track_theme();
+            let theme = w.theme_of(item);
+            // Only the cap is in resolved pixels. Content scales the padding.
+            let cap = columns as f32 * INPUT * 0.65 * theme.font()
+                + 2.0 * (INPUT_PAD * theme.padding() + theme.length(EDGE));
+            w.set_layout(field, layout.max_w(cap.ceil()));
+        });
+    }
+    field
 }
 
 /// A column filling its parent's width.
@@ -401,6 +457,29 @@ pub fn status(
     n
 }
 
+/// Opt a plain, non-interactive readout into text selection. With no
+/// selection, Ctrl+C copies its current contents, including line breaks.
+pub fn copyable_output(w: &mut World, label: NodeIdx) {
+    w.copyable_text(label, move |w| {
+        if let Some(value) = w.rows.text.get(&label).map(|data| data.text.clone()) {
+            w.copy_text(&value);
+        }
+    });
+    w.selectable_block(label, label);
+}
+
+/// A live, selectable result. Keep secrets and draggable controls separate.
+pub fn report(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    f: impl FnMut(&mut World) -> Arc<str> + 'static,
+) -> NodeIdx {
+    let n = status(w, parent, name, f);
+    copyable_output(w, n);
+    n
+}
+
 /// Makes `n` a focusable button named `name` that runs `f`.
 #[track_caller]
 pub fn make_button(
@@ -433,16 +512,79 @@ pub fn hover_visual(w: &mut World, n: NodeIdx, rest: Visual, hovered: Visual) {
     });
 }
 
-/// The layout of a text button: padding 8 × 5, at least 30 high (the old `sand_panel::button`).
-pub fn button_layout() -> LayoutStyle {
-    LayoutStyle::default()
-        .pad_xy(BUTTON_PAD[0], BUTTON_PAD[1])
-        .min_h(BUTTON_MIN_H)
+/// Decorate a choice before adding its label. Keep the saved value visible
+/// even under the pointer or while the keyboard explores another option.
+/// A virtual list has one focus target and supplies its own cursor. Ordinary
+/// rows get the native focus ring from Content.
+pub fn choice(
+    w: &mut World,
+    row: NodeIdx,
+    selected: impl Fn(&mut World) -> bool + 'static,
+    cursor: impl Fn(&mut World) -> bool + 'static,
+    preview: impl Fn(&mut World, bool) + 'static,
+) {
+    let mark = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default().fixed(3.0, BODY),
+        Visual::NONE,
+    );
+    let hover = w.signal(false);
+    w.on_hover(row, move |w, _, over| {
+        w.set(hover, over);
+        preview(w, over);
+    });
+    w.effect(move |w| {
+        let chosen = selected(w);
+        let over = w.get(hover);
+        let active = cursor(w);
+        let fill = match (chosen, over) {
+            (true, true) => mixed(Token::Surface, Token::Ink, 4),
+            (true, false) => SELECTED,
+            (false, true) => mixed(Token::Surface, Token::Ink, 1),
+            (false, false) => 0,
+        };
+        w.set_visual(
+            row,
+            Visual {
+                fill,
+                radius: RADIUS,
+                // Reserve the same space in every state so the label stays put.
+                border: LINE,
+                border_colour: if active { INK } else { 0 },
+                shadow: None,
+            },
+        );
+        w.set_visual(
+            mark,
+            Visual {
+                fill: if chosen { INK } else { 0 },
+                radius: 1.5,
+                ..Visual::NONE
+            },
+        );
+        if let Some(sem) = w.rows.semantics.get_mut(&row)
+            && sem.selected != Some(chosen)
+        {
+            sem.selected = Some(chosen);
+            w.sem_dirty.insert(row);
+        }
+    });
 }
 
-/// A text button with a fixed label; its accessible name is the label. The old button: no fill,
-/// the control border in the accent, the button roundness, a 14 px Ink label, padding 8 × 5, at
-/// least 30 high. It is one row (the label carries the frame), so `w.text_of` reads its label.
+/// The layout of a text button: padding 8 × 5, at least 30 high (the old `sand_panel::button`).
+pub fn button_layout() -> LayoutStyle {
+    button_size(LayoutStyle::default())
+}
+
+/// Keep the caller's direction, width and any larger minimum.
+pub fn button_size(layout: LayoutStyle) -> LayoutStyle {
+    layout
+        .pad_xy(BUTTON_PAD[0], BUTTON_PAD[1])
+        .min_h(layout.min[1].max(BUTTON_MIN_H))
+}
+
+/// A button named by its text. The label carries the frame so `w.text_of` reads it.
 #[track_caller]
 pub fn button(
     w: &mut World,
@@ -453,6 +595,37 @@ pub fn button(
     let n = w.label(parent, button_layout(), text(BODY, INK), s);
     w.set_visual(n, button_visual());
     make_button(w, n, Some(s.into()), f);
+    n
+}
+
+/// Disable an action while its operation is outstanding. Check again at
+/// dispatch so two presses in one event batch cannot start duplicate work.
+pub fn guarded_button(
+    w: &mut World,
+    parent: NodeIdx,
+    caption: &str,
+    disabled: lince_content::reactive::Signal<bool>,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let n = button(w, parent, caption, move |w| {
+        if w.peek(disabled) == Some(false) {
+            f(w);
+        }
+    });
+    w.effect(move |w| {
+        let off = w.get(disabled);
+        if let Some(sem) = w.rows.semantics.get_mut(&n) {
+            sem.disabled = off;
+            w.sem_dirty.insert(n);
+        }
+        w.set_visual(
+            n,
+            Visual {
+                border_colour: if off { DIVIDER } else { BORDER },
+                ..button_visual()
+            },
+        );
+    });
     n
 }
 
@@ -513,8 +686,7 @@ pub fn text_button(
 }
 
 /// A one-line text input of its own (not bound to a Record), at most `max_chars` characters,
-/// starting with `initial`. The old one-line editor: 16 px Ink on a 20 px line, padding 4, the
-/// control border in the accent, no fill.
+/// starting with `initial`. The caller can provide custom padding.
 #[track_caller]
 pub fn input(
     w: &mut World,
@@ -524,6 +696,20 @@ pub fn input(
     initial: &str,
     max_chars: usize,
 ) -> NodeIdx {
+    let f = local_input(w, parent, l, name);
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = max_chars;
+    }
+    if !initial.is_empty() {
+        w.set_field_text(f, initial);
+    }
+    f
+}
+
+/// An empty editor using Content's default limit. The accessible name can
+/// stay stable when the application translates its visible caption.
+#[track_caller]
+pub fn local_input(w: &mut World, parent: NodeIdx, l: LayoutStyle, name: &str) -> NodeIdx {
     let l = if l.padding == [0.0; 4] {
         l.pad(INPUT_PAD)
     } else {
@@ -545,12 +731,6 @@ pub fn input(
             ..Default::default()
         },
     );
-    if let Some(fs) = w.fields.get_mut(&f) {
-        fs.field.max_chars = max_chars;
-    }
-    if !initial.is_empty() {
-        w.set_field_text(f, initial);
-    }
     f
 }
 

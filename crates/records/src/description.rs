@@ -110,7 +110,7 @@ pub fn look(w: &World) -> MdLook {
             ),
             38,
         ),
-        rule: kit::ACCENT,
+        rule: kit::EDGE,
     }
 }
 
@@ -250,7 +250,7 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
         let b = w.node(
             tabs,
             NodeKind::Box,
-            LayoutStyle::row().pad_xy(7.0, 5.0).min_h(30.0).align(
+            lince_controls::look::button_size(LayoutStyle::row()).align(
                 lince_content::style::Align::Start,
                 lince_content::style::Align::Centre,
             ),
@@ -291,7 +291,7 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
         let b = kit::plain_button(w, tabs, "Transclude…", 14.0, "Transclude…", move |w| {
             t.add(w)
         });
-        w.set_layout(b, LayoutStyle::default().pad_xy(7.0, 5.0).min_h(30.0));
+        w.set_layout(b, lince_controls::look::button_layout());
         w.set_visual(b, kit::button_visual(0));
         kit::tip(w, b, "Transclude…");
     }
@@ -358,6 +358,7 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
                     kit::text(14.0, kit::SAND_INK),
                     move |w| w.cell(record, body).display(),
                 );
+                lince_controls::look::copyable_output(w, t);
                 w.semantics(
                     t,
                     Semantics {
@@ -383,8 +384,12 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
                     ..Default::default()
                 },
             );
+            let copy = move |w: &mut World| {
+                let source = w.store.peek(record, body).display();
+                w.copy_text(&source);
+            };
             if is_long {
-                w.markdown_list(
+                w.markdown_list_with_copy(
                     holder,
                     LayoutStyle::column()
                         .w(Sizing::Fill(1.0))
@@ -393,8 +398,10 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
                     blocks,
                     look,
                     on_task.clone(),
+                    Some(Rc::new(copy)),
                 );
             } else {
+                w.copyable_text(holder, copy);
                 let column = w.node(
                     holder,
                     NodeKind::Box,
@@ -411,7 +418,11 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
                     move |w, parent, id| {
                         let shown = w.peek(blocks).unwrap_or_else(|| Arc::from([]));
                         match shown.iter().find(|b| b.id == id) {
-                            Some(b) => w.md_block(parent, b, &look, on_task.clone()),
+                            Some(b) => {
+                                let row = w.md_block(parent, b, &look, on_task.clone());
+                                w.selectable_block(holder, row);
+                                row
+                            }
                             None => {
                                 w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE)
                             }

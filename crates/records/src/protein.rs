@@ -638,7 +638,7 @@ fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
         NodeKind::Box,
         LayoutStyle::default().w(Sizing::Fixed(1.0)),
         Visual {
-            fill: kit::ACCENT,
+            fill: kit::EDGE,
             ..Visual::NONE
         },
     );
@@ -2092,10 +2092,7 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
     let b = kit::boxed_button(w, buttons, "Change presentation…", move |w| {
         present(w, &s, item)
     });
-    let full = LayoutStyle::row()
-        .w(Sizing::Fill(1.0))
-        .pad_xy(8.0, 5.0)
-        .min_h(30.0)
+    let full = lince_controls::look::button_size(LayoutStyle::row().w(Sizing::Fill(1.0)))
         .align(Align::Start, Align::Centre);
     w.set_layout(b, full);
     let s = st.clone();
@@ -2119,7 +2116,7 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
             NodeKind::Box,
             LayoutStyle::default().w(Sizing::Fixed(1.0)),
             Visual {
-                fill: kit::ACCENT,
+                fill: kit::EDGE,
                 ..Visual::NONE
             },
         );

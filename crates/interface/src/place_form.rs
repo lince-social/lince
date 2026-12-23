@@ -83,20 +83,30 @@ pub(crate) fn open(
         item,
         title,
         Rc::new(move |w, _, root| {
-            let body = look::castle_frame(w, root, &caption);
+            let frame = look::castle_frame(w, root, &caption);
+            let body = look::form_body(w, frame);
             let data = accepted.borrow();
             let fields: Rc<Vec<_>> = Rc::new(
                 form.fields
                     .iter()
                     .zip(&data.0)
-                    .map(|((key, _), v)| look::field(w, body, key, v, 8192))
+                    .map(|((key, sample), v)| {
+                        look::sized_field(
+                            w,
+                            body,
+                            key,
+                            v,
+                            8192,
+                            look::FieldWidth::for_sample(sample),
+                        )
+                    })
                     .collect(),
             );
             let status = w.signal(Arc::<str>::from(data.1.as_str()));
             drop(data);
             if let Some(setup) = bind {
                 setup(w, body, fields, accepted.clone(), status);
-                look::status(w, body, "Place result", move |w| w.get(status));
+                look::report(w, body, "Place result", move |w| w.get(status));
                 return;
             }
             let row = look::wrap_row(w, body);
@@ -132,7 +142,7 @@ pub(crate) fn open(
                     }
                 });
             }
-            look::status(w, body, "Place result", move |w| w.get(status));
+            look::report(w, body, "Place result", move |w| w.get(status));
         }),
     );
 }

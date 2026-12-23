@@ -1726,18 +1726,8 @@ fn menu(
                     },
                     Visual::NONE,
                 );
-                w.node(
-                    n,
-                    NodeKind::Box,
-                    LayoutStyle::default()
-                        .w(Sizing::Fixed(3.))
-                        .h(Sizing::Fixed(20.)),
-                    Visual {
-                        fill: if choice.current { look::ACCENT } else { 0 },
-                        radius: 1.5,
-                        ..Visual::NONE
-                    },
-                );
+                let current = choice.current;
+                look::choice(w, n, move |_| current, |_| false, |_, _| {});
                 let texts = w.node(
                     n,
                     NodeKind::Box,
@@ -1758,7 +1748,6 @@ fn menu(
                         &choice.detail,
                     );
                 }
-                look::hover_visual(w, n, REST, HOVERED);
                 let c = choice.clone();
                 let act = choose.clone();
                 look::make_button(w, n, Some(choice.name.as_str().into()), move |w| act(w, &c));

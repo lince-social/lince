@@ -799,7 +799,7 @@ fn field_button(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, id: Arc<str>
     let b = kit::text_button(
         w,
         parent,
-        LayoutStyle::default().pad_xy(8.0, 5.0).min_h(30.0),
+        lince_controls::look::button_layout(),
         kit::text(14.0, kit::INK),
         label,
         move |w| {
@@ -812,7 +812,7 @@ fn field_button(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, id: Arc<str>
     let (s, i) = (st.clone(), id);
     w.effect(move |w| {
         let on = w.get(s.field).as_deref() == Some(&*i);
-        w.untrack(|w| w.set_visual(b, kit::button_visual(if on { kit::SELECTED } else { 0 })));
+        lince_controls::look::set_button_selected(w, b, on);
     });
     b
 }

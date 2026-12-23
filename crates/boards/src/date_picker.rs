@@ -334,13 +334,7 @@ fn content(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, p: 
         let p4 = p.clone();
         w.effect(move |w| {
             let on = w.get(p4.which) == end;
-            w.set_visual(
-                b,
-                Visual {
-                    fill: if on { kit::ACCENT } else { 0 },
-                    ..kit::button_visual()
-                },
-            );
+            lince_controls::look::set_button_selected(w, b, on);
         });
     }
     let p2 = p.clone();
@@ -470,7 +464,7 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
                     .h(Sizing::Fill(1.0))
                     .clip(),
                 Visual {
-                    fill: if inside { kit::ACCENT } else { 0 },
+                    fill: if inside { kit::SELECTED } else { 0 },
                     border: 1.0,
                     border_colour: calendar::SAND_BORDER,
                     ..Visual::NONE
@@ -504,6 +498,9 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
                 Some(format!("Select {}", iso(d)).into()),
                 move |w| choose(w, &p2, d),
             );
+            if let Some(sem) = w.rows.semantics.get_mut(&b) {
+                sem.selected = Some(inside);
+            }
         }
     }
 }

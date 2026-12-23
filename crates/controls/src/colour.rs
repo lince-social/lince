@@ -247,7 +247,7 @@ pub fn colour_picker(
         .fixed(48.0, 32.0),
         Visual {
             border: 1.0,
-            border_colour: look::ACCENT,
+            border_colour: look::BORDER,
             ..Visual::NONE
         },
     );
@@ -290,7 +290,7 @@ pub fn colour_picker(
             Visual {
                 fill: rgba(c[0], c[1], c[2], c[3]),
                 border: 1.0,
-                border_colour: look::ACCENT,
+                border_colour: look::BORDER,
                 ..Visual::NONE
             },
         );

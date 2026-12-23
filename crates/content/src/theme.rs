@@ -352,6 +352,16 @@ impl World {
             },
             None => 0,
         };
+        self.apply_item_scope(item, scope);
+    }
+
+    /// Give a transient item the same live styles as its owner. Both use the
+    /// same class until the popup closes, including any local overrides.
+    pub fn inherit_item_theme(&mut self, item: ItemId, owner: ItemId) {
+        self.apply_item_scope(item, self.styles.scope_of(owner));
+    }
+
+    fn apply_item_scope(&mut self, item: ItemId, scope: u16) {
         if self.styles.scope_of(item) != scope {
             self.styles.move_item(item, scope);
             self.rescope(item, scope);

@@ -82,11 +82,8 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                     .scroll_y()
             },
             Visual {
-                fill: kit::BACKGROUND,
-                border: 1.0,
-                border_colour: kit::ACCENT,
                 radius: 6.0,
-                shadow: None,
+                ..kit::card_visual()
             },
         );
         // In Fiote's thread the panel is named as its +, "Add to message".

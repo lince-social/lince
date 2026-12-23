@@ -729,13 +729,7 @@ fn period_row(w: &mut World, col: NodeIdx, cal: &Rc<Cal>) -> NodeIdx {
         let c = cal.clone();
         w.effect(move |w| {
             let chosen = w.get(c.st.setting_end) == end;
-            w.set_visual(
-                b,
-                Visual {
-                    fill: if chosen { kit::ACCENT } else { 0 },
-                    ..kit::button_visual()
-                },
-            );
+            lince_controls::look::set_button_selected(w, b, chosen);
         });
     }
     let c = cal.clone();
@@ -907,7 +901,7 @@ fn cell(w: &mut World, line: NodeIdx, cal: &Rc<Cal>, i: u32) {
         w.set_visual(
             cell,
             Visual {
-                fill: if inside { kit::ACCENT } else { 0 },
+                fill: if inside { kit::SELECTED } else { 0 },
                 border: 1.0,
                 border_colour: SAND_BORDER,
                 ..Visual::NONE

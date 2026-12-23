@@ -369,15 +369,7 @@ pub fn ontology(
             ..Default::default()
         },
     );
-    let tabs = w.node(
-        col,
-        NodeKind::Box,
-        LayoutStyle::wrap()
-            .w(Sizing::Fill(1.0))
-            .gaps(8.0, 6.0)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
+    let tabs = lince_controls::look::wrap_row(w, col);
     for (i, t) in TABS.iter().enumerate() {
         let t = kit::tr_text(t);
         let o2 = o.clone();
@@ -385,13 +377,7 @@ pub fn ontology(
         let o3 = o.clone();
         w.effect(move |w| {
             let on = w.get(o3.st.tab) == i;
-            w.set_visual(
-                b,
-                Visual {
-                    fill: if on { kit::ACCENT } else { 0 },
-                    ..kit::button_visual()
-                },
-            );
+            w.set_visual(b, lince_controls::look::option_visual(on));
             w.semantics(
                 b,
                 Semantics {
@@ -634,13 +620,7 @@ fn chooser_list(
             );
             w.effect(move |w| {
                 let sel = w.get(target) == Some(r);
-                w.set_visual(
-                    b,
-                    Visual {
-                        fill: if sel { kit::ACCENT } else { 0 },
-                        ..kit::button_visual()
-                    },
-                );
+                lince_controls::look::set_button_selected(w, b, sel);
             });
         }
     });

@@ -18,7 +18,7 @@ use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{ItemId, Visible, command};
 use lince_content::world::{BodyHit, Builder, FieldBinding, World};
-use lince_controls::look::{self, ACCENT, BODY, INK};
+use lince_controls::look::{self, BODY, INK};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -385,16 +385,7 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
                 w.set_layout(panel_node, panel_layout(false));
                 return;
             }
-            w.set_visual(
-                panel_node,
-                Visual {
-                    fill: look::PANEL,
-                    border: look::LINE,
-                    border_colour: ACCENT,
-                    radius: 0.0,
-                    shadow: None,
-                },
-            );
+            w.set_visual(panel_node, look::floating_visual());
             w.set_layout(panel_node, panel_layout(true));
             if !v.is_empty() {
                 let list = w.node(

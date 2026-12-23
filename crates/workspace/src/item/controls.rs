@@ -235,13 +235,7 @@ fn builder(t: Rc<ItemControls>) -> Builder {
                 .h(Sizing::Fit)
                 .pad(8.0)
                 .gap(4.0),
-            Visual {
-                fill: look::PANEL,
-                border: 1.0,
-                border_colour: look::ACCENT,
-                radius: 0.0,
-                shadow: None,
-            },
+            look::floating_visual(),
         );
         w.semantics(
             card,

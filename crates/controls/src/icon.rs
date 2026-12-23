@@ -8,18 +8,18 @@
 //!
 //! **The icon button** ([`icon_button`]) is the old `IconButton` with its default `IconStyle`: the
 //! glyph "Icon size" square (24) in "Interface text and icons", "Icon padding" (7) around it inside
-//! the "Control border thickness", on "Panel background" with an "Accent and focus" border and
+//! the "Control border thickness", on "Panel background" with the shared control border and
 //! "Button roundness". Its accessible name and tooltip are its label. The old canvas bar's smaller
 //! buttons (`IconStyle { size: 20, padding: 6 }`) are [`icon_button_sized`]: authored at the default
 //! theme's values and scaled, as the old ones were, by "Icon size" / 24 and "Icon padding" / 7.
 
-use crate::look::{self, ACCENT, EDGE, INK, RADIUS, SURFACE};
+use crate::look::{self, INK};
 use crate::theme::{self, Token};
 use lince_content::image::ImageKey;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::rows::NodeKind;
-use lince_content::style::{Align, LayoutStyle, Visual};
+use lince_content::style::{Align, LayoutStyle};
 use lince_content::world::World;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -161,17 +161,7 @@ pub fn icon(w: &mut World, parent: NodeIdx, icon: Icon) -> NodeIdx {
     glyph(w, parent, icon, theme::size(Token::IconSize), INK)
 }
 
-/// The old icon button's frame: "Panel background", the accent border at "Control border
-/// thickness", "Button roundness".
-pub fn icon_button_visual() -> Visual {
-    Visual {
-        fill: SURFACE,
-        border: EDGE,
-        border_colour: ACCENT,
-        radius: RADIUS,
-        shadow: None,
-    }
-}
+pub use crate::look::control_visual as icon_button_visual;
 
 /// An icon button: icon `icon`, named and tooltipped `label`, running `f` when pressed (the old
 /// `IconButton` with the default `IconStyle`). Its side is "Icon size" + 2 × ("Icon padding" +

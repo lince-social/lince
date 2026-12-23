@@ -97,22 +97,12 @@ pub const CONTROLS: [(Control, f32); 9] = [
 pub const GAP: f32 = 6.0;
 /// A control's caption size; the 2D / 3D control's is a pixel smaller and its padding 6 px all
 /// round, as the old 3D controls were.
-pub const CAPTION: f32 = 14.0;
-pub const VIEW_CAPTION: f32 = 13.0;
+pub const CAPTION: f32 = look::BODY;
+pub const VIEW_CAPTION: f32 = look::SMALL;
 /// How far one wheel step scrolls the row of controls (the old toolbar's line step).
 pub const WHEEL_STEP: f32 = 24.0;
 
-/// The look of a toolbar control: the panel background, the accent border at the control border
-/// thickness, the button roundness (the old `toolbar_button`).
-pub fn control_visual() -> Visual {
-    Visual {
-        fill: look::PANEL,
-        border: look::EDGE,
-        border_colour: look::ACCENT,
-        radius: look::RADIUS,
-        shadow: None,
-    }
-}
+pub use look::control_visual;
 
 /// A control box: 40 px high, 10 px of padding at the sides (6 px for 2D / 3D), at least `min`
 /// wide and as wide as its caption needs.

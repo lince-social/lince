@@ -261,7 +261,9 @@ dropdown(w, parent, DropdownDef { name, placeholder }, choices_fn, selected_fn, 
 select(w, parent, name, options, value: Signal<usize>) -> toggle
 slider(w, parent, title, SliderDef::new(start, end, step, decimals, suffix), value: Signal<f64>) -> Option<track>
 colour_picker(w, parent, title, value: Signal<[u8; 4]>, alpha: bool) -> swatch
-question_form(w, parent, schema_json, initial_json) -> Result<Rc<Form>, String>;  form.answers(&w) -> Result<String, String>
+question_form(w, parent, schema_json, initial_json) -> Result<Rc<Form>, String>
+form.answers(&w) -> Result<String, String>  // read without changing the form
+form.submit(&mut w) -> Option<serde_json::Value>  // show validation beside the answers until corrected
 schedule_button(w, parent, ScheduleTarget::Cell { record, field } | ScheduleTarget::Field(node)) -> button
 set_zones(Rc<dyn Zones>)   // the Program's time-zone database
 lince_controls::popup::{open, close, close_all, close_for, escape_closes, PopupDef}   // for a component's own popups

@@ -12,11 +12,11 @@ use super::parts::{self, Part};
 use super::{Row, St, TRANSCRIPT, unsubscribe};
 use crate::kit;
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
-use lince_content::markdown::{self, Block, MdLook};
+use lince_content::markdown::{self, Block, BlockKind, MdLook};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
-use lince_content::vocab::{FileMode, FileScope};
+use lince_content::vocab::{FileMode, FileScope, Mods};
 use lince_content::world::{FieldBinding, World};
 use serde_json::Value as J;
 use std::cell::{Cell, RefCell};
@@ -81,10 +81,6 @@ pub(super) fn row(
             ..Default::default()
         },
     );
-    // In a thread shown alone the keyboard can rest on a message, which shows its actions.
-    if st.single {
-        w.rows.handlers.entry(row).or_default().focusable = true;
-    }
     let s = st.clone();
     w.effect(move |w| {
         let all = w.read(rows);
@@ -106,6 +102,26 @@ pub(super) fn row(
             i.checked_sub(1).and_then(|j| all.get(j).cloned()),
         )
     });
+    if st.single {
+        let s = st.clone();
+        let handlers = w.rows.handlers.entry(row).or_default();
+        handlers.focusable = true;
+        // Resolve the current message on every press. The list reuses rows.
+        // Leave Ctrl+C in a child editor to the editor's text selection.
+        handlers.key_mods = Some(Rc::new(move |w, _, key, mods, _| {
+            if !matches!(key, 0x63 | 0x43)
+                || !mods.has(Mods::CTRL)
+                || mods.0 & (Mods::ALT | Mods::SHIFT | Mods::SUPER) != 0
+                || w.focus.map(|f| f.1) != Some(row)
+            {
+                return false;
+            }
+            let Some(Row::Message(id)) = w.read(at).0 else {
+                return false;
+            };
+            copy_message(w, &s, id)
+        }));
+    }
     let s = st.clone();
     w.effect(move |w| match w.read(at) {
         (Some(Row::Message(r)), above) => message(w, row, r, above, &s, false),
@@ -283,6 +299,16 @@ fn steps(
     });
 }
 
+/// Copy the original Markdown, including code fences, without opening an editor.
+fn copy_message(w: &mut World, st: &St, id: RecordId) -> bool {
+    let text = st.text(w, id, st.f.body);
+    if text.is_empty() {
+        return false;
+    }
+    w.copy_text(&text);
+    true
+}
+
 /// A confirmed message.
 fn message(
     w: &mut World,
@@ -305,7 +331,7 @@ fn message(
         Visual::NONE,
     );
     let note = w.signal(Arc::<str>::from(""));
-    body(w, row, r, st);
+    let blocks = body(w, row, r, st);
     links(w, row, r, st);
     plan(w, row, r, st);
     content(w, row, r, st, note);
@@ -325,7 +351,11 @@ fn message(
     let bar = w.node(
         row,
         NodeKind::Box,
-        LayoutStyle::row().gap(8.0),
+        if st.single {
+            LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(8., 2.)
+        } else {
+            LayoutStyle::row().gap(8.)
+        },
         Visual::NONE,
     );
     let s = st.clone();
@@ -335,6 +365,43 @@ fn message(
             ..LayoutStyle::row()
         };
         let mut made = Vec::new();
+        if s.single && !in_steps && w.peek(blocks).is_some_and(|b| !b.is_empty()) {
+            let thread = s.clone();
+            let copy = super::bare_control(w, bar, action(), 14., "Copy", move |w| {
+                copy_message(w, &thread, r);
+            });
+            w.semantics(
+                copy,
+                Semantics {
+                    role: Role::Button,
+                    name: Some("Copy message".into()),
+                    ..Default::default()
+                },
+            );
+            made.push(copy);
+            // The parser already knows where code fences end and preserves indentation.
+            // Read the current text at activation, even while a reply is streaming.
+            let code = w.with(blocks, |all| code_blocks(all).count());
+            for i in 0..code {
+                let label = if code == 1 {
+                    "Copy code".to_owned()
+                } else {
+                    format!("Copy code {}", i + 1)
+                };
+                made.push(super::bare_control(
+                    w,
+                    bar,
+                    action(),
+                    14.,
+                    &label,
+                    move |w| {
+                        if let Some(text) = w.with(blocks, |all| code_blocks(all).nth(i).cloned()) {
+                            w.copy_text(&text);
+                        }
+                    },
+                ));
+            }
+        }
         if !private {
             let s = s.clone();
             let edit = kit::tr(kit::Tr::Edit);
@@ -370,7 +437,7 @@ fn message(
     };
     // A thread shown alone (Fiote) shows them on hover and keyboard focus; elsewhere they stay.
     if st.single {
-        reveal(w, item, actions);
+        reveal(w, item, blocks, actions);
     } else {
         actions(w);
     }
@@ -476,7 +543,12 @@ fn message(
 /// row `item` or one of them, or the keyboard is in the row (Fiote.md, Transcript: message actions
 /// appear on hover and on keyboard focus). The pointer is over one hover region at a time, so
 /// moving from the row onto an action leaves one and enters the other in the same turn.
-fn reveal(w: &mut World, item: NodeIdx, build: impl Fn(&mut World) -> Vec<NodeIdx> + 'static) {
+fn reveal(
+    w: &mut World,
+    item: NodeIdx,
+    blocks: Signal<Arc<[Block]>>,
+    build: impl Fn(&mut World) -> Vec<NodeIdx> + 'static,
+) {
     let over = w.signal(0i32);
     let hover = move |w: &mut World, on: bool| {
         let n = w.peek(over).unwrap_or(0) + if on { 1 } else { -1 };
@@ -492,10 +564,13 @@ fn reveal(w: &mut World, item: NodeIdx, build: impl Fn(&mut World) -> Vec<NodeId
         let focus = w.focus_tracked();
         w.get(over) > 0 || focus.is_some_and(|n| inside(w, n, item))
     });
+    // Keep the controls mounted between press and release as the text changes.
+    let shape = w.memo(move |w| w.with(blocks, |b| (b.is_empty(), code_blocks(b).count())));
     w.effect(move |w| {
         if !w.read(shown) {
             return;
         }
+        w.read(shape);
         w.untrack(|w| {
             for n in build(w) {
                 let old = w.rows.handlers.get_mut(&n).and_then(|h| h.hover.take());
@@ -526,9 +601,17 @@ fn inside(w: &World, mut n: NodeIdx, root: NodeIdx) -> bool {
     }
 }
 
+fn code_blocks(blocks: &[Block]) -> impl Iterator<Item = &Arc<str>> {
+    blocks
+        .iter()
+        .filter(|b| matches!(b.kind, BlockKind::Code { .. }) && !b.text.is_empty())
+        .map(|b| &b.text)
+}
+
 /// The body (T13, T18–T20): Markdown, its blocks keyed by id; an editor holding the keyboard
 /// while "Edit" is on, with its save state.
-fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
+fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Block]>> {
+    let blocks: Signal<Arc<[Block]>> = w.signal(Arc::from([]));
     let slot = w.node(
         row,
         NodeKind::Box,
@@ -594,7 +677,6 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
             return;
         }
         let look = look(w);
-        let blocks: Signal<Arc<[Block]>> = w.signal(Arc::from([]));
         let cut: Rc<RefCell<Arc<str>>> = Rc::default();
         let job: Rc<Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
         let c = cut.clone();
@@ -694,6 +776,7 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
             });
         });
     });
+    blocks
 }
 
 /// The Records the body links to, as "Open {text}" (T13, T61): the `mentions` field names them
@@ -1015,13 +1098,10 @@ fn question(
         let form = form.clone();
         kit::button(w, bar, label, move |w| {
             let answers = if to == "answered" {
-                match form.answers(w) {
-                    Ok(a) => serde_json::from_str::<J>(&a).ok(),
-                    Err(e) => {
-                        w.set(note, Arc::from(e));
-                        return;
-                    }
-                }
+                let Some(answers) = form.submit(w) else {
+                    return;
+                };
+                Some(answers)
             } else {
                 None
             };

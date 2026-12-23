@@ -104,13 +104,18 @@ fn owner(p: &Panel, w: &mut World, a: &Value) -> String {
         .unwrap_or_else(|| target(p, w))
 }
 
+fn model_count(count: usize) -> String {
+    let unit = if count == 1 { "model" } else { "models" };
+    format!("{count} {unit}")
+}
+
 fn detail(p: &Panel, w: &mut World, a: &Value) -> String {
     let used = users(p, w, a);
     let mut parts = Vec::new();
     if text(a, "provider") != "chatgpt" {
         parts.push(text(a, "hint").to_owned());
     } else if let Some(count) = a["models"].as_array().map(Vec::len).filter(|n| *n > 0) {
-        parts.push(format!("{count} models"));
+        parts.push(model_count(count));
     }
     if !used.is_empty() {
         parts.push(format!("used by {}", used.join(", ")));
@@ -524,8 +529,11 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
             action(w, row, "Replace key", move |w| {
                 let typed = look::field_text(w, key);
                 let note = p.settings.note;
-                if typed.is_empty() {
-                    w.set(note, "Type the new key. An empty key keeps the saved one.".into());
+                if typed.trim().is_empty() {
+                    w.set(
+                        note,
+                        "Type the new key. An empty key keeps the saved one.".into(),
+                    );
                     return;
                 }
                 w.set_field_text(key, "");
@@ -758,11 +766,8 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
                 } else {
                     "Updated"
                 };
-                note(
-                    w,
-                    catalog,
-                    &format!("{} models · {state} {at}", array(&a["models"]).len()),
-                );
+                let count = model_count(array(&a["models"]).len());
+                note(w, catalog, &format!("{count} · {state} {at}"));
             }
         });
     });
@@ -855,8 +860,12 @@ fn model_rows(p: &Rc<Panel>, w: &mut World, list: NodeIdx, a: &Value, query: &st
         note(
             w,
             said,
-            "No model matches. Choose Check to refresh or add an ID below.",
+            "No model matches. Refresh the list or add an ID below.",
         );
+        let (panel, account) = (p.clone(), a.clone());
+        action(w, said, "Refresh models", move |w| {
+            operation(&panel, w, &account, "check")
+        });
     }
     for m in all {
         let id = text(m, "id").to_owned();
@@ -1356,6 +1365,14 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<V
                 }
                 let typed = key.map(|k| look::field_text(w, k)).unwrap_or_default();
                 if let Some(k) = key {
+                    if typed.trim().is_empty() {
+                        w.set(
+                            p.settings.note,
+                            format!("Enter your {name} key to connect.").into(),
+                        );
+                        w.focus_field(k);
+                        return;
+                    }
                     w.set_field_text(k, "");
                 }
                 let endpoint = address
@@ -1607,6 +1624,13 @@ mod tests {
         assert_eq!(stage.w().focus.map(|f| f.1), Some(key));
         assert!(stage.w().rows.semantics[&key].secret);
         assert!(!panel.settings.connecting.get());
+        for blank in ["", "   "] {
+            stage.w().set_field_text(key, blank);
+            stage.press(lince_content::text::keys::keysym::RETURN);
+            stage.pump();
+            assert!(!panel.settings.connecting.get());
+            assert_eq!(stage.w().focus.map(|f| f.1), Some(key));
+        }
         stage.w().set_field_text(key, "first-draft");
         stage.press(lince_content::text::keys::keysym::RETURN);
         stage.pump();

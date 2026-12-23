@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import shutil
 import subprocess as sp
 import tempfile
 import time
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 
 def wait_for(description, check, timeout=12):
@@ -20,6 +22,25 @@ def wait_for(description, check, timeout=12):
             return result
         time.sleep(0.12)
     raise RuntimeError(f"Timed out waiting for {description}")
+
+
+def decline_sign_in(link):
+    """Exercise the real local callback without logging into an account."""
+    url = urlsplit(link.decode())
+    fields = parse_qs(url.query)
+    callback = urlsplit(fields["redirect_uri"][0])
+    if (url.hostname != "auth.openai.com" or callback.scheme != "http"
+            or callback.hostname != "127.0.0.1" or not callback.port
+            or callback.path != "/auth/callback"):
+        raise RuntimeError("Unexpected sign-in destination")
+    query = urlencode({"error": "access_denied", "state": fields["state"][0]})
+    connection = http.client.HTTPConnection("127.0.0.1", callback.port, timeout=5)
+    try:
+        connection.request("GET", f"{callback.path}?{query}")
+        if connection.getresponse().status != 200:
+            raise RuntimeError("The local sign-in callback rejected the decline")
+    finally:
+        connection.close()
 
 
 def exercise(binary, pointer, root, chromium):
@@ -220,13 +241,33 @@ for_window [app_id="(?i).*chrom.*"] floating enable
         click(650, 290)   # Copy link
         copied = check_copy("Copy link matches browser handoff",
                             lambda data: hashlib.sha256(data).hexdigest() == digest)
+        link = clipboard() if copied else None
         click(562, 290)   # Open again
         wait_for("same URL on retry", lambda: len(opened.read_text().splitlines()) == 2
                  and opened.read_text().splitlines()[1].split()[0] == digest)
         print("PASS  Open again used the original URL")
         if chromium:
             check_browser(digest, paste=copied)
+        # Sample the button labels away from hover/focus decoration.
+        move(1000, 420, "wait", "250")
+        buttons = ("grim", "-g", "544,284 147x12", "-t", "ppm", "-")
+        pending = run(*buttons)
+        if link and hashlib.sha256(link).hexdigest() == digest:
+            decline_sign_in(link)
+            wait_for("Continue after declining sign-in", lambda: run(*buttons) != pending)
+            click(613, 290)
+            wait_for("new sign-in link", lambda: len(opened.read_text().splitlines()) == 3)
+            fresh = opened.read_text().splitlines()[2].split()[0]
+            if fresh == digest:
+                raise RuntimeError("New sign-in reused the declined link")
+            print("PASS  Decline and retry created a fresh sign-in link")
+            if chromium:
+                check_browser(fresh, paste=False)
+            move(1000, 420, "wait", "250")
+            wait_for("active sign-in", lambda: run(*buttons) == pending)
         click(723, 290)   # Cancel
+        wait_for("Cancel to close sign-in", lambda: run(*buttons) != pending)
+        print("PASS  Cancel closed sign-in")
         if failures:
             raise SystemExit(f"{len(failures)} clipboard checks failed")
     finally:

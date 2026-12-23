@@ -77,3 +77,9 @@ key Enter
 wait for field "OpenRouter key" in "Fiote Castle" focused
 expect field "OpenRouter key" in "Fiote Castle" value ""
 expect field "Ollama server" in "Fiote Castle" absent
+key Enter
+wait for label "Connect status" in "Fiote Castle" value "Enter your OpenRouter key to connect."
+expect field "OpenRouter key" in "Fiote Castle" focused
+type "sample-key"
+wait rest
+snapshot "masked-key"

@@ -157,7 +157,9 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         if let Some(agent) = w.untrack(|w| w.peek(s.agent).flatten()) {
             agent.tools(w, p);
         }
-        attached(w, p, &s);
+        if !s.single {
+            attached(w, p, &s);
+        }
         if !private {
             command_list(w, p, &s, commands);
             let s3 = s.clone();
@@ -203,6 +205,27 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             w.untrack(|w| w.set(s.composer.tools, false));
         }
     });
+    // Opening the file picker closes the tools. Keep pending attachments
+    // and their Remove controls visible alongside the Fiote draft.
+    if st.single {
+        let parts = st.composer.parts;
+        let present = w.memo(move |w| w.with(parts, |items| !items.is_empty()));
+        let s = st.clone();
+        w.effect(move |w| {
+            if w.read(present) {
+                let list = w.node(
+                    col,
+                    NodeKind::Scroll,
+                    LayoutStyle {
+                        max: [f32::INFINITY, 120.0],
+                        ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y()
+                    },
+                    Visual::NONE,
+                );
+                attached(w, list, &s);
+            }
+        });
+    }
     files(w, st);
 }
 

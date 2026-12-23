@@ -698,6 +698,24 @@ impl Area {
         (self.global(self.focus), self.global(self.anchor))
     }
 
+    /// A password and its mask have the same number of characters but their
+    /// UTF-8 byte offsets differ. Transfer only the selection, in either direction.
+    pub(super) fn mirror_selection(&mut self, source: &Self) {
+        let position = |p: Pos| {
+            let index = source.text[..source.global(p)].chars().count();
+            let byte = self
+                .text
+                .char_indices()
+                .nth(index)
+                .map_or(self.text.len(), |(b, _)| b);
+            self.place(byte, p.aff)
+        };
+        (self.focus, self.anchor) = (position(source.focus), position(source.anchor));
+        self.base = Base::Cluster;
+        self.h_pos = None;
+        self.changes.marks = true;
+    }
+
     /// The selected text; none while composing or when nothing is selected.
     pub fn selected_text(&self) -> Option<&str> {
         if self.is_composing() || self.collapsed() {

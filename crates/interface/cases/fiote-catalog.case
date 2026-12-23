@@ -33,8 +33,12 @@ click button "Providers" in "Fiote Castle"
 wait for button "Custom endpoint · 127.0.0.1:*" in "Fiote Castle"
 click button "Custom endpoint · 127.0.0.1:*" in "Fiote Castle"
 wait for button "Scripted Brisk" in "Fiote Castle"
-click button "Check" in "Fiote Castle"
+click field "Search models" in "Fiote Castle"
+type "missing"
+wait for button "Refresh models" in "Fiote Castle"
+click button "Refresh models" in "Fiote Castle"
 wait for field "Model identifier" in "Fiote Castle"
+expect field "Search models" in "Fiote Castle" value "missing"
 expect button "Scripted Brisk" in "Fiote Castle" absent
 wait rest
 snapshot "empty"

@@ -68,7 +68,10 @@ wait for label "Choose a direction" in "Fiote Castle"
 wait for label "Question status" in "Fiote Castle" value "For you · pending"
 expect button "Stop" in "Fiote Castle" inside
 expect button "Allow once" in "Fiote Castle" absent
+click button "Submit answers" in "Fiote Castle"
+wait for label "Answer validation" in "Fiote Castle" value "Answer the required field choice."
 click button "right" in "Fiote Castle"
+wait for label "Answer validation" in "Fiote Castle" value ""
 wait rest
 snapshot "question"
 click button "Submit answers" in "Fiote Castle"

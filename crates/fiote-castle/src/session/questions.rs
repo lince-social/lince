@@ -46,15 +46,11 @@ pub(super) fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, actor: &str, que
         p.operator_button(w, body, label, move |p, w| {
             let content = match &form {
                 None => None,
-                Some(form) => match form
-                    .answers(w)
-                    .and_then(|s| serde_json::from_str::<Value>(&s).map_err(|e| e.to_string()))
-                {
-                    Ok(value) => Some(value),
-                    Err(e) => {
-                        w.set(p.status, e.into());
+                Some(form) => {
+                    let Some(value) = form.submit(w) else {
                         return;
-                    }
+                    };
+                    Some(value)
                 },
             };
             strip::answer(

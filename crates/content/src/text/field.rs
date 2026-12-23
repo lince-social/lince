@@ -92,6 +92,7 @@ pub const SURROUNDING_BYTES: usize = 4000;
 pub struct Field {
     /// Its text as paragraphs, its caret and its selection.
     area: Area,
+    mask: Option<Box<Area>>,
     pub style: TextStyle,
     pub multiline: bool,
     pub secret: bool,
@@ -107,7 +108,7 @@ pub struct Field {
 impl std::fmt::Debug for Field {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Field")
-            .field("text", &self.text())
+            .field("text", &if self.secret { "[hidden]" } else { self.text() })
             .field("focused", &self.focused)
             .finish_non_exhaustive()
     }
@@ -119,6 +120,7 @@ impl Field {
     pub fn new(sys: &TextSys, text: &str, style: TextStyle, multiline: bool) -> Self {
         Field {
             area: Area::new(sys, text, style),
+            mask: None,
             style,
             multiline,
             secret: false,
@@ -169,18 +171,35 @@ impl Field {
         }
     }
 
+    /// Single-line secrets use a separate layout for painting and hit testing.
+    /// The real text, including any unfinished preedit, stays out of the display.
+    fn display_area(&mut self, sys: &TextSys) -> &mut Area {
+        if !self.secret {
+            return &mut self.area;
+        }
+        let mask = self
+            .mask
+            .get_or_insert_with(|| Box::new(Area::new(sys, "", self.style)));
+        mask.set_style(sys, self.style);
+        if mask.chars() != self.area.chars() {
+            mask.set_text(&"•".repeat(self.area.chars()));
+        }
+        mask.mirror_selection(&self.area);
+        mask
+    }
+
     /// The whole text's layout as positioned glyphs, every paragraph laid out for it (a
     /// single-line field's drawing, and tests; a multi-line field is drawn paragraph by
     /// paragraph, [`Area::glyphs`]).
     pub fn layout(&mut self, sys: &mut TextSys) -> TextLayout {
-        let mut out = self.area.whole_layout(sys);
+        let mut out = self.display_area(sys).whole_layout(sys);
         out.wrap = self.width.unwrap_or(f32::INFINITY);
         out
     }
 
     /// Natural width: the text with no soft break taken.
     pub fn natural_width(&mut self, sys: &mut TextSys) -> f32 {
-        self.area.natural_width(sys)
+        self.display_area(sys).natural_width(sys)
     }
 
     /// Height at the current width (a multi-line field's paragraphs not laid out yet at their
@@ -191,19 +210,22 @@ impl Field {
 
     /// Caret rectangle (x0, y0, x1, y1) in field coordinates, when it is shown.
     pub fn caret(&mut self, sys: &mut TextSys) -> Option<[f32; 4]> {
-        self.area.caret(sys)
+        self.display_area(sys).caret(sys)
     }
 
     /// Selection rectangles in field coordinates, every selected paragraph laid out for them (a
     /// view of a multi-line field asks [`Area::selection_drawn`] for the paragraphs it shows).
     pub fn selection(&mut self, sys: &mut TextSys) -> Vec<[f32; 4]> {
-        let last = self.area.para_count() - 1;
-        self.area.selection(sys, 0, last)
+        let area = self.display_area(sys);
+        area.selection(sys, 0, area.para_count() - 1)
     }
 
     /// Rectangles of the preedit text, to underline.
     pub fn preedit(&mut self, sys: &mut TextSys) -> Vec<[f32; 4]> {
         let mut out = Vec::new();
+        if self.secret {
+            return out;
+        }
         if let Some(i) = self.area.preedit_para() {
             self.area.ensure(sys, i);
             self.area.preedit_in_para(i, &mut out);
@@ -218,7 +240,7 @@ impl Field {
 
     /// The rectangle the input method's popup avoids.
     pub fn ime_area(&mut self, sys: &mut TextSys) -> [f32; 4] {
-        self.area.ime_area(sys)
+        self.display_area(sys).ime_area(sys)
     }
 
     /// The text around the caret an input method may be given, with the caret and the anchor as
@@ -503,7 +525,16 @@ impl Field {
     /// A pointer press at field coordinates: places the caret; a double click selects a word, a
     /// triple one a line; with Shift the selection reaches the point.
     pub fn press(&mut self, sys: &mut TextSys, x: f32, y: f32, clicks: u8, shift: bool) -> Edit {
-        self.area.press(sys, x, y, clicks, shift);
+        if self.secret && clicks >= 2 && !shift {
+            self.area.select_all();
+        } else {
+            self.display_area(sys).press(sys, x, y, clicks, shift);
+            if self.secret
+                && let Some(mask) = &self.mask
+            {
+                self.area.mirror_selection(mask);
+            }
+        }
         Edit::View
     }
 
@@ -559,6 +590,29 @@ mod tests {
         s.chars()
             .map(|c| f.key(sys, c as u32, Mods(0), Some(&c.to_string())))
             .collect()
+    }
+
+    #[test]
+    fn secrets_draw_and_hit_test_only_the_mask() {
+        let mut sys = text_sys();
+        let mut key = Field::new(&sys, "i界Wé", style(), false);
+        key.secret = true;
+        let mut dots = Field::new(&sys, "••••", style(), false);
+        assert_eq!(key.layout(&mut sys), dots.layout(&mut sys));
+        assert!(!format!("{key:?}").contains(key.text()));
+        dots.area.caret_to_byte("••".len());
+        let [x, y, ..] = dots.caret(&mut sys).unwrap();
+        key.press(&mut sys, x, y, 1, false);
+        assert_eq!(key.selection_bytes(), ("i界".len(), "i界".len()));
+        assert_eq!(key.caret(&mut sys), dots.caret(&mut sys));
+        typed(&mut key, &mut sys, "x");
+        assert_eq!(key.text(), "i界xWé");
+        key.key(&mut sys, keysym::LOWER_A, Mods(Mods::CTRL), None);
+        assert_eq!(
+            key.key(&mut sys, keysym::LOWER_C, Mods(Mods::CTRL), None),
+            Edit::None
+        );
+        assert!(key.selected().is_none());
     }
 
     #[test]

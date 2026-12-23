@@ -619,13 +619,7 @@ fn the_tools_add_references_steps_questions_and_commands() {
     );
 }
 
-#[test]
-fn files_are_attached_through_the_interfaces_picker() {
-    let (mut d, b) = common::setup();
-    place(&mut d, &b);
-    d.w().set_file_picker(Rc::new(|_, _| Some(77)));
-    d.click(Role::Button, "Message tools").unwrap();
-    d.click(Role::Button, "Attach files").unwrap();
+fn grant_notes(d: &mut StageDouble) -> u64 {
     d.w().shell_event(&ShellEvent::FileGranted {
         item: 1,
         grants: vec![FileGrant {
@@ -640,7 +634,41 @@ fn files_are_attached_through_the_interfaces_picker() {
         Request::Fetch { id, source, .. } if &**source == "file:00ff" => Some(*id),
         _ => None,
     });
-    let id = id.expect("the granted file is read");
+    id.expect("the granted file is read")
+}
+
+#[test]
+fn fiote_shows_the_attached_file_after_its_tools_close() {
+    let (mut d, _boards, _) = single_thread("Example");
+    d.w().set_file_picker(Rc::new(|_, _| Some(77)));
+    d.click(Role::Button, "Add to message").unwrap();
+    d.click(Role::Button, "Attach files").unwrap();
+    d.click(Role::Button, "Add to message").unwrap();
+    assert!(d.find(Role::Button, "Attach files").is_none());
+    let id = grant_notes(&mut d);
+    d.c.bus.push_back(Envelope {
+        stamp: 2,
+        body: Body::Fetched {
+            id,
+            result: Ok(Arc::from(&b"hello"[..])),
+        },
+    });
+    d.pump();
+    let name = "notes.txt · text/plain · 5 bytes";
+    d.wait(Wait::Visible(Role::Label, name.into()), 3).unwrap();
+    d.click(Role::Button, "Remove 1").unwrap();
+    assert!(d.find(Role::Label, name).is_none());
+    assert!(d.find(Role::TextInput, "Message").is_some());
+}
+
+#[test]
+fn files_are_attached_through_the_interfaces_picker() {
+    let (mut d, b) = common::setup();
+    place(&mut d, &b);
+    d.w().set_file_picker(Rc::new(|_, _| Some(77)));
+    d.click(Role::Button, "Message tools").unwrap();
+    d.click(Role::Button, "Attach files").unwrap();
+    let id = grant_notes(&mut d);
     d.click(Role::TextInput, "Message").unwrap();
     d.text("see file");
     d.press(keysym::RETURN);
@@ -1001,8 +1029,7 @@ fn stop_all_and_connect_go_to_the_agent_and_post_nothing() {
     );
 }
 
-#[test]
-fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
+fn single_thread(body: &str) -> (StageDouble, Boards, Rc<std::cell::Cell<bool>>) {
     let (mut d, b) = common::setup();
     with_agent(&mut d);
     let (outbox, drafts) = (b.outbox(), b.drafts());
@@ -1033,7 +1060,12 @@ fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
     d.place(1, [0.0, 0.0], [520.0, 900.0], Lod::Live);
     d.pump();
     d.attach();
-    snapshot(&mut d, THREADS, 1, vec![row(201, &[("head", t("Thread 1"))])]);
+    snapshot(
+        &mut d,
+        THREADS,
+        1,
+        vec![row(201, &[("head", t("Thread 1"))])],
+    );
     d.pump();
     snapshot(
         &mut d,
@@ -1042,7 +1074,7 @@ fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
         vec![row(
             301,
             &[
-                ("body", t("Hello")),
+                ("body", t(body)),
                 ("author_name", t("Ana")),
                 ("message_state", t("finished")),
                 ("created_at", t("2026-12-17T14:05:00Z")),
@@ -1050,6 +1082,52 @@ fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
         )],
     );
     d.pump();
+    (d, b, left)
+}
+
+#[test]
+fn copy_from_a_fiote_message_keeps_markdown_or_just_the_chosen_snippet() {
+    let source = "Example\n\n```python\ndef add(a, b):\n    return a + b\n```";
+    let (mut d, _boards, _) = single_thread(source);
+    let label = d.find(Role::Label, "Example").unwrap();
+    let [x, y, _, _] = d.node_rect(label).unwrap();
+    assert!(d.find(Role::Button, "Copy message").is_none());
+    d.hover(Some([x + 2., y + 2.]));
+    d.click(Role::Button, "Copy code").unwrap();
+    let selection = |d: &StageDouble| d.c.w.selections[&(d.c.w.next_selection - 1)].clone();
+    assert_eq!(&*selection(&d), "def add(a, b):\n    return a + b");
+    d.click(Role::Button, "Copy message").unwrap();
+    assert_eq!(&*selection(&d), source);
+
+    let changed = format!("{source}\n\n```sh\necho café\n```");
+    patch(&mut d, MESSAGES, 1, 1, 301, "body", t(&changed));
+    d.pump();
+    d.click(Role::Button, "Copy code 2").unwrap();
+    assert_eq!(&*selection(&d), "echo café");
+    let mut row = d.find(Role::Label, "Example").unwrap();
+    while !d
+        .c
+        .w
+        .rows
+        .semantics
+        .get(&row)
+        .is_some_and(|s| s.role == Role::ListItem)
+    {
+        row = d.c.w.rows.parent[row as usize];
+    }
+    d.w().set_focus(Some(row));
+    d.pump();
+    d.press_key(
+        u32::from('c'),
+        lince_content::vocab::Mods(lince_content::vocab::Mods::CTRL),
+    );
+    assert_eq!(&*selection(&d), changed);
+    assert!(d.find(Role::TextInput, "Message text").is_none());
+}
+
+#[test]
+fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
+    let (mut d, b, left) = single_thread("Hello");
     d.wait(Wait::Visible(Role::Label, "Hello".into()), 3)
         .unwrap();
     // A message's actions wait for the pointer or the keyboard on it.

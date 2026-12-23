@@ -59,6 +59,27 @@ pub(super) fn environment(config: &Config) -> BTreeMap<String, String> {
     environment
 }
 
+pub(super) fn agent_config(config: &Config) -> Result<AcpAgentConfig, String> {
+    let command = resolve(config)?;
+    // ACP's session cwd does not set the child process cwd. The SDK has no
+    // current_dir option. Keep paths and arguments out of the shell source
+    // and replace the launcher so ACP still manages the agent process.
+    #[cfg(unix)]
+    let agent = AcpAgentConfig::new("/bin/sh").args([
+        "-c",
+        r#"cd -P "$1" && shift && exec "$@""#,
+        "fiote-agent",
+        config
+            .directory
+            .to_str()
+            .ok_or("Invalid working folder encoding.")?,
+        command.to_str().ok_or("Invalid agent path encoding.")?,
+    ]);
+    #[cfg(not(unix))]
+    let agent = AcpAgentConfig::new(command);
+    Ok(agent.args(config.args.clone()).envs(environment(config)))
+}
+
 fn executable(path: &Path) -> bool {
     let Ok(metadata) = path.metadata() else {
         return false;
@@ -141,6 +162,34 @@ mod tests {
             "command":command,"args":[],"directory":directory
         }))
         .unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn agent_starts_in_the_chosen_folder_with_literal_arguments() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("a project with ' and $");
+        std::fs::create_dir(&folder).unwrap();
+        let mut configured = config("/bin/sh".into(), &folder);
+        let literal = "a b ' * $HOME $(pwd)";
+        configured.args = vec![
+            "-c".into(),
+            r#"pwd -P && printf '%s' "$1""#.into(),
+            "test".into(),
+            literal.into(),
+        ];
+        configured.validate().unwrap();
+        let agent = agent_config(&configured).unwrap();
+        let result = std::process::Command::new(agent.command())
+            .args(agent.arguments())
+            .envs(agent.environment())
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        assert_eq!(
+            String::from_utf8(result.stdout).unwrap(),
+            format!("{}\n{literal}", configured.directory.display())
+        );
     }
 
     #[test]

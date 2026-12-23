@@ -250,12 +250,7 @@ impl Connection {
     pub async fn open(config: &Config) -> Result<Arc<Self>, String> {
         let mut config = config.clone();
         config.validate()?;
-        let command = launch::resolve(&config)?;
-        let agent = AcpAgent::new(
-            AcpAgentConfig::new(command)
-                .args(config.args.clone())
-                .envs(launch::environment(&config)),
-        );
+        let agent = AcpAgent::new(launch::agent_config(&config)?);
         let (events, receiver) = mpsc::channel(256);
         let notices = events.clone();
         let question_events = events.clone();

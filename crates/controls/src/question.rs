@@ -369,6 +369,7 @@ enum Input {
 pub struct Form {
     pub schema: Schema,
     inputs: Vec<Input>,
+    attempted: Signal<bool>,
 }
 
 impl std::fmt::Debug for Form {
@@ -383,6 +384,18 @@ impl Form {
     /// The answers as a JSON object, checked against the form, or the first problem as a message.
     /// An empty text answer to an optional field is left out.
     pub fn answers(&self, w: &World) -> Result<String, String> {
+        self.collect(w).map(|v| v.to_string())
+    }
+
+    /// Return valid answers or show the first problem next to this form.
+    /// After a failed submission, the warning follows edits to the answers.
+    pub fn submit(&self, w: &mut World) -> Option<Value> {
+        let answers = self.collect(w).ok();
+        w.set(self.attempted, answers.is_none());
+        answers
+    }
+
+    fn collect(&self, w: &World) -> Result<Value, String> {
         let mut out = Map::new();
         for (f, input) in self.schema.fields.iter().zip(&self.inputs) {
             let v = match input {
@@ -411,7 +424,7 @@ impl Form {
             }
         }
         self.schema.check(&out)?;
-        Ok(Value::Object(out).to_string())
+        Ok(Value::Object(out))
     }
 }
 
@@ -580,7 +593,30 @@ pub fn question_form(
         look::button(w, row, "Clear selection", move |w| w.set(value, None));
         inputs.push(Input::Choice(value));
     }
-    Ok(Rc::new(Form { schema, inputs }))
+    let attempted = w.signal(false);
+    let form = Rc::new(Form {
+        schema,
+        inputs,
+        attempted,
+    });
+    let validation = form.clone();
+    look::status(w, col, "Answer validation", move |w| {
+        if !w.get(attempted) {
+            return "".into();
+        }
+        for input in &validation.inputs {
+            match input {
+                Input::Choice(signal) => {
+                    w.get(*signal);
+                }
+                Input::Text(node) => {
+                    w.field_value(*node);
+                }
+            }
+        }
+        validation.collect(w).err().unwrap_or_default().into()
+    });
+    Ok(form)
 }
 
 #[cfg(test)]

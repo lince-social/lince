@@ -912,12 +912,17 @@ fn qf_forms_keep_edits_check_required_fields_and_collect_choices() {
         "the default"
     );
     assert!(form.answers(&rig.d.c.w).is_err());
+    assert_eq!(rig.value(Role::Label, "Answer validation"), "");
+    assert!(form.submit(rig.w()).is_none());
+    rig.pump();
+    assert!(!rig.value(Role::Label, "Answer validation").is_empty());
     rig.set_value(Role::TextInput, "Name (required)", "Edited name");
     rig.click(Role::Button, "No");
     rig.click(Role::Button, "left");
     rig.click(Role::Button, "right");
     rig.click(Role::Button, "left");
     assert_eq!(rig.value(Role::Label, "agree selection"), "Selected: No");
+    assert_eq!(rig.value(Role::Label, "Answer validation"), "");
     assert_eq!(
         rig.value(Role::Label, "choices selection"),
         "Selected: right"
@@ -939,10 +944,18 @@ fn qf_forms_keep_edits_check_required_fields_and_collect_choices() {
     clears.sort_by(|a, b| a.0.total_cmp(&b.0));
     rig.click_node(clears[0].1);
     assert_eq!(
+        rig.value(Role::Label, "Answer validation"),
+        "Answer the required field agree."
+    );
+    assert_eq!(
         form.answers(&rig.d.c.w).unwrap_err(),
         "Answer the required field agree."
     );
     rig.set_value(Role::TextInput, "count (required)", "two");
+    assert_eq!(
+        rig.value(Role::Label, "Answer validation"),
+        "Enter a number for count."
+    );
     assert_eq!(
         form.answers(&rig.d.c.w).unwrap_err(),
         "Enter a number for count."

@@ -149,6 +149,51 @@ wait for label "Simulation evidence" in "Pixels.ailuros" value "icarus · curren
 wait for label "VCD cursor" in "Pixels.ailuros" value "Current inputs · 1000 fs/tick · tb.dut.result at tick 511000 = 11111111*"
 click button "Simulation and synthesis" in "Pixels.ailuros"
 
+# With a matching report already visible, revoke the compiler's reference.
+# A new dispatch must fail and the saved trace must still answer at 511 ns.
+click button "Tools" in "Pixels.ailuros"
+wait for group "Tools" in "Pixels.ailuros"
+click button "Select iverilog for job.icarus-simulate" in "Pixels.ailuros"
+click field "Reference digest" in "Pixels.ailuros"
+key Ctrl+A
+type "0000000000000000000000000000000000000000000000000000000000000000"
+click button "Verify provider" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "The selected iverilog bytes are *, which is not the stated reference. Its jobs stay unavailable."
+wait for label "Tool availability" in "Pixels.ailuros" value "iverilog · * · verified false · *the selected iverilog installation has not been verified against a reference"
+click button "Tools" in "Pixels.ailuros"
+click button "Simulation and synthesis" in "Pixels.ailuros"
+click button "Compare with Icarus" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Compare with Icarus unavailable · the selected iverilog installation has not been verified against a reference*"
+click field "VCD tick" in "Pixels.ailuros"
+key Ctrl+A
+type "511000"
+wait for label "VCD cursor" in "Pixels.ailuros" value "Current inputs · 1000 fs/tick · tb.dut.result at tick 511000 = 11111111*"
+wait for label "Simulation evidence" in "Pixels.ailuros" value "icarus · current*65536 vectors · 0 differences*X/Z propagation observed*Rust saturating addition agrees.*"
+click button "Simulation and synthesis" in "Pixels.ailuros"
+
+# Require a new completed job. The old current report alone would pass a label check.
+click button "Tools" in "Pixels.ailuros"
+wait for group "Tools" in "Pixels.ailuros"
+click button "Select iverilog for job.icarus-simulate" in "Pixels.ailuros"
+click field "Reference digest" in "Pixels.ailuros"
+key Ctrl+A
+digest "tools/bin/iverilog"
+click button "Verify provider" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "The selected iverilog bytes match the stated reference*"
+click button "Run self-test" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "iverilog 12.0 passed its self-test for icarus.elaborate, icarus.compile, and iverilog and vvp ran the adder: 3 + 4 = 7, then 20 + 22 = 42.*"
+wait for label "Tool availability" in "Pixels.ailuros" value "iverilog · * · provider selected locally · verified true · self-test passed at * · available for dispatch"
+click button "Tools" in "Pixels.ailuros"
+click button "Simulation and synthesis" in "Pixels.ailuros"
+click button "Compare with Icarus" in "Pixels.ailuros"
+wait for label "Ailuros Project notice" in "Pixels.ailuros" value "Compare with Icarus complete."
+wait for label "Simulation evidence" in "Pixels.ailuros" value "icarus · current*65536 vectors · 0 differences*X/Z propagation observed*Rust saturating addition agrees.*"
+click field "VCD tick" in "Pixels.ailuros"
+key Ctrl+A
+type "511000"
+wait for label "VCD cursor" in "Pixels.ailuros" value "Current inputs · 1000 fs/tick · tb.dut.result at tick 511000 = 11111111*"
+click button "Simulation and synthesis" in "Pixels.ailuros"
+
 click button "Chip study eligibility" in "Pixels.ailuros"
 click field "Measured study" in "Pixels.ailuros"
 key Ctrl+A

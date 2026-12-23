@@ -2060,7 +2060,7 @@ impl Host {
             None
         };
         let system = self
-            .reply_instructions(&record.uid, thread, chat_only, project.as_ref())
+            .reply_instructions(&record.uid, thread, chat_only, project.as_ref(), in_thread)
             .await?;
         let mut tools = Registry::default();
         if let Some(project) = project {

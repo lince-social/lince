@@ -2,7 +2,7 @@
 //! in, so the path is + → type → Enter. **In** is the Record the Castle came from, else a Fiote's
 //! own threads; one line per Fiote in To with its model and thinking for this thread, or "Lince
 //! picks who answers" in their place while Automatic is chosen; then To, with faces and names,
-//! which opens the picker; then the message, with + and Send under it, as in a conversation.
+//! which opens the picker; then the message, between + and Send, as in a conversation.
 //! Enter creates the thread and sends the text once. If Automatic first needs an account,
 //! it opens the same provider setup as the inline button. Leaving keeps the draft.
 use super::*;
@@ -952,10 +952,19 @@ fn nobody_answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, first: &str, no
     w.part_key(b, "geist-authority");
 }
 
-/// The message, as in a conversation's composer: "Message…" until something is typed, then +
-/// and Send under it. Enter starts the thread and sends it; Shift+Enter is a new line.
+/// The message grows between Add and Send. Enter sends and Shift+Enter adds a line.
 fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) {
-    let holder = holder(w, parent);
+    let row = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .gap(4.)
+            .align(Align::Start, Align::End),
+        Visual::NONE,
+    );
+    plus(w, row, adding);
+    let holder = holder(w, row);
     let style = look::text(look::INPUT, look::INK);
     let pad = FIELD_PAD;
     let layout = LayoutStyle {
@@ -1034,23 +1043,6 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
             true
         },
     ));
-    // Under the message: + at the left, Send at the right.
-    let row = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(8.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    plus(w, row, adding);
-    w.node(
-        row,
-        NodeKind::Box,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        Visual::NONE,
-    );
     send_icon(
         w,
         row,
@@ -1074,7 +1066,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     }
 }
 
-/// **+** under the message, as in a thread's composer: it opens and closes the panel of what can
+/// **+** beside the message, as in a thread's composer: it opens and closes the panel of what can
 /// go with the message ([`add_panel`]).
 fn plus(w: &mut World, row: NodeIdx, adding: Signal<bool>) {
     let plus = icon_plain(w, row, Icon::Plus, ADD, move |w| {

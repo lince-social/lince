@@ -68,8 +68,6 @@ pub trait ThreadAgent {
     /// The person is writing in this thread's message field (at most every 3 s while they type),
     /// or stopped (`false`: sent, left the field or emptied it).
     fn writing(&self, _w: &mut World, _writing: bool) {}
-    /// The single-thread view's To line above the message field: who the next message addresses.
-    fn recipients(&self, _w: &mut World, _parent: NodeIdx) {}
     /// The single-thread view's strip above the composer: what waits for the person's answer.
     fn asking(&self, _w: &mut World, _parent: NodeIdx) {}
     /// The single-thread view's line below the last message: who is writing or working now.
@@ -1321,7 +1319,7 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         control(w, slot, LayoutStyle::row(), "New reply ↓", move |w| {
             let n = w.untrack(|w| w.read(rows)).len() as u32;
             if n > 0 {
-                w.list_scroll_to(list, n - 1);
+                w.list_stick_end(list, true);
             }
             w.set(newer, false);
         });

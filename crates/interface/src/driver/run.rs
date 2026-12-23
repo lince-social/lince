@@ -1756,6 +1756,14 @@ impl Run<'_> {
                         format!("the {name} of {t} is {found:.1}, not {value}"),
                     )
                 }
+                State::LeftOf(other) => {
+                    let o = r.one(other)?.at.unwrap_or([0.0; 4]);
+                    is(
+                        at[2] > 0.0 && o[2] > 0.0 && at[0] + at[2] <= o[0]
+                            && at[1] < o[1] + o[3] && o[1] < at[1] + at[3],
+                        format!("{t} should be to the left of {other} on the same row"),
+                    )
+                }
                 State::Above(other, gap, within) => {
                     let o = r.one(other)?.at.unwrap_or([0.0; 4]);
                     let found = o[1] - (at[1] + at[3]);

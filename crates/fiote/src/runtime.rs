@@ -17,6 +17,48 @@ use crate::{
 
 pub const MAX_CONTEXT_BYTES: usize = 512 * 1024;
 
+/// One user-initiated turn, including retries after context overflow and
+/// summarization. Elapsed time is not a measure of cost. Providers can omit
+/// usage, so request and tool limits also apply without token accounting.
+#[derive(Default)]
+pub(crate) struct TurnBudget {
+    requests: usize,
+    summaries: usize,
+    tokens: std::sync::atomic::AtomicU64,
+}
+
+impl TurnBudget {
+    fn check(&self) -> Result<(), String> {
+        let tokens = self.tokens.load(std::sync::atomic::Ordering::Relaxed);
+        if self.requests >= 128 || self.requests + self.summaries >= 256 || tokens >= 1_000_000 {
+            return Err(format!(
+                "Paused after {} model requests, {} context operations and {tokens} reported tokens. Send another message to continue with a new budget.",
+                self.requests, self.summaries
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn summary_request(&mut self) -> Result<(), String> {
+        self.check()?;
+        self.summaries += 1;
+        Ok(())
+    }
+
+    pub(crate) fn record(&self, usage: &nucleus::operation::Usage) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let n = usage.total_tokens.unwrap_or_else(|| {
+            usage
+                .input_tokens
+                .unwrap_or(0)
+                .saturating_add(usage.output_tokens.unwrap_or(0))
+        });
+        let _ = self
+            .tokens
+            .try_update(Relaxed, Relaxed, |t| Some(t.saturating_add(n)));
+    }
+}
+
 pub fn context_bytes(messages: &[Message]) -> Result<usize, String> {
     let mut size = 0usize;
     for message in messages {
@@ -230,13 +272,14 @@ async fn turn(
     let mut errors = ToolErrors::default();
     let mut force_compact = false;
     let mut overflow_retried = false;
+    let mut budget = TurnBudget::default();
     loop {
         if *stop.borrow() {
             return Err("Stopped by you.".into());
         }
         tokio::select! {
             _ = stop.changed() => return Err("Stopped by you.".into()),
-            result = crate::conversation::prepare_context(provider, system, &mut messages, output, tool_bytes, force_compact, tool_outputs.as_ref()) => { result?; }
+            result = crate::conversation::prepare_context(provider, system, &mut messages, output, tool_bytes, force_compact, tool_outputs.as_ref(), &mut budget) => { result?; }
         }
         output.context(&messages).await?;
         let mut projected =
@@ -252,12 +295,11 @@ async fn turn(
             output,
             defer: wording.is_some() || unverified_edit,
         };
-        let limit = provider.stream_timeout();
+        budget.check()?;
+        budget.requests += 1;
         let reply = tokio::select! {
             _ = stop.changed() => return Err("Stopped by you.".into()),
-            result = tokio::time::timeout(limit, provider.stream(system, &projected, &definitions, &progress)) => {
-                result.map_err(|_| format!("The provider did not finish its reply within {} seconds.", limit.as_secs()))?
-            }
+            result = provider.stream(system, &projected, &definitions, &progress) => result,
         };
         drop(projected);
         let mut reply = match reply {
@@ -273,6 +315,9 @@ async fn turn(
             }
             Err(error) => return Err(error),
         };
+        if let Some(usage) = &reply.usage {
+            budget.record(usage);
+        }
         overflow_retried = false;
         force_compact = reply.usage.as_ref().is_some_and(|usage| {
             let used = usage.context_used.or(usage.total_tokens).or_else(|| {
@@ -325,6 +370,13 @@ async fn turn(
             } else {
                 Ok(text)
             };
+        }
+        // A final text response is usable even at the limit. Avoid starting
+        // a tool batch that cannot be followed by another model step.
+        budget.check()?;
+        // Check the entire batch before executing its first tool.
+        if call_ids.len().saturating_add(reply.calls.len()) > 512 {
+            return Err("Stopped before the next batch would exceed 512 tool calls. Send another message to continue.".into());
         }
         for call in &reply.calls {
             if call.id.is_empty()

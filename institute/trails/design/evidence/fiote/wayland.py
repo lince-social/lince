@@ -227,7 +227,9 @@ for_window [app_id="(?i).*chrom.*"] floating enable
         check_menu("New thread", (700, 348), "580,405 380x70")
         click(401, 276)  # Thread 1
         time.sleep(0.4)
-        check_menu("Conversation", (880, 710), "580,406 500x120")
+        # Existing threads use the faces beside the title. Hit the face,
+        # not empty space beside the message field.
+        check_menu("Conversation", (551, 172), "558,216 286x68")
 
         click(606, 337)   # Connect a provider
         time.sleep(0.4)

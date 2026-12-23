@@ -16,7 +16,8 @@ click field "Message" in "Fiote Castle"
 type "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
 wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
 wait rest
-expect field "Message" in "Fiote Castle" above button "Send" in "Fiote Castle" gap 7 within 2
+expect button "Add to message" in "Fiote Castle" left-of field "Message" in "Fiote Castle"
+expect field "Message" in "Fiote Castle" left-of button "Send" in "Fiote Castle"
 snapshot "new-bottom"
 expect button "Send" in "Fiote Castle" inside
 key Ctrl+Home
@@ -28,7 +29,8 @@ key Ctrl+End
 type " labelled Details."
 wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details."
 wait rest
-expect field "Message" in "Fiote Castle" above button "Send" in "Fiote Castle" gap 7 within 2
+expect button "Add to message" in "Fiote Castle" left-of field "Message" in "Fiote Castle"
+expect field "Message" in "Fiote Castle" left-of button "Send" in "Fiote Castle"
 snapshot "new-edited"
 expect button "Send" in "Fiote Castle" inside
 
@@ -40,7 +42,8 @@ click button "← New thread" in "Fiote Castle"
 wait for field "Message" in "Fiote Castle" focused
 expect list "Threads" in "Fiote Castle" value "1 thread"
 wait rest
-expect field "Message" in "Fiote Castle" above button "Send" in "Fiote Castle" gap 7 within 2
+expect button "Add to message" in "Fiote Castle" left-of field "Message" in "Fiote Castle"
+expect field "Message" in "Fiote Castle" left-of button "Send" in "Fiote Castle"
 snapshot "new-restored"
 type " Now."
 wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details. Now."
@@ -59,19 +62,21 @@ click field "Message" in "Fiote Castle"
 type "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
 wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
 wait rest
-expect field "Message" in "Fiote Castle" above button "Send message" in "Fiote Castle" gap 3 within 2
+expect button "Add to message" in "Fiote Castle" left-of field "Message" in "Fiote Castle"
+expect field "Message" in "Fiote Castle" left-of button "Send message" in "Fiote Castle"
 snapshot "existing-bottom"
 expect button "Send message" in "Fiote Castle" inside
 key Ctrl+Home
 wait rest
-expect button "To" in "Fiote Castle" above field "Message" in "Fiote Castle" gap 3 within 2
+expect button "To" in "Fiote Castle" left-of field "Thread title" in "Fiote Castle"
 snapshot "existing-start"
 expect button "Send message" in "Fiote Castle" inside
 key Ctrl+End
 type " labelled Details."
 wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details."
 wait rest
-expect field "Message" in "Fiote Castle" above button "Send message" in "Fiote Castle" gap 3 within 2
+expect button "Add to message" in "Fiote Castle" left-of field "Message" in "Fiote Castle"
+expect field "Message" in "Fiote Castle" left-of button "Send message" in "Fiote Castle"
 snapshot "existing-edited"
 expect button "Send message" in "Fiote Castle" inside
 
@@ -80,7 +85,8 @@ wait for button "Providers" in "Fiote Castle"
 click button "← Thread 1" in "Fiote Castle"
 wait for field "Message" in "Fiote Castle" focused
 wait rest
-expect field "Message" in "Fiote Castle" above button "Send message" in "Fiote Castle" gap 3 within 2
+expect button "Add to message" in "Fiote Castle" left-of field "Message" in "Fiote Castle"
+expect field "Message" in "Fiote Castle" left-of button "Send message" in "Fiote Castle"
 snapshot "existing-restored"
 type " Now."
 wait for field "Message" in "Fiote Castle" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details. Now."

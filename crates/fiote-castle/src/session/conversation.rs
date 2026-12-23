@@ -1,6 +1,6 @@
 //! The conversation page (Fiote.md, Conversation): the thread's title, editable in place, its
-//! Record under it and the "…" menu; then the thread itself (Boards' single-thread view), with the
-//! To line above its message field, the strip that asks above its composer and who is writing
+//! Record under it and the "…" menu; then the thread itself (Boards' single-thread view), with
+//! recipients beside the title, the strip that asks above its composer and who is writing
 //! under its last message.
 use super::*;
 use lince_content::{reactive::Memo, style::Align, world::FieldBinding};
@@ -47,6 +47,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             w.untrack(|w| sidebar::drawer_button(&panel, w, drawer, "Threads"));
         }
     });
+    if !p.thread.borrow().is_empty() {
+        to_line(p, w, header);
+    }
     let heading = w.node(
         header,
         NodeKind::Box,
@@ -149,7 +152,36 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     }
     // The source Record under the title, once the list has the thread's row: after sending, on
     // reopening and after ⤢ the page is built before it does.
-    let slot = w.node(heading, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let meta = w.node(
+        heading,
+        NodeKind::Box,
+        LayoutStyle::row().w(Sizing::Fill(1.)).gap(8.),
+        Visual::NONE,
+    );
+    let slot = w.node(meta, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let panel = p.clone();
+    let access = w.memo(move |w| {
+        w.get(panel.redraw);
+        let status = panel.data.borrow();
+        project_access(&status.as_ref()?.visible)
+    });
+    let panel = p.clone();
+    w.effect(move |w| {
+        let Some((label, tip)) = w.read(access) else {
+            return;
+        };
+        let panel = panel.clone();
+        w.untrack(|w| {
+            let b = w.label(
+                meta,
+                LayoutStyle::default().pad_xy(0., 2.),
+                look::text(look::SMALL, SECONDARY),
+                label,
+            );
+            pressable(w, b, label, move |w| panel.open_page(w, Page::Details));
+            w.rows.handlers.entry(b).or_default().tooltip = Some(tip.into());
+        });
+    });
     let (rows, id) = (p.rows, thread.clone());
     let from = w.memo(move |w| {
         w.get(rows)
@@ -237,6 +269,60 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     } else if p.focus.replace(false) {
         (handle.focus)(w);
     }
+}
+
+/// Show the inspected native speaker's effective access, including an
+/// inherited folder. Never claim an external program's capabilities.
+fn project_access(s: &Value) -> Option<(&'static str, String)> {
+    let record = text(s, "record");
+    if record.is_empty() || !s["agent"].is_null() {
+        return None;
+    }
+    if array(&s["thread_choices"])
+        .iter()
+        .any(|c| text(c, "fiote") == record && c["chat_only"] == true)
+    {
+        return Some((
+            "Chat only",
+            "Turn off Chat only in Who answers to use tools".into(),
+        ));
+    }
+    let project = &s["project"];
+    let (level, directory) = if text(project, "directory").is_empty() {
+        ("commands", text(&s["working_directory"], "effective"))
+    } else {
+        (text(project, "access"), text(project, "directory"))
+    };
+    if directory.is_empty() {
+        return Some((
+            "Lince tools",
+            "Choose a project folder in Thread details for files and commands".into(),
+        ));
+    }
+    let label = match level {
+        "commands" => "Commands enabled",
+        "edit" => "Edit files",
+        _ => "Read files",
+    };
+    Some((
+        label,
+        format!("{label} · {directory} · Open Thread details"),
+    ))
+}
+
+#[test]
+fn access_label_respects_chat_only_and_thread_overrides() {
+    let mut s = json!({"record":"a"});
+    let label = |s: &Value| project_access(s).unwrap().0;
+    assert_eq!(label(&s), "Lince tools");
+    s["working_directory"] = json!({"effective":"/shared"});
+    assert_eq!(label(&s), "Commands enabled");
+    s["project"] = json!({"directory":"/other","access":"read"});
+    assert_eq!(label(&s), "Read files");
+    s["thread_choices"] = json!([{"fiote":"a","chat_only":true}]);
+    assert_eq!(label(&s), "Chat only");
+    s["agent"] = json!({});
+    assert!(project_access(&s).is_none());
 }
 
 /// A thread can belong to one Fiote and ask another to answer. Use the
@@ -583,17 +669,24 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         }
         (to, extra)
     });
-    // As New thread's To: one composer everywhere, 4 above the message.
-    let holder = w.node(
+    let line = w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle {
-            padding: [0., 0., 0., 4.],
-            ..LayoutStyle::column().w(Sizing::Fill(1.))
-        },
+        LayoutStyle::row()
+            .gap(2.)
+            .pad_xy(4., 2.)
+            .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    let line = picker_line(w, holder);
+    look::hover_visual(
+        w,
+        line,
+        Visual::NONE,
+        Visual {
+            fill: HOVER,
+            ..Visual::NONE
+        },
+    );
     let panel = p.clone();
     recipient_toggle(p, w, line, move |w, close| picker(&panel, w, line, close));
     w.rows.handlers.entry(line).or_default().tooltip =
@@ -619,13 +712,16 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             } else {
                 format!("{} this time", names.join(", "))
             };
-            w.label(
-                line,
-                LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-                look::text(look::SMALL, look::INK),
-                &said,
-            );
-            picker_marker(w, line);
+            if people.len() <= 3 {
+                w.label(
+                    line,
+                    LayoutStyle::default(),
+                    look::text(look::BODY, look::INK),
+                    "+",
+                );
+            }
+            w.rows.handlers.entry(line).or_default().tooltip =
+                Some(format!("To · {said} · Choose who answers").into());
             w.semantics(
                 line,
                 Semantics {

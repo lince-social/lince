@@ -578,7 +578,13 @@ impl Host {
             None
         };
         let mut system = self
-            .reply_instructions(record, thread, chat_only, project.as_ref())
+            .reply_instructions(
+                record,
+                thread,
+                chat_only,
+                project.as_ref(),
+                in_thread && !agent,
+            )
             .await?;
         // An ACP program uses its own launch folder and manages its own tools.
         if in_thread
@@ -596,6 +602,7 @@ impl Host {
         thread: &str,
         chat_only: bool,
         project: Option<&Project>,
+        native_thread: bool,
     ) -> Result<String, String> {
         let value = match self.instruction_snapshot(thread, record)? {
             Some(value) if value["fiote"] == record => value,
@@ -655,12 +662,22 @@ impl Host {
                 system.push_str(&format!("\nConversation Record {}: {}. Read its current description and properties with Lince tools when relevant.", parent.uid, parent.head));
             }
         }
+        if native_thread {
+            system.push_str("\n\nUse the tools offered on this turn, even if older messages describe different access. Call lince_describe with {} to list Lince Actions before requesting an exact action name. Project tools are separate functions, never Action names.");
+            if project.is_none() {
+                system.push_str(" You have Lince tools but no project folder or terminal. If the request requires project access, explain how to open Thread details → Folders → Choose project folder. The user can then choose Edit files or Allow commands. Changes apply to the next reply.");
+            }
+        }
         if let Some(project) = project {
             let access = match project.access.as_str() {
-                "read" => "Only list and read project files. Do not edit or run commands.",
-                "edit" => "You can read and edit files. Do not run commands.",
+                "read" => {
+                    "Only list and read project files. Do not edit or run commands. The user can enable Edit files or Allow commands under Thread details → Folders."
+                }
+                "edit" => {
+                    "You can read and edit files. Do not run commands. The user can enable Allow commands under Thread details → Folders."
+                }
                 _ => {
-                    "run_command executes with Lince's operating-system permissions. Commands can affect files outside this folder. Report actual command results and failures."
+                    "Use run_command directly for shell operations such as pwd, builds and tests. It executes with Lince's operating-system permissions. Commands can affect files outside this folder. Report actual command results and failures."
                 }
             };
             system.push_str(&format!("\n\nWorking directory: {}\nUse relative paths for file tools. {access} Respect the selected access with every tool. Check for more specific AGENTS.md instructions under the directories you edit.", project.directory.display()));

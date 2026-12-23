@@ -111,11 +111,11 @@ impl Connection {
     async fn read(&mut self) -> Result<Value, String> {
         let mut line = Vec::new();
         loop {
-            let available = self
-                .output
-                .fill_buf()
-                .await
-                .map_err(|_| "Provider connection closed.")?;
+            let available =
+                tokio::time::timeout(super::provider::STREAM_IDLE, self.output.fill_buf())
+                    .await
+                    .map_err(|_| "The provider adapter sent no data for five minutes.")?
+                    .map_err(|_| "Provider connection closed.")?;
             if available.is_empty() {
                 return Err("Provider connection closed.".into());
             }
@@ -140,13 +140,27 @@ impl Connection {
             serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
                 .map_err(|_| "Invalid provider request.")?;
         bytes.push(b'\n');
-        tokio::time::timeout(Duration::from_secs(120), async {
-            self.input.write_all(&bytes).await.map_err(|_| "Provider connection closed.")?;
-            self.input.flush().await.map_err(|_| "Provider connection closed.")?;
-            let result = self.read().await?;
-            if result["id"] != id || result.get("error").is_some() || result.get("result").is_none() { return Err(format!("Provider adapter rejected {method}. Check its configuration and account access.")); }
-            Ok(result["result"].clone())
-        }).await.map_err(|_| "The provider adapter timed out.".to_string())?
+        let timeout = Duration::from_secs(120);
+        tokio::time::timeout(timeout, async {
+            self.input.write_all(&bytes).await?;
+            self.input.flush().await
+        })
+        .await
+        .map_err(|_| "The provider adapter did not accept the request.")?
+        .map_err(|_| "Provider connection closed.")?;
+        let result = if method == "provider/complete" {
+            self.read().await?
+        } else {
+            tokio::time::timeout(timeout, self.read())
+                .await
+                .map_err(|_| "The provider adapter timed out.")??
+        };
+        if result["id"] != id || result.get("error").is_some() || result.get("result").is_none() {
+            return Err(format!(
+                "Provider adapter rejected {method}. Check its configuration and account access."
+            ));
+        }
+        Ok(result["result"].clone())
     }
 
     pub async fn login(&mut self, settings: &Settings) -> Result<String, String> {

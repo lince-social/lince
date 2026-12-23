@@ -581,6 +581,7 @@ async fn session_instructions_match_the_reply_project_and_exclude_it_in_chat_onl
         folder.canonicalize().unwrap().display()
     )));
     assert!(system.contains("Only list and read project files"));
+    assert!(system.contains("Allow commands"));
     assert!(system.contains("Private project rule"));
     assert!(!system.contains("Shared folder rule"));
 
@@ -602,6 +603,20 @@ async fn session_instructions_match_the_reply_project_and_exclude_it_in_chat_onl
     assert!(!chat.contains("Working directory:"));
     assert!(!chat.contains("Private project rule"));
     assert!(!chat.contains("Shared folder rule"));
+}
+
+#[tokio::test]
+async fn no_project_explains_how_to_enable_commands_without_granting_them() {
+    let (host, _, root, record, thread) = fixture(false).await;
+    set_directory(&host, &record, Path::new("")).await;
+    let prompt = host.session_instructions(&record, &thread).await.unwrap();
+    assert!(prompt.contains("Choose project folder"));
+    assert!(prompt.contains("Allow commands"));
+    assert!(host.turn_project(&record, &thread).await.unwrap().is_none());
+    set_directory(&host, &record, root.path()).await;
+    let prompt = host.session_instructions(&record, &thread).await.unwrap();
+    assert!(prompt.contains("Use run_command directly"));
+    assert!(!prompt.contains("no project folder or terminal"));
 }
 
 #[tokio::test]

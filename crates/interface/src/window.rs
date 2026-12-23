@@ -231,10 +231,10 @@ const UI_FAMILY_FACES: [&[u8]; 3] = [
     )),
 ];
 
-/// The fallback faces (faces 5 and 6 of [`font_db`], P-93): Noto Sans Symbols 2 and DejaVu Sans,
+/// The fallback faces (faces 5 through 7 of [`font_db`], P-93): Noto Sans Symbols 2, DejaVu Sans and Noto Emoji,
 /// for the symbols and arrows no UI face has. Content's text names them as fallbacks by their
 /// families (`lince_content::text`, `FALLBACK_FAMILIES`); no text is set in them directly.
-const FALLBACK_FACES: [&[u8]; 2] = [
+const FALLBACK_FACES: [&[u8]; 3] = [
     include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/assets/fonts/NotoSansSymbols2/NotoSansSymbols2-Regular.ttf"
@@ -243,11 +243,15 @@ const FALLBACK_FACES: [&[u8]; 2] = [
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/assets/fonts/DejaVuSans/DejaVuSans.ttf"
     )),
+    include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../institute/assets/fonts/NotoEmoji/NotoEmoji.ttf"
+    )),
 ];
 
 /// The faces Content shapes with and the raster worker scales: the UI face (0), a monospace face
 /// (1) for terminals and code, the UI family's bold, italic and bold italic (2–4), then the
-/// fallback faces (5, 6). Faces 0 and 1 keep their indices: they are named by index elsewhere
+/// fallback faces (5–7). Faces 0 and 1 keep their indices: they are named by index elsewhere
 /// ([`MONO_FACE`], the Stage's D-13).
 pub(crate) fn font_db() -> Result<Arc<lince_stage::text::font::FontDb>, String> {
     use lince_stage::text::font::{FontDb, UI_FACE_BYTES, face_from_bytes};
@@ -267,8 +271,8 @@ pub(crate) fn font_db() -> Result<Arc<lince_stage::text::font::FontDb>, String> 
     Ok(Arc::new(db))
 }
 
-/// The face of the Ithkuil script, face 7 of [`font_db`]: after the UI face, the monospace face,
-/// the UI family's three and the two fallback faces.
+/// The face of the Ithkuil script, face 8 of [`font_db`]: after the UI face, the monospace face,
+/// the UI family's three and the three fallback faces.
 pub(crate) const SCRIPT_FACE: u16 = 2 + UI_FAMILY_FACES.len() as u16 + FALLBACK_FACES.len() as u16;
 
 /// The echo card for local echo: one editable field bound to a Record's title, just below the
@@ -3529,5 +3533,13 @@ mod tests {
             [2, 3, 4]
         );
         assert_eq!(t.styled_face(MONO_FACE, BOLD | ITALIC), MONO_FACE);
+        for sample in ["✅", "❌", "🚀", "👩‍💻"] {
+            let shaped = t.word(0, sample);
+            assert!(!shaped.glyphs.is_empty());
+            assert!(
+                shaped.glyphs.iter().all(|(_, glyph, ..)| *glyph != 0),
+                "{sample}"
+            );
+        }
     }
 }

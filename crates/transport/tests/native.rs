@@ -243,6 +243,14 @@ async fn native_tools_discover_the_real_schemas_and_query_saved_proteins() {
     let (engine, tools, uid, _) = fixture().await;
     let overview = call(&tools, "lince_describe", json!({})).await;
     assert!(overview["actions"].as_array().unwrap().len() > 150);
+    let blank = call(&tools, "lince_describe", json!({"action":"  "})).await;
+    assert_eq!(blank["actions"], overview["actions"]);
+    let unknown = tools
+        .run("lince_describe", json!({"action":"run_command"}))
+        .await;
+    assert_eq!(unknown["ok"], false);
+    assert!(unknown.to_string().contains("lince_describe with {}"));
+    assert!(unknown.to_string().contains("run_command"));
     assert!(overview["protein_schema"]["properties"]["source"].is_object());
     for name in [
         "create-record",

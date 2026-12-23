@@ -168,6 +168,8 @@ pub type PasteHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, &s
 /// Handlers of a node: what its hit region does.
 #[derive(Clone, Default)]
 pub struct Handlers {
+    pub selectable: Option<NodeIdx>,
+    pub selected: Option<std::ops::Range<usize>>,
     pub click: Option<Action>,
     pub focusable: bool,
     pub drag: bool,

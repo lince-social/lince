@@ -115,25 +115,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     );
     super::tools::panel(w, col, st);
     if st.single {
-        let to = w.node(
-            col,
-            NodeKind::Box,
-            LayoutStyle {
-                padding: [0.0, 4.0, 0.0, 0.0],
-                ..LayoutStyle::row()
-                    .w(Sizing::Fill(1.0))
-                    .gap(4.0)
-                    .align(Align::Start, Align::Centre)
-            },
-            Visual::NONE,
-        );
-        let s = st.clone();
-        w.effect(move |w| {
-            if let Some(agent) = w.get(s.agent) {
-                agent.recipients(w, to);
-            }
-        });
-        // Who is linked with @ hears this message too: the To line says so.
+        // The header reflects the people mentioned in this draft.
         let s = st.clone();
         w.effect(move |w| {
             let links = w.get(s.composer.shown_links);
@@ -163,43 +145,16 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             },
         );
     }
-    // In a thread shown alone (Fiote's conversation) the field has the whole line, with + and
-    // Send under it (Fiote.md, Composer): To, the text, then + and Send.
-    let (row, below) = if st.single {
-        let row = w.node(
-            col,
-            NodeKind::Box,
-            LayoutStyle {
-                dir: lince_content::style::Dir::Free,
-                ..LayoutStyle::default().w(Sizing::Fill(1.0))
-            },
-            Visual::NONE,
-        );
-        let below = w.node(
-            col,
-            NodeKind::Box,
-            LayoutStyle {
-                padding: [0.0, 4.0, 0.0, 0.0],
-                ..LayoutStyle::row()
-                    .w(Sizing::Fill(1.0))
-                    .gap(4.0)
-                    .align(Align::Start, Align::Centre)
-            },
-            Visual::NONE,
-        );
-        (row, below)
-    } else {
-        let row = w.node(
-            col,
-            NodeKind::Box,
-            LayoutStyle::row()
-                .w(Sizing::Fill(1.0))
-                .gap(4.0)
-                .align(Align::Start, Align::End),
-            Visual::NONE,
-        );
-        (row, row)
-    };
+    // Keep Add, the growing input, Stop and Send on one baseline.
+    let actions = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .gap(4.0)
+            .align(Align::Start, Align::End),
+        Visual::NONE,
+    );
     let s = st.clone();
     let open_tools = move |w: &mut World| {
         let open = w.peek(s.composer.tools).unwrap_or(false);
@@ -208,7 +163,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let plus = if st.single {
         single::icon(
             w,
-            below,
+            actions,
             lince_controls::icon::Icon::Plus,
             single::ADD,
             open_tools,
@@ -216,7 +171,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     } else {
         super::bare_control(
             w,
-            below,
+            actions,
             LayoutStyle::row()
                 .fixed(32.0, 32.0)
                 .align(Align::Centre, Align::Centre),
@@ -240,6 +195,20 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             },
         );
     });
+    // The placeholder and the scrolling field share the same box.
+    let row = if st.single {
+        w.node(
+            actions,
+            NodeKind::Box,
+            LayoutStyle {
+                dir: lince_content::style::Dir::Free,
+                ..LayoutStyle::default().w(Sizing::Fill(1.0))
+            },
+            Visual::NONE,
+        )
+    } else {
+        actions
+    };
     // Fiote's field in a thread shown alone: its height and padding, as its Settings'.
     let high = if st.single {
         single::field_height(w, row)
@@ -320,16 +289,8 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             key(w, &s, n, ks, mods, repeat)
         }));
     if st.single {
-        w.node(
-            below,
-            NodeKind::Box,
-            LayoutStyle::default().w(Sizing::Fill(1.0)),
-            Visual::NONE,
-        );
-    }
-    if st.single {
         // Stop beside Send: the agent's own when it has one, else the thread's.
-        let slot = w.node(below, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+        let slot = w.node(actions, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
         let s = st.clone();
         w.effect(move |w| {
             let agent = w.get(s.agent);
@@ -342,7 +303,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     }
     let s = st.clone();
     let send_button = if st.single {
-        let b = single::send(w, below, move |w| send(w, &s));
+        let b = single::send(w, actions, move |w| send(w, &s));
         // Muted until there is something to send: words or an attached item.
         let s = st.clone();
         single::send_state(w, b, move |w| {

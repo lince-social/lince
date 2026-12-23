@@ -51,6 +51,13 @@ const ENTRIES: &[(&str, &str, Terms)] = &[
         )),
     ),
     (
+        "Noto Emoji (font)",
+        "Google LLC",
+        Terms::Notice(include_str!(
+            "../../../institute/assets/fonts/NotoEmoji/OFL.txt"
+        )),
+    ),
+    (
         "Noto Sans Mono CJK JP (font)",
         "Adobe; designed by Ryoko Nishizuka, Paul D. Hunt and Sandoll Communications",
         Terms::Notice(include_str!(

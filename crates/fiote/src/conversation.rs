@@ -68,10 +68,11 @@ impl Checkpoint {
     }
 }
 
-struct SummaryOutput<'a>(&'a dyn TextOutput);
+struct SummaryOutput<'a>(&'a dyn TextOutput, &'a crate::runtime::TurnBudget);
 #[async_trait::async_trait]
 impl TextOutput for SummaryOutput<'_> {
     async fn usage(&self, mut usage: nucleus::operation::Usage) -> Result<(), String> {
+        self.1.record(&usage);
         usage.scope = "summary".into();
         self.0.usage(usage).await
     }
@@ -113,9 +114,20 @@ pub(crate) async fn prepare_with_overhead(
     output: &dyn TextOutput,
     overhead: usize,
 ) -> Result<(), String> {
-    prepare_context(provider, system, messages, output, overhead, false, None).await
+    prepare_context(
+        provider,
+        system,
+        messages,
+        output,
+        overhead,
+        false,
+        None,
+        &mut Default::default(),
+    )
+    .await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn prepare_context(
     provider: &dyn Provider,
     system: &str,
@@ -124,6 +136,7 @@ pub(crate) async fn prepare_context(
     overhead: usize,
     force: bool,
     receipts: Option<&Receipts>,
+    turn: &mut crate::runtime::TurnBudget,
 ) -> Result<(), String> {
     let model_budget = provider
         .context_budget_bytes()
@@ -159,12 +172,10 @@ pub(crate) async fn prepare_context(
     let bounded = project_tool_results(messages, receipts)?;
     let bounded_size = crate::runtime::context_bytes(&bounded)? + system.len();
     let native = if (force || bounded_size >= budget * 4 / 5) && bounded_size < model_budget {
-        match tokio::time::timeout(
-            std::time::Duration::from_secs(120),
-            provider.compact(system, &bounded, &SummaryOutput(output)),
-        )
-        .await
-        .map_err(|_| "Automatic compaction timed out; original history is preserved.")?
+        turn.summary_request()?;
+        match provider
+            .compact(system, &bounded, &SummaryOutput(output, turn))
+            .await
         {
             Ok(context) => context,
             Err(error)
@@ -189,7 +200,7 @@ pub(crate) async fn prepare_context(
         }
         compacted
     } else {
-        summarize_window(provider, system, &bounded, output, budget).await?
+        summarize_window(provider, system, &bounded, output, budget, turn).await?
     };
     crate::runtime::validate_context(system, &prepared)?;
     let after = crate::runtime::context_bytes(&prepared)? + system.len();
@@ -343,6 +354,7 @@ async fn summarize_window(
     messages: &[Message],
     output: &dyn TextOutput,
     budget: usize,
+    turn: &mut crate::runtime::TurnBudget,
 ) -> Result<Vec<Message>, String> {
     let users: Vec<_> = messages
         .iter()
@@ -402,7 +414,7 @@ async fn summarize_window(
             .collect::<Vec<_>>()
             .join("\n");
         if !chunk.is_empty() && chunk.len() + text.len() + 1 > input_budget {
-            summaries.push(summarize(provider, system, &chunk, output).await?);
+            summaries.push(summarize(provider, system, &chunk, output, turn).await?);
             chunk.clear();
         }
         let mut remaining = text.as_str();
@@ -413,7 +425,7 @@ async fn summarize_window(
                 take -= 1;
             }
             if take == 0 {
-                summaries.push(summarize(provider, system, &chunk, output).await?);
+                summaries.push(summarize(provider, system, &chunk, output, turn).await?);
                 chunk.clear();
                 continue;
             }
@@ -423,19 +435,19 @@ async fn summarize_window(
         }
     }
     if !chunk.is_empty() {
-        summaries.push(summarize(provider, system, &chunk, output).await?);
+        summaries.push(summarize(provider, system, &chunk, output, turn).await?);
     }
     let mut text = String::new();
     for summary in summaries {
         if text.len() + summary.len() + 2 > input_budget && !text.is_empty() {
-            text = summarize(provider, system, &text, output).await?;
+            text = summarize(provider, system, &text, output, turn).await?;
         }
         text.push_str(&summary);
         text.push_str("\n\n");
     }
     let summary_limit = 16384.min(budget / 4);
     if text.len() > summary_limit {
-        text = summarize(provider, system, &text, output).await?;
+        text = summarize(provider, system, &text, output, turn).await?;
     }
     if text.len() > summary_limit {
         return Err("Automatic summary is too large; original history is preserved.".into());
@@ -456,6 +468,7 @@ async fn summarize(
     system: &str,
     text: &str,
     output: &dyn TextOutput,
+    turn: &mut crate::runtime::TurnBudget,
 ) -> Result<String, String> {
     let limit = provider
         .context_budget_bytes()
@@ -478,13 +491,13 @@ async fn summarize(
                 .into(),
         );
     }
-    let summary = tokio::time::timeout(
-        std::time::Duration::from_secs(120),
-        provider.stream(&instructions, &input, &[], &SummaryOutput(output)),
-    )
-    .await
-    .map_err(|_| "Automatic summary timed out; original history is preserved.")?
-    .map_err(|error| format!("Automatic summary failed; original history is preserved: {error}"))?;
+    turn.summary_request()?;
+    let summary = provider
+        .stream(&instructions, &input, &[], &SummaryOutput(output, turn))
+        .await
+        .map_err(|error| {
+            format!("Automatic summary failed; original history is preserved: {error}")
+        })?;
     if summary.text.len() > limit {
         return Err(
             "Automatic summary exceeds its requested size; original history is preserved.".into(),

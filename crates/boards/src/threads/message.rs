@@ -358,14 +358,20 @@ fn message(
         },
         Visual::NONE,
     );
-    let s = st.clone();
-    let actions = move |w: &mut World| -> Vec<NodeIdx> {
-        let action = || LayoutStyle {
-            padding: [0.0, 2.0, 0.0, 2.0],
-            ..LayoutStyle::row()
-        };
-        let mut made = Vec::new();
-        if s.single && !in_steps && w.peek(blocks).is_some_and(|b| !b.is_empty()) {
+    let action = || LayoutStyle {
+        padding: [0.0, 2.0, 0.0, 2.0],
+        ..LayoutStyle::row()
+    };
+    // Copy remains discoverable on touch screens and when a long answer
+    // spans more than one viewport. Only editing controls require hover.
+    if st.single && !in_steps {
+        let s = st.clone();
+        let shape = w.memo(move |w| w.with(blocks, |b| (b.is_empty(), code_blocks(b).count())));
+        w.effect(move |w| {
+            let (empty, code) = w.read(shape);
+            if empty {
+                return;
+            }
             let thread = s.clone();
             let copy = super::bare_control(w, bar, action(), 14., "Copy", move |w| {
                 copy_message(w, &thread, r);
@@ -378,30 +384,26 @@ fn message(
                     ..Default::default()
                 },
             );
-            made.push(copy);
+
             // The parser already knows where code fences end and preserves indentation.
             // Read the current text at activation, even while a reply is streaming.
-            let code = w.with(blocks, |all| code_blocks(all).count());
             for i in 0..code {
                 let label = if code == 1 {
                     "Copy code".to_owned()
                 } else {
                     format!("Copy code {}", i + 1)
                 };
-                made.push(super::bare_control(
-                    w,
-                    bar,
-                    action(),
-                    14.,
-                    &label,
-                    move |w| {
-                        if let Some(text) = w.with(blocks, |all| code_blocks(all).nth(i).cloned()) {
-                            w.copy_text(&text);
-                        }
-                    },
-                ));
+                super::bare_control(w, bar, action(), 14., &label, move |w| {
+                    if let Some(text) = w.with(blocks, |all| code_blocks(all).nth(i).cloned()) {
+                        w.copy_text(&text);
+                    }
+                });
             }
-        }
+        });
+    }
+    let s = st.clone();
+    let actions = move |w: &mut World| -> Vec<NodeIdx> {
+        let mut made = Vec::new();
         if !private {
             let s = s.clone();
             let edit = kit::tr(kit::Tr::Edit);
@@ -437,7 +439,7 @@ fn message(
     };
     // A thread shown alone (Fiote) shows them on hover and keyboard focus; elsewhere they stay.
     if st.single {
-        reveal(w, item, blocks, actions);
+        reveal(w, item, actions);
     } else {
         actions(w);
     }
@@ -543,12 +545,7 @@ fn message(
 /// row `item` or one of them, or the keyboard is in the row (Fiote.md, Transcript: message actions
 /// appear on hover and on keyboard focus). The pointer is over one hover region at a time, so
 /// moving from the row onto an action leaves one and enters the other in the same turn.
-fn reveal(
-    w: &mut World,
-    item: NodeIdx,
-    blocks: Signal<Arc<[Block]>>,
-    build: impl Fn(&mut World) -> Vec<NodeIdx> + 'static,
-) {
+fn reveal(w: &mut World, item: NodeIdx, build: impl Fn(&mut World) -> Vec<NodeIdx> + 'static) {
     let over = w.signal(0i32);
     let hover = move |w: &mut World, on: bool| {
         let n = w.peek(over).unwrap_or(0) + if on { 1 } else { -1 };
@@ -564,13 +561,10 @@ fn reveal(
         let focus = w.focus_tracked();
         w.get(over) > 0 || focus.is_some_and(|n| inside(w, n, item))
     });
-    // Keep the controls mounted between press and release as the text changes.
-    let shape = w.memo(move |w| w.with(blocks, |b| (b.is_empty(), code_blocks(b).count())));
     w.effect(move |w| {
         if !w.read(shown) {
             return;
         }
-        w.read(shape);
         w.untrack(|w| {
             for n in build(w) {
                 let old = w.rows.handlers.get_mut(&n).and_then(|h| h.hover.take());
@@ -716,6 +710,10 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
             LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0),
             Visual::NONE,
         );
+        let thread = s.clone();
+        w.copyable_text(col, move |w| {
+            copy_message(w, &thread, r);
+        });
         let generation = w.signal(0u64);
         let tail: Rc<Cell<NodeIdx>> = Rc::new(Cell::new(lince_content::rows::NIL));
         let shown: Rc<RefCell<Option<(Block, bool)>>> = Rc::default();
@@ -745,12 +743,17 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
                         Some(b) => w.md_block(parent, b, &look2, None),
                         None => w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE),
                     };
+                    w.selectable_block(col, row);
                     t2.set(row);
                     *s2.borrow_mut() = all.last().cloned().map(|b| (b, owned));
                     return row;
                 }
                 match all.iter().find(|x| x.id == key) {
-                    Some(b) => w.md_block(parent, b, &look2, None),
+                    Some(b) => {
+                        let row = w.md_block(parent, b, &look2, None);
+                        w.selectable_block(col, row);
+                        row
+                    }
                     None => w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE),
                 }
             },
@@ -1316,6 +1319,16 @@ pub(super) fn write_attachment(w: &mut World, fetch: u64, target: &str, status: 
     w.cancel_fetch(fetch);
 }
 
+/// A tool's preview and each live transcript entry can be copied independently.
+fn copyable_output(w: &mut World, label: NodeIdx) {
+    w.copyable_text(label, move |w| {
+        if let Some(value) = w.rows.text.get(&label).map(|data| data.text.clone()) {
+            w.copy_text(&value);
+        }
+    });
+    w.selectable_block(label, label);
+}
+
 /// A tool call (T73–T75): its status (default "working") and preview, and its transcript shown
 /// or hidden; open, the latest 256 entries arrive as row changes.
 fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
@@ -1385,7 +1398,8 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
                 return;
             }
             if !preview.is_empty() {
-                kit::label(w, slot, 13.0, kit::INK, preview);
+                let label = kit::label(w, slot, 13.0, kit::INK, preview);
+                copyable_output(w, label);
             }
         } else {
             kit::label(w, slot, 13.0, kit::INK, &format!("{status}\n{preview}"));
@@ -1529,6 +1543,7 @@ fn transcript(w: &mut World, body: NodeIdx, thread: RecordId, sub: SubId, st: &R
                 kit::text(12.0, kit::INK),
                 move |w| s3.text(w, rec, s3.f.body),
             );
+            copyable_output(w, n);
             w.semantics(
                 n,
                 Semantics {

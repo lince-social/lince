@@ -642,6 +642,12 @@ fn fiote_shows_the_attached_file_after_its_tools_close() {
     let (mut d, _boards, _) = single_thread("Example");
     let send = d.find(Role::Button, "Send message").unwrap();
     let before = d.node_rect(send).unwrap();
+    let add = d.find(Role::Button, "Add to message").unwrap();
+    let field = d.find(Role::TextInput, "Message").unwrap();
+    let [x, y, width, height] = d.node_rect(field).unwrap();
+    let [left, top, w, h] = d.node_rect(add).unwrap();
+    assert!(left + w <= x && x + width <= before[0]);
+    assert!(top < y + height && top + h > y && before[1] < y + height && before[1] + before[3] > y);
     d.w().set_file_picker(Rc::new(|_, _| Some(77)));
     d.click(Role::Button, "Add to message").unwrap();
     d.click(Role::Button, "Attach files").unwrap();
@@ -845,6 +851,16 @@ fn a_message_shows_its_links_parts_plan_and_tool_transcript() {
     d.pump();
     d.wait(Wait::Visible(Role::Label, "first entry".into()), 3)
         .unwrap();
+    let entry = d.find(Role::Label, "first entry").unwrap();
+    let hear = d.c.w.rows.handlers[&entry].held.clone().unwrap();
+    use lince_content::{held::Held, vocab::Mods};
+    hear(d.w(), entry, Held::Begin { point: [0., 2.] });
+    hear(d.w(), entry, Held::End { released: true });
+    d.press_key(u32::from('c'), Mods(Mods::CTRL));
+    assert_eq!(
+        &*d.c.w.selections[&(d.c.w.next_selection - 1)],
+        "first entry"
+    );
     d.click(Role::Button, "Delete transcript thread").unwrap();
     question(&mut d);
 }
@@ -1097,7 +1113,7 @@ fn copy_from_a_fiote_message_keeps_markdown_or_just_the_chosen_snippet() {
     let (mut d, _boards, _) = single_thread(source);
     let label = d.find(Role::Label, "Example").unwrap();
     let [x, y, _, _] = d.node_rect(label).unwrap();
-    assert!(d.find(Role::Button, "Copy message").is_none());
+    assert!(d.find(Role::Button, "Copy message").is_some());
     d.hover(Some([x + 2., y + 2.]));
     d.click(Role::Button, "Copy code").unwrap();
     let selection = |d: &StageDouble| d.c.w.selections[&(d.c.w.next_selection - 1)].clone();
@@ -1129,6 +1145,37 @@ fn copy_from_a_fiote_message_keeps_markdown_or_just_the_chosen_snippet() {
     );
     assert_eq!(&*selection(&d), changed);
     assert!(d.find(Role::TextInput, "Message text").is_none());
+}
+
+#[test]
+fn dragging_over_rendered_paragraphs_copies_the_selected_unicode_text() {
+    use lince_content::{held::Held, vocab::Mods};
+    let source = "Alpha café ✅\n\nBravo 🚀\n\nCharlie";
+    let (mut d, _boards, _) = single_thread(source);
+    let a = d.find(Role::Label, "Alpha café ✅").unwrap();
+    let b = d.find(Role::Label, "Bravo 🚀").unwrap();
+    let [x, y, ..] = d.node_rect(a).unwrap();
+    let [u, v, width, ..] = d.node_rect(b).unwrap();
+    let hear = d.c.w.rows.handlers[&a].held.clone().unwrap();
+    hear(d.w(), a, Held::Begin { point: [0., 3.] });
+    hear(
+        d.w(),
+        a,
+        Held::Move {
+            travel: [u + width - x, v - y],
+        },
+    );
+    hear(d.w(), a, Held::End { released: true });
+    d.pump();
+    d.press_key(u32::from('c'), Mods(Mods::CTRL));
+    assert_eq!(
+        &*d.c.w.selections[&(d.c.w.next_selection - 1)],
+        "Alpha café ✅\nBravo 🚀"
+    );
+    hear(d.w(), a, Held::Begin { point: [0., 3.] });
+    hear(d.w(), a, Held::End { released: true });
+    d.press_key(u32::from('c'), Mods(Mods::CTRL));
+    assert_eq!(&*d.c.w.selections[&(d.c.w.next_selection - 1)], source);
 }
 
 #[test]

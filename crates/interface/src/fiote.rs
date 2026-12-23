@@ -197,9 +197,6 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
     fn writing(&self, w: &mut World, writing: bool) {
         self.panel.writing(w, writing);
     }
-    fn recipients(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
-        self.panel.recipients_line(w, parent);
-    }
     fn stop(&self, w: &mut World, parent: lince_content::rows::NodeIdx) -> bool {
         self.panel.stop_button(w, parent);
         true

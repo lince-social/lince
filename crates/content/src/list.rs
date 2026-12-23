@@ -813,7 +813,10 @@ pub fn layout_rows(w: &mut World, list: NodeIdx) {
         if let Extents::Measured { tree, measured } = &mut l.extents {
             let d = tree.set(i as usize, h);
             measured[i as usize] = true;
-            if d != 0.0 && top < offset {
+            // Compensate only for a row entirely above the viewport. A long
+            // streamed reply can start above it and grow below the reader.
+            let old_bottom = top + (h - d);
+            if d != 0.0 && old_bottom <= offset {
                 l.adjusts.push((top, d));
                 l.offset += d;
                 l.stats.adjusts += 1;

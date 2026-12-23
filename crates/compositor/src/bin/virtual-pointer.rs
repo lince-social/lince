@@ -8,8 +8,9 @@
 //!   rel DX DY            one relative motion
 //!   burst N DX DY HZ     N relative motions of (DX, DY) at HZ per second
 //!   click                press and release the left button
+//!   press / release      hold across motion and waits, or end the drag
 //!   clicks N HZ          N clicks at HZ per second
-//!   wheel N HZ           N wheel steps down at HZ per second
+//!   wheel N HZ           N wheel steps at HZ per second (negative scrolls up)
 //!   click-burst N DX DY  a press, N relative motions of (DX, DY) and the release, written at
 //!                        once: the compositor reads them as one batch
 //!   wait MS              pause
@@ -137,6 +138,17 @@ fn main() {
                     t0.elapsed().as_secs_f64() * 1e3
                 );
             }
+            "press" | "release" => {
+                let state = if step == "press" {
+                    wl_pointer::ButtonState::Pressed
+                } else {
+                    wl_pointer::ButtonState::Released
+                };
+                pointer.button(stamp(), BTN_LEFT, state);
+                pointer.frame();
+                flush(&conn);
+                println!("{{\"ms\":{:.3},\"step\":\"{step}\"}}", ms(Instant::now()));
+            }
             "click" => {
                 pointer.button(stamp(), BTN_LEFT, wl_pointer::ButtonState::Pressed);
                 pointer.frame();
@@ -170,12 +182,18 @@ fn main() {
                 );
             }
             "wheel" => {
-                let (n, hz): (u32, f64) = (num(&mut args, "N"), num(&mut args, "HZ"));
+                let (n, hz): (i32, f64) = (num(&mut args, "N"), num(&mut args, "HZ"));
                 let period = Duration::from_secs_f64(1.0 / hz.max(1.0));
                 let t0 = Instant::now();
-                for k in 0..n {
+                let direction = n.signum();
+                for k in 0..n.unsigned_abs() {
                     pointer.axis_source(wl_pointer::AxisSource::Wheel);
-                    pointer.axis_discrete(stamp(), wl_pointer::Axis::VerticalScroll, 15.0, 1);
+                    pointer.axis_discrete(
+                        stamp(),
+                        wl_pointer::Axis::VerticalScroll,
+                        15.0 * f64::from(direction),
+                        direction,
+                    );
                     pointer.frame();
                     flush(&conn);
                     if let Some(d) = (t0 + period * (k + 1)).checked_duration_since(Instant::now())

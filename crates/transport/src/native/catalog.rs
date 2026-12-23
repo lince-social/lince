@@ -37,7 +37,12 @@ pub(super) fn describe(
         .and_then(Value::as_array)
         .or_else(|| actions.get("anyOf").and_then(Value::as_array))
         .ok_or("Action schema has no variants.")?;
-    if let Some(name) = args.action.as_deref() {
+    if let Some(name) = args
+        .action
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+    {
         if client.is_some_and(|client| !client.permissions.allows(name)) {
             return Err(
                 "Action unavailable for this pairing. Use lince_describe for permitted Actions."
@@ -92,7 +97,10 @@ fn action_schema(
     let variant = variants
         .iter()
         .find(|variant| action_name(variant) == Some(name))
-        .ok_or("Unknown Action name. Use lince_describe without an action to list names.")?;
+        .ok_or_else(|| {
+            let requested = name.chars().filter(|c| !c.is_control()).take(80).collect::<String>();
+            format!("Unknown Action name “{requested}”. Call lince_describe with {{}} and use an exact name from actions. Project tools are called directly.")
+        })?;
     let mut references = BTreeSet::new();
     let mut definitions = Map::new();
     collect(variant, &mut references);

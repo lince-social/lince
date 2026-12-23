@@ -56,6 +56,68 @@ async fn hello(engine: &Engine) -> store::records::RecordRow {
 }
 
 #[tokio::test]
+async fn large_trail_record_syncs_every_assertion_and_reopens_cleanly() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    // Institute's farming references record alone has 130 relations.
+    let tags = (0..130)
+        .map(|i| format!("#reference-{i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let path = dir.join("Sources.lingua");
+    std::fs::write(
+        &path,
+        format!("References (@references: 0, {tags}) {{\nSources\n}}\n"),
+    )
+    .unwrap();
+    let (engine, organ) = configured(dir).await;
+    tick(&engine, dir, &organ, &mut FileSyncState::new()).await;
+    let uid = store::records::resolve(&engine.store.pool, "references")
+        .await
+        .unwrap()
+        .unwrap()
+        .uid;
+    let report = tick(&engine, dir, &organ, &mut FileSyncState::new()).await;
+    assert!(report.created.is_empty());
+    let assertions = store::assertions::for_subjects(&engine.store.pool, &[uid])
+        .await
+        .unwrap();
+    assert_eq!(assertions.len(), 130);
+}
+
+#[tokio::test]
+async fn institute_farming_references_import_in_a_disposable_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    // The source contains its own reference targets. Supply the one parent
+    // from outside the file without importing unrelated trails.
+    let source = include_str!("../../../institute/trails/ergon/gaia/farming/Sources.lingua");
+    std::fs::write(dir.join("Sources.lingua"), source).unwrap();
+    std::fs::write(
+        dir.join("Farming.lingua"),
+        "Farming (@farming: 0) {\nTrail\n}\n",
+    )
+    .unwrap();
+    let (engine, organ) = configured(dir).await;
+    tick(&engine, dir, &organ, &mut FileSyncState::new()).await;
+    let row = store::records::resolve(&engine.store.pool, "farming-sources")
+        .await
+        .unwrap()
+        .unwrap();
+    let links = store::assertions::for_subjects(&engine.store.pool, &[row.uid])
+        .await
+        .unwrap();
+    let expected = lingua::project(&lingua::parse(source).unwrap()).unwrap();
+    let references = expected
+        .records
+        .iter()
+        .find(|r| r.slug.as_deref() == Some("farming-sources"))
+        .unwrap();
+    assert_eq!(links.len(), references.assertions.len());
+    assert!(links.len() > 40);
+}
+
+#[tokio::test]
 async fn restarting_sync_preserves_a_newer_database_quantity() {
     let directory = copy_user_file();
     let (engine, organ) = configured(&directory).await;

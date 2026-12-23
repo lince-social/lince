@@ -60,7 +60,7 @@ rustix = { version = "=1.1.6", features = ["process", "fs"] }
 
 [dev-dependencies]
 chrono = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "test-util"] }
 
 [build-dependencies]
 sensei = { workspace = true }

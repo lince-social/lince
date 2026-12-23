@@ -2167,10 +2167,6 @@ impl Panel {
             |_, _, _| (),
         );
     }
-    /// The To line of the shown thread's composer.
-    pub fn recipients_line(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
-        conversation::to_line(self, w, parent);
-    }
     /// The strip above the shown thread's composer: what waits for the person, one at a time.
     /// `access` draws the workspace access the thread asked for, when it asked.
     pub fn asking(

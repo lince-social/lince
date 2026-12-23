@@ -232,6 +232,28 @@ async fn genai_adapter_sends_system_history_and_tool_results() {
     server.await.unwrap();
 }
 
+// Long-turn tests need successful calls. The separate no-progress guard
+// correctly stops a series of requests for unavailable tools after four.
+struct Progress;
+#[async_trait]
+impl Tool for Progress {
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: "progress".into(),
+            description: "Read the next item".into(),
+            schema: json!({"type":"object"}),
+        }
+    }
+    async fn run(&self, _: Value) -> Result<Value, String> {
+        Ok(json!({"ok":true}))
+    }
+}
+fn progress_tools() -> Registry {
+    let mut tools = Registry::default();
+    tools.register(Progress);
+    tools
+}
+
 struct Endless(std::sync::atomic::AtomicUsize);
 
 struct OversizedDefinition;
@@ -270,7 +292,7 @@ impl Provider for Endless {
             text: String::new(),
             calls: vec![ToolCall {
                 id: count.to_string(),
-                name: "unavailable".into(),
+                name: "progress".into(),
                 arguments: json!({}),
                 signatures: None,
             }],
@@ -286,7 +308,7 @@ async fn long_turn_continues_past_old_limits_but_context_limits_prevent_requests
         &provider,
         "",
         vec![Message::User("Complete work".into())],
-        &Registry::default(),
+        &progress_tools(),
         receiver.clone(),
     )
     .await
@@ -297,7 +319,7 @@ async fn long_turn_continues_past_old_limits_but_context_limits_prevent_requests
         &provider,
         &"x".repeat(fiote::runtime::MAX_CONTEXT_BYTES + 1),
         vec![],
-        &Registry::default(),
+        &progress_tools(),
         receiver.clone(),
     )
     .await
@@ -312,6 +334,80 @@ async fn long_turn_continues_past_old_limits_but_context_limits_prevent_requests
             .contains("context limit")
     );
     assert_eq!(provider.0.load(std::sync::atomic::Ordering::SeqCst), 101);
+}
+
+struct SlowModel;
+
+#[async_trait]
+impl Provider for SlowModel {
+    async fn complete(
+        &self,
+        _: &str,
+        _: &[Message],
+        _: &[ToolDefinition],
+    ) -> Result<Reply, String> {
+        tokio::time::sleep(std::time::Duration::from_secs(180)).await;
+        Ok(Reply {
+            text: "done".into(),
+            ..Default::default()
+        })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn long_inference_can_finish_and_can_still_be_cancelled() {
+    let (stop, rx) = watch::channel(false);
+    let tools = Registry::default();
+    assert_eq!(
+        run(&SlowModel, "", vec![], &tools, rx.clone())
+            .await
+            .unwrap(),
+        "done"
+    );
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(125)).await;
+        stop.send(true).unwrap();
+    });
+    assert!(
+        run(&SlowModel, "", vec![], &tools, rx)
+            .await
+            .unwrap_err()
+            .contains("Stopped by you")
+    );
+}
+
+#[tokio::test]
+async fn a_loop_without_usage_stops_before_request_129() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let model = Endless(AtomicUsize::new(101));
+    let (_stop, rx) = watch::channel(false);
+    let error = run(&model, "", vec![], &progress_tools(), rx)
+        .await
+        .unwrap_err();
+    assert!(error.contains("128 model requests"), "{error}");
+    assert_eq!(model.0.load(Ordering::SeqCst), 101 + 128);
+}
+
+#[tokio::test]
+async fn reported_tokens_stop_follow_up_requests() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut tools = Registry::default();
+    tools.register(CreateFile::new(tmp.path()).unwrap());
+    let provider = Script(Mutex::new(vec![Reply {
+        usage: Some(nucleus::operation::Usage {
+            input_tokens: Some(999_990),
+            output_tokens: Some(10),
+            ..Default::default()
+        }),
+        calls: vec![call("first", "example")],
+        ..Default::default()
+    }]));
+    let (_stop, rx) = watch::channel(false);
+    let err = run(&provider, "Be helpful.", vec![], &tools, rx)
+        .await
+        .unwrap_err();
+    assert!(err.contains("1000000 reported tokens"), "{err}");
+    assert!(!tmp.path().join("example").exists());
 }
 
 #[test]
@@ -823,7 +919,7 @@ impl Provider for CancelLong {
         Ok(Reply {
             calls: vec![ToolCall {
                 id: index.to_string(),
-                name: "unavailable".into(),
+                name: "progress".into(),
                 arguments: json!({}),
                 signatures: None,
             }],
@@ -842,7 +938,7 @@ async fn owner_can_still_cancel_after_the_old_turn_limit() {
         &provider,
         "",
         vec![Message::User("Long task".into())],
-        &Registry::default(),
+        &progress_tools(),
         receiver,
     )
     .await

@@ -165,6 +165,7 @@ pub enum State {
     Measure(usize, f32, f32),
     /// Its bottom edge this far above the top edge of another control, within the tolerance.
     Above(Target, f32, f32),
+    LeftOf(Target),
     /// Both controls must be on the output without overlapping.
     ClearOf(Target),
     /// Its box inside the output's usable rectangle (the last `usable` step's, else the output).
@@ -723,6 +724,7 @@ impl Reader {
                 };
                 State::Measure(which, value, within)
             }
+            "left-of" => State::LeftOf(self.target()?),
             "above" => {
                 let other = self.target()?;
                 let gap = if self.word("gap") {
@@ -739,7 +741,7 @@ impl Reader {
             }
             other => {
                 return Err(format!(
-                    "{other} is not a state: use shown, absent, value \"…\", focused, ringed, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, clear-of ROLE \"Name\", painted, count N, number N within T, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
+                    "{other} is not a state: use shown, absent, value \"…\", focused, ringed, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, clear-of ROLE \"Name\", painted, count N, number N within T, left N, top N, width N, height N, box X Y W H left-of ROLE \"Name\", or above ROLE \"Name\" gap N"
                 ));
             }
         })

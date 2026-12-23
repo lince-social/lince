@@ -19,6 +19,7 @@ pub mod area;
 pub mod field;
 pub mod keys;
 pub mod late;
+mod select;
 pub mod session;
 pub mod undo;
 #[cfg(test)]
@@ -579,6 +580,7 @@ const FALLBACK_FAMILIES: &[(&str, &[[u8; 4]])] = &[
         &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"],
     ),
     ("DejaVu Sans", &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"]),
+    ("Noto Emoji", &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"]),
     (
         "Noto Sans Mono CJK JP",
         &[
@@ -625,6 +627,12 @@ impl TextSys {
                 (i.weight().value(), !matches!(i.style(), FontStyle::Normal))
             }));
             blobs.push((blob_id, face.index, id as FaceId));
+        }
+        // Parley selects GenericFamily::Emoji for whole emoji clusters (including
+        // skin tones and ZWJ sequences), independent of the surrounding script.
+        if let Some(emoji) = fcx.collection.family_id("Noto Emoji") {
+            fcx.collection
+                .set_generic_families(parley::fontique::GenericFamily::Emoji, [emoji].into_iter());
         }
         for (family, tags) in FALLBACK_FAMILIES {
             if let Some(id) = fcx.collection.family_id(family) {

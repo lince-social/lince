@@ -486,6 +486,72 @@ async fn native_retry_is_bounded_and_does_not_retry_plan_quota_errors() {
 }
 
 #[tokio::test]
+async fn native_stream_outlives_the_old_deadline_but_not_five_minutes_of_silence() {
+    use std::time::Duration;
+    for stalled in [false, true] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/v1/", listener.local_addr().unwrap());
+        let (resume, wait) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            read(&mut socket).await;
+            let first = event(json!({"type":"response.output_text.delta","delta":"Hello"}));
+            let done = event(completed("Hello", false));
+            let length = first.len() + done.len();
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+            );
+            socket
+                .write_all((header + &first).as_bytes())
+                .await
+                .unwrap();
+            if wait.await.is_ok() {
+                socket.write_all(done.as_bytes()).await.unwrap();
+            }
+        });
+        let early = Arc::new(tokio::sync::Notify::new());
+        let output = Output {
+            text: Default::default(),
+            early: early.clone(),
+        };
+        let (_stop, receiver) = tokio::sync::watch::channel(false);
+        let run = tokio::spawn(async move {
+            fiote::runtime::run_streamed(
+                &provider(&endpoint),
+                "",
+                vec![Message::User("hello".into())],
+                &fiote::tools::Registry::default(),
+                receiver,
+                &output,
+            )
+            .await
+        });
+        // Establish the socket on real time. Advance only while the server
+        // is deliberately waiting for permission to finish the same stream.
+        tokio::time::timeout(Duration::from_secs(10), early.notified())
+            .await
+            .unwrap();
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(if stalled { 301 } else { 150 })).await;
+        tokio::time::resume();
+        if !stalled {
+            resume.send(()).unwrap();
+        }
+        let result = tokio::time::timeout(Duration::from_secs(5), run)
+            .await
+            .unwrap()
+            .unwrap();
+        if stalled {
+            assert!(result.unwrap_err().contains("five minutes"));
+            server.abort();
+        } else {
+            assert_eq!(result.unwrap(), "Hello");
+            server.await.unwrap();
+        }
+    }
+}
+
+#[tokio::test]
 async fn native_stream_cancels_after_partial_text_without_requiring_a_terminal_event() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}/v1/", listener.local_addr().unwrap());

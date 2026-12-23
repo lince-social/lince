@@ -197,12 +197,6 @@ pub trait Provider: Send + Sync {
         tools: &[ToolDefinition],
     ) -> Result<Reply, String>;
 
-    /// Total time for a single model request. Providers with their own
-    /// inactivity limit can allow more time for a progressing stream.
-    fn stream_timeout(&self) -> Duration {
-        REQUEST_TIMEOUT
-    }
-
     async fn stream(
         &self,
         system: &str,
@@ -219,9 +213,18 @@ pub trait Provider: Send + Sync {
     }
 }
 
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
-const STREAM_LIMIT: Duration = Duration::from_secs(600);
+// Reset on each read, including reasoning and streamed tool arguments.
+pub(super) const STREAM_IDLE: Duration = Duration::from_secs(300);
 const REPLY_LIMIT: &str = "The model reached its reply limit. Try a smaller step or another model.";
+
+pub(super) fn streaming_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(STREAM_IDLE)
+        .build()
+        .map_err(|_| "Cannot initialize the provider connection.".into())
+}
 
 pub struct GenaiProvider {
     client: genai::Client,
@@ -369,15 +372,7 @@ impl GenaiProvider {
     pub fn new(settings: &Settings, key: &Secret) -> Result<Self, String> {
         let adapter = genai::adapter::AdapterKind::from_lower_str(&settings.provider.0)
             .ok_or("This provider adapter is unavailable.")?;
-        let http = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(std::time::Duration::from_secs(15))
-            // A local model can stream a tool call for longer than two
-            // minutes. Bound silence separately from the whole response.
-            .read_timeout(REQUEST_TIMEOUT)
-            .timeout(STREAM_LIMIT)
-            .build()
-            .map_err(|_| "Cannot initialize the provider connection.")?;
+        let http = streaming_client()?;
         Ok(Self {
             budget: settings
                 .context_budget_bytes
@@ -550,10 +545,6 @@ fn message(value: &Message) -> Result<ChatMessage, String> {
 
 #[async_trait]
 impl Provider for GenaiProvider {
-    fn stream_timeout(&self) -> Duration {
-        STREAM_LIMIT
-    }
-
     fn scene_capabilities(&self) -> SceneCapabilities {
         use genai::adapter::AdapterKind::*;
         // genai 0.6.5 serializes seed in the OpenAI-compatible request,

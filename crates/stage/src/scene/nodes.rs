@@ -261,16 +261,15 @@ impl NodeTree {
             stick_end: false,
             wheel_remainder: [0.0; 2],
         });
+        // Sample before replacing the extent. A wheel/scrollbar move away from
+        // the end suspends following until the reader returns there.
+        let follow = s.stick_end && s.offset[1] >= s.max_offset()[1];
         if s.viewport != viewport || s.content != content {
             s.wheel_remainder = [0.0; 2];
         }
         s.viewport = viewport;
         s.content = content;
-        s.offset = s.clamp(if s.stick_end {
-            s.max_offset()
-        } else {
-            s.offset
-        });
+        s.offset = s.clamp(if follow { s.max_offset() } else { s.offset });
         n.scroll = Some(s);
         self.recompose(slot, write);
     }
@@ -542,6 +541,26 @@ mod tests {
         t.remove(300);
         assert_eq!(t.composed(302), Some(IDENTITY));
         assert!(!t.contains(300));
+    }
+
+    #[test]
+    fn live_list_follows_only_while_the_reader_is_at_the_end() {
+        let mut t = NodeTree::default();
+        let mut write = |_: u32, _: InnerGpu| {};
+        t.add(300, 1, 10, NONE, IDENTITY, 0, 1.0, &mut write);
+        let view = [0., 0., 320., 200.];
+        t.set_scroller(300, view, [320., 200.], &mut write);
+        t.update_scroller(300, |s| s.stick_end = true, &mut write);
+        t.set_scroller(300, view, [320., 400.], &mut write);
+        assert_eq!(t.scroller(300).unwrap().offset[1], 200.);
+        t.scroll_by(300, 1, -12., None, &mut write);
+        for height in [410., 450., 800.] {
+            t.set_scroller(300, view, [320., height], &mut write);
+            assert_eq!(t.scroller(300).unwrap().offset[1], 188.);
+        }
+        t.scroll_by(300, 1, 1000., None, &mut write);
+        t.set_scroller(300, view, [320., 900.], &mut write);
+        assert_eq!(t.scroller(300).unwrap().offset[1], 700.);
     }
 
     #[test]

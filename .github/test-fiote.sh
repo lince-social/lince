@@ -46,7 +46,7 @@ case "${1:-}" in
         run python3 -B institute/trails/design/evidence/fiote/test_verify.py
         run cargo test --locked -p lince-fiote --lib
         run cargo test --locked -p lince-fiote --test connections --test streaming --no-fail-fast
-        run cargo test --locked -p lince-fiote --test native native_models_preserve_account_order_and_advertised_settings
+        run cargo test --locked -p lince-fiote --test native --test runtime --no-fail-fast
         # Every Fiote request has a control in the Castle that sends it, or a reason none does.
         run cargo test --locked -p lince-fiote --test castle_ledger
         run cargo test --locked -p lince-fiote --features test-agent --test acp -- \
@@ -57,14 +57,16 @@ case "${1:-}" in
         run cargo test --locked -p engine --lib -- presence operation_origin::tests::
         run cargo test --locked -p engine --test calls call_fiote
         run cargo test --locked -p engine --test command_queries
+        run cargo test --locked -p engine --test file_sync_lingua -- large_trail_record institute_farming_references
         run cargo test --locked -p lince-life --lib karma::commands::
         run cargo test --locked -p transport --features mcp --lib
         run cargo test --locked -p transport --test session fiote_writing
+        run cargo test --locked -p transport --test native native_tools_discover_the_real_schemas
         run cargo test --locked -p protein --lib
         # Keyboard focus the Castle relies on (Tab, Shift+Tab as ISO_Left_Tab).
         run cargo test --locked -p lince-content --lib
         run cargo test --locked -p lince-stage --lib -- \
-            scene::table::tests::a_whole_flush_fills_the_buffer_past_the_shadow clipboard::
+            scene::table::tests::a_whole_flush_fills_the_buffer_past_the_shadow clipboard:: live_list_follows
         run cargo test --locked -p lince-stage --test clipboard_null
         ;;
     interface)
@@ -73,7 +75,8 @@ case "${1:-}" in
         run cargo test --locked -p lince-media --features native --lib native::sources::
         run cargo test --locked -p lince-media --features native --test loopback opus_and_av1_cross_native_peers_without_internet_or_capture
         run cargo test --locked -p lince-interface --lib -- \
-            geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote driver::case::tests:: driver::provider::tests:: adapter::media::calls::agents::
+            geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote driver::case::tests:: driver::provider::tests:: adapter::media::calls::agents:: \
+            bold_and_italic_are_the_ui_familys_own_faces
         ;;
     cases|desktop)
         mkdir -p fiote-out

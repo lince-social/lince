@@ -130,6 +130,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 if !v["agent"].is_null() {
                     agent::session(&panel, w, part, v);
                 }
+                let part = section(w, content, "Folders");
+                folders(&panel, w, part, v, &pick);
                 let part = section(w, content, "Instructions");
                 usage::instructions(&panel, w, part, v, &thread);
             }
@@ -138,8 +140,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             if !has_record {
                 return;
             }
-            let part = section(w, content, "Folders");
-            folders(&panel, w, part, v, &pick);
             let part = section(w, content, "Outside access");
             outside(&panel, w, part, &s, &thread);
         });
@@ -380,9 +380,16 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
         caption(
             w,
             part,
-            &if path.is_empty() {
-                "This thread uses the Fiote folder. New project folders start with read access."
+            &if array(&s["thread_choices"])
+                .iter()
+                .any(|c| text(c, "fiote") == record && c["chat_only"] == true)
+            {
+                "Chat only disables all tools. Turn it off under Who answers to use these settings."
                     .to_string()
+            } else if path.is_empty() && text(&s["working_directory"], "effective").is_empty() {
+                "Lince tools are available. Choose a project folder to read files, then select Allow commands for terminal access.".to_string()
+            } else if path.is_empty() {
+                "This thread can read, edit and run commands in the Fiote folder. A new project folder starts with read access.".to_string()
             } else {
                 format!("This thread · {path} · {access}")
             },

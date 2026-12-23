@@ -673,6 +673,26 @@ fn emit_node(
             let inner_w = (laid.w - l.padding[0] - l.padding[2]).max(0.0);
             let tl = text_layout(w, n, inner_w);
             let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
+            if let Some(bytes) = w.rows.handlers.get(&n).and_then(|h| h.selected.clone())
+                && let Some(data) = w.rows.text.get(&n)
+                && data.text.get(bytes.clone()).is_some()
+            {
+                for [x, y, width, height] in w.text.selection_boxes(data, &st, bytes) {
+                    let r = [o[0] + x, o[1] + y, width, height];
+                    out.push(
+                        Prim::rect(
+                            Kind::Rect,
+                            r,
+                            w.styles.colour(SELECTION),
+                            0,
+                            StyleId(0),
+                            slot,
+                            clip,
+                        ),
+                        Rect::from_xywh(r[0], r[1], r[2], r[3]),
+                    );
+                }
+            }
             let marks = w
                 .line_marks
                 .get(&n)

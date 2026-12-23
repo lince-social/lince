@@ -201,7 +201,7 @@ impl Engine {
                 }),
                 work: &work,
             }
-            .validate()?;
+            .validate_file()?;
         }
         drop(record_validation);
         let mut automation = Automation {

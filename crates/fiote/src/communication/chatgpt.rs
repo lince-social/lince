@@ -18,6 +18,7 @@ use crate::config::Settings;
 pub struct ChatGpt {
     settings: Settings,
     session: Session,
+    stream_http: reqwest::Client,
     endpoint: String,
     compact_available: AtomicBool,
 }
@@ -35,6 +36,7 @@ impl ChatGpt {
         Ok(Self {
             settings,
             session,
+            stream_http: super::provider::streaming_client()?,
             endpoint: validated.endpoint,
             compact_available: AtomicBool::new(true),
         })
@@ -152,7 +154,7 @@ impl ChatGpt {
         }
         let mut request = json!({"model":self.settings.model,"instructions":system,"input":input,"store":false,"stream":true,"include":["reasoning.encrypted_content"]});
         if !tools.is_empty() {
-            request["tools"] = json!([{"type":"namespace","name":"lince","description":"Authorized Lince Actions and conversation tools","tools":tools.iter().map(|tool| json!({"type":"function","name":tool.name,"description":tool.description,"parameters":tool.schema})).collect::<Vec<_>>()}]);
+            request["tools"] = json!([{"type":"namespace","name":"lince","description":"Authorized Lince tools. Project file and shell tools, when listed, are called directly. They are not Actions for lince_describe.","tools":tools.iter().map(|tool| json!({"type":"function","name":tool.name,"description":tool.description,"parameters":tool.schema})).collect::<Vec<_>>()}]);
         }
         if let Some(reasoning) = &self.settings.reasoning {
             request["reasoning"] = json!({"effort":reasoning});
@@ -174,7 +176,7 @@ impl ChatGpt {
     ) -> Result<reqwest::Response, String> {
         for attempt in 0..3 {
             let token = self.session.token().await?;
-            let response = self.session.auth.http.post(format!("{}{path}", self.endpoint)).bearer_auth(&token.0).header(reqwest::header::ACCEPT, accept).json(request).send().await.map_err(|_| "The ChatGPT request could not connect. No tool action was executed; retry explicitly.")?;
+            let response = self.stream_http.post(format!("{}{path}", self.endpoint)).bearer_auth(&token.0).header(reqwest::header::ACCEPT, accept).json(request).send().await.map_err(|_| "The ChatGPT request could not connect. No tool action was executed; retry explicitly.")?;
             if response.status().is_success()
                 || (path == "responses/compact"
                     && matches!(response.status().as_u16(), 404 | 405 | 501))
@@ -459,7 +461,13 @@ impl Provider for ChatGpt {
         }
         let mut total = 0usize;
         let bytes = response.bytes_stream().map(move |chunk| {
-            let chunk = chunk.map_err(|_| "The ChatGPT stream was interrupted.")?;
+            let chunk = chunk.map_err(|e| {
+                if e.is_timeout() {
+                    "ChatGPT sent no data for five minutes. The partial reply is preserved."
+                } else {
+                    "The ChatGPT stream was interrupted."
+                }
+            })?;
             total = total.saturating_add(chunk.len());
             if total > 8 * 1024 * 1024 {
                 return Err("The ChatGPT stream exceeds 8 MiB.");
@@ -470,8 +478,10 @@ impl Provider for ChatGpt {
         let mut text = String::new();
         let mut finalized = std::collections::BTreeMap::new();
         while let Some(event) = events.next().await {
-            let event =
-                event.map_err(|_| "The ChatGPT event stream was interrupted or malformed.")?;
+            let event = event.map_err(|err| match err {
+                eventsource_stream::EventStreamError::Transport(reason) => reason,
+                _ => "The ChatGPT event stream was interrupted or malformed.",
+            })?;
             if event.data == "[DONE]" {
                 break;
             }

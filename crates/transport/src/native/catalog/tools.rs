@@ -35,7 +35,7 @@ impl Kind {
             ),
             Kind::Describe => (
                 "lince_describe",
-                "Discover Lince's native API. With no action, returns the Record fields, action names and usage. With an action name, returns its exact JSON schema, including referenced types. Protein and Actions are the same API the interface uses.",
+                "Call with {} first to discover Lince's native API, Record fields and exact Action names. Pass one of the returned names to get its JSON schema. File tools and run_command are separate tools, not Actions.",
                 json!({"type":"object","properties":{"action":{"type":"string"}},"additionalProperties":false}),
             ),
             Kind::Geist => (

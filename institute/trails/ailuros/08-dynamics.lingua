@@ -10,7 +10,7 @@ Start from the mates in 05 and mass properties derived from 04 and 06. Put the c
 ## Simulate the assembly people edit
 
 - [x] Extend the rigid world in `lince_dynamics::jointed` and the planar mapping in `lince_dynamics::articulation` to spatial assemblies. Derive each body's mass, centre of mass and inertia tensor in a common frame. Explain how each occurrence contributes. Support measured overrides with provenance and detect double-counted subassemblies.
-- [/] Map mates to physical constraints. Expose passive joints, drive torque and speed limits, gearing, backlash, damping and travel stops. Flag redundant constraints and invalid inertia. Show the difference between dragging a part to a pose and reaching it under load.
+- [x] Map mates to physical constraints. Expose passive joints, drive torque and speed limits, gearing, backlash, damping and travel stops. Flag redundant constraints and invalid inertia. Show the difference between dragging a part to a pose and reaching it under load.
 - [x] Define floor and wheel contact, rolling resistance, slip and separation. Compare a level surface, a slope and a low threshold. Track wheel loads, contact impulses, traction, speed, stopping distance, chassis pitch and the sensor's line of sight. Report loss of contact and the onset of tipping.
 - [x] Let people inspect individual time steps, replay the same commands and branch at rest for a powered-down pod swap. Rebuild affected bodies and joints before restarting. Send time-stamped reactions to 07 and expose joint state, mechanical work and losses to 17.
 

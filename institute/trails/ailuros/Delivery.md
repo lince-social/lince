@@ -1,44 +1,39 @@
-# Ailuros validation handoff · 21 December 2026
+# Ailuros validation handoff · 23 December 2026
 
-**Paused for discussion.** Resume only after the owner gives the go-ahead. [Delivery.lingua](Delivery.lingua) defines the marks. This note indexes the open marks at the pause.
+[Delivery.lingua](Delivery.lingua) defines the marks. Review the next completed main run before changing them again.
 
-| Plan snapshot | Validated `[x]` | Coded, awaiting validation `[/]` | Uncoded `[ ]` |
-| --- | ---: | ---: | ---: |
-| Pushed `main` at `20ab665a4` | 315 | 50 | 0 |
-| Local working copy | 310 | 55 | 0 |
+| Plan items | Validated `[x]` | Coded, awaiting validation `[/]` | Uncoded `[ ]` |
+| ---: | ---: | ---: | ---: |
+| 365 | 347 | 18 | 0 |
 
-The five reopened locally are [18 lines 6, 8, 18 and 34](18-control.lingua#L6) and [20 line 36](20-acceptance.lingua#L36). The controller routing, stop reports, tests and [verification mapping](../../../crates/interface/verification/ailuros.json) for these changes are still uncommitted. No submitted run covers them. Keep the owner's staged changes to `README.md`, `ailuros-problems.md` and `institute/trails/Lince.lingua` separate.
+## Evidence for these marks
 
-## Where to resume
+[Ailuros 51210142810](https://github.com/lince-social/lince/actions/runs/51210142810) and [Release Build 51210133645](https://github.com/lince-social/lince/actions/runs/51210133645) used `19734208fc412ce55577f140f2483d1a698277d5`. Both installed environments and the downloaded release had matching program and CAD worker hashes. Ailuros passed 34 of 36 jobs. The two failures were the cold and warm authoring comparisons with counters off.
 
-1. Review the uncommitted changes first. Check that an expired panel, Karma caller or delegate cannot send to a new activation with the same label. Exercise `retained_drive_callers_do_not_follow_a_replacement_window` and `ailuros_control_boundaries`. Check that one restrained link-loss observation leaves floor travel and four other conditions explicitly unobserved. Verify the saved capability report after reopening and replacing a unit. Keep hardware disconnected.
-2. Collect the logs and artifacts from [the latest submitted Ailuros run](https://github.com/lince-social/lince/actions/runs/50856799067) and [its Linux build](https://github.com/lince-social/lince/actions/runs/50856799781). Monitoring stopped before a final verdict. Check [the preceding run](https://github.com/lince-social/lince/actions/runs/50850454620) for the first results of the polarity and sweep fixes. The [earlier interface run](https://github.com/lince-social/lince/actions/runs/50843979361) failed the loaded-probe scope check and blocked its dependent reopen case.
-3. After review, pull and merge `main` before pushing. Run all 26 Ailuros groups in parallel in Actions, with the authoring baseline [50669002981](https://github.com/lince-social/lince/actions/runs/50669002981). Use the matching packaged binaries for local GPU work. Keep scratch HOME and XDG directories, and save the evidence under `target/ailuros-runs/<run-id>/`. Leave Fiote-specific work to its owner.
+- Matched all 365 source lines to the verification report. The run's Rust logs covered 1,117 claims. The case reports covered 287 more. These counts include reused tests. The 36 human trial entries stay separate in [Trials](Trials.lingua). The mapped tests alone cannot settle the provider and performance issues below.
+- Compared the 81-case default and 118-case Ailuros selections across both installations. Protein ran first. The eight requirement mappings agreed, and each of the five Ailuros requirements received credit for a full journey on a single host.
+- The null host left 46 Ailuros cases without a visual observation. On the local Intel Vulkan GPU, the same run's optimized `scale-release` binary passed all 51 painted cases and 6,144 steps, including those 46. The packaged binary also passed the three Edit cases, Components and the four installed Ailuros cases. Reviewed 67 captures across the painted and packaged runs.
+- Validated 38 previously open items with 167 automated claims. They cover recovery and replacement, assembly, power, circuits and measurements, firmware, simulated controls, handoff, acceptance records, selection and reporting. Reopened [Authoring 72](Authoring.lingua#L72) after reproducing a provider mismatch that the installed test missed.
+- Local evidence is under `target/ailuros-runs/51210142810/`. Use `review/validation.json` for the per-item tests and decisions, `sources.tsv` and `same-run.log` for the Rust evidence, and `gpu/drive.json` for the painted report. Keep the failed comparisons alongside the passing reports.
 
-## All 55 open marks
+## What to pick up next
 
-Each row lists the exact plan lines at the pause. An open mark can mean missing evidence, a failed check or a change awaiting a new run.
-
-| Plan page and lines | Open | What to verify |
+| Open items | Count | Evidence still needed |
 | --- | ---: | --- |
-| [01](01-project.lingua#L17) 17, 44 · [02](02-interfaces.lingua#L8) 8 | 3 | Journal recovery, corrupt history refusal, source identity after save and replacement preview with insufficient or unknown ratings. |
-| [05](05-assembly.lingua#L15) 15 · [08](08-dynamics.lingua#L13) 13 | 2 | Harness slack, bend limits and swept clearance. Check passive and driven joints, travel limits and torque. |
-| [11](11-boards.lingua#L42) 42 · [12](12-power.lingua#L15) 15 | 2 | Board geometry, connector insertion and powered-down swaps. Verify polarity and startup order in the common suite and painted interface. |
-| [13](13-circuits.lingua#L8) 8, 59, 78, 104, 105 | 5 | Run `ailuros_loaded_probe` and its reopen case. Check the ideal and loaded readings, substitution limits, per-candidate scope, trigger and spectrum, cancellation and injected faults. |
-| [Behavior](Behavior.lingua#L96) 96 · [Potentiometer](Potentiometer.lingua#L71) 71 · [Workbench](Workbench.lingua#L12) 12, 44 | 4 | Inspect measurement uncertainty, shaft orientation and stops, unit parsing and visible meter response. Include the paired meter comparison below. |
-| [14](14-firmware.lingua#L6) 6, 63–66, 70 | 6 | Author and build Rust firmware through the installed tools. Check the simulated ADC, detached wiper, unsupported peripherals, shared execution and Karma/IDE controls. |
-| [17](17-simulation.lingua#L65) 65 · [18](18-control.lingua#L6) 6, 8, 14, 18, 34 | 6 | Check isolated capture, live rewind refusal, offline replay, expiry at 100 ms, no restart at 110 ms, pod exchange, operating limits and the local routing changes. |
-| [19](19-manufacturing.lingua#L6) 6, 8, 12, 13, 22 | 5 | Exercise `ailuros_workshop_delivery` through inspection and restore. Three sets at 75% yield need four inputs. Separate the permission fee and remove stale choices from the selected price after a quote or quantity change. |
-| [20](20-acceptance.lingua#L36) 36, 38 | 2 | Separate simulated faults from observed stops by run, fault and rig. Publish and reopen the synthetic independent repair history, refuse changed hardware and retain the earlier report. |
-| [22](22-logic.lingua#L6) 6–8, 71–72 · [23](23-silicon.lingua#L6) 6–8, 27–30 | 12 | Repeat the 65,536 input pairs, carry fault, FPGA implementation and tool review. Verify OpenROAD/OpenSTA, constraint invalidation, connectivity, layout, parasitics, package and board margins. |
-| [Authoring](Authoring.lingua#L95) 95–96 · [Verification](Verification.lingua#L7) 7–8 | 4 | Compare the bundled selection, both isolated installations and desktop. Check all eight requirement mappings, journey dependencies, failure counts, provenance and retained evidence. |
-| [Performance](Performance.lingua#L6) 6–9 | 4 | Complete the same-build comparisons below with raw samples, counters and failures preserved. |
-| **Total** | **55** | |
+| [Authoring 72](Authoring.lingua#L72) | 1 | Repeat the installed provider selection and both self-tests with the fixed worker. Verify a relocated Icarus alongside a system copy, reject changed helpers and mismatched modules, and keep the shell confined on NixOS. |
+| [22 Logic](22-logic.lingua#L6) 6–8, 71–72 | 5 | Repeat the 65,536 input pairs, lost carry, missing synthesis provider and registered iCE40 implementation. Check the selected tool and helper identities in the evidence. |
+| [23 Silicon](23-silicon.lingua#L6) 6–8, 27–30 | 7 | The physical flow starts from the Icarus-verified adder. Repeat the registered handoff, OpenROAD and OpenSTA runs, constraint invalidation, kit removal, geometry, connectivity, parasitics and package margins. |
+| [Workbench 44](Workbench.lingua#L44) | 1 | Verify the displayed reading after every input in paired meter runs. Keep the hardware reference trial separate. |
+| [Performance](Performance.lingua#L6) 6–9 | 4 | Qualify the cold, warm and mixed comparisons below with identical settings and all failures retained. |
 
-## Performance evidence still needed
+The fixed worker passed the confined relocation test locally with native NixOS Icarus 13.0 and with the pinned Debian Icarus 12.0 package in an isolated filesystem using the NixOS shell. The test checks elaboration, compilation, waveform transitions, denial of access to an unrelated neighboring file and refusal of missing, changed or redirected helpers. The verification map now adds this regression to Authoring 72. Require its passing result in `icarus-installation.log` and repeat the installed tests on the new Actions binaries.
 
-On [run 50829897649](https://github.com/lince-social/lince/actions/runs/50829897649), all four cold and warm authoring comparisons and both 256-lamp room comparisons passed. The run still failed the common suite selection for `ailuros_swap_polarity`. Both meter reports requested a repeat after five series. CPU spread exceeded 10%. Keep `gpu/meter-{audit,off}-pairs-08-report.json` and the earlier attempts.
+## Performance evidence
 
-- Repeat the meter and room comparisons against [baseline 50683223908](https://github.com/lince-social/lince/actions/runs/50683223908) with instrumentation on and off. Record identical CPU settings for both versions and investigate frequency and thermal variation. Check every voltage and the per-run p95 below 100 ms over 100 changes.
-- Complete the paired warm and mixed Workspace runs against [baseline 50732147311](https://github.com/lince-social/lince/actions/runs/50732147311) in both modes. Use five alternating pairs, 25 rounds per visit and 256 observed lamps in mixed. Require at least 99% callbacks on time, median Stage CPU at most 1 ms, press p95 at most 33 ms, zero continuous wake sources at rest and mixed/warm elapsed ratio at most 1.25. Keep each failed or noisy series.
-- Recheck authoring, reference tools, packaged binary identities and painted screenshots on the final revision. Keep each `[/]` until every applicable claim passes on that run. Reconcile **all 365** against [Verification](Verification.lingua#L61), reopen regressions and name the proving Actions run in any validation commit. The 36 human or hardware checks in [Trials](Trials.lingua) remain separate.
+The storage preflight reached ten quiet seconds after 48 seconds cold and 69 seconds warm. Both instrumented authoring comparisons passed. With instrumentation off, [cold](https://github.com/lince-social/lince/actions/runs/51210142810/job/158225084920) flagged moves in the one- and 100-occurrence assemblies across four series. [Warm](https://github.com/lince-social/lince/actions/runs/51210142810/job/158225085137) still requested a repeat after eight series, with repeated increases for opening the bench to a usable selection and undo. In the last two cold series the 100-occurrence move took 18.4% and 22.8% longer while thread CPU fell 45.1% and 43.7%. Warm I/O pressure rose from 0.22% at launch to 5.12% at the end. These observations do not establish the cause. Preserve the 10% limit. Measure journal sync and scheduler wait time separately during the same edits.
+
+The packaged meter run presented all 100 changes at the correct alternating voltages. The 95th reading by latency took 33.94 ms and the slowest took 35.27 ms. With counters off against the meter baseline below, all 80 runs across eight series passed the 8,000 voltage checks and individual latency targets. The highest p95 was 34.92 ms on the candidate and 34.96 ms on the baseline. The overall comparison failed. In the final series baseline CPU time ranged from 2,673 to 2,997 ms, a spread of 11.7% of its median. Keep `meter-pairs-off/drive.json` and `review/paired-meter.json`. The instrumented comparison and an idle reference run remain open.
+
+1. Use all Ailuros groups with [authoring baseline 50669002981](https://github.com/lince-social/lince/actions/runs/50669002981). Recheck both installed environments, all reference providers and the local painted suite against the matching binaries. Reconcile all 365 items with the new evidence.
+2. On an idle host, compare meter and 256-lamp room against [50683223908](https://github.com/lince-social/lince/actions/runs/50683223908) with counters on and off. Keep five alternating pairs, identical CPU settings, raw readings and any noisy attempts. Check 100 readings per meter run and p95 below 100 ms.
+3. Compare warm and mixed Workspace against [50732147311](https://github.com/lince-social/lince/actions/runs/50732147311) in both modes. Use five alternating pairs, 25 rounds per visit and 256 observed lamps in mixed. Require at least 99% of callbacks on time, median Stage CPU at most 1 ms, press p95 at most 33 ms, zero continuous wake sources at rest and mixed/warm elapsed ratio at most 1.25.

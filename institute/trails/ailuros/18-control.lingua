@@ -3,19 +3,19 @@ Ask the computer to move a short distance, turn and stop in a marked area. Start
 
 ## Rust implementation in Lince
 
-- [/] Start from 17 with a virtual base. Open **Controller** on the pod pair. Edit limits and inspect encoder observations, request age and state transitions on the same timeline. Keep simulation, monitoring and local activation visibly separate. Default to simulation after loading or replacing a pod.
+- [x] Start from 17 with a virtual base. Open **Controller** on the pod pair. Edit limits and inspect encoder observations, request age and state transitions on the same timeline. Keep simulation, monitoring and local activation visibly separate. Default to simulation after loading or replacing a pod.
 - [x] Place the shared `no_std` controller logic under `firmware/` in the Rust project from 14. Separate its clocked update over samples and limits from the board driver. Use the same logic in host tests and the target build. Extend `crates/ailuros` device integration and `lince-ailuros-project` simulation bindings with distinct destinations. Keep local stop and watchdog enforcement independent of an open Workspace.
-- [/] Test `motion_expiry` with the command sequence below. Observe stopping at 100 ms and no automatic resume at 110 ms. Inject a delayed command and exchange a pod. No persisted or simulated request may reach a physical output. Require separate restrained and floor evidence for actual stopping.
+- [x] Test `motion_expiry` with the command sequence below. Observe stopping at 100 ms and no automatic resume at 110 ms. Inject a delayed command and exchange a pod. No persisted or simulated request may reach a physical output. Require separate restrained and floor evidence for actual stopping.
 
 ## Close the loop
 
 - [x] Make wheel direction, gearing, effective radius, encoder scale, mounting pose and controller revision inspectable on each drive pod. Combine timestamped wheel and inertial readings into a pose estimate. Display drift, slip and uncertainty alongside the requested and measured paths.
 - [x] Keep the single virtual RV32I motor loop in `crates/laboratory/src/firmware_mcu/drive.rs` as a regression case. Write the two-pod controller in Rust with bounded speed and steering requests. Apply the pattern in [14](14-firmware.lingua) to share the control logic across host tests and RISC-V targets. Implement the corresponding physical target separately. Let a person edit gains, limits, update periods and filtering in simulation. Expose saturation, tracking error, current and missed updates. Compare two controllers over the same route, surface and payload before adopting either.
-- [/] Define operating limits for the assembled configuration. Record allowable speed, acceleration, current, temperature, command age, observation age, workspace boundary and stopping distance. Reject motion when a required limit or calibration is unknown. Recalculate the limits after a payload or drive replacement.
+- [x] Define operating limits for the assembled configuration. Record allowable speed, acceleration, current, temperature, command age, observation age, workspace boundary and stopping distance. Reject motion when a required limit or calibration is unknown. Recalculate the limits after a payload or drive replacement.
 
 ## Keep control local
 
-- [/] Separate simulated, monitored and physically enabled operation. Require explicit local activation for a specific configuration and time window. Let Workspace, Karma or a delegated controller request a move through the same bounded interface. Keep final enforcement on the machine even if the Cell or display disappears.
+- [x] Separate simulated, monitored and physically enabled operation. Require explicit local activation for a specific configuration and time window. Let Workspace, Karma or a delegated controller request a move through the same bounded interface. Keep final enforcement on the machine even if the Cell or display disappears.
 - [x] Provide an independent local stop, a watchdog and a visible reason for every stop. Reject late, replayed and conflicting requests. End an active request on expiry, loss of required sensing or operator withdrawal. Require a fresh local enable after a fault, restart or powered-down swap. Never replay movement from the journal onto hardware.
 
 ## A deterministic controller check
@@ -31,5 +31,5 @@ Use an exact virtual clock. Give one command a lease from 0 up to but excluding 
 
 ## From the rig to the floor
 
-- [/] Inject a stale encoder, link loss, unrecognized pod and competing controllers in simulation. Keep a separate result for each physical condition actually tested. Verify zero automatic restarts after recovery.
+- [x] Inject a stale encoder, link loss, unrecognized pod and competing controllers in simulation. Keep a separate result for each physical condition actually tested. Verify zero automatic restarts after recovery.
 } r_YXVNY1D9YS7GDY0D9H4T83762B

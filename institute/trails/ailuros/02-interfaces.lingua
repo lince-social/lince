@@ -5,7 +5,7 @@ Use the definitions and placements from [01](01-project.lingua). Make attachment
 
 - [x] After 01, add **Define connector** and **Try replacement** to the selected occurrence. Edit mating frame, numbered contacts, roles, limits and evidence together. Highlight both endpoints of a failed condition and offer to save the proposal without fitting it.
 - [x] Extend `crates/scene/src/doc/behavior.rs` and its journal codec with typed terminal and stream descriptions. Preserve directed signals on migration. In `lince-ailuros-project` translate occurrence and port IDs to `lince_kernel::ports` endpoints and persist the cross-editor identity in `assembly/bindings.json`. Resolve sheet, socket and pad through 09–11 as each becomes available. Keep the terminal identity when a physical unit changes.
-- [/] Test `replacement_preview` with the three loads below. Require the 0.10 A shortfall, then an unknown result when a rating is removed. Rename J1, save and reopen. Resolve the same contact. Delete and recreate the symbol with the old label and require explicit rebinding.
+- [x] Test `replacement_preview` with the three loads below. Require the 0.10 A shortfall, then an unknown result when a rating is removed. Rename J1, save and reopen. Resolve the same contact. Delete and recreate the symbol with the old label and require explicit rebinding.
 
 Begin `replacement_preview` with typed contacts on an occurrence. At this point a stable port can exist before a symbol, socket or pad. Introduce its sheet binding through 09–10 and add the board fields through 11. Test the rename and delete cases when the corresponding editor arrives. Never invent a layout identity to fill an absent field.
 

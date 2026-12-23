@@ -23,24 +23,36 @@ def room():
 def interval(temp, measured):
     ms = 25_000 if temp == "mixed" else 20_000
     entry = dict(case=CASE, workload=WORK, temperature=temp, t0_ns=0, t1_ns=ms * 1_000_000,
-                 ms=ms, cpu_ms=5000, on_time=99, late=1, unknown=0,
+                 ms=ms, cpu_ms=5000, on_time=198, late=2, unknown=0,
                  instrumentation="on" if measured else "off", jobs=None, presses=None, events=None)
     if temp == "mixed":
         entry["background"] = room()
     if measured:
         presses = []
+        misses = []
         for seq in range(200):
             start = seq * 100_000_000
             ms = 33 if seq < 190 else 42
+            presented = start + ms * 1_000_000
+            late = seq + 1 in (74, 144)
+            target = presented - 16_666_667 if late else presented
+            done = target + 100 if late else start + 100
             presses.append(dict(seq=seq, received_ns=start, routed_ns=start + 1,
-                                answered_ns=start + 2, serial=seq // 2 + 1, covers_input=seq,
-                                ms=ms, presented_ns=start + ms * 1_000_000))
+                                answered_ns=start + 2, serial=seq + 1, covers_input=seq,
+                                latch_ns=start + 1, inputs_ns=start + 3, built_ns=start + 4,
+                                submitted_ns=start + 5, gpu_done_ns=done,
+                                target_ns=target, ms=ms, presented_ns=presented))
+            if late:
+                misses.append(dict(serial=seq+1, late=True, covers_input=seq, target_vblank=target,
+                                   t_latch=start+1, t_inputs=start+3, t_built=start+4,
+                                   t_submitted=start+5, t_gpu_done=done, t_presented=presented))
         entry.update(events=175, jobs=0, presses=200, render=dict(
-            complete=True, gpu_complete=True, stage_cpu_ns=[1_000_000] * 100, gpu_ns=[42] * 100))
+            complete=True, gpu_complete=True, stage_cpu_ns=[1_000_000] * 200, gpu_ns=[42] * 200))
         entry["frames"] = dict(passed=True, complete=True, open=[], refresh_hz=60,
                                continuous_at_rest=False, on_time_fraction=.99,
-                               stage_cpu_ms=[1] * 100, stage_cpu_p50_ms=1, serials=list(range(1, 101)),
-                               misses=[dict(serial=74, late=True)], presses=presses, press_p95_ms=33)
+                               stage_cpu_ms=[1] * 200, stage_cpu_p50_ms=1, serials=list(range(1, 201)),
+                               misses=misses,
+                               presses=presses, press_p95_ms=33)
     return entry
 
 
@@ -140,8 +152,8 @@ class PaintedWorkspace(unittest.TestCase):
         frames["continuous_at_rest"] = True
         self.reject("rest")
         frames["continuous_at_rest"] = False
-        self.entry["render"]["stage_cpu_ns"] = [1_000_001] * 100
-        frames["stage_cpu_ms"] = [1.000001] * 100
+        self.entry["render"]["stage_cpu_ns"] = [1_000_001] * 200
+        frames["stage_cpu_ms"] = [1.000001] * 200
         self.reject("Stage median")
 
     def test_batch_needs_the_due_remainder(self):
@@ -174,6 +186,53 @@ class PaintedWorkspace(unittest.TestCase):
         self.entry["jobs"] = 0
         self.entry["render"]["stage_cpu_ns"].pop()
         self.reject("Stage samples")
+
+    def test_frame_clocks_and_raw_counts_override_completion_flags(self):
+        for key in ("gpu_ns", "stage_cpu_ns"):
+            samples = self.entry["render"][key]
+            original, samples[0] = samples[0], 0
+            self.reject("Stage samples")
+            samples[0] = original
+        frames = self.entry["frames"]
+        frames["serials"].reverse()
+        self.reject("callback serials")
+        frames["serials"].reverse()
+        p = frames["presses"][0]
+        self.entry["t0_ns"] += 1
+        self.reject("unmatched")
+        self.entry["t0_ns"] -= 1
+        p["inputs_ns"] = p["answered_ns"] - 1
+        self.reject("unmatched")
+
+    def test_coalesced_presses_must_agree_on_the_frame(self):
+        first, second = self.entry["frames"]["presses"][:2]
+        first["serial"] = second["serial"]
+        self.reject("unmatched")
+        first.update(dict(second, seq=first["seq"]))
+        self.assertEqual(compare(self.warm, self.mixed, True)["state"], "compared")
+
+    def test_gpu_completion_and_miss_evidence_must_match_the_press(self):
+        frames = self.entry["frames"]
+        press = frames["presses"][0]
+        for key, bad in (("gpu_done_ns", [None, 0, press["presented_ns"] + 1]),
+                         ("target_ns", [press["presented_ns"] + 1, press["presented_ns"] - 16_666_667])):
+            old = press[key]
+            for value in bad:
+                press[key] = value
+                self.reject("unmatched")
+            press[key] = old
+        frames["misses"][0]["t_gpu_done"] += 1
+        self.reject("unmatched")
+
+    def test_consistently_malformed_identities_and_open_issues_cannot_qualify(self):
+        for key in ("candidate_sha256", "baseline_sha256"):
+            for report in (self.warm, self.mixed):
+                report["cost"]["binaries"][key] = "z" * 64
+            self.reject("executable identity")
+            for report in (self.warm, self.mixed):
+                report["cost"]["binaries"][key] = ("a" if key == "candidate_sha256" else "b") * 64
+        self.mixed["cost"]["open"].append("missing comparison")
+        self.reject("unqualified")
 
 
 if __name__ == "__main__":

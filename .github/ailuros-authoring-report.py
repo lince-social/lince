@@ -89,6 +89,44 @@ def operations(row, warm, measured, label):
     return inputs, costs
 
 
+def check_profile(row, machine, directories, label):
+    directory = row["directory"]
+    require(isinstance(directory, str) and directory.strip() and directory not in directories,
+            f"{label}: missing or reused profile")
+    directories.add(directory)
+    build = row["measurement"]
+    recipe, = machine["inputs"]
+    require(machine["scratch_profile"] and machine["build"] == "release"
+            and machine["cache_state"] == row["cache_state"]
+            and machine["temperature"] == row["temperature"]
+            and machine["backend_threads"] == build["threads"]
+            and machine["refresh"]["period_ns"] == build["period_ns"]
+            and all(machine[k] == build[k] for k in (
+                "host", "instrumented", "measure", "heap_audit", "test_clock",
+                "jemalloc", "placement_test", "worker_limits")),
+            f"{label}: installation and measured trial disagree")
+    require(recipe["case"] == "ailuros_authoring_cost" and recipe["sha256"] == build["recipe"]
+            and machine["assets"]["Divider.ailuros"] == build["divider"]
+            and build["staged"] == [["Divider.ailuros", build["divider"]]]
+            and all(re.fullmatch("[0-9a-f]{64}", build[key]) for key in ("recipe", "divider")),
+            f"{label}: wrong recipe or staged Divider")
+
+
+def check_intervals(workloads, phases, temperature, measured, label):
+    previous_end = 0
+    for work, phase in zip(workloads, phases, strict=True):
+        start, end = work["t0_ns"], work["t1_ns"]
+        require(work["case"] == phase["case"] == "ailuros_authoring_cost"
+                and work["temperature"] == temperature
+                and work["instrumentation"] == ("on" if measured else "off")
+                and previous_end <= start < end
+                and math.isclose(work["ms"], (end - start) / 1e6)
+                and 0 < work["ms"] <= phase["elapsed_ms"]
+                and 0 <= work["cpu_ms"] <= phase["cpu_ms"],
+                f"{label}/{work['workload']}: invalid interval or enclosing phase")
+        previous_end = end
+
+
 def validate_trial(row, index, version, temperature, measured, attempt):
     label = f"{temperature}/{attempt}/{version}/{index}"
     warm = temperature == "warm"
@@ -111,6 +149,7 @@ def validate_trial(row, index, version, temperature, measured, attempt):
             and math.isclose(row["cpu_ms"], sum(p["cpu_ms"] for p in phases))
             and math.isclose(row["throughput"]["value"], 2000 / sum(wall)),
             f"{label}: phase totals, latency or throughput")
+    check_intervals(row["workloads"], phases, temperature, measured, label)
     # The old cost baseline was published before direct-session owner
     # counters existed. Its raw generations, edits, jobs and inputs are
     # checked below. Only the new driver can supply this additional trace.
@@ -202,6 +241,7 @@ def verify(report, root, temperature, instrumented):
                                                      baseline_sha256=baseline),
             "wrong binary or report revision")
     require(case["case"] == "ailuros_authoring_cost" and not report["stopped"]
+            and report["host"] == "null"
             and report["instrumentation"] == ("on" if instrumented else "off"),
             f"{temperature}: incomplete authoring report")
     paired = case["paired"]
@@ -209,6 +249,7 @@ def verify(report, root, temperature, instrumented):
     repeated = collections.Counter()
     alerts = collections.Counter()
     fixture, features = None, None
+    directories = set()
     for number, attempt in enumerate(paired["attempts"]):
         require(attempt["attempt"] == number
                 and attempt["order"] == [list(VERSIONS if i % 2 == 0 else reversed(VERSIONS))
@@ -222,6 +263,8 @@ def verify(report, root, temperature, instrumented):
             collected = collections.defaultdict(list)
             for i, row in enumerate(rows):
                 inputs, costs = validate_trial(row, i, version, temperature, instrumented, number)
+                check_profile(row, report["cost"]["installation"], directories,
+                              f"{temperature}/{number}/{version}/{i}")
                 if fixture is None:
                     fixture, features = inputs, row["measurement"]
                 require(fixture == inputs and features == row["measurement"],

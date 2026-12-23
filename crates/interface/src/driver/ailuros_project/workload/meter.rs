@@ -108,6 +108,76 @@ pub(crate) fn compare_display(row: &mut Value, latencies: &[u64], refusal: Optio
     row["meter"]["display_refusal"] = json!(refusal);
 }
 
+// The loaded divider has 2 kΩ below 7.5 kΩ at 25%, then 30/7 kΩ
+// below 2.5 kΩ at 75%. The first change is to 25%.
+fn expected_volts(index: usize) -> f64 {
+    if index.is_multiple_of(2) { 20. / 19. } else { 60. / 19. }
+}
+
+/// Check the evidence returned by each child process, including the baseline.
+/// Recompute rank 95 from the display's integer times. Allow less than half
+/// a nanosecond of rounding when reading the millisecond fields back from JSON.
+pub(super) fn verify(row: &Value, instrumented: bool) -> Result<(), &'static str> {
+    let meter = &row["meter"];
+    let matches_ns = |ms: &Value, ns: u64| {
+        ms.as_f64().is_some_and(|v| (v * 1e6 - ns as f64).abs() < 0.5)
+    };
+    let (Some(display), Some(samples)) = (meter["display_ns"].as_array(), meter["samples"].as_array())
+    else {
+        return Err("missing display or sample series");
+    };
+    if display.len() != 100 || samples.len() != 100 || meter.get("display_refusal") != Some(&Value::Null) {
+        return Err("incomplete or refused display series");
+    }
+    if instrumented && (meter["accepted"] != 100 || meter["shown"] != 100
+        || meter["ordered"] != true || meter["display_agrees"] != true
+        || meter.get("first_divergence") != Some(&Value::Null))
+    {
+        return Err("incomplete or divergent meter audit");
+    }
+    let mut times = [0u64; 100];
+    let mut previous = row["t0_ns"].as_u64().ok_or("missing meter start")?;
+    let end = row["t1_ns"].as_u64().ok_or("missing meter end")?;
+    if previous >= end {
+        return Err("empty meter interval");
+    }
+    let mut simulation = 0;
+    let mut steps = 0;
+    for (i, (shown, sample)) in display.iter().zip(samples).enumerate() {
+        let ns = shown.as_u64().ok_or("missing displayed latency")?;
+        if !matches_ns(&sample["ms"], ns) {
+            return Err("sample differs from the display");
+        }
+        times[i] = ns;
+        if !instrumented {
+            continue;
+        }
+        let time = |key: &str| sample[key].as_u64().ok_or("missing audited counter or timestamp");
+        let accepted = time("accepted_ns")?;
+        let acknowledged = time("acknowledged_ns")?;
+        let written = time("written_ns")?;
+        let presented = time("presented_ns")?;
+        let now = time("simulation_ns")?;
+        let solved = time("solver_steps")?;
+        if time("index")? != i as u64 + 1 || previous > accepted || accepted > acknowledged
+            || acknowledged > written || written > presented || presented >= end
+            || presented - accepted != ns || now < simulation || solved < steps
+            || time("displayed_age_ns")? > presented || !sample["backlog_ns"].is_u64()
+            || sample["volts"].as_f64().is_none_or(|v| (v - expected_volts(i)).abs() > 0.001)
+        {
+            return Err("out-of-order or incorrect audited reading");
+        }
+        previous = presented;
+        simulation = now;
+        steps = solved;
+    }
+    times.sort_unstable();
+    if times[94] >= 100_000_000 || !matches_ns(&meter["p95_ms"], times[94]) || meter["passed"] != true {
+        return Err("missing, inconsistent or failing p95 verdict");
+    }
+    Ok(())
+}
+
 fn summarize(samples: &[Reading]) -> Value {
     let mut elapsed = Vec::new();
     let mut last = None;
@@ -126,9 +196,7 @@ fn summarize(samples: &[Reading]) -> Value {
             ms = Some(shown.saturating_sub(start) as f64 / 1e6);
             elapsed.extend(ms);
         }
-        // A loaded 10 kΩ divider has 2 kΩ below 7.5 kΩ at 25%, then
-        // 30/7 kΩ below 2.5 kΩ at 75%. Check the value of each actual frame.
-        let expected = if n % 2 == 0 { 20. / 19. } else { 60. / 19. };
+        let expected = expected_volts(n);
         let value = sample.answer;
         let age = value.and_then(|s| sample.presented?.1.checked_sub(s.due_ns?));
         let valid = value.is_some_and(|s| {
@@ -166,11 +234,21 @@ mod tests {
     #[test]
     fn both_builds_report_the_actual_display_series_and_refuse_mismatches() {
         let mut data = vec![15_000_000; 100];
-        let mut row = json!({"instrumentation": "off"});
+        let mut row = json!({"instrumentation": "off", "t0_ns": 1, "t1_ns": 2_000_000_000});
         compare_display(&mut row, &data, None);
         assert!(row["events"].is_null() && row["presses"].is_null());
         assert_eq!(row["meter"]["p95_ms"], 15.);
         assert_eq!(row["meter"]["passed"], true);
+        assert_eq!(verify(&row, false), Ok(()));
+        assert!(verify(&row, true).is_err());
+        let mut changed = row.clone();
+        changed["meter"]["display_ns"][0] = json!(15_000_001);
+        assert!(verify(&changed, false).is_err());
+        let mut boundary = vec![15_000_000; 100];
+        boundary[..6].fill(100_000_000);
+        compare_display(&mut changed, &boundary, None);
+        changed["meter"]["passed"] = json!(true);
+        assert!(verify(&changed, false).is_err(), "100 ms is outside the target");
         row["instrumentation"] = json!("on");
         compare_display(&mut row, &data, None);
         assert_eq!(row["meter"]["display_agrees"], true);
@@ -202,6 +280,27 @@ mod tests {
         assert_eq!(ok["p95_ms"], 95.);
         assert_eq!(ok["passed"], true);
         assert_eq!(ok["samples"][94]["displayed_age_ns"], 95_000_800);
+        let mut row = json!({
+            "instrumentation": "on", "meter": ok, "t0_ns": 200_000_000, "t1_ns": 20_100_000_001u64
+        });
+        let display: Vec<u64> = (1..=100).map(|n| n * 1_000_000).collect();
+        compare_display(&mut row, &display, None);
+        assert_eq!(verify(&row, true), Ok(()));
+        for key in ["samples", "display_ns", "shown", "p95_ms", "display_agrees"] {
+            let mut incomplete = row.clone();
+            incomplete["meter"].as_object_mut().unwrap().remove(key);
+            assert!(verify(&incomplete, true).is_err(), "missing {key}");
+        }
+        for (key, value) in [
+            ("volts", json!(3.157895)), ("written_ns", json!(0)), ("solver_steps", json!(0)),
+            ("presented_ns", json!(1_005_000_001)), ("index", json!(4)), ("ms", json!(4.)),
+        ] {
+            let mut changed = row.clone();
+            changed["meter"]["samples"][4][key] = value;
+            assert!(verify(&changed, true).is_err(), "changed {key}");
+        }
+        row["t1_ns"] = json!(20_100_000_000u64);
+        assert!(verify(&row, true).is_err(), "the end is exclusive");
         let correct = entries[4].answer;
         entries[4].answer.as_mut().unwrap().volts = 3.157895;
         let wrong = summarize(&entries);

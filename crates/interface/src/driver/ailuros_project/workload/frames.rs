@@ -65,6 +65,10 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
         .iter()
         .filter(|f| window.contains(&f.t_presented))
         .collect();
+    // The press lookup below needs an ordered trace and a unique frame per serial.
+    if trace.frames.windows(2).any(|pair| pair[0].serial >= pair[1].serial) {
+        gaps.push("duplicate or unordered frame serials");
+    }
     if known == 0
         || interval["unknown"] != 0
         || known != frames.len() as u64
@@ -72,12 +76,22 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
     {
         gaps.push("the callback counts do not match complete presentation records");
     }
+    // Headless flips at its target or at a later virtual vblank, only
+    // after the fence signalled. A GPU duration alone cannot establish this.
+    if painted && frames.iter().any(|f| {
+        f.t_gpu_done == 0 || f.t_gpu_done < f.t_submitted || f.t_gpu_done > f.t_presented
+            || f.target_vblank == 0 || f.target_vblank > f.t_presented
+            || f.late != (f.t_presented - f.target_vblank > trace.period_ns / 2)
+    }) {
+        gaps.push("inconsistent GPU completion, presentation or deadline");
+    }
     let cpu: Vec<_> = frames.iter().map(|f| f.cpu_ns as f64 / 1e6).collect();
     if cpu.contains(&0.) {
         gaps.push("a frame lacks a Stage CPU sample");
     }
     let mut samples = Vec::new();
     let mut ms = Vec::new();
+    let mut sequences = std::collections::BTreeSet::new();
     for (press, split) in &trace.traces {
         if press.class != InputClass::Button
             || press.stage_only
@@ -86,6 +100,7 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
         {
             continue;
         }
+        sequences.insert(press.seq);
         let frame = split.and_then(|s| {
             let i = trace
                 .frames
@@ -123,6 +138,7 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
     }
     if samples.is_empty()
         || samples.len() != ms.len()
+        || sequences.len() != samples.len()
         || interval["presses"].as_u64() != Some(samples.len() as u64)
     {
         gaps.push("a scripted press lacks its matching presented frame");
@@ -175,6 +191,8 @@ mod tests {
             t_inputs: 201,
             t_built: 202,
             t_submitted: 202,
+            t_gpu_done: 203,
+            target_vblank: 33_000_100,
             cpu_ns: 1_000_000,
             t_flip: 33_000_100,
             t_presented: 33_000_100,
@@ -194,6 +212,21 @@ mod tests {
         let at_limits = report(&interval, &trace, true);
         assert_eq!(at_limits["press_p95_ms"], 33.);
         assert_eq!(at_limits["passed"], true, "{at_limits}");
+        for time in [0, 201, 33_000_101] {
+            trace.frames[0].t_gpu_done = time;
+            assert_eq!(report(&interval, &trace, true)["complete"], false);
+        }
+        trace.frames[0] = frame;
+        trace.traces.push(trace.traces[0]);
+        interval["presses"] = json!(2);
+        assert_eq!(report(&interval, &trace, true)["complete"], false);
+        trace.traces.pop();
+        interval["presses"] = json!(1);
+        trace.frames.push(frame);
+        interval["on_time"] = json!(2);
+        assert_eq!(report(&interval, &trace, true)["complete"], false);
+        trace.frames.pop();
+        interval["on_time"] = json!(1);
         assert_eq!(report(&interval, &trace, false)["complete"], false);
         trace.continuous = true;
         assert_eq!(report(&interval, &trace, true)["passed"], false);
@@ -207,12 +240,15 @@ mod tests {
         interval["on_time"] = json!(0);
         interval["late"] = json!(1);
         trace.frames[0].late = true;
+        assert_eq!(report(&interval, &trace, true)["complete"], false);
+        trace.frames[0].target_vblank -= trace.period_ns;
+        trace.frames[0].t_gpu_done = 17_000_000;
         let late = report(&interval, &trace, true);
         assert_eq!(late["complete"], true);
         assert_eq!(late["passed"], false);
         assert_eq!(late["presses"][0]["latch_ns"], 201);
         assert_eq!(late["presses"][0]["submitted_ns"], 202);
-        assert!(late["presses"][0]["gpu_done_ns"].is_null());
+        assert_eq!(late["presses"][0]["gpu_done_ns"], 17_000_000);
         assert_eq!(late["misses"][0]["serial"], late["presses"][0]["serial"]);
         assert_eq!(late["misses"][0]["late"], true);
         assert_eq!(at_limits["misses"], json!([]));

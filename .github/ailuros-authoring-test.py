@@ -14,6 +14,41 @@ Sample = storage["Sample"]
 waits = runpy.run_path(str(Path(__file__).with_name("ailuros-authoring-waits.py")))
 
 
+class TrialEvidence(unittest.TestCase):
+    def test_profiles_must_be_distinct_and_match_the_recorded_installation(self):
+        features = dict(host="null", instrumented=False, measure=False, heap_audit=False,
+                        test_clock=True, jemalloc=False, placement_test=False, worker_limits={})
+        divider, recipe = "a" * 64, "b" * 64
+        machine = dict(features, scratch_profile=True, build="release", temperature="cold",
+                       cache_state="empty", backend_threads=2, refresh=dict(period_ns=16_666_667),
+                       inputs=[dict(case="ailuros_authoring_cost", sha256=recipe)],
+                       assets={"Divider.ailuros": divider})
+        row = dict(directory="one", temperature="cold", cache_state="empty",
+                   measurement=dict(features, recipe=recipe, divider=divider, threads=2,
+                                    period_ns=16_666_667, staged=[["Divider.ailuros", divider]]))
+        directories = set()
+        check["check_profile"](row, machine, directories, "candidate")
+        with self.assertRaisesRegex(ValueError, "reused"):
+            check["check_profile"](row, machine, directories, "baseline")
+        for change in [dict(host="headless"), dict(build="debug"), dict(cache_state="populated"),
+                       dict(backend_threads=3), dict(scratch_profile=False), dict(heap_audit=True)]:
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "installation"):
+                check["check_profile"](row, dict(machine, **change), set(), "candidate")
+
+    def test_interval_must_match_the_phase_and_raw_clock(self):
+        work = dict(case="ailuros_authoring_cost", workload=check["EDIT"], temperature="warm",
+                    instrumentation="on", t0_ns=1_000_000, t1_ns=3_000_000, ms=2, cpu_ms=1)
+        phase = dict(case=work["case"], elapsed_ms=3, cpu_ms=2)
+        validate = check["check_intervals"]
+        validate([work], [phase], "warm", True, "original")
+        for change in [dict(temperature="cold"), dict(t1_ns=0), dict(ms=0), dict(cpu_ms=-1),
+                       dict(cpu_ms=3), dict(instrumentation="off"), dict(t1_ns=5_000_000, ms=4)]:
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "interval"):
+                validate([dict(work, **change)], [phase], "warm", True, "changed")
+        with self.assertRaisesRegex(ValueError, "interval"):
+            validate([work, work], [phase, phase], "warm", True, "overlap")
+
+
 class ReplayChecks(unittest.TestCase):
     def test_attributes_only_this_edit_and_keeps_failed_calls_and_missing_scheduler_data(self):
         events = list(waits["calls"]([

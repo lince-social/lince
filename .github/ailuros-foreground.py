@@ -8,6 +8,7 @@ reports, including every earlier attempt.
 import argparse
 import json
 import math
+import re
 import statistics
 import sys
 from pathlib import Path
@@ -15,11 +16,16 @@ from pathlib import Path
 CASE = "ailuros_workspace_interaction"
 WORKLOAD = "ailuros.workspace-interaction"
 LIMIT = 1.25
+PERIOD_NS = 16_666_667
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def digest(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
 
 
 def check_room(room, label):
@@ -64,14 +70,20 @@ def check_frames(entry, label, instrumented):
             and math.isclose(f["on_time_fraction"], on / count),
             f"{label}: frame limits, rest or callback trace failed")
     serials = set(f["serials"])
-    require(len(f["serials"]) == len(serials) == count
-            and len(f["misses"]) == len({m["serial"] for m in f["misses"]}) == late
-            and all(m["late"] and m["serial"] in serials for m in f["misses"]),
+    misses = {m["serial"]: m for m in f["misses"]}
+    require(len(f["serials"]) == len(serials) == count and f["serials"] == sorted(serials)
+            and len(f["misses"]) == len(misses) == late
+            and all(m["late"] and m["serial"] in serials
+                    and entry["t0_ns"] <= m["t_presented"] < entry["t1_ns"]
+                    and m["t_submitted"] <= m["t_gpu_done"] <= m["t_presented"]
+                    and 0 < m["target_vblank"] < m["t_presented"] - PERIOD_NS // 2
+                    for m in f["misses"]),
             f"{label}: incomplete callback serials or misses")
     cpu = f["stage_cpu_ms"]
     require(render["complete"] and render["gpu_complete"]
             and len(cpu) == len(render["stage_cpu_ns"]) == len(render["gpu_ns"]) == count
-            and all(t >= 0 and math.isclose(t, ns / 1e6)
+            and all(type(ns) is int and ns > 0 for ns in render["gpu_ns"])
+            and all(type(ns) is int and ns > 0 and math.isclose(t, ns / 1e6)
                     for t, ns in zip(cpu, render["stage_cpu_ns"], strict=True)),
             f"{label}: missing or inconsistent Stage samples")
     median = statistics.median(cpu)
@@ -81,10 +93,24 @@ def check_frames(entry, label, instrumented):
     require(len(presses) == len({p["seq"] for p in presses}) == 200,
             f"{label}: missing or duplicated presses")
     durations = []
+    presentations = {serial: tuple(m[k] for k in (
+        "t_latch", "t_inputs", "t_built", "t_submitted", "t_gpu_done", "t_presented",
+        "covers_input", "target_vblank")) for serial, m in misses.items()}
     for p in presses:
         ns = p["presented_ns"] - p["received_ns"]
+        # Several replies can reach a single frame during the last input drain.
+        # They must agree on that frame's frozen coverage, clocks and presentation.
+        stamp = tuple(p[k] for k in ("latch_ns", "inputs_ns", "built_ns", "submitted_ns",
+                                     "gpu_done_ns", "presented_ns", "covers_input", "target_ns"))
         require(p["serial"] in serials and p["seq"] <= p["covers_input"]
-                and p["received_ns"] <= p["routed_ns"] <= p["answered_ns"] <= p["presented_ns"]
+                and entry["t0_ns"] <= p["received_ns"] <= p["routed_ns"] <= p["answered_ns"]
+                <= p["inputs_ns"] <= p["built_ns"] <= p["submitted_ns"]
+                and type(p["gpu_done_ns"]) is int
+                and p["submitted_ns"] <= p["gpu_done_ns"] <= p["presented_ns"] < entry["t1_ns"]
+                and 0 < p["target_ns"] <= p["presented_ns"]
+                and (p["serial"] in misses) == (p["presented_ns"] - p["target_ns"] > PERIOD_NS // 2)
+                and p["latch_ns"] <= p["inputs_ns"]
+                and presentations.setdefault(p["serial"], stamp) == stamp
                 and math.isclose(p["ms"], ns / 1e6, abs_tol=0.000001),
                 f"{label}: unmatched or inconsistent press {p['seq']}")
         durations.append(ns)
@@ -150,15 +176,16 @@ def paired_rows(case, machine, temp, instrumented):
                 if expected is None:
                     expected = m
                 require(m == expected and m["host"] == machine["host"] == "headless"
-                        and m["period_ns"] == machine["refresh"]["period_ns"] == 16_666_667
+                        and m["period_ns"] == machine["refresh"]["period_ns"] == PERIOD_NS
                         and m["instrumented"] == machine["instrumented"] == instrumented
                         and m["threads"] == machine["backend_threads"]
                         and all(m[k] == machine[k] for k in (
                             "measure", "heap_audit", "test_clock", "jemalloc", "worker_limits",
                             "placement_test")), f"{label}: input, host or build changed")
                 recipe, = machine["inputs"]
-                require(recipe["case"] == CASE and recipe["sha256"] == m["recipe"]
+                require(recipe["case"] == CASE and digest(recipe["sha256"]) and recipe["sha256"] == m["recipe"]
                         and machine["assets"]["Divider.ailuros"] == m["divider"]
+                        and all(digest(value) for _, value in m["staged"])
                         and ["Divider.ailuros", m["divider"]] in m["staged"],
                         f"{label}: recipe or divider changed")
                 entry, = row["workloads"]
@@ -190,16 +217,16 @@ def read_version(report, temp, qualify, cross_check=False):
     require(machine.pop("temperature") == temp, f"expected {temp}")
     require((machine.pop("background") != "none") == (temp == "mixed"), "wrong background")
     require(machine["build"] == "release" and machine["scratch_profile"], "need a scratch release")
-    require(cost["binaries"]["candidate_sha256"], "missing executable identity")
+    require(digest(cost["binaries"]["candidate_sha256"]), "invalid candidate executable identity")
     baseline = []
     if qualify or cross_check:
         require(report["host"] == "headless" and report["instrumentation"] == (
             "on" if qualify else "off"), "wrong presentation or instrumentation mode")
-        require(cost["state"] == "measured" and machine["cache_state"] == "populated",
+        require(cost["state"] == "measured" and not cost["open"] and machine["cache_state"] == "populated",
                 f"{temp}: unqualified cost {cost['open']}")
-        require(cost["binaries"]["baseline_sha256"]
+        require(digest(cost["binaries"]["baseline_sha256"])
                 and cost["binaries"]["candidate_sha256"] != cost["binaries"]["baseline_sha256"],
-                "missing or identical executable identities")
+                "invalid or repeated baseline executable identity")
         rows, baseline = paired_rows(case, machine, temp, qualify)
     else:
         rows = [dict(case, workloads=report["workloads"])]

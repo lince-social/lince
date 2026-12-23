@@ -330,7 +330,7 @@ pub(crate) fn check(
                 background["edges"], background["timer_events"], background["sim_ns"]
             ));
         }
-        if id == "ailuros.meter-response" && row["meter"]["passed"] != true {
+        if id == "ailuros.meter-response" && let Err(reason) = meter::verify(row, instrumented) {
             let meter = &row["meter"];
             let hundred = |xs: &Value| xs.as_array().is_some_and(|xs| xs.len() == 100);
             if meter["first_divergence"].is_number()
@@ -341,7 +341,7 @@ pub(crate) fn check(
                 decided("100 ordered loaded readings matching the display with p95 below 100 ms");
             }
             gaps.push(format!(
-                "meter needs 100 distinct ordered loaded readings and p95 below 100 ms, p95 {} ms, first divergence {}, display agrees {}, display refusal {}",
+                "meter needs 100 distinct ordered loaded readings and p95 below 100 ms: {reason}, p95 {} ms, first divergence {}, display agrees {}, display refusal {}",
                 meter["p95_ms"], meter["first_divergence"], meter["display_agrees"], meter["display_refusal"]
             ));
         }
@@ -392,6 +392,26 @@ pub(crate) fn check(
         }
         if !row["events"].is_u64() || !row["jobs"].is_u64() {
             gaps.push(format!("{id} at line {line} lacks its owner counts"));
+        }
+        // The 25 visits have the same owner counts on null and painted hosts.
+        // A partial script can otherwise agree with its own shorter trace.
+        if id == "ailuros.workspace-interaction" {
+            if row["events"] != 175 || row["jobs"] != 0 || row["presses"] != 200 {
+                if ["events", "jobs", "presses"].iter().all(|k| row[*k].is_u64()) {
+                    decided("25 Workspace visits with 175 events, 200 presses and no jobs");
+                }
+                gaps.push(format!(
+                    "expected 175 Workspace events, 200 presses and no jobs, observed {}, {} and {}",
+                    row["events"], row["presses"], row["jobs"]
+                ));
+            }
+            if painted && (row["render"]["complete"] != true
+                || row["render"]["gpu_complete"] != true
+                || row["frames"]["complete"] != true
+                || row["frames"]["presses"].as_array().map(Vec::len) != Some(200))
+            {
+                gaps.push("the painted Workspace needs all 200 presented presses and Stage and GPU costs for every callback".into());
+            }
         }
         if id == "ailuros.workspace-interaction" && painted && row["frames"]["passed"] != true {
             if row["frames"]["complete"] == true && row["frames"]["passed"] == false {
@@ -553,15 +573,31 @@ mod tests {
         assert_eq!(run["passed"], false);
         let activity = json!({"passed":true, "steps":[{"line":2,"detail":{
             "workload":"ailuros.workspace-interaction","t1_ns":10,"ms":8.,"cpu_ms":4.,
-            "events":1,"jobs":0,"instrumentation":"on"
+            "events":175,"presses":200,"jobs":0,"instrumentation":"on"
         }}]});
         let mut run = activity.clone();
         check(&case, &mut run, true, false);
         assert_eq!(run["passed"], true, "the unpainted script still checks correctness");
         check(&case, &mut run, true, true);
         assert_eq!(run["passed"], false);
-        let mut run = activity;
+        let mut run = activity.clone();
         run["steps"][0]["detail"]["frames"] = json!({"passed":true});
+        check(&case, &mut run, true, true);
+        assert_eq!(run["passed"], false, "a verdict alone supplies no frame evidence");
+        let mut run = activity;
+        let row = &mut run["steps"][0]["detail"];
+        row["frames"] = json!({"passed":true,"complete":true,"presses":vec![json!({"ms":12.}); 200]});
+        row["render"] = json!({"complete":true,"gpu_complete":true});
+        for (key, value) in [
+            ("events", json!(174)), ("presses", json!(199)), ("jobs", json!(1)),
+            ("render", json!({"complete":true,"gpu_complete":false})),
+            ("frames", json!({"complete":true,"passed":true,"presses":[]})),
+        ] {
+            let mut incomplete = run.clone();
+            incomplete["steps"][0]["detail"][key] = value;
+            check(&case, &mut incomplete, true, true);
+            assert_eq!(incomplete["passed"], false, "invalid {key} passed");
+        }
         check(&case, &mut run, true, true);
         assert_eq!(run["passed"], true);
         check(&case, &mut run, false, true);

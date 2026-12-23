@@ -389,6 +389,25 @@ async fn a_loop_without_usage_stops_before_request_129() {
 }
 
 #[tokio::test]
+async fn oversized_tool_batches_cannot_apply_a_partial_edit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut tools = Registry::default();
+    tools.register(CreateFile::new(tmp.path()).unwrap());
+    let provider = Script(Mutex::new(vec![Reply {
+        calls: (0..513)
+            .map(|i| call(&i.to_string(), &format!("example-{i}")))
+            .collect(),
+        ..Default::default()
+    }]));
+    let (_stop, rx) = watch::channel(false);
+    let err = run(&provider, "Be helpful.", vec![], &tools, rx)
+        .await
+        .unwrap_err();
+    assert!(err.contains("512 tool calls"), "{err}");
+    assert!(tmp.path().read_dir().unwrap().next().is_none());
+}
+
+#[tokio::test]
 async fn reported_tokens_stop_follow_up_requests() {
     let tmp = tempfile::tempdir().unwrap();
     let mut tools = Registry::default();
@@ -833,16 +852,28 @@ async fn provider_context_overflow_compacts_and_retries_without_tools() {
     assert_eq!(provider.0.load(std::sync::atomic::Ordering::SeqCst), 3);
 }
 
-struct UsageTrigger(std::sync::atomic::AtomicUsize);
+#[derive(Default)]
+struct UsageTrigger {
+    requests: std::sync::atomic::AtomicUsize,
+    summary_tokens: Option<u64>,
+}
 #[async_trait]
 impl Provider for UsageTrigger {
     async fn compact(
         &self,
         system: &str,
         _: &[Message],
-        _: &dyn fiote::provider::TextOutput,
+        output: &dyn fiote::provider::TextOutput,
     ) -> Result<Option<Vec<Message>>, String> {
         assert_eq!(system, "Pinned owner instructions");
+        if let Some(tokens) = self.summary_tokens {
+            output
+                .usage(nucleus::operation::Usage {
+                    total_tokens: Some(tokens),
+                    ..Default::default()
+                })
+                .await?;
+        }
         Ok(Some(vec![
             Message::Summary {
                 covered: 3,
@@ -858,7 +889,11 @@ impl Provider for UsageTrigger {
         _: &[ToolDefinition],
     ) -> Result<Reply, String> {
         assert_eq!(system, "Pinned owner instructions");
-        if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+        if self
+            .requests
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            == 0
+        {
             let mut usage = nucleus::operation::Usage::request(
                 "fixture".into(),
                 Some(200000),
@@ -886,7 +921,7 @@ impl Provider for UsageTrigger {
 }
 #[tokio::test]
 async fn reported_usage_triggers_compaction_before_the_next_request() {
-    let provider = UsageTrigger(Default::default());
+    let provider = UsageTrigger::default();
     let (_stop, receiver) = watch::channel(false);
     let result = run(
         &provider,
@@ -898,6 +933,29 @@ async fn reported_usage_triggers_compaction_before_the_next_request() {
     .await
     .unwrap();
     assert_eq!(result, "Continued after measured token threshold");
+}
+
+#[tokio::test]
+async fn summary_usage_counts_toward_the_same_turn() {
+    let provider = UsageTrigger {
+        summary_tokens: Some(799_999),
+        ..Default::default()
+    };
+    let (_stop, receiver) = watch::channel(false);
+    let err = run(
+        &provider,
+        "Pinned owner instructions",
+        vec![Message::User("Continue task".into())],
+        &Registry::default(),
+        receiver,
+    )
+    .await
+    .unwrap_err();
+    assert!(err.contains("1000000 reported tokens"), "{err}");
+    assert_eq!(
+        provider.requests.load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
 }
 
 struct CancelLong {

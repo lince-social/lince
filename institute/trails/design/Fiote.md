@@ -717,8 +717,8 @@ One frame holds every page. A 240 px sidebar on the left, one page on the right,
 ### Conversation
 
 ```text
-Search                     +  │ Redesigning Organ                              …
-                              │ Design · Organ Castle, can edit
+Search                     +  │ [De][Re]+ Redesigning Organ                    …
+                              │ Design · Lince tools · Organ Castle, can edit
 Needs you                     │
 [Re]?     Transfer review     │ You                                        10:42
           Research asks you   │ Where does adding a contact get confusing?
@@ -732,9 +732,7 @@ Pinned                        │ [De] Design                                10:
 Recent                        │   Only this group, until you revoke it.
 [Fi]      Morning routine     │                          Decline   Allow here
           Habits              │
-                              │ To  [De] Design, [Re] Research
-                              │ Message…
-Settings                      │ +                                              ↑
+Settings                      │ +  Message…                                    ↑
 ```
 
 `[  ]` is a Fiote and `(  )` a person, overlapping in the build. `◌` turns while a Fiote works, `…` steps while a person writes, `?` waits for you.
@@ -770,8 +768,7 @@ Settings                      │ +                                             
                           │ Research     Model B        ▾     Chat only  ●
                           │
                           │ To  Design, Research
-                          │ Message…
-                          │ +                                              ↑
+                          │ +  Message…                                    ↑
 ```
 
 The caret is in the message. Everything above is already filled in, so the whole path is **+ → type → Enter**. **In** is the Record you came from. Without one it is the Fiote's own threads, and a thread with only people asks for a Record.
@@ -793,6 +790,10 @@ A page with five short sections. Each shows its current answer and opens for the
 5. **Outside access.** Open a connection for another app, copy it, copy its private token, close it. Closing revokes the token.
 
 **Long native turns.** The model can continue through tool calls and context summaries until it returns a final answer, you press Stop, or a guard stops the turn. An active HTTP stream has no elapsed-time deadline. A five-minute gap between reads ends a stalled connection. Tool commands have their own timeout. Each new turn can use up to 128 regular model requests, 256 requests including context operations, and 512 tool calls. Before another request, the runtime checks for one million reported input and output tokens across the turn. A completed request can exceed that threshold. Missing usage still counts toward the request limit. These limits constrain repeated calls and cannot guarantee a currency ceiling. A new message starts a fresh budget. External agent programs control their own model requests.
+
+**Reply length and timing.** Fiote sends the selected reasoning effort when configured on the ChatGPT route. It leaves temperature and the output token limit unset there. Temperature affects sampling. The model can finish a response or request tools, and the harness decides whether to call it again. The GenAI adapter requests up to 4,096 output tokens per call. For a long build, the command tool accepts a timeout of up to six hours and defaults to two minutes. Stopping a turn ends its remaining work. A fresh message can continue from the conversation history.
+
+**Looking up tools.** Call `lince_describe` with `{}` for permitted Lince action names. If the schemas exceed the tool preview limit, keep the list of names in the model's view. Ask for one action by its exact name to see its schema. Project tools such as `run_command` are separate tools. Call them directly when the current thread offers them.
 
 <a id="p-providers"></a>
 
@@ -901,13 +902,12 @@ One closed section is the exception. **Allow one voice action** replaces One-tim
 ### Compact Sand
 
 ```text
-Redesigning Organ           ⤢  …
+[De]+ Redesigning Organ                       ⤢  …
+Design · Commands enabled
 Design                                        10:42
 The first place I had to guess was the page name.
 
-To  Design
-Message…
-+                                                 ↑
++  Message…                                        ↑
 ```
 
 The same conversation bound to one thread, 420 × 520 at first, usable down to 320 × 280. No sidebar and no second title. **⤢** opens the Castle on this thread with the draft and the caret where they were. The asking strip, Stop, call line and **+** work as in the Castle. Placed from the Store without a thread, it shows New thread. At the smallest size the secondary line and time go first. The last lines of text, the message field, Stop and a pending permission never do.

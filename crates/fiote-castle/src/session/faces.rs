@@ -392,7 +392,13 @@ pub(super) fn stack(
             .fixed(size, size),
             Visual::NONE,
         );
-        of(w, square, person, size);
+        let face = of(w, square, person, size);
+        // A tooltip makes the face a separate pointer target. In a stack the
+        // parent button owns the whole hit area, including the initials.
+        // Keep the image name available to accessibility clients.
+        if let Some(handler) = w.rows.handlers.get_mut(&face) {
+            handler.tooltip = None;
+        }
         mark(p, w, square, &person.activity, person.fiote(), size);
     }
     if more > 0 {

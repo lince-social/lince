@@ -174,14 +174,14 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     let changed = w.signal(());
     within(p, w, fields, changed);
     answers(p, w, page, changed, narrow);
-    // To directly above the message, as in a conversation's composer.
+    // A new thread has no editable title yet. Keep To above its draft.
     let composer = w.node(
         page,
         NodeKind::Box,
         LayoutStyle::column().w(Sizing::Fill(1.)).gap(4.),
         Visual::NONE,
     );
-    // The + panel above To, as in a conversation's composer.
+    // Opening the attachment panel leaves the recipient and draft together.
     let adding = w.signal(false);
     add_panel(p, w, composer, adding);
     to_line(p, w, composer, changed);
@@ -755,7 +755,11 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                     line,
                     NodeKind::Box,
                     LayoutStyle::column()
-                        .w(if stacked { Sizing::Fill(1.) } else { Sizing::Fixed(124.) })
+                        .w(if stacked {
+                            Sizing::Fill(1.)
+                        } else {
+                            Sizing::Fixed(124.)
+                        })
                         .clip(),
                     Visual::NONE,
                 );

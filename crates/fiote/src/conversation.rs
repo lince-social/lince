@@ -278,7 +278,21 @@ fn project_result(
             projected["result"][key] = value.clone();
         }
     }
-    if name == "run_command" && details.get("stdout").is_some() {
+    if name == "lince_describe"
+        && details["actions"].is_array()
+        && nucleus::json::encoded_len(&details["actions"])
+            .is_ok_and(|size| size <= TOOL_CONTEXT_BYTES / 2)
+    {
+        // The schemas can put the entire action list in the omitted middle
+        // of the preview. Keep the names the caller can actually use. Respect
+        // the original result's permission filtering and retain the receipt.
+        projected["result"]["actions"] = details["actions"].clone();
+        if let Some(fields) = details.get("record_fields")
+            && nucleus::json::encoded_len(fields).is_ok_and(|size| size <= 4096)
+        {
+            projected["result"]["record_fields"] = fields.clone();
+        }
+    } else if name == "run_command" && details.get("stdout").is_some() {
         for (stream, tail_key) in [("stdout", "stdout_tail"), ("stderr", "stderr_tail")] {
             let tail = details[tail_key].as_str().filter(|tail| !tail.is_empty());
             let text = tail
@@ -315,6 +329,30 @@ fn project_result(
         ));
     }
     Ok(Some(projected))
+}
+
+#[test]
+fn large_describe_results_keep_the_visible_action_catalogue() {
+    let padding = "a".repeat(TOOL_CONTEXT_BYTES);
+    let mut original = json!({"ok": true, "result": {
+        "schema": padding,
+        "actions": ["create-record", "update-record"],
+        "record_fields": ["title"],
+        "instructions": padding,
+    }});
+    let preview = project_result("lince_describe", &original, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(preview["context_truncated"], true);
+    assert_eq!(preview["result"]["actions"], original["result"]["actions"]);
+    assert_eq!(preview["result"]["record_fields"], json!(["title"]));
+    assert!(nucleus::json::encoded_len(&preview).unwrap() < TOOL_CONTEXT_BYTES);
+    // A pathological catalogue must still obey the tool context limit.
+    original["result"]["actions"] = json!([padding]);
+    let bounded = project_result("lince_describe", &original, None)
+        .unwrap()
+        .unwrap();
+    assert!(nucleus::json::encoded_len(&bounded).unwrap() < TOOL_CONTEXT_BYTES);
 }
 
 fn completed_groups(messages: &[Message]) -> Vec<std::ops::Range<usize>> {

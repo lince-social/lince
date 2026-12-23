@@ -227,9 +227,10 @@ for_window [app_id="(?i).*chrom.*"] floating enable
         check_menu("New thread", (700, 348), "580,405 380x70")
         click(401, 276)  # Thread 1
         time.sleep(0.4)
-        # Existing threads use the faces beside the title. Hit the face,
-        # not empty space beside the message field.
-        check_menu("Conversation", (551, 172), "558,216 286x68")
+        # Test both targets. A tooltip on the initials used to intercept
+        # pointer input while clicks on the adjacent plus worked.
+        check_menu("Conversation face", (551, 172), "558,216 286x68")
+        check_menu("Conversation plus", (569, 172), "558,216 286x68")
 
         click(606, 337)   # Connect a provider
         time.sleep(0.4)

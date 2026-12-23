@@ -57,7 +57,8 @@ case "${1:-}" in
         run cargo test --locked -p engine --lib -- presence operation_origin::tests::
         run cargo test --locked -p engine --test calls call_fiote
         run cargo test --locked -p engine --test command_queries
-        run cargo test --locked -p engine --test file_sync_lingua -- large_trail_record institute_farming_references
+        run cargo test --locked -p engine --test file_sync_lingua -- \
+            large_trail_record institute_farming_references a_slug_conflict
         run cargo test --locked -p lince-life --lib karma::commands::
         run cargo test --locked -p transport --features mcp --lib
         run cargo test --locked -p transport --test session fiote_writing

@@ -69,10 +69,12 @@ expect field "Editable text in Sand" absent
 wait rest
 snapshot "answer"
 
-# Model reset leaves Chat only on. Only changing the checkbox restores tools.
-click button "Thread menu" in "Fiote Castle"
-click button "Thread details" in "Thread menu"
+# The access label opens the permissions for this thread. A model reset
+# leaves Chat only on. Only changing the checkbox restores tools.
+wait for button "Chat only" in "Fiote Castle" inside
+click button "Chat only" in "Fiote Castle"
 wait for check "Chat only for Lince Fiote" in "Fiote Castle" checked
+wait for button "Choose project folder" in "Fiote Castle"
 wait for button "Use Fiote's settings again" in "Fiote Castle"
 click button "Use Fiote's settings again" in "Fiote Castle"
 wait gone button "Use Fiote's settings again" in "Fiote Castle"
@@ -83,6 +85,7 @@ click check "Chat only for Lince Fiote" in "Fiote Castle"
 wait for check "Chat only for Lince Fiote" in "Fiote Castle" unchecked
 key Escape
 wait for button "To" in "Fiote Castle" value "Lince Fiote"
+wait for button "Lince tools" in "Fiote Castle" inside
 click field "Message" in "Fiote Castle"
 type "Make a travel card beside our conversation. Group these five pieces together. Use one editable note saying Lisbon. Give the button called Flight its own label to show or hide, Gate 12. Give a second button called Hotel a separate label to show or hide, Room 4. Use those exact texts."
 key Enter

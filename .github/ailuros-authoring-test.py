@@ -1,11 +1,57 @@
 """Exercise the independent paired authoring checker without a performance run."""
 import runpy
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 check = runpy.run_path(str(Path(__file__).with_name("ailuros-authoring-report.py")))
 totals = check["totals"]
 qualify = check["qualify"]
+storage = runpy.run_path(str(Path(__file__).with_name("ailuros-authoring-storage.py")))
+Sample = storage["Sample"]
+
+
+class StorageChecks(unittest.TestCase):
+    def test_reads_some_pressure_and_active_writeback(self):
+        pressure = ("some avg10=51.41 avg60=25.64 avg300=8.31 total=41206274\n"
+                    "full avg10=49.13 avg60=24.27 avg300=7.80 total=40000000\n")
+        memory = "Dirty: 8 kB\nWriteback: 4 kB\nWritebackTmp: 0 kB\n"
+        with patch.object(Path, "read_text", side_effect=[pressure, memory]):
+            sample = storage["snapshot"]()
+        self.assertEqual(sample[1:], (41206274, 51.41, 4))
+        for invalid in ("", pressure.replace("51.41", "nan"), pressure.replace("avg10=", "missing=")):
+            with patch.object(Path, "read_text", side_effect=[invalid, memory]):
+                with self.assertRaises((ValueError, KeyError)):
+                    storage["snapshot"]()
+
+    def test_requires_a_full_quiet_window_after_each_interruption(self):
+        for stalled, avg10, writeback in ((10_000, 0, 0), (0, 1, 0), (0, 0, 4)):
+            with self.subTest(stalled=stalled, avg10=avg10, writeback=writeback):
+                # Nine quiet intervals, a busy interval, then ten quiet ones.
+                series = [Sample(i * 10**9, 0, 0, 0) for i in range(10)]
+                series.append(Sample(10 * 10**9, stalled, avg10, writeback))
+                series.extend(Sample(i * 10**9, stalled, 0.99, 0) for i in range(11, 21))
+                pause = Mock()
+                with redirect_stdout(StringIO()):
+                    self.assertTrue(storage["settled"](30, Mock(side_effect=series), pause))
+                self.assertEqual(pause.call_count, 20)
+
+    def test_quiet_intervals_cannot_mask_recent_pressure(self):
+        series = [Sample(i * 10**9, 41_206_274, 51.41, 0) for i in range(121)]
+        with redirect_stdout(StringIO()):
+            self.assertFalse(storage["settled"](120, Mock(side_effect=series), Mock()))
+
+    def test_busy_or_unverifiable_host_blocks_pairs_and_keeps_correctness(self):
+        for problem in (None, FileNotFoundError(), ValueError("counter reset")):
+            with redirect_stdout(StringIO()):
+                wait = Mock(return_value=False, side_effect=problem)
+                self.assertFalse(storage["ready"]("paired", wait))
+                wait.assert_called_once_with(120)
+                self.assertTrue(storage["ready"]("diagnostic", wait))
+                wait.assert_called_with(30)
+        self.assertTrue(storage["ready"]("paired", Mock(return_value=True)))
 
 
 def comparison(measured):

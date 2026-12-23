@@ -1128,7 +1128,9 @@ fn stop_fiote(p: &Rc<Panel>, w: &mut World, fiote: &str) {
         json!({"thread":thread,"fiote":fiote}),
         |p, w, reply| {
             if reply.is_some() {
-                w.set(p.status, "Stopped".into());
+                // The transcript already marks the interrupted reply. A
+                // global "Stopped" footer would outlive it across threads.
+                w.set(p.status, "".into());
             }
         },
     );

@@ -393,12 +393,9 @@ pub(super) fn stack(
             Visual::NONE,
         );
         let face = of(w, square, person, size);
-        // A tooltip makes the face a separate pointer target. In a stack the
-        // parent button owns the whole hit area, including the initials.
-        // Keep the image name available to accessibility clients.
-        if let Some(handler) = w.rows.handlers.get_mut(&face) {
-            handler.tooltip = None;
-        }
+        // The face's only handler is its tooltip. Even an empty handler
+        // adds a hit region over the parent button. Keep the image semantics.
+        w.rows.handlers.remove(&face);
         mark(p, w, square, &person.activity, person.fiote(), size);
     }
     if more > 0 {

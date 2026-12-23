@@ -1031,11 +1031,9 @@ fn guidance(tool: &str) -> Option<&'static Install> {
     install::install(capability)
 }
 
-/// The self-test of the selected `tool`: the granted `program`, selected for every reviewed
-/// adapter that runs a program of that name and retested at the `version` the builder stated.
-/// It passes only when the program is there and every such adapter was reviewed against that
-/// version. Nothing is executed: running the tool is the confined worker's, never this view's.
-fn self_test(tool: &str, program: &Path, version: Option<&str>) -> Result<String, String> {
+/// Check the local grant and the list of compatible versions without executing anything.
+/// Only a confined self-test can establish what the program reports and what it computes.
+fn review_installation(tool: &str, program: &Path, version: Option<&str>) -> Result<String, String> {
     let version = version
         .map(str::trim)
         .filter(|v| !v.is_empty())
@@ -1066,14 +1064,7 @@ fn self_test(tool: &str, program: &Path, version: Option<&str>) -> Result<String
             ));
         }
     }
-    Ok(format!(
-        "{tool} {version} passed its self-test for {}",
-        adapters
-            .iter()
-            .map(|adapter| adapter.id)
-            .collect::<Vec<_>>()
-            .join(", ")
-    ))
+    Ok(adapters.iter().map(|adapter| adapter.id).collect::<Vec<_>>().join(", "))
 }
 
 /// Installation grants are shared across this World. Stop every affected
@@ -1136,7 +1127,7 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
         return view.say(w, format!("Select a local {tool} installation first."));
     };
     let reviewed = experiment_worker::program_of(w, &source).and_then(|program| {
-        self_test(tool, &program, provider.version.as_deref()).map(|words| (program, words))
+        review_installation(tool, &program, provider.version.as_deref()).map(|words| (program, words))
     });
     let (program, reviewed) = match reviewed {
         Ok(found) => found,
@@ -1145,7 +1136,7 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
     let Some(input) = known::input_of(tool) else {
         // A version review alone proves nothing about the program: no pass without a run.
         let why = format!(
-            "{reviewed}, but this build has no known-answer run for {tool}, so it cannot pass"
+            "This build has no known-answer run for {tool}, so it cannot pass"
         );
         return tested(w, view, tool, &source, Err(why));
     };
@@ -1171,6 +1162,7 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
         path: program,
         version: provider.version.clone().unwrap_or_default(),
     };
+    let version = mine.version.clone();
     // Every program the run needs, resolved here, on the Content thread, from its grant.
     let run = match tool {
         "ngspice" => known::Known::Ngspice(mine),
@@ -1240,7 +1232,8 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
                 for ((path, _), fingerprints) in programs.iter().zip(&pins) {
                     fingerprints.verify(path)?;
                 }
-                Ok((format!("{reviewed}, and {answer}"), pins[0].clone()))
+                let message = format!("{tool} {version} passed its self-test for {reviewed}, and {answer}");
+                Ok((message, pins[0].clone()))
             })();
             poster.post(move |w: &mut World| {
                 if let Some(view) = super::view_of(w, item) {
@@ -1605,25 +1598,24 @@ mod tests {
         assert!(providers.admits("ngspice").is_err());
     }
 
-    /// The self-test passes only for a program that is there, at a version every adapter running
-    /// it was reviewed against; each other case fails with its reason.
+    /// This review checks the stated version without running the granted program.
     #[test]
-    fn the_self_test_retests_the_granted_program_at_its_stated_version() {
+    fn installation_review_rejects_unlisted_versions_before_execution() {
         let dir = tempfile::tempdir().expect("a folder");
         let ngspice = dir.path().join("ngspice");
         std::fs::write(&ngspice, b"stand-in bytes; never executed").expect("written");
-        let passed = self_test("ngspice", &ngspice, Some("44.2")).expect("44.2 is reviewed");
-        assert!(passed.contains("ngspice.batch"), "{passed}");
-        let unreviewed = self_test("ngspice", &ngspice, Some("43")).expect_err("43 is not");
+        let passed = review_installation("ngspice", &ngspice, Some("44.2")).expect("44.2 is reviewed");
+        assert_eq!(passed, "ngspice.batch");
+        let unreviewed = review_installation("ngspice", &ngspice, Some("43")).expect_err("43 is not");
         assert!(unreviewed.contains("not a version"), "{unreviewed}");
-        assert!(self_test("ngspice", &ngspice, None).is_err(), "an unstated version");
+        assert!(review_installation("ngspice", &ngspice, None).is_err(), "an unstated version");
         assert!(
-            self_test("ngspice", &dir.path().join("absent/ngspice"), Some("44.2")).is_err(),
+            review_installation("ngspice", &dir.path().join("absent/ngspice"), Some("44.2")).is_err(),
             "a program that is not there"
         );
         let wrong = dir.path().join("sh");
         std::fs::write(&wrong, b"x").expect("written");
-        assert!(self_test("ngspice", &wrong, Some("44.2")).is_err(), "another program's name");
-        assert!(self_test("native", &ngspice, Some("44.2")).is_err(), "no adapter runs it");
+        assert!(review_installation("ngspice", &wrong, Some("44.2")).is_err(), "another program's name");
+        assert!(review_installation("native", &ngspice, Some("44.2")).is_err(), "no adapter runs it");
     }
 }

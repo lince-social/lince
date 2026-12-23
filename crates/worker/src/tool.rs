@@ -187,6 +187,9 @@ pub mod kicad;
 pub mod ngspice;
 pub mod openroad;
 pub mod profile;
+mod version;
+
+pub use version::prepare_version;
 
 use profile::Provider;
 
@@ -811,6 +814,7 @@ pub fn adapter(id: &str) -> Option<&'static Adapter> {
 #[derive(Debug)]
 pub struct Invocation {
     adapter: &'static Adapter,
+    version_probe: bool,
     dir: PathBuf,
     input_dir: PathBuf,
     output_dir: PathBuf,
@@ -1221,6 +1225,7 @@ fn folders(
     }
     let made = Invocation {
         adapter,
+        version_probe: false,
         input_dir: dir.join("in"),
         output_dir: dir.join("out"),
         hold_dir: dir.join("hold"),
@@ -1683,7 +1688,8 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     // Icarus starts its own helpers from its installation's helper directory, which differs per
     // distribution and per store path: it is found beside the selected program and granted, or
     // the run is refused here, before a lease and before anything starts.
-    let icarus_files = if adapter.id == icarus::COMPILE.id || adapter.id == icarus::SIMULATE.id
+    let icarus_files = if adapter.id == icarus::COMPILE.id
+        || (adapter.id == icarus::SIMULATE.id && !inv.version_probe)
         || adapter.id == icarus::ELABORATE.id
     {
         match icarus::bind(adapter, &program, &inv.input_dir, &mut argv) {
@@ -1971,6 +1977,20 @@ pub fn interpret(
                         String::new()
                     }
                 ));
+            }
+            if inv.version_probe {
+                if report.stdout_truncated || report.stderr_truncated {
+                    return Outcome2::Failed(format!("{} version output was truncated", adapter.program));
+                }
+                return match version::check(
+                    adapter.program,
+                    version.as_deref().unwrap_or_default(),
+                    &report.stdout,
+                    &report.stderr,
+                ) {
+                    Ok(()) => completed(Vec::new(), lines),
+                    Err(why) => Outcome2::Failed(why),
+                };
             }
             // A verdict the Record reads from standard output: the shim captured it to a file, and
             // it becomes the declared output here. A capture that was cut at the cap is not a

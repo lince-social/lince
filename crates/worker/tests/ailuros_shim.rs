@@ -34,6 +34,8 @@
 
 #[path = "ailuros_shim/icarus_installation.rs"]
 mod icarus_installation;
+#[path = "ailuros_shim/provider_versions.rs"]
+mod provider_versions;
 
 use std::fs;
 use std::os::unix::process::ExitStatusExt;

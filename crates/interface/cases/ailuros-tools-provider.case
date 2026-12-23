@@ -31,7 +31,31 @@ wait for group "Tools" in "Ailuros Project"
 click button "Select ngspice for job.ngspice" in "Ailuros Project"
 wait for label "Local installation" in "Ailuros Project" value "ngspice · none selected"
 wait for label "Tool availability" in "Ailuros Project" value "ngspice · serves job.ngspice · versions 44, 44.2, 45, 45.2 · provider not detected · verified false · self-test never run · rights *, redistribution not bundled · no local ngspice installation has been selected here"
+# The digest matches. A different reviewed release must still fail and block dispatch.
 click field "Installation version" in "Ailuros Project"
+key Ctrl+A
+type "45"
+click button "Select local installation" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/tools/ngspice"
+key Enter
+wait for label "Chosen" in "File picker" value "ngspice"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Local installation" in "Ailuros Project" value "ngspice · ngspice, granted through the file picker"
+click field "Reference digest" in "Ailuros Project"
+digest "tools/ngspice"
+click button "Verify provider" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The selected ngspice bytes match the stated reference*"
+click button "Run self-test" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The ngspice self-test failed: *ngspice reports 45.2, but the selected version is 45"
+wait for label "Tool availability" in "Ailuros Project" value "ngspice · * · self-test failed at * · the selected ngspice installation has not passed its self-test since it changed"
+click button "Clear local installation" in "Ailuros Project"
+wait for label "Local installation" in "Ailuros Project" value "ngspice · none selected"
+
+click field "Installation version" in "Ailuros Project"
+key Ctrl+A
 type "45.2"
 click button "Select local installation" in "Ailuros Project"
 wait for field "Location" in "File picker"
@@ -45,6 +69,7 @@ wait for label "Local installation" in "Ailuros Project" value "ngspice · ngspi
 click button "Run self-test" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Verify the ngspice installation against a reference first.*"
 click field "Reference digest" in "Ailuros Project"
+key Ctrl+A
 digest "tools/ngspice"
 click button "Verify provider" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "The selected ngspice bytes match the stated reference*"
@@ -79,6 +104,33 @@ wait for label "Tool availability" in "Ailuros Project" value "iverilog · * · 
 click button "Select vvp for icarus.simulate" in "Ailuros Project"
 wait for label "Local installation" in "Ailuros Project" value "vvp · none selected"
 wait for label "Tool availability" in "Ailuros Project" value "vvp · serves icarus.simulate · runs what iverilog compiled · versions 12.0, 13.0 · *"
+# The digest matches. A different reviewed release must still fail and block dispatch.
+click field "Installation version" in "Ailuros Project"
+key Ctrl+A
+type "13.0"
+click button "Select local installation" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/tools/bin/vvp"
+key Enter
+wait for label "Chosen" in "File picker" value "vvp"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Local installation" in "Ailuros Project" value "vvp · vvp, granted through the file picker"
+click field "Reference digest" in "Ailuros Project"
+key Ctrl+A
+digest "tools/bin/vvp"
+click button "Verify provider" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The selected vvp bytes match the stated reference*"
+click button "Run self-test" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The vvp self-test failed: *vvp reports 12.0, but the selected version is 13.0"
+wait for label "Tool availability" in "Ailuros Project" value "vvp · * · self-test failed at * · the selected vvp installation has not passed its self-test since it changed"
+click button "Clear local installation" in "Ailuros Project"
+wait for label "Local installation" in "Ailuros Project" value "vvp · none selected"
+
+click field "Installation version" in "Ailuros Project"
+key Ctrl+A
+type "12.0"
 click button "Select local installation" in "Ailuros Project"
 wait for field "Location" in "File picker"
 click field "Location" in "File picker"

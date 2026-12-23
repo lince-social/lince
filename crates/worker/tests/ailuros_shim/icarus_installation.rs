@@ -66,6 +66,11 @@ fn relocated_icarus_uses_only_its_own_helpers() {
             fs::copy(entry.path(), helpers.join(entry.file_name())).unwrap();
         }
     }
+    let version = std::env::var("LINCE_ICARUS_VERSION").unwrap();
+    let other = if version == "13.0" { "12.0" } else { "13.0" };
+    for name in ["iverilog", "vvp"] {
+        super::provider_versions::check_release(&bin.join(name), &version, other);
+    }
     let source = b"module lince_top(input a, output q); assign q = ~a; endmodule";
     let private = helpers.join("private.txt");
     fs::write(&private, b"not a module").unwrap();

@@ -90,7 +90,7 @@ pub fn engine(adapter: &Adapter) -> Option<&'static str> {
 
 /// The versions this adapter was reviewed against. KiCad 10.0 is the project source format the
 /// trail selected.
-const REVIEWED: &[&str] = &["10.0", "10.0.0", "10.0.1"];
+const REVIEWED: &[&str] = &["10.0", "10.0.0", "10.0.1", "10.0.3"];
 
 /// What a reader may take in. A document past any of these is refused unread.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

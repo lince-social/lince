@@ -17050,6 +17050,21 @@
      "tolerance": "exact counts and format checks",
      "evidence": "The Actions FPGA reference log records executable digests, tool results and the first failing comparison.",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Require the selected Icarus runtime before admitting a simulation",
+     "kind": "process",
+     "test": {
+      "case": "ailuros_tools_provider"
+     },
+     "positive": "Verify both programs and run the adder",
+     "failure": "State a different reviewed vvp version with the right digest",
+     "expected": "The runtime stays unavailable until its stated release and answer agree",
+     "independent": "Pinned runtime package and the known adder outputs",
+     "units": "program releases and dispatch status",
+     "tolerance": "exact",
+     "evidence": "Installed tool selections, version notices, self-test results and availability in the drive report",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
    "optional": "A purchased compute implementation remains available. Required when the configuration selects this logic capability."
@@ -17513,6 +17528,24 @@
      "units": "GPIO, V, mV",
      "tolerance": "Exact path and pin matches. A 3.3 V domain exceeds 1800 mV.",
      "evidence": "The changed connector member and the indicator's voltage diagnostic.",
+     "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
+    },
+    {
+     "claim": "Match the recorded compiler and runtime releases to the selected Icarus programs",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/worker/tests/ailuros_shim/icarus_installation.rs",
+       "name": "relocated_icarus_uses_only_its_own_helpers"
+      }
+     },
+     "positive": "Elaborate, compile and simulate an inverter with a second installation still available",
+     "failure": "Declare another reviewed release for either program, mix providers, remove the preprocessor, change or redirect a module and attempt to read an unrelated file",
+     "expected": "The six VPI modules come from the selected installation, the output changes from one to zero and the invalid operations are refused",
+     "independent": "Package release, inverter truth table and canonical module paths",
+     "units": "logic levels and module paths",
+     "tolerance": "exact",
+     "evidence": "Worker assertions on the compiled module list, VCD transitions, fingerprints and access refusals",
      "limits": "r_3VC6F07RFZD0T2Y53G0ZQ39WSR"
     }
    ],
@@ -19291,7 +19324,7 @@
    "module": "crates/interface/src/driver/ailuros_project/tools.rs",
    "ui": "Workspace → Ailuros Project Castle → Tools",
    "capability": "tool providers and self-test",
-   "fixture": "generated in the test from fixed inputs; no external fixture",
+   "fixture": "Tools picker, verified Debian simulation packages and the tools shell KiCad CLI",
    "claims": [
     {
      "claim": "Each row states versions, rights and the last self-test",
@@ -19312,18 +19345,18 @@
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     },
     {
-     "claim": "A picked installation starts unverified and is retested",
+     "claim": "Review the installation before execution",
      "kind": "process",
      "test": {
       "rust": {
        "file": "crates/interface/src/driver/ailuros_project/tools.rs",
-       "name": "the_self_test_retests_the_granted_program_at_its_stated_version"
+       "name": "installation_review_rejects_unlisted_versions_before_execution"
       }
      },
-     "positive": "the self-test verifies the stated version",
-     "failure": "a wrong version is refused",
-     "expected": "verified at the stated version",
-     "independent": "the program's own version output",
+     "positive": "Select a local program at a listed version",
+     "failure": "Reject an absent file, wrong program name or missing or unlisted version",
+     "expected": "Only a reviewed selection reaches the confined test",
+     "independent": "The adapter list and a stand-in file that is never executed",
      "units": "none",
      "tolerance": "exact",
      "evidence": "the test output",
@@ -19357,12 +19390,42 @@
       }
      },
      "positive": "Elaborate, compile and simulate an inverter with a second installation still available",
-     "failure": "Mix providers, remove the preprocessor, change or redirect a module and attempt to read an unrelated file",
+     "failure": "Declare another reviewed release for either program, mix providers, remove the preprocessor, change or redirect a module and attempt to read an unrelated file",
      "expected": "The six VPI modules come from the selected installation, the output changes from one to zero and the invalid operations are refused",
-     "independent": "Inverter truth table and the chosen installation's canonical module paths",
+     "independent": "Package release, inverter truth table and canonical module paths",
      "units": "logic levels and module paths",
      "tolerance": "exact",
      "evidence": "Worker assertions on the compiled module list, VCD transitions, fingerprints and access refusals",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Check the selected simulator versions even when the bytes match",
+     "kind": "process",
+     "test": {
+      "case": "ailuros_tools_provider"
+     },
+     "positive": "Correct the version and rerun the divider and adder",
+     "failure": "Use a different reviewed version for ngspice and vvp with the correct digests",
+     "expected": "The failing provider stays unavailable until the actual release passes",
+     "independent": "Pinned Debian packages and the known divider and adder answers",
+     "units": "program releases and dispatch status",
+     "tolerance": "exact",
+     "evidence": "Installed tool selections, version notices, self-test results and availability in the drive report",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Verify the exact KiCad patch version",
+     "kind": "process",
+     "test": {
+      "case": "ailuros_kicad_check"
+     },
+     "positive": "Run the Divider netlist check after correcting the selected release",
+     "failure": "Declare KiCad 10.0.1 with the digest of 10.0.3",
+     "expected": "The worker rejects the mismatch and permits the corrected installation",
+     "independent": "Version and digest of the KiCad executable in the tools shell",
+     "units": "program releases and dispatch status",
+     "tolerance": "exact",
+     "evidence": "Installed tool selections, version notices, self-test results and availability in the drive report",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],

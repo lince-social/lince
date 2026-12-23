@@ -130,13 +130,26 @@ impl Known {
                 }
                 Ok("One SB_LUT4 implements the two-input XOR.".into())
             }
-            Known::Ngspice(program) => ngspice(&program, shim),
-            Known::Icarus { iverilog, vvp } => icarus(&iverilog, &vvp, shim),
+            Known::Ngspice(program) => {
+                check_version("ngspice", &program, shim)?;
+                ngspice(&program, shim)
+            }
+            Known::Icarus { iverilog, vvp } => {
+                check_version("iverilog", &iverilog, shim)?;
+                check_version("vvp", &vvp, shim)?;
+                if iverilog.version != vvp.version {
+                    return Err("Select the same release of iverilog and vvp.".into());
+                }
+                icarus(&iverilog, &vvp, shim)
+            }
             Known::Kicad {
                 program,
                 sheet,
                 project,
-            } => kicad_cli(&program, sheet, project, shim),
+            } => {
+                check_version("kicad-cli", &program, shim)?;
+                kicad_cli(&program, sheet, project, shim)
+            }
             Known::Cargo(program) => cargo_build(&program, shim),
             Known::Espflash(program) => espflash(&program, shim),
             Known::Esptool(program) => esptool(&program, shim),
@@ -313,6 +326,17 @@ endmodule
         .get("pixels.vcd")
         .ok_or("vvp ran but wrote no trace")?;
     adder_answer(&String::from_utf8_lossy(trace))
+}
+
+/// Verify the selected binary inside the same confinement as the known-answer run.
+/// The caller checks the installation fingerprints across both operations.
+fn check_version(name: &str, program: &Program, shim: &Path) -> Result<(), String> {
+    let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder could be made: {e}"))?;
+    let invocation = tool::prepare_version(name, scratch.path()).map_err(|e| e.words())?;
+    let cancel = Cancel::new().map_err(|e| format!("no cancel channel could be made: {e}"))?;
+    execute(invocation.adapter(), invocation, program, shim, scratch.path(), &cancel)
+        .map(|_| ())
+        .map_err(RunError::words)
 }
 
 /// One confined run of `adapter` by `program` on `inputs`: the bytes of every adopted output.

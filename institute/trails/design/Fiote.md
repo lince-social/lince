@@ -2,21 +2,13 @@
 
 <a id="stage-0"></a>
 
-## Resume here · 22 December 2026
+## Resume here · 23 December 2026
 
-**Next turn is a review.** The owner will say when the builds are ready. The seven agreed fixes are on [`main` at `7e74bc903`](https://github.com/lince-social/lince/commit/7e74bc903e3a5bb451b26c18f75677e153127bce). Collect the three runs below, any local results the owner identifies and [the matching binaries](#run). No local build was requested from the owner. Reuse these binaries for independent checks, including failure paths. Continue everything unaffected by a failure. Bring back **one report** of findings, evidence, proposed fixes and remaining unknowns. Discuss it with the owner before another code change.
+The [Wayland checks](#wayland-checks) now use the installed or downloaded desktop executable with a fresh Cell. The [latest results](#wayland-results) cover the clipboard, browser handoff and both recipient menus. For the next review, match the two Fiote runs and the release to the commit containing the menu height fix. Repeat the window test and verify that the last row in **New thread → To** is fully visible. Live ChatGPT authorization still needs the account holder.
 
 **Acceptance goal.** I can configure a provider, choose a model, talk to an agent in a thread, ask Fiote to build an editable component beside me, change it myself and ask for another change without losing mine. The thread should tell me what actually happened. The component and its controls must survive reopening. Codex and native Fiote should each be able to set up the same test cycle through Lince.
 
-| Run on `main`, attempt 1 | What to collect | Last observation at 16:55 UTC on 22 December |
-|---|---|---|
-| [Fiote checks · 51109168279](https://github.com/lince-social/lince/actions/runs/51109168279) | Six job logs, interface executable, ACP peer, built-in report, drawings and examples | Check, Cell, coverage, Castle and interface passed. Cases was running. |
-| [Optimized desktop · 51109178491](https://github.com/lince-social/lince/actions/runs/51109178491) | Full Linux app, checksums, matching peer and separate drawing evidence | Running |
-| [Release Build · 51109144517](https://github.com/lince-social/lince/actions/runs/51109144517) | Normal packaged Linux binary and build identity. Check publication separately. | Running |
-
-Refresh those observations once on return. The two Fiote dispatches deliberately skip each other’s jobs. The release workflow packages the app independently. A successful build can skip publication if `main` advances first. Read the run artifact when that happens. **Do not dispatch a duplicate while an existing run is usable.**
-
-Merge `b79df89b6` brought the owner’s [testing instructions](../../../AGENTS.md) into the same history as `7e74bc903`. This handoff and those instructions are the only changes since that candidate. The documentation push to `main` triggers another release build. Keep the three runs above together for the review and use the full SHA in [the commands](#run) for their artifacts. Follow the [personal workflow](#personal-workflow) for the next round.
+Collect each run once and keep the artifacts from one revision together. The two Fiote dispatches deliberately skip each other’s jobs. Check release publication separately. If main advances before publication, use the run artifact. Follow the [testing instructions](../../../AGENTS.md) and the [personal workflow](#personal-workflow).
 
 [Prior observations and limits](#round-evidence) · [Test commands](#run) · [Remaining F4 checks](#remaining) · [Calls](#call-checks) · [Where to debug](#code) · [How to report](#results)
 
@@ -42,7 +34,7 @@ The [literal request parser](../../../crates/fiote/src/runtime/wording/request.r
 
 ### Previous round and shared features
 
-- [ ] Review the [Fiote suite](../../../.github/test-fiote.sh) in the already dispatched [checks run](https://github.com/lince-social/lince/actions/runs/51109168279). Check the Cell, Castle, interface, coverage, compile and example jobs. The new tests include selected Record writes, Karma authorization, pairing, call routing, audio transport and simulated Realtime replies. A main push alone does not dispatch that workflow.
+- [x] Reviewed the [Fiote suite](../../../.github/test-fiote.sh) in the [completed run](https://github.com/lince-social/lince/actions/runs/51199057572). The Cell, Castle, interface, coverage, compile and example jobs passed. The new tests include selected Record writes, Karma authorization, pairing, call routing, audio transport and simulated Realtime replies. A main push alone does not dispatch that workflow.
 - [ ] Repeat the [ten existing checks](#remaining) for account setup, providers, threads, components and speech. Include a non-OpenAI provider, a real agent program, switching models, restarting the Cell and reopening a component offline.
 - [ ] In a disposable Unix Cell, pair Codex through **Fiote → Settings → MCP**. Try a second client with JSON. Verify the advertised permissions and private configuration, restart the Cell, edit access, reject stale revisions, disconnect, reconnect and revoke a live client. Check that activity excludes prompts, tool arguments, results and tokens.
 - [ ] Have both native Fiote and the paired client set up a harmless Command with a Frequency and Karma Rule. Verify a real local completion, cancellation, failure and retry against the same status Records. Check Protein quantities `0`, `1` and `-1`, receipt reuse and preservation of prior evidence. Repeat with restricted grants and prove that a saved rule cannot bypass them. Follow the [personal workflow](#personal-workflow) for installation-specific work.
@@ -159,10 +151,11 @@ Use Bash from the repository root with GitHub CLI access to the repository, `jq`
 
 ```bash
 repo=lince-social/lince
-sha=7e74bc903e3a5bb451b26c18f75677e153127bce
-checks=51109168279
-trial=51109178491
-release=51109144517
+# Last completed review. Replace all four values together for the next candidate.
+sha=1ac66959f87a8bb4076c73ac88da61dbde592a77
+checks=51199057572
+trial=51199063484
+release=51199040455
 git status -sb
 git rev-parse HEAD
 git diff --name-only "$sha" --
@@ -221,6 +214,23 @@ find "$out" -type f \( -name fiote-cases.json -o -name fiote-pictures.json -o -n
 **Choose a binary.** Start with `bin="$out/desktop/lince"` for live testing. Use `bin="$out/interface/lince-interface"` for quick scripted reproduction. The normal package is `bin="$out/release/lince/bin/lince"`. Compare the packaged and trial hashes before deciding which scenarios to repeat. `lince-acp-test-agent` is a scripted external program used for agent cases. It is separate from the desktop executable. Both the optimized app and interface include the `drive` command. Neither requires installing the candidate over the owner’s Lince.
 
 On NixOS, if the downloaded ELF needs a local loader, use `patchelf` from a Nix shell on the downloaded copy only. Copy the interpreter and RPATH from a working native Lince binary built for this machine. Make Vulkan available to the headless host through the local Vulkan loader and driver libraries. Record any local patch, GPU and driver. Keep GitHub authentication outside the disposable Lince session.
+
+<a id="wayland-checks"></a>
+
+### Check a real window and another clipboard client on Linux
+
+Run [wayland.py](evidence/fiote/wayland.py) from the repository root with a windowed `lince` binary. It starts private headless Sway at 1440 × 960, supplies a temporary HOME, XDG directories and Cell, and drives the window with the existing virtual pointer and `wtype`. It uses `grim` to compare menu regions and `wl-copy` and `wl-paste` to check both directions. The opening steps assume a fresh desktop and default layout.
+
+Use Sway, wtype, grim, wl-clipboard and Python 3 on PATH. On NixOS, enter `nix shell nixpkgs#sway-unwrapped nixpkgs#wtype nixpkgs#grim nixpkgs#wl-clipboard` if needed. Set `bin` to the executable or its launcher. If the host Mesa needs a newer glibc than the binary, select a matching Vulkan driver in the launcher. The review used the interface shell’s Mesa lavapipe driver.
+
+```bash
+nix develop .#interface -c env CARGO_TARGET_DIR="$PWD/target" \
+  cargo build --locked -p lince-compositor --features demo --bin virtual-pointer
+nix develop .#interface -c python3 -B institute/trails/design/evidence/fiote/wayland.py \
+  "$bin" "$PWD/target/debug/virtual-pointer"
+```
+
+The test sets a private bus address with no portal to exercise the fallback launcher. The default test compares hashes of the URL handed to the launcher, the system clipboard and **Open again**. Add `--chromium` with Chromium and xdg-utils installed to run real `xdg-open`, read the address bar and paste into a second browser window. Chromium uses an isolated profile with a closed proxy and disabled name resolution. The walk cancels the pending login. For a live check, use a separate test Cell on the desktop and let the account holder complete authorization.
 
 ### Run the full suite on one executable
 
@@ -352,6 +362,19 @@ nix develop .#interface -c env CARGO_TARGET_DIR="$PWD/target" \
 ```
 
 <a id="round-evidence"></a>
+
+<a id="wayland-results"></a>
+
+### 23 December 2026 UTC · Clipboard, browser and recipient menus
+
+[Candidate `1ac66959f`](https://github.com/lince-social/lince/commit/1ac66959f87a8bb4076c73ac88da61dbde592a77) passed all six [Fiote jobs](https://github.com/lince-social/lince/actions/runs/51199057572), the [optimized desktop trial](https://github.com/lince-social/lince/actions/runs/51199063484) and the [release build](https://github.com/lince-social/lince/actions/runs/51199040455). Both reports passed 31/31 logic cases (2,768 steps) and 68/68 rendering cases (6,921 steps). The Linux x86-64 trial and release executables had different hashes. Both were verified and tested on NixOS using copies with the local ELF loader and runtime library paths. Local tests passed for the Castle (40), Stage clipboard (7) and verifier (4). The Castle’s formatting check still reports prior differences. Strict Clippy reported 22 issues in unchanged files.
+
+| Check | Result |
+|---|---|
+| External clipboard | The installed `f3e7472cb` failed store copy, paste then type and copy back, and **Copy link**. The trial and release passed all three with private Wayland clients. |
+| Browser | Real `xdg-open` launched isolated Chromium on both revisions. Only the candidate passed the separate paste check. In a separate test with a simulated portal, cancellation stopped the launch and a failed request used the fallback. The owner’s report of a missing tab did not reproduce with the isolated browser. Live authorization and the owner’s desktop routing remain unverified. |
+| Recipient menus | A second click and Escape closed both menus. New thread allocated 112 px for three rows and omitted two 8 px gaps. The new 128 px height fits the last row. Clicking its bottom edge failed with the previous calculation and passed with the correction. Verify the changed pixels on the next desktop build. |
+| Discovery | On the local build, typing `astr` found a model served by a loopback Ollama fixture. Adding a second model and clicking **Refresh models** made it selectable. The fixture received the selected ID and returned a streamed reply. OpenRouter reached the key field. Live provider credentials and real inference were outside this run. |
 
 ### 22 December 2026 UTC · Evidence for the next review
 

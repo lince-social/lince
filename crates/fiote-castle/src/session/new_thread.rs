@@ -414,6 +414,8 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     });
 }
 
+const CHOICE_HEIGHT: f32 = 34.;
+
 /// The picker of who answers the new thread: Automatic, then each Fiote, on or off; a Fiote that
 /// cannot answer says so. Automatic alone, or any Fiotes.
 fn picker(
@@ -481,7 +483,9 @@ fn picker(
         });
         col
     };
-    let height = (10. + 34. * (count + 1) as f32).min(360.);
+    // The stack starts with Automatic. Each Fiote adds a gap and another row.
+    let height =
+        (10. + CHOICE_HEIGHT + count as f32 * (look::COLUMN_GAP + CHOICE_HEIGHT)).min(360.);
     popover(w, anchor, "To", [320., height], build, Some(closed))
 }
 
@@ -500,7 +504,7 @@ fn choice(
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .min_h(34.)
+            .min_h(CHOICE_HEIGHT)
             .pad_xy(6., 2.)
             .gap(8.)
             .align(Align::Start, Align::Centre),
@@ -1374,6 +1378,37 @@ mod tests {
         stage.w().set(p.dashboards, Some(status(true)));
         stage.pump();
         assert!(stage.find(Role::Button, button).is_none());
+    }
+
+    #[test]
+    fn the_last_new_thread_recipient_is_fully_clickable_without_scrolling() {
+        let mut stage = test_stage(
+            [640., 380.],
+            Rc::new(|w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                p.data.replace(Some(Arc::new(Status {
+                    visible: json!({"fiotes":[
+                        {"record":"design","title":"Design"},
+                        {"record":"review","title":"Review"}
+                    ]}),
+                    tokens: BTreeMap::new(),
+                })));
+                let changed = w.signal(());
+                to_line(&p, w, root, changed);
+            }),
+        );
+        stage.click(Role::Button, "To").unwrap();
+        let last = stage.find(Role::Button, "Review").unwrap();
+        // StageDouble leaves placement of popups to the test.
+        let popup = stage.w().rows.item[last as usize];
+        let size = stage.w().item_size(popup);
+        let item = stage.items.get_mut(&popup).unwrap();
+        item.pos = [0., 50.];
+        item.size = size;
+        item.level = lince_content::vocab::Lod::Live;
+        let [x, y, width, height] = stage.node_rect(last).unwrap();
+        stage.click_at([x + width / 2., y + height - 1.]);
+        assert_eq!(stage.w().rows.semantics[&last].checked, Some(true));
     }
 
     #[test]

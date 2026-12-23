@@ -57,6 +57,28 @@ use super::case::{Case, Line, Payload, State, Step, Target};
 use super::find::{self, Found};
 use super::input;
 
+/// A rejected composition also has a label. Require the checked document
+/// and its own live text, even if a board added other items in the meantime.
+fn starter_labels(
+    w: &mut World,
+    store: &lince_components::composition::CompositionStore,
+    item: u32,
+) -> Result<usize, String> {
+    match store.checked(w, item) {
+        Some(Ok(_)) => {}
+        Some(Err(reason)) => return Err(format!("document rejected: {reason}")),
+        None => return Err(format!(
+            "item {item} awaiting document check, demand {:?}, {} Content jobs pending, {:?}",
+            w.items[&item].demand, w.jobs.in_flight(), w.jobs.stats
+        )),
+    }
+    let labels = w.rows.semantics.iter().filter(|&(&n, s)| {
+        w.rows.is_live(n) && w.rows.item[n as usize] == item && s.role == Role::Label
+            && w.rows.text.get(&n).is_some_and(|t| !t.text.is_empty())
+    }).count();
+    (labels > 0).then_some(labels).ok_or_else(|| format!("item {item} checked but no live text"))
+}
+
 /// What the window run lends a case: the Stage's control lane and status, Content's poster, the
 /// way onto the Stage thread, and the first output.
 pub struct Reach<'a> {
@@ -2291,30 +2313,34 @@ impl Run<'_> {
             }
             let came = self.until(|r| {
                 let known = before.clone();
-                let rows = find::ask(r.poster()?, move |w: &mut World| {
+                find::ask(r.poster()?, move |w: &mut World| {
                     let new: Vec<u32> = w
                         .items
                         .values()
                         .filter(|it| !it.presentational && !known.contains(&it.id))
                         .map(|it| it.id)
                         .collect();
-                    w.rows
+                    if kind == crate::store::COMPOSITION.kind {
+                        let placing = w.ext::<crate::store::Placing>().ok_or("store not installed")?;
+                        let item = placing.sands.borrow().iter()
+                            .find(|s| s.entry.kind == kind && new.contains(&s.item))
+                            .map(|s| s.item)
+                            .ok_or("no new Composition placement")?;
+                        return starter_labels(w, &placing.components.compositions, item);
+                    }
+                    let rows = w.rows
                         .semantics
                         .keys()
                         .filter(|&&n| w.rows.is_live(n) && new.contains(&w.rows.item[n as usize]))
-                        .count()
-                })?;
-                if rows > 0 {
-                    Ok(rows)
-                } else {
-                    Err("nothing shown".to_string())
-                }
+                        .count();
+                    (rows > 0).then_some(rows).ok_or_else(|| format!("no live controls on {new:?}"))
+                })?
             });
             match came {
                 Ok(rows) => {
                     shown.push(json!({ "kind": entry.kind, "name": entry.name, "controls": rows }))
                 }
-                Err(_) => silent.push(entry.name.to_string()),
+                Err(why) => silent.push(format!("{} ({why})", entry.name)),
             }
         }
         if silent.is_empty() {
@@ -2944,6 +2970,25 @@ fn home_typed(text: &str) -> std::borrow::Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rejected_composition_and_another_items_label_cannot_pass_the_store_check() {
+        use lince_components::composition::{CompositionDef, CompositionStore, composition_in};
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::vocab::Lod;
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut d = StageDouble::new(c, block, [1000.0, 900.0]);
+        let store = Rc::new(CompositionStore::default());
+        for (id, body) in [(1, crate::store::starter_composition()), (2, Arc::from("{}"))] {
+            let builder = composition_in(CompositionDef { body }, store.clone());
+            d.w().add_item(id, "Composition", builder);
+            d.place(id, [0., 0.], [1000., 900.], Lod::Live);
+            d.pump();
+            d.pump();
+        }
+        assert_eq!(starter_labels(d.w(), &store, 1), Ok(1));
+        assert!(starter_labels(d.w(), &store, 2).unwrap_err().contains("rejected"));
+    }
 
     #[test]
     fn timed_drag_interpolates_each_leg_and_ends_at_the_last_waypoint() {

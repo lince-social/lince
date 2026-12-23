@@ -563,7 +563,7 @@ jobs:
       - uses: ./.github/actions/linux-build
       - name: Install the scale runtime tools
         id: runtime
-        run: bash .github/actions/linux-build/ubuntu.sh ffmpeg
+        run: bash .github/actions/linux-build/ubuntu.sh ffmpeg strace
       - name: Collect the scale-release executables
         id: release
         if: ${{ !cancelled() && steps.runtime.outcome == 'success' && contains(needs.plan.outputs.authoring, 'scale-release') }}
@@ -581,15 +581,27 @@ jobs:
           BASELINE_RUN: ${{ inputs.authoring_baseline }}
         run: bash .github/ailuros-pairs.sh fetch
       - name: Run scale-release on five alternating pairs and check all attempts
+        id: compare_release
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         env:
           GROUP: scale-release
         run: bash .github/ailuros-pairs.sh compare
       - name: Run scale-audit on five alternating pairs and check all attempts
+        id: compare_audit
         if: ${{ !cancelled() && steps.audit.outcome == 'success' }}
         env:
           GROUP: scale-audit
         run: bash .github/ailuros-pairs.sh compare
+      - name: Trace individual edits after a failed scale-release comparison
+        if: ${{ !cancelled() && steps.compare_release.outcome == 'failure' }}
+        env:
+          GROUP: scale-release
+        run: bash .github/ailuros-pairs.sh diagnose
+      - name: Trace individual edits after a failed scale-audit comparison
+        if: ${{ !cancelled() && steps.compare_audit.outcome == 'failure' }}
+        env:
+          GROUP: scale-audit
+        run: bash .github/ailuros-pairs.sh diagnose
       - name: Keep scale-release measurements and any failures
         if: ${{ !cancelled() && contains(needs.plan.outputs.authoring, 'scale-release') }}
         uses: actions/upload-artifact@v4

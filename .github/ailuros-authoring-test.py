@@ -11,6 +11,29 @@ totals = check["totals"]
 qualify = check["qualify"]
 storage = runpy.run_path(str(Path(__file__).with_name("ailuros-authoring-storage.py")))
 Sample = storage["Sample"]
+waits = runpy.run_path(str(Path(__file__).with_name("ailuros-authoring-waits.py")))
+
+
+class ReplayChecks(unittest.TestCase):
+    def test_attributes_only_this_edit_and_keeps_failed_calls_and_missing_scheduler_data(self):
+        events = list(waits["calls"]([
+            "10.123450 fsync(4) = 0 <0.001000>",
+            "10.200000 fdatasync(3) = 0 <0.005600>",
+            "10.210000 fsync(4) = -1 EIO (Input/output error) <0.000123>",
+            "10.250000 fsync(4) = 0 <0.002000>",
+            "10.300000 +++ exited with 0 +++",
+        ]))
+        mark = dict(elapsed_ns=20_000_000, cpu_ns=600_000,
+                    waits=dict(start_ns=10_200_000_050, end_ns=10_220_000_050, runnable_ns=None))
+        self.assertEqual(waits["interval"](mark, events),
+                         dict(elapsed_ns=20_000_000, cpu_ns=600_000, runnable_ns=None,
+                              sync_calls=2, sync_ns=5_723_000, sync_failures=1))
+        mark["waits"].update(runnable_ns=1200)
+        self.assertEqual(waits["interval"](mark, [])["runnable_ns"], 1200)
+        with self.assertRaises(ValueError):
+            list(waits["calls"](["10.0 fsync(4) = 0"]))
+        with self.assertRaises(ValueError):
+            waits["interval"](dict(mark, elapsed_ns=1), events)
 
 
 class StorageChecks(unittest.TestCase):

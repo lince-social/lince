@@ -265,7 +265,42 @@ fn verify(
     Ok(())
 }
 
-struct Clock(Instant, u64);
+// Only a separate diagnostic replay runs under strace. Its realtime timestamps
+// identify the calling thread's syncs. Elapsed time always uses Instant.
+struct WaitStart {
+    thread: i32,
+    runnable: Option<u64>,
+    realtime: u64,
+}
+
+impl WaitStart {
+    fn runnable() -> Option<u64> {
+        std::fs::read_to_string("/proc/thread-self/schedstat")
+            .ok()?
+            .split_whitespace()
+            .nth(1)?
+            .parse()
+            .ok()
+    }
+
+    fn realtime() -> u64 {
+        let t = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
+        (t.tv_sec as u64) * 1_000_000_000 + t.tv_nsec as u64
+    }
+
+    fn start() -> Option<Self> {
+        static TRACE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+            std::env::var("LINCE_AUTHORING_WAITS").as_deref() == Ok("1")
+        });
+        TRACE.then(|| Self {
+            thread: rustix::thread::gettid().as_raw_nonzero().get(),
+            runnable: Self::runnable(),
+            realtime: Self::realtime(),
+        })
+    }
+}
+
+struct Clock(Instant, u64, Option<WaitStart>);
 
 impl Clock {
     fn cpu() -> u64 {
@@ -274,15 +309,25 @@ impl Clock {
     }
 
     fn start() -> Self {
-        Self(Instant::now(), Self::cpu())
+        let waits = WaitStart::start();
+        Self(Instant::now(), Self::cpu(), waits)
     }
 
     fn end(self) -> Value {
         let cpu = Self::cpu() - self.1;
         let wall = self.0.elapsed().as_nanos() as u64;
         let payload = heap_audit::scope_interval(OWNER);
-        json!({"elapsed_ns":wall, "cpu_ns":cpu,
-            "live_bytes":payload.map(|m| m.0), "peak_bytes":payload.map(|m| m.1)})
+        let mut mark = json!({"elapsed_ns":wall, "cpu_ns":cpu,
+            "live_bytes":payload.map(|m| m.0), "peak_bytes":payload.map(|m| m.1)});
+        if let Some(start) = self.2 {
+            let end = WaitStart::realtime();
+            let delay = start.runnable.and_then(|before| WaitStart::runnable()?.checked_sub(before));
+            mark["waits"] = json!({
+                "tid": start.thread, "start_ns": start.realtime, "end_ns": end,
+                "runnable_ns": delay
+            });
+        }
+        mark
     }
 }
 

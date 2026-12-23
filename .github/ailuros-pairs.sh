@@ -30,7 +30,7 @@ if [[ $1 == fetch ]]; then
     tar --zstd -xOf "$RUNNER_TEMP/binaries/binaries.tar.zst" "$target" > "$program"
     chmod 500 "$program"
     bash .github/ailuros-baseline.sh
-elif [[ $1 == compare ]]; then
+elif [[ $1 == compare || $1 == diagnose ]]; then
     [[ -z ${GH_TOKEN:-} && -z ${GITHUB_TOKEN:-} ]]
 else
     exit 2
@@ -46,7 +46,10 @@ check() {
 }
 check "$out/program.log" "$program"
 check "$out/baseline.log" "$baseline"
-[[ $1 == compare ]] || exit 0
+[[ $1 != fetch ]] || exit 0
+unset LINCE_AUTHORING_WAITS
+machine="$out/machine.log"
+if [[ $1 == diagnose ]]; then machine="$out/replay-machine.log"; fi
 {
     echo "revision $GITHUB_SHA"
     echo "run $GITHUB_RUN_ID"
@@ -60,13 +63,26 @@ check "$out/baseline.log" "$baseline"
     done
     ldd "$program"
     ldd "$baseline"
-} > "$out/machine.log"
+} > "$machine"
 scratch=$(mktemp -d "$RUNNER_TEMP"/profile.XXXXXXXX)
 export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
 export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 export RUST_MIN_STACK=33554432
 unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
+if [[ $1 == diagnose ]]; then
+    # Always after BOTH comparisons. Never overwrite paired data or its exit status.
+    export LINCE_AUTHORING_WAITS=1
+    trace="$scratch/sync"
+    report="$out/waits-$TEMPERATURE.json"
+    bash .github/ailuros-authoring.sh "$program" drive --host null \
+        --suite ailuros-authoring-cost --limit 300 --temperature "$TEMPERATURE" \
+        --instrumentation "$instrumentation" --revision "$GITHUB_SHA" --report "$report" \
+        > "$out/waits-$TEMPERATURE.log" 2>&1
+    python3 .github/ailuros-authoring-waits.py "$report" "$trace" \
+        | tee "$out/waits-$TEMPERATURE-summary.json"
+    exit 0
+fi
 label=drive-pairs-$TEMPERATURE
 report=$out/$label-report.json
 status=0

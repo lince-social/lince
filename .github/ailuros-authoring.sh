@@ -77,6 +77,12 @@ if ! python3 .github/ailuros-authoring-storage.py "$mode" >> "$out/authoring-sto
 fi
 record before
 status=0
-taskset --cpu-list "$cpus" "$@" || status=$?
+if [[ ${LINCE_AUTHORING_WAITS:-} == 1 ]]; then
+    [[ $mode == diagnostic ]] || exit 2
+    taskset --cpu-list "$cpus" strace -ff -ttt -T -e trace=fsync,fdatasync \
+        -o "$HOME/sync" "$@" || status=$?
+else
+    taskset --cpu-list "$cpus" "$@" || status=$?
+fi
 record after
 exit "$status"

@@ -19346,6 +19346,24 @@
      "tolerance": "Exact names and case",
      "evidence": "Elaboration listing assertions and capability-specific failure",
      "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
+    },
+    {
+     "claim": "Run only the selected Icarus installation after relocation",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/worker/tests/ailuros_shim/icarus_installation.rs",
+       "name": "relocated_icarus_uses_only_its_own_helpers"
+      }
+     },
+     "positive": "Elaborate, compile and simulate an inverter with a second installation still available",
+     "failure": "Mix providers, remove the preprocessor, change or redirect a module and attempt to read an unrelated file",
+     "expected": "The six VPI modules come from the selected installation, the output changes from one to zero and the invalid operations are refused",
+     "independent": "Inverter truth table and the chosen installation's canonical module paths",
+     "units": "logic levels and module paths",
+     "tolerance": "exact",
+     "evidence": "Worker assertions on the compiled module list, VCD transitions, fingerprints and access refusals",
+     "limits": "r_S4MYDE9JRMRGK7S2MMQY23GYVK"
     }
    ],
    "release": "commodity"

@@ -1,4 +1,4 @@
-//! Local identities for the executable and, for Cargo, its sibling compiler.
+//! Local identities for the executable, Cargo's compiler and Icarus's helpers.
 //! Measured only on explicit verification or execution, never during discovery.
 use std::{fs, io::Read, path::Path};
 
@@ -6,6 +6,7 @@ use std::{fs, io::Read, path::Path};
 pub struct Pins {
     program: String,
     compiler: Option<String>,
+    icarus: Option<String>,
 }
 
 fn fingerprint(path: &Path) -> Result<String, String> {
@@ -46,15 +47,27 @@ impl Pins {
         } else {
             None
         };
+        let icarus = match program.file_name().and_then(|n| n.to_str()) {
+            Some("iverilog" | "vvp") => {
+                // Fixed order and fixed-length digests, independent of the local prefix.
+                let mut hash = blake3::Hasher::new();
+                for file in crate::tool::icarus::installation(program)?.1 {
+                    hash.update(fingerprint(&file)?.as_bytes());
+                }
+                Some(hash.finalize().to_hex().to_string())
+            }
+            _ => None,
+        };
         Ok(Self {
             program: selected,
             compiler,
+            icarus,
         })
     }
     pub fn verify(&self, path: &Path) -> Result<(), String> {
         if self != &Self::capture(path, &self.program)? {
             return Err(
-                "The selected compiler changed. Verify the toolchain again in Tools.".into(),
+                "The selected toolchain changed. Verify it again in Tools.".into(),
             );
         }
         Ok(())
@@ -66,6 +79,10 @@ impl Pins {
 
     pub fn compiler(&self) -> Option<&str> {
         self.compiler.as_deref()
+    }
+
+    pub fn icarus(&self) -> Option<&str> {
+        self.icarus.as_deref()
     }
 }
 

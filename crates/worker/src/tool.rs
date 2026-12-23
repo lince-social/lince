@@ -492,15 +492,19 @@ impl Adapter {
 /// shim execs with exactly this and nothing else, so no `$HOME`, no `PATH` of the person running
 /// Lince, no proxy variable and no Cargo credential path can reach a tool.
 ///
-/// Only the two Cargo capabilities need any of it, which is why this is one `match` and not a
-/// field on twelve adapters. A fetch's environment is **not** a build's: it carries no
-/// `CARGO_NET_OFFLINE`, because fetching is the whole point of it.
+/// A Cargo fetch omits `CARGO_NET_OFFLINE` so it can fetch the locked dependencies.
 pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)] {
     match adapter.id {
         id if id == cargo::BUILD.id || id == cargo::TEST.id || id == cargo::METADATA.id => {
             cargo::ENVIRONMENT
         }
         id if id == cargo::VENDOR.id => cargo::VENDOR_ENVIRONMENT,
+        // system(3) starts /bin/sh with argv[0] = "sh". Bash needs to
+        // locate that name and know the login shell to avoid contacting
+        // the account service. Only /bin/sh is granted, never /bin.
+        id if id == icarus::COMPILE.id || id == icarus::ELABORATE.id => {
+            &[("SHELL", "/bin/sh"), ("PATH", "/bin")]
+        }
         id if id == openroad::FLOW.id || id == openroad::TIMING.id => &[("OMP_NUM_THREADS", "2")],
         _ => &[],
     }
@@ -1679,15 +1683,15 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     // Icarus starts its own helpers from its installation's helper directory, which differs per
     // distribution and per store path: it is found beside the selected program and granted, or
     // the run is refused here, before a lease and before anything starts.
-    let icarus_helpers = if adapter.id == icarus::COMPILE.id || adapter.id == icarus::SIMULATE.id
+    let icarus_files = if adapter.id == icarus::COMPILE.id || adapter.id == icarus::SIMULATE.id
         || adapter.id == icarus::ELABORATE.id
     {
-        match icarus::helpers(&program) {
-            Ok(helpers) => Some(helpers),
+        match icarus::bind(adapter, &program, &inv.input_dir, &mut argv) {
+            Ok(files) => files,
             Err(why) => return Outcome2::Unavailable(why),
         }
     } else {
-        None
+        Vec::new()
     };
     let lease = match budget.reserve(&adapter.limits) {
         Ok(lease) => lease,
@@ -1702,15 +1706,10 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     let mut readable = readable_here(adapter);
     // The selected program's own interpreter and shared objects, read from its ELF, where the
     // declared set does not already hold them: a program from a Nix store starts with these.
-    for path in loaded_readable(adapter, &program) {
+    for path in loaded_readable(adapter, &program).into_iter().chain(icarus_files) {
         if !readable.contains(&path) {
             readable.push(path);
         }
-    }
-    if let Some(helpers) = icarus_helpers
-        && !readable.contains(&helpers)
-    {
-        readable.push(helpers);
     }
     if adapter.id == fpga::SYNTH.id
         && let Ok(binary) = fs::canonicalize(&program)

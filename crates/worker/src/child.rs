@@ -37,7 +37,7 @@
 //!   `system calls` hold names the exception and the capability that declared it. A registered
 //!   [`Method`] never takes this path either: [`confine`] installs the filter with no exception
 //!   and reads no argument that could ask for one;
-//! - **no inherited environment, no inherited descriptors, no `PATH`.** Only the reviewed
+//! - **no inherited environment, no inherited descriptors, no program search.** Only the reviewed
 //!   environment reaches the tool; the channel and the inputs are marked close-on-exec first; the
 //!   program is an absolute path the launcher checked.
 

@@ -7,6 +7,7 @@ pub(in crate::driver::ailuros_project) struct External {
     pub adapter: &'static Adapter,
     program: known::Program,
     digest: String,
+    pins: Option<Pins>,
     shim: PathBuf,
 }
 impl External {
@@ -31,6 +32,9 @@ impl External {
         if path.file_name().and_then(|n| n.to_str()) != Some(tool) {
             return Err(format!("Select the {tool} program."));
         }
+        if matches!(tool, "iverilog" | "vvp") && p.pins.as_ref().and_then(Pins::icarus).is_none() {
+            return Err(format!("Run the {tool} self-test to verify its Icarus helpers."));
+        }
         Ok(Self {
             adapter,
             program: known::Program {
@@ -38,6 +42,7 @@ impl External {
                 version: version.into(),
             },
             digest: p.digest.ok_or("Verify the installation first.")?,
+            pins: p.pins,
             shim: w
                 .ext::<experiment_worker::ConfiningShim>()
                 .ok_or("Confined worker unavailable on this installation.")?
@@ -63,7 +68,9 @@ impl External {
         let path = bin.join(adapter.program);
         let digest = blake3::hash(&std::fs::read(&path).unwrap()).to_hex().to_string();
         let shim = std::env::var_os("LINCE_BOUNDED_WORKER").expect("bounded worker").into();
-        Self { adapter, program: known::Program { path, version }, digest, shim }
+        let pins = matches!(adapter.program, "iverilog" | "vvp")
+            .then(|| Pins::capture(&path, &digest).unwrap());
+        Self { adapter, program: known::Program { path, version }, digest, pins, shim }
     }
 
     #[cfg(test)]
@@ -91,8 +98,11 @@ impl External {
     }
 
     pub fn pin(&self) -> String {
+        let helpers = self.pins.as_ref().and_then(Pins::icarus)
+            .map(|digest| format!(" · Icarus helpers BLAKE3 {digest}"))
+            .unwrap_or_default();
         format!(
-            "{} · {} {} · BLAKE3 {} · {}",
+            "{} · {} {} · BLAKE3 {}{helpers} · {}",
             self.adapter.id,
             self.adapter.program,
             self.program.version,
@@ -101,6 +111,11 @@ impl External {
         )
     }
     pub fn fingerprint(&self) -> Result<String, String> {
+        if let Some(pins) = &self.pins
+            && pins.icarus().is_some()
+        {
+            pins.verify(&self.program.path)?;
+        }
         experiment_worker::verify_program(&self.program.path, &self.digest)
     }
     pub fn run(

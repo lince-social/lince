@@ -1511,6 +1511,17 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
             }
             continue;
         }
+        if matches!(adapter.id, "icarus.compile" | "icarus.elaborate") {
+            assert!(!adapter.needs_network());
+            assert_eq!(tool::environment(adapter), [("SHELL", "/bin/sh"), ("PATH", "/bin")]);
+            assert_eq!(tool::staging_environment(adapter), [("TMPDIR", "tmp")]);
+            let paths = declared_readable(adapter);
+            assert!(paths.contains(&"/bin/sh"));
+            for host in ["/bin", "/tmp", "/home", "/root", "/etc/passwd", "/nix/store"] {
+                assert!(!paths.contains(&host), "{} grants {host}", adapter.id);
+            }
+            continue;
+        }
         assert!(tool::environment(adapter).is_empty(), "{}", adapter.id);
         if matches!(adapter.id, "yosys.synthesize" | "nextpnr.ice40") {
             assert!(!adapter.needs_network());
@@ -1522,13 +1533,6 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
             for host in ["/bin/sh", "/home", "/root", "/tmp", "/etc/passwd"] {
                 assert!(!paths.contains(&host), "{} grants {host}", adapter.id);
             }
-            continue;
-        }
-        if matches!(adapter.id, "icarus.compile" | "icarus.elaborate") {
-            assert!(!adapter.needs_network());
-            assert_eq!(tool::staging_environment(adapter), [("TMPDIR", "tmp")]);
-            assert!(declared_readable(adapter).contains(&"/bin/sh"));
-            assert!(!declared_readable(adapter).contains(&"/tmp"));
             continue;
         }
         if adapter.id == "icarus.simulate" {

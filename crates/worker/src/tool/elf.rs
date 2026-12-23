@@ -221,7 +221,16 @@ pub fn read(path: &Path) -> Result<Dynamic, String> {
 /// A `DT_NEEDED` this cannot resolve is left out: the loader would not find it either, or would
 /// find it only through a cache or a variable the confined tool does not have.
 pub fn loaded_by(program: &Path) -> Result<Vec<PathBuf>, String> {
-    resolve(program, None, MAX_OBJECTS)
+    resolve(program, None, None, MAX_OBJECTS)
+}
+
+/// Icarus loads modules beside its helpers, which have their own $ORIGIN.
+pub(super) fn loaded_modules(
+    program: &Path,
+    directory: &Path,
+    modules: &[&'static str],
+) -> Result<Vec<PathBuf>, String> {
+    resolve(program, Some(directory), modules.iter().copied(), MAX_OBJECTS)
 }
 
 /// Resolve one CAD program with its selected engines. KiCad loads named
@@ -230,11 +239,12 @@ pub(super) fn loaded_with(
     program: &Path,
     engines: impl IntoIterator<Item = &'static str>,
 ) -> Result<Vec<PathBuf>, String> {
-    resolve(program, engines, MAX_CAD_OBJECTS)
+    resolve(program, None, engines, MAX_CAD_OBJECTS)
 }
 
 fn resolve(
     program: &Path,
+    directory: Option<&Path>,
     engines: impl IntoIterator<Item = &'static str>,
     max_objects: usize,
 ) -> Result<Vec<PathBuf>, String> {
@@ -268,6 +278,7 @@ fn resolve(
     let rpath = search(main.rpath.as_deref(), &origin);
     let machine = main.machine;
     queue.push_back((main, origin.clone(), rpath));
+    let origin = directory.unwrap_or(&origin);
     for name in engines {
         let path = origin.join(name);
         if path.try_exists().map_err(|e| format!("{}: {e}", path.display()))? {
@@ -278,8 +289,8 @@ fn resolve(
                 return Err(format!("{} is not the installed engine", path.display()));
             }
             files.push(path);
-            let rpath = search(module.rpath.as_deref(), &origin);
-            queue.push_back((module, origin.clone(), rpath));
+            let rpath = search(module.rpath.as_deref(), origin);
+            queue.push_back((module, origin.to_path_buf(), rpath));
         }
     }
     while let Some((object, origin, inherited)) = queue.pop_front() {
@@ -503,6 +514,26 @@ mod tests {
 
     fn text(path: &Path) -> String {
         path.to_str().expect("a UTF-8 path").to_string()
+    }
+
+    #[test]
+    fn an_icarus_module_resolves_its_own_origin_beside_the_helpers() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(scratch.path()).unwrap();
+        let program = root.join("bin/vvp");
+        let loader = root.join("ld.so");
+        let dir = root.join("lib/ivl");
+        let module = dir.join("system.vpi");
+        let dependency = dir.join("libtrace.so");
+        put(&loader, &loader_searching(&[]));
+        put(&program, &object(ET_EXEC, X86_64, Some(&text(&loader)), &[]));
+        put(&root.join("bin/libtrace.so"), &library(&[]));
+        put(&dependency, &library(&[]));
+        put(&module, &library(&[(DT_RUNPATH, "$ORIGIN"), (DT_NEEDED, "libtrace.so")]));
+        assert_eq!(
+            loaded_modules(&program, &dir, &["system.vpi"]).unwrap(),
+            [loader, module, dependency]
+        );
     }
 
     #[test]

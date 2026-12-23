@@ -178,8 +178,10 @@ impl Providers {
         let one = |tool| {
             self.admits(tool).ok()?;
             let provider = self.get(tool);
-            let compiler = provider.pins.as_ref().and_then(Pins::compiler).unwrap_or_default();
-            Some(format!("{tool}@{}#{}+{compiler}", provider.version?.trim(), provider.digest?))
+            let companion = provider.pins.as_ref()
+                .and_then(|pins| pins.compiler().or_else(|| pins.icarus()))
+                .unwrap_or_default();
+            Some(format!("{tool}@{}#{}+{companion}", provider.version?.trim(), provider.digest?))
         };
         let mut key = one(kind.tool()?)?;
         if kind == JobKind::CargoBuild {

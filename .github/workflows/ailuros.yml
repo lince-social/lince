@@ -894,6 +894,7 @@ jobs:
                 | .executable | select(. != null) ] |
               if length == 1 then first else error("missing or ambiguous shim harness") end')
           test -x "$harness"
+          echo "LINCE_SHIM_HARNESS=$harness" >> "$GITHUB_ENV"
           bash .github/ailuros-workers.sh "$harness" --ignored --exact \
             batch_solver_tmp_is_private_and_the_deck_is_read_only --show-output \
             2>&1 | tee "$RUNNER_TEMP/out/private-temp.log"
@@ -966,6 +967,24 @@ jobs:
             --ignored --exact driver::ailuros_project::logic::external::tests::logic_comparison_with_icarus \
             --test-threads=1 --show-output 2>&1 | tee -a "$log"
           grep -F 'logic_comparison_with_icarus ... ok' "$log"
+      - name: Check a relocated Icarus beside the system installation
+        if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(dpkg-query -W -f='${Version}' iverilog)
+          [[ ${version%%-*} == 12.0 ]]
+          harness=${LINCE_SHIM_HARNESS:?missing shared worker harness}
+          scratch=$(mktemp -d)
+          export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state" XDG_RUNTIME_DIR="$scratch/run"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          log="$RUNNER_TEMP/out/icarus-installation.log"
+          printf 'revision %s\nRunning tests/ailuros_shim.rs (%s)\n' "$GITHUB_SHA" "$harness" > "$log"
+          bash .github/ailuros-workers.sh env LINCE_ICARUS_VERSION="${version%%-*}" "$harness" \
+            --ignored --exact icarus_installation::relocated_icarus_uses_only_its_own_helpers \
+            --show-output 2>&1 | tee -a "$log"
+          grep -F 'relocated_icarus_uses_only_its_own_helpers ... ok' "$log"
       - name: Verify the buffer and route the registered pixel adder with OpenROAD and OpenSTA
         if: ${{ !cancelled() && env.LINCE_BOUNDED_WORKER != '' }}
         run: bash .github/ailuros-silicon.sh

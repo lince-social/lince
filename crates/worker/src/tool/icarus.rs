@@ -1,11 +1,12 @@
 //! The reviewed Icarus Verilog invocations (Ailuros 22 Logic): **simulation only**.
 //!
-//! Two capabilities, from the Record's own commands:
+//! The reviewed invocations use the selected installation's `<ivl>` directory.
 //!
 //! | Capability | Arguments |
 //! | --- | --- |
-//! | `icarus.compile` | `-g2012 -s tb -o <vvp> <source> <testbench>` |
-//! | `icarus.simulate` | `<vvp>` |
+//! | `icarus.elaborate` | `-B<ivl> -L<ivl> -g2012 -s lince_top -o <vvp> <design>` |
+//! | `icarus.compile` | `-B<ivl> -L<ivl> -g2012 -s tb -o <vvp> <source> <testbench>` |
+//! | `icarus.simulate` | `-M- -M<ivl> <vvp>` |
 //!
 //! **Simulation and synthesis stay separate capabilities.** This file provides simulation and
 //! nothing else. "Verify that a missing synthesis provider leaves the simulation evidence
@@ -33,14 +34,15 @@
 //! different places: `lib/ivl` on most, `lib/x86_64-linux-gnu/ivl` (multiarch) on Debian and
 //! Ubuntu, and inside its own store path for a Nix installation, which no fixed list can name.
 //! [`helpers`] finds it beside the selected program (`<prefix>/bin/iverilog` →
-//! `<prefix>/lib…/ivl`) and the run grants exactly that folder; an installation whose helpers are
+//! `<prefix>/lib…/ivl`) and the run grants the required files. An installation whose helpers are
 //! in none of the known places is refused before anything starts, with the places it looked.
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::limits::{Limits, Requirement};
-use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, supported, text};
+use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, elf, supported, text};
 
 /// Where an installation keeps its helper directory, relative to its prefix: the plain layout,
 /// the 64-bit library folder, and the Debian and Ubuntu multiarch folders.
@@ -70,7 +72,7 @@ pub fn helpers(program: &Path) -> Result<PathBuf, String> {
             )
         })?;
     let looked: Vec<PathBuf> = HELPERS.iter().map(|helper| prefix.join(helper)).collect();
-    looked.iter().find(|path| path.is_dir()).cloned().ok_or_else(|| {
+    let directory = looked.iter().find(|path| path.is_dir()).ok_or_else(|| {
         format!(
             "the Icarus installation at {} has its helper directory (ivlpp, ivl and the VPI \
              modules) in none of: {}",
@@ -81,7 +83,99 @@ pub fn helpers(program: &Path) -> Result<PathBuf, String> {
                 .collect::<Vec<_>>()
                 .join(", ")
         )
-    })
+    })?;
+    let directory = fs::canonicalize(directory).map_err(|e| e.to_string())?;
+    if !looked.contains(&directory) {
+        return Err(format!(
+            "Icarus helpers resolve outside the selected installation: {}",
+            directory.display()
+        ));
+    }
+    Ok(directory)
+}
+
+// The modules loaded by the reviewed -g2012 target in Icarus 12 and 13.
+const MODULES: &[&str] = &[
+    "system.vpi", "vhdl_sys.vpi", "vhdl_textio.vpi", "v2005_math.vpi", "va_math.vpi", "v2009.vpi",
+];
+const COMPILER: &[&str] = &["ivlpp", "ivl", "vvp.conf", "vvp.tgt"];
+
+/// The file set used both for the installation fingerprint and at launch.
+pub(super) fn installation(program: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let dir = helpers(program)?;
+    // iverilog interpolates this path into a system(3) command.
+    if !dir.as_os_str().as_encoded_bytes().iter()
+        .all(|b| b.is_ascii_alphanumeric() || b"/._+-".contains(b))
+    {
+        return Err(
+            "Choose an Icarus folder with only ASCII letters, digits, dots, +, - or _ in its path.".into(),
+        );
+    }
+    let simulate = program.file_name().is_some_and(|name| name == SIMULATE.program);
+    let extra = if simulate { &[][..] } else { COMPILER };
+    let mut files = Vec::new();
+    for name in MODULES.iter().chain(extra) {
+        let file = dir.join(name);
+        if !file.is_file() || !fs::canonicalize(&file).is_ok_and(|resolved| resolved == file) {
+            return Err(format!("The selected Icarus installation needs its own {name}."));
+        }
+        files.push(file);
+    }
+    Ok((dir, files))
+}
+
+/// The selected compiler can have a different prefix from the one built into
+/// its driver. Bind both its subprocesses (-B) and its module search (-L).
+/// The runtime also needs an empty default search path (-M-) before -M.
+pub(super) fn bind(
+    adapter: &Adapter,
+    program: &Path,
+    inputs: &Path,
+    argv: &mut Vec<String>,
+) -> Result<Vec<PathBuf>, String> {
+    let (dir, mut files) = installation(program)?;
+    let path = dir.to_str().ok_or("The Icarus helper path is not UTF-8.")?;
+    if adapter.id == SIMULATE.id {
+        check_modules(&inputs.join("design.vvp"), path)?;
+        argv.splice(..0, ["-M-".into(), format!("-M{path}")]);
+        files.extend(elf::loaded_modules(program, &dir, MODULES)?);
+    } else {
+        argv.splice(..0, [format!("-B{path}"), format!("-L{path}")]);
+        // On NixOS each of these executables can have a different loader
+        // and different dependencies. Grant only the files their ELFs name.
+        files.extend(elf::loaded_by(Path::new("/bin/sh"))?);
+        files.extend(elf::loaded_by(&dir.join("ivlpp"))?);
+        files.extend(elf::loaded_modules(&dir.join("ivl"), &dir, &["vvp.tgt"])?);
+    }
+    Ok(files)
+}
+
+/// Absolute module names in a compiled program bypass vvp's search path.
+/// Refuse a program compiled against another installation before starting it.
+fn check_modules(design: &Path, path: &str) -> Result<(), String> {
+    let mut body = String::new();
+    fs::File::open(design)
+        .and_then(|file| file.take(COMPILE.max_output_bytes + 1).read_to_string(&mut body))
+        .map_err(|e| format!("Cannot read the compiled Icarus design: {e}"))?;
+    if body.len() as u64 > COMPILE.max_output_bytes {
+        return Err("The compiled Icarus design exceeds the compiler output limit.".into());
+    }
+    let mut expected: Vec<_> = MODULES
+        .iter()
+        .map(|name| format!(":vpi_module \"{path}/{name}\";"))
+        .collect();
+    for line in body.lines().map(str::trim).filter(|line| line.starts_with(":vpi_module")) {
+        let Some(index) = expected.iter().position(|record| record == line) else {
+            return Err(
+                "Compile the design with the selected Icarus installation's VPI modules.".into(),
+            );
+        };
+        expected.swap_remove(index);
+    }
+    if !expected.is_empty() {
+        return Err("The compiled design is missing required Icarus VPI modules.".into());
+    }
+    Ok(())
 }
 
 const RIGHTS: Rights = Rights {
@@ -110,7 +204,7 @@ pub const COMPILE: Adapter = Adapter {
     ],
     inputs: &["source", "testbench"],
     needs: &["the Icarus system task and VPI modules its own installation ships"],
-    runtime: &["/bin/sh", "/usr/include/iverilog"],
+    runtime: &["/bin/sh"],
     stdout: STDOUT,
     stderr: STDERR,
     from_stdout: None,
@@ -147,8 +241,7 @@ pub const SIMULATE: Adapter = Adapter {
     arguments: &[Arg::Input("design.vvp")],
     inputs: &["design.vvp"],
     needs: &["the Icarus system task and VPI modules its own installation ships"],
-    // The selected VPI directory is granted by helpers(), without the
-    // compiler's shell or any other installation's helper tree.
+    // bind() grants the selected VPI files. The simulator needs no shell.
     runtime: &[],
     stdout: STDOUT,
     stderr: STDERR,
@@ -273,6 +366,35 @@ mod tests {
         let loose = root.path().join("iverilog");
         fs::write(&loose, b"").unwrap();
         assert!(helpers(&loose).unwrap_err().contains("not in an installation's bin folder"));
+    }
+
+    #[test]
+    fn redirected_helpers_and_shell_syntax_in_the_installation_are_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let selected = root.path().join("selected");
+        let program = installation(&selected, &["lib"]);
+        let other = root.path().join("other");
+        fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(other, selected.join("lib/ivl")).unwrap();
+        assert!(helpers(&program).unwrap_err().contains("outside"));
+        let program = installation(&root.path().join("tools;echo"), &["lib/ivl"]);
+        assert!(super::installation(&program).unwrap_err().contains("folder"));
+    }
+
+    #[test]
+    fn a_design_must_use_each_selected_module_exactly_once() {
+        let root = tempfile::tempdir().unwrap();
+        let design = root.path().join("design.vvp");
+        let header = MODULES.iter()
+            .map(|name| format!(":vpi_module \"/selected/{name}\";\n"))
+            .collect::<String>();
+        fs::write(&design, &header).unwrap();
+        check_modules(&design, "/selected").unwrap();
+        assert!(check_modules(&design, "/other").is_err());
+        fs::write(&design, header.repeat(2)).unwrap();
+        assert!(check_modules(&design, "/selected").is_err());
+        fs::write(&design, header.lines().next().unwrap()).unwrap();
+        assert!(check_modules(&design, "/selected").is_err());
     }
 
     #[test]

@@ -26,10 +26,14 @@
 //!   and the capability that declared them. A job that declared nothing says nothing about it,
 //!   three more kinds of call end it, and a registered method can never reach that path at all.
 //!
-//! No external tool is needed: the shim is this crate's own `lince-bounded-worker`, and the only
-//! program ever exec'd is `/bin/sh`. A test whose kernel cannot hold what it would prove (no
+//! The ordinary tests need only this crate's own `lince-bounded-worker` and shell utilities.
+//! The explicit Icarus reference test also needs the installed package.
+//! A test whose kernel cannot hold what it would prove (no
 //! Landlock, no seccomp filter, no shell) says so on its error output and passes without claiming
 //! it, as fixture B53 does.
+
+#[path = "ailuros_shim/icarus_installation.rs"]
+mod icarus_installation;
 
 use std::fs;
 use std::os::unix::process::ExitStatusExt;
@@ -85,7 +89,7 @@ fn shell() -> Option<PathBuf> {
 /// and the programs beside it. A reviewed adapter declares the same kind of list; the shim grants
 /// read-and-execute over exactly what is declared, and nothing else is reachable.
 fn system_paths() -> Vec<PathBuf> {
-    [
+    let mut paths: Vec<_> = [
         "/bin",
         "/usr/bin",
         "/lib",
@@ -97,7 +101,25 @@ fn system_paths() -> Vec<PathBuf> {
     .iter()
     .map(PathBuf::from)
     .filter(|path| path.exists())
-    .collect()
+    .collect();
+    // On NixOS /bin/sh and the three utilities used by these shell
+    // fixtures live outside the usual bin and lib directories. Resolve
+    // only those executables and their loaders, just as the adapter does.
+    for name in [
+        "/bin/sh",
+        "/run/current-system/sw/bin/chmod",
+        "/run/current-system/sw/bin/mkdir",
+        "/run/current-system/sw/bin/ln",
+    ] {
+        let Ok(program) = fs::canonicalize(name) else { continue };
+        if program.starts_with("/nix/store") {
+            paths.extend(lince_worker::tool::elf::loaded_by(&program).unwrap());
+            paths.push(program);
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
 }
 
 fn job() -> ToolJob {
@@ -109,7 +131,10 @@ fn job() -> ToolJob {
         work: PathBuf::from("/nonexistent/replaced-by-the-launcher"),
         stdout: "stdout".into(),
         stderr: "stderr".into(),
-        env: Vec::new(),
+        env: vec![
+            ("SHELL".into(), "/bin/sh".into()),
+            ("PATH".into(), "/bin:/usr/bin:/run/current-system/sw/bin".into()),
+        ],
     }
 }
 

@@ -1,12 +1,12 @@
-# Ailuros validation handoff · 23 December 2026
+# Ailuros validation handoff · 24 December 2026
 
-[Delivery.lingua](Delivery.lingua) defines the marks. The five open items still need a controlled comparison. Reconcile the next completed main run before changing any marks.
+The [design plan](../design/Design.md#ailuros) now carries the repair queue and the [checks to repeat every round](../design/Design.md#ailuros-every-round). [Delivery.lingua](Delivery.lingua) defines the marks. The table records the last complete reconciliation. Recheck all 365 on each candidate revision.
 
 | Plan items | Validated `[x]` | Coded, awaiting validation `[/]` | Uncoded `[ ]` |
 | ---: | ---: | ---: | ---: |
 | 365 | 360 | 5 | 0 |
 
-## Evidence for these marks
+## Evidence for these marks · 23 December
 
 [Ailuros 51460955760](https://github.com/lince-social/lince/actions/runs/51460955760) and [Release Build 51460957192](https://github.com/lince-social/lince/actions/runs/51460957192) used `10e1923e05a595d9c3874ec77d6211d9a2eb1afd`. Release passed. Ailuros passed 35 of 36 jobs. Warm authoring failed. A separate local warm Workspace run also failed.
 
@@ -16,9 +16,9 @@
 - Both shared regressions from [51443103796](https://github.com/lince-social/lince/actions/runs/51443103796) passed their rechecks. [Owners](https://github.com/lince-social/lince/actions/runs/51460955760/job/159025946266) preserved the reading position for newly measured rows and for growing replies. The strengthened Store check found all 137 entries locally and in both installations, including Composition. Retain that check because the original blank starter was intermittent.
 - Evidence is under `target/ailuros-runs/51460955760/`. See `review/validation.json`, `review/frames.json`, `review/authoring.json`, `review/pictures.json`, `sources.tsv`, `map/drive.log`, `painted-{0,1,2}/`, `packaged/`, `packaged-store/` and the original reports in `ci/`.
 
-## Performance still open
+## Performance evidence · 23 December
 
-These local runs used the downloaded binaries **before** the fixes in this batch. Other builds were active, disk pressure was high and no recorded reference installation was specified. Each is an unpaired diagnostic.
+These local runs used the downloaded binaries before the scheduling and meter fixes. Other builds were active and no recorded reference installation was specified. System I/O pressure was high. The [later measurements](#dec24) explain why that alone cannot establish disk contention. Each run here is an unpaired diagnostic.
 
 | Check | Counters off | Counters on |
 | --- | ---: | ---: |
@@ -33,9 +33,14 @@ On the earlier `51bbcbb34` binary, two warm runs using timeline notification mis
 
 [Cold authoring](https://github.com/lince-social/lince/actions/runs/51460955760/job/159061569502) passed in both modes against [50669002981](https://github.com/lince-social/lince/actions/runs/50669002981). [Warm authoring](https://github.com/lince-social/lince/actions/runs/51460955760/job/159061569518) passed with counters and failed without them. Across 110 runs including retries, the first two warm attempts without counters showed 11.8% and 17.5% longer median elapsed time for `assembly-1/move`. The CPU changes were −5.2% and +1.2%. The last attempt improved by 17.4%, which cannot erase the earlier failures. The diagnostic replay spent 0.905 ms of a 2.012 ms move in four successful storage syncs with zero measured runnable delay. This does not establish the cause. Preserve the durability guarantees and compare the next run with the raw samples and `waits-warm-summary.json`. Retain the earlier [noisy comparisons](https://github.com/lince-social/lince/actions/runs/51374875745) and [passing comparisons](https://github.com/lince-social/lince/actions/runs/51443103796).
 
-## What to pick up next
+<a id="dec24"></a>
 
-1. Reconcile all 365 items on one revision again. Recheck the two installation identities, provider recovery, the Store, measured lists and the painted cases. Repeat cold and warm authoring in both modes. Keep every failed attempt and apply the 10% review rule to individual operations.
-2. For [Workbench 44](Workbench.lingua#L44) and [Performance 6–9](Performance.lingua#L6), freeze the reference installation, binaries, features, providers, inputs and CPU settings before comparing. Use an idle host without competing builds or tests, independent profiles and five alternating pairs per workload with counters on and off. Retain raw samples, retries, failures, medians and worst runs.
-3. Compare the meter and 256-lamp room against [50683223908](https://github.com/lince-social/lince/actions/runs/50683223908). Require 100 matching displayed readings per meter run and p95 below 100 ms. Verify ages against the simulation clock and one group solve per knob change independently of integration steps. Check the 100-change overload burst with the timed supply press and release, 102 accepted solves in all. Keep the hardware trial separate.
-4. Compare warm and mixed Workspace against [50732147311](https://github.com/lince-social/lince/actions/runs/50732147311). Run 25 rounds per visit with 256 observed lamps in mixed. Require 99% on time or better in every run, median Stage CPU at most 1 ms, press p95 at most 33 ms, zero continuous wake sources at rest and mixed/warm elapsed ratio at most 1.25. Inspect scheduled versus actual latch, predicted versus drawn class, submission and observed completion on every miss. Verify that a ready full repaint can start earlier after a miss without shifting its target or cutting short a pending button reply.
+## Partial evidence · 24 December
+
+**Production comparison.** [Release 51495948948](https://github.com/lince-social/lince/actions/runs/51495948948) at `e36a4d1cc` was compared with `10e1923e0` on the Vostro 15 3510. All 4,000 readings across 40 fresh profiles matched. Per-run p95 ranged from 32.24 to 35.10 ms. The worst single reading was 47.80 ms. Three attempts exceeded the noise limit for CPU time or peak resident memory. The fourth passed. The separate counters-off case, 100 explicit paint and solve checks and four rejected edits interleaved with eight valid ones passed. These packages lack the test clock and Stage audit features required for the [designated comparisons](../design/Design.md#ailuros-measurements).
+
+**Workspace and measurement checks.** Single counters-off GPU runs met 959/963 warm and 1,005/1,008 mixed callbacks on time. The 256 lamps emitted 13,056 changes. Mixed/warm elapsed was 1.063. Modified copies and fixtures exposed gaps in the foreground checker. The [design plan](../design/Design.md#ailuros-measurements) lists the negative cases to retain. Local results are in `target/ailuros-runs/51495948948/review/`, including `diagnostics.html`, `pairs.json`, `foreground-negative.json` and `pressure-scan.json`.
+
+**Host conditions.** The drive group recorded zero I/O stalls inside the sampled portions of 11 meter intervals. With the runner stopped, system I/O pressure still read 65.36% while the NVMe was busy 1.57% of the time. The CPU briefly reached 100 °C and accumulated 339 ms of throttling in 36 seconds. Starting resident memory varied from 304 to 361 MiB across the meter trials. These observations do not identify the cause of the warm assembly slowdown.
+
+**Shared regressions.** The [older run](https://github.com/lince-social/lince/actions/runs/51590872356) on `52842d441` failed on the Boards composer and two picker tests. On `389411820`, [all 12 picker tests](https://github.com/lince-social/lince/actions/runs/51599900876/job/159485919926), [118 null-host cases](https://github.com/lince-social/lince/actions/runs/51599900876/job/159485919891) and the [102-solve overload check](https://github.com/lince-social/lince/actions/runs/51599900876/job/159485919940) passed. Reconcile [Ailuros 51599900876](https://github.com/lince-social/lince/actions/runs/51599900876) with [Release 51599885160](https://github.com/lince-social/lince/actions/runs/51599885160) on that revision. Later main changes to shared controls need their own complete round. No marks changed on this partial evidence.

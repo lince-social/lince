@@ -1,6 +1,6 @@
 # Lince design system
 
-[Work order](Design.md#plan) · [First change](#selection) · [Shared controls](#controls) · [Laboratory](#laboratory) · [Adoption](#adoption) · [Component index](31-Index.md)
+[Work order](Design.md#plan) · [First change](#selection) · [Shared controls](#controls) · [Laboratory](#laboratory) · [Adoption](#adoption) · [Ailuros regressions](Design.md#ailuros-every-round) · [Component index](31-Index.md)
 
 **Start with one dropdown.** A selected option has to be readable while the keyboard is on a different option. We can fix that without deciding what a Record, an instrument or a contact form should look like.
 
@@ -59,6 +59,8 @@ Work down the table by shared cause. Confirm each defect in current source befor
 ## 4 · Apply a proven change across components
 
 Use the [index](31-Index.md) to find other consumers of each helper. Begin with two different tasks, such as a contact name and a measured duration. Fix the common behavior once. Remove a local workaround only after its interaction and its nearest working neighbor both pass.
+
+When a shared change reaches Ailuros, include the [full Ailuros round](Design.md#ailuros-every-round) in the same batch. Test the working routes as well as the five outstanding measurements. Keep a regression open against the affected source item even if the isolated control example passes.
 
 For each batch leave a short record with the rule, affected callers, exception and reason, smallest failing example, result and revision. Distinguish **source checked**, **automated test passed**, **rendered check pending** and **needs a design decision**. Use the [verification conditions](24-Verification.lingua) for the later visual pass. An automated rule can establish which value was saved. A person still has to judge whether the arrangement makes the right choice obvious.
 

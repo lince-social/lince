@@ -47,53 +47,15 @@ pub fn frame(w: &mut World, root: NodeIdx, title: &str) -> NodeIdx {
     )
 }
 
-pub use lince_controls::look::wrap_row as row;
+pub use lince_controls::look::{
+    bound_button, button, button_layout as button_style, named_button, named_field as field,
+    wrap_row as row,
+};
 
 /// A label at `size`.
 pub fn label(w: &mut World, parent: NodeIdx, size: f32, s: &str) -> NodeIdx {
     w.label(parent, LayoutStyle::default(), text(size), s)
 }
-
-/// A button named by its caption.
-pub fn button(
-    w: &mut World,
-    parent: NodeIdx,
-    caption: &str,
-    f: impl Fn(&mut World) + 'static,
-) -> NodeIdx {
-    named_button(w, parent, caption, caption, f)
-}
-
-/// [`button`] with an accessible name apart from its caption (the names tests and lessons look
-/// for stay English while the caption is in the interface's language).
-pub fn named_button(
-    w: &mut World,
-    parent: NodeIdx,
-    caption: &str,
-    name: &str,
-    f: impl Fn(&mut World) + 'static,
-) -> NodeIdx {
-    let b = w.label(parent, button_style(), text(BODY), caption);
-    w.set_visual(b, look::button_visual());
-    make_button(w, b, name, f);
-    b
-}
-
-/// A button whose caption follows `caption`.
-pub fn bound_button(
-    w: &mut World,
-    parent: NodeIdx,
-    name: &str,
-    caption: impl FnMut(&mut World) -> std::sync::Arc<str> + 'static,
-    f: impl Fn(&mut World) + 'static,
-) -> NodeIdx {
-    let b = w.bound_label(parent, button_style(), text(BODY), caption);
-    w.set_visual(b, look::button_visual());
-    make_button(w, b, name, f);
-    b
-}
-
-pub use lince_controls::look::button_layout as button_style;
 
 /// Node `n` as a button named `name` (empty: named by its text): a click, the keyboard (Tab
 /// reaches it).
@@ -194,10 +156,4 @@ pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: &'sta
             }
         });
     });
-}
-
-/// The visible caption can be translated while the field keeps its name.
-pub fn field(w: &mut World, parent: NodeIdx, caption: &str, name: &str) -> NodeIdx {
-    lince_controls::look::paragraph(w, parent, CAPTION, INK, caption);
-    lince_controls::look::local_input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), name)
 }

@@ -229,6 +229,14 @@ pub struct ListState {
 }
 
 impl ListState {
+    /// Row slots are recycled in materialisation order. Keyboard navigation
+    /// and text selection both need the visible document order instead.
+    pub(crate) fn ordered_roots(&self) -> impl DoubleEndedIterator<Item = NodeIdx> {
+        let mut rows: Vec<_> = self.rows.iter().map(|(&i, r)| (i, r.root)).collect();
+        rows.sort_unstable_by_key(|&(i, _)| i);
+        rows.into_iter().map(|(_, root)| root)
+    }
+
     fn total(&mut self) -> f32 {
         match &mut self.extents {
             Extents::Uniform(h) => *h * self.count as f32,
@@ -484,6 +492,11 @@ impl World {
     /// nearest, then the nearer container's viewport in the next one out, whose offset is the
     /// Stage's.
     pub fn scroll_into_view(&mut self, n: NodeIdx, margin: f32) {
+        // A control can request its own margin immediately after moving
+        // focus. Preserve that explicit request over the default reveal.
+        if self.pending_reveal == Some(n) {
+            self.pending_reveal = None;
+        }
         if !self.rows.is_live(n) {
             return;
         }

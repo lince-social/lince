@@ -1532,7 +1532,7 @@ fn picker_as(
         let closed = slot.clone();
         let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
             closed.set(None);
-            expanded(w, toggle, false);
+            dropdown::set_expanded(w, toggle, false);
             if let Some(panel) = &models {
                 panel.settings.model_menu.set(false);
                 if let Some(all) = w.peek(panel.settings.accounts) {
@@ -1556,35 +1556,15 @@ fn picker_as(
             panel.settings.model_menu.set(id.is_some());
         }
         slot.set(id);
-        expanded(w, toggle, id.is_some());
+        dropdown::set_expanded(w, toggle, id.is_some());
     });
     OPENERS.with(|o| o.borrow_mut().insert(toggle, opener.clone()));
     w.on_cleanup(move |_| {
         OPENERS.with(|o| o.borrow_mut().remove(&toggle));
     });
     look::make_button(w, toggle, Some(name.into()), move |w| opener(w));
-    w.semantics(
-        toggle,
-        Semantics {
-            role: Role::ComboBox,
-            name: Some(name.into()),
-            expanded: Some(false),
-            ..Default::default()
-        },
-    );
-    w.effect(move |w| {
-        let now = w.read(shown);
-        w.untrack(|w| showing(w, toggle, now));
-    });
+    dropdown::bind_combo_box(w, toggle, name, shown);
     toggle
-}
-
-/// A picker or a short list reports what it shows as its value.
-fn showing(w: &mut World, toggle: NodeIdx, value: Arc<str>) {
-    if let Some(sem) = w.rows.semantics.get_mut(&toggle) {
-        sem.value = Some(value);
-        w.sem_dirty.insert(toggle);
-    }
 }
 
 thread_local! {
@@ -1599,13 +1579,6 @@ pub(in crate::session) fn open_picker(w: &mut World, toggle: NodeIdx) {
     if let Some(open) = opener {
         w.set_focus(Some(toggle));
         open(w);
-    }
-}
-
-fn expanded(w: &mut World, toggle: NodeIdx, open: bool) {
-    if let Some(sem) = w.rows.semantics.get_mut(&toggle) {
-        sem.expanded = Some(open);
-        w.sem_dirty.insert(toggle);
     }
 }
 
@@ -1836,24 +1809,14 @@ pub(in crate::session) fn combo(
     selected: impl FnMut(&mut World) -> Option<usize> + 'static,
     on_choose: impl Fn(&mut World, usize) + 'static,
 ) -> NodeIdx {
-    let (choices, selected) = (w.memo(choices), w.memo(selected));
     let toggle = dropdown::dropdown(
         w,
         parent,
         dropdown::DropdownDef { name, placeholder },
-        move |w| w.read(choices),
-        move |w| w.read(selected),
+        choices,
+        selected,
         on_choose,
     );
-    let placeholder: Arc<str> = placeholder.into();
-    w.effect(move |w| {
-        let all = w.read(choices);
-        let now = match w.read(selected) {
-            Some(i) if i < all.len() => all[i].clone(),
-            _ => placeholder.clone(),
-        };
-        w.untrack(|w| showing(w, toggle, now));
-    });
     crate::session::quiet_combo(w, toggle);
     toggle
 }

@@ -1430,6 +1430,9 @@ impl Content {
             self.w.flush();
         }
         self.layout();
+        if let Some(n) = self.w.pending_reveal.take() {
+            self.w.scroll_into_view(n, 0.0);
+        }
         if self.w.images.down_at.is_some_and(|t| now >= t) {
             self.w.images.ask = true;
         }

@@ -26,6 +26,7 @@ use lince_content::text::keys::keysym;
 use lince_content::vocab::{ItemId, Mods, PopupSide, layer};
 use lince_content::world::{Builder, World};
 use lince_controls::popup::{self, PopupDef};
+use lince_controls::{dropdown, look};
 use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -35,7 +36,6 @@ use std::sync::Arc;
 pub const SIZE: [f32; 2] = [320.0, 340.0];
 /// The people list's height (RV40: at most 280).
 pub const LIST_HEIGHT: f32 = 280.0;
-const ROW_H: f32 = 28.0;
 /// Confirmed changes kept to undo (RV56).
 pub const STEPS: usize = 256;
 
@@ -227,29 +227,24 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
             }
         });
     });
-    let s3 = st.clone();
-    let label = move |w: &mut World| -> Arc<str> {
+    let names = w.memo(move |w| -> Arc<str> {
         let names: Vec<String> = assigned(&w.cell(record, field))
             .into_iter()
             .map(|a| a.name)
             .collect();
-        let _ = &s3;
-        Arc::from(if names.is_empty() {
-            "Assignees ▾".to_string()
+        if names.is_empty() {
+            "Assignees".into()
         } else {
-            format!("{} ▾", names.join(", "))
-        })
-    };
+            names.join(", ").into()
+        }
+    });
     let s4 = st.clone();
     let b = kit::text_button(
         w,
         parent,
-        LayoutStyle::default()
-            .w(Sizing::Fill(1.0))
-            .min_h(32.0)
-            .pad(4.0),
-        kit::text(14.0, kit::SAND_INK),
-        label,
+        look::button_layout().w(Sizing::Fill(1.0)),
+        look::text(look::BODY, look::INK),
+        move |w| format!("{} {}", w.read(names), dropdown::MARKER).into(),
         move |w| {
             if s4.open.get().is_some_and(popup::is_open) {
                 s4.close(w);
@@ -258,17 +253,9 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
             }
         },
     );
-    w.set_visual(b, kit::button_visual(0));
+    w.set_visual(b, look::control_visual());
     st.button.set(b);
-    w.semantics(
-        b,
-        Semantics {
-            role: Role::ComboBox,
-            name: Some("Assignees".into()),
-            expanded: Some(false),
-            ..Default::default()
-        },
-    );
+    dropdown::bind_combo_box(w, b, "Assignees", names);
     let s6 = st.clone();
     w.rows.handlers.entry(b).or_default().key_mods = Some(Rc::new(
         move |w: &mut World, _n, ks, mods: Mods, _repeat| {
@@ -306,18 +293,6 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
 /// Capital Y (Caps Lock, or Shift with it).
 const UPPER_Y: u32 = 0x59;
 
-fn set_expanded(w: &mut World, button: NodeIdx, open: bool) {
-    w.semantics(
-        button,
-        Semantics {
-            role: Role::ComboBox,
-            name: Some("Assignees".into()),
-            expanded: Some(open),
-            ..Default::default()
-        },
-    );
-}
-
 fn open(w: &mut World, st: &Rc<Picker>) {
     let button = st.button.get();
     let s = st.clone();
@@ -328,7 +303,7 @@ fn open(w: &mut World, st: &Rc<Picker>) {
         w.set(s.shown, false);
         let b = s.button.get();
         if w.rows.is_live(b) {
-            set_expanded(w, b, false);
+            dropdown::set_expanded(w, b, false);
             w.set_focus(Some(b));
         }
     });
@@ -346,7 +321,7 @@ fn open(w: &mut World, st: &Rc<Picker>) {
     );
     st.open.set(p);
     w.set(st.shown, p.is_some());
-    set_expanded(w, button, p.is_some());
+    dropdown::set_expanded(w, button, p.is_some());
 }
 
 /// The picker's rows (RV40–RV42).
@@ -362,7 +337,7 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
             .clip(),
         kit::popup_visual(),
     );
-    let filter = kit::input(w, col, "Filter people", 256);
+    let filter = look::field(w, col, "Filter people", "", 256);
     w.rows.handlers.entry(filter).or_default().tooltip =
         Some("Filter people; Enter selects, Escape closes".into());
     let sub = w.own_sub();
@@ -377,63 +352,51 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
         fields,
         keys_only: false,
     };
-    w.effect(move |w| {
-        let text = w
-            .field_value(filter)
+    // Caret and focus changes also invalidate field_value. Only a changed
+    // search term needs a new subscription request.
+    let query = w.memo(move |w| {
+        w.field_value(filter)
             .map(|(t, _)| t.trim().to_string())
-            .unwrap_or_default();
-        let q = RecordQuery::People { text: text.into() }.to_query();
+            .unwrap_or_default()
+    });
+    w.effect(move |w| {
+        let q = RecordQuery::People {
+            text: w.read(query).into(),
+        }
+        .to_query();
         let d = demand.clone();
         w.untrack(|w| w.open_query(item, sub, q, d));
     });
     let head = w.schema.id("head");
+    let row_h = dropdown::row_height(w, item);
     let s2 = st.clone();
     let rows: lince_content::list::RowBuilder =
         Rc::new(move |w: &mut World, list: NodeIdx, index| {
-            let s = s2.clone();
             let person = w.memo(move |w| {
                 let i = w.get(index) as usize;
                 w.sub_keys(sub)
                     .get(i)
                     .map(|k| w.sub_record(sub, *k).unwrap_or(*k))
             });
-            let row = w.owner_node(
-                list,
-                NodeKind::Box,
-                LayoutStyle::row()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fixed(ROW_H))
-                    .pad(4.0),
-                Visual::NONE,
-            );
-            let s3 = s.clone();
-            let label = move |w: &mut World| -> Arc<str> {
+            let s = s2.clone();
+            let label = move |w: &mut World| -> (Arc<str>, bool) {
                 let Some(p) = w.read(person) else {
-                    return Arc::from("");
+                    return ("".into(), false);
                 };
                 let name = head
                     .map(|f| w.cell(p, f).display())
                     .filter(|t| !t.trim().is_empty())
                     .unwrap_or_else(|| Arc::from("Unnamed person"));
-                Arc::from(format!(
-                    "{} {name}",
-                    if s3.shows(w, p) { "[x]" } else { "[ ]" }
-                ))
+                let on = s.shows(w, p);
+                let mark = if on { "[x]" } else { "[ ]" };
+                (format!("{mark} {name}").into(), on)
             };
-            let s4 = s.clone();
-            kit::text_button(
-                w,
-                row,
-                LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(14.0, kit::INK),
-                label,
-                move |w| {
-                    if let Some(p) = w.untrack(|w| w.read(person)) {
-                        s4.toggle(w, p);
-                    }
-                },
-            );
-            row
+            let s = s2.clone();
+            dropdown::picker_row(w, list, row_h, label, move |w| {
+                if let Some(p) = w.untrack(|w| w.read(person)) {
+                    s.toggle(w, p);
+                }
+            })
         });
     let mut ll = LayoutStyle::column()
         .w(Sizing::Fill(1.0))
@@ -445,7 +408,7 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
         Visual::NONE,
         ListDef {
             count: 0,
-            row_h: ROW_H,
+            row_h,
             estimate: None,
         },
         rows,

@@ -43,17 +43,7 @@ pub fn boxed_button(
     s: &str,
     f: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
-    let b = w.node(
-        parent,
-        NodeKind::Box,
-        look::button_size(LayoutStyle::row()).align(
-            lince_content::style::Align::Centre,
-            lince_content::style::Align::Centre,
-        ),
-        button_visual(0),
-    );
-    w.label(b, LayoutStyle::default(), text(look::BODY, SAND_INK), s);
-    make_button(w, b, Some(s.into()), f);
+    let b = look::boxed_button(w, parent, look::button_size(LayoutStyle::row()), s, f);
     tip(w, b, s);
     b
 }
@@ -293,9 +283,7 @@ pub fn named_button(
 
 /// Gives control `n` the tooltip `text` (shown on hover, or when the keyboard reaches it).
 pub fn tip(w: &mut World, n: NodeIdx, text: &str) {
-    w.rows.handlers.entry(n).or_default().tooltip = Some(text.into());
-    let item = w.rows.item[n as usize];
-    w.hit_dirty.insert(item);
+    look::tip(w, n, text, false);
 }
 
 /// A button whose label a computation keeps current, under a fixed accessible name.

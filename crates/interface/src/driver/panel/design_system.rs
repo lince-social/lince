@@ -4,11 +4,12 @@
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},
-    style::{LayoutStyle, Sizing, Visual},
+    style::{LayoutStyle, Sizing},
     vocab::{ItemId, PopupSide, layer},
     world::World,
 };
 use lince_controls::{
+    dropdown,
     icon::{self, Icon},
     look,
     popup::{self, PopupDef},
@@ -31,6 +32,12 @@ pub(super) fn button(w: &mut World, header: NodeIdx) {
     );
     w.set_visual(trigger, look::button_visual());
     let open = Rc::new(Cell::new(None));
+    let cleanup = open.clone();
+    w.on_cleanup(move |w| {
+        if let Some(item) = cleanup.take() {
+            popup::close(w, item);
+        }
+    });
     look::make_button(w, trigger, Some(TITLE.into()), move |w| {
         if let Some(item) = open.take() {
             popup::close(w, item);
@@ -47,10 +54,15 @@ pub(super) fn button(w: &mut World, header: NodeIdx) {
                 layer: layer::MENU,
             },
             Rc::new(move |w, item, root| show(w, item, root, trigger)),
-            Some(Rc::new(move |_| closed.set(None))),
+            Some(Rc::new(move |w| {
+                closed.set(None);
+                dropdown::set_expanded(w, trigger, false);
+            })),
         );
         open.set(item);
+        dropdown::set_expanded(w, trigger, item.is_some());
     });
+    dropdown::set_expanded(w, trigger, false);
 }
 
 struct Entry {
@@ -71,7 +83,7 @@ const ENTRIES: &[Entry] = &[
         keys: "Open the menu and press Tab to focus the first row. Arrows move, Enter chooses and Escape cancels.",
         builder: "controls/src/dropdown.rs · select, dropdown, with_preview",
         roles: "Ink, Surface, Selected, Choice padding",
-        uses: "records/src/protein.rs · workspace/src/customization.rs",
+        uses: "records/src/assign.rs · records/src/ext.rs · workspace/src/customization.rs",
         check: "controls/tests/controls.rs · dd_the_mandatory_cases_steps_on_a_dropdown",
         mount: choices,
     },
@@ -89,7 +101,7 @@ const ENTRIES: &[Entry] = &[
         name: "Actions",
         task: "Run a command once. Disable it during confirmation and name every icon action.",
         keys: "Tab to a button. Use Enter or Space to activate it. Confirm or cancel the pending change.",
-        builder: "controls/src/look.rs · guarded_button, wrap_row, status · controls/src/icon.rs · icon_button",
+        builder: "controls/src/look.rs · guarded_button, toggle_button, wrap_row, status · controls/src/icon.rs · icon_button",
         roles: "Body, Button padding, Control border, Icon size, Icon padding",
         uses: "interface/src/lab_form.rs · records/src/protein.rs",
         check: "interface/cases/design-heat.case",
@@ -176,9 +188,9 @@ fn show(w: &mut World, item: ItemId, root: NodeIdx, trigger: NodeIdx) {
         scheme,
     );
     let row = look::wrap_row(w, body);
-    switch(w, row, narrow, "Example width", "Wide", "Narrow · 280 px");
-    switch(w, row, large, "Text size", "Default text", "Large text");
-    switch(
+    look::toggle_button(w, row, narrow, "Example width", "Wide", "Narrow · 280 px");
+    look::toggle_button(w, row, large, "Text size", "Default text", "Large text");
+    look::toggle_button(
         w,
         row,
         rounded,
@@ -186,7 +198,7 @@ fn show(w: &mut World, item: ItemId, root: NodeIdx, trigger: NodeIdx) {
         "Theme corners",
         "Rounded corners",
     );
-    switch(
+    look::toggle_button(
         w,
         row,
         pt,
@@ -258,58 +270,49 @@ fn show(w: &mut World, item: ItemId, root: NodeIdx, trigger: NodeIdx) {
     w.focus_field(search);
 }
 
-fn switch(
-    w: &mut World,
-    row: NodeIdx,
-    flag: Signal<bool>,
-    name: &str,
-    off: &'static str,
-    on: &'static str,
-) {
-    look::bound_button(
-        w,
-        row,
-        name,
-        move |w| Arc::from(if w.get(flag) { on } else { off }),
-        move |w| {
-            let next = !w.peek(flag).unwrap_or_default();
-            w.set(flag, next);
-        },
-    );
-}
-
 fn catalogue(w: &mut World, body: NodeIdx, page: Signal<usize>) -> NodeIdx {
     let search = look::field(w, body, "Find a control or task", "", 128);
     let row = look::wrap_row(w, body);
-    w.effect(move |w| {
-        let query = w
-            .field_value(search)
-            .map(|(s, _)| s.trim().to_lowercase())
-            .unwrap_or_default();
-        w.untrack(|w| {
-            let mut found = false;
-            for (i, entry) in ENTRIES.iter().enumerate() {
-                if ![
+    // Keep the same buttons and focus while the set of matches stays the same.
+    let filter = look::filter_text(w, search);
+    let matches = w.memo(move |w| {
+        let query = w.read(filter);
+        ENTRIES
+            .iter()
+            .enumerate()
+            .filter_map(|(i, entry)| {
+                [
                     entry.name,
                     entry.task,
                     entry.builder,
                     entry.keys,
                     entry.roles,
+                    entry.uses,
+                    entry.check,
                 ]
                 .iter()
                 .any(|s| s.to_lowercase().contains(&query))
-                {
-                    continue;
-                }
-                found = true;
-                let b = look::button(w, row, entry.name, move |w| w.set(page, i));
+                .then_some(i)
+            })
+            .collect::<Vec<_>>()
+    });
+    look::on_submit(w, search, move |w| {
+        if let [i] = w.read(matches).as_slice() {
+            w.set(page, *i);
+        }
+    });
+    w.effect(move |w| {
+        let found = w.read(matches);
+        w.untrack(|w| {
+            if found.is_empty() {
+                look::label(w, row, look::SMALL, look::MUTED, "No matching controls");
+            }
+            for i in found {
+                let b = look::button(w, row, ENTRIES[i].name, move |w| w.set(page, i));
                 w.effect(move |w| {
                     let selected = w.get(page) == i;
                     look::set_button_selected(w, b, selected);
                 });
-            }
-            if !found {
-                look::label(w, row, look::SMALL, look::MUTED, "No matching controls");
             }
         });
     });

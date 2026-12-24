@@ -208,10 +208,13 @@ pub fn icon_button_sized(
         icon_button_visual(),
     );
     let g = glyph(w, b, icon, size, INK);
+    let item = w.rows.item[b as usize];
     w.effect(move |w| {
-        let s = size * theme::number(w, Token::IconSize) / BASE_SIZE;
-        let p = padding * theme::number(w, Token::IconPadding) / BASE_PADDING;
-        let ratio = theme::number(w, Token::Padding) / lince_content::theme::BASE_PADDING;
+        w.track_theme();
+        let local = w.theme_of(item);
+        let s = size * local.size(theme::size(Token::IconSize)) / BASE_SIZE;
+        let p = padding * local.size(theme::size(Token::IconPadding)) / BASE_PADDING;
+        let ratio = local.padding();
         let p = if ratio > 0.0 { p / ratio } else { p };
         w.untrack(|w| {
             w.set_layout(g, LayoutStyle::default().fixed(s, s));

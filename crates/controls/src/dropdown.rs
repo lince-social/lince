@@ -19,7 +19,7 @@ use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{ItemId, PopupSide, layer};
+use lince_content::vocab::{ItemId, Mods, PopupSide, layer};
 use lince_content::world::{Builder, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -44,6 +44,16 @@ const FRAME_PAD: f32 = 4.0;
 const ROW_GAP: f32 = 2.0;
 const ROW_PAD: f32 = look::CHOICE_PAD[1] - look::LINE;
 
+/// Size virtual rows and their popup from the same local text and spacing scales.
+pub fn row_height(w: &World, item: ItemId) -> f32 {
+    let theme = w.theme_of(item);
+    ROW_H.max(
+        (BODY * look::LINE_HEIGHT * theme.font() + 2.0 * (ROW_PAD * theme.padding() + look::LINE))
+            .ceil(),
+    )
+}
+
+/// Shared inset and alignment for a choice, including searchable pickers.
 fn choice_layout() -> LayoutStyle {
     LayoutStyle::row()
         .w(Sizing::Fill(1.0))
@@ -66,13 +76,17 @@ pub type OnChoose = Rc<dyn Fn(&mut World, usize)>;
 
 pub type PreviewChoice = Rc<dyn Fn(&mut World, Option<usize>)>;
 
+// The toggle, popup and virtual rows read one snapshot. Moving the
+// keyboard or changing the selection must not clone every choice.
+type Choices = Rc<[Arc<str>]>;
+
 struct State {
     preview: Option<PreviewChoice>,
     toggle: Cell<NodeIdx>,
     open: Cell<Option<ItemId>>,
     /// Whether the menu is open, for the computation that follows the keyboard while it is.
     is_open: Signal<bool>,
-    choices: Memo<Vec<Arc<str>>>,
+    choices: Memo<Choices>,
     selected: Memo<Option<usize>>,
     /// The popup owns this copy. It can outlive the toggle for one handover turn.
     current: Cell<Option<Signal<Option<usize>>>>,
@@ -85,7 +99,7 @@ struct State {
     /// The item the toggle is in.
     item: Cell<ItemId>,
     /// The open menu's choices, as it shows them.
-    shown: RefCell<Vec<Arc<str>>>,
+    shown: RefCell<Choices>,
 }
 
 /// Where the keyboard was in a menu handed over.
@@ -159,12 +173,12 @@ pub fn with_preview(
     w: &mut World,
     parent: NodeIdx,
     def: DropdownDef<'_>,
-    choices: impl FnMut(&mut World) -> Vec<Arc<str>> + 'static,
+    mut choices: impl FnMut(&mut World) -> Vec<Arc<str>> + 'static,
     selected: impl FnMut(&mut World) -> Option<usize> + 'static,
     on_choose: impl Fn(&mut World, usize) + 'static,
     preview: Option<PreviewChoice>,
 ) -> NodeIdx {
-    let choices = w.memo(choices);
+    let choices = w.memo(move |w| Choices::from(choices(w)));
     let selected = w.memo(selected);
     let is_open = w.signal(false);
     let st = Rc::new(State {
@@ -180,7 +194,7 @@ pub fn with_preview(
         long: Cell::new(None),
         title: Arc::from(def.name),
         item: Cell::new(0),
-        shown: RefCell::new(Vec::new()),
+        shown: RefCell::default(),
     });
     let toggle = w.node(
         parent,
@@ -193,17 +207,18 @@ pub fn with_preview(
     st.toggle.set(toggle);
     st.item.set(w.rows.item[toggle as usize]);
     let placeholder: Arc<str> = Arc::from(def.placeholder);
+    let shown = w.memo(move |w| {
+        let all = w.read(choices);
+        match w.read(selected) {
+            Some(i) if i < all.len() => all[i].clone(),
+            _ => placeholder.clone(),
+        }
+    });
     let caption = w.bound_label(
         toggle,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
         look::text(BODY, INK),
-        move |w| {
-            let all = w.read(choices);
-            match w.read(selected) {
-                Some(i) if i < all.len() => all[i].clone(),
-                _ => placeholder.clone(),
-            }
-        },
+        move |w| w.read(shown),
     );
     w.semantics(
         caption,
@@ -226,44 +241,28 @@ pub fn with_preview(
             open(w, &s1)
         }
     });
-    w.semantics(
-        toggle,
-        Semantics {
-            role: Role::ComboBox,
-            name: Some(def.name.into()),
-            expanded: Some(false),
-            ..Default::default()
-        },
-    );
-    let s2 = st.clone();
-    look::on_key(w, toggle, move |w, _n, ks, _repeat| match ks {
-        keysym::TAB | keysym::DOWN if s2.open.get().is_some() => {
-            if let Some((list, hl)) = s2.long.get() {
-                let at = if ks == keysym::DOWN {
-                    w.untrack(|w| w.read(s2.selected))
-                        .filter(|&i| i < s2.shown.borrow().len())
-                        .unwrap_or(0)
-                } else {
-                    0
-                };
-                w.set(hl, at);
-                w.list_scroll_to(list, at as u32);
-                w.set_focus(Some(list));
+    bind_combo_box(w, toggle, def.name, shown);
+    let tab = st.clone();
+    w.rows.handlers.entry(toggle).or_default().key_mods =
+        Some(Rc::new(move |w, _, ks, mods, _| {
+            if tab.open.get().is_none() || !matches!(ks, keysym::TAB | keysym::ISO_LEFT_TAB) {
+                return false;
+            }
+            if ks == keysym::TAB && !mods.has(Mods::SHIFT) && focus_choice(w, &tab, 0) {
                 return true;
             }
-            let rows = s2.rows.borrow().clone();
-            let at = if ks == keysym::DOWN {
-                w.untrack(|w| w.read(s2.selected))
-                    .filter(|i| *i < rows.len())
-                    .unwrap_or(0)
-            } else {
-                0
-            };
-            if let Some(&r) = rows.get(at) {
-                w.set_focus(Some(r));
-                w.scroll_into_view(r, 0.0);
-            }
-            true
+            // Empty menus and reverse Tab continue in the surrounding form.
+            close(w, &tab);
+            false
+        }));
+    let s2 = st.clone();
+    look::on_key(w, toggle, move |w, _n, ks, _repeat| match ks {
+        keysym::DOWN if s2.open.get().is_some() => {
+            let at = w
+                .untrack(|w| w.read(s2.selected))
+                .filter(|&i| i < s2.shown.borrow().len())
+                .unwrap_or(0);
+            focus_choice(w, &s2, at)
         }
         keysym::DOWN => {
             open(w, &s2);
@@ -287,7 +286,13 @@ pub fn with_preview(
     w.effect(move |w| {
         let _ = w.read(s3.choices);
         if !std::mem::take(&mut first) && s3.open.get().is_some() {
-            w.untrack(|w| close(w, &s3));
+            w.untrack(|w| {
+                let inside = w.focus.is_some_and(|(item, _)| Some(item) == s3.open.get());
+                close(w, &s3);
+                if inside {
+                    w.set_focus(Some(s3.toggle.get()));
+                }
+            });
         }
     });
     let s5 = st.clone();
@@ -358,16 +363,24 @@ fn take_over(w: &mut World, st: &Rc<State>, h: Handover) {
         Kept::Choice(c) => st.shown.borrow().iter().position(|s| s == c),
         Kept::Toggle | Kept::Elsewhere => None,
     };
-    let row = at.and_then(|i| st.rows.borrow().get(i).copied());
-    if let (Some(i), Some((list, hl))) = (at, st.long.get()) {
+    if !at.is_some_and(|i| focus_choice(w, st, i)) && h.kept != Kept::Elsewhere {
+        w.set_focus(Some(st.toggle.get()));
+    }
+}
+
+fn focus_choice(w: &mut World, st: &State, i: usize) -> bool {
+    if let Some((list, hl)) = st.long.get() {
         w.set(hl, i);
         w.list_scroll_to(list, i as u32);
         w.set_focus(Some(list));
-    } else if let Some(row) = row {
+    } else if let Some(&row) = st.rows.borrow().get(i) {
         w.set_focus(Some(row));
-    } else if h.kept != Kept::Elsewhere {
-        w.set_focus(Some(st.toggle.get()));
+        // Handovers can happen outside keyboard dispatch.
+        w.reveal_after_layout(row);
+    } else {
+        return false;
     }
+    true
 }
 
 /// A dropdown over a fixed list of `options` whose chosen index is `value`.
@@ -378,7 +391,6 @@ pub fn select(
     options: Vec<Arc<str>>,
     value: Signal<usize>,
 ) -> NodeIdx {
-    let opts = options.clone();
     dropdown(
         w,
         parent,
@@ -386,7 +398,7 @@ pub fn select(
             name,
             placeholder: "",
         },
-        move |_| opts.clone(),
+        move |_| options.clone(),
         move |w| Some(w.get(value)),
         move |w, i| w.set(value, i),
     )
@@ -400,13 +412,8 @@ fn open(w: &mut World, st: &Rc<State>) {
     let all = w.untrack(|w| w.read(st.choices));
     let shown = all.len().clamp(1, MAX_ROWS) as f32;
     let width = w.rows.lbox[toggle as usize].w.max(MIN_WIDTH);
-    // Content scales text, padding and gaps. The popup and virtual list
-    // both need the resulting row height in logical pixels.
     let theme = w.theme_of(st.item.get());
-    let row_h = ROW_H.max(
-        (BODY * look::LINE_HEIGHT * theme.font() + 2.0 * (ROW_PAD * theme.padding() + look::LINE))
-            .ceil(),
-    );
+    let row_h = row_height(w, st.item.get());
     let height = shown * row_h
         + (shown - 1.0) * ROW_GAP * theme.spacing()
         + 2.0 * (FRAME_PAD * theme.padding() + look::LINE);
@@ -417,7 +424,7 @@ fn open(w: &mut World, st: &Rc<State>) {
     let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
         s.open.set(None);
         s.rows.borrow_mut().clear();
-        s.shown.borrow_mut().clear();
+        s.shown.take();
         s.long.set(None);
         s.current.set(None);
         w.set(s.is_open, false);
@@ -433,15 +440,41 @@ fn open(w: &mut World, st: &Rc<State>) {
             layer: layer::MENU,
         },
         build,
-        Some(on_close),
+        Some(on_close.clone()),
     );
+    if p.is_none() {
+        // Placement can fail after the popup has built and owned its signals.
+        on_close(w);
+        return;
+    }
     st.open.set(p);
-    w.set(st.is_open, p.is_some());
-    set_expanded(w, toggle, p.is_some());
+    w.set(st.is_open, true);
+    set_expanded(w, toggle, true);
+}
+
+/// Give regular dropdowns and custom search pickers the same accessible
+/// name, current value and expansion state. The caption and value share a memo.
+pub fn bind_combo_box(w: &mut World, toggle: NodeIdx, name: &str, shown: Memo<Arc<str>>) {
+    w.semantics(
+        toggle,
+        Semantics {
+            role: Role::ComboBox,
+            name: Some(name.into()),
+            expanded: Some(false),
+            ..Default::default()
+        },
+    );
+    w.effect(move |w| {
+        let value = w.read(shown);
+        if let Some(sem) = w.rows.semantics.get_mut(&toggle) {
+            sem.value = Some(value);
+            w.sem_dirty.insert(toggle);
+        }
+    });
 }
 
 /// The toggle reports collapsed or expanded (DD4).
-fn set_expanded(w: &mut World, toggle: NodeIdx, open: bool) {
+pub fn set_expanded(w: &mut World, toggle: NodeIdx, open: bool) {
     if let Some(sem) = w.rows.semantics.get_mut(&toggle) {
         sem.expanded = Some(open);
         w.sem_dirty.insert(toggle);
@@ -467,7 +500,7 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>, row_h: f32) {
     let chosen = w.untrack(|w| w.read(st.selected));
     let current = w.signal(chosen);
     st.current.set(Some(current));
-    st.shown.borrow_mut().clone_from(&all);
+    st.shown.replace(all.clone());
     if let Some(preview) = st.preview.clone() {
         w.on_cleanup(move |w| preview(w, None));
     }
@@ -558,26 +591,55 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>, row_h: f32) {
             };
             if let Some(&r) = rows.get(to) {
                 w.set_focus(Some(r));
-                w.scroll_into_view(r, 0.0);
             }
             true
         });
         rows.push(b);
     }
+    if let Some(&row) = chosen.and_then(|i| rows.get(i)) {
+        w.reveal_after_layout(row);
+    }
     *st.rows.borrow_mut() = rows;
-    // Real row heights are known after layout. A handover or a key press
-    // before then takes precedence over revealing the original choice.
-    let state = st.clone();
-    w.after(0, move |w| {
-        let Some(selected) = w.peek(current) else {
-            return;
-        };
-        let rows = state.rows.borrow();
-        let focused = w.focus.map(|(_, n)| n).filter(|n| rows.contains(n));
-        if let Some(row) = focused.or_else(|| selected.and_then(|i| rows.get(i).copied())) {
-            w.scroll_into_view(row, 0.0);
-        }
-    });
+}
+
+fn virtual_row(w: &mut World, list: NodeIdx, row_h: f32) -> NodeIdx {
+    w.owner_node(
+        list,
+        NodeKind::Box,
+        choice_layout().h(Sizing::Fixed(row_h)).clip(),
+        Visual::NONE,
+    )
+}
+
+/// A focusable result in a searchable picker. The full row is the target.
+/// When a list recycles it, the name, tooltip and saved state move together.
+pub fn picker_row(
+    w: &mut World,
+    list: NodeIdx,
+    row_h: f32,
+    value: impl FnMut(&mut World) -> (Arc<str>, bool) + 'static,
+    choose: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let row = virtual_row(w, list, row_h);
+    let value = w.memo(value);
+    look::make_button(w, row, None, choose);
+    look::choice(w, row, move |w| w.read(value).1, |_| false, |_, _| {});
+    look::tip_label(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(BODY, INK),
+        false,
+        move |w| {
+            let name = w.read(value).0;
+            if let Some(sem) = w.rows.semantics.get_mut(&row) {
+                sem.name = Some(name.clone());
+                w.sem_dirty.insert(row);
+            }
+            name
+        },
+    );
+    row
 }
 
 /// A long menu (more than [`LONG_MENU`] choices): a virtual list whose rows exist only in view.
@@ -587,23 +649,17 @@ fn long_menu(
     w: &mut World,
     frame: NodeIdx,
     st: &Rc<State>,
-    all: Vec<Arc<str>>,
+    all: Choices,
     current: Signal<Option<usize>>,
     row_h: f32,
 ) {
     let chosen = w.peek(current).flatten();
-    let all: Rc<Vec<Arc<str>>> = Rc::new(all);
     let n = all.len();
     let hl = w.signal(chosen.filter(|i| *i < n).unwrap_or(0));
-    let (a, s) = (all.clone(), st.clone());
+    let (a, s) = (all, st.clone());
     let build: lince_content::list::RowBuilder =
         Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
-            let row = w.owner_node(
-                list,
-                NodeKind::Box,
-                choice_layout().h(Sizing::Fixed(row_h)).clip(),
-                Visual::NONE,
-            );
+            let row = virtual_row(w, list, row_h);
             let preview = s.preview.clone();
             look::choice(
                 w,

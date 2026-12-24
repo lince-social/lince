@@ -323,6 +323,20 @@ pub fn field(
     sized_field(w, parent, caption, value, max_chars, FieldWidth::Full)
 }
 
+/// One-line field with a localised caption, a stable accessible name and
+/// the editor's default input limit.
+#[track_caller]
+pub fn named_field(w: &mut World, parent: NodeIdx, caption: &str, name: &str) -> NodeIdx {
+    // A wrapping line must never strand the caption on the previous line
+    // or interleave a group of captions with unrelated answers.
+    let parent = match w.layout_of(parent).dir {
+        Dir::Row | Dir::Wrap => column(w, parent, INPUT_PAD),
+        _ => parent,
+    };
+    paragraph(w, parent, SMALL, INK, caption);
+    local_input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), name)
+}
+
 #[track_caller]
 pub fn sized_field(
     w: &mut World,
@@ -332,16 +346,10 @@ pub fn sized_field(
     max_chars: usize,
     width: FieldWidth,
 ) -> NodeIdx {
-    // A wrapping line must never strand the caption on the previous line
-    // or interleave a group of captions with unrelated answers.
-    let parent = match w.layout_of(parent).dir {
-        Dir::Row | Dir::Wrap => column(w, parent, INPUT_PAD),
-        _ => parent,
-    };
-    paragraph(w, parent, SMALL, INK, caption);
-    let layout = LayoutStyle::default().w(Sizing::Fill(1.0)).pad(INPUT_PAD);
-    let field = input(w, parent, layout, caption, value, max_chars);
+    let field = named_field(w, parent, caption, caption);
+    initialise_input(w, field, value, max_chars);
     if let FieldWidth::Columns(columns) = width {
+        let layout = LayoutStyle::default().w(Sizing::Fill(1.0)).pad(INPUT_PAD);
         let item = w.rows.item[field as usize];
         w.effect(move |w| {
             w.track_theme();
@@ -592,9 +600,21 @@ pub fn button(
     s: &str,
     f: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
-    let n = w.label(parent, button_layout(), text(BODY, INK), s);
+    named_button(w, parent, s, s, f)
+}
+
+/// A translated or shortened caption can have a separate accessible name.
+#[track_caller]
+pub fn named_button(
+    w: &mut World,
+    parent: NodeIdx,
+    caption: &str,
+    name: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let n = w.label(parent, button_layout(), text(BODY, INK), caption);
     w.set_visual(n, button_visual());
-    make_button(w, n, Some(s.into()), f);
+    make_button(w, n, (!name.is_empty()).then(|| name.into()), f);
     n
 }
 
@@ -662,8 +682,45 @@ pub fn bound_button(
 ) -> NodeIdx {
     let n = w.bound_label(parent, button_layout(), text(BODY, INK), label);
     w.set_visual(n, button_visual());
-    make_button(w, n, Some(name.into()), f);
+    make_button(w, n, (!name.is_empty()).then(|| name.into()), f);
     n
+}
+
+/// A two-state setting with a stable accessible name. The caption names
+/// the current state, so colour is never the only cue.
+#[track_caller]
+pub fn toggle_button(
+    w: &mut World,
+    parent: NodeIdx,
+    flag: lince_content::reactive::Signal<bool>,
+    name: &str,
+    off: &str,
+    on: &str,
+) -> NodeIdx {
+    let captions: [Arc<str>; 2] = [off.into(), on.into()];
+    let value = w.memo(move |w| captions[usize::from(w.get(flag))].clone());
+    let button = bound_button(
+        w,
+        parent,
+        name,
+        move |w| w.read(value),
+        move |w| {
+            if let Some(current) = w.peek(flag) {
+                w.set(flag, !current);
+            }
+        },
+    );
+    w.effect(move |w| {
+        let checked = w.get(flag);
+        let caption = w.read(value);
+        w.set_visual(button, option_visual(checked));
+        if let Some(sem) = w.rows.semantics.get_mut(&button) {
+            sem.checked = Some(checked);
+            sem.value = Some(caption);
+            w.sem_dirty.insert(button);
+        }
+    });
+    button
 }
 
 /// A link-like text button with no frame: a 14 px accent label, padding 4 (for a row of choices
@@ -697,13 +754,17 @@ pub fn input(
     max_chars: usize,
 ) -> NodeIdx {
     let f = local_input(w, parent, l, name);
+    initialise_input(w, f, initial, max_chars);
+    f
+}
+
+fn initialise_input(w: &mut World, f: NodeIdx, initial: &str, max_chars: usize) {
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = max_chars;
     }
     if !initial.is_empty() {
         w.set_field_text(f, initial);
     }
-    f
 }
 
 /// An empty editor using Content's default limit. The accessible name can
@@ -732,6 +793,16 @@ pub fn local_input(w: &mut World, parent: NodeIdx, l: LayoutStyle, name: &str) -
         },
     );
     f
+}
+
+/// A case-insensitive local filter. Field notifications include caret and
+/// focus moves, so only invalidate the results when the query itself changes.
+pub fn filter_text(w: &mut World, field: NodeIdx) -> lince_content::reactive::Memo<String> {
+    w.memo(move |w| {
+        w.field_value(field)
+            .map(|(text, _)| text.trim().to_lowercase())
+            .unwrap_or_default()
+    })
 }
 
 /// A local multi-line field in a free box with room for a placeholder.

@@ -430,6 +430,8 @@ pub struct World {
     pub focus_by_keyboard: bool,
     /// Set while a key is handled, so a focus move it makes counts as by keyboard.
     pub(crate) in_key: bool,
+    /// One-shot scroll request for a control whose bounds may still be changing.
+    pub(crate) pending_reveal: Option<NodeIdx>,
     /// The items a component made modal (`World::modal`): `Tab` wraps inside them instead of leaving
     /// (stage DS-58).
     pub(crate) modals: Vec<ItemId>,
@@ -819,6 +821,9 @@ impl Host for World {
         self.term_rows.remove(&n);
         self.term_screens.remove(&n);
         self.scroll_tos.remove(&n);
+        if self.pending_reveal == Some(n) {
+            self.pending_reveal = None;
+        }
         self.scroll_groups.released(n);
         if let Some(l) = self.lists.remove(&n) {
             crate::list::release(self, l);
@@ -908,6 +913,7 @@ impl World {
             focus_moved: None,
             focus_by_keyboard: false,
             in_key: false,
+            pending_reveal: None,
             modals: Vec::new(),
             tab_kept: Vec::new(),
             focus_sig: None,
@@ -1811,10 +1817,11 @@ impl World {
         if td.text == text {
             return;
         }
-        // A selection refers to byte offsets in the old readout. Never
-        // copy the same offsets from an unrelated replacement value.
+        // Streaming output can grow while someone is selecting it. Keep the
+        // offsets only if the prefix through the selection is unchanged.
         if let Some(h) = self.rows.handlers.get_mut(&n)
-            && h.selectable.is_some()
+            && let Some(range) = &h.selected
+            && td.text.get(..range.end) != text.get(..range.end)
         {
             h.selected = None;
         }
@@ -2152,12 +2159,23 @@ impl World {
         }
     }
 
+    /// Reveal a control using the bounds from this turn's layout. When several
+    /// keys arrive together only the final destination needs to be visible.
+    pub fn reveal_after_layout(&mut self, n: NodeIdx) {
+        if self.rows.is_live(n) {
+            self.pending_reveal = Some(n);
+        }
+    }
+
     /// Return to a text field and show its insertion point after layout. A click on
     /// Back can restore a long draft just as a keyboard shortcut can. Pointer presses
     /// inside the editor use `set_focus` and place the caret at the click themselves.
     pub fn focus_field(&mut self, n: NodeIdx) {
         self.set_focus(Some(n));
         if self.focus.is_some_and(|(_, field)| field == n) {
+            if self.fields.get(&n).is_some_and(|fs| !fs.field.multiline) {
+                self.reveal_after_layout(n);
+            }
             self.reveal_caret(n);
         }
     }
@@ -2192,6 +2210,16 @@ impl World {
             return;
         }
         let old = self.focus.map(|f| f.1);
+        if self.pending_reveal == old {
+            self.pending_reveal = None;
+        }
+        // Multiline fields reveal the caret as their rows are placed.
+        if by_keyboard
+            && let Some((_, n)) = new
+            && self.fields.get(&n).is_none_or(|fs| !fs.field.multiline)
+        {
+            self.reveal_after_layout(n);
+        }
         if let Some(node) = old && self.pressed.is_some_and(|p| p.1 == node) {
             self.cancel_press();
         }
@@ -2973,14 +3001,26 @@ impl World {
         let Some(root) = self.items.get(&item).map(|i| i.root).filter(|r| *r != NIL) else {
             return Vec::new();
         };
+        self.focus_order_under(root)
+    }
+
+    /// Keyboard targets in a subtree, for example the first result of a search.
+    pub fn focus_order_under(&self, root: NodeIdx) -> Vec<NodeIdx> {
+        if !self.rows.is_live(root) {
+            return Vec::new();
+        }
         let mut out = Vec::new();
         let mut stack = vec![root];
         while let Some(n) = stack.pop() {
             if self.rows.handlers.get(&n).is_some_and(|h| h.focusable) && self.gate_allows(n) {
                 out.push(n);
             }
-            let kids: Vec<NodeIdx> = self.rows.children(n).collect();
-            stack.extend(kids.into_iter().rev());
+            if let Some(list) = self.lists.get(&n) {
+                stack.extend(list.ordered_roots().rev());
+            } else {
+                let kids: Vec<NodeIdx> = self.rows.children(n).collect();
+                stack.extend(kids.into_iter().rev());
+            }
         }
         out
     }

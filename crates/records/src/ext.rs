@@ -26,6 +26,7 @@ use lince_content::view_state::PerItem;
 use lince_content::vocab::{ItemId, PopupSide, layer};
 use lince_content::world::{Builder, World};
 use lince_controls::popup::{self, PopupDef};
+use lince_controls::{dropdown, look};
 use serde_json::{Map, Value as J, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -35,7 +36,6 @@ use std::sync::Arc;
 pub const SIZE: [f32; 2] = [660.0, 640.0];
 /// Text values are held in fields of at most this many characters (RX10).
 pub const TEXT_MAX: usize = 4_096;
-const ROW_H: f32 = 28.0;
 
 /// What a panel is (RX6): the Extension Editor, or a Dropdown Sand — the editor narrowed to one
 /// choice field of one Record (RX69).
@@ -866,21 +866,10 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
         kit::INK,
         "Choose a reusable schema. A Record can use several schemas.",
     );
-    kit::label(w, top, 13.0, kit::INK, "Find schema");
-    let filter = kit::input(w, top, "Find schema", TEXT_MAX);
-    let search = kit::boxed_button(w, top, "Search", |_| {});
-    w.set_layout(
-        search,
-        lince_controls::look::button_size(LayoutStyle::row().w(Sizing::Fill(1.0))).align(
-            lince_content::style::Align::Start,
-            lince_content::style::Align::Centre,
-        ),
-    );
-    let matching: Memo<Vec<RecordId>> = w.memo(move |w| {
-        let text = w
-            .field_value(filter)
-            .map(|(t, _)| t.trim().to_lowercase())
-            .unwrap_or_default();
+    let filter = look::field(w, top, "Find schema", "", TEXT_MAX);
+    let query = look::filter_text(w, filter);
+    let matching: Memo<Rc<[RecordId]>> = w.memo(move |w| {
+        let text = w.read(query);
         let keys = w.sub_keys(sub);
         let records: Vec<RecordId> = keys
             .iter()
@@ -921,29 +910,35 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
             let row = w.owner_node(
                 list,
                 NodeKind::Box,
-                LayoutStyle::row()
+                LayoutStyle::wrap()
                     .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fixed(ROW_H))
-                    .gap(12.0),
+                    .min_h(look::BUTTON_MIN_H)
+                    .gaps(look::ROW_GAP[0], look::ROW_GAP[1])
+                    .align(
+                        lince_content::style::Align::Start,
+                        lince_content::style::Align::Centre,
+                    ),
                 Visual::NONE,
             );
-            w.bound_label(
+            let name = w.bound_label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(14.0, kit::INK),
+                look::text(look::BODY, look::INK),
                 move |w| {
                     w.read(record)
                         .and_then(|r| cells.name.map(|f| w.cell(r, f).display()))
                         .unwrap_or_default()
                 },
             );
+            w.semantics(
+                name,
+                Semantics {
+                    role: Role::Label,
+                    ..Default::default()
+                },
+            );
             if s.dropdown {
-                let fields = w.node(
-                    row,
-                    NodeKind::Box,
-                    LayoutStyle::row().gap(8.0),
-                    Visual::NONE,
-                );
+                let fields = look::wrap_row(w, row);
                 let s2 = s.clone();
                 w.effect(move |w| {
                     let Some(r) = w.read(record) else { return };
@@ -984,8 +979,8 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
             kit::text_button(
                 w,
                 row,
-                LayoutStyle::default(),
-                kit::text(13.0, kit::ACCENT),
+                look::button_layout(),
+                look::text(look::SMALL, kit::ACCENT),
                 move |w| {
                     let attached = w
                         .read(record)
@@ -1042,14 +1037,17 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
         .w(Sizing::Fill(1.0))
         .h(Sizing::Fixed(420.0));
     ll.max[1] = 420.0;
+    // A schema can offer several field buttons. Measure each row after
+    // wrapping instead of allocating one fixed line for all of them.
+    let row_h = dropdown::row_height(w, item);
     let l = w.list(
         parent,
         ll,
         Visual::NONE,
         ListDef {
             count: 0,
-            row_h: ROW_H,
-            estimate: None,
+            row_h,
+            estimate: Some(&|_| row_h),
         },
         rows,
     );
@@ -1065,7 +1063,35 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
         let n = w.read(matching).len() as u32;
         w.untrack(|w| w.set_list_count(l, n));
     });
-    let _ = item;
+    // Filtering is live. Search and Enter move to the matches without
+    // activating a schema or changing the draft.
+    let search = move |w: &mut World| {
+        if w.read(matching).is_empty() {
+            w.focus_field(filter);
+            return;
+        }
+        w.list_scroll_to(l, 0);
+        let first = w
+            .lists
+            .get(&l)
+            .and_then(|list| list.rows.get(&0))
+            .map(|r| r.root);
+        if let Some(target) = first.and_then(|root| w.focus_order_under(root).first().copied()) {
+            w.set_focus(Some(target));
+            w.reveal_after_layout(target);
+        } else {
+            w.reveal_after_layout(l);
+        }
+    };
+    look::on_submit(w, filter, search);
+    let button = kit::boxed_button(w, top, "Search", search);
+    w.set_layout(
+        button,
+        look::button_size(LayoutStyle::row().w(Sizing::Fill(1.0))).align(
+            lince_content::style::Align::Start,
+            lince_content::style::Align::Centre,
+        ),
+    );
 }
 
 /// The chosen schema's values for the Record (RX31–RX49); for a card's column (RX70), its one
@@ -1493,22 +1519,19 @@ fn choices(
     let f = Rc::new(f);
     let open: Rc<Cell<Option<ItemId>>> = Rc::default();
     let (s, f2) = (st.clone(), f.clone());
-    let label = move |w: &mut World| -> Arc<str> {
-        Arc::from(format!(
-            "{}: {}",
-            f2.name,
-            choice_text(&f2, current_of(w, &s, values, &f2.id).as_ref())
-        ))
-    };
+    let value = w.memo(move |w| -> Arc<str> {
+        choice_text(&f2, current_of(w, &s, values, &f2.id).as_ref()).into()
+    });
+    let name = f.name.clone();
     let (s, f3, o) = (st.clone(), f.clone(), open.clone());
     let button = Rc::new(Cell::new(lince_content::rows::NIL));
     let b2 = button.clone();
     let b = kit::text_button(
         w,
         parent,
-        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
-        kit::text(14.0, kit::INK),
-        label,
+        look::button_layout().w(Sizing::Fill(1.0)),
+        look::text(look::BODY, look::INK),
+        move |w| format!("{name}: {}", w.read(value)).into(),
         move |w| {
             if let Some(p) = o.take() {
                 popup::close(w, p);
@@ -1524,6 +1547,7 @@ fn choices(
                 o3.set(None);
                 let b = b3.get();
                 if w.rows.is_live(b) {
+                    dropdown::set_expanded(w, b, false);
                     w.set_focus(Some(b));
                 }
             });
@@ -1540,18 +1564,12 @@ fn choices(
                 Some(on_close),
             );
             o.set(p);
+            dropdown::set_expanded(w, b2.get(), p.is_some());
         },
     );
     button.set(b);
-    w.set_visual(b, kit::field_visual());
-    w.semantics(
-        b,
-        Semantics {
-            role: Role::ComboBox,
-            name: Some(f.name.as_str().into()),
-            ..Default::default()
-        },
-    );
+    w.set_visual(b, look::control_visual());
+    dropdown::bind_combo_box(w, b, &f.name, value);
     let o4 = open.clone();
     w.on_cleanup(move |w| {
         if let Some(p) = o4.take() {
@@ -1564,7 +1582,7 @@ fn choices(
 /// the choices in one continuous list; archived ones only while chosen.
 fn menu(
     w: &mut World,
-    _item: ItemId,
+    item: ItemId,
     root: NodeIdx,
     st: &Rc<ExtState>,
     values: Memo<Option<Values>>,
@@ -1582,7 +1600,7 @@ fn menu(
             .clip(),
         kit::popup_visual(),
     );
-    let filter = kit::input(w, col, "Find choice", 160);
+    let filter = look::field(w, col, "Find choice", "", 160);
     let (s, f2) = (st.clone(), f.clone());
     kit::button(w, col, "Clear selection", move |w| {
         set_draft(
@@ -1598,11 +1616,9 @@ fn menu(
         )
     });
     let (s, f3) = (st.clone(), f.clone());
-    let shown: Memo<Vec<usize>> = w.memo(move |w| {
-        let text = w
-            .field_value(filter)
-            .map(|(t, _)| t.trim().to_lowercase())
-            .unwrap_or_default();
+    let query = look::filter_text(w, filter);
+    let shown: Memo<Rc<[usize]>> = w.memo(move |w| {
+        let text = w.read(query);
         let now = chosen(current_of(w, &s, values, &f3.id).as_ref());
         f3.choices
             .iter()
@@ -1634,6 +1650,7 @@ fn menu(
             ..Default::default()
         },
     );
+    let row_h = dropdown::row_height(w, item);
     let (s, f4, o) = (st.clone(), f.clone(), open.clone());
     let rows: lince_content::list::RowBuilder =
         Rc::new(move |w: &mut World, list: NodeIdx, index| {
@@ -1641,65 +1658,44 @@ fn menu(
                 let i = w.get(index) as usize;
                 w.read(shown).get(i).copied()
             });
-            let row = w.owner_node(
-                list,
-                NodeKind::Box,
-                LayoutStyle::row()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fixed(ROW_H))
-                    .pad(4.0),
-                Visual::NONE,
-            );
             let (s2, f5) = (s.clone(), f4.clone());
-            let label = move |w: &mut World| -> Arc<str> {
+            let label = move |w: &mut World| -> (Arc<str>, bool) {
                 let Some(i) = w.read(at) else {
-                    return Arc::from("");
+                    return ("".into(), false);
                 };
                 let c = &f5.choices[i];
                 let on = chosen(current_of(w, &s2, values, &f5.id).as_ref()).contains(&c.id);
-                Arc::from(format!(
-                    "{} {}{}",
-                    if on { "✓" } else { "○" },
-                    c.name,
-                    if c.archived { " (archived)" } else { "" }
-                ))
+                let mark = if on { "✓" } else { "○" };
+                let suffix = if c.archived { " (archived)" } else { "" };
+                (format!("{mark} {}{suffix}", c.name).into(), on)
             };
             let (s3, f6, o2) = (s.clone(), f4.clone(), o.clone());
-            kit::text_button(
-                w,
-                row,
-                LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(14.0, kit::INK),
-                label,
-                move |w| {
-                    let Some(i) = w.untrack(|w| w.read(at)) else {
-                        return;
-                    };
-                    let c = f6.choices[i].id.clone();
-                    let mut now =
-                        chosen(w.untrack(|w| current_of(w, &s3, values, &f6.id)).as_ref());
-                    if f6.kind == Kind::Single {
-                        set_draft(w, &s3, values, &f6.id, J::String(c));
-                        if let Some(p) = o2.take() {
-                            popup::close(w, p);
-                        }
-                    } else {
-                        if let Some(k) = now.iter().position(|x| *x == c) {
-                            now.remove(k);
-                        } else {
-                            now.push(c);
-                        }
-                        set_draft(
-                            w,
-                            &s3,
-                            values,
-                            &f6.id,
-                            J::Array(now.into_iter().map(J::String).collect()),
-                        );
+            dropdown::picker_row(w, list, row_h, label, move |w| {
+                let Some(i) = w.untrack(|w| w.read(at)) else {
+                    return;
+                };
+                let c = f6.choices[i].id.clone();
+                let mut now = chosen(w.untrack(|w| current_of(w, &s3, values, &f6.id)).as_ref());
+                if f6.kind == Kind::Single {
+                    set_draft(w, &s3, values, &f6.id, J::String(c));
+                    if let Some(p) = o2.take() {
+                        popup::close(w, p);
                     }
-                },
-            );
-            row
+                } else {
+                    if let Some(k) = now.iter().position(|x| *x == c) {
+                        now.remove(k);
+                    } else {
+                        now.push(c);
+                    }
+                    set_draft(
+                        w,
+                        &s3,
+                        values,
+                        &f6.id,
+                        J::Array(now.into_iter().map(J::String).collect()),
+                    );
+                }
+            })
         });
     let mut ll = LayoutStyle::column()
         .w(Sizing::Fill(1.0))
@@ -1711,7 +1707,7 @@ fn menu(
         Visual::NONE,
         ListDef {
             count: 0,
-            row_h: ROW_H,
+            row_h,
             estimate: None,
         },
         rows,

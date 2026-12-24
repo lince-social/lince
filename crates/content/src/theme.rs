@@ -365,6 +365,11 @@ impl World {
         if self.styles.scope_of(item) != scope {
             self.styles.move_item(item, scope);
             self.rescope(item, scope);
+            // A live item can switch between two existing tables without
+            // changing either table. Computed dimensions still need a refresh.
+            if self.items.get(&item).is_some_and(|it| it.is_live()) {
+                self.notify_theme_changed();
+            }
         }
     }
 
@@ -491,6 +496,10 @@ impl World {
             }
             self.items_dirty.insert(id);
         }
+        self.notify_theme_changed();
+    }
+
+    fn notify_theme_changed(&mut self) {
         if let Some(s) = self.styles.theme_sig {
             use crate::reactive::RtExt;
             let generation = self.peek(s).unwrap_or(0);

@@ -50,29 +50,43 @@ impl World {
     /// source for a click followed by Ctrl+C, including any Markdown syntax.
     /// Register each block with selectable_block as it is materialised.
     pub fn copyable_text(&mut self, group: NodeIdx, fallback: impl Fn(&mut World) + 'static) {
-        self.rows.handlers.entry(group).or_default().key_mods =
-            Some(Rc::new(move |w, _, key, mods, _| {
-                if !matches!(key, 0x63 | 0x43) || mods.0 != Mods::CTRL {
-                    return false;
-                }
-                let mut selected = String::new();
-                for n in w.selectable_labels(group) {
-                    if let Some(range) = w.rows.handlers[&n].selected.as_ref()
-                        && let Some(part) = w.rows.text[&n].text.get(range.clone())
-                    {
-                        if !selected.is_empty() {
-                            selected.push('\n');
-                        }
-                        selected.push_str(part);
+        // A single readout can be both the group and the selectable label.
+        // Leave existing controls and their shortcuts intact.
+        if self.fields.contains_key(&group)
+            || self.rows.semantics.get(&group).is_some_and(|s| s.secret)
+            || self.rows.text.contains_key(&group) && !self.can_select_text(group)
+        {
+            return;
+        }
+        let handler = self.rows.handlers.entry(group).or_default();
+        let previous = handler.key_mods.take();
+        handler.key_mods = Some(Rc::new(move |w, n, key, mods, repeat| {
+            if !matches!(key, 0x63 | 0x43)
+                || mods.0 != Mods::CTRL
+                || w.rows.semantics.get(&group).is_some_and(|s| s.secret)
+            {
+                return previous
+                    .as_ref()
+                    .is_some_and(|f| f(w, n, key, mods, repeat));
+            }
+            let mut selected = String::new();
+            for n in w.selectable_labels(group) {
+                if let Some(range) = w.rows.handlers[&n].selected.as_ref()
+                    && let Some(part) = w.rows.text[&n].text.get(range.clone())
+                {
+                    if !selected.is_empty() {
+                        selected.push('\n');
                     }
+                    selected.push_str(part);
                 }
-                if selected.is_empty() {
-                    fallback(w);
-                } else {
-                    w.copy_text(&selected);
-                }
-                true
-            }));
+            }
+            if selected.is_empty() {
+                fallback(w);
+            } else {
+                w.copy_text(&selected);
+            }
+            true
+        }));
         let focused = self.memo(move |w| w.focus_tracked() == Some(group));
         self.effect(move |w| {
             if !w.read(focused) {
@@ -81,22 +95,34 @@ impl World {
         });
     }
 
+    fn can_select_text(&self, n: NodeIdx) -> bool {
+        !self.fields.contains_key(&n)
+            && !self
+                .rows
+                .semantics
+                .get(&n)
+                .is_some_and(|s| s.secret || s.disabled)
+            && !self
+                .rows
+                .text
+                .get(&n)
+                .is_some_and(|data| data.mono.is_some())
+            && !self.rows.handlers.get(&n).is_some_and(|h| {
+                h.click.is_some()
+                    || h.press.is_some()
+                    || h.held.is_some()
+                    || h.drag
+                    || h.drag_out.is_some()
+                    || h.preview_drag.is_some()
+                    || h.focusable
+            })
+    }
+
     pub fn selectable_block(&mut self, group: NodeIdx, n: NodeIdx) {
-        if self.rows.handlers.get(&n).is_some_and(|h| {
-            h.click.is_some()
-                || h.press.is_some()
-                || h.held.is_some()
-                || h.drag
-                || h.drag_out.is_some()
-                || h.preview_drag.is_some()
-                || h.focusable
-        }) {
+        if !self.can_select_text(n) {
             return;
         }
-        if let Some(data) = self.rows.text.get(&n) {
-            if data.mono.is_some() {
-                return;
-            }
+        if self.rows.text.contains_key(&n) {
             let handler = self.rows.handlers.entry(n).or_default();
             handler.cursor = CursorShape::Text;
             handler.selectable = Some(group);
@@ -131,12 +157,8 @@ impl World {
                 out.push(n);
             }
             if let Some(list) = w.lists.get(&n) {
-                // Recycled rows attach in materialisation order. Copy the
-                // selected passage in document order, even after scrolling up.
-                let mut rows: Vec<_> = list.rows.iter().collect();
-                rows.sort_unstable_by_key(|(index, _)| **index);
-                for (_, row) in rows {
-                    collect(w, group, row.root, out);
+                for root in list.ordered_roots() {
+                    collect(w, group, root, out);
                 }
             } else {
                 for child in w.rows.children(n) {

@@ -46,6 +46,7 @@ case "$LANE" in
     python3 -IB .github/scripts/geist_inventory.py plan
     cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
     export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-laboratory-worker"
+    exercise -p lince-ecad --test ailuros_bench -- --test-threads=1
     exercise -p lince-cell --test geist_coverage -- --test-threads=1
     ;;
   headless)

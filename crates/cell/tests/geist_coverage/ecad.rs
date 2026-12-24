@@ -24,6 +24,14 @@ async fn bench(engine: &Engine, out: &mut Receipts) {
         (json!({"Seat":{"instance":1,"pose":{"anchor_terminal":11,"anchor_hole":"bb.E1","quarter_turns":0}}}),
          json!({"Seat":{"instance":1,"pose":{"anchor_terminal":91,"anchor_hole":"bb.E1","quarter_turns":0}}}),
          "unknown lead"),
+        (json!({"Provisional":{"instance":2,"pose":{"anchor_terminal":11,"anchor_hole":"socket.1","quarter_turns":0}}}),
+         json!({"Provisional":{"instance":1,"pose":{"anchor_terminal":11,"anchor_hole":"socket.1","quarter_turns":0}}}),
+         "cannot stage an already seated part"),
+        (json!({"Cancel":{"instance":2}}), json!({"Cancel":{"instance":1}}),
+         "cannot cancel an accepted placement"),
+        (json!({"Rail":{"group":"bb.plus.upper","split_at":"bb.plus2"}}),
+         json!({"Rail":{"group":"bb.plus.upper","split_at":"bb.minus2"}}),
+         "split belongs to the other rail"),
         (json!({"Attach":{"id":20,"wire":{"ends":["bb.A1","socket.post1"],"bends":[],"rgb":[0,0,255]}}}),
          json!({"Attach":{"id":20,"wire":{"ends":["bb.E1","socket.post1"],"bends":[],"rgb":[0,0,255]}}}),
          "occupied lead hole"),
@@ -54,6 +62,21 @@ async fn bench(engine: &Engine, out: &mut Receipts) {
             "Seat" => {
                 assert_eq!(topology.pin_hole[&Pin { instance: 1, terminal: 11 }], "bb.E1");
                 assert_eq!(result["changes"].as_array().unwrap().len(), 4);
+            }
+            "Provisional" | "Cancel" => {
+                if member == "Provisional" {
+                    assert_eq!(bench.provisional()[&2].anchor_hole, "socket.1");
+                } else {
+                    assert!(bench.provisional().is_empty());
+                }
+                assert_eq!(result["changes"], json!([]));
+                assert!(topology.pin_hole.keys().all(|p| p.instance == 1));
+                assert_eq!(topology.pin_hole[&Pin { instance: 1, terminal: 11 }], "bb.E1");
+            }
+            "Rail" => {
+                assert_eq!(bench.rails()["bb.plus.upper"].as_deref(), Some("bb.plus2"));
+                assert_ne!(topology.hole_net["bb.plus1"], topology.hole_net["bb.plus2"]);
+                assert_eq!(topology.hole_net["bb.minus1"], topology.hole_net["bb.minus2"]);
             }
             "Attach" => assert_eq!(topology.hole_net["bb.E1"], topology.hole_net["socket.post1"]),
             "Reconnect" => {

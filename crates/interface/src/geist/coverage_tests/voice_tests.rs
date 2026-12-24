@@ -284,6 +284,24 @@ fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
         headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
     let mut d = StageDouble::new(content, block, [1400., 2800.]);
     install(d.w());
+    // Conversation builds the access indicator only after Boards resolves
+    // the thread. Supply an isolated record without a live message transport.
+    d.w().set_ext(Rc::new(lince_fiote_castle::session::ThreadPage {
+        show: Rc::new(|_, _, _, record, thread, _| {
+            assert_eq!((record, thread), ("dev", "thread"));
+            Some(lince_component_hosts::ThreadHandle {
+                thread: 1,
+                delete: Rc::new(|_| panic!("unexpected deletion")),
+                submit: Rc::new(|_, _| panic!("unexpected send")),
+                focus: Rc::new(|_| {}),
+                open: Rc::new(|_, _| panic!("unexpected navigation")),
+                call: Rc::new(|_, _| {}),
+                live_call: Rc::new(|_, _| {}),
+                draft: Rc::new(|_, _| panic!("unexpected draft")),
+            })
+        }),
+        record: Rc::new(|_, _, _| None),
+    }));
     let scope = d.w().kept_scope(ITEM);
     let panel = d
         .w()

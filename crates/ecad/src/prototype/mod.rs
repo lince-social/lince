@@ -441,6 +441,18 @@ fn extract(
         let first = groups.entry((&hole.group, part)).or_insert(i);
         sets.join(*first, i);
     }
+    // A split must name an actual hole of this conductor, with at least
+    // one hole before it. Apply the same checks to previews and saved state.
+    for (group, split) in &state.rails {
+        if !groups.contains_key(&(group, 0)) {
+            return Err("unknown rail or empty first conductor".into());
+        }
+        if let Some(name) = split
+            && !layout.holes.get(name).is_some_and(|hole| &hole.group == group)
+        {
+            return Err("rail split must name a hole in the selected group".into());
+        }
+    }
     let mut occupied = BTreeSet::new();
     let mut pin_hole = BTreeMap::new();
     for (&id, pose) in &state.seats {

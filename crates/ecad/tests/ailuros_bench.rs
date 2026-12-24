@@ -191,6 +191,21 @@ fn project_defined_groups_rails_and_breaks() {
     let d = divider_sheet().unwrap();
     let mut p = Prototype::on(DIVIDER, &d, divider_layout());
     let whole = p.topology(&d).unwrap();
+    for (group, split_at) in [
+        ("missing", None),
+        ("rail.plus", Some("A1")),
+        ("rail.plus", Some("plus1")),
+        ("rail.plus", Some("plus4b")),
+    ] {
+        let invalid = Command::Rail {
+            group: group.into(),
+            split_at: split_at.map(str::to_owned),
+        };
+        assert!(p.preview(&d, p.revision(), &invalid).is_err());
+        assert!(p.accept(&d, p.revision(), &invalid).is_err());
+        assert_eq!(p.revision(), whole.revision);
+        assert!(p.rails().is_empty());
+    }
     assert_eq!(
         whole.hole_net["plus1"], whole.hole_net["plus8"],
         "one printed rail, one conductor"

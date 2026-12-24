@@ -93,6 +93,11 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         "document":schemars::schema_for!(lince_workspace::scene::Command),
         "component":schemars::schema_for!(lince_workspace::component::Command),
         "bench":crate::driver::bench_castle::owner::describe(),
+        "control_inspection":{
+            "identity":"The part path addresses the control. A new generation means the control was rebuilt. Use canvas_part for the corresponding Canvas edit when present.",
+            "bounds":"Item-local logical [x, y, width, height] after scrolling. clipped_bounds intersects ancestor clips and the item viewport. Neither rectangle accounts for overlapping windows.",
+            "style":"Resolved style in logical units with premultiplied RGBA colors. Text metrics describe text on this node only."
+        },
         "address":"Use the placement UID as subject. For controls supply the stable part path from discovery. Workspace members use workspace/<op>. Item and workspace references are placement UIDs."});
     offer.as_object_mut().expect("feature schemas").extend(
         desktop.as_object().expect("desktop schemas").clone()

@@ -325,7 +325,13 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
                     (json!({"positive":true,"refusal":true,"evidence":evidence}), Value::Null)
                 }
                 Err(why) => {
-                    if why.starts_with("fixture failed") { invalid.push(format!("{family}/{member}: {why}")); }
+                    // Prototype commands run entirely in the engineering worker.
+                    // A missing receipt here cannot be supplied by the desktop.
+                    if (cfg!(target_os = "linux") && family == "ecad-prototype")
+                        || why.starts_with("fixture failed")
+                    {
+                        invalid.push(format!("{family}/{member}: {why}"));
+                    }
                     (json!({"positive":false,"refusal":false,"evidence":null}),json!(why))
                 }
             };

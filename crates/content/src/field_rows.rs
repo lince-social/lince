@@ -196,8 +196,7 @@ impl World {
             None => self
                 .scroll_offsets
                 .get(&self.rows.inner[n as usize])
-                .copied()
-                .unwrap_or(0.0),
+                .map_or(0.0, |offset| offset[1]),
         }
     }
 }
@@ -397,7 +396,7 @@ fn carry(w: &mut World, n: NodeIdx) {
                 match w.lists.get_mut(&scroller) {
                     Some(l) => l.offset = offset,
                     None => {
-                        w.scroll_offsets.insert(slot, offset);
+                        w.scroll_offsets.entry(slot).or_default()[1] = offset;
                     }
                 }
                 w.moved_owners.insert(scroller);

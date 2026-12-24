@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "47aa88012025e710bb5229116c2fdb8c434573d86bc87667d43e596addd0efe4",
+      "source": "7086ece3b3d9cd7f92c07082e9ef18d88d0f24542017d3bce433e057d54aaeb8",
       "at": "laboratory/src/bracket/kernels.rs::Operation",
       "role": "internal protocol",
       "members": [
@@ -24,11 +24,11 @@
         "CrashRecovery"
       ],
       "via": [
-        "laboratory/src/bracket/kernels.rs::fixed_trial",
         "laboratory/src/bracket/kernels.rs::dispatch",
+        "laboratory/src/bracket/kernels.rs::compare_shapes",
         "laboratory/src/bracket/kernels.rs::compare_approved"
       ],
-      "reason": "The kernel comparison fixes the trial sequence before either backend runs. Rows identify comparison steps and cannot address a user drawing.",
+      "reason": "Each requested operation selects a kernel comparison step. The dispatcher and comparison routines provide the approved geometry and evaluate the resulting shapes.",
       "parents": []
     },
     {

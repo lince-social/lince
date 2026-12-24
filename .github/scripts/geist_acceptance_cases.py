@@ -260,6 +260,114 @@ class OccupiedEvidence(unittest.TestCase):
                 trial[key] = key
 
 
+class SoftwareAudit(unittest.TestCase):
+    def setUp(self):
+        self.downloader = runpy.run_path(str(Path(__file__).with_name("geist_download.py")))
+        self.review = VALIDATOR["contract_review"]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.identity = dict(run="23", revision="a" * 40, attempt="2")
+        stages = VALIDATOR["STAGES"]
+        tests = {f"g{stages[i % 16]}::example_{i}": "ok" for i in range(27)}
+        contract = dict(case="test-laboratory-geist_contracts", cases=tests, outcome="pass",
+                        tests=dict(passed=27, failed=0, ignored=0, measured=0, filtered=0),
+                        log_sha256="fixture")
+        owner = dict(case="owner", outcome="pass", cases={"suite::clicked": "ok"}, log_sha256="owner")
+        row = dict(program="owner", case="suite::clicked", suite="pass", verdict="ok", log_sha256="owner")
+        self.report = dict(self.identity, runs=[contract, owner], full=True, unconfirmed_cases=[],
+                           stage_cases={stage: {"clicked": [row.copy()]} for stage in stages})
+
+    def test_filtered_or_skipped_contracts_cannot_receive_credit(self):
+        self.assertEqual(len(self.review(self.report)["stages"]), 16)
+        contract = self.report["runs"][0]
+        for key in ("ignored", "measured", "failed", "filtered"):
+            with self.subTest(key=key), patch.dict(contract["tests"], {key: 1}), self.assertRaises(ValueError):
+                self.review(self.report)
+        contract["cases"].popitem()
+        contract["tests"]["passed"] -= 1
+        with self.assertRaises(ValueError):
+            self.review(self.report)
+
+    def test_all_groups_need_unambiguous_success_in_the_corresponding_log(self):
+        group = self.report["stage_cases"]["13"]
+        row = group["clicked"][0]
+        for attempts in ([], [row, row], [dict(row, log_sha256="other")], [dict(row, verdict="FAILED")]):
+            with patch.dict(group, clicked=attempts), self.assertRaises(ValueError):
+                self.review(self.report)
+        del self.report["stage_cases"]["13"]
+        with self.assertRaises(ValueError):
+            self.review(self.report)
+
+    def test_receipt_rejects_changed_files_and_mixed_lanes_attempts_or_revisions(self):
+        verify = self.downloader["verify_report"]
+        index = dict(self.identity, lane="regular", sha256={})
+        (self.root / "evidence.json").write_text(json.dumps(index))
+        verify(self.identity.copy(), "evidence", self.root)
+        for field in self.identity:
+            with self.assertRaises(ValueError):
+                verify(dict(self.identity, **{field: "wrong"}), "evidence", self.root)
+        with self.assertRaises(ValueError):
+            verify(self.identity.copy(), "evidence-optimized", self.root)
+        (self.root / "unindexed.log").write_text("unexpected")
+        with self.assertRaises(ValueError):
+            verify(self.identity.copy(), "evidence", self.root)
+
+    def test_join_checks_four_archives_source_gaps_and_both_workers(self):
+        digest = VALIDATOR["digest"]
+        status = dict(self.identity, ci_complete=True, software_complete=True,
+                      native_coverage_complete=True, gaps=[], reports={})
+        folders = {}
+        for lane in ("regular", "optimized", "desktop", "acceptance"):
+            name = "evidence" if lane == "regular" else "evidence-" + lane
+            if lane == "acceptance":
+                name = lane
+            folders[name] = folder = self.root / name
+            payload = folder / "payload"
+            payload.mkdir(parents=True)
+            if lane != "acceptance":
+                matrix = payload / "matrix.json"
+                matrix.write_text(lane)
+                record = dict(attempt="2", result="success", missing_or_failed=[],
+                              matrix=dict(sha256=digest(matrix)))
+                if lane == "regular":
+                    report = self.report
+                    log = payload / "test-laboratory-geist_contracts.log"
+                    log.write_text("test")
+                    report["runs"][0]["log_sha256"] = digest(log)
+                    source = payload / "implementation.json"
+                    source.write_text("{}")
+                    record.update(contracts=self.review(report), source_review=dict(sha256=digest(source),
+                                  verified=True, case_gaps=[], gaps={}, pending_classification=0, unexercised=0))
+                else:
+                    record["comparison"] = dict(reference_sha256=status["reports"]["regular"]["matrix"]["sha256"],
+                                                actual_sha256=digest(matrix), differences=[])
+                    report = dict(self.identity, full=True, comparison=record["comparison"])
+                (payload / "report.json").write_text(json.dumps(report))
+                index = dict(self.identity, lane=lane, sha256=VALIDATOR["files"](payload))
+                (payload / "evidence.json").write_text(json.dumps(index))
+                record["index"] = digest(payload / "evidence.json")
+                status["reports"][lane] = record
+            else:
+                acceptance = payload / "acceptance.json"
+                acceptance.write_text(json.dumps(status))
+            info = dict(self.identity, id=lane, digest="fixture")
+            self.downloader["verify_report"](info, name, payload)
+            (folder / "verified.json").write_text(json.dumps(info))
+        audit = self.downloader["audit"]
+        self.assertEqual(len(audit(folders)["receipts"]), 4)
+        for target, change in [(status["reports"]["regular"]["source_review"], {"unexercised": 1}),
+                               (status["reports"]["optimized"], {"index": "wrong"}),
+                               (status["reports"]["desktop"]["comparison"], {"differences": ["changed"]})]:
+            with patch.dict(target, change), self.assertRaises(ValueError):
+                acceptance.write_text(json.dumps(status))
+                receipt = folders["acceptance"] / "verified.json"
+                info = json.loads(receipt.read_bytes())
+                info.update(index=digest(acceptance))
+                receipt.write_text(json.dumps(info))
+                audit(folders)
+
+
 class PartialEvidence(unittest.TestCase):
     def test_an_owner_gap_rejects_the_run_without_erasing_the_reference_matrix(self):
         # A missing owner receipt used to erase a valid reference matrix and
@@ -280,8 +388,8 @@ class PartialEvidence(unittest.TestCase):
                 implementation_revision=revision, coverage=[dict(stage=i) for i in range(1, 17)],
                 trials=[dict(measurements=[dict(verdict="Pass")])])))
             with patch.dict(aggregate.__globals__, ROOT=root, LANES=("regular",),
-                            identity=lambda: dict(revision=revision, run="fixture"),
-                            read_evidence=lambda *_: (meta, dict(runs=[])), summary=lambda _: None):
+                            identity=lambda: dict(revision=revision, run="fixture", attempt="1"),
+                            read_evidence=lambda *_: (meta, dict(runs=[])), summary=lambda _: None), patch("builtins.print"):
                 with self.assertRaisesRegex(ValueError, "Incomplete source inventory"):
                     aggregate(root / "in", root / "out")
             report = json.loads((root / "out" / "acceptance.json").read_bytes())

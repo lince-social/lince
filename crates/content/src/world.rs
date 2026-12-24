@@ -536,7 +536,7 @@ pub struct World {
     /// Those that owe rows to the next steps (C-123).
     pub(crate) area_owed: Vec<NodeIdx>,
     /// The offsets of plain scroll nodes as the Stage last reported them, by inner slot.
-    pub(crate) scroll_offsets: FxHashMap<u32, f32>,
+    pub(crate) scroll_offsets: FxHashMap<u32, [f32; 2]>,
     /// What changed height above what a plain scroll node shows, for its next update:
     /// (content y, change).
     pub(crate) scroll_adjusts: FxHashMap<NodeIdx, Vec<(f32, f32)>>,
@@ -2970,6 +2970,68 @@ impl World {
     /// The element's stacking layer (`vocab::layer` holds the usual values).
     pub fn set_layer(&mut self, item: ItemId, layer: u8) {
         self.shell.push(ShellRequest::Layer { item, layer });
+    }
+
+    /// Item-local logical layout and the portion inside every ancestor clip.
+    /// Uses the last known scroll positions. This does not measure the final
+    /// composited pixels, rounded corners or occlusion by other placements.
+    pub fn layout_bounds(&self, n: NodeIdx) -> Option<([f32; 4], [f32; 4])> {
+        if !self.rows.is_live(n) {
+            return None;
+        }
+        let item = self.rows.item[n as usize];
+        let it = self.items.get(&item).filter(|it| it.is_live())?;
+        let b = self.rows.lbox[n as usize];
+        let mut bounds = [0., 0., b.w, b.h];
+        let mut clipped = bounds;
+        let mut child = n;
+        loop {
+            let root = child == it.root;
+            let mut limit = it.size;
+            let mut clip = root;
+            if !root {
+                let b = self.rows.lbox[child as usize];
+                let parent = self.rows.parent[child as usize];
+                if !self.rows.is_live(parent) || self.rows.item[parent as usize] != item {
+                    return None;
+                }
+                let i = parent as usize;
+                let scroll = matches!(self.rows.kind[i], NodeKind::Scroll | NodeKind::List);
+                let offset = if scroll {
+                    self.scroll_groups
+                        .group_of(parent)
+                        .and_then(|group| self.scroll_groups.offset(group))
+                        .or_else(|| self.lists.get(&parent).map(|list| [0., list.offset]))
+                        .or_else(|| self.scroll_offsets.get(&self.rows.inner[i]).copied())
+                        .unwrap_or_default()
+                } else {
+                    [0., 0.]
+                };
+                for (axis, pos) in [b.x, b.y].into_iter().enumerate() {
+                    bounds[axis] += pos - offset[axis];
+                    clipped[axis] += pos - offset[axis];
+                }
+                // Match encode::node_clip, which clips both axes together.
+                clip = scroll || self.layout_of(parent).overflow[0] == crate::style::Overflow::Clip;
+                let viewport = self.rows.lbox[i];
+                limit = [viewport.w, viewport.h];
+                child = parent;
+            }
+            if clip {
+                for axis in 0..2 {
+                    let hi = (clipped[axis] + clipped[axis + 2]).min(limit[axis]);
+                    clipped[axis] = clipped[axis].max(0.);
+                    clipped[axis + 2] = (hi - clipped[axis]).max(0.);
+                }
+            }
+            if root {
+                return bounds
+                    .iter()
+                    .chain(&clipped)
+                    .all(|v| v.is_finite())
+                    .then_some((bounds, clipped));
+            }
+        }
     }
 
     /// Where control `n` is as its hit region names it: its item, the inner slot its box lives

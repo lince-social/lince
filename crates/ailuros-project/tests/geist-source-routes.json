@@ -1,0 +1,159 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "78d1a55b345d8ad001ae919d8946893c3599533bd0c55ce4dbb00d28f4d59c28",
+      "at": "ailuros-project/src/acceptance.rs::Method",
+      "role": "payload",
+      "members": [
+        "Analysis",
+        "Simulation",
+        "Inspection",
+        "Test"
+      ],
+      "via": [
+        "ailuros-project/src/acceptance.rs::needs_trial",
+        "ailuros-project/src/acceptance.rs::evaluate"
+      ],
+      "reason": "An acceptance criterion stores the kind of evidence required to judge a result. The decision reads it when evaluating the criterion.",
+      "parents": []
+    },
+    {
+      "source": "d90510138ba391663c255a88c47e97afa25754b1de9d555ea884046fd33b87c3",
+      "at": "ailuros-project/src/bench.rs::SheetEdit",
+      "role": "internal protocol",
+      "members": [
+        "PlaceSymbol",
+        "Wire",
+        "Junction",
+        "GlobalLabel",
+        "RemoveSymbol",
+        "RemoveLabel",
+        "RemoveWire",
+        "RemoveJunction"
+      ],
+      "via": [
+        "ailuros-project/src/bench.rs::propose_sheet",
+        "ailuros-project/src/bench.rs::accept"
+      ],
+      "reason": "The sheet proposal carries reversible wiring and symbol deltas. The bench checks the target sheet before accepting the proposal.",
+      "parents": []
+    },
+    {
+      "source": "00c4fb519f42aee573109db1742f63ccccee20d464d7311fc4b85925b27f1a80",
+      "at": "ailuros-project/src/bench.rs::Instrument",
+      "role": "payload",
+      "members": [
+        "Meter",
+        "Scope",
+        "Supply"
+      ],
+      "via": [
+        "ailuros-project/src/bench.rs::attach",
+        "ailuros-project/src/bench.rs::loads"
+      ],
+      "reason": "Each attached bench device contributes its load and terminals to the circuit being evaluated.",
+      "parents": []
+    },
+    {
+      "source": "7804f564f07630c0bcbd6830bcac492bbf332948b132017861bc0ef36270bc6f",
+      "at": "ailuros-project/src/bench.rs::Command",
+      "role": "internal protocol",
+      "members": [
+        "Seat",
+        "Unseat",
+        "Provisional",
+        "Cancel",
+        "Attach",
+        "Detach",
+        "Reconnect",
+        "Reshape",
+        "Solder",
+        "Occupy",
+        "Vacate",
+        "DefineHole",
+        "DefineJumper"
+      ],
+      "via": [
+        "ailuros-project/src/bench.rs::accepting",
+        "ailuros-project/src/bench.rs::accept"
+      ],
+      "reason": "The bench journal describes one proposed assembly change. Acceptance checks the current prototype before recording that change.",
+      "parents": []
+    },
+    {
+      "source": "2f194a49588c8dc19d9aa1c1d093da028bd311565de0187d62495ee48c2ef805",
+      "at": "ailuros-project/src/ledger/day.rs::Task",
+      "role": "payload",
+      "members": [
+        "Stop",
+        "Save",
+        "Shutdown",
+        "Wake",
+        "Reconnect",
+        "Resume",
+        "Travel",
+        "Work",
+        "Standby",
+        "Sleep",
+        "Video",
+        "Optional"
+      ],
+      "via": [
+        "ailuros-project/src/ledger/day.rs::validate",
+        "ailuros-project/src/ledger/day.rs::run"
+      ],
+      "reason": "A day schedule gives each time interval an activity used in the battery and workload calculation.",
+      "parents": []
+    },
+    {
+      "source": "b5b48993e9b84aad3bee9dcbd7b61424c5c48046202b09be25722f6b9d5246e1",
+      "at": "ailuros-project/src/service.rs::Action",
+      "role": "internal protocol",
+      "members": [
+        "PowerDown",
+        "Remove",
+        "Fit",
+        "Identify",
+        "Return"
+      ],
+      "via": [
+        "ailuros-project/src/service.rs::observe",
+        "ailuros-project/src/service.rs::validate"
+      ],
+      "reason": "Repair observations describe the sequence of removal, fitting and verification used to establish the installed part identity.",
+      "parents": []
+    },
+    {
+      "source": "7e6e592e80ce2735cf1ed0f1db46db63f81a6ebf4b1c0bf06da5a52221c2131f",
+      "at": "ailuros-project/src/session/edit.rs::Edit",
+      "role": "internal protocol",
+      "members": [
+        "Sheet",
+        "Bench",
+        "Binding",
+        "Model",
+        "Fidelity",
+        "Material",
+        "Study",
+        "Dependency",
+        "Criterion",
+        "Part",
+        "Scene",
+        "Stock",
+        "Service",
+        "Connector",
+        "Requirement",
+        "Source",
+        "Batch"
+      ],
+      "via": [
+        "ailuros-project/src/session/edit.rs::preview",
+        "ailuros-project/src/session/edit.rs::apply"
+      ],
+      "reason": "The project editor computes a preview across affected disciplines. Only an accepted preview can update the session.",
+      "parents": []
+    }
+  ]
+}

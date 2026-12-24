@@ -123,12 +123,23 @@ async fn service_forms_child() {
     let root = tempfile::tempdir().unwrap();
     let mut receipts = management::Receipts::new();
     let mut failures = Vec::new();
-    Box::pin(services::exercise(&mut receipts,root.path().join("services"),&mut failures)).await;
-    assert!(failures.is_empty(),"{failures:?}");
-    for key in ["services.fiote/AgentPermission","services.fiote/AssistantSend",
-        "services.connections/select","services.speech/ListeningSegment",
-        "services.voice/Speak","services.command/history"] {
-        assert!(receipts.contains_key(key),"Missing delivery {key}");
+    Box::pin(services::exercise(
+        &mut receipts,
+        root.path().join("services"),
+        &mut failures,
+    ))
+    .await;
+    assert!(failures.is_empty(), "{failures:?}");
+    for key in [
+        "services.fiote/AgentPermission",
+        "services.fiote/AssistantSend",
+        "services.fiote/ThreadProject",
+        "services.connections/select",
+        "services.speech/ListeningSegment",
+        "services.voice/Speak",
+        "services.command/history",
+    ] {
+        assert!(receipts.contains_key(key), "Missing delivery {key}");
     }
 }
 

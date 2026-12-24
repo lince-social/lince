@@ -90,11 +90,11 @@
       "handler": "interface/src/geist/control.rs::invoke",
       "member": "activate",
       "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
-      "reason": "The component helper attaches a click callback to the concrete part. Activate redispatches that bound action.",
+      "reason": "The component kit re-exports the shared labeled button, which installs the Content click handler.",
       "via": [
-        "components/src/parts.rs::button",
-        "components/src/parts.rs::named_button",
-        "components/src/parts.rs::make_button",
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::named_button",
+        "controls/src/look.rs::make_button",
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
@@ -112,28 +112,96 @@
       "reason": "The component helper attaches a click callback to the concrete part. Activate redispatches that bound action.",
       "via": [
         "components/src/parts.rs::make_button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "field.submit.castles_component": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/positive",
+        "refusal": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "submit",
+      "operation": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e",
+      "reason": "Submitting the field invokes the same selection callback as its adjacent confirmation button.",
+      "via": [
+        "components/src/castles.rs::castles_component",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "field.submit.open": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/positive",
+        "refusal": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "submit",
+      "operation": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e",
+      "reason": "Submitting the field invokes the same selection callback as its adjacent confirmation button.",
+      "via": [
+        "components/src/castles/selection.rs::open",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.make_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The supplied node becomes focusable and receives the click closure. Activation checks its current permission and incarnation.",
+      "via": [
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The label node installs its callback through make_button. Activate resolves the live item and part and calls that exact handler.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
     }
   },
   "sources": [
-    {"source":"9b523c5e6f11faa8ebe4bb1dfa13efa60fc25ae1ad91a2ef6da8e1e63c552e16","at":"components/src/card.rs::bar_button#0","targets":{"Action::Fn":"node.click"}},
-    {"source":"6e0a7fd36d52f642ab20e6500419fbfc1842a5f4b7921f1fc878d6cbb8f513d2","at":"components/src/card.rs::record_card_body#1","targets":{"crate::parts::button":"parts.button"}},
-    {"source":"512397291bd359029ec69870b863baba19a92edcbaa5ba495b19e9a1b4023a46","at":"components/src/castles.rs::button#1","targets":{"crate::parts::button":"parts.button"}},
-    {"source":"fcf67f1418de486095b37f84a4429752e9220a411af70e8a3d51589b33dc2a46","at":"components/src/castles.rs::castles_component#2","targets":{"crate::parts::make_button":"parts.make_button"}},
-    {"source":"7081030032e83f18498d2357d886db94e38fa2ee6888a5b125561e83b38fd0a6","at":"components/src/editor.rs::find_bar#0","targets":{"Action::Fn":"node.click"}},
-    {"source":"ca9e0b734cad502d76857297b0c333ab965107f49cee7042e18f39967850aa11","at":"components/src/editor.rs::find_bar#1","targets":{"Action::Fn":"node.click"}},
-    {"source":"31342e9d130c2719d17532f192400eab5ad8a7a7c8109faa3162e49915924bbc","at":"components/src/editor.rs::find_bar#2","targets":{"Action::Fn":"field.submit.find_bar"}},
-    {"source":"fe35e6dc7a79fa50246b0a065fb0c73f80dc8882464196974979f2eda7e45602","at":"components/src/editor.rs::find_bar#3","targets":{"Action::Fn":"field.submit.find_bar"}},
-    {"source":"6d05df0a5e7d345b743f4f73b8f5307fd1e13f064e37e8220b3b63b70b52212a","at":"components/src/editor.rs::find_bar#4","targets":{"Action::Fn":"field.submit.find_bar"}},
+    {"source":"0d254922dfdc4c9e79114bca7230ad8ca1015aa93e3f7e2fe019349d13362e80","at":"components/src/card.rs::bar_button#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"56dd0c94df90cf8c894c1e7da6beec96991ec14ab36aa6083ac2260bcea4b186","at":"components/src/card.rs::record_card_body#1","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"5b0bbf86a0462118565d80c2839429c119c65ed462d81b7b6d3aeb752c5256bc","at":"components/src/castles.rs::button#1","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"1ceec2c02ce14c266be1ba6420496fff3212ea117066db4a73d15ec3d2e0d6ed","at":"components/src/castles.rs::castles_component#2","targets":{"lince_content::rows::Action::Fn":"field.submit.castles_component"}},
+    {"source":"788f52ce649a2f9a4de4c63d9ccd229cc627e9117875535fe84bcb1ef33851f0","at":"components/src/editor.rs::find_bar#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"8f0aa82f9141fe92198a66f1cb32c4cdf13b942a5ca4afcb217f78a5dbc0c43b","at":"components/src/editor.rs::find_bar#1","targets":{"Action::Fn":"node.click"}},
+    {"source":"f93d586ba3f69453562ea31c0eb1e992148384a3fe4247f8630ea7d07ce1942b","at":"components/src/editor.rs::find_bar#2","targets":{"Action::Fn":"field.submit.find_bar"}},
+    {"source":"e029e99b81e95db33b3b27d7fcf340ae71d15b73d3993f5a84b4330c98b358fb","at":"components/src/editor.rs::find_bar#3","targets":{"Action::Fn":"field.submit.find_bar"}},
+    {"source":"1f13cd6ad4bb4b8e8c448969c4d2440a0a341041ac51787005499d779aba2c44","at":"components/src/editor.rs::find_bar#4","targets":{"Action::Fn":"field.submit.find_bar"}},
     {"source":"999e8e63f887b8a820fe4298e3c08023d7011fe81f5110f6c0f5ec85d07a83ad","at":"components/src/kanban.rs::blueprint_parts#0","targets":{"Action::Fn":"node.click"}},
     {"source":"382a8ce82a7981d0968e828c66ec524a8b5ebf004ca3293cab247cde93c3ec8a","at":"components/src/kanban.rs::blueprint_parts#1","targets":{"Action::Fn":"node.click"}},
     {"source":"4e976ea4d106e84ccf0d2028fb9c1467535fc82e2c5bcb6e4c4938fe7f2e4beb","at":"components/src/kanban.rs::blueprint_parts#2","targets":{"Action::Fn":"node.click"}},
     {"source":"b372cc1679ec4d8d64e289e6f36114a5cacdf485858869c4e32d0beb05a47a41","at":"components/src/kanban.rs::column_status#3","targets":{"Action::Fn":"node.click"}},
     {"source":"c0c5181778473aff246f915ea74f328f27f8edd107338c9d3f3f53b54bb87f67","at":"components/src/kanban.rs::settings_panel#4","targets":{"Action::Fn":"node.click"}},
     {"source":"40c27f1d0769a2ae184441b5c354b005e61d54d52d7b3584cc583b848cc0f1ea","at":"components/src/kanban.rs::settings_panel#5","targets":{"Action::Fn":"node.click"}},
-    {"source":"6c7eb17b2687806fd2e2202722d7348859f1f8a584207a58b9437baa787872aa","at":"components/src/parts.rs::make_button#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"0823bf603aa5e621c49afc1f2e39b0fcfdaedbd3169573b157d14eaa61537574","at":"components/src/parts.rs::make_button#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
     {"source":"811d7425aae56a92bbbd3ddf3f12a2236e12c133693837db6c940e04b02eebe5","at":"components/src/protein.rs::action_button#0","targets":{"Action::Fn":"node.click"}},
     {"source":"4bfbc97adfa9f3df199f12107237f0c7e4b20872f43e1bb8aedf9a444004fa0f","at":"components/src/protein/panel.rs::plain_button#0","targets":{"Action::Fn":"node.click"}},
     {"source":"adada66d7ce03de99f27cfec144fa2d2f3a481833e13674dad8f6ce7f8bc73d0","at":"components/src/protein/panel.rs::button#1","targets":{"Action::Fn":"node.click"}},
@@ -146,7 +214,13 @@
     {"source":"b5421367bfdfa62377047a31de4a6e1d14254f23290bce7b57a214ac6cdc7a80","at":"components/src/terminal.rs::terminal_castle#5","targets":{"crate::parts::button":"parts.button"}},
     {"source":"905b0b1610c849ad27ea38be70f6cc5d39696e64c63ea6a023fa9fb35d541192","at":"components/src/todo.rs::todo_in#0","targets":{"parts::button":"parts.button"}},
     {"source":"5b5bdffe353996894439a45bb25f86a127882dcbe03854c6605db4df5a8ba161","at":"components/src/todo.rs::todo_in#1","targets":{"Action::Fn":"field.submit.todo_in"}},
-    {"source":"af8357f5b2eb3470110e80a893e01ececcf94c37310b67f859e46c41c1a16172","at":"components/src/todo.rs::todo_in#2","targets":{"Action::Fn":"node.click"}}
+    {"source":"af8357f5b2eb3470110e80a893e01ececcf94c37310b67f859e46c41c1a16172","at":"components/src/todo.rs::todo_in#2","targets":{"Action::Fn":"node.click"}},
+    {"at":"components/src/castles.rs::castles_component#3","source":"fdb27c1731a93ec575bba9240d73ace36c6e0a47714a4b207db787c3aeae0eac","targets":{"crate::parts::make_button":"parts.make_button"}},
+    {"at":"components/src/castles/selection.rs::open#0","source":"c7c98b9ef7f6a43e2d9f3d00670897477bc44f8786b26536f60a4d49d064d6b7","targets":{"Action::Fn":"field.submit.open"}},
+    {"at":"components/src/castles/selection.rs::open#1","source":"570d15a4607efbfd6978dc3af234f71eefad6c1fea99cbe3df4c7ee664ca04a8","targets":{"look::button":"look.button"}},
+    {"at":"components/src/castles/selection.rs::open#2","source":"f7721d4e75515613b6463217fe482270a6dfaa29399bbc7e8cc29c8d827009ff","targets":{"look::button":"look.button"}},
+    {"at":"components/src/castles/selection.rs::open#3","source":"e2499d40f3b2c03aaf49c37125803c91c91567b6e4931670ce96743d981bb396","targets":{"look::button":"look.button"}},
+    {"at":"components/src/castles/selection.rs::open#4","source":"c6c9ab744b487a9b40a011f2b8161370d0edff68e4524c43f8933b799b8cdb26","targets":{"look::button":"look.button"}}
   ],
   "supporting_types": [
     {

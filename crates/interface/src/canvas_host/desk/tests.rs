@@ -1065,6 +1065,15 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
         .filter(|v| v["navigate"].is_string())
         .collect::<Vec<_>>();
     assert_eq!(tabs.len(), 3);
+    for tab in &tabs {
+        assert!(tab["generation"].is_string());
+        assert_eq!(tab["style"]["padding"].as_array().unwrap().len(), 4);
+        for axis in [2, 3] {
+            let extent = tab["clipped_bounds"][axis].as_f64().unwrap();
+            assert!((0. ..=tab["bounds"][axis].as_f64().unwrap() + 0.001).contains(&extent));
+        }
+        assert!(tab.get("events").is_none() && tab.get("members").is_none());
+    }
     assert!(!list.to_string().contains("Prepare next action"));
     assert!(
         !crate::geist::control::list(stage.w(), 1)

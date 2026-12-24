@@ -39,7 +39,7 @@
       "parents": []
     },
     {
-      "source": "66caf5f01874c258824bfa9627270641abb254829bcb21af47ef2e37fe13a0e0",
+      "source": "d92e4fdd07e9dc1fabfdd6ba28b8ab0b11be1d1c67882f7680a1aeb8e1cc1c45",
       "at": "av/src/camera.rs::CameraEvent",
       "role": "outcome",
       "members": [
@@ -143,6 +143,35 @@
           "activate"
         ]
       ]
+    },
+    {
+      "source": "2b32564a1c5d52132e9be0f833e11207c2576da3e910d2c364f8139304bf055c",
+      "at": "av/src/feed/observation.rs::Reading",
+      "role": "device input",
+      "members": [
+        "Frame",
+        "Temperature",
+        "Airflow",
+        "Inertial",
+        "Counts"
+      ],
+      "via": [
+        "av/src/feed/observation.rs::unit",
+        "av/src/feed/observation.rs::spatial"
+      ],
+      "reason": "An observation carries a measured value with units and spatial metadata consumed by the authorized feed.",
+      "parents": []
+    },
+    {
+      "source": "d3e808303509278ca91f5616c9655dc25150d312c906a203455034e8ce6ec5a7",
+      "at": "av/src/feed/observation.rs::NoAction",
+      "role": "uninhabited",
+      "members": [],
+      "via": [
+        "av/src/feed/observation.rs::act"
+      ],
+      "reason": "The replay consumer has an empty action type. Its optional device action can only be absent.",
+      "parents": []
     }
   ]
 }

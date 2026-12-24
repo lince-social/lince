@@ -19,6 +19,63 @@
       ],
       "reason": "The decoder reconstructs timestamped bus events and incomplete or unknown observations from line samples.",
       "parents": []
+    },
+    {
+      "source": "12e1879e00ecd40cdf3d0e9ae83df4041c0be5a315dac2774e9a768ae396a0c3",
+      "at": "mixed-signal/src/behavior/compose.rs::Edit",
+      "role": "internal protocol",
+      "members": [
+        "Parameter",
+        "BindField",
+        "Knob",
+        "Toggle",
+        "Table",
+        "Limit",
+        "AddNode",
+        "Element",
+        "Reconnect",
+        "Disconnect",
+        "RemoveInput",
+        "RemoveCurve",
+        "RemoveNode"
+      ],
+      "via": [
+        "mixed-signal/src/behavior/compose.rs::apply",
+        "mixed-signal/src/behavior/compose.rs::checked"
+      ],
+      "reason": "The behavior editor applies a typed composition delta and checks the resulting circuit definition.",
+      "parents": []
+    },
+    {
+      "source": "29bd0f877edd81017e9b92dbe70a47171d57531e4c1dc2ade8bbf23b846e6a49",
+      "at": "mixed-signal/src/behavior/expand.rs::Setting",
+      "role": "payload",
+      "members": [
+        "Number",
+        "Flag"
+      ],
+      "via": [
+        "mixed-signal/src/behavior/expand.rs::number",
+        "mixed-signal/src/behavior/expand.rs::flag",
+        "mixed-signal/src/behavior/expand.rs::resolve"
+      ],
+      "reason": "A field binding supplies a numeric or boolean input during expansion of a circuit behavior.",
+      "parents": []
+    },
+    {
+      "source": "3b3a638bc7fd161a43b34ece6fcde7cb1e7e4196e8f5febc237de2af3cc9b981",
+      "at": "mixed-signal/src/mapped.rs::Reading",
+      "role": "outcome",
+      "members": [
+        "Level",
+        "Code"
+      ],
+      "via": [
+        "mixed-signal/src/mapped.rs::read_levels",
+        "mixed-signal/src/mapped.rs::run_to"
+      ],
+      "reason": "Each simulated sample reports the logic level or converter code observed while advancing the mapped circuit.",
+      "parents": []
     }
   ]
 }

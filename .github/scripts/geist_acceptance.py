@@ -89,7 +89,8 @@ def cargo_arguments(packages):
 def identity():
     revision = os.environ["GITHUB_SHA"]
     require(re.fullmatch("[a-f0-9]{40}", revision), "Missing commit")
-    return {"revision": revision, "run": os.environ["GITHUB_RUN_ID"]}
+    return {"revision": revision, "run": os.environ["GITHUB_RUN_ID"],
+            "attempt": os.environ["GITHUB_RUN_ATTEMPT"]}
 
 
 def verify_suite(folder, flavor):
@@ -162,7 +163,7 @@ def seal(lane, directory, manifest, result, desktop="skipped"):
     folder = location(directory)
     folder.mkdir(exist_ok=True, parents=True)
     meta = dict(identity(), lane=lane, runner=result, software_desktop=desktop,
-                attempt=os.environ["GITHUB_RUN_ATTEMPT"], sha256=files(folder))
+                sha256=files(folder))
     source = location(manifest)
     if source.exists():
         suite = load(source)
@@ -354,6 +355,33 @@ def verify_comparisons(folder, record):
             f"Unexplained worker observations: {scores['gaps']}")
 
 
+def contract_review(report):
+    """Reconcile named Rust verdicts against the regular suite's stage joins."""
+    contracts = [r for r in report["runs"] if r["case"] == "test-laboratory-geist_contracts"]
+    require(len(contracts) == 1 and contracts[0]["outcome"] == "pass", "Missing or repeated contracts")
+    counts, cases = contracts[0]["tests"], contracts[0]["cases"]
+    require(counts["passed"] == len(cases) >= 27 and set(cases.values()) == {"ok"}
+            and all(counts[k] == 0 for k in ("failed", "ignored", "measured", "filtered")),
+            "Incomplete or filtered contract suite")
+    require(report["full"] and not report["unconfirmed_cases"]
+            and set(report["stage_cases"]) == set(STAGES), "Missing or failed joins")
+    runs = {r["case"]: r for r in report["runs"]}
+    stages = {}
+    for stage in STAGES:
+        joined = report["stage_cases"][stage]
+        require(joined and any(name.startswith("g" + stage + "::") for name in cases),
+                f"Missing contracts or owner cases for group {stage}")
+        for name, rows in joined.items():
+            require(len(rows) == 1, f"Missing or repeated owner case {name}")
+            row = rows[0]
+            source = runs[row["program"]]
+            require(row["case"].split("::")[-1] == name and row["suite"] == source["outcome"] == "pass"
+                    and row["verdict"] == source["cases"][row["case"]] == "ok"
+                    and row["log_sha256"] == source["log_sha256"], f"Unverified owner case {name}")
+        stages[stage] = len(joined)
+    return dict(tests=counts, stages=stages, log_sha256=contracts[0]["log_sha256"])
+
+
 def aggregate(source, destination):
     source, destination = location(source), location(destination)
     destination.mkdir(parents=True, exist_ok=True)
@@ -396,8 +424,7 @@ def aggregate(source, destination):
                 require(report["full"] and runs[0]["case"] == "protein", "Partial suite or wrong first case")
                 require(meta["software_desktop"] == "success" and meta["sha256"].get("desktop.log"),
                         "Software desktop did not complete")
-                require(set(report["stage_cases"]) == set(STAGES) and not record["unconfirmed"]
-                        and all(report["stage_cases"].values()), "Missing or failed joins")
+                record["contracts"] = contract_review(report)
                 record["occupied"] = validate_handoff(folder, report)
                 coverage = load(folder / "coverage.json")
                 record["owners"] = coverage["by_owner"]
@@ -444,8 +471,22 @@ def aggregate(source, destination):
     # The hardware pass can never be certified by these software-only jobs.
     (destination / "acceptance.json").write_text(json.dumps(status, indent=2, allow_nan=False) + "\n")
     measured = outputs["regular"].get("matrix", {}).get("verdicts", {})
+    # Keep a compact, non-private receipt in the job log too. Expired ZIPs
+    # still need a fresh run for an independent file-by-file audit.
+    receipt = {key: status[key] for key in ("run", "attempt", "revision", "software_complete",
+                                           "native_coverage_complete", "hardware")}
+    receipt.update(contracts=outputs["regular"].get("contracts"), gaps=len(status["gaps"]),
+                   indexes={k: v.get("index") for k, v in outputs.items()},
+                   source={k: source_review.get(k) for k in ("declarations", "unexercised",
+                                                            "pending_classification", "gaps")},
+                   differences={k: len(v["comparison"]["differences"]) if "comparison" in v else None
+                                for k, v in outputs.items() if k in ("optimized", "desktop")},
+                   acceptance=digest(destination / "acceptance.json"))
+    print("GEIST_SOFTWARE " + json.dumps(receipt, sort_keys=True))
     summary("### Geist software evidence\n"
-            f"Run `{status['run']}`, revision `{status['revision']}`\n\n"
+            f"Run `{status['run']}`, attempt `{status['attempt']}`, revision `{status['revision']}`\n\n"
+            f"Contract counts and joined cases per group are `{json.dumps(receipt['contracts'])}`. "
+            f"Worker difference counts are `{json.dumps(receipt['differences'])}`. "
             f"The run has {len(status['gaps'])} failed or incomplete jobs. "
             f"Fixture verdict counts are `{json.dumps(measured, sort_keys=True)}`. "
             f"Native coverage gaps are `{json.dumps(source_review.get('gaps'), sort_keys=True)}`. "

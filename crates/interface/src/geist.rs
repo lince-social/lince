@@ -271,6 +271,70 @@ mod tests {
     use std::cell::Cell;
 
     #[test]
+    fn inspection_tracks_scroll_clipping_and_resolved_styles_without_changing_identity() {
+        use lince_content::{
+            rows::NodeKind,
+            style::{LayoutStyle, Visual},
+        };
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [640., 480.]);
+        install(stage.w());
+        stage.w().add_item(
+            1,
+            "Viewport",
+            Rc::new(|w, _, root| {
+                let panel = w.node(
+                    root,
+                    NodeKind::Scroll,
+                    LayoutStyle::column().fixed(120., 40.).scroll_y(),
+                    Visual::NONE,
+                );
+                let button = look::button(w, panel, "Inspect", |_| {});
+                w.part_key(button, "inspect");
+                w.set_layout(button, LayoutStyle::row().fixed(120., 80.).gap(7.));
+            }),
+        );
+        stage.place(1, [20., 30.], [320., 240.], Lod::Live);
+        stage.pump();
+        stage.attach();
+        stage.pump();
+        let inspect = |w: &World| {
+            control::list(w, 1)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["name"] == "Inspect")
+                .unwrap()
+                .clone()
+        };
+        let w = stage.w();
+        let before = inspect(w);
+        assert_eq!(before["bounds"], json!([0., 0., 120., 80.]));
+        assert_eq!(before["clipped_bounds"], json!([0., 0., 120., 40.]));
+        assert_eq!(before["style"]["gap"], json!([7., 7.]));
+        let node = control::catalog(w, 1)
+            .unwrap()
+            .into_iter()
+            .find(|p| json!(p.path) == before["part"])
+            .unwrap()
+            .node;
+        let (_, slot, _) = w.region_of(node).unwrap();
+        stage.send(lince_wire::UiEvent::Scroll {
+            item: 1,
+            slot,
+            offset: [5., 21.],
+        });
+        stage.pump();
+        let after = inspect(stage.w());
+        assert_eq!(before["generation"], after["generation"]);
+        assert_eq!(before["canvas_part"], after["canvas_part"]);
+        assert_eq!(after["bounds"], json!([-5., -21., 120., 80.]));
+        assert_eq!(after["clipped_bounds"], json!([0., 0., 115., 40.]));
+    }
+
+    #[test]
     fn unfamiliar_control_uses_its_native_handlers_and_rejects_a_reused_row() {
         let (content, block) =
             headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
@@ -297,6 +361,10 @@ mod tests {
                     panic!("approval must not be delegated")
                 });
                 w.part_key(approve, "geist-authority");
+                look::button(w, approve, "Hidden approval child", |_| {});
+                let secret = look::button(w, root, "Private field", |_| {});
+                w.rows.semantics.get_mut(&secret).unwrap().secret = true;
+                look::button(w, secret, "Sensitive child", |_| {});
             }),
         );
         stage.place(1, [0., 0.], [450., 340.], Lod::Live);
@@ -304,7 +372,14 @@ mod tests {
         let w = stage.w();
         let uid = subject(w, 1).unwrap();
         let rows = control::list(w, 1).unwrap();
-        assert!(!rows.to_string().contains("Approval"));
+        for label in [
+            "Approval",
+            "Hidden approval child",
+            "Private field",
+            "Sensitive child",
+        ] {
+            assert!(!rows.to_string().contains(label));
+        }
         let command = |name: &str| -> Call {
             let row = rows
                 .as_array()
@@ -335,9 +410,23 @@ mod tests {
         }
         let call = command("Increase");
         let check = handle(w, Intent::Check(call.clone()), false).unwrap();
+        let before = control::read(w, &call).unwrap();
+        assert!(before["canvas_part"].is_string());
+        assert!(before["generation"].is_string());
+        let node = control::resolve(w, &call).unwrap().node;
+        w.rows.lbox[node as usize].x += 4.;
+        let moved = control::read(w, &call).unwrap();
+        assert_ne!(moved["bounds"], before["bounds"]);
+        assert_eq!(moved["generation"], before["generation"]);
+        assert!(handle(w, apply(call.clone(), check["guard"].clone()), false).is_err());
+        let check = handle(w, Intent::Check(call.clone()), false).unwrap();
         w.release_item(1);
         w.build_item(1);
         assert!(handle(w, apply(call.clone(), check["guard"].clone()), false).is_err());
+        assert_ne!(
+            control::read(w, &call).unwrap()["generation"],
+            before["generation"]
+        );
         let part = control::resolve(w, &call).unwrap();
         w.rows.semantics.get_mut(&part.node).unwrap().disabled = true;
         assert!(handle(w, Intent::Check(call), false).is_err());

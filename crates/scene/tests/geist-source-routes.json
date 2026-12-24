@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "681292206bc1bc917cfd777df307cbc366e042a9830aedd4bd50311bee0bf098",
+      "source": "fb6cdd9d5b4e621ecd61d38279fd19b2bd6bf18aaad4e501645371e1018e8335",
       "at": "scene/src/doc.rs::DocOp",
       "role": "internal protocol",
       "members": [
@@ -24,7 +24,12 @@
         "Support",
         "Relate",
         "Shape",
-        "Wall"
+        "Wall",
+        "Mate",
+        "Install",
+        "Harness",
+        "Service",
+        "Key"
       ],
       "via": [
         "scene/src/doc.rs::apply_all"

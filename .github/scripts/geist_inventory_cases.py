@@ -34,41 +34,52 @@ class PrivateButton(unittest.TestCase):
     def setUp(self):
         self.panel = "fiote-castle/src/session.rs"
         self.catalog = "interface/src/geist/control.rs::catalog"
-        self.source = dict(source_id="a" * 64, kind="control", symbol="look::button", file=self.panel)
+        self.source = dict(source_id="a" * 64, kind="control", symbol="look::make_button", file=self.panel)
         handler = "interface/src/geist/control.rs::invoke"
         cases = dict(positive="activated", refusal="denied")
         mapping = dict(operation="key", family="controls", member="activate", handler=handler,
-                       cases=cases, via=[self.catalog], reason="Private button uses the guarded catalogue.")
-        self.record = dict(at=self.panel + "::operator_button#1", targets={"look::button": mapping})
+                       cases=cases, via=[self.catalog, self.panel + "::operator_button"], reason="Private button uses the guarded catalogue.")
+        self.record = dict(at=self.panel + "::plain#3", targets={"look::make_button": mapping})
         self.operations = {"key": dict(family="controls", declaration="activate", expected_cases=cases,
                                        routes=[dict(linked=True, handler=handler)])}
         self.evidence = {"key": dict(direct_positive_and_negative=True)}
         self.routes = {"controls": {"handlers": {self.panel: ["operator_button"]}}}
-        name = "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls"
-        self.links = {"case_sources": {"interface/src/geist/coverage_tests/voice_tests.rs": [name]}}
+        names = ["private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls",
+                 "project_grants_and_coding_preferences_stay_local_including_the_open_menu",
+                 "fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread",
+                 "all_nine_voice_actions_need_a_separate_local_choice_and_review"]
+        self.links = {"case_sources": {"interface/src/geist/coverage_tests/voice_tests.rs": names}}
         self.run = dict(case="test-interface-lince_interface", outcome="pass", log_sha256="b" * 64,
-                        cases={"geist::coverage_tests::voice_tests::" + name: "ok"})
+                        cases={"geist::coverage_tests::voice_tests::" + name: "ok" for name in names})
         self.reasons = []
 
     def reconcile(self):
         return API["reconcile_sources"]([(self.source, self.record)], self.operations, self.evidence,
-                                        {self.catalog}, self.routes, self.links, {"runs": [self.run]},
+                                        {self.catalog, self.panel + "::operator_button"}, self.routes, self.links, {"runs": [self.run]},
                                         self.reasons)
 
     def test_expanding_target_links_preserves_the_native_handler_registry(self):
         review = self.reconcile()
         self.assertEqual(self.reasons, [])
         authority = review["sources"][self.source["source_id"]]["authority"]
-        self.assertIs(authority["delegable"], False)
+        self.assertEqual(authority["operator_only"], ["operator_button"])
+        self.assertEqual(authority["reviewable"], ["button"])
+        self.assertEqual(len(authority["additional_cases"]), 3)
         self.assertEqual(authority["guard"], "geist-authority")
         self.assertEqual(authority["log_sha256"], self.run["log_sha256"])
+
+    def test_missing_project_menu_proof_blocks_operator_credit(self):
+        self.run["cases"].pop("geist::coverage_tests::voice_tests::project_grants_and_coding_preferences_stay_local_including_the_open_menu")
+        self.reconcile()
+        self.assertNotIn("authority", self.record)
+        self.assertIn("Missing the mounted Fiote operator-only refusal case", self.reasons)
 
     def test_private_case_cannot_replace_a_missing_mounted_activation_pair(self):
         self.evidence["key"]["direct_positive_and_negative"] = False
         review = self.reconcile()
         self.assertEqual(review["sources"], {})
         self.assertEqual(review["awaiting_owner_pair"]["key"],
-                         [dict(source=self.source["source_id"], member="look::button")])
+                         [dict(source=self.source["source_id"], member="look::make_button")])
         self.assertIn("Missing the reviewed Fiote operator button", self.reasons)
 
     def test_successful_individual_case_cannot_hide_a_failed_program(self):
@@ -106,9 +117,9 @@ class PhysicalPanel(unittest.TestCase):
         self.assertEqual(permissions["operator_only"], ["Connect", "Enable capture"])
         self.assertEqual(permissions["reviewable"], ["Disconnect", "Disable capture"])
         self.assertEqual(permissions["log_sha256"], self.run["log_sha256"])
-        for site in (1, 3, 4, 5, 7, 8, 9, 11, 13, 15):
+        for site in (1, 3, 4, 5, 7, 8, 10, 11, 12, 14, 16, 18):
             self.assertIs(self.reviewed[site]["authority"]["delegable"], False)
-        for site in (0, 6, 10, 12, 14):
+        for site in (0, 6, 9, 13, 15, 17):
             self.assertNotIn("authority", self.reviewed[site])
 
     def test_activation_pair_without_the_operator_refusals_is_insufficient(self):
@@ -117,11 +128,11 @@ class PhysicalPanel(unittest.TestCase):
             self.reconcile()
 
     def test_missing_credential_guard_or_source_blocks_the_panel(self):
-        self.reviewed[9]["targets"]["look::button"]["via"] = []
+        self.reviewed[10]["targets"]["look::button"]["via"] = []
         with self.assertRaisesRegex(ValueError, "catalogue guard"):
             self.reconcile()
         self.assertFalse(any("authority" in row for row in self.reviewed.values()))
-        del self.reviewed[9]
+        del self.reviewed[10]
         with self.assertRaisesRegex(ValueError, "reviewed Physical Workspace panel"):
             self.reconcile()
 
@@ -164,6 +175,15 @@ class Inventory(unittest.TestCase):
 
     def check(self):
         return CHECK(self.entry, {"supporting": self.review}, self.via, self.native)
+
+    def test_uninhabited_type_cannot_become_an_operation(self):
+        self.entry.update(members=[])
+        self.review.update(members=[], role="uninhabited", parents=[])
+        self.assertEqual(self.check()["parent_keys"], [])
+        self.entry.update(members=[dict(symbol="Start")])
+        self.review.update(members=["Start"])
+        with self.assertRaises(ValueError):
+            self.check()
 
     def test_nested_input_keeps_its_parent_and_all_arms(self):
         self.assertEqual(self.check()["parent_keys"], ["b" * 64])

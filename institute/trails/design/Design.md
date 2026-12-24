@@ -1260,7 +1260,7 @@ Bring only the open composition questions into the [native session](#desk). If a
 
 <a id="deferred-geist"></a>
 
-## C · Geist and Park verification · Deferred
+## C · Geist software verification and deferred Park checks
 
 The Geist work has a separate owner and schedule. Keep the software record and the hardware results independent. Neither blocks the design system or the component sessions.
 
@@ -1268,24 +1268,19 @@ The Geist work has a separate owner and schedule. Keep the software record and t
 
 ### Integration review and verification record
 
-- [ ] **Deferred to the Geist agent.** Record the evidence that retiring the 17 Geist plan files preserved the executable contracts and their coverage. Leave this box open until the verification record is complete.
+- [ ] **Verify the new integration run.** Keep the 17 retired Geist plan files out of the active queue. Close this item when the current revision passes the complete software audit. Physical measurements have their own schedule below.
 
-1. Use [run 50059476967, attempt 1](https://github.com/lince-social/lince/actions/runs/50059476967/attempts/1) for `b401b78b4b9386234283d7464b34b38dccfc0b26`. The software review found all five jobs successful, 27 passing contracts, all 16 groups covered, no source gaps and no comparison differences. Check the four receipts under `target/geist-audit/50059476967/` against that revision. Hardware remains unmeasured.
-2. **If local receipts are missing**, set `run` to that run’s numeric ID and use the [verified downloader](../../../.github/scripts/geist_download.py) from the repository root. Keep the receipts under `target/geist-audit/`.
+The original [integration run, attempt 1](https://github.com/lince-social/lince/actions/runs/50059476967/attempts/1) at `b401b78b4b9386234283d7464b34b38dccfc0b26` passed all five jobs. Its [companion check](https://github.com/lince-social/lince/actions/runs/50059483333) recorded 27 passing contracts. The original archives expired before the four receipts could be verified independently.
 
-   ```sh
-   revision=b401b78b4b9386234283d7464b34b38dccfc0b26
-   for lane in evidence evidence-optimized evidence-desktop acceptance
-   do
-       python3 -IB .github/scripts/geist_download.py "$run" "$lane" "$revision" || exit 1
-   done
-   ```
+The [24 December focused run, attempt 1](https://github.com/lince-social/lince/actions/runs/51600004040/attempts/1) at `38941182022c23afcb69045805f9831fbf0d9436` passed compilation, owners, core, Cell and Laboratory. The headless board check omitted two orientation defaults. The mounted hillside test needed a standing Fiote recipient. The compile artifact `17772829603` (SHA-256 `daef09656682ad2728d077851e02cacf1a3c8a64390919e98994f5e567609b99`) exposed 868 stale entries, 123 missing handler links and 1,424 unreviewed candidates. The corrected review matched the downloaded syntax inventory across 2,253 control sites, 33 operation families and 175 supporting declarations. Confirm these counts against the new scan and its runtime evidence.
 
-3. **Check the contents.** Match the run and revision in `acceptance.json` to the download receipts. In the regular `report.json`, confirm `test-laboratory-geist_contracts` passed all 27 tests, with none failed, ignored or filtered out. Check that `stage_cases` has passing evidence for every group from 1 through 16. Require `software_complete` and `native_coverage_complete` to be true, an empty `gaps` list, no outstanding source coverage gaps and empty `comparison.differences` for both `optimized` and `desktop`. Missing, expired or mismatched evidence leaves this check open.
-4. **If a job fails or any check is unresolved**, inspect its logs and available artifacts. Check the migration from `geist_plan` to [`geist_contracts`](../../../crates/laboratory/tests/geist_contracts.rs), stale references to the removed `geist_examples.py` and the updated Lingua verification paths first. Retry infrastructure failures without code changes. For a genuine regression, preserve concurrent Design work, fix the regression, push the correction and repeat the affected Actions workflows, including integration with acceptance enabled. Keep all compilation in Actions. Repeat the evidence checks with the new run ID and its exact revision, retaining the original run link.
-5. **Close this check** once every software criterion passes. Record the result and mark the box above. No further implementation is needed for a clean result. Keep the Geist plan retired. The three [physical Park checks](#park) remain deferred for a dedicated session. Do not run them during this verification.
+Run [Geist integration](../../../.github/workflows/geist.yml) on main with acceptance enabled. After it succeeds, set `run` and `revision` to its numeric run ID and full commit hash. From the repository root, use the [verified downloader](../../../.github/scripts/geist_download.py).
 
-**Verification record** — Pending. Add the run URL, attempt, revision, artifact receipts, contract and coverage counts, software verdict, gaps, both comparison results and any corrective rerun here.
+```sh
+python3 -IB .github/scripts/geist_download.py "$run" audit "$revision"
+```
+
+Retain the four archive receipts and `audit.json` under `target/geist-audit/`. Record the run link, attempt, revision and receipt hashes here. Require all 27 original contracts to pass with none skipped, all 16 groups to have passing evidence, complete software and native coverage, no unresolved source or case gaps and zero optimized and desktop differences. A missing or mixed attempt requires a fresh complete run. Keep the original run links when recording a correction.
 
 <a id="park"></a>
 

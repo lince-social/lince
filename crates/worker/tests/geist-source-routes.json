@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "e0a23021f5ae11dd923c365a4807986520bd9d543165472dbf70a5e8f74d58fc",
+      "source": "87ca8c7627cf672d010bfb0d528819ef0c4157a421d5f92d7c44bf59ad57b94c",
       "at": "worker/src/launcher.rs::CancelEvent",
       "role": "outcome",
       "members": [
@@ -17,6 +17,29 @@
         "worker/src/launcher.rs::word"
       ],
       "reason": "The worker launcher reports each step of cancellation and release after a job cancellation is requested.",
+      "parents": []
+    },
+    {
+      "source": "ef01e98541710863e15d41f5d48d042e56be37b31306713536a138ecff61868e",
+      "at": "worker/src/tool/ngspice.rs::Command",
+      "role": "internal protocol",
+      "members": [
+        "Op",
+        "Tran",
+        "Print",
+        "Quit",
+        "TranFromRest",
+        "AcAt",
+        "Noise",
+        "FindAt",
+        "Let",
+        "Accuracy"
+      ],
+      "via": [
+        "worker/src/tool/ngspice.rs::line",
+        "worker/src/tool/ngspice.rs::deck"
+      ],
+      "reason": "The worker constructs a restricted simulation deck from typed analysis and measurement instructions.",
       "parents": []
     }
   ]

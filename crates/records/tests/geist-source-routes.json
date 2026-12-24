@@ -1,21 +1,5 @@
 {
   "links": {
-    "field.submit.on_submit": {
-      "cases": {
-        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
-        "positive": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/positive",
-        "refusal": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/refusal"
-      },
-      "family": "controls",
-      "handler": "interface/src/geist/control.rs::invoke",
-      "member": "submit",
-      "operation": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e",
-      "reason": "The field owns the on_submit callback. Submit reads the current field and delivers its action.",
-      "via": [
-        "records/src/kit.rs::on_submit",
-        "content/src/behavior.rs::perform_action"
-      ]
-    },
     "kit.button": {
       "cases": {
         "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
@@ -26,10 +10,10 @@
       "handler": "interface/src/geist/control.rs::invoke",
       "member": "activate",
       "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
-      "reason": "The package kit binds its own button row to a Content click action. The mounted part is the activation target.",
+      "reason": "The local button helper lays out the label and delegates pointer and keyboard activation to the shared make_button implementation.",
       "via": [
         "records/src/kit.rs::button",
-        "records/src/kit.rs::make_button",
+        "controls/src/look.rs::make_button",
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
@@ -64,7 +48,7 @@
       "via": [
         "records/src/pick.rs::button",
         "records/src/kit.rs::button",
-        "records/src/kit.rs::make_button",
+        "controls/src/look.rs::make_button",
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
@@ -182,43 +166,41 @@
     }
   },
   "sources": [
-    {"source":"61f0ffa15a152dfcce40f812e624cdd9335ac4c67d5538194ab6fed2eb192cb1","at":"records/src/body.rs::embed#0","targets":{"kit::button":"kit.button"}},
-    {"source":"c24582887e7fcd91c56d92f1c71b8a0e70e79d317faf1a7f33fc1387a52fe00c","at":"records/src/body.rs::embed#1","targets":{"kit::button":"kit.button"}},
-    {"source":"31d8ade846e24018f4ec9b1a8f7446598131728a6ce6e97caf9f66ad117816f3","at":"records/src/body.rs::embed#2","targets":{"kit::button":"kit.button"}},
-    {"source":"4a6d18de8f56bb180dbfd159229a68653f7e470d282dcfc0f956c94a0b56e4cc","at":"records/src/body.rs::embed#3","targets":{"kit::button":"kit.button"}},
-    {"source":"aca0006853e99c799ae5ae855b6ef663376bcb93ff99619870465bdea122d6a8","at":"records/src/body.rs::panels#4","targets":{"kit::button":"kit.button"}},
-    {"source":"ade035353fe5b1da459d4b6479a9738c1fddd087f391d99106f9ab1ffdaf5f0c","at":"records/src/body.rs::panels#5","targets":{"kit::button":"kit.button"}},
-    {"source":"e1cd3651d1dd4b478e7d847ba60428e1d544a7c288ce54839d2e7e14dbc8dfba","at":"records/src/columns.rs::add_button#0","targets":{"kit::button":"kit.button"}},
-    {"source":"2a41c87369b8fcb55ff7beadf5a6472cb32620d1a1cc5e97a70b5d1840682ac3","at":"records/src/description.rs::description#0","targets":{"lince_content::rows::Action::Fn":"node.click"}},
-    {"source":"33581e4a2c630b9a8effaa68556ea60bee52bcdf63c3e7dc52ac53eb31549d1a","at":"records/src/ext.rs::build#0","targets":{"kit::button":"kit.button"}},
-    {"source":"d9bda15a2714d61008ff1f970a177e18f626e68349f7828af9f09b2decb8b220","at":"records/src/ext.rs::build#1","targets":{"kit::button":"kit.button"}},
-    {"source":"c4873d322c8e7eb03385aa576fd277c02ea87e2857e8c1f4c1da9148f4c22c99","at":"records/src/ext.rs::build#2","targets":{"kit::button":"kit.button"}},
-    {"source":"eedd59d37285600dcf6f895eb6d0f7b321a1a44735325d6aa36b66a76aaa50fa","at":"records/src/ext.rs::record_row#3","targets":{"kit::button":"kit.button"}},
-    {"source":"14d431a3c80099ba9a4708f9cdba1b56750664258effd7708bac404e482dbc12","at":"records/src/ext.rs::record_row#4","targets":{"crate::pick::button":"pick.button"}},
-    {"source":"fcad30aae6c0e7b5acf97e3ca990f7b07ab7c79c524476232854ca72ec14f8e5","at":"records/src/ext.rs::list#5","targets":{"kit::button":"kit.button"}},
-    {"source":"4df40a712387733ff3702de8bdf3e23ae54760ca90c9c03a70f283a89e727031","at":"records/src/ext.rs::list#6","targets":{"kit::button":"kit.button"}},
-    {"source":"6c78fe00c0ef4d75a5d193c1bc7c974b3f60e2309edd57a749d6a6f39b107e0c","at":"records/src/ext.rs::form#7","targets":{"kit::button":"kit.button"}},
-    {"source":"81c7eb54a23edb4001dd96eef1cf297f834cfced9c526fa186e03b8b06ebe510","at":"records/src/ext.rs::form#8","targets":{"kit::button":"kit.button"}},
-    {"source":"393d9ec1f008806bb11a00aea19dd3f79db4c40b0f9f616da9f05cae835084b4","at":"records/src/ext.rs::form#9","targets":{"kit::button":"kit.button"}},
-    {"source":"a763a9431a10f68543e711796293f73af92ec68f6d21aa01a5cf237870cdd18a","at":"records/src/ext.rs::form#10","targets":{"kit::button":"kit.button"}},
-    {"source":"3fed12ed879d5c1b90c83fdea04770943f9a4a540366bb727afea3fad9ae7006","at":"records/src/ext.rs::form#11","targets":{"kit::button":"kit.button"}},
-    {"source":"2b7b74b70629a8a44b787302aa2397247ba5ac1da1dd52767b0cd6ed9c163a3d","at":"records/src/ext.rs::form#12","targets":{"kit::button":"kit.button"}},
-    {"source":"a6d1f7bbeb8b509e7e6e297fbfa40e07252e48c3fd4866ee2e6ad00e73570a2b","at":"records/src/ext.rs::form#13","targets":{"kit::button":"kit.button"}},
-    {"source":"50e38b6a2304fe848505796a9d0b428b72246ab6a72a32ecadb6524b38ac9fae","at":"records/src/ext.rs::clear_button#14","targets":{"kit::button":"kit.button"}},
-    {"source":"c553b2015b6d01f917576edac43caa2af0c11d48055e05ef40e9608e7164d9fe","at":"records/src/ext.rs::menu#15","targets":{"kit::button":"kit.button"}},
-    {"source":"aa0ee3deac7ae62a27b546aafcf92d017acd66d2cb547ae8bb898e5c58c8657e","at":"records/src/kit.rs::make_button#0","targets":{"Action::Fn":"node.click"}},
-    {"source":"3d72b0e446ad5d261a1fb6c6956dc14eff304031b60c97242588ca151e6e004e","at":"records/src/kit.rs::on_submit#1","targets":{"Action::Fn":"field.submit.on_submit"}},
-    {"source":"4162a3f021db4157d7d764ba629f9b1de2e0d74bf39ae58d7a9de0e1b5c1688d","at":"records/src/pick.rs::button#0","targets":{"kit::button":"kit.button"}},
-    {"source":"d234607b12d5b820895247733df064eb330acce48d38720ea43a6e067031cddf","at":"records/src/schema.rs::form#0","targets":{"kit::button":"kit.button"}},
-    {"source":"9cf060a271c9d08523c240d5b275d8c90a0894761d2ae68249ce4c241fb10472","at":"records/src/schema.rs::form#1","targets":{"kit::button":"kit.button"}},
-    {"source":"e7a6e11c614e25675453ceb079cfdf995eb9c2a5d078659eeeb770a6bd071c62","at":"records/src/schema.rs::form#2","targets":{"kit::button":"kit.button"}},
-    {"source":"4f262028eae27153aaf2ff022fd91d3d5bddf37a193b4cd75d3f3e644fcbd993","at":"records/src/schema.rs::field_part#3","targets":{"kit::button":"kit.button"}},
-    {"source":"a01f981d23c38496533d692756d62978f1a534674eb25e8fda7b8314704ed83e","at":"records/src/schema.rs::choices_part#4","targets":{"kit::button":"kit.button"}},
-    {"source":"317a7b92c90254e6be8b41289b82cbea52d09a61d5395bbe4241210854e63563","at":"records/src/schema.rs::choice_part#5","targets":{"kit::button":"kit.button"}},
-    {"source":"ea1d8baa6d39331a46bdd4a7d0195dc3e5d2ecb797916d6ce3be8422b310b09c","at":"records/src/schema.rs::choice_part#6","targets":{"kit::button":"kit.button"}},
-    {"source":"bcd7eb25229dc4a2b3794795127b47d4a0b9f4331b49ceaf25230c60b14c05bb","at":"records/src/schema.rs::preset_rows#7","targets":{"pick::button":"pick.button"}},
-    {"source":"73930245c5f7d3a6702cc5e7b52a2bfe604bb11dbd365cf065b62840d87858b6","at":"records/src/schema.rs::preset_rows#8","targets":{"kit::button":"kit.button"}},
-    {"source":"4ca623ae416c69b384204171ee13af2135aa50a3d5eb567a04e69905a2fa3664","at":"records/src/window.rs::waiting#0","targets":{"kit::button":"kit.button"}},
+    {"source":"b5e21b5603d59a10404c9ece90393a19349f303e1c867cb3ed1eaff839b32e1e","at":"records/src/body.rs::embed#0","targets":{"kit::button":"kit.button"}},
+    {"source":"69fa64e4bc8b5c6463aeeccf23c1b92e7dd6ea3f0638ca5e09c988eecc0d191d","at":"records/src/body.rs::embed#1","targets":{"kit::button":"kit.button"}},
+    {"source":"9333a3e9cec2e1e051f4ba387866644ae7eb4e7fb787aad75452a37f4b7d5651","at":"records/src/body.rs::embed#2","targets":{"kit::button":"kit.button"}},
+    {"source":"351d1af12c33c5215a671077c4c8e1098374bc277ce9bd9eb30676b61b7c3d0c","at":"records/src/body.rs::embed#3","targets":{"kit::button":"kit.button"}},
+    {"source":"4c6e7a39036c0b28889371ee9d3fb187b3605e7a3c4e09ea56a2968ff5be8924","at":"records/src/body.rs::panels#4","targets":{"kit::button":"kit.button"}},
+    {"source":"d1bb11de01102a60004b41da330bb5976bb3fb98d13ece2f7db83bf39cd189a9","at":"records/src/body.rs::panels#5","targets":{"kit::button":"kit.button"}},
+    {"source":"7a40dc1fa3b240dd1763530f14a096fea11caae2bee7c051ea39357380bba844","at":"records/src/columns.rs::add_button#0","targets":{"kit::button":"kit.button"}},
+    {"source":"3aaef10ae00a8497b39e2b688fb57b06241e9af267ab1ca755703c438bb3949c","at":"records/src/description.rs::description#0","targets":{"lince_content::rows::Action::Fn":"node.click"}},
+    {"source":"1d7ec1993c41960785889fe672a66b69365b0cb9d256be9723553f1d1c9a768b","at":"records/src/ext.rs::build#0","targets":{"kit::button":"kit.button"}},
+    {"source":"8195138fe7efcb913df979756bb02c3b9290af62cc75f520bb20836cc8eb2841","at":"records/src/ext.rs::build#1","targets":{"kit::button":"kit.button"}},
+    {"source":"60ce4f975e7fa1f2a13acbca9346b1362f2c19f6753011261279ee8c4176fd05","at":"records/src/ext.rs::build#2","targets":{"kit::button":"kit.button"}},
+    {"source":"259f55346ac180ab362dc57750ff4c5beeb82e80933f7a0cda213409a46712f9","at":"records/src/ext.rs::record_row#3","targets":{"kit::button":"kit.button"}},
+    {"source":"ea772b5e97f61d48e45c4ad7531ab518ddf9efcbc5711903e251fa0d70dea913","at":"records/src/ext.rs::record_row#4","targets":{"crate::pick::button":"pick.button"}},
+    {"source":"4b4d987b2a63bbc1bc40d4c2bec3595b0123f0736e4b5e8cda007bebde0fba61","at":"records/src/ext.rs::list#5","targets":{"kit::button":"kit.button"}},
+    {"source":"da201abbc32fdd4bbabaddd138ef69c2dd0984ec10f01c71ec0c1a11623bf6e3","at":"records/src/ext.rs::list#6","targets":{"kit::button":"kit.button"}},
+    {"source":"121ff970572ef32c9705b737dcaa0652ee63c38e05902620b4b4ef74ee6ebc70","at":"records/src/ext.rs::form#7","targets":{"kit::button":"kit.button"}},
+    {"source":"9f7dcc32080fd3a27134dd0562e1a528f7fd935a1b6a9a44c600d6aa12f937dd","at":"records/src/ext.rs::form#8","targets":{"kit::button":"kit.button"}},
+    {"source":"c8b481b168a6231c373903d00376243e1de75b6272cd37682cb2beed203851c3","at":"records/src/ext.rs::form#9","targets":{"kit::button":"kit.button"}},
+    {"source":"3581b7634b2dbfb2ade62bff55babb4ab2c0d8fee84304c1a946e7c944c0f5aa","at":"records/src/ext.rs::form#10","targets":{"kit::button":"kit.button"}},
+    {"source":"1ddcc406b7871d2c89a68e49af9b2785c85400e45672131db8c7fd4fb9fb4be3","at":"records/src/ext.rs::form#11","targets":{"kit::button":"kit.button"}},
+    {"source":"e060cfb9ffe6d1ef42f6b945cfc947b79d1db2a05a69306713f3ee0149f42c17","at":"records/src/ext.rs::form#12","targets":{"kit::button":"kit.button"}},
+    {"source":"2b8ac327882bd29bf69db3279cd24ccc907cfba1e2147d29f0723d7d2f83bbd8","at":"records/src/ext.rs::form#13","targets":{"kit::button":"kit.button"}},
+    {"source":"f5ee8332d484de6471027df6f953f41b8bc4b840962e615edf4fde83f5859a41","at":"records/src/ext.rs::clear_button#14","targets":{"kit::button":"kit.button"}},
+    {"source":"ec889a590c11f3ba91a22b87c7b089c5b33865fc724521f1339012d898fb860c","at":"records/src/ext.rs::menu#15","targets":{"kit::button":"kit.button"}},
+    {"source":"13aea3430fd93e6a1992916ec05465efd20294166a758e89924014350d84ffd4","at":"records/src/pick.rs::button#0","targets":{"kit::button":"kit.button"}},
+    {"source":"c9987ce34fc44de63838a076863b19f6b4b936050e668333e6ef1d11750cd5c9","at":"records/src/schema.rs::form#0","targets":{"kit::button":"kit.button"}},
+    {"source":"a49f184ec6386bec4b695606b671ddbe268b6ee3a76cff1cdef17ee8668ba528","at":"records/src/schema.rs::form#1","targets":{"kit::button":"kit.button"}},
+    {"source":"e4e7484ed4ad8bfb40303edc7b5b48ca7621ec0fbe31ce3b33a8eb59e70e0042","at":"records/src/schema.rs::form#2","targets":{"kit::button":"kit.button"}},
+    {"source":"045ffd6149a7550ba42c27ad949cc4f2cd53914682185a2bf5b5fc145e447927","at":"records/src/schema.rs::field_part#3","targets":{"kit::button":"kit.button"}},
+    {"source":"63abf4c77d04c0bae1cd36ac76ad71fa20f0c98bba891adf72fdca2640d2a5a5","at":"records/src/schema.rs::choices_part#4","targets":{"kit::button":"kit.button"}},
+    {"source":"e8776811db447f3bbae1957e6628719b1218f9cec71e478608b1edfafbbbe5cc","at":"records/src/schema.rs::choice_part#5","targets":{"kit::button":"kit.button"}},
+    {"source":"4818da90fd84991556eff8a4fdf28892b65bb472ebe96efee869215c2e09577a","at":"records/src/schema.rs::choice_part#6","targets":{"kit::button":"kit.button"}},
+    {"source":"a033cc33cc9c6704b424f318c4bb6ea9b42cf14f19e82a86d3295db89358ff4d","at":"records/src/schema.rs::preset_rows#7","targets":{"pick::button":"pick.button"}},
+    {"source":"e30621360e2774d4ed7ad9b4908bdee89c83cf1bb0965148c25fabdf6ce91da1","at":"records/src/schema.rs::preset_rows#8","targets":{"kit::button":"kit.button"}},
+    {"source":"5c7c3e58f1bb22991a2ef092f91e91dd62ac15f422d2c9f9c243eb7214ad1eeb","at":"records/src/window.rs::waiting#0","targets":{"kit::button":"kit.button"}},
     {"source":"567d54e3bfd1fc6ea7602ae5f62bbd22157375aca77e2eb49b8dcc89328e2d41","at":"records/src/actions.rs::RecordAction","targets":{"Assign":["actions.Assign.assertion","actions.Assign.retract_assertion"],"Create":"actions.Create.create-record-draft","CreateCommand":"actions.CreateCommand.create-record","SaveSchema":["actions.SaveSchema.create","actions.SaveSchema.save"],"SaveProtein":"actions.SaveProtein.save-protein"}}
   ]
 }

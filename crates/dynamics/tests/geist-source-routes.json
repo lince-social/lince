@@ -20,7 +20,7 @@
       "parents": []
     },
     {
-      "source": "e29d40860bd239952dbf18fe48b4f975020596438471494b1a4ec8c4118ee406",
+      "source": "1a8f947bfdef908ddbc6352e60db9db25e3de688e5a7430d54d88731f0a9ff4d",
       "at": "dynamics/src/articulation.rs::LinkPort",
       "role": "internal protocol",
       "members": [

@@ -16,6 +16,59 @@
       ],
       "reason": "The edit log stores how a shape combines with the distance field. Stroke tools and support layers replay additions, cuts and protected clearances into the sampled bricks.",
       "parents": []
+    },
+    {
+      "source": "490ee1a599f8ec293a663c692c79e0caa9b765561439f937346a1ab4165c14fd",
+      "at": "world/src/cad/sketch.rs::Op",
+      "role": "internal protocol",
+      "members": [
+        "Line",
+        "Circle",
+        "Arc",
+        "Trim",
+        "Constrain",
+        "Suppress",
+        "Restore"
+      ],
+      "via": [
+        "world/src/cad/sketch.rs::parse_op",
+        "world/src/cad/sketch.rs::apply"
+      ],
+      "reason": "The sketch document parser reconstructs curve edits and constraints for application to the drawing.",
+      "parents": []
+    },
+    {
+      "source": "0f8ffdc1c748a7cbe712a530f7a66f1d51651e0cd81bca1d98321cbc1b594ef2",
+      "at": "world/src/cad/solid.rs::BooleanOp",
+      "role": "payload",
+      "members": [
+        "Union",
+        "Subtract",
+        "Intersect"
+      ],
+      "via": [
+        "world/src/cad/solid.rs::region_of",
+        "world/src/cad/solid.rs::word"
+      ],
+      "reason": "A solid feature retains the combination rule used to evaluate its region and describe the geometry.",
+      "parents": []
+    },
+    {
+      "source": "50e0559c9ce04d4c33ce786971bbfd69a178d763547cc39111ae35e5b6920ec3",
+      "at": "world/src/service.rs::Action",
+      "role": "internal protocol",
+      "members": [
+        "Unscrew",
+        "ReleaseLatch",
+        "Unplug",
+        "Withdraw"
+      ],
+      "via": [
+        "world/src/service.rs::check_order",
+        "world/src/service.rs::sequence"
+      ],
+      "reason": "The service model validates the ordering of disassembly steps when planning a part replacement.",
+      "parents": []
     }
   ]
 }

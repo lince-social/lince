@@ -1,0 +1,24 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "cebe566b543fdfd22e596204f3f073c668cfb68ed11eac6b4c5b355112db23cd",
+      "at": "ecad/src/kicad/hierarchy.rs::Action",
+      "role": "internal protocol",
+      "members": [
+        "Extract",
+        "Place",
+        "Fork",
+        "Rename",
+        "Port",
+        "Value"
+      ],
+      "via": [
+        "ecad/src/kicad/hierarchy.rs::preview"
+      ],
+      "reason": "The sheet editor describes a proposed hierarchy change. Preview computes the relevant KiCad file deltas before any write.",
+      "parents": []
+    }
+  ]
+}

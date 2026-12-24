@@ -120,6 +120,8 @@ PY
     cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
     export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-laboratory-worker"
     exercise -p lince-cell --lib --test geist --test geist_karma --test geist_dispatch -- --test-threads=1
+    exercise -p lince-fiote --test runtime -- --test-threads=1
+    exercise -p lince-fiote-castle --lib -- --test-threads=1
     ;;
   interface)
     bash .github/actions/linux-build/ubuntu.sh ffmpeg
@@ -130,7 +132,7 @@ PY
     exercise -p lince-interface --test geist_fixtures --test geist_media -- --test-threads=1
     export LINCE_GEIST_DESKTOP_CASES="$PWD/target/geist-focus/desktop-cases.json"
     exercise -p lince-stage --lib -- closing_the_focus --test-threads=1
-    exercise -p lince-interface --lib -- geist 'commands::tests' 'automation::tests' 'canvas_host::topology::behavior' 'driver::bench_castle' 'driver::observed_layer' --test-threads=1
+    exercise -p lince-interface --lib -- geist verified_organ_tabs_reacquire 'commands::tests' 'automation::tests' 'canvas_host::topology::behavior' 'driver::bench_castle' 'driver::observed_layer' --test-threads=1
     exercise -p lince-interface --lib -- independent_hillside_users_keep_identical_products_through_fiote_and_both_editors native_studio_ mounted_placement_survives occupied_review_has_a_separate_authorized_visit furnishings_have_one_delivery_and_keep_household_selection --ignored --show-output --test-threads=1
     ;;
   *) echo "Unknown Geist test group" >&2; exit 2 ;;

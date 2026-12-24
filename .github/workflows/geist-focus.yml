@@ -68,7 +68,7 @@ jobs:
         with:
           name: geist-focus-${{ matrix.lane }}-${{ github.sha }}
           path: target/geist-focus
-          retention-days: 5
+          retention-days: ${{ (matrix.lane == 'host' || matrix.lane == 'placement') && 5 || 30 }}
           if-no-files-found: warn
       - uses: actions/cache/save@v4
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}

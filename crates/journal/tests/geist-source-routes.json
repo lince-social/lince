@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "4b7c27acc3763a89bfc9c9c5d163930997ff274064afc0c9c2b13d3a92b518c7",
+      "source": "1b763ad8c85681757680a50afc6dcae6f6ba6e72bb2c81674c59f1eec703ad5f",
       "at": "journal/src/service.rs::Event",
       "role": "outcome",
       "members": [

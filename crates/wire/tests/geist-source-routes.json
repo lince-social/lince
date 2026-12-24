@@ -98,7 +98,7 @@
     }
   },
   "sources": [
-    {"source":"b79e279d8dedd99a627a9a7bd1bb40ed0c69f15d56323f0e2d5d6addc363d500","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
+    {"source":"e660a1b596c03bbaf514598a4bf4299f005467dad8d89ba136a77c9286d8d5ea","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
   ],
   "supporting_types": [
     {
@@ -182,7 +182,7 @@
       ]
     },
     {
-      "source": "68744b5e5365b04e62ef853909a9a8212018c8aa301f097ad73c0ef92137cd4d",
+      "source": "298b7df99e68b118223462f68427c0ec3303b418155b4148ddd67d7f2d1964f1",
       "at": "wire/src/event.rs::AccessAction",
       "role": "device input",
       "members": [
@@ -200,7 +200,7 @@
       "parents": []
     },
     {
-      "source": "b918374dc4e3d3c11ca55caf622eeb62979aff4eea12deb48f94a113ce738759",
+      "source": "83232880e871fe9a604a8add52a363f0dfd56d3014716ee9e44eaa5c3dfe6a82",
       "at": "wire/src/event.rs::ImeEvent",
       "role": "device input",
       "members": [
@@ -216,7 +216,7 @@
       "parents": []
     },
     {
-      "source": "88c302c3c640f9785ded72ee04fdc4a2c8951c0cff3c93f9c587d90133f80bca",
+      "source": "95fedcfcfa354fc200b6dacb55b9423d6bd37b0896c5d8a7db7217d2a0d4667a",
       "at": "wire/src/event.rs::SwitcherEvent",
       "role": "outcome",
       "members": [
@@ -233,7 +233,7 @@
       "parents": []
     },
     {
-      "source": "088b6d47d1b87bf94c9d26899611997b6f51f12f3afa43a3a01364bf5cf21055",
+      "source": "1e4f3cc0cd933b71dcc689e844cc44d7d4aefcabbf5aa12a316d04f7bf20ff7a",
       "at": "wire/src/event.rs::UiEvent",
       "role": "internal protocol",
       "members": [
@@ -272,6 +272,7 @@
         "CanvasZoom",
         "WorkspaceShown",
         "Frame",
+        "Presented",
         "Stop",
         "FileGranted",
         "FileRefused",
@@ -292,7 +293,7 @@
       "parents": []
     },
     {
-      "source": "bde2d495350c5a8d6cf9eb11f243cdc778bafe527f1a5a1d2a2c191e6651a6ca",
+      "source": "db4991295f1328f7621fc5b159d741fff82f8122d5e98a54523ac2f49b7b9b6d",
       "at": "wire/src/txn.rs::FocusRequest",
       "role": "payload",
       "members": [
@@ -308,7 +309,7 @@
       "parents": []
     },
     {
-      "source": "1466249c3517b58ef601d8d44e2708cef973861fd66b9550549fcee9149d0549",
+      "source": "8d54f3c37ec85278cc7e65cb6adaba361d82d9e89d57412ea4c1a6e018e68467",
       "at": "wire/src/txn.rs::ShellRequest",
       "role": "internal protocol",
       "members": [
@@ -349,6 +350,7 @@
         "Explain",
         "Tooltip",
         "FrameRequest",
+        "WatchPresentation",
         "Remove",
         "Command",
         "Highlight",

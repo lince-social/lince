@@ -276,6 +276,95 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
     }
 }
 
+#[test]
+fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
+    use lince_content::bus::Progress;
+    use lince_fiote_castle::session::{PREFIX, Status, WATCH};
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut d = StageDouble::new(content, block, [1400., 2800.]);
+    install(d.w());
+    let scope = d.w().kept_scope(ITEM);
+    let panel = d
+        .w()
+        .within(scope, |w| Panel::new(w, ITEM, "dev", "thread", VIEW));
+    d.w().add_item(ITEM, "Development", panel.builder());
+    d.place(ITEM, [0., 0.], [1350., 2700.], Lod::Live);
+    d.attach();
+    d.pump();
+    let id = d
+        .w()
+        .store
+        .out
+        .iter()
+        .rev()
+        .find_map(|row| match row {
+            Bus::Run { id, spec, .. } if spec.starts_with(WATCH) => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    let status = Status {
+        visible: json!({"record":"dev","thread":"thread","project":{
+            "directory":"/fixture","access":"edit",
+            "policy":{"goal":"investigate","budget":"short"}
+        }}),
+        tokens: BTreeMap::new(),
+    };
+    d.w().apply_envelope(&Envelope {
+        stamp: 0,
+        body: Body::Progress {
+            id,
+            progress: Progress {
+                partial: Some(Reply::new(Arc::new(status))),
+                ..Default::default()
+            },
+        },
+    });
+    d.pump();
+    // Investigate narrows the granted edit access for this reply.
+    click(&mut d, "Read files");
+    for label in [
+        "Choose project folder",
+        "Allow commands",
+        "Use Fiote folder",
+    ] {
+        protected(&mut d, label);
+    }
+    open_section(&mut d, "Coding preferences");
+    for label in ["Coding goal", "Reply budget"] {
+        protected_control(&mut d, Role::ComboBox, label);
+        d.click(Role::ComboBox, label).unwrap();
+        d.pump();
+        let popup = *lince_controls::popup::open_popups().last().unwrap();
+        assert!(control::catalog(d.w(), popup).unwrap().is_empty());
+        assert!(crate::canvas_host::native_parts::part_ids(d.w(), popup, None).is_empty());
+        lince_controls::popup::close(d.w(), popup);
+        d.pump();
+    }
+    protected(&mut d, "Save coding preferences");
+    let submissions = |d: &mut StageDouble| {
+        d.w()
+            .store
+            .out
+            .iter()
+            .filter_map(|row| {
+                let Bus::Run { spec, .. } = row else {
+                    return None;
+                };
+                let body: Value = serde_json::from_str(spec.strip_prefix(PREFIX)?).ok()?;
+                body.get("ThreadProject").cloned()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(submissions(&mut d).is_empty());
+    click(&mut d, "Save coding preferences");
+    assert_eq!(
+        submissions(&mut d),
+        vec![json!({"thread":"thread", "record":"dev",
+        "directory":"", "access":"policy", "policy":{"goal":"investigate","budget":"short"}})]
+    );
+}
+
 fn show_account(d: &mut StageDouble, value: Value) {
     use lince_fiote_castle::session::{PREFIX, Status};
     let request = d

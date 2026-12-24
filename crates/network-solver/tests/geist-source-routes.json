@@ -34,6 +34,23 @@
       ],
       "reason": "A protocol supplies timed changes in load resistance or switch state to the simulation solver.",
       "parents": []
+    },
+    {
+      "source": "0dddeffae027788c3c25b9b8b26e6c244609d881dce25c94be16b4a8d2209a95",
+      "at": "network-solver/src/policy/budget.rs::Decision",
+      "role": "outcome",
+      "members": [
+        "Hold",
+        "Reduce",
+        "Detail",
+        "Defer"
+      ],
+      "via": [
+        "network-solver/src/policy/budget.rs::observe",
+        "network-solver/src/policy/budget.rs::require"
+      ],
+      "reason": "The solver budget policy records whether the next solve keeps, reduces or defers its detail level.",
+      "parents": []
     }
   ]
 }

@@ -30,10 +30,13 @@
       "parents": []
     },
     {
-      "source": "ac3511eef63ee573d82f8b358abb7ea286e0474b9ea36c577c3848858f704677",
+      "source": "a5bce906f0fbcebc4e22bd279e10cad9564f1f60222b4971bf024e79f18c34df",
       "at": "media/src/native/session.rs::Command",
       "role": "internal protocol",
       "members": [
+        "Monitor",
+        "Speak",
+        "Interrupt",
         "Attendance",
         "Signal",
         "Capture",
@@ -55,7 +58,7 @@
       ]
     },
     {
-      "source": "0cdd5d7d57665d7300097116df329a1dafa55f7e2123ce230fd1413389925a4b",
+      "source": "7c1eb0807ef7002f5f594e6f57dc0193ebb9dc8e3fb476fa72cce44c12784cd1",
       "at": "media/src/native/session.rs::Event",
       "role": "outcome",
       "members": [

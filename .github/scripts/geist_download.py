@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tarfile
@@ -51,7 +52,9 @@ def identify(run, lane, revision):
     require(len(matches) == 1, f"Expected one unexpired artifact named {name}")
     item = matches[0]
     require(re.fullmatch(r"sha256:[0-9a-f]{64}", item["digest"] or ""), "Missing Actions digest")
-    return {key: item[key] for key in ("id", "name", "size_in_bytes", "digest")}
+    info = {key: item[key] for key in ("id", "name", "size_in_bytes", "digest")}
+    info["attempt"] = str(meta["run_attempt"])
+    return info
 
 
 def unpack_zip(archive, destination):
@@ -114,10 +117,74 @@ def binaries(directory, lane, revision, expected):
     return dict(tar_sha256=checksum, manifest_sha256=digest(manifest), files=len(actual))
 
 
+def verify_report(info, lane, payload):
+    kind = "acceptance" if lane == "acceptance" else "evidence"
+    index = payload / (kind + ".json")
+    data = json.loads(index.read_bytes())
+    require(all(str(data[k]) == str(info[k]) for k in ("run", "attempt", "revision")),
+            f"Stale {kind} or different attempt")
+    info["index"] = digest(index)
+    if kind == "evidence":
+        require(data["lane"] == (lane.removeprefix("evidence-") if lane != "evidence" else "regular"),
+                "Wrong report lane")
+        require({p.relative_to(payload).as_posix(): digest(p) for p in payload.rglob("*")
+                 if p.is_file() and p != index} == data["sha256"], "Altered evidence")
+
+
+def audit(folders):
+    """Join the four newly verified archives without executing any downloaded code."""
+    receipts = {lane: json.loads((p / "verified.json").read_bytes()) for lane, p in folders.items()}
+    acceptance = folders["acceptance"] / "payload/acceptance.json"
+    require(receipts["acceptance"]["index"] == digest(acceptance), "Acceptance changed after download")
+    status = json.loads(acceptance.read_bytes())
+    for info in receipts.values():
+        require(all(str(info[k]) == str(status[k]) for k in ("revision", "run", "attempt")),
+                "The reports must come from one run attempt")
+    require(status["ci_complete"] is True and status["software_complete"] is True
+            and status["native_coverage_complete"] is True and status["gaps"] == [],
+            "Incomplete software coverage")
+    reports = status["reports"]
+    review = runpy.run_path(str(Path(__file__).with_name("geist_acceptance.py")))["contract_review"]
+    for lane in ("regular", "optimized", "desktop"):
+        name = "evidence" if lane == "regular" else "evidence-" + lane
+        record = reports[lane]
+        payload = folders[name] / "payload"
+        require(record["index"] == receipts[name]["index"]
+                and str(record["attempt"]) == str(status["attempt"])
+                and record["result"] == "success" and record["missing_or_failed"] == [],
+                f"Unmatched or incomplete {lane} report")
+        report = json.loads((payload / "report.json").read_bytes())
+        require(report["revision"] == status["revision"] and report["full"]
+                and digest(payload / "matrix.json") == record["matrix"]["sha256"],
+                f"Mismatch in {lane} report or trial matrix")
+        if lane == "regular":
+            contracts = review(report)
+            require(contracts == record["contracts"]
+                    and contracts["log_sha256"] == digest(payload / "test-laboratory-geist_contracts.log"),
+                    "Unmatched contract evidence")
+            source = record["source_review"]
+            require(digest(payload / "implementation.json") == source["sha256"]
+                    and source["verified"] is True and source["case_gaps"] == []
+                    and not any(source["gaps"].values())
+                    and source["pending_classification"] == source["unexercised"] == 0,
+                    "Unresolved source coverage")
+        else:
+            comparison = report["comparison"]
+            require(comparison == record["comparison"] and comparison["differences"] == []
+                    and comparison["reference_sha256"] == reports["regular"]["matrix"]["sha256"]
+                    and comparison["actual_sha256"] == record["matrix"]["sha256"],
+                    f"Unmatched {lane} comparison")
+    return dict(run=status["run"], attempt=status["attempt"], revision=status["revision"],
+                receipts={k: {field: v[field] for field in ("id", "digest", "index")}
+                          for k, v in receipts.items()},
+                contracts=contracts, source=source, software_complete=True, native_coverage_complete=True,
+                gaps=[], optimized_differences=[], desktop_differences=[], hardware="unmeasured")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=int)
-    parser.add_argument("lane", help="release, suite, display, evidence[-lane] or focus-lane")
+    parser.add_argument("lane", help="audit, acceptance, release, suite, display, evidence[-lane] or focus-lane")
     parser.add_argument("revision", help="expected local commit")
     parser.add_argument("--archive-sha256", help="tarball digest published by the producing job")
     parser.add_argument("--resume-from", type=Path, help="Reuse an interrupted bundle.zip for this run and lane")
@@ -126,6 +193,24 @@ def main():
     revision = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}"], text=True
     ).strip()
+    if args.lane != "audit":
+        download(args, revision)
+        return
+    require(not args.resume_from and not args.archive_sha256, "Audit needs four complete reports")
+    meta = api(f"runs/{args.run}")
+    require(meta["conclusion"] == "success", "Expected a completed, successful integration run")
+    folders = {}
+    for lane in ("acceptance", "evidence", "evidence-optimized", "evidence-desktop"):
+        request = argparse.Namespace(**{**vars(args), "lane": lane})
+        folders[lane] = download(request, revision)
+    receipt = audit(folders)
+    require(str(meta["run_attempt"]) == str(receipt["attempt"]), "Run attempt changed during audit")
+    with (folders["acceptance"] / "audit.json").open("x") as stream:
+        json.dump(receipt, stream, indent=2)
+    print(json.dumps(receipt), flush=True)
+
+
+def download(args, revision):
     info = identify(args.run, args.lane, revision)
     folder = ROOT / str(args.run)
     folder.mkdir(parents=True, exist_ok=True)
@@ -163,15 +248,12 @@ def main():
         info.update(binaries(payload, args.lane, revision, args.archive_sha256))
     elif args.lane.startswith("focus-"):
         require((payload / "revision").read_text().strip() == revision, "Wrong focused revision")
-    elif args.lane.startswith("evidence"):
-        index = payload / "evidence.json"
-        data = json.loads(index.read_text())
-        require(data["revision"] == revision and str(data["run"]) == str(args.run), "Stale evidence")
-        require({p.relative_to(payload).as_posix(): digest(p) for p in payload.rglob("*")
-                 if p.is_file() and p != index} == data["sha256"], "Altered evidence")
+    elif args.lane.startswith("evidence") or args.lane == "acceptance":
+        verify_report(info, args.lane, payload)
     with (out / "verified.json").open("x") as receipt:
         json.dump(info, receipt, indent=2)
     print(json.dumps(info), flush=True)
+    return out
 
 
 if __name__ == "__main__":

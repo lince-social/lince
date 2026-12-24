@@ -18,7 +18,28 @@ use std::{
 type Nodes = BTreeMap<String, NodeIdx>;
 type Ids = BTreeMap<String, Option<String>>;
 #[derive(Default)]
-struct Mounted(RefCell<BTreeMap<ItemId, Nodes>>);
+struct Mounted(RefCell<BTreeMap<ItemId, BTreeMap<String, (NodeIdx, u32)>>>);
+
+/// Factory paths survive moves. A recycled slot or a newly private subtree
+/// must never inherit the previous control's Canvas identity.
+fn mounted_nodes(w: &World, item: ItemId, root: NodeIdx) -> Nodes {
+    let Some(cache) = w.ext::<Mounted>() else {
+        return nodes(w, root);
+    };
+    let mounted = cache.0.borrow();
+    let Some(saved) = mounted.get(&item) else {
+        return nodes(w, root);
+    };
+    let public: std::collections::BTreeSet<_> = nodes(w, root).into_values().collect();
+    saved
+        .iter()
+        .filter_map(|(path, &(node, version))| {
+            let i = node as usize;
+            (public.contains(&node) && w.rows.item[i] == item && w.rows.ver[i] == version)
+                .then(|| (path.clone(), node))
+        })
+        .collect()
+}
 
 fn nodes(w: &World, root: NodeIdx) -> Nodes {
     read_nodes(w, root, None)
@@ -31,13 +52,7 @@ fn read_nodes(w: &World, root: NodeIdx, organ: Option<NodeIdx>) -> Nodes {
         if !w.rows.is_live(n) || path.len() > 400 || found.len() >= 1024 {
             continue;
         }
-        let private = w.rows.semantics.get(&n).is_some_and(|s| s.secret)
-            || w.fields.get(&n).is_some_and(|s| s.field.secret)
-            || w.rows
-                .part_keys
-                .get(&n)
-                .is_some_and(|key| key.as_ref() == "geist-authority" && organ != Some(n));
-        if private {
+        if w.private_control_root(n, organ) {
             continue;
         }
         found.insert(path.clone(), n);
@@ -66,8 +81,7 @@ pub(crate) fn part_ids(w: &World, item: ItemId, organ: Option<NodeIdx>) -> BTree
         return BTreeMap::new();
     };
     organ.map(|body| read_nodes(w, row.root, Some(body)))
-        .or_else(|| w.ext::<Mounted>().and_then(|m| m.0.borrow().get(&item).cloned()))
-        .unwrap_or_else(|| nodes(w, row.root))
+        .unwrap_or_else(|| mounted_nodes(w, item, row.root))
         .into_iter()
         .filter(|(_, n)| w.rows.is_live(*n) && w.rows.item[*n as usize] == item)
         .map(|(id, n)| (n, id))
@@ -102,10 +116,7 @@ pub(crate) fn describe(w: &World, item: ItemId) -> Vec<PartInfo> {
     if !it.is_live() {
         return vec![];
     }
-    let mounted = w
-        .ext::<Mounted>()
-        .and_then(|m| m.0.borrow().get(&item).cloned())
-        .unwrap_or_else(|| nodes(w, it.root));
+    let mounted = mounted_nodes(w, item, it.root);
     let reverse: BTreeMap<_, _> = mounted.iter().map(|(id, n)| (*n, id)).collect();
     mounted
         .iter()
@@ -659,7 +670,11 @@ pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
                     }
                 }
             }
-            cache.0.borrow_mut().insert(item, parts);
+            let snapshot = parts
+                .into_iter()
+                .map(|(key, n)| (key, (n, w.rows.ver[n as usize])))
+                .collect();
+            cache.0.borrow_mut().insert(item, snapshot);
             let cache = cache.clone();
             w.on_cleanup(move |_| {
                 cache.0.borrow_mut().remove(&item);

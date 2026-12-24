@@ -127,6 +127,26 @@ fn assistant_arguments(input: &Value, message: &Message) -> Result<(), String> {
 
     let decoded = match message {
         Message::Fiote { request, .. } => {
+            // A reviewed local service still runs with an operator principal.
+            // Keep the initiating Fiote's identity through Check AND Apply.
+            // A different project, agent or policy can restore command access
+            // even when this particular request never mentions commands.
+            if engine::operation_origin::is_fiote() && matches!(request,
+                Fiote::ThreadProject { .. } | Fiote::WorkingDirectory { .. }
+                | Fiote::ThreadChoose { .. } | Fiote::SessionDirectories { .. }
+                | Fiote::Configure { .. } | Fiote::AgentConfigure { .. }
+                | Fiote::AgentOptions { .. } | Fiote::SessionSetOption { .. }
+                | Fiote::AgentSetOption { .. } | Fiote::AgentDiscover { .. }
+                | Fiote::AgentCheck { .. } | Fiote::AgentAuthenticate { .. }
+                | Fiote::OpenTools { .. } | Fiote::BrowserStart { .. }
+                | Fiote::Connect { .. } | Fiote::UseAccount { .. }
+                | Fiote::Reauthenticate { .. } | Fiote::AgentLogout { .. }
+                | Fiote::AccountModel { .. } | Fiote::ManualModel { .. }
+                | Fiote::Connections { request: Connection::Select { .. } | Connection::Save { .. }
+                    | Connection::Deselect | Connection::Remove { .. } | Connection::Logout { .. }, .. }
+            ) {
+                return Err("Change Fiote accounts, project access and agent permissions directly in the owner session".into());
+            }
             match request {
                 Fiote::AgentPermission { .. } | Fiote::AgentQuestionAnswer { .. } =>
                     return Err("Answer the outstanding question or permission request directly in the owner session".into()),
@@ -148,6 +168,11 @@ fn assistant_arguments(input: &Value, message: &Message) -> Result<(), String> {
         }
         Message::Speech { request, .. } => {
             match request {
+                Speech::ConfigureEndpoint { .. } | Speech::ConfigureWake { .. }
+                | Speech::StartListening { .. } | Speech::ResumeListening { .. }
+                | Speech::SelectMode { .. } | Speech::SelectLocal { .. } | Speech::SelectDecision { .. }
+                    if engine::operation_origin::is_fiote() =>
+                    return Err("Configure speech and microphone access directly in the owner session".into()),
                 Speech::ConfigureEndpoint { credential: Some(_), .. } =>
                     return Err("Store credentials directly with the local speech service".into()),
                 Speech::WokenSegment { .. } | Speech::ListeningSegment { .. }
@@ -343,7 +368,13 @@ impl Owner for Services {
                     let mut map = streams();
                     map.retain(|_, s| !s.sender.is_closed());
                     let key = (principal.clone(), call.subject);
-                    if !guard.is_null() && !map.get(&key).is_some_and(|s|guard.as_str()==Some(s.generation.as_str())) {
+                    // A first request reviewed before a stream existed cannot
+                    // be applied to a different stream that appeared meanwhile.
+                    let same = match map.get(&key) {
+                        Some(slot) => guard.as_str() == Some(slot.generation.as_str()),
+                        None => guard.is_null(),
+                    };
+                    if !same {
                         return Err("Service stream changed. Refresh the binding".into());
                     }
                     if map.len() >= 128 && !map.contains_key(&key) {

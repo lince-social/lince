@@ -94,15 +94,20 @@ def classify_supporting_type(source, record, functions, operations):
             or item["at"] != source["file"] + "::" + source["symbol"]):
         raise ValueError("Supporting type is not bound to its syntax and file")
     members = [m["symbol"] for m in source["members"]]
-    if not members or item["members"] != members or len(members) != len(set(members)):
+    # A zero-variant enum cannot produce an action. Adding even one variant
+    # invalidates this classification and requires a new review.
+    if ((not members) != (item["role"] == "uninhabited")
+            or item["members"] != members or len(members) != len(set(members))):
         raise ValueError("Missing, duplicate or changed enum arm")
-    if item["role"] not in {"payload", "parameter", "outcome", "internal protocol", "device input"}:
+    if item["role"] not in {"payload", "parameter", "outcome", "internal protocol", "device input", "uninhabited"}:
         raise ValueError("Unknown supporting role")
     via = item["via"]
     if (not isinstance(via, list) or not via or not set(via).issubset(functions)
             or not isinstance(item["reason"], str) or not item["reason"].strip()):
         raise ValueError("Missing producer, consumer or rationale")
     parents = item["parents"]
+    if item["role"] == "uninhabited" and parents != []:
+        raise ValueError("An uninhabited type cannot supply operation evidence")
     if not isinstance(parents, list) or (item["role"] == "parameter" and not parents):
         raise ValueError("An editable parameter needs its controlling operation")
     resolved = []
@@ -139,20 +144,29 @@ def device_transport(source, mapping):
 def bind_fiote_authority(reviewed, routes, links, suite):
     """A working ordinary button must not certify access to a private one."""
     panel = "fiote-castle/src/session.rs"
-    aliases = [item for item in reviewed.values() if item["at"] == panel + "::operator_button#1"]
+    # Both button paths now install handlers through plain. Verify the
+    # operator path separately from ordinary activation, including menus.
+    aliases = [item for item in reviewed.values() if item["at"] == panel + "::plain#3"]
     if len(aliases) != 1:
         raise ValueError("Missing the reviewed Fiote operator button")
-    mapping = aliases[0]["targets"].get("look::button")
+    mapping = aliases[0]["targets"].get("look::make_button")
     handlers = routes.get("controls", {}).get("handlers", {})
     if (not isinstance(mapping, dict) or mapping.get("family") != "controls"
             or mapping.get("member") != "activate"
             or "operator_button" not in handlers.get(panel, [])
+            or panel + "::operator_button" not in mapping.get("via", [])
             or "interface/src/geist/control.rs::catalog" not in mapping.get("via", [])):
         raise ValueError("The Fiote operator button must retain its private catalogue guard")
     proof = operator_proof("Fiote", "voice_tests",
                            "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls",
                            links, suite)
-    aliases[0]["authority"] = dict(delegable=False, **proof)
+    extra = [operator_proof("Fiote", "voice_tests", name, links, suite) for name in (
+        "project_grants_and_coding_preferences_stay_local_including_the_open_menu",
+        "fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread",
+        "all_nine_voice_actions_need_a_separate_local_choice_and_review",
+    )]
+    aliases[0]["authority"] = dict(operator_only=["operator_button"], reviewable=["button"],
+                                   additional_cases=extra, **proof)
 
 
 def operator_proof(owner, module, name, links, suite):
@@ -177,13 +191,13 @@ def bind_physical_authority(reviewed, routes, links, suite):
     sites = [item for item in reviewed.values() if item["at"].startswith(prefix)]
     by_site = {item["at"]: item for item in sites}
     handlers = routes.get("controls", {}).get("handlers", {})
-    if (len(sites) != 16 or set(by_site) != {prefix + str(n) for n in range(16)}
+    if (len(sites) != 19 or set(by_site) != {prefix + str(n) for n in range(19)}
             or "open" not in handlers.get(panel, [])):
         raise ValueError("Missing the reviewed Physical Workspace panel")
     proof = operator_proof("Physical Workspace", "physical_tests",
                            "physical_credentials_capture_and_external_requests_stay_with_the_operator",
                            links, suite)
-    protected = (1, 2, 3, 4, 5, 7, 8, 9, 11, 13, 15)
+    protected = (1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 14, 16, 18)
     for n in protected:
         mapping = by_site[prefix + str(n)]["targets"].get("look::button")
         if (not isinstance(mapping, dict) or mapping.get("family") != "controls"

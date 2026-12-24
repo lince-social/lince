@@ -492,7 +492,7 @@ impl Content {
                 } else if let Some(l) = list {
                     crate::list::on_scroll(&mut self.w, l, offset[1]);
                 } else {
-                    self.w.scroll_offsets.insert(slot, offset[1]);
+                    self.w.scroll_offsets.insert(slot, offset);
                     if !self.w.terms.is_empty() {
                         self.w.term_scrolled(slot, offset[1]);
                     }

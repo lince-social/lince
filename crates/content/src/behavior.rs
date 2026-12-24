@@ -27,6 +27,20 @@ impl World {
         }
     }
 
+    /// Stop public control walks here, including descendants. The single
+    /// authorized Organ body may be inspected without revealing secret fields
+    /// or other operator-only subtrees inside it.
+    pub fn private_control_root(&self, node: NodeIdx, organ: Option<NodeIdx>) -> bool {
+        self.rows.semantics.get(&node).is_some_and(|s| s.secret)
+            || self.fields.get(&node).is_some_and(|s| s.field.secret)
+            || (organ != Some(node)
+                && self
+                    .rows
+                    .part_keys
+                    .get(&node)
+                    .is_some_and(|key| key.as_ref() == "geist-authority"))
+    }
+
     /// For repeated controls, supply the stable native entity or part key.
     pub fn part_key(&mut self, n: NodeIdx, key: impl Into<Arc<str>>) {
         if self.rows.is_live(n) {

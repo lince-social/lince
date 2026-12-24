@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "b9ed5e8db7b9c9d249e4ff23d84cda842333ba3a33b8931bdda9cd4519420422",
+      "source": "c82b535923d29c5af2605fbc01c3f9c3e347caff8031a446f4b52513eb8d934e",
       "at": "hand-input/src/lib.rs::PointerGesture",
       "role": "device input",
       "members": [

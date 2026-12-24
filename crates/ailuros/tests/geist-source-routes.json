@@ -1,0 +1,51 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "9e3057349456142d81c90ab588809fa2e5c7850cb6fcb10802a5d39e8e3e7325",
+      "at": "ailuros/src/processor.rs::Event",
+      "role": "outcome",
+      "members": [
+        "Retire",
+        "Reset",
+        "Interrupt",
+        "Exception"
+      ],
+      "via": [
+        "ailuros/src/processor.rs::validate",
+        "ailuros/src/processor.rs::compare"
+      ],
+      "reason": "The processor trace records retirement, resets, interrupts and exceptions for comparison against the expected execution.",
+      "parents": []
+    },
+    {
+      "source": "d1481c1718d99ae35a6ec02476c5ab9d69a1bacc32ccba74195675bc0a1d09e2",
+      "at": "ailuros/src/processor/parallel.rs::Policy",
+      "role": "payload",
+      "members": [
+        "RoundRobin",
+        "Oldest"
+      ],
+      "via": [
+        "ailuros/src/processor/parallel/schedule.rs::simulate"
+      ],
+      "reason": "A parallel processor description selects how the simulator prioritizes ready work.",
+      "parents": []
+    },
+    {
+      "source": "7f1bf98f5a59df3a25b62e981134c7590fcc172a03c53b903029fa94771447e9",
+      "at": "ailuros/src/project/counter.rs::Reading",
+      "role": "outcome",
+      "members": [
+        "Counts",
+        "Unavailable"
+      ],
+      "via": [
+        "ailuros/src/project/counter.rs::request"
+      ],
+      "reason": "The counter model reports either observed counts or an unavailable reading for the requested connection.",
+      "parents": []
+    }
+  ]
+}

@@ -58,7 +58,26 @@ async fn agent(engine: &Arc<engine::Engine>, root: &Path, provider: Arc<Advisor>
         model:"test-model".into(), endpoint:"http://127.0.0.1:11434/".into(),
         directory:root.into(), ..Default::default()
     };
-    host.handle(Request::Configure { record:actor, settings, api_key:None }).await.unwrap();
+    host.handle(Request::Configure {
+        record: actor.clone(),
+        settings,
+        api_key: None,
+    })
+    .await
+    .unwrap();
+    // A thread's parent identifies the record it belongs to. The local
+    // recipient list selects the model that may answer a draft request.
+    assert!(host.workspace_model(&thread).await.is_err());
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![fiote::config::Recipient {
+            id: actor.clone(),
+            mode: fiote::config::RecipientMode::Always,
+        }],
+    })
+    .await
+    .unwrap();
+    assert_eq!(host.workspace_model(&thread).await.unwrap().agent, actor);
     (Arc::new(host),thread)
 }
 

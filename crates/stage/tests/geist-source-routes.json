@@ -19,7 +19,7 @@
       "parents": []
     },
     {
-      "source": "f9e066d9031950c80df73bef7bdaeb8e0957b8c83d4b1fe57e8a4271499afd19",
+      "source": "b0e853220d35e699745eef478d454dd5c20c6160cb7c95b5acc476e3ab72f7d0",
       "at": "stage/src/host/mod.rs::HostEvent",
       "role": "internal protocol",
       "members": [
@@ -52,7 +52,7 @@
       "parents": []
     },
     {
-      "source": "e8de74900a71e1cbb7bce85c2625b8953c455dd40402ed7d3a2d44ac456f9971",
+      "source": "a6543eb52f13beccb5fe80857105adb4759c08abf829bdddf0d53cd8c1643d54",
       "at": "stage/src/host/seat.rs::SeatEvent",
       "role": "device input",
       "members": [
@@ -114,7 +114,7 @@
       "parents": []
     },
     {
-      "source": "8635e3f334ca05a0dc357387254baa844dd5bf632f76bc5f268a3b061e512cb6",
+      "source": "7d8b3b5a041212ff78179e42bd33a192f480900178a01255355e2d6b2e5ea37b",
       "at": "stage/src/present/clock.rs::TimerAction",
       "role": "outcome",
       "members": [
@@ -147,7 +147,7 @@
       "parents": []
     },
     {
-      "source": "6abe61dcac02cbd73308299dd21f25f072fec2a14c50f5cee5f8c340b1b56a74",
+      "source": "d4223ed33406963e90d458faa7971a1f26020515b2b5690cc2a452f75c6dfcfd",
       "at": "stage/src/stage/mod.rs::GlidePolicy",
       "role": "payload",
       "members": [
@@ -194,6 +194,22 @@
         "stage/src/stage/compose.rs::scanout_hint"
       ],
       "reason": "The surfaces bridge reports completion, discard and output membership back to the buffer owner.",
+      "parents": []
+    },
+    {
+      "source": "96553f413d44f726f9be3f5dbfd2903cbfaa3c33cc89a4b9bf34f0836ef48fa8",
+      "at": "stage/src/host/mod.rs::ClipboardEvent",
+      "role": "internal protocol",
+      "members": [
+        "Selection",
+        "Cancelled",
+        "Send",
+        "Read"
+      ],
+      "via": [
+        "stage/src/shell/clipboard.rs::desktop_clipboard_event"
+      ],
+      "reason": "The host reports clipboard selection, transfer and cancellation to the Stage for the matching owner or read ticket.",
       "parents": []
     }
   ]

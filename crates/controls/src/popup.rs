@@ -118,6 +118,22 @@ pub fn open_at(
         return None;
     }
     w.region_of(anchor)?;
+    // Popups are placements of their own. Carry the trigger's privacy
+    // boundary into the new root, including on rebuild and nested menus.
+    let mut parent = anchor;
+    let mut build = build;
+    while w.rows.is_live(parent) {
+        if w.private_control_root(parent, None) {
+            let inner = build;
+            build = Rc::new(move |w, id, root| {
+                w.part_key(root, "geist-authority");
+                inner(w, id, root);
+                w.part_key(root, "geist-authority");
+            });
+            break;
+        }
+        parent = w.rows.parent[parent as usize];
+    }
     let popup = take_id(w);
     w.declare(
         popup,

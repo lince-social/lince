@@ -841,7 +841,10 @@ def engineering(send, lab, output):
     board = json.loads(Path("crates/ecad/tests/fixtures/b43.json").read_text())
     instances = board["design"]["instances"]
     occurrence = sorted(instances, key=int)[0]
-    revised = dict(instances[occurrence], label="Private trial")
+    # The fixture omits the board pose defaults. Compare the complete
+    # serialized instance, including orientation, after the native edit.
+    revised = dict(rotation_mdeg=0, mirrored=False)
+    revised.update(instances[occurrence], label="Private trial")
     request = dict(operation="board", revision=board["revision"], source=board,
                    limits=dict(clearance=200000, min_width=200000, min_drill=250000,
                                min_ring=100000, edge=300000),
@@ -1370,7 +1373,9 @@ def run_suite(handoff):
                 "store": ["karma"], "nucleus": ["geist", "karma::rule_field"],
                 "workspace": ["scene", "behavior", "areas", "model::"],
                 "stage": ["closing_the_focus"],
-                "interface": ["geist", "commands::tests", "automation::tests",
+                "cell": ["geist", "fiote::tests::working_directory::project_access",
+                         "fiote::tests::calls_and_pairings::external_clients"],
+                "interface": ["geist", "commands::tests", "automation::tests", "verified_organ_tabs_reacquire",
                               "canvas_host::topology::behavior", "driver::suite", "driver::action_binding", "driver::bench_castle",
                               "driver::joint", "driver::observed_layer", "driver::sensor_lamp",
                               "driver::structure"],

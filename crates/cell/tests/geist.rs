@@ -672,5 +672,17 @@ async fn protein_group_reselects_on_review_and_refuses_caller_supplied_members()
     let receipt = call(&engine,accept("after")).await.unwrap();
     assert_eq!(receipt["status"],"committed");
     assert_eq!(call(&engine,run("after")).await.unwrap(),receipt);
+    // An invocation retry can read its receipt. An approval is single-use
+    // and cannot reverse a previous decline or target the next proposal.
+    assert!(call(&engine, accept("after")).await.is_err());
+    assert_eq!(
+        call(&engine, run("decline")).await.unwrap()["status"],
+        "proposed"
+    );
+    assert!(call(&engine, accept("after")).await.is_err());
+    let mut decline = accept("decline");
+    decline["accept"] = json!(false);
+    assert_eq!(call(&engine, decline).await.unwrap()["status"], "declined");
+    assert!(call(&engine, accept("decline")).await.is_err());
     assert_eq!(service.0.load(Ordering::Acquire),1);
 }

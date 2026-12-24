@@ -923,7 +923,7 @@ fn handlers(sources: &mut Sources) -> Value {
         ("cases", "laboratory/src/geist/control/project/tests.rs",
             "independent_owner_survives_predictor_replacement_and_rejects_changed_generation"),
         ("cases", "interface/src/geist/coverage_tests.rs", "attached_desktop_reports_only_observed_native_receipts"),
-        ("cases", "interface/src/geist/coverage_tests/voice_tests.rs", "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls"),
+        ("cases", "interface/src/geist/coverage_tests/voice_tests.rs", "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls project_grants_and_coding_preferences_stay_local_including_the_open_menu fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread all_nine_voice_actions_need_a_separate_local_choice_and_review"),
         ("cases", "interface/src/geist/coverage_tests/physical_tests.rs", "physical_credentials_capture_and_external_requests_stay_with_the_operator"),
         ("cases", "interface/src/geist/design/simulation/tests.rs", "private_simulation_offers_worker_and_proposal_operations"),
         ("cases", "interface/src/geist/features.rs", "review_captures_the_local_selection_and_library_entries placement_dispatch_resolves_stable_room_and_anchor_ids"),

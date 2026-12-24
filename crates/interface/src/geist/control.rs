@@ -131,14 +131,11 @@ fn read_controls(w: &World, id: ItemId, organ: Option<NodeIdx>) -> Result<Vec<Pa
             continue;
         }
         let sem = w.rows.semantics.get(&n);
-        if sem.is_some_and(|s| s.secret) || w.fields.get(&n).is_some_and(|s| s.field.secret) {
+        if w.private_control_root(n, organ) {
             continue;
         }
         let key = w.rows.part_keys.get(&n);
         if let Some(key) = key {
-            if key.as_ref() == "geist-authority" && organ != Some(n) {
-                continue;
-            }
             path.push(format!("key/{key}"));
         }
         stack.extend(w.rows.children(n).map(|c| (c, path.clone())));
@@ -198,11 +195,31 @@ fn describe(w: &World, p: &Part, modal: bool) -> Value {
     };
     let available = w.control_permitted_with_modal(n,modal);
     let events = if available { super::events::names(&h) } else { Vec::new() };
-    json!({"part":p.path,"persistent":p.persistent,"role":format!("{:?}",s.role),"name":name,
+    let bounds = w.layout_bounds(n);
+    json!({"part":p.path,"persistent":p.persistent,"generation":p.stamp,
+        "bounds":bounds.map(|b|b.0),"clipped_bounds":bounds.map(|b|b.1),"role":format!("{:?}",s.role),"name":name,
         "value":value,"checked":s.checked,"selected":s.selected,"expanded":s.expanded,"range":s.range,
         "available":available,"members":members(w,n,&h),"events":events,
         "track":h.value.map(|(v,_)|json!({"axes":v.axes,"steps":v.steps})),
         "paste_types":h.paste.map(|(types,_)|types),"focused":w.focus.is_some_and(|(_,f)|f==n)})
+}
+
+/// Keep visual diagnostics out of the action guard. A focus ring or hover
+/// colour may change while reviewing a request. The geometry stays guarded.
+fn inspect(w: &World, p: &Part, modal: bool, canvas_part: Option<&String>) -> Value {
+    let mut row = describe(w, p, modal);
+    let i = p.node as usize;
+    let layout = w.layout_of(p.node);
+    let visual = w.styles.v(w.rows.vstyle[i]);
+    let text = w.rows.text.get(&p.node).map(|t| {
+        let style = w.styles.t(t.style);
+        json!({"rgba":style.colour.to_le_bytes(),"size":style.size,"line_height":style.line_height})
+    });
+    row["canvas_part"] = json!(canvas_part);
+    row["style"] = json!({"background":visual.fill.to_le_bytes(),
+        "border":visual.border_colour.to_le_bytes(),"border_width":visual.border,
+        "radius":visual.radius,"padding":layout.padding,"gap":layout.gap,"text":text});
+    row
 }
 
 pub(crate) fn workspace_controls(
@@ -249,7 +266,7 @@ pub(crate) fn workspace_controls(
             .iter()
             .take(160)
             .map(|p| {
-                let mut v = describe(w, p, modal);
+                let mut v = inspect(w, p, modal, ids.get(&p.node));
                 // Names and states are observations, never general action handles.
                 if let Some(object) = v.as_object_mut() {
                     for key in ["members", "events", "paste_types"] {
@@ -259,7 +276,6 @@ pub(crate) fn workspace_controls(
                         object.remove("value");
                     }
                 }
-                v["canvas_part"] = json!(ids.get(&p.node));
                 if let Some((name, _)) = PAGES
                     .iter()
                     .find(|(_, key)| w.rows.part_keys.get(&p.node).is_some_and(|v| &**v == *key))
@@ -274,10 +290,11 @@ pub(crate) fn workspace_controls(
 
 pub(crate) fn list(w: &World, id: ItemId) -> Result<Value, String> {
     let modal = w.has_live_modal();
+    let ids = crate::canvas_host::native_parts::part_ids(w, id, None);
     Ok(Value::Array(
         catalog(w, id)?
             .iter()
-            .map(|p| describe(w, p, modal))
+            .map(|p| inspect(w, p, modal, ids.get(&p.node)))
             .collect(),
     ))
 }
@@ -294,7 +311,10 @@ pub(super) fn resolve(w: &World, call: &Call) -> Result<Part, String> {
 }
 
 pub(super) fn read(w: &World, call: &Call) -> Result<Value, String> {
-    Ok(describe(w, &resolve(w, call)?, w.has_live_modal()))
+    let part = resolve(w, call)?;
+    let id = w.rows.item[part.node as usize];
+    let key = crate::canvas_host::native_parts::part_id(w, id, part.node);
+    Ok(inspect(w, &part, w.has_live_modal(), key.as_ref()))
 }
 
 fn pair(v: [f32; 2]) -> bool {

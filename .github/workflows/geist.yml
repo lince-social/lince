@@ -175,7 +175,7 @@ jobs:
         with:
           name: geist-evidence-${{ github.sha }}
           path: target/geist-actions
-          retention-days: 5
+          retention-days: 30
           if-no-files-found: error
       - name: Preserve compatible inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
@@ -252,7 +252,7 @@ jobs:
         with:
           name: geist-evidence-seeds-${{ github.sha }}
           path: target/geist-seeds
-          retention-days: 5
+          retention-days: 30
           if-no-files-found: error
       - name: Preserve optimized inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
@@ -336,7 +336,7 @@ jobs:
         with:
           name: geist-evidence-${{ matrix.worker }}-${{ github.sha }}
           path: target/comparison-${{ matrix.worker }}
-          retention-days: 5
+          retention-days: 30
           if-no-files-found: error
 
   evidence:
@@ -366,7 +366,7 @@ jobs:
         with:
           name: geist-acceptance-${{ github.sha }}
           path: target/geist-acceptance
-          retention-days: 5
+          retention-days: 30
           if-no-files-found: error
       - name: Require classified native operations and positive and refusal receipts
         if: ${{ always() && !cancelled() }}

@@ -71,10 +71,65 @@ fn extra(value:&mut Value) {
 async fn boundaries(owner:&dyn Owner,request:&Call) {
     let mut malformed=request.clone();
     extra(&mut malformed.args["request"]);
-    assert!(owner.handle(None,Intent::Check(malformed)).await.is_err());
-    assert!(owner.handle(Some("visitor"),Intent::Check(request.clone())).await.is_err());
-    let mut secret=request.clone();
-    let name=variant(&request.args["request"]);
+    assert!(owner.handle(None, Intent::Check(malformed)).await.is_err());
+    assert!(
+        owner
+            .handle(Some("visitor"), Intent::Check(request.clone()))
+            .await
+            .is_err()
+    );
+    let mut secret = request.clone();
+    let name = variant(&request.args["request"]);
+    if matches!(
+        name,
+        "ThreadProject"
+            | "ThreadChoose"
+            | "WorkingDirectory"
+            | "SessionDirectories"
+            | "SessionSetOption"
+            | "AgentConfigure"
+            | "Configure"
+            | "OpenTools"
+            | "AgentOptions"
+            | "AgentSetOption"
+            | "BrowserStart"
+            | "UseAccount"
+            | "Connect"
+            | "Reauthenticate"
+            | "AgentCheck"
+            | "AgentDiscover"
+            | "AgentAuthenticate"
+            | "AgentLogout"
+            | "AccountModel"
+            | "ManualModel"
+            | "ConfigureEndpoint"
+            | "ConfigureWake"
+            | "StartListening"
+            | "ResumeListening"
+            | "SelectMode"
+            | "SelectLocal"
+            | "SelectDecision"
+    ) || (name == "Connections"
+        && matches!(
+            request.args["request"][name]["request"]["operation"].as_str(),
+            Some("save" | "select" | "deselect" | "remove" | "logout")
+        ))
+    {
+        let checked = owner
+            .handle(None, Intent::Check(request.clone()))
+            .await
+            .unwrap();
+        for attempt in [
+            Intent::Check(request.clone()),
+            apply(request, checked["guard"].clone()),
+        ] {
+            let why =
+                engine::operation_origin::fiote("agent", "thread", owner.handle(None, attempt))
+                    .await
+                    .unwrap_err();
+            assert!(why.contains("directly"), "Unexpected answer to {name}");
+        }
+    }
     if !matches!(name,"Configure"|"Connections"|"ConfigureEndpoint"|"AgentConfigure") { return; }
     let value=&mut secret.args["request"][name];
     let marker="never-return-this-value";
@@ -107,21 +162,55 @@ pub(super) async fn exercise(runtime:&cell::CellRuntime, dir:&std::path::Path, o
     }
     assert!(!expected.is_empty());
     let stream="local-forms";
-    for (service,form) in forms::samples() {
-        let key=variant(&form);
-        let direct=serde_json::from_value(json!({"type":service,"id":"compare","request":form})).unwrap();
-        let response=json!(native.handle(direct).await);
-        assert_eq!(response[0]["type"],service);
-        let reference=private.calls.lock().unwrap().pop().unwrap();
-        let args=json!({"id":"compare","request":form});
-        let proposal=call(stream,service,args.clone());
-        boundaries(owner.as_ref(),&proposal).await;
-        let manual=matches!(key,"AgentPermission"|"AgentQuestionAnswer"|"ListeningSegment"|
-            "WokenSegment"|"StartLocal"|"StartEndpoint")
-            || (key=="Connections" && form[key]["request"]["operation"]=="replace-key");
-        let checked=owner.handle(None,Intent::Check(proposal.clone())).await;
-        let refusal=if manual {
-            let why=checked.unwrap_err();
+    let unopened = call(stream, "fiote", json!({"id":"first","request":"Directory"}));
+    let initial = engine::operation_origin::fiote(
+        "agent",
+        "thread",
+        owner.handle(None, Intent::Check(unopened.clone())),
+    )
+    .await
+    .unwrap();
+    assert_eq!(initial["guard"], Value::Null);
+    for access in ["commands", "edit", "inherit", "policy"] {
+        let project = json!({"ThreadProject":{"record":"agent","thread":"thread",
+            "directory":"/fixture","access":access,"policy":{"goal":"complete","budget":"standard"}}});
+        boundaries(
+            owner.as_ref(),
+            &call(stream, "fiote", json!({"id":"escalate","request":project})),
+        )
+        .await;
+    }
+    // The two shapes share one operation in the inventory. Compare both
+    // wire deliveries and count that operation exactly once.
+    let preferences = json!({"ThreadProject":{"record":"agent","thread":"thread",
+        "directory":"","access":"policy","policy":{"goal":"investigate","budget":"short"}}});
+    let mut invalid = preferences.clone();
+    invalid["ThreadProject"]["policy"]["commands"] = json!(true);
+    let unknown = call(stream, "fiote", json!({"id":"unknown","request":invalid}));
+    assert!(owner.handle(None, Intent::Check(unknown)).await.is_err());
+    for (service, form) in forms::samples().into_iter().chain([("fiote", preferences)]) {
+        let key = variant(&form);
+        let direct =
+            serde_json::from_value(json!({"type":service,"id":"compare","request":form})).unwrap();
+        let response = json!(native.handle(direct).await);
+        assert_eq!(response[0]["type"], service);
+        let reference = private.calls.lock().unwrap().pop().unwrap();
+        let args = json!({"id":"compare","request":form});
+        let proposal = call(stream, service, args.clone());
+        boundaries(owner.as_ref(), &proposal).await;
+        let manual = matches!(
+            key,
+            "AgentPermission"
+                | "AgentQuestionAnswer"
+                | "ListeningSegment"
+                | "WokenSegment"
+                | "StartLocal"
+                | "StartEndpoint"
+        ) || (key == "Connections"
+            && form[key]["request"]["operation"] == "replace-key");
+        let checked = owner.handle(None, Intent::Check(proposal.clone())).await;
+        let refusal = if manual {
+            let why = checked.unwrap_err();
             assert!(why.contains("directly"));
             assert!(owner.handle(None,apply(&proposal,Value::Null)).await.is_err());
             why
@@ -142,7 +231,10 @@ pub(super) async fn exercise(runtime:&cell::CellRuntime, dir:&std::path::Path, o
         for (family,operation) in targets(service,&form) {
             let name=format!("services.{family}/{operation}");
             if !expected.remove(&name) {
-                assert!(matches!(operation,"Connections"|"Voice"),"Unexpected request {name}");
+                assert!(
+                    matches!(operation, "Connections" | "Voice" | "ThreadProject"),
+                    "Unexpected request {name}"
+                );
                 continue;
             }
             out.insert(name,json!({
@@ -152,6 +244,12 @@ pub(super) async fn exercise(runtime:&cell::CellRuntime, dir:&std::path::Path, o
             }));
         }
     }
-    assert!(expected.is_empty(),"Missing typed samples {expected:?}");
+    assert!(expected.is_empty(), "Missing typed samples {expected:?}");
+    let stale = owner
+        .handle(None, apply(&unopened, initial["guard"].clone()))
+        .await
+        .unwrap_err();
+    assert!(stale.contains("stream changed"));
+    assert!(private.calls.lock().unwrap().is_empty());
     owner.handle(None,Intent::Release(binding(stream))).await.unwrap();
 }

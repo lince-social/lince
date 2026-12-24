@@ -2,44 +2,32 @@
 
 [Final](README.md) · [Field guide](design/30-Direction.md) · [Workflow](../../../.github/workflows/fiote.yml) · [Replay cases](design/evidence/fiote/)
 
-## Desktop checks on the next build
+## Installed build
 
-- [ ] **Placement refusal.** Decline Demeter at the final prompt. Verify that the canvas stays unchanged, Fiote acknowledges the refusal and no later tool runs in the same batch. A failed write without confirmation should still be reported as unverified.
-- [ ] **Undo after navigation.** Place Demeter, visit Foods / prices, then undo the placement. Repeat after changing a saved field and after resizing. Undo should succeed only in the navigation case.
-- [ ] **MCP socket length.** Test both exported clients with 107, 108 and 211 byte Linux socket paths. Force a listener failure, check the reported reason, then use **Reconnect** and revoke access.
-
-<a id="remaining"></a>
-
-## With a real model
-
-The [Organ pilot](Design.md#acceptance) covers signed-in co-editing for both Fiote and Design.
-
-- [ ] **Account replacement.** Verify the saved default, existing thread override and new thread after changing accounts. If a provider retires a model, repair the selection and check that **Ask again** reuses the original message exactly once. Repeat with a second provider when available.
-- [ ] **Local tool calls.** The small Ollama model returned JSON in chat without requesting a tool. Run the [placement](design/evidence/fiote/live-placement.case.in), [list](design/evidence/fiote/live-list.case.in) and [restart](design/evidence/fiote/live-list-reopen.case) checks with a more capable local model. Check the no-action notice when a model prints a workspace request as text. Confirm that no operation ran.
-- [ ] **Installed coding agent.** Verify an unmodified, supported ACP bridge with a signed-in agent. Check file and Record edits, session resume and the two project tests without the temporary adapter. The registered Codex launcher requires Node.js, which Lince rejects.
+- [ ] Decline Demeter placement. Check the reply, unchanged canvas and cancellation of later tool calls.
+- [ ] Undo after switching tabs. Verify that editing or resizing still blocks Undo.
 
 <a id="pairing-check"></a>
 
-## External clients and automation
+- [ ] Check both MCP exports at 107, 108 and 211 bytes. Force a listener error, reconnect and revoke access.
+- [ ] In both clients, distinguish a cancelled Command from a failed one. Check that a stale Protein reading becomes current after retry.
 
-- [ ] **Cancelled and stale readings.** In both clients pause a Rule while its Command is queued. Check that `InspectKarmaCommands` shows a cancelled launch and `sample_stale` for the retained Protein value. Compare a real process failure. Resume and confirm that a successful retry restores a current reading.
+<a id="remaining"></a>
 
-<a id="personal-workflow"></a>
+## Live checks
 
-### Personal workflow · Separate installation decision
-
-When the owner wants this installed, agree on the checkout, execution Cell, suites, artifact source and timeout. Reuse existing Records and rules. Keep this configuration local to that installation. Identify every attempt by revision, run and attempt number. Retain earlier evidence and stop polling completed checks.
-
-A check at **0** is pending, **1** means passed with evidence and **−1** means failed, blocked or inconclusive. The parent stays at zero until every required check ends. Then publish one result in Protein with evidence links and a way to pause the rules. Verify a failed round and retry before relying on the automation. The owner decides when to call the agent back.
+- [ ] Switch provider accounts. Check defaults, thread overrides, retired models and a single retry with **Ask again**.
+- [ ] Test Ollama [placement](design/evidence/fiote/live-placement.case.in), [list](design/evidence/fiote/live-list.case.in) and [restart](design/evidence/fiote/live-list-reopen.case) with a tool-capable model. Verify that printed JSON triggers a warning and no action.
+- [ ] Use a signed-in ACP agent without a custom adapter. Edit files and Records, resume the session and run both project tests.
+- [ ] Complete the [signed-in Organ co-editing trial](Design.md#acceptance).
 
 <a id="call-checks"></a>
 
-## Voice and calls · When devices are available
+- [ ] On real devices, check voice recognition, playback, two-party calls, camera and screen sharing, consent, privacy and Fiote handoffs.
 
-- [ ] **One device.** Check microphone level, audible playback, Stop, leaving the page and withdrawing voice permission. Compare Phonon-2 and the two Moonshine sizes for local recognition, name and alias detection, pauses, false activations, follow-ups and silence.
-- [ ] **Two devices with disposable participants.** Test invite, refusal, late join, withdrawal during a reply and rejoining. Verify playback stops and temporary context clears. Check mute, video, sharing and Leave independently. Try spoken input, chat, spoken replies and silent notes. Check overlap, interruptions, no playback feedback and explicit transcript saving.
-- [ ] **Multimodal and handoffs.** Try local and cloud endpoints for audio over HTTP and Realtime, missing credentials, cancellation and timeouts. Check camera and screen sharing separately. Disabled inputs, private instructions, personal history and tool grants must stay out of calls. With three Fiotes, check opt-in handoffs, ambiguous names and cycles. Inspect what the recipient actually received.
+<a id="personal-workflow"></a>
 
-## Later decision
+## Deferred decisions
 
-If a Fiote stops after editing, compare the requested outcome with the actual diff and test results. Consider separate controls for model reasoning effort and how far to take the task. Keep proof of testing, permission to push and spending limits explicit. No new settings have been chosen.
+- [ ] Decide whether to install personal CI tracking in Protein with evidence, pause and retry.
+- [ ] Decide whether reasoning effort and task scope need separate controls for testing, publishing and spending.

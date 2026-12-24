@@ -29,6 +29,8 @@ If a check fails, retain the evidence and finish independent checks. Reproduce f
 
 Verify that the [Actions display build](../../../.github/workflows/geist-display.yml) matches the revision in `audit.json`. Check its SHA-256 using the [artifact procedure](../../../.github/park-fixtures/geist/README.md#prepare-the-artifact) before reserving the laptop. Use Park’s presentation timestamps for the changed scene. Keep these results separate from offscreen Niri rehearsals.
 
+### Scripted display suite
+
 Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **7–9 uninterrupted hours**. Select a 1920 × 1080 output at 60 Hz and scale 1. Stop other work and downloads. Follow the [full display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.
 
 | What the user should see | How to verify it | When it passes |
@@ -38,3 +40,12 @@ Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **
 | **Closing a view frees resources and idle scenes sleep.** | Alternate Welcome and Train swing across ten opens and closes. Compare the last six with the first four, separating open and closed states. Compare a quiet minute with another while 1,000 greetings wait. | Application peak stays within 8,192 MiB. Check process RSS, active GPU memory and committed GPU memory separately. Each stays within 1.25× its warm peak. Closed views release camera targets and worker leases with no growth in live items, rows or file descriptors. Waiting adds no frontend wakes, frames or policy evaluations. All 1,000 greetings activate when due and none remain after cancellation. |
 
 Keep the verified build manifest, machine description, `summary.json` and per-case traces under `target/`. Check that all 375 cases ran with `reference=true`. Report the worst repetition at each scale. A skipped target still counts. Leave any failed, missed or unmeasured check open and retain the original evidence alongside the rerun.
+
+### Physical checks with the owner
+
+Use the same revision and record these results separately from the 375 scripted cases.
+
+- [ ] Connect displays with different resolutions or scales. Use **Identify**, disable and re-enable a display, then test magnification, quarter turns and half turns. Try **Keep** and let a second preview revert automatically after 15 seconds.
+- [ ] Check that the cursor, touch and tablet input line up with the picture after rotation, hot-plugging a display and switching away to a virtual terminal and back.
+- [ ] Compare ordinary composition, windowed overlay and full-screen direct scan-out with video and a Vulkan client. Record overlay and direct frame counts, GPU time and missed flips. Test adaptive sync and tearing requests where supported.
+- [ ] Compare GPU priority settings on the same workload. Measure physical pointer-to-display latency and sustained idle wakeups separately from scripted input timings.

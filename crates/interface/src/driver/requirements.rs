@@ -9,10 +9,10 @@ const SOURCE: &str = include_str!(concat!(
     "/../../institute/trails/Lince.lingua"
 ));
 
-pub const AILUROS_RECORDS: &str = "institute/trails/final/ailuros/Ailuros.lingua";
+pub const AILUROS_RECORDS: &str = "institute/trails/reference/ailuros/Ailuros.lingua";
 const AILUROS_SOURCE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/Ailuros.lingua"
+    "/../../institute/trails/reference/ailuros/Ailuros.lingua"
 ));
 
 pub const SOURCES: &[(&str, &str)] = &[(SOURCE_PATH, SOURCE), (AILUROS_RECORDS, AILUROS_SOURCE)];

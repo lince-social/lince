@@ -8,7 +8,7 @@ Open work across Lince. Start with the next feature that has results or a check 
 |---|---|---|
 | [Fiote](Fiote.md) | Placement feedback, Undo and MCP pairing | [Live models and projects](Fiote.md#remaining), [external clients](Fiote.md#pairing-check), [calls](Fiote.md#call-checks) and [installation](Fiote.md#personal-workflow) |
 | [Design](Design.md) | [Sync Castle live review](Design.md#sync) and shared desktop suite | [Organ pilot](Design.md#pilot) with the [signed-in workspace trial](Design.md#acceptance), then [other components](Design.md#sequence) |
-| [Ailuros](Ailuros.md) | Reconcile the full test and release round | [Five measurements](Ailuros.md#ailuros-measurements) and [physical trials](Ailuros.md#physical-trials) |
+| [Ailuros](Ailuros.md) | [Five software checks](Ailuros.md#ailuros-measurements), starting with assembly repairs and meter updates | [Reference measurements and physical trials](Ailuros.md#physical-trials) |
 | [Lingua](Lingua.md) | Verify Command export, reimport and editor regressions | Check the three editing surfaces in a disposable workspace |
 
 [Longer-term ideas](Later.md) collect the remaining hardware, interaction, simulation and handbook proposals outside the rotation.
@@ -25,4 +25,4 @@ Open work across Lince. Start with the next feature that has results or a check 
 
 ## Reference material
 
-[Design primitives](design/design-primitives.md) describe the shared controls and Laboratory checks. [Design](Design.md) holds the component tasks and live sessions. The [Ailuros specification](ailuros/Ailuros.lingua) and [delivery contract](ailuros/Delivery.lingua) supply the test inventory. [Geist acceptance](../../../crates/cell/GEIST-ACCEPTANCE.md) defines the evidence required for the audit.
+[Design primitives](design/design-primitives.md) describe the shared controls and Laboratory checks. [Design](Design.md) holds the component tasks and live sessions. The [Ailuros specification](../reference/ailuros/Ailuros.lingua) and [delivery contract](../reference/ailuros/Delivery.lingua) supply the test inventory. [Geist acceptance](../../../crates/cell/GEIST-ACCEPTANCE.md) defines the evidence required for the audit.

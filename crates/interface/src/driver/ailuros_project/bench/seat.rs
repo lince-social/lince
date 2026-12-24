@@ -796,7 +796,7 @@ pub(crate) mod tests {
 
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
     );
     const MM: i64 = 1_000_000;
 

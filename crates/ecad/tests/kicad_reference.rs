@@ -13,7 +13,7 @@ const D356_INCH: i64 = 2_540;
 
 fn divider() -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/final/ailuros/examples/Divider.ailuros");
+        .join("../../institute/trails/reference/ailuros/examples/Divider.ailuros");
     let file = std::fs::File::open(&path).unwrap_or_else(|why| panic!("{}: {why}", path.display()));
     let mut archive = zip::ZipArchive::new(file).expect("the reference package is a zip");
     let mut entry = archive

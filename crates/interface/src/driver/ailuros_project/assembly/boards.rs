@@ -389,7 +389,7 @@ mod tests {
     fn measured_height_and_keepout_follow_the_layout() {
         let bytes = include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+            "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
         ));
         let mut archive = Archive::from_bytes(bytes.to_vec()).unwrap();
         let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();

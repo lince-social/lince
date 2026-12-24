@@ -1552,7 +1552,7 @@ mod tests {
 
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
     );
 
     fn near(a: f64, b: f64) -> bool {

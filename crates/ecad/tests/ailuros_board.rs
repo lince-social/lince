@@ -432,7 +432,7 @@ fn the_card_reopens_unchanged() {
 
 fn divider_package() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/final/ailuros/examples/Divider.ailuros")
+        .join("../../institute/trails/reference/ailuros/examples/Divider.ailuros")
 }
 fn reference_board() -> Vec<u8> {
     use std::io::Read;

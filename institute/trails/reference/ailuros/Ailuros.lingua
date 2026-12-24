@@ -17,7 +17,7 @@ Commodity and Custom share one [verification inventory](Delivery.lingua). Their 
 
 Use [Ailuros Project in Workspace](Authoring.lingua) as the front door for Commodity and Custom. A builder must be able to start from a blank project, make the editable sources, run checks, save, reopen and prepare a handoff through Lince. Lince can call a qualified tool behind a button. The builder should never have to switch to a second editor, type a command or assemble the archive by hand to finish it.
 
-See [Final](../Ailuros.md) for open work. Each numbered stage through 23 identifies the Rust work, the control that exposes it and a test. Implement a complete usable operation at a time. A library function, a static viewer or a successful run of a prepared example leaves authoring unfinished.
+See [Final](../../final/Ailuros.md) for open work. Each numbered stage through 23 identifies the Rust work, the control that exposes it and a test. Implement a complete usable operation at a time. A library function, a static viewer or a successful run of a prepared example leaves authoring unfinished.
 
 ## How to implement and verify a change
 

@@ -634,7 +634,7 @@ mod tests {
 
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
     );
 
     fn define(session: &mut Session, design: lince_scene::ids::RevisionId, contacts: &str) {

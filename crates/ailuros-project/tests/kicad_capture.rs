@@ -12,7 +12,7 @@ use lince_ailuros_project::session::{CapturedKind, Edit, Seed, Session, sha256_h
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
 );
 
 const R_MODEL: &[u8] = b"ISO-10303-21; R_Test body\n";

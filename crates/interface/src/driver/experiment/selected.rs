@@ -2854,7 +2854,7 @@ pub(super) mod tests {
 
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
     );
 
     const J1: &str = "9a510d2b-744a-40a6-aaeb-000000000002";

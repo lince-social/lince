@@ -94,7 +94,7 @@ const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
 
 const EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
 ));
 
 pub(crate) fn example_bytes() -> &'static [u8] {
@@ -104,7 +104,7 @@ pub(crate) fn example_bytes() -> &'static [u8] {
 const EXAMPLE_NAME: &str = "Divider.ailuros";
 pub(super) const STUDY_EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider-study.ailuros"
 ));
 
 const EXAMPLE_COPY: &str = "Divider example copy";

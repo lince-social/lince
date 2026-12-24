@@ -18,7 +18,7 @@ use lince_ailuros_project::sources::{Registry, Support};
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
 );
 
 const BRACKET_STEP: &str = "ISO-10303-21;

@@ -10,7 +10,7 @@ const R2: &str = "9a510d2b-744a-40a6-aaeb-000000000004";
 
 fn sheet() -> Vec<u8> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/final/ailuros/examples/Divider.ailuros");
+        .join("../../institute/trails/reference/ailuros/examples/Divider.ailuros");
     let file = std::fs::File::open(&path).unwrap_or_else(|why| panic!("{why}"));
     let mut archive = zip::ZipArchive::new(file).unwrap_or_else(|why| panic!("{why}"));
     let mut entry = archive

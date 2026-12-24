@@ -647,7 +647,7 @@ pub(super) mod tests {
     pub fn divider() -> Session {
         let path = std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+            "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
         ));
         let mut input = Archive::open_path(path).unwrap();
         Session::open(&mut input, Limits::DEFAULT).unwrap().0

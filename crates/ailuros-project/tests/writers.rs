@@ -113,7 +113,7 @@ END-ISO-10303-21;
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
 );
 
 fn json_writer(

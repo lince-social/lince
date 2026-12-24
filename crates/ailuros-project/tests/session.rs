@@ -1518,7 +1518,7 @@ fn package_recovery_project_contents_preview_and_no_partial_import() {
 
     const STUDY: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
+        "/../../institute/trails/reference/ailuros/examples/Divider-study.ailuros"
     );
     let hex = |bytes: &[u8]| -> String {
         Sha256::digest(bytes)
@@ -1648,11 +1648,11 @@ fn package_recovery_project_contents_preview_and_no_partial_import() {
 
 const CARD_ARCHIVE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
 );
 const STUDY_ARCHIVE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider-study.ailuros"
 );
 
 fn members_of(path: &std::path::Path) -> BTreeMap<String, Vec<u8>> {
@@ -2545,7 +2545,7 @@ fn a_snapshot_uses_each_bounded_verified_stream_exactly_once() {
 
     const STUDY: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
+        "/../../institute/trails/reference/ailuros/examples/Divider-study.ailuros"
     );
     const DECK: &str = "experiments/divider.cir";
     struct Once {

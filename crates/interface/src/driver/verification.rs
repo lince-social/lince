@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 
 pub const RECORD: &str = "crates/interface/verification/ailuros.json";
 #[cfg(test)]
-pub const TRAIL: &str = "institute/trails/final/ailuros";
+pub const TRAIL: &str = "institute/trails/reference/ailuros";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
@@ -368,7 +368,7 @@ macro_rules! page {
             $name,
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../institute/trails/final/ailuros/",
+                "/../../institute/trails/reference/ailuros/",
                 $name
             )),
         )
@@ -416,7 +416,7 @@ pub const PAGES: &[(&str, &str)] = &[
 ];
 const TRIALS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/Trials.lingua"
+    "/../../institute/trails/reference/ailuros/Trials.lingua"
 ));
 
 pub fn embedded(cases: &BTreeSet<String>) -> Result<(Record, Vec<Item>, Vec<String>), Vec<String>> {

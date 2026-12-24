@@ -12,7 +12,7 @@ use tempfile::tempdir;
 
 const STUDY_ARCHIVE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider-study.ailuros"
 );
 const SHEET_PATH: &str = "electronics/divider.kicad_sch";
 

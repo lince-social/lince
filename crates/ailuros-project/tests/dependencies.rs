@@ -755,7 +755,7 @@ fn the_published_study_keeps_its_two_tool_entries_as_incomplete_inventories() {
 
     const STUDY: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
+        "/../../institute/trails/reference/ailuros/examples/Divider-study.ailuros"
     );
     let mut archive = Archive::open_path(std::path::Path::new(STUDY)).expect("the study opens");
     let (session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");

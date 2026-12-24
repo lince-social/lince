@@ -1018,7 +1018,7 @@ mod tests {
 
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
     );
     const SHEET: &str = "electronics/divider.kicad_sch";
     const R2_VALUE: &str = "(property \"Value\" \"1k\" (at 106.68 58.42 0)";

@@ -20,11 +20,11 @@ const ENTRY: &str = "electronics/divider.kicad_pro";
 const UNFAMILIAR: &[u8] = b"\x00\x01vendor-blob\x7f\xf0 not json, not kicad\n";
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
 );
 const STUDY: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
+    "/../../institute/trails/reference/ailuros/examples/Divider-study.ailuros"
 );
 
 

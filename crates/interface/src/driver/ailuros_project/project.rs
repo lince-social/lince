@@ -1669,7 +1669,7 @@ mod implementation_tests {
         use lince_ailuros_package::{Limits, read::Archive};
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
+            "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
         );
         let mut archive = Archive::open_path(std::path::Path::new(path)).unwrap();
         let (mut s, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();

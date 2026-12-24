@@ -1,5 +1,5 @@
 How Ailuros gets built (@ailuros-delivery: 0, #part-of @ailuros-engineering) { r_8C5733GSVHY0AGQS2EKCNS9HYX
-The [Final plan](../Ailuros.md) tracks outstanding work. This record defines how the [verification map](../../../../crates/interface/verification/ailuros.json) and the source pages count a result. [Commodity](Commodity.lingua) and [Custom](Custom.lingua) share one inventory and one validation round.
+The [Final plan](../../final/Ailuros.md) tracks outstanding work. This record defines how the [verification map](../../../../crates/interface/verification/ailuros.json) and the source pages count a result. [Commodity](Commodity.lingua) and [Custom](Custom.lingua) share one inventory and one validation round.
 
 ## What a mark means
 
@@ -41,9 +41,9 @@ Keep the 365 source items on their original pages. The [verification rules](Veri
 Count three patterns at the start of a line, over the `.lingua` files of this folder.
 
 ```bash
-cat institute/trails/final/ailuros/*.lingua | grep -c '^- \[ \]'
-cat institute/trails/final/ailuros/*.lingua | grep -c '^- \[/\]'
-cat institute/trails/final/ailuros/*.lingua | grep -c '^- \[x\]'
+cat institute/trails/reference/ailuros/*.lingua | grep -c '^- \[ \]'
+cat institute/trails/reference/ailuros/*.lingua | grep -c '^- \[/\]'
+cat institute/trails/reference/ailuros/*.lingua | grep -c '^- \[x\]'
 ```
 
 The total never changes without the person who owns the plan. Adding, removing or rewording a checkbox is their decision.

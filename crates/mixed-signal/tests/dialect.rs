@@ -95,7 +95,7 @@ fn divider<'a>(source: &'a str, pins: &[&str]) -> Result<PassiveModel<'a>, Strin
         pins,
         Provenance {
             revision: "divider-r1".into(),
-            origin: "institute/trails/final/ailuros/13-circuits.lingua divider.sub".into(),
+            origin: "institute/trails/reference/ailuros/13-circuits.lingua divider.sub".into(),
             reuse_terms: "Ailuros plan example, repository license".into(),
         },
     )

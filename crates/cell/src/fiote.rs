@@ -351,7 +351,13 @@ impl Host {
                     )
                     .await
                     .map_err(|error| error.to_string())?
+                        && matches!(
+                            progress["state"].as_str(),
+                            Some("running" | "waiting for input")
+                        )
                     {
+                        // A crash after recording completion but before
+                        // removing the marker must preserve terminal states.
                         progress["state"] = "interrupted".into();
                         progress["updated_ms"] = nucleus::operation::now_ms().into();
                         host.engine
@@ -374,12 +380,19 @@ impl Host {
                 )
                 .await
                 .map_err(|e| e.to_string())?;
+                // Tool steps belong to the preceding text segment, which
+                // closes before the tool starts. Recover even a closed segment.
+                host.engine
+                    .access_scope(true, async {
+                        timeline::recover_tools(&host.engine, &pending.message).await
+                    })
+                    .await
+                    .map_err(words)?;
                 if state.as_ref().and_then(|value| value["state"].as_str()) != Some("writing") {
                     std::fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
                     continue;
                 }
                 host.engine.access_scope(true, async {
-                    timeline::recover_tools(&host.engine, &pending.message).await?;
                     let row = store::records::get(&host.engine.store.pool, &pending.message).await?
                         .ok_or_else(|| engine::EngineError::UnknownRecord(pending.message.clone()))?;
                     let note = "Fiote was interrupted when the Cell stopped. Record and file operations may have completed; check their current state before asking again.";
@@ -1306,8 +1319,9 @@ impl Host {
                 thread,
                 directory,
                 access,
+                policy,
             } => {
-                self.set_project(&record, &thread, directory, access)
+                self.set_project(&record, &thread, directory, access, policy)
                     .await?;
                 record
             }
@@ -2063,12 +2077,17 @@ impl Host {
             .reply_instructions(&record.uid, thread, chat_only, project.as_ref(), in_thread)
             .await?;
         let mut tools = Registry::default();
+        // The writer needs the native registry even when the model is
+        // restricted. An investigation gets only file-reading tools, so
+        // it cannot delegate a write or invoke a command through Records.
+        let mut restricted = (!with_tools).then(Registry::default);
         if let Some(project) = project {
-            tools.register_project(
-                &project.directory,
-                project.access != "read",
-                project.access == "commands",
-            )?;
+            let selected = Registry::for_thread_project(&project)?;
+            if project.policy.goal == fiote::config::ProjectGoal::Investigate {
+                restricted = Some(selected);
+            } else {
+                tools = selected;
+            }
         }
         let native = transport::Session::local(
             self.engine.clone(),
@@ -2092,14 +2111,11 @@ impl Host {
                 thread: thread.into(),
             });
         }
-        // Output still uses the native message writer. Give the model a separate,
-        // empty registry so an unsolicited tool call cannot dispatch anything.
-        let no_tools = (!with_tools).then(Registry::default);
         self.save_context(
             thread,
             &record.uid,
             &[],
-            no_tools.as_ref().unwrap_or(&tools),
+            restricted.as_ref().unwrap_or(&tools),
         )
         .await?;
         let driver = self.catalog.driver(&config.settings.provider).cloned();
@@ -2316,7 +2332,7 @@ impl Host {
                     }),
                 }),
             };
-            let model_tools = no_tools.as_ref().unwrap_or(&tools);
+            let model_tools = restricted.as_ref().unwrap_or(&tools);
             let result = match attached {
                 Ok(()) if output.timeline.is_some() => {
                     fiote::runtime::run_in_thread(

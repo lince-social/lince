@@ -38,10 +38,18 @@ click button "Confirm Pair agent" in "Fiote Castle"
 wait for button "MCP agent Reviewer" in "Fiote Castle"
 click button "MCP agent Reviewer" in "Fiote Castle"
 wait for button "Copy TOML" in "Fiote Castle"
-expect button "Copy JSON" in "Fiote Castle" shown
+key Tab
+expect button "Copy TOML" in "Fiote Castle" focused
+key Enter
+wait for label "MCP status" in "Fiote Castle" value "Private configuration copied."
+key Tab
+expect button "Copy JSON" in "Fiote Castle" focused
+key Enter
+wait for label "MCP status" in "Fiote Castle" value "Private configuration copied."
 click button "Disconnect" in "Fiote Castle"
 wait for label "MCP status" in "Fiote Castle" value "Agent disconnected."
 click button "MCP agent Reviewer" in "Fiote Castle"
+expect button "Copy JSON" in "Fiote Castle" absent
 click button "Reconnect" in "Fiote Castle"
 wait for label "MCP status" in "Fiote Castle" value "Pairing enabled."
 click button "MCP agent Reviewer" in "Fiote Castle"

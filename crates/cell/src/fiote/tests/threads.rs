@@ -689,6 +689,20 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
     .await
     .unwrap();
     gate.calls(&design, 2).await;
+    host.handle(Request::AskAgain {
+        thread: thread.clone(),
+        fiote: design.clone(),
+    })
+    .await
+    .unwrap();
+    assert!(
+        !host
+            .waiting
+            .lock()
+            .await
+            .iter()
+            .any(|q| q.thread == thread && q.fiote == design)
+    );
     assert!(matches!(
         gate.sent(&design)[1].last(),
         Some(Message::User(body)) if body == "first\n\nsecond\n\nthird"

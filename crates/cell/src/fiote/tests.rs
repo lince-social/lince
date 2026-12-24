@@ -2775,18 +2775,44 @@ async fn restart_recovers_pending_messages_and_ignores_already_finished_markers(
             .starts_with("Partial reply and human notes\n\n")
     );
     assert!(!path.exists());
-    save(
-        &path,
-        &Pending {
-            root: None,
-            message: reply,
-        },
-    )
-    .unwrap();
-    Host::open(host.engine.clone(), host.directory.clone())
-        .await
+    for (before, after) in [
+        ("completed", "completed"),
+        ("waiting for input", "interrupted"),
+    ] {
+        host.engine
+            .act(
+                Action::SetExtension {
+                    target: reply.clone(),
+                    namespace: "lince.message-progress".into(),
+                    fds: json!({"source":"agent","state":before,"steps":[],"history":[],
+                "updated_ms":nucleus::operation::now_ms()}),
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        save(
+            &path,
+            &Pending {
+                root: Some(reply.clone()),
+                message: reply.clone(),
+            },
+        )
         .unwrap();
-    assert!(!path.exists());
+        Host::open(host.engine.clone(), host.directory.clone())
+            .await
+            .unwrap();
+        assert!(!path.exists());
+        let progress = store::records::get_extension(
+            &host.engine.store.pool,
+            &reply,
+            "lince.message-progress",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(progress["state"], after);
+    }
 }
 
 #[tokio::test]

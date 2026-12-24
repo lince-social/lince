@@ -679,7 +679,7 @@ pub(in crate::session) fn buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
 /// section starts as far under them as under any words (a 30 px button adds its own space).
 pub(in crate::session) fn last_buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let row = buttons(w, parent);
-    let below = drawn_back(w, parent, look::BUTTON_PAD[1]);
+    let below = drawn_back(w, parent, look::BUTTON_PAD[1], look::EDGE);
     w.set_layout(
         row,
         LayoutStyle {
@@ -696,11 +696,11 @@ pub(in crate::session) fn last_buttons(w: &mut World, parent: NodeIdx) -> NodeId
 /// The bottom padding, as authored (the theme's padding ratio scales it), that draws a box back
 /// from the bottom of a line of 14 px words in a target at least 30 high with `pad_y` above and
 /// below them, to the words' own bottom, in the item of node `at`.
-fn drawn_back(w: &World, at: NodeIdx, pad_y: f32) -> f32 {
+fn drawn_back(w: &World, at: NodeIdx, pad_y: f32, border: f32) -> f32 {
     let theme = w.theme_of(w.rows.item[at as usize]);
     let (font, pad) = (theme.font(), theme.padding());
     let words = look::BODY * font * look::LINE_HEIGHT;
-    let target = (words + 2. * pad_y * pad).max(look::BUTTON_MIN_H);
+    let target = (words + 2. * (pad_y * pad + theme.length(border))).max(look::BUTTON_MIN_H);
     -(target - words) / 2. / pad.max(0.01)
 }
 
@@ -1185,7 +1185,7 @@ pub(in crate::session) fn in_list(w: &mut World, list: NodeIdx) -> NodeIdx {
 /// a group's 8 under the rows, and its bottom drawn back to that line's words, so what follows
 /// the list is as far from them as from any words.
 pub(in crate::session) fn list_end(w: &mut World, list: NodeIdx) -> NodeIdx {
-    let below = drawn_back(w, list, 4.);
+    let below = drawn_back(w, list, 4., 0.);
     in_list_as(w, list, 8., below)
 }
 

@@ -1679,8 +1679,13 @@ mod tests {
         let connect = stage.find(Role::Button, "Connect").unwrap();
         let browser = stage.find(Role::Button, "Continue with ChatGPT").unwrap();
         let w = stage.w();
-        assert!(w.styles.v(w.rows.vstyle[connect as usize]).border > 0.);
-        assert_eq!(w.styles.v(w.rows.vstyle[browser as usize]).border, 0.);
+        // Secondary actions also have an edge. Only Connect carries the accent.
+        let theme = w.theme_of(w.rows.item[connect as usize]);
+        let primary = w.styles.v(w.rows.vstyle[connect as usize]);
+        let secondary = w.styles.v(w.rows.vstyle[browser as usize]);
+        assert!(primary.border > 0. && secondary.border > 0.);
+        assert_eq!(primary.border_colour, theme.colour(look::ACCENT));
+        assert_ne!(secondary.border_colour, primary.border_colour);
         stage.press(lince_content::text::keys::keysym::RETURN);
         stage.pump();
         let action = panel.settings.provider_action.get();

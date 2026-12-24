@@ -201,14 +201,19 @@ fn next_agent(active: &[Choice], from: usize, text: &str, seen: &BTreeSet<usize>
     if !active[from].policy.delegate {
         return None;
     }
+    // Resolve the name before testing grants. An opted-out participant
+    // with the same name still makes the address ambiguous.
     let mut candidates = active.iter().enumerate().filter(|(_, c)| {
-        c.policy.responds()
-            && c.policy.delegate
-            && (starts(text, &format!("@{}", c.name))
-                || (!active[from].policy.responds() && starts(text, &format!("hey {}", c.name))))
+        starts(text, &format!("@{}", c.name))
+            || (!active[from].policy.responds() && starts(text, &format!("hey {}", c.name)))
     });
-    let first = candidates.next()?.0;
-    (first != from && candidates.next().is_none() && !seen.contains(&first)).then_some(first)
+    let (first, recipient) = candidates.next()?;
+    (first != from
+        && candidates.next().is_none()
+        && !seen.contains(&first)
+        && recipient.policy.responds()
+        && recipient.policy.delegate)
+        .then_some(first)
 }
 
 struct Cancel(Arc<AtomicBool>);
@@ -354,7 +359,11 @@ impl Worker {
                         if let Some((_, outcome)) = transcripts.iter().find(|(m, _)| *m == id) {
                             outcome.clone()
                         } else {
-                            let result = transcribe(rec, &pcm).await;
+                            let result = tokio::select! {
+                                biased;
+                                _ = self.cancel.changed() => return Ok(()),
+                                result = transcribe(rec, &pcm) => result,
+                            };
                             transcripts.push((id, result.clone()));
                             result
                         }
@@ -562,6 +571,9 @@ impl Worker {
                 "{} is considering the request…",
                 c.name
             )));
+            if self.cancel.has_changed().unwrap_or(true) {
+                break;
+            }
             let mut held_audio = Vec::new();
             let answer = if p.profile.direct {
                 let turn = Turn {
@@ -598,6 +610,9 @@ impl Worker {
                     streamed: false,
                 }
             };
+            if self.cancel.has_changed().unwrap_or(true) {
+                break;
+            }
             let reply = answer.text.trim();
             if reply
                 .trim_matches(|c: char| !c.is_alphanumeric())
@@ -746,6 +761,56 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Requires a local speech evaluation report with consented name, alias, silence and unrelated utterance fixtures"]
+    fn compare_call_activation_on_local_recognition_reports() {
+        use cell::fiote_communication::speech::evaluation::Report;
+        let path = std::env::var_os("LINCE_CALL_RECOGNITION_REPORT").unwrap();
+        let report: Report = serde_json::from_reader(std::fs::File::open(path).unwrap())
+            .ok()
+            .expect("Invalid evaluation report");
+        let mut agent = guest(&std::env::var("LINCE_CALL_GUEST_NAME").unwrap());
+        agent.policy.profile.phrases = std::env::var("LINCE_CALL_GUEST_ALIASES").unwrap();
+        assert!(!agent.name.trim().is_empty() && !agent.policy.profile.phrases.trim().is_empty());
+        let mut incomplete = 0;
+        for (index, model) in report.models.iter().enumerate() {
+            let (mut positive, mut negative, mut quiet) = (0, 0, 0);
+            let (mut wrong, mut false_starts, mut speech_on_silence) = (0, 0, 0);
+            for sample in &model.samples {
+                let fixture = report
+                    .suite
+                    .fixtures
+                    .iter()
+                    .find(|f| f.id == sample.fixture)
+                    .unwrap();
+                let expected = activation(&agent, &fixture.expected, false);
+                let Some(text) = sample.recognition.as_ref().map(|r| &r.text) else {
+                    incomplete += 1;
+                    continue;
+                };
+                let heard = activation(&agent, text, false);
+                if fixture.expected.trim().is_empty() {
+                    quiet += 1;
+                    speech_on_silence += usize::from(!text.trim().is_empty());
+                }
+                if expected == Ignore {
+                    negative += 1;
+                    false_starts += usize::from(heard != Ignore);
+                } else {
+                    positive += 1;
+                    wrong += usize::from(heard != expected);
+                }
+            }
+            eprintln!(
+                "model_index={index} addressed={positive} wrong={wrong} unrelated={negative} false_starts={false_starts} silence={quiet} speech_on_silence={speech_on_silence}"
+            );
+            if !model.completed || positive == 0 || negative <= quiet || quiet == 0 {
+                incomplete += 1;
+            }
+        }
+        assert!(report.models.len() >= 3 && incomplete == 0);
+    }
+
+    #[test]
     fn activation_and_followups_are_scoped_to_the_device_agent_and_deadline() {
         let window = Some((1, "device".into(), Instant::now()));
         assert!(same_speaker(&window, 1, "device", WAKE_WINDOW));
@@ -765,6 +830,9 @@ mod tests {
         assert_eq!(next_agent(&active, 0, "@Lia help", &seen), None);
         assert_eq!(next_agent(&active, 0, "@rui help", &seen), Some(1));
         assert_eq!(next_agent(&active, 0, "ask @Rui", &seen), None);
+        active[2].name = "RUI".into();
+        assert_eq!(next_agent(&active, 0, "@Rui help", &seen), None);
+        active[2].name = "Lia".into();
         seen.insert(1);
         assert_eq!(next_agent(&active, 1, "@Ada again", &seen), None);
         active[2].policy.delegate = true;

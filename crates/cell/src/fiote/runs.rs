@@ -293,8 +293,8 @@ impl Host {
     }
 
     /// Asks Fiote `fiote` again in `thread`: one run answering the message its last reply
-    /// answered and what people wrote after it, posted once. It waits if the Fiote is busy there
-    /// or every run is taken.
+    /// answered and what people wrote after it, posted once. Repeated
+    /// requests while that reply is running or waiting coalesce.
     pub(super) async fn ask_again(&self, thread: &str, fiote: &str) -> Result<(), String> {
         self.engine
             .access_scope(true, async {
@@ -319,12 +319,24 @@ impl Host {
         if !config.settings.enabled {
             return Err("Turn this Fiote on before asking it again.".into());
         }
+        // Serialize the lookup with dispatch. A double click during a
+        // provider repair must never enqueue the running prompt a second time.
+        let mut running = self.running.lock().await;
+        let key = (thread.to_owned(), fiote.to_owned());
+        if running.get(&key).is_some_and(|run| !*run.stop.borrow()) {
+            return Ok(());
+        }
         let messages = self.unanswered(thread, &config.author).await?;
         if messages.is_empty() {
             return Err("Nothing in this thread waits for this Fiote's answer.".into());
         }
-        let mut running = self.running.lock().await;
-        if running.contains_key(&(thread.to_string(), fiote.to_string())) || running.len() >= 8 {
+        let queued = self
+            .waiting
+            .lock()
+            .await
+            .iter()
+            .any(|q| q.thread == thread && q.fiote == fiote);
+        if running.contains_key(&key) || running.len() >= 8 || queued {
             self.wait_for(thread, fiote, messages).await;
             return Ok(());
         }

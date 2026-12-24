@@ -76,13 +76,30 @@ impl Endpoint {
         turn: Turn,
         audio: impl FnMut(Vec<i16>) -> Result<(), String>,
     ) -> Result<Answer, String> {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(180),
+            self.exchange(turn, audio),
+        )
+        .await
+        .map_err(|_| "The call endpoint did not finish in time.".to_string())?
+    }
+
+    async fn exchange(
+        &self,
+        turn: Turn,
+        audio: impl FnMut(Vec<i16>) -> Result<(), String>,
+    ) -> Result<Answer, String> {
         let url = self.validate()?;
         let key = if self.key_variable.is_empty() {
             None
         } else {
             Some(crate::config::Secret(
                 std::env::var(&self.key_variable)
-                    .map_err(|_| "The call key variable is missing.")?,
+                    .ok()
+                    .filter(|value| {
+                        !value.trim().is_empty() && !value.chars().any(char::is_control)
+                    })
+                    .ok_or("The call key variable is missing or invalid.")?,
             ))
         };
         if matches!(url.scheme(), "ws" | "wss") {
@@ -90,6 +107,7 @@ impl Endpoint {
         }
         let body = self.http_body(&turn)?;
         let mut request = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(15))
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .build()
@@ -312,6 +330,44 @@ mod tests {
             .unwrap();
         assert!(BASE64.decode(data).unwrap().starts_with(b"RIFF"));
     }
+    #[tokio::test]
+    async fn missing_call_credentials_stop_before_http_or_realtime() {
+        for address in ["http://127.0.0.1:1/turn", "ws://127.0.0.1:1/realtime"] {
+            let mut ep = endpoint(address);
+            ep.key_variable = format!("LINCE_CALL_UNSET_TEST_{}", std::process::id());
+            let turn = Turn {
+                instructions: String::new(),
+                text: "question".into(),
+                samples: vec![],
+                images: vec![],
+                speak: false,
+            };
+            let result = ep.answer(turn, |_| panic!("Unrequested playback")).await;
+            assert!(matches!(result, Err(e) if e.contains("key variable")));
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "Sends the selected consented WAV to an explicitly configured audio endpoint and may incur usage"]
+    async fn configured_call_endpoint_accepts_a_real_clip_without_playback() {
+        let ep = Endpoint {
+            address: std::env::var("LINCE_CALL_TEST_URL").unwrap(),
+            model: std::env::var("LINCE_CALL_TEST_MODEL").unwrap(),
+            key_variable: std::env::var("LINCE_CALL_TEST_KEY_VARIABLE").unwrap_or_default(),
+        };
+        let wav = std::fs::read(std::env::var_os("LINCE_CALL_TEST_WAV").unwrap()).unwrap();
+        let samples = crate::speech::decode_audio(&BASE64.encode(wav)).unwrap();
+        let turn = Turn {
+            instructions: "Answer the spoken question in a short sentence.".into(),
+            text: String::new(),
+            samples,
+            images: vec![],
+            speak: false,
+        };
+        let result = ep.answer(turn, |_| panic!("Unrequested playback")).await;
+        assert!(result.is_ok_and(|a| !a.streamed && !a.text.trim().is_empty()));
+    }
+
     #[test]
     fn call_models_cannot_export_other_credentials() {
         for url in [

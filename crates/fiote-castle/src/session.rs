@@ -1419,6 +1419,8 @@ fn popover_at(
     let owner = w.rows.item[anchor as usize];
     let builder: Builder = Rc::new(move |w: &mut World, item, root| {
         let col = build(w, root, &close);
+        w.keep_tab(item, true);
+        w.on_cleanup(move |w| w.keep_tab(item, false));
         // Opaque, in the Castle's own colours: the popup's item has the shared theme, whose
         // grounds may differ from the page it covers or let it show through.
         let theme = w.theme_of(owner);
@@ -1439,6 +1441,7 @@ fn popover_at(
                     }
                     keysym::DOWN if bare(mods) => 1,
                     keysym::UP if bare(mods) => -1,
+                    keysym::HOME | keysym::END if bare(mods) => 0,
                     _ => return false,
                 };
                 let order = w.focus_order(item);
@@ -1449,10 +1452,15 @@ fn popover_at(
                     .focus
                     .filter(|(i, _)| *i == item)
                     .and_then(|(_, n)| order.iter().position(|x| *x == n));
-                let next = at.map_or(0, |i| {
-                    (i as isize + by).rem_euclid(order.len() as isize) as usize
-                });
+                let next = match ks {
+                    keysym::HOME => 0,
+                    keysym::END => order.len() - 1,
+                    _ => at.map_or(0, |i| {
+                        (i as isize + by).rem_euclid(order.len() as isize) as usize
+                    }),
+                };
                 w.set_focus(Some(order[next]));
+                w.reveal_after_layout(order[next]);
                 true
             },
         ));

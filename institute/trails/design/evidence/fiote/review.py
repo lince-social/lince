@@ -1,5 +1,6 @@
 """Build drawing-only F4 cases in a scratch directory from the checked-in journeys."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -292,14 +293,28 @@ expect field "Editable text in Sand" count 2
 
 # Logical pixels from the mounted controls in Fiote.md. Check the preset
 # after switching it on an open thread, including the actual Voice hit boxes.
-#                value, six-line field, Voice button, caption gap, editor top gap
+# A button uses body type, 5 units of vertical padding on each side
+# and the preset's control border. Its 30 px minimum includes both edges.
+def button_height(theme):
+    filename = {"moss": "moss.json", "pink": "comfy-pink.json"}.get(theme)
+    tokens = {}
+    if filename:
+        preset = Path("crates/presentation-models/themes") / filename
+        tokens = json.loads(preset.read_text())["tokens"]
+    line = 14 * 1.2 * tokens.get("FontSize", 16) / 16
+    padding = 5 * tokens.get("Padding", 8) / 8
+    return max(30, line + 2 * (padding + tokens.get("ControlBorder", 1)))
+
+
+#                value, six-line field, caption gap, editor top gap
 sizes = {
-    "dark": (34, 124, 30, 113, 13),
-    "light": (34, 124, 30, 113, 13),
-    "moss": (38, 125, 30, 116, 15.5),
-    "pink": (42, 134, 33, 123, 17),
+    "dark": (34, 124, 113, 13),
+    "light": (34, 124, 113, 13),
+    "moss": (38, 125, 116, 15.5),
+    "pink": (42, 134, 123, 17),
 }
-for theme, (value, six_lines, button, gap, top) in sizes.items():
+for theme, (value, six_lines, gap, top) in sizes.items():
+    button = button_height(theme)
     look = (here / f"look-{theme}.case").read_text()
     start = look[:look.index("snapshot")]
     # A Square can respond to a press even when its label is entirely

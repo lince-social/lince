@@ -163,6 +163,8 @@ pub enum Request {
         thread: String,
         directory: PathBuf,
         access: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        policy: Option<ProjectPolicy>,
     },
     BrowserStart {
         record: String,
@@ -267,7 +269,7 @@ pub enum Request {
         fiote: String,
     },
     /// Ask one Fiote again in `thread`, answering the message its last reply answered, without
-    /// posting that message again. It waits if the Fiote is busy there.
+    /// posting that message again. A duplicate pending request shares its reply.
     AskAgain {
         thread: String,
         fiote: String,
@@ -363,11 +365,62 @@ pub struct Status {
     pub me: Option<String>,
 }
 
+/// These preferences can narrow project access. They cannot grant it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectGoal {
+    #[default]
+    Requested,
+    Investigate,
+    Implement,
+    Verify,
+    Complete,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectBudget {
+    Short,
+    Focused,
+    #[default]
+    Standard,
+}
+
+impl ProjectBudget {
+    /// Model requests, reported tokens. Summaries share the token cap.
+    pub const fn limits(self) -> (usize, u64) {
+        match self {
+            Self::Short => (12, 50_000),
+            Self::Focused => (48, 250_000),
+            Self::Standard => (128, 1_000_000),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectPolicy {
+    pub goal: ProjectGoal,
+    pub budget: ProjectBudget,
+}
+
 /// Local project permissions. Never part of the shared conversation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Project {
     pub directory: PathBuf,
     pub access: String,
+    #[serde(default)]
+    pub policy: ProjectPolicy,
+}
+
+impl Project {
+    pub fn effective_access(&self) -> &str {
+        if self.policy.goal == ProjectGoal::Investigate {
+            "read"
+        } else {
+            &self.access
+        }
+    }
 }
 
 /// The configured and resolved directory, including any resolution error.

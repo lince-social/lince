@@ -673,6 +673,60 @@ async fn two_endpoints_keep_their_own_catalogs_through_checks_switches_and_resta
 }
 
 #[tokio::test]
+async fn replacing_the_default_does_not_reset_an_older_threads_model() {
+    let (host, _, _root, record, original) = fixture(false).await;
+    let first = named_endpoint().await;
+    let second = named_endpoint().await;
+    let status = connect(&host, &record, &first).await;
+    let saved = status
+        .accounts
+        .iter()
+        .find(|a| a.endpoint == first)
+        .unwrap();
+    host.use_account(&record, &saved.id, "careful-2")
+        .await
+        .unwrap();
+    let pinned = host.own_choice(&record).unwrap().unwrap();
+    host.thread_choose(&original, pinned).await.unwrap();
+    let status = connect(&host, &record, &second).await;
+    let replacement = status
+        .accounts
+        .iter()
+        .find(|a| a.endpoint == second)
+        .unwrap();
+    host.use_account(&record, &replacement.id, "brisk-1")
+        .await
+        .unwrap();
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    let new_thread = reopened
+        .handle(Request::NewThread {
+            source: None,
+            title: "Fresh".into(),
+            recipients: vec![threads::always(&record)],
+            choices: vec![],
+        })
+        .await
+        .unwrap()
+        .opened_thread
+        .unwrap();
+    let mut config = reopened.load(&record).unwrap().unwrap();
+    reopened
+        .apply_thread_choice(&new_thread, &record, &mut config)
+        .await
+        .unwrap();
+    assert_eq!(config.settings.endpoint, second);
+    assert_eq!(config.settings.model, "brisk-1");
+    reopened
+        .apply_thread_choice(&original, &record, &mut config)
+        .await
+        .unwrap();
+    assert_eq!(config.settings.endpoint, first);
+    assert_eq!(config.settings.model, "careful-2");
+}
+
+#[tokio::test]
 async fn editing_a_connection_cannot_lend_one_server_anothers_catalog() {
     let (host, _, _root, record, _) = fixture(false).await;
     let a = named_endpoint().await;

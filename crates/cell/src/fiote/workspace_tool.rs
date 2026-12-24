@@ -49,9 +49,34 @@ const PLACE: &str = r#"To place a built-in Castle to the right of this conversat
 const BUILD: &str = "To create or change pieces, use op \"edit\" with the latest revision and a pieces array. Use \"add\" only to place a saved Custom Castle with the name and revision returned by save. Omit pieces when copying.";
 pub(super) const SAVE: &str = r#"Nothing was saved. Call lince_workspace with {"op":"inspect"} again to read the person's latest changes. Then send only op "save", the revision just returned, the group shown on the pieces, and the requested name. Omit pieces to preserve the current contents. To place a copy after saving, send a separate "add" with the saved name and revision."#;
 
+const OPERATION_FIELDS: &[&str] = &[
+    "pieces",
+    "name",
+    "subject",
+    "group",
+    "receipt",
+    "page",
+    "revision",
+    "request_id",
+];
+
 /// Keep the provider's retry instructions in the expandable transcript.
 /// Leave ordinary desktop errors and permission decisions alone.
 pub(super) fn failure_preview(reason: &str) -> Option<&str> {
+    // Only display field names from the public schema. Never surface a
+    // provider's free-form keys, values or error text as a correction.
+    for (op, hint) in [("inspect", INSPECT), ("place", PLACE)] {
+        if let Some(summary) = reason.strip_suffix(hint).and_then(|s| s.strip_suffix(' '))
+            && let Some(keys) = summary
+                .strip_prefix("Remove ")
+                .and_then(|s| s.strip_suffix(&format!(" from {op}.")))
+            && keys
+                .split(", ")
+                .all(|key| OPERATION_FIELDS.contains(&key) || key == "an unknown field")
+        {
+            return Some(summary);
+        }
+    }
     if reason == SAVE {
         Some(
             "Fiote needs to check the group again before saving. Your changes are still on the canvas.",
@@ -125,8 +150,30 @@ fn request(arguments: &Value) -> Result<Value, String> {
             }
             _ => true,
         });
-        if op == Some("inspect") && fields.get("subject").is_some_and(|s| !s.is_string()) {
-            return Err(format!("Invalid subject. {INSPECT}"));
+        let mut invalid = std::collections::BTreeSet::new();
+        for (key, value) in fields.iter() {
+            let key = key.as_str();
+            match key {
+                "op" => continue,
+                "revision" | "request_id" if value.is_string() => continue,
+                "subject" if op == Some("inspect") && value.is_string() => continue,
+                "name" if op == Some("place") && value.is_string() => continue,
+                _ => {}
+            }
+            invalid.insert(if OPERATION_FIELDS.contains(&key) {
+                key
+            } else {
+                "an unknown field"
+            });
+        }
+        if !invalid.is_empty() {
+            let (operation, hint) = if op == Some("place") {
+                ("place", PLACE)
+            } else {
+                ("inspect", INSPECT)
+            };
+            let fields = invalid.into_iter().collect::<Vec<_>>().join(", ");
+            return Err(format!("Remove {fields} from {operation}. {hint}"));
         }
     }
     // A model can ignore the advertised schema. In particular, an edit
@@ -174,18 +221,6 @@ fn request(arguments: &Value) -> Result<Value, String> {
             || allowed.contains(&key)
         {
             continue;
-        }
-        if let Some(operation @ ("inspect" | "place")) = op {
-            let field = match key {
-                "pieces" | "name" | "subject" | "group" | "receipt" | "page" => key,
-                _ => "an unknown field",
-            };
-            let hint = if operation == "inspect" {
-                INSPECT
-            } else {
-                PLACE
-            };
-            return Err(format!("Remove {field} from {operation}. {hint}"));
         }
         if op == Some("save") {
             return Err(SAVE.into());
@@ -573,6 +608,14 @@ mod tests {
         let err = request(&json!({"op":"inspect","name":"private name"})).unwrap_err();
         assert!(err.contains("Remove name") && err.ends_with(INSPECT));
         assert!(!err.contains("private name"));
+        let why = request(&json!({"op":"inspect","page":"private","pieces":[1],
+            "name":"secret","private field":"private value","second unknown":null}))
+        .unwrap_err();
+        assert_eq!(
+            failure_preview(&why),
+            Some("Remove an unknown field, name, page, pieces from inspect.")
+        );
+        assert!(why.ends_with(INSPECT) && !why.contains("private") && !why.contains("secret"));
         let placement = json!({"op":"place","name":"Demeter","revision":"abc"});
         let mut padded = placement.clone();
         padded["pieces"] = json!([]);

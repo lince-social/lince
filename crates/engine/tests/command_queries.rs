@@ -424,6 +424,50 @@ async fn waiting_query_does_not_hold_the_rule_lock_and_rechecks_pause_after_exec
 }
 
 #[tokio::test]
+async fn a_round_can_clear_a_failed_status_and_publish_a_fresh_retry() {
+    let engine = support::karma::engine().await;
+    let dir = tempfile::tempdir().unwrap();
+    let reading = dir.path().join("status");
+    let script = format!(
+        "cat '{}'",
+        reading.display().to_string().replace('\'', "'\\''")
+    );
+    let reader = command(&engine, &script).await;
+    let trigger = support::plain(&engine, "trigger", 0.0).await;
+    let target = support::plain(&engine, "round", 0.0).await;
+    support::declare_rule(
+        &engine,
+        &target,
+        Cadence::every_days(1),
+        &chrono::Utc::now().to_rfc3339(),
+        Some("query_command(@reader) + 0 * @trigger"),
+        Some(">=-1"),
+        Some("value"),
+        vec![Consequence::SetQuantity { value: None }],
+    )
+    .await;
+    for status in ["0", "-1", "0", "1", "invalid"] {
+        std::fs::write(&reading, status).unwrap();
+        engine.append_user(&trigger, 1.0).await.unwrap();
+        engine.run_due_effects().await.unwrap();
+        let latest = latest_reading(&engine).await;
+        if status == "invalid" {
+            assert_eq!(latest["current"], false);
+            assert!(latest["value"].is_null());
+        } else {
+            assert_eq!(latest["current"], true);
+            assert_eq!(
+                value(&engine, &target).await.parse::<f64>().unwrap(),
+                status.parse::<f64>().unwrap(),
+                "{}",
+                diagnostics(&engine).await
+            );
+        }
+    }
+    assert_ne!(reader, target);
+}
+
+#[tokio::test]
 async fn manual_retry_reuses_its_result_and_equal_samples_remain_distinct() {
     let engine = support::karma::engine().await;
     let reader = command(&engine, "printf 0").await;

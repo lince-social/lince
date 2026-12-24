@@ -2,8 +2,11 @@
 //! Values here describe field types only. No configuration, input, audio or
 //! credential is read while enumerating a service.
 use crate::{
-    acp, assistant, connection,
-    config::{Recipient, Request as Fiote, Secret, Settings, ThreadChoice, ThreadQuery},
+    acp, assistant,
+    config::{
+        ProjectPolicy, Recipient, Request as Fiote, Secret, Settings, ThreadChoice, ThreadQuery,
+    },
+    connection,
     speech::{ListeningMode, Mode, Request as Speech, endpoint, recognition, voice, wake},
 };
 use serde_json::{Value, json};
@@ -72,7 +75,7 @@ pub fn arguments() -> &'static Value {
             "AccountName" => AccountName {account:String, name:String},
             "ManualModel" => ManualModel {account:String, model:String},
             "RefreshModels" => RefreshModels {account:String},
-            "ThreadProject" => ThreadProject {record:String, thread:String, directory:PathBuf, access:String},
+            "ThreadProject" => ThreadProject {record:String, thread:String, directory:PathBuf, access:String, policy:Option<ProjectPolicy>},
             "BrowserStart" => BrowserStart {record:String, settings:Settings},
             "BrowserPoll" => BrowserPoll {record:String},
             "BrowserCancel" => BrowserCancel {record:String},

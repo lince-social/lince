@@ -1,12 +1,14 @@
 """The verifier must report partial driver output and continue the other suites."""
 
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import attempt
+import round_status
 import verify
 
 
@@ -70,6 +72,65 @@ class AttemptTests(unittest.TestCase):
             path = Path(folder) / "fiote-status.json"
             self.assertEqual(json.loads(path.read_text())["status"], "failed")
             self.assertEqual(attempt.reading(path, "local", 60), -1)
+
+
+@unittest.skipUnless(os.name == "posix", "Unix Command")
+class RoundTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.config = self.root / "checks.json"
+        self.sha = "a" * 40
+        self.spec = dict(revision=self.sha, run=51, attempt=1, checkout="repo",
+                         timeout_seconds=90, local=["desktop"], jobs=["Cell"],
+                         repository="example/lince")
+        self.config.write_text(json.dumps(self.spec))
+        self.folder = self.root / "rounds" / self.sha / "51"
+
+    def desktop(self, number, ok):
+        folder = self.folder / str(number) / "desktop"
+        folder.mkdir(parents=True, exist_ok=True)
+        with attempt.recording(folder, f"{self.sha}/51/{number}/desktop") as errors:
+            if not ok:
+                errors.append("failed")
+
+    def test_pending_waits_for_siblings_and_retries_retain_proof(self):
+        with patch.object(round_status.subprocess, "check_output", return_value=self.sha), \
+                patch.object(round_status, "actions") as jobs:
+            jobs.return_value = {"Cell": round_status.terminal(-1, "cancelled")}
+            self.assertEqual(round_status.observe(self.config), 0)
+            self.desktop(1, True)
+            self.assertEqual(round_status.observe(self.config), -1)
+            self.assertEqual(round_status.observe(self.config), -1)
+            jobs.assert_called_once()
+            first = self.folder / "1" / "result.json"
+            proof = first.read_bytes()
+            self.spec["attempt"] = 2
+            self.config.write_text(json.dumps(self.spec))
+            self.desktop(2, True)
+            jobs.return_value = {"Cell": round_status.terminal(1, "success", "https://example.org/job")}
+            pause = self.root / "paused"
+            pause.touch()
+            self.assertEqual(round_status.observe(self.config), 0)
+            pause.unlink()
+            self.assertEqual(round_status.observe(self.config), 1)
+            self.assertEqual(first.read_bytes(), proof)
+
+    def test_stale_attempt_ambiguous_job_and_expiry_cannot_pass(self):
+        row = dict(name="Cell", head_sha=self.sha, run_id=51, run_attempt=2, id=90,
+                   status="completed", conclusion="success")
+        with patch.object(round_status.subprocess, "run") as api:
+            api.return_value.stdout = json.dumps(row)
+            self.assertEqual(round_status.actions(self.spec, ["Cell"])["Cell"]["value"], -1)
+            row["run_attempt"] = 1
+            api.return_value.stdout = (json.dumps(row) + "\n") * 2
+            self.assertEqual(round_status.actions(self.spec, ["Cell"])["Cell"]["value"], -1)
+        with patch.object(round_status, "time", side_effect=[500, 600, 600]), \
+                patch.object(round_status, "actions", return_value={}), \
+                patch.object(round_status.subprocess, "check_output", return_value=self.sha):
+            self.assertEqual(round_status.observe(self.config), 0)
+            self.assertEqual(round_status.observe(self.config), -1)
 
 
 if __name__ == "__main__":

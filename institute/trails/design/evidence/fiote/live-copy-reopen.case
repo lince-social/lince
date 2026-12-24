@@ -1,0 +1,24 @@
+case fiote_live_copy_reopen
+after "fiote_live_copy"
+tags fiote
+output 1920x1080
+timeout 40
+patience 3
+data "fiote-live"
+relaunch
+wait for field "Editable text in Sand" showing 4
+expect field "Editable text in Sand" #1 value "Oat milk"
+expect field "Editable text in Sand" #3 value "Separate list"
+expect button "Workspace access" in "Fiote Castle" absent
+click button "Buy pears" #1
+wait for field "Editable text in Sand" showing 3
+click button "Buy pears" #2
+wait for field "Editable text in Sand" showing 2
+expect field "Editable text in Sand" #1 value "Oat milk"
+expect field "Editable text in Sand" #3 value "Separate list"
+click button "Buy pears" #2
+click button "Buy pears" #1
+wait for field "Editable text in Sand" showing 4
+expect field "Editable text in Sand" #2 value "Pears"
+expect field "Editable text in Sand" #4 value "Pears"
+snapshot "copies-reopened"

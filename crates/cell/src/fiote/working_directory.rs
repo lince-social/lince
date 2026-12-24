@@ -3,7 +3,7 @@
 use super::*;
 use fiote::{
     acp,
-    config::{Project, WorkingDirectory},
+    config::{Project, ProjectPolicy, WorkingDirectory},
 };
 use std::collections::BTreeSet;
 
@@ -31,6 +31,7 @@ impl Host {
         thread: &str,
         directory: PathBuf,
         access: String,
+        policy: Option<ProjectPolicy>,
     ) -> Result<(), String> {
         let path = self.project_path(record, thread)?;
         if !self.thread_participant(thread, record).await? {
@@ -38,6 +39,9 @@ impl Host {
         }
         self.prepare(record).await?;
         let _running = self.running.lock().await;
+        if policy.is_some() && (access != "policy" || !directory.as_os_str().is_empty()) {
+            return Err("Change project preferences separately from folder permissions.".into());
+        }
         if access == "inherit" {
             return match std::fs::remove_file(path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -47,15 +51,24 @@ impl Host {
         if self.load(record)?.is_some_and(|c| c.agent.is_some()) {
             return Err("Set the external agent's folders in its session.".into());
         }
-        let directory = if directory.as_os_str().is_empty() {
-            self.project(record, thread)?
-                .ok_or("Choose a project folder first.")?
-                .directory
+        let project = if directory.as_os_str().is_empty() {
+            let mut current = self
+                .project(record, thread)?
+                .ok_or("Choose a project folder first.")?;
+            if let Some(policy) = policy {
+                current.policy = policy;
+            } else {
+                current.access = access;
+            }
+            current
         } else {
-            directory
+            Project {
+                directory,
+                access,
+                policy: ProjectPolicy::default(),
+            }
         };
-        let project = validated_project(Project { directory, access })?;
-        save(&path, &project)
+        save(&path, &validated_project(project)?)
     }
 
     /// Resolve once so both the prompt and the tools use the same folder and access.
@@ -73,6 +86,7 @@ impl Host {
             .map(|(directory, _)| Project {
                 directory,
                 access: "commands".into(),
+                policy: ProjectPolicy::default(),
             }))
     }
 
@@ -254,5 +268,6 @@ fn validated_project(project: Project) -> Result<Project, String> {
     Ok(Project {
         directory: settings.directory,
         access: project.access,
+        policy: project.policy,
     })
 }

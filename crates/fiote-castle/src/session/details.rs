@@ -400,6 +400,90 @@ fn choosing_a_project_grants_commands_to_the_selected_thread() {
     );
 }
 
+/// Policy is separate from the provider's Thinking setting and from the
+/// folder grant. Save both draft choices in one request, never a new path.
+fn project_policy(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    record: &str,
+    thread: &str,
+    project: &Value,
+) {
+    let goals = [
+        ("requested", "Follow my request"),
+        ("investigate", "Investigate · read project files only"),
+        ("implement", "Implement and review the changes"),
+        ("verify", "Implement, check and repair"),
+        ("complete", "Complete through authorized delivery"),
+    ];
+    let limits = [
+        ("standard", "Standard · 128 requests · 1,000,000 tokens"),
+        ("focused", "Focused · 48 requests · 250,000 tokens"),
+        ("short", "Short · 12 requests · 50,000 tokens"),
+    ];
+    let policy = &project["policy"];
+    let goal = goals
+        .iter()
+        .position(|(value, _)| *value == text(policy, "goal"))
+        .unwrap_or_default();
+    let limit = limits
+        .iter()
+        .position(|(value, _)| *value == text(policy, "budget"))
+        .unwrap_or_default();
+    caption(
+        w,
+        parent,
+        &format!("{} · {}", goals[goal].1, limits[limit].1),
+    );
+    let (record, thread, panel) = (record.to_owned(), thread.to_owned(), p.clone());
+    settings::parts::closed(w, parent, "Coding preferences", move |w, parent| {
+        let body = operator_group(w, parent);
+        let target = w.signal(goal);
+        let budget = w.signal(limit);
+        caption(w, body, "How far to take coding tasks");
+        lince_controls::select(
+            w,
+            body,
+            "Coding goal",
+            goals.iter().map(|v| Arc::from(v.1)).collect(),
+            target,
+        );
+        caption(
+            w,
+            body,
+            "Investigate offers only file reading. Other choices restore the folder permissions shown above. Publishing still requires your authorization.",
+        );
+        caption(w, body, "Budget per reply");
+        lince_controls::select(
+            w,
+            body,
+            "Reply budget",
+            limits.iter().map(|v| Arc::from(v.1)).collect(),
+            budget,
+        );
+        caption(
+            w,
+            body,
+            "Summaries share the token budget and can bring total requests to twice the count shown. Usage can be missing or delayed. Limits pause work between requests and cannot guarantee a price.",
+        );
+        let (id, fiote) = (thread.clone(), record.clone());
+        panel.operator_button(w, body, "Save coding preferences", move |p, w| {
+            let (Some(a), Some(b)) = (w.peek(target), w.peek(budget)) else {
+                return;
+            };
+            p.call(
+                w,
+                "ThreadProject",
+                json!({
+                    "thread":id,"record":fiote,"directory":"","access":"policy",
+                    "policy":{"goal":goals[a].0,"budget":limits[b].0}
+                }),
+            );
+        });
+    });
+}
+
 /// **Folders**: the working folder and where it comes from, then **Browse** (the file picker;
 /// from the next reply, in every thread of the Fiote) and **Remove** for the Fiote's own folder.
 fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &FolderPick) {
@@ -466,6 +550,7 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
                 part,
                 "Changes apply to the next reply. Lince permissions are separate.",
             );
+            project_policy(p, w, part, &record, &thread, project);
         }
         caption(
             w,

@@ -29,7 +29,10 @@ pub trait Tool: Send + Sync {
 }
 
 #[derive(Default)]
-pub struct Registry(BTreeMap<String, Entry>);
+pub struct Registry {
+    entries: BTreeMap<String, Entry>,
+    pub(crate) policy: crate::config::ProjectPolicy,
+}
 
 enum Entry {
     Tool(Arc<dyn Tool>),
@@ -46,6 +49,21 @@ impl Entry {
 }
 
 impl Registry {
+    /// Freeze the effective grant and the turn policy together before dispatch.
+    pub fn for_thread_project(project: &crate::config::Project) -> Result<Self, String> {
+        // Build from an empty registry so a narrower grant cannot inherit
+        // another folder's commands or write tools.
+        let access = project.effective_access();
+        let mut active = Self::default();
+        active.register_project(
+            &project.directory,
+            matches!(access, "edit" | "commands"),
+            access == "commands",
+        )?;
+        active.policy = project.policy;
+        Ok(active)
+    }
+
     pub fn register_workspace(&mut self, directory: &Path) -> Result<(), String> {
         self.register_project(directory, true, true)
     }
@@ -63,19 +81,19 @@ impl Registry {
         workspace::register(self, directory, write)?;
         if commands {
             let command = RunCommand::new(directory)?;
-            self.0
+            self.entries
                 .insert(command.definition().name, Entry::Command(command));
         }
         Ok(())
     }
 
     pub fn register(&mut self, tool: impl Tool + 'static) {
-        self.0
+        self.entries
             .insert(tool.definition().name, Entry::Tool(Arc::new(tool)));
     }
 
     pub fn definitions(&self) -> Vec<ToolDefinition> {
-        self.0
+        self.entries
             .values()
             .map(|entry| entry.tool().definition())
             .collect()
@@ -91,7 +109,7 @@ impl Registry {
         arguments: Value,
         receipts: Option<&receipts::Receipts>,
     ) -> Value {
-        let result = match (self.0.get(name), receipts) {
+        let result = match (self.entries.get(name), receipts) {
             (Some(Entry::Command(command)), Some(receipts)) => {
                 command
                     .run_captured(arguments, Some(&receipts.command()))

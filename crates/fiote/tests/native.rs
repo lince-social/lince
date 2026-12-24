@@ -130,6 +130,11 @@ async fn native_subscription_streams_validates_contract_and_replays_namespaced_t
         assert_eq!(request["reasoning"]["effort"], "low");
         assert_eq!(request["tools"][0]["type"], "namespace");
         assert_eq!(request["tools"][0]["name"], "lince");
+        let functions = &request["tools"][0]["tools"];
+        assert!(functions[0].get("strict").is_none());
+        assert_eq!(functions[1]["name"], "lince_workspace");
+        assert_eq!(functions[1]["strict"], false);
+        assert_eq!(functions[1]["parameters"]["required"], json!(["op"]));
         assert_eq!(request["instructions"], "Use authorized Actions.");
         for field in [
             "max_output_tokens",
@@ -192,11 +197,18 @@ async fn native_subscription_streams_validates_contract_and_replays_namespaced_t
         description: "Read a Record".into(),
         schema: json!({"type":"object"}),
     };
+    let workspace = ToolDefinition {
+        name: "lince_workspace".into(),
+        description: "Check the workspace".into(),
+        schema: json!({"type":"object","required":["op"],"properties":{
+            "op":{"type":"string"},"name":{"type":"string"}
+        }}),
+    };
     let reply = provider
         .stream(
             "Use authorized Actions.",
             &[Message::User("Hello".into())],
-            std::slice::from_ref(&tool),
+            &[tool.clone(), workspace],
             &output,
         )
         .await

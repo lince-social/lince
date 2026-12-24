@@ -61,8 +61,10 @@ impl World {
         let handler = self.rows.handlers.entry(group).or_default();
         let previous = handler.key_mods.take();
         handler.key_mods = Some(Rc::new(move |w, n, key, mods, repeat| {
+            // Ignore lock state when matching Ctrl+C on desktop keyboards.
             if !matches!(key, 0x63 | 0x43)
-                || mods.0 != Mods::CTRL
+                || !mods.has(Mods::CTRL)
+                || mods.0 & (Mods::ALT | Mods::SHIFT | Mods::SUPER) != 0
                 || w.rows.semantics.get(&group).is_some_and(|s| s.secret)
             {
                 return previous

@@ -34,8 +34,15 @@ struct Banner {
     grant: Grant,
 }
 
+#[derive(Clone)]
+pub(super) struct TurnContext {
+    pub ws: Pid,
+    pub selected: BTreeSet<Pid>,
+    pub conversation: Option<Pid>,
+}
+
 struct Access {
-    subjects: RefCell<BTreeMap<String, (Pid, BTreeSet<Pid>)>>,
+    subjects: RefCell<BTreeMap<String, TurnContext>>,
     rows: RefCell<BTreeMap<Key, Banner>>,
     changed: Signal<u64>,
 }
@@ -59,7 +66,7 @@ fn bump(w: &mut World, s: &Access) {
 
 pub(crate) fn stop(w: &mut World, target: Option<(&str, &str)>) {
     if let Some((record, thread)) = target {
-        turn(w, (record.to_owned(), thread.to_owned()), true);
+        turn(w, (record.to_owned(), thread.to_owned()), true, None);
     } else if let Some(s) = w.ext::<Access>() {
         s.subjects.borrow_mut().clear();
         for (_, b) in std::mem::take(&mut *s.rows.borrow_mut()) {
@@ -74,7 +81,7 @@ pub(crate) fn stop(w: &mut World, target: Option<(&str, &str)>) {
 
 /// Freeze the user's selection at Send, before the first provider round trip.
 /// This is context for a local decision only, never permission in itself.
-pub(crate) fn turn(w: &mut World, key: Key, stop: bool) {
+pub(crate) fn turn(w: &mut World, key: Key, stop: bool, source: Option<ItemId>) {
     let s = state(w);
     if stop {
         if s.rows
@@ -82,7 +89,7 @@ pub(crate) fn turn(w: &mut World, key: Key, stop: bool) {
             .get(&key)
             .is_some_and(|b| b.pending.is_some())
         {
-            remove(w, &key, WorkspaceCall::STOPPED);
+            decline(w, &key, WorkspaceCall::STOPPED);
         } else if let Some(b) = s.rows.borrow_mut().get_mut(&key) {
             b.grant.interrupt();
             b.text = "Stopped · completed edits kept".into();
@@ -90,17 +97,26 @@ pub(crate) fn turn(w: &mut World, key: Key, stop: bool) {
         }
         return;
     }
+    s.subjects.borrow_mut().remove(&key.1);
     if let Some(ws) = crate::workspace::active(w) {
         let selected = w
             .ext::<lince_components::castles::Castles>()
             .and_then(|c| w.peek(c.selection))
             .unwrap_or_default();
         let map = w.ext::<crate::areas::Placed>();
-        let ids = selected
+        let conversation = source.and_then(|id| map.as_ref()?.pid_of(id));
+        let selected = selected
             .into_iter()
             .filter_map(|id| map.as_ref()?.pid_of(id))
             .collect();
-        s.subjects.borrow_mut().insert(key.1, (ws, ids));
+        s.subjects.borrow_mut().insert(
+            key.1,
+            TurnContext {
+                ws,
+                selected,
+                conversation,
+            },
+        );
     }
 }
 
@@ -125,8 +141,39 @@ pub(crate) fn switched(w: &mut World) {
     bump(w, &s);
 }
 
-pub(super) fn subject(w: &mut World, key: &Key) -> Option<(Pid, BTreeSet<Pid>)> {
+pub(super) fn subject(w: &mut World, key: &Key) -> Option<TurnContext> {
     state(w).subjects.borrow().get(&key.1).cloned()
+}
+
+/// A sketch grant cannot silently place a native Castle. Only this local
+/// decision can supply the conversation PID, never a tool argument.
+pub(super) fn offer_placement(
+    w: &mut World,
+    mut work: Work,
+    entry: crate::store::Entry,
+    send: tokio::sync::mpsc::Sender<Work>,
+) {
+    let access = state(w);
+    let anchor = access
+        .subjects
+        .borrow()
+        .get(&work.call.thread)
+        .filter(|turn| turn.ws == work.grant.ws)
+        .and_then(|turn| turn.conversation);
+    let Some(anchor) = anchor else {
+        return work.fail("Send the request from the Fiote Castle to place an item beside it.");
+    };
+    let workspace_name = work.grant.label.clone();
+    work.placement = Some((anchor, entry));
+    offer(
+        w,
+        Prompt {
+            work,
+            choices: Vec::new(),
+            workspace_name,
+            send,
+        },
+    );
 }
 
 pub(super) fn offer(w: &mut World, p: Prompt) {
@@ -164,10 +211,19 @@ pub(super) fn offer(w: &mut World, p: Prompt) {
             .get(&waiting)
             .is_some_and(|b| b.order == order && b.pending.is_some());
         if expired {
-            remove(w, &waiting, "Workspace request expired");
+            decline(w, &waiting, "Workspace request expired");
         }
     });
-    if let Some(old) = rows.insert(
+    if p.work.placement.is_some() {
+        let Some(current) = rows
+            .get_mut(&key)
+            .filter(|b| Arc::ptr_eq(&b.grant.live, &grant.live))
+        else {
+            return p.work.fail("Workspace access expired. Inspect again.");
+        };
+        current.order = order;
+        current.pending = Some(p);
+    } else if let Some(old) = rows.insert(
         key,
         Banner {
             who,
@@ -193,6 +249,29 @@ pub(super) fn status(w: &mut World, key: Key, grant: &Grant, text: String, sketc
         b.sketch = sketch;
     }
     bump(w, &s);
+}
+
+fn decline(w: &mut World, key: &Key, reason: &str) {
+    // Declining a new Castle leaves earlier sketch and Undo rights intact.
+    let s = state(w);
+    let mut rows = s.rows.borrow_mut();
+    if let Some(b) = rows.get_mut(key)
+        && b.pending
+            .as_ref()
+            .is_some_and(|p| p.work.placement.is_some())
+        && let Some(prompt) = b.pending.take()
+    {
+        if reason == WorkspaceCall::STOPPED {
+            b.grant.interrupt();
+        }
+        b.text = "Castle placement cancelled".into();
+        prompt.work.fail(reason);
+        drop(rows);
+        bump(w, &s);
+        return;
+    }
+    drop(rows);
+    remove(w, key, reason);
 }
 
 fn remove(w: &mut World, key: &Key, reason: &str) {
@@ -223,12 +302,32 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
         remove(w, key, "Request expired or workspace changed");
         return;
     }
-    b.grant.subject = choice.filter(|c| c.existing.is_none()).map(|c| c.pid);
-    b.grant.existing = choice.and_then(|c| c.existing.clone()).unwrap_or_default();
-    b.grant.editable = choice.is_some_and(|c| c.editable);
-    b.grant.label = choice.map_or_else(|| p.workspace_name.clone(), |c| c.title.clone());
-    p.work.grant = b.grant.clone();
-    b.text = "Inspecting…".to_owned();
+    if let Some((anchor, _)) = p.work.placement {
+        if !s
+            .subjects
+            .borrow()
+            .get(&key.1)
+            .is_some_and(|turn| turn.ws == b.grant.ws && turn.conversation == Some(anchor))
+        {
+            p.work
+                .fail("The conversation moved. Ask again from the intended Fiote.");
+            drop(rows);
+            bump(w, &s);
+            return;
+        }
+    } else {
+        b.grant.subject = choice.filter(|c| c.existing.is_none()).map(|c| c.pid);
+        b.grant.existing = choice.and_then(|c| c.existing.clone()).unwrap_or_default();
+        b.grant.editable = choice.is_some_and(|c| c.editable);
+        b.grant.label = choice.map_or_else(|| p.workspace_name.clone(), |c| c.title.clone());
+        p.work.grant = b.grant.clone();
+    }
+    b.text = if p.work.placement.is_some() {
+        "Placing Castle…"
+    } else {
+        "Inspecting…"
+    }
+    .into();
     if let Err(e) = p.send.try_send(p.work) {
         b.grant.revoke();
         b.text = "Desktop unavailable".to_owned();
@@ -415,10 +514,16 @@ fn banner(
         } else {
             "Inspect and visit tabs"
         };
-        let label = format!(
-            "{} asks to create, edit and save sketches · {} · {scope}",
-            b.who, p.workspace_name
-        );
+        let label = match p.work.placement {
+            Some((_, entry)) => format!(
+                "{} asks to place {} to the right of the Fiote that sent this request.",
+                b.who, entry.name
+            ),
+            None => format!(
+                "{} asks to create, edit and save sketches · {} · {scope}",
+                b.who, p.workspace_name
+            ),
+        };
         let name = look::label(w, row, look::BODY, look::INK, &label);
         w.semantics(
             name,
@@ -439,9 +544,17 @@ fn banner(
             p.choices.iter().cloned().map(Some).collect()
         };
         for choice in choices {
-            let pid = choice.as_ref().map(|c| c.pid);
+            let pid = choice
+                .as_ref()
+                .map(|c| c.pid)
+                .or_else(|| p.work.placement.map(|(anchor, _)| anchor));
             let label = choice.as_ref().map_or_else(
-                || "Allow here".to_string(),
+                || {
+                    p.work.placement.map_or_else(
+                        || "Allow here".to_string(),
+                        |(_, e)| format!("Place {}", e.name),
+                    )
+                },
                 |c| format!("Allow here · {}", c.title),
             );
             let k = key.clone();
@@ -537,7 +650,7 @@ fn banner(
                 .get(&k)
                 .is_some_and(|b| b.order == order)
             {
-                remove(w, &k, WorkspaceCall::DECLINED)
+                decline(w, &k, WorkspaceCall::DECLINED)
             }
         },
     );

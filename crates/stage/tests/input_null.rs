@@ -234,6 +234,71 @@ fn a_press_reaches_the_control_under_the_pointer_with_its_generation_and_focuses
 }
 
 #[test]
+fn context_click_opens_a_menu_but_a_right_drag_moves_the_item() {
+    let (mut stage, mut content, item) = start();
+    send_txn(&mut content, 1, 0, |t| {
+        t.items.push(ItemUpdate {
+            item,
+            hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect(
+                [0., 0., 200., 100.],
+                NodeRef(7),
+                3,
+                hit_flags::CLICK | hit_flags::DRAG | hit_flags::CONTEXT,
+                CursorShape::Text,
+            )]))),
+            ..Default::default()
+        })
+    });
+    on_screen(&mut stage, item, 1);
+    let right = |stage: &mut StageHandle, end: [f64; 2]| {
+        for (pos, kind) in [
+            (
+                [400., 240.],
+                PointerCtl::Press {
+                    button: button::RIGHT,
+                },
+            ),
+            (end, PointerCtl::Motion),
+            (
+                end,
+                PointerCtl::Release {
+                    button: button::RIGHT,
+                },
+            ),
+        ] {
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos,
+                kind,
+            });
+        }
+    };
+    right(&mut stage, [401., 240.]);
+    let is_menu = |ev: &UiEvent| {
+        matches!(ev, UiEvent::Pointer {
+        item: target, node: NodeRef(7), bind_gen: 3, kind: PointerKind::Context, ..
+    } if *target == item)
+    };
+    let clicks = events(&mut content, PATIENCE, is_menu);
+    assert!(clicks.iter().any(is_menu), "{clicks:?}");
+    assert!(!clicks.iter().any(|e| matches!(
+        e,
+        UiEvent::Pointer {
+            kind: PointerKind::Press { .. },
+            ..
+        }
+    )));
+    right(&mut stage, [430., 250.]);
+    wait(&mut stage, "right drag moves the item", |stage| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item, reply: tx });
+        rx.recv_timeout(PATIENCE).unwrap().unwrap().0 == [30., 10.]
+    });
+    assert!(!heard(&mut stage, &mut content).iter().any(is_menu));
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn the_wheel_zooms_by_1_2_per_step_around_the_pointer_over_the_background() {
     let (mut stage, _content, _item) = start();
     let p0 = stage.probe(0).expect("probe");

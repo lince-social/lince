@@ -123,6 +123,8 @@ pub enum PointerKind {
         delta: [f32; 2],
         steps: [f32; 2],
     },
+    /// An unmodified secondary click on a region that provides a menu.
+    Context,
     /// The press was taken over by a shell gesture (a drag that moves the item): forget it.
     Cancel,
 }

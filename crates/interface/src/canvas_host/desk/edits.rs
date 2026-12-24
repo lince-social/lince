@@ -205,10 +205,22 @@ pub(crate) fn free(scene: &Scene, ws: Pid, anchor: Option<Pid>, size: [f64; 2]) 
             let [x, y, _] = p.pos.to_units();
             [x + (p.natural[0] as f64 + size[0]) * 0.5 + 32., y]
         });
-    free_near(scene, ws, [x, y], size)
+    free_near(scene, ws, [x, y], size, Direction::Nearest)
 }
 
-fn free_near(scene: &Scene, ws: Pid, [x, y]: [f64; 2], size: [f64; 2]) -> [f64; 2] {
+#[derive(Clone, Copy, PartialEq)]
+enum Direction {
+    Nearest,
+    Right,
+}
+
+fn free_near(
+    scene: &Scene,
+    ws: Pid,
+    [x, y]: [f64; 2],
+    size: [f64; 2],
+    direction: Direction,
+) -> [f64; 2] {
     let space = &scene.workspaces[&ws];
     // A Castle often covers the camera centre. Find the first free space
     // along each axis, so a new sketch can sit beside it without jumping a
@@ -220,22 +232,28 @@ fn free_near(scene: &Scene, ws: Pid, [x, y]: [f64; 2], size: [f64; 2]) -> [f64; 
         .iter()
         .filter_map(|id| scene.placements.get(id))
     {
-        if matches!(p.content, Content::Area) {
+        if matches!(p.content, Content::Area) || (direction == Direction::Right && p.pin.is_some())
+        {
             continue;
         }
         let [px, py, _] = p.pos.to_units();
-        let dx = (size[0] + p.natural[0] as f64) * 0.5 + 16.;
-        let dy = (size[1] + p.natural[1] as f64) * 0.5 + 16.;
+        let [mut w, mut h] = p.natural.map(f64::from);
+        if direction == Direction::Right && p.orientation.is_some() {
+            w = w.hypot(h).hypot(f64::from(p.depth));
+            h = w;
+        }
+        let dx = (size[0] + w) * 0.5 + 16.;
+        let dy = (size[1] + h) * 0.5 + 16.;
         if (py - y).abs() < dy {
             across.push((px - dx, px + dx));
         }
-        if (px - x).abs() < dx {
+        if direction == Direction::Nearest && (px - x).abs() < dx {
             down.push((py - dy, py + dy));
         }
     }
     // Merge overlapping blocked intervals. Positions exactly on the outer
     // edge still have the 16-unit gap.
-    fn nearest(at: f64, mut spans: Vec<(f64, f64)>) -> f64 {
+    fn nearest(at: f64, mut spans: Vec<(f64, f64)>, direction: Direction) -> f64 {
         spans.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut run: Option<(f64, f64)> = None;
         for (lo, hi) in spans {
@@ -251,7 +269,7 @@ fn free_near(scene: &Scene, ws: Pid, [x, y]: [f64; 2], size: [f64; 2]) -> [f64; 
         }
         match run {
             Some((lo, hi)) if lo < at && at < hi => {
-                if at - lo < hi - at {
+                if direction == Direction::Nearest && at - lo < hi - at {
                     lo
                 } else {
                     hi
@@ -260,9 +278,12 @@ fn free_near(scene: &Scene, ws: Pid, [x, y]: [f64; 2], size: [f64; 2]) -> [f64; 
             _ => at,
         }
     }
-    let side = nearest(x, across);
+    let side = nearest(x, across, direction);
+    if direction == Direction::Right {
+        return [side, y];
+    }
     // On a landscape canvas there is usually more room on either side.
-    let vertical = nearest(y, down);
+    let vertical = nearest(y, down, direction);
     if (side - x).abs() <= (vertical - y).abs() * 1.5 {
         [side, y]
     } else {
@@ -351,7 +372,7 @@ fn arrange(
     }
     let width = columns.iter().map(|c| c[0] + GAP).sum::<f64>() - GAP;
     let height = columns.iter().map(|c| c[1]).fold(0., f64::max);
-    let [x, y] = free_near(scene, ws, origin, [width, height]);
+    let [x, y] = free_near(scene, ws, origin, [width, height], Direction::Nearest);
     let mut left = x - width / 2.;
     let mut starts = Vec::new();
     for [width, height] in columns {
@@ -367,6 +388,69 @@ fn arrange(
         placed[piece].pos = WorldPos::from_units([x, y, 0.]);
     }
     Ok(())
+}
+
+/// Store placement is intentionally separate from copying a saved sketch.
+/// Resolve exact public names and common "Demeter Sand" / "Demeter" shorthand.
+/// Never guess from a partial match or synthesize a multi-item placement.
+pub(super) fn store_castle(request: &Value) -> Result<crate::store::Entry, &'static str> {
+    let name = request["name"]
+        .as_str()
+        .ok_or("Choose a Store Castle")?
+        .trim()
+        .to_lowercase();
+    fn base(name: &str) -> &str {
+        name.strip_suffix(" castle")
+            .or_else(|| name.strip_suffix(" sand"))
+            .unwrap_or(name)
+    }
+    let mut matches = crate::store::KINDS.iter().filter(|e| {
+        e.group == lince_workspace::model::StoreGroup::Castles
+            && (e.kind == name || base(&e.name.to_lowercase()) == base(&name))
+    });
+    let entry = *matches
+        .next()
+        .ok_or("No built-in Castle with that name. Use the exact Store name.")?;
+    if matches.next().is_some() {
+        return Err("Several Castles match. Ask which Store entry to use.");
+    }
+    if matches!(
+        entry.kind,
+        crate::files::COMMAND | crate::records::RELATION | "kanban" | crate::fiote::KIND
+    ) || snapshot::protected_kind(entry.kind)
+    {
+        return Err("This Castle needs its own setup. Place it from the Store.");
+    }
+    Ok(entry)
+}
+
+/// Keep the requested direction even if the immediately adjacent spot is
+/// occupied. No other placement is moved or exposed to the provider.
+fn place_right(
+    scene: &Scene,
+    ws: Pid,
+    anchor: Pid,
+    entry: &crate::store::Entry,
+) -> Result<NewItem, String> {
+    let source = scene
+        .placements
+        .get(&anchor)
+        .filter(|p| {
+            p.workspace == ws
+                && kind(p) == Some(crate::fiote::KIND)
+                && p.pin.is_none()
+                && p.room.is_none()
+                && p.orientation.is_none()
+        })
+        .ok_or("The sending Fiote must be on this flat workspace. Send the request again there.")?;
+    let [cx, y, _] = source.pos.to_units();
+    let size = entry.size.map(f64::from);
+    let start = cx + (f64::from(source.natural[0]) + size[0]) / 2. + 32.;
+    let [x, y] = free_near(scene, ws, [start, y], size, Direction::Right);
+    let mut item = crate::store::native_item(entry);
+    item.placement.workspace = ws;
+    item.placement.pos = WorldPos::from_units([x, y, 0.]);
+    Ok(item)
 }
 
 fn add(n: NewItem) -> SceneOp {
@@ -395,6 +479,12 @@ impl Session {
         for (name, id) in &self.pieces.ids {
             hash.update(name.as_bytes());
             hash.update(fingerprint(scene, *id).as_bytes());
+        }
+        for id in &self.pieces.placed {
+            hash.update(&id.0.to_le_bytes());
+            if let Some(p) = scene.placements.get(id) {
+                hash.update(format!("{:?}", (p.workspace, p.pos, p.natural, kind(p))).as_bytes());
+            }
         }
         for id in self.pieces.groups.values() {
             hash.update(format!("{:?}", scene.groups.get(id)).as_bytes());
@@ -895,6 +985,17 @@ impl Session {
             let ops = match op {
                 "edit" => self.plan(scene, &mut pieces, r["pieces"].clone())?,
                 "add" => self.copy(scene, library, &mut pieces, r)?,
+                "place" => {
+                    let (anchor, entry) = work
+                        .placement
+                        .ok_or("Confirm this Store placement first.")?;
+                    if store_castle(r)? != entry {
+                        return Err("The requested Castle changed. Ask again.".into());
+                    }
+                    let item = place_right(scene, self.grant.ws, anchor, &entry)?;
+                    pieces.placed.insert(item.placement.pid);
+                    vec![add(item)]
+                }
                 "undo" => {
                     let id = r["receipt"].as_str().ok_or("Choose the edit receipt")?;
                     let prev = self
@@ -920,6 +1021,9 @@ impl Session {
                         .ids
                         .retain(|_, pid| check.placements.contains_key(pid));
                     pieces
+                        .placed
+                        .retain(|pid| check.placements.contains_key(pid));
+                    pieces
                         .written
                         .retain(|pid, _| check.placements.contains_key(pid));
                     pieces
@@ -928,7 +1032,7 @@ impl Session {
                     undo = Some(id);
                     prev.inverse.iter().map(|v| v.op.clone()).collect()
                 }
-                _ => return Err("Choose inspect, navigate, edit, save, add or undo".into()),
+                _ => return Err("Choose inspect, navigate, edit, place, save, add or undo".into()),
             };
             let mut after = scene.clone();
             let mut refresh = BTreeSet::new();
@@ -980,6 +1084,15 @@ impl Session {
                 "add" => "Copy added",
                 _ => "Sketch updated",
             });
+            if let Some((_, entry)) = work.placement
+                && result["verified"] == true
+            {
+                result["status"] = json!(format!(
+                    "Placed {} to the right of the conversation",
+                    entry.name
+                ));
+                result["placed"] = json!({"name":entry.name, "kind":entry.kind, "side":"right"});
+            }
             result["flushed"] = json!(flushed);
             result
         };

@@ -155,6 +155,7 @@ fn castle(w: &World, item: ItemId) -> Option<Rc<Panel>> {
 }
 /// The thread a Fiote Castle shows: it answers for the Castle's own panel.
 struct CastleAgent {
+    item: ItemId,
     panel: Rc<Panel>,
     source: Option<Text>,
     /// The adapter's uid ↔ id map: a message's uid for what waits on it.
@@ -177,7 +178,7 @@ fn waits(
 impl lince_boards::threads::ThreadAgent for CastleAgent {
     fn workspace_turn(&self, w: &mut World, stop: bool) {
         if self.source.is_none() {
-            crate::canvas_host::desk::turn(w, self.panel.target(), stop);
+            crate::canvas_host::desk::turn(w, self.panel.target(), stop, Some(self.item));
         }
     }
     fn watch(&self, _: &mut World) {}
@@ -250,7 +251,7 @@ struct ThreadAgent {
 impl lince_boards::threads::ThreadAgent for ThreadAgent {
     fn workspace_turn(&self, w: &mut World, stop: bool) {
         if self.source.is_none() {
-            crate::canvas_host::desk::turn(w, self.panel.target(), stop);
+            crate::canvas_host::desk::turn(w, self.panel.target(), stop, None);
         }
     }
     fn workspace_access(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
@@ -538,6 +539,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         move |w, item, record, thread| -> Option<Rc<dyn lince_boards::threads::ThreadAgent>> {
             if let Some(panel) = castle(w, item) {
                 return Some(Rc::new(CastleAgent {
+                    item,
                     panel,
                     source: w.cell_source(item).cloned(),
                     uids: records.clone(),

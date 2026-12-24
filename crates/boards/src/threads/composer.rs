@@ -909,7 +909,16 @@ pub(super) fn send(w: &mut World, st: &Rc<St>) {
             literal,
         }
     };
-    if let Some(agent) = w.peek(st.agent).flatten() {
+    // A new conversation submits its first message while mounting. The
+    // reactive write to st.agent can still be pending in that same turn.
+    let agent = w.peek(st.agent).flatten().or_else(|| {
+        if !st.single {
+            return None;
+        }
+        let host = w.ext::<super::AgentHost>()?;
+        (host.0)(w, st.item, st.def.record, thread)
+    });
+    if let Some(agent) = agent {
         agent.workspace_turn(w, false);
     }
     writing(w, st, false);

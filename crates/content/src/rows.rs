@@ -159,6 +159,7 @@ pub type TextHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, &st
 
 /// The pointer entered (`true`) or left (`false`) the node's region (`hit_flags::HOVER`).
 pub type HoverHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, bool)>;
+pub type ContextHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, Option<[f32; 2]>)>;
 
 /// Pasted data a field takes besides text (a composer's picture): the types it asks the
 /// clipboard for, in preference order, and what it does with the data of one of them, given its
@@ -188,6 +189,9 @@ pub struct Handlers {
     pub key_mods: Option<KeyModsHandler>,
     /// A tooltip the Stage shows for the region after a hover or a keyboard focus.
     pub tooltip: Option<Arc<str>>,
+    /// A context menu for this node and its descendants. The callback receives
+    /// the hit node and the position within it, or no position for a keyboard request.
+    pub context: Option<ContextHandler>,
     /// A press with its point (a code view's caret).
     pub press: Option<PressHandler>,
     /// Typed text and input-method commits while the node has focus, after `key_mods` and `key`

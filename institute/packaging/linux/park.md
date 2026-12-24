@@ -2,9 +2,9 @@
 
 Lince has one interface. `lince` opens it in a window; Park is the same interface as the desktop session: `lince --park` runs it on the displays themselves (`crates/host-drm`) with its own Wayland compositor (`crates/compositor`), which shows other programs' windows beside Lince's and starts Xwayland for X11 programs. `lince --park-nested` runs the same session in a window inside the current desktop. Both start the interface's library (`lince_interface::product`, `crates/interface`) on Lince's own data directory and Cell.
 
-The interface links Wayland and Vulkan system libraries: build it inside `nix develop .#interface`, or install the Nix package below. Nothing of the interface has been run yet; its state is written down in `crates/interface/HANDOFF.md` and `crates/compositor/HANDOFF.md`.
+The interface links Wayland and Vulkan system libraries. Build it inside `nix develop .#interface` or install the Nix package below.
 
-Current performance and correctness checks are tracked in the [Park plan](../../trails/lince/park/Park.lingua).
+See the [Park plan](../../trails/final/Park.md) for the display procedure and the [physical checks](../../trails/slop/Park.md) for remaining work.
 
 ## Start a session
 

@@ -25,4 +25,4 @@ Open work across Lince. Start with the next feature that has results or a check 
 
 ## Reference material
 
-[Design primitives](design/design-primitives.md) describe the shared controls and Laboratory checks. [Design](Design.md) holds the component tasks and live sessions. The [Ailuros specification](../reference/ailuros/Ailuros.lingua) and [delivery contract](../reference/ailuros/Delivery.lingua) supply the test inventory. [Geist acceptance](../../../crates/cell/GEIST-ACCEPTANCE.md) defines the evidence required for the audit.
+[Design primitives](design/design-primitives.md) describe the shared controls and Laboratory checks. [Design](Design.md) holds the component tasks and live sessions. The [Ailuros specification](../reference/ailuros/Ailuros.lingua) and [delivery contract](../reference/ailuros/Delivery.lingua) supply the test inventory. The [Park procedure](Park.md#park) defines the evidence required for the Geist audit.

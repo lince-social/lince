@@ -1,6 +1,6 @@
 # Fiote · Deferred checks
 
-[Current Design work](Design.md#plan) · [Field guide](30-Direction.md) · [Open checks](#remaining) · [Calls](#call-checks) · [Personal workflow](#personal-workflow) · [Evidence](#results)
+[Final plan](Final.md#plan) · [Current Fiote checks](Final.md#fiote-round) · [Field guide](30-Direction.md) · [Open checks](#remaining) · [Calls](#call-checks) · [Personal workflow](#personal-workflow) · [Evidence](#results)
 
 Fiote is ready for day-to-day use. Resume a check when its account, project or device is relevant. All can wait while the [shared design work](Design-System.md) proceeds. Reopen implementation work only for a concrete failure or an agreed change.
 
@@ -8,7 +8,7 @@ Fiote is ready for day-to-day use. Resume a check when its account, project or d
 
 ## What still needs a real session
 
-- [ ] **Co-edit a component.** Fold this into the [Organ session](Design.md#acceptance). With the intended signed-in model, create two notes and a grouped sketch beside the original, edit one note and move a piece by hand, then request a second change. Verify the result on the canvas, save, add a copy, reopen and try each control independently. Check interruption, stale edits and selective undo. Record any manual repair.
+- [ ] **Co-edit a component.** Fold this into the [Organ session](Final.md#acceptance). With the intended signed-in model, create two notes and a grouped sketch beside the original, edit one note and move a piece by hand, then request a second change. Verify the result on the canvas, save, add a copy, reopen and try each control independently. Check interruption, stale edits and selective undo. Record any manual repair.
 - [ ] **Repeat the failed live list revision.** Use the [list](evidence/fiote/live-list.case.in) and [reopen](evidence/fiote/live-list-reopen.case) with a real local model. Keep the human edit “Oat milk” while changing Apples and its button to Pears and Buy pears. The earlier model made the right edits, tried to undo the human change and ended with a misleading failure. Record actual edits, time to the final reply, any extra writes, button targets and the result after restart. A stopped retry loop alone does not establish success.
 - [ ] **Check account recovery.** Browser sign-in, model selection and conversation worked for the owner. On the next real account change, verify the saved model after restart, the new thread’s choice and the older thread’s override. If the service rejects a retired model, check that repairing it and choosing **Ask again** reuses the original message once. Repeat with a non-OpenAI service when available.
 - [ ] **Compare coding on real projects.** In disposable copies of Lince and another repository, give native Fiote and an installed, authenticated agent the same investigation and small change. Confirm the chosen account, folder, model, repository instructions and grants after restart. Compare a read-only refusal, the patch, command output, failed test, fix and rerun. A neighboring thread must retain its own access. Capture only redacted results.

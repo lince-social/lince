@@ -1,38 +1,63 @@
-# Design in Lince
+# Final
 
-[Next work](Design-System.md#selection) · [Laboratory design system](Design-System.md#laboratory) · [Ailuros validation](#ailuros) · [184 components](31-Index.md) · [90 design terms](#start) · [Earlier results](#small-fixes) · [Later sessions](#in-lince) · [Deferred work](#later)
+[Rotation](#plan) · [Fiote](#fiote-round) · [Design](#design-round) · [Geist](#geist-cleanup) · [Ailuros](#ailuros) · [Shared desktop checks](#desktop-round) · [Sessions with the owner](#later) · [Park, last](#park)
 
 <a id="plan"></a>
 
 ## Work order · 24 December 2026
 
-**Next, fix the shared controls.** Start with [selected text and keyboard focus](Design-System.md#selection). Three of the four presets have recorded selection contrast below the shared minimum. The existing regression test allows those low values. This is a concrete problem we can address from the code and tests alone.
+**Start with Fiote’s rendered settings and desktop cases. Then verify the Laboratory design system.** Collect the Ailuros and Geist results as they finish. A release build supplies the program for testing. Each feature still needs its own evidence.
 
-| When | Work | What closes it |
+| Feature | Latest evidence | Next batch |
 |---|---|---|
-| Now | [Design primitives and guidelines](Design-System.md#controls) | Correct recurring failures in readability, labels, units, sizing, text, input and feedback. Keep a small regression test for each shared rule. |
-| As the first controls are ready | [Design system in Laboratory](Design-System.md#laboratory) | A developer can find, exercise and reuse the actual control and reproduce its failure in isolation. Begin with a dropdown and a labelled field. |
-| Across Lince | [Adopt the shared fixes](Design-System.md#adoption) | Check two different consumers first, then follow each shared helper through the [component index](31-Index.md). Record exceptions and unresolved decisions. |
-| Every Ailuros fix or shared change that reaches it | [Five open checks and all 360 earlier passes](#ailuros) | Rerun the full suite on the same revision as the release. Reopen regressions immediately. Finish when a single round accounts for all 365 passing items. |
-| Later, together | [Component composition](#in-lince) | Start with [Organ](#pilot). Compare alternatives only for decisions that depend on how people use the component. Then follow the [component order](#sequence). |
+| [Fiote](#fiote-round) | [Last dedicated run](https://github.com/lince-social/lince/actions/runs/51496012035) at `e36a4d1cc` passed 31 logic cases and 66 of 68 rendering cases. The provider test and two size expectations [changed afterwards](https://github.com/lince-social/lince/commit/4b0632282cbf3c08cdd1e04ac3da720168000340). | Check the two themes first, then cover settings, keyboard navigation, workspace placement, refusal, Undo and restart with a scripted provider. |
+| [Design](#design-round) | The [Laboratory catalogue](../../../crates/interface/src/driver/panel/design_system.rs) and ten example cases are in source. The older 27-case result predates them. | Exercise all ten examples and the shared controls in real callers. Check all 37 Design cases on the current desktop, including the 14 shared with Fiote. |
+| [Geist](#geist-cleanup) | [Focused](https://github.com/lince-social/lince/actions/runs/51609072564) and [integration](https://github.com/lince-social/lince/actions/runs/51609066839) at `01c748e89`. One local desktop test failed to communicate with the worker. | Compare the local failure with the interface job. Repair reproducible failures together. Verify the four reports from one successful integration attempt. |
+| [Ailuros](#ailuros) | [Full tests](https://github.com/lince-social/lince/actions/runs/51599900876) and [release](https://github.com/lince-social/lince/actions/runs/51599885160) at `389411820`. Last reconciled count was 360 of 365. | Collect every group and compare the five open items with the [handoff](../ailuros/Delivery.md). Include the subsequent breadboard change in the next complete round. |
 
-**The dividing line.** An unreadable selected option, two labels for one answer or a discarded draft can be corrected against an existing promise. Choosing which Organ destinations to hide, how to arrange a Record or where a comparison belongs requires a design decision. Capture the smallest example of that question and keep working through the independent fixes.
+**Available without a new build.** The [Ailuros cases job](https://github.com/lince-social/lince/actions/runs/51599900876/job/159485919891) published `ailuros-binaries-cases` at `389411820`. That revision already includes the Fiote expectation fixes and all ten Laboratory examples. Check the executable’s features and use it for early reproductions. The [older Fiote interface](https://github.com/lince-social/lince/actions/runs/51496012035/job/159142992211) is useful for the original failures. Recheck against the [newer release](https://github.com/lince-social/lince/actions/runs/51609048773) because the shared popup changed again.
 
-Use the [design system plan](Design-System.md) for active tasks. The [original review](Design.lingua), [17 December HTML snapshot](Design.html), measurements and screenshots document earlier builds. Verify a finding against the current implementation before scheduling it. The [glossary](#start) explains what to look for, and [chapter 30](30-Direction.lingua) collects ideas to try.
+### How to take a turn
+
+1. **Collect before building.** Read the last completed jobs, local logs and available binaries. Match the revision, attempt, profile and features. Reuse a matching binary for any remaining scenarios. Keep the first failure alongside retries.
+2. **Take the next ready feature.** After Fiote, visit Design, Geist and Ailuros in turn. Skip a batch that already has the required check or binary underway. On the next pass, pick up completed failures before starting new work. If only a subset is running, continue independent checks.
+3. **Group fixes by cause.** Reproduce failures in disposable data, keep testing unaffected routes and compare the result with the expected behavior. Record the smallest regression case. Repair agreed issues together and flag choices that need the owner.
+4. **Push and switch.** Record the commit, local results, workflow links, outstanding evidence and next action in the row above. Start the missing checks on that commit. While they run, switch to the next ready feature. If every remaining batch is waiting, leave the handoff here.
+5. **Close on evidence.** A skipped case, an earlier binary or a green build alone leaves its check open. Credit a shared result to both features only when it covers the same behavior on the same revision. Reopen regressions against the original requirement.
+
+<a id="fiote-round"></a>
+
+### Fiote · Settings, conversation and workspace
+
+- [ ] **Verify the repaired expectations.** The [provider test](https://github.com/lince-social/lince/actions/runs/51496012035/job/159142991832) still expected a borderless secondary button. The revised test now passes locally with all 43 Castle tests. In the [rendering job](https://github.com/lince-social/lince/actions/runs/51496012035/job/159142992211), the microphone button measured 32.3 px in Moss and 34.9 px in Comfy Pink. The old expectations were 30 and 33 px. Check the [preset calculation](evidence/fiote/review.py), visible labels, hit areas and subsequent steps in all four themes.
+- [ ] **Verify the current workflow.** Run the [six Fiote jobs and separate desktop trial](../../../.github/workflows/fiote.yml) on the same revision. Check the last recipient at narrow widths, repeat press, Escape, focus return, failed sign-in recovery and per-thread project permissions. Keep live accounts and devices for [separate sessions](Fiote.md#remaining).
+- [ ] **Recheck the Demeter request.** [Inspection and placement](../../../crates/cell/src/fiote/workspace_tool.rs) already exist. Replay the original request with unexpected fields and a retry. Confirm one real Castle to the right of the conversation, unchanged neighbors, independent readback, refusal without changes and selective Undo. Keep the [local-model trial](evidence/fiote/live-placement.case.in) separate from scripted results.
+
+<a id="design-round"></a>
+
+### Design · Verify the shared controls
+
+- [ ] **Exercise the [ten Laboratory examples](Design-System.md#laboratory).** Start with dropdown selection, focus, hover and Escape across all presets. Check the rendered output, keyboard behavior and local reset. Then cover fields, actions, text, sliders, color, dates, rows, popups and progress.
+- [ ] **Check adoption.** Follow each [shared rule](Design-System.md#controls) into two different callers, starting with the Protein filter and Theme menu. Check custom popups separately. Record any exception, replay, affected callers and remaining visual decision in the [adoption table](Design-System.md#adoption). A shared change that reaches Ailuros also needs the [full Ailuros round](#ailuros-every-round).
+
+Use the [184-component index](31-Index.md), [90 design terms](#start) and [existing safeguards](#small-fixes) to find examples. The [original review](Design.lingua), [17 December snapshot](Design.html) and [ideas](30-Direction.lingua) describe earlier builds. Reproduce a finding on the current implementation before scheduling a repair. Fix unreadable selection, duplicate labels or a lost draft independently. Reserve choices about what to show, group or emphasize for [composition](#in-lince).
+
+<a id="desktop-round"></a>
+
+### Shared desktop checks
+
+- [ ] **Verify the combined application.** The last [Testing run](https://github.com/lince-social/lince/actions/runs/50924964935) passed the Design tests. Both desktop jobs lost keyboard focus on Fiote’s Advanced button. Check that path on debug and release along with the [desktop suites](../../../.github/test-linux.sh). Use the [Testing workflow](../../../.github/workflows/testing.yml) with a matching release run when available. Its broader checks cover components, engine, Store and maps. Track a new failure under the feature that owns it.
 
 <a id="later"></a>
 
-### Deferred work and when to resume
+### Sessions and prerequisites
 
-| Return when | Work to finish | Evidence to leave |
-|---|---|---|
-| A signed-in model is beside a real design task | [One workspace trial](#acceptance) during the Organ pilot | Preserve a manual change through a second request, save a copy and check both after reopening. |
-| A particular provider, agent, automation or device is available | [Fiote follow-ups](Fiote.md#remaining) | Close the matching real integration check independently. |
-| The Geist verification session resumes | [Software record](#geist-cleanup) | Verify the replacement integration run and archive the four receipts. |
-| The reference machine is available for an uninterrupted comparison | [Ailuros measurements](#ailuros-measurements) | Use the downloaded programs from the [full regression round](#ailuros-every-round). Keep the [physical and builder trials](../ailuros/Trials.lingua) separate. |
-| The reference laptop is reserved | [Physical Park measurements](#park) | Measure responsiveness, media and resource use separately from software results. |
-
-None of these requires pausing the shared design work.
+| Resume when | Work to finish |
+|---|---|
+| The owner is ready for component decisions | Start with the [Organ pilot](#pilot) and the [signed-in workspace trial](#acceptance). Preserve a manual change across a second request, save a copy, reopen and verify both. Continue in [component order](#sequence). |
+| The relevant integration is available | [Fiote](Fiote.md#remaining) has real model, project, account and interruption trials. [Client pairing and automation](Fiote.md#pairing-check) and [voice and calls](Fiote.md#call-checks) have separate prerequisites. Personal installation is a separate choice. |
+| The reference machine is free of competing workloads | Complete the [Ailuros measurements](#ailuros-measurements) with matched installations. Retain the separate [physical and builder trials](../ailuros/Trials.lingua). |
+| **Last, only after the owner explicitly requests Park** | [Physical display measurements](#park). Leave the build, reservation and measurements on hold even if the machine is free. |
 
 <a id="small-fixes"></a>
 
@@ -1262,15 +1287,19 @@ Bring only the open composition questions into the [native session](#desk). If a
 
 <a id="deferred-geist"></a>
 
-## C · Geist software verification and deferred Park checks
+## C · Geist software verification
 
-The Geist work has a separate owner and schedule. Keep the software record and the hardware results independent. Neither blocks the design system or the component sessions.
+Keep the software receipts separate from the [physical Park session](#park). Either can be reviewed independently.
 
 <a id="geist-cleanup"></a>
 
 ### Integration review and verification record
 
-- [ ] **Verify the new integration run.** Keep the 17 retired Geist plan files out of the active queue. Close this item when the current revision passes the complete software audit. Physical measurements have their own schedule below.
+- [ ] **Verify the new integration run.** Keep the 17 retired Geist plan files out of the active queue. Close this item when the current revision passes the complete software audit. Keep the focused results as supporting evidence.
+
+**Current batch.** [Focused verification](https://github.com/lince-social/lince/actions/runs/51609072564) and [integration with acceptance](https://github.com/lince-social/lince/actions/runs/51609066839) target `01c748e89`, attempt 1. This includes the three prototype cases and a mounted thread in the permissions fixture. The earlier integration at `e42772602` was superseded.
+
+**Local handoff.** All 18 Geist Cell tests and five targeted Fiote tests passed. The interface run passed 97 tests, failed one and ignored ten. The coding preferences test passed. In [attached desktop coverage](../../../crates/interface/src/geist/coverage_tests/design_tests.rs), the preview connection reset and the Keep review worker exited before confinement. Check the worker executable, environment and first failing request against the [interface job](https://github.com/lince-social/lince/actions/runs/51609072564/job/159516511972). Use `target/geist-review-Fka9JD0o/local.log` and `reviews.log` while available. Diagnose this separately from the Laboratory control examples.
 
 The original [integration run, attempt 1](https://github.com/lince-social/lince/actions/runs/50059476967/attempts/1) at `b401b78b4b9386234283d7464b34b38dccfc0b26` passed all five jobs. Its [companion check](https://github.com/lince-social/lince/actions/runs/50059483333) recorded 27 passing contracts. The original archives expired before the four receipts could be verified independently.
 
@@ -1278,33 +1307,21 @@ The [24 December focused run, attempt 1](https://github.com/lince-social/lince/a
 
 The [Cell owner reports](https://github.com/lince-social/lince/actions/runs/51600004040/job/159486170529) and [desktop reports](https://github.com/lince-social/lince/actions/runs/51600004040/job/159486169842) together covered 2,306 of 2,309 declared operations before the correction. The intermediate [integration run](https://github.com/lince-social/lince/actions/runs/51606041982) and [focused run](https://github.com/lince-social/lince/actions/runs/51606047382) at `e42772602` precede the three new prototype cases. Verify staging, cancellation and rail splitting through the engineering worker, including refusal and reopening the resulting bench.
 
-Run [Geist integration](../../../.github/workflows/geist.yml) on main with acceptance enabled. After it succeeds, set `run` and `revision` to its numeric run ID and full commit hash. From the repository root, use the [verified downloader](../../../.github/scripts/geist_download.py).
+After [integration](../../../.github/workflows/geist.yml) succeeds with acceptance enabled, use the [verified downloader](../../../.github/scripts/geist_download.py) from the repository root. The identifiers below belong together. Replace both for a new revision.
 
 ```sh
+run=51609066839
+revision=01c748e8956ff5c39f3c6c85089c82c9b1589fc9
 python3 -IB .github/scripts/geist_download.py "$run" audit "$revision"
 ```
 
 Retain the four archive receipts and `audit.json` under `target/geist-audit/`. Record the run link, attempt, revision and receipt hashes here. Require all 27 original contracts to pass with none skipped, all 16 groups to have passing evidence, complete software and native coverage, no unresolved source or case gaps and zero optimized and desktop differences. A missing or mixed attempt requires a fresh complete run. Keep the original run links when recording a correction.
 
-<a id="park"></a>
-
-### Park verification on the physical display
-
-- [ ] **Deferred until a dedicated Park session.** These are the three [display checks in chapter 24](24-Verification.lingua). Use Park’s presentation timestamps for the changed scene. Keep these results separate from the [offscreen Niri rehearsals](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements).
-
-Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **7–9 uninterrupted hours**. Select a 1920 × 1080 output at 60 Hz and scale 1. Stop other work and downloads. Verify the revision and SHA-256 of the [Actions display build](../../../.github/workflows/geist-display.yml) before starting. Follow the [full display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.
-
-| What the user should see | How to verify it | When it passes |
-|---|---|---|
-| **Motion and controls stay responsive.** | Pair passive and enabled scenes at 1, 10 and 100 copies. Use five pairs per scale with 10 s warm-up and 60 s measured per run. Check live controllers as well as playback. Switch views cold, then repeat 100 times warm and 100 with background queries. | At least 99% of distinct targets land on time. Total median Stage CPU and the added median cost each stay within 1 ms per frame. Scripted press to flip stays within 33 ms at p95 for both the initial response and the changed scene. Report host presentation separately. Background queries raise elapsed time by at most 25%. |
-| **A preview or accepted change appears promptly.** | Send 600 generated 1080p frames with stereo audio in each mode (single, multiple, stalled and hidden). Time cached previews at 10,000, 100,000 and 1 million placements. Alternate Keep result and Undo. Separate the cold operation from 100 warm samples. | In each unstalled visible run, at least 594 of 600 frames meet the deadline and capture to display is at most 50 ms at p95. All four modes deliver five ordered effects each without audio gaps. The hidden view uploads no picture. Cached previews appear within 100 ms at p95. Record press to visible adoption separately from storage acknowledgement. |
-| **Closing a view frees resources and idle scenes sleep.** | Alternate Welcome and Train swing across ten opens and closes. Compare the last six with the first four, separating open and closed states. Compare a quiet minute with another while 1,000 greetings wait. | Application peak stays within 8,192 MiB. Check process RSS, active GPU memory and committed GPU memory separately. Each stays within 1.25× its warm peak. Closed views release camera targets and worker leases with no growth in live items, rows or file descriptors. Waiting adds no frontend wakes, frames or policy evaluations. All 1,000 greetings activate when due and none remain after cancellation. |
-
-Keep the verified build manifest, machine description, `summary.json` and per-case traces under `target/`. Check that all 375 cases ran with `reference=true`. Report the worst repetition at each scale. A skipped target still counts. Leave any failed, missed or unmeasured check open and retain the original evidence alongside the rerun.
-
 <a id="ailuros"></a>
 
 ## D · Ailuros validation and repairs
+
+**Current batch.** Reconcile [51599900876](https://github.com/lince-social/lince/actions/runs/51599900876) with [release 51599885160](https://github.com/lince-social/lince/actions/runs/51599885160) on `389411820`. The cases, scale-audit and scale-release binaries are already available for independent review. Collect the remaining authoring, installed and CAD results as they finish. [The later rail change](https://github.com/lince-social/lince/commit/01c748e8956ff5c39f3c6c85089c82c9b1589fc9) needs a fresh complete round on a revision that includes it. The Geist worker tests cover only part of that change.
 
 **Run all 365 every round.** The [last reconciled record](../ailuros/Delivery.md) had 360 validated items and five coded items awaiting evidence. The five below are the outstanding work on that revision. Any of the other 360 can return to the repair queue. This section orders the work. The [Ailuros pages](../ailuros/Delivery.lingua) own the marks and the [verification map](../../../crates/interface/verification/ailuros.json) identifies the claims for each item.
 
@@ -1348,6 +1365,22 @@ Close or reopen each box with its source item. For each comparison, pass the rec
 **Challenge the evidence.** Run [foreground comparison](../../../.github/ailuros-foreground.py) with `--qualify` for the painted audit and `--cross-check` with counters off. Make altered copies fail for reused profiles, incomplete machine records, reversed frame order, negative clocks or sequence numbers, impossible GPU costs, one callback for a whole visit series, and only 0.5 seconds of lamp progress during 25 seconds of foreground work. Reconcile deadlines, partial batches and backlog with elapsed time. Preserve the original reports as positive controls.
 
 **Resume from the [24 December handoff](../ailuros/Delivery.md#dec24).** Match the candidate and baseline features for `scale-audit` and `scale-release` separately. The production package comparison and null-host runs provide diagnostics. The five marks still need the recorded comparisons and the full regression round above.
+
+<a id="park"></a>
+
+## E · Park comes last
+
+- [ ] **On hold until the owner explicitly requests Park.** Do not schedule, build or run this batch during the rotation. These are the three [display checks in chapter 24](24-Verification.lingua). Use Park’s presentation timestamps for the changed scene. Keep these results separate from the [offscreen Niri rehearsals](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements).
+
+Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **7–9 uninterrupted hours**. Select a 1920 × 1080 output at 60 Hz and scale 1. Stop other work and downloads. Verify the revision and SHA-256 of the [Actions display build](../../../.github/workflows/geist-display.yml) before starting. Follow the [full display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.
+
+| What the user should see | How to verify it | When it passes |
+|---|---|---|
+| **Motion and controls stay responsive.** | Pair passive and enabled scenes at 1, 10 and 100 copies. Use five pairs per scale with 10 s warm-up and 60 s measured per run. Check live controllers as well as playback. Switch views cold, then repeat 100 times warm and 100 with background queries. | At least 99% of distinct targets land on time. Total median Stage CPU and the added median cost each stay within 1 ms per frame. Scripted press to flip stays within 33 ms at p95 for both the initial response and the changed scene. Report host presentation separately. Background queries raise elapsed time by at most 25%. |
+| **A preview or accepted change appears promptly.** | Send 600 generated 1080p frames with stereo audio in each mode (single, multiple, stalled and hidden). Time cached previews at 10,000, 100,000 and 1 million placements. Alternate Keep result and Undo. Separate the cold operation from 100 warm samples. | In each unstalled visible run, at least 594 of 600 frames meet the deadline and capture to display is at most 50 ms at p95. All four modes deliver five ordered effects each without audio gaps. The hidden view uploads no picture. Cached previews appear within 100 ms at p95. Record press to visible adoption separately from storage acknowledgement. |
+| **Closing a view frees resources and idle scenes sleep.** | Alternate Welcome and Train swing across ten opens and closes. Compare the last six with the first four, separating open and closed states. Compare a quiet minute with another while 1,000 greetings wait. | Application peak stays within 8,192 MiB. Check process RSS, active GPU memory and committed GPU memory separately. Each stays within 1.25× its warm peak. Closed views release camera targets and worker leases with no growth in live items, rows or file descriptors. Waiting adds no frontend wakes, frames or policy evaluations. All 1,000 greetings activate when due and none remain after cancellation. |
+
+Keep the verified build manifest, machine description, `summary.json` and per-case traces under `target/`. Check that all 375 cases ran with `reference=true`. Report the worst repetition at each scale. A skipped target still counts. Leave any failed, missed or unmeasured check open and retain the original evidence alongside the rerun.
 
 <a id="evidence"></a>
 

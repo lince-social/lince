@@ -1,6 +1,6 @@
 # Ailuros validation handoff · 24 December 2026
 
-The [design plan](../design/Design.md#ailuros) now carries the repair queue and the [checks to repeat every round](../design/Design.md#ailuros-every-round). [Delivery.lingua](Delivery.lingua) defines the marks. The table records the last complete reconciliation. Recheck all 365 on each candidate revision.
+The [Final plan](../design/Final.md#ailuros) now carries the repair queue and the [checks to repeat every round](../design/Final.md#ailuros-every-round). [Delivery.lingua](Delivery.lingua) defines the marks. The table records the last complete reconciliation. Recheck all 365 on each candidate revision.
 
 | Plan items | Validated `[x]` | Coded, awaiting validation `[/]` | Uncoded `[ ]` |
 | ---: | ---: | ---: | ---: |
@@ -37,9 +37,9 @@ On the earlier `51bbcbb34` binary, two warm runs using timeline notification mis
 
 ## Partial evidence · 24 December
 
-**Production comparison.** [Release 51495948948](https://github.com/lince-social/lince/actions/runs/51495948948) at `e36a4d1cc` was compared with `10e1923e0` on the Vostro 15 3510. All 4,000 readings across 40 fresh profiles matched. Per-run p95 ranged from 32.24 to 35.10 ms. The worst single reading was 47.80 ms. Three attempts exceeded the noise limit for CPU time or peak resident memory. The fourth passed. The separate counters-off case, 100 explicit paint and solve checks and four rejected edits interleaved with eight valid ones passed. These packages lack the test clock and Stage audit features required for the [designated comparisons](../design/Design.md#ailuros-measurements).
+**Production comparison.** [Release 51495948948](https://github.com/lince-social/lince/actions/runs/51495948948) at `e36a4d1cc` was compared with `10e1923e0` on the Vostro 15 3510. All 4,000 readings across 40 fresh profiles matched. Per-run p95 ranged from 32.24 to 35.10 ms. The worst single reading was 47.80 ms. Three attempts exceeded the noise limit for CPU time or peak resident memory. The fourth passed. The separate counters-off case, 100 explicit paint and solve checks and four rejected edits interleaved with eight valid ones passed. These packages lack the test clock and Stage audit features required for the [designated comparisons](../design/Final.md#ailuros-measurements).
 
-**Workspace and measurement checks.** Single counters-off GPU runs met 959/963 warm and 1,005/1,008 mixed callbacks on time. The 256 lamps emitted 13,056 changes. Mixed/warm elapsed was 1.063. Modified copies and fixtures exposed gaps in the foreground checker. The [design plan](../design/Design.md#ailuros-measurements) lists the negative cases to retain. Local results are in `target/ailuros-runs/51495948948/review/`, including `diagnostics.html`, `pairs.json`, `foreground-negative.json` and `pressure-scan.json`.
+**Workspace and measurement checks.** Single counters-off GPU runs met 959/963 warm and 1,005/1,008 mixed callbacks on time. The 256 lamps emitted 13,056 changes. Mixed/warm elapsed was 1.063. Modified copies and fixtures exposed gaps in the foreground checker. The [Final plan](../design/Final.md#ailuros-measurements) lists the negative cases to retain. Local results are in `target/ailuros-runs/51495948948/review/`, including `diagnostics.html`, `pairs.json`, `foreground-negative.json` and `pressure-scan.json`.
 
 **Host conditions.** The drive group recorded zero I/O stalls inside the sampled portions of 11 meter intervals. With the runner stopped, system I/O pressure still read 65.36% while the NVMe was busy 1.57% of the time. The CPU briefly reached 100 °C and accumulated 339 ms of throttling in 36 seconds. Starting resident memory varied from 304 to 361 MiB across the meter trials. These observations do not identify the cause of the warm assembly slowdown.
 

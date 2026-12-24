@@ -1,6 +1,6 @@
 # One design session with Fiote
 
-[Current design work](Design-System.md) · [Work order](Design.md#plan) · [Later sessions](Design.md#in-lince) · [Workspace capabilities](Design.md#setup) · [Organ pilot](Design.md#pilot) · [Component index](31-Index.md) · [Fiote follow-ups](Fiote.md)
+[Current design work](Design-System.md) · [Work order](Final.md#plan) · [Later sessions](Final.md#in-lince) · [Workspace capabilities](Final.md#setup) · [Organ pilot](Final.md#pilot) · [Component index](31-Index.md) · [Fiote follow-ups](Fiote.md)
 
 Use this field guide when comparing layouts together. The first design tasks work directly from the shared controls and tests. They require no Fiote account or desktop session.
 
@@ -157,7 +157,7 @@ For the [remaining Fiote checks](Fiote.md#remaining), first verify your chosen m
 
 **Voice is separate.** In **Settings → Voice** choose your input and output. **Check microphone (3 seconds)** reports the level and discards the sample. With the English voice installed, **Test speaker** plays a fixed phrase. **Stop test** or leaving the page ends the test. For a one-time grant, use **Settings → Permissions → Allow one voice action**. **Cancel voice permission** withdraws that grant and stops the action it started.
 
-During the Organ pilot, try the [workspace scenario](Design.md#acceptance) with the shipped tool registry. Start with no prepared notes, candidate, library, custom behavior or Laboratory window. Use invented values. Keep an unrelated placement near the work.
+During the Organ pilot, try the [workspace scenario](Final.md#acceptance) with the shipped tool registry. Start with no prepared notes, candidate, library, custom behavior or Laboratory window. Use invented values. Keep an unrelated placement near the work.
 
 | Check | Pass condition |
 |---|---|
@@ -168,7 +168,7 @@ During the Organ pilot, try the [workspace scenario](Design.md#acceptance) with 
 | Save and reuse | Change the human selection to the unrelated item. Save the known candidate through chat. Reopen the file and verify its members, content, editable text, style, positions, grouping and local targets. Repeat via the selection command. The unrelated item stays out. |
 | Interrupt | Stop during a pending write. Revoke access and attempt another harmless change. Test a second thread, a workspace switch and a stale control. Check all mutation paths and confirm the original, unrelated placements and other workspace remain unchanged. |
 
-Record any request for manual setup, repeated permission, person-supplied capture or physical rescue. Each one identifies the operation that still needs work. Keep the original, observed failure, applicable rule, accepted sketch, unresolved states and [implementation note](Design.md#handoff) together in the workspace.
+Record any request for manual setup, repeated permission, person-supplied capture or physical rescue. Each one identifies the operation that still needs work. Keep the original, observed failure, applicable rule, accepted sketch, unresolved states and [implementation note](Final.md#handoff) together in the workspace.
 
 <a id="contract"></a>
 
@@ -180,9 +180,9 @@ Record any request for manual setup, repeated permission, person-supplied captur
 
 | Task | Build on | Behavior to protect |
 |---|---|---|
-| [0.1 · Delivery](Design.md#isolation) | [Event scopes](../../../crates/content/src/reactive.rs), [Square dispatch](../../../crates/sands/src/sand.rs) and the [Area test](../../../crates/interface/cases/design-isolation.case) | Check the exact recipient IDs, including a hidden detail. Move a target after registration. One press should reach each permitted target once and none across an isolating edge. Reopen with an intentional broadcast. |
-| [0.2 · Save](Design.md#save) | [Stage selection](../../../crates/stage/src/shell/select.rs), [Castle round trips](../../../crates/interface/src/castles.rs) and [library guards](../../../crates/interface/src/geist/coverage_tests/library_tests.rs) | Use the [selection case](../../../crates/interface/cases/design-selection.case). Require a saved pair and the same membership on Add. Change one included child during naming. A stale preview must preserve the name and write nothing. |
-| [0.3 · Conversation](Design.md#fiote) | [Scripted Fiote turns](../../../crates/cell/tests/geist/fiote_turn.rs), [control coverage](../../../crates/interface/src/geist/coverage_tests/controls_tests.rs) and [Canvas tests](../../../crates/engine/tests/canvas.rs) | Run a whole request through the native registry. Verify target retention across composer focus, authorization, creation, one save after a retry and interruption before a late write. Repeat from another thread. Follow with the signed-in run above. |
+| [0.1 · Delivery](Final.md#isolation) | [Event scopes](../../../crates/content/src/reactive.rs), [Square dispatch](../../../crates/sands/src/sand.rs) and the [Area test](../../../crates/interface/cases/design-isolation.case) | Check the exact recipient IDs, including a hidden detail. Move a target after registration. One press should reach each permitted target once and none across an isolating edge. Reopen with an intentional broadcast. |
+| [0.2 · Save](Final.md#save) | [Stage selection](../../../crates/stage/src/shell/select.rs), [Castle round trips](../../../crates/interface/src/castles.rs) and [library guards](../../../crates/interface/src/geist/coverage_tests/library_tests.rs) | Use the [selection case](../../../crates/interface/cases/design-selection.case). Require a saved pair and the same membership on Add. Change one included child during naming. A stale preview must preserve the name and write nothing. |
+| [0.3 · Conversation](Final.md#fiote) | [Scripted Fiote turns](../../../crates/cell/tests/geist/fiote_turn.rs), [control coverage](../../../crates/interface/src/geist/coverage_tests/controls_tests.rs) and [Canvas tests](../../../crates/engine/tests/canvas.rs) | Run a whole request through the native registry. Verify target retention across composer focus, authorization, creation, one save after a retry and interruption before a late write. Repeat from another thread. Follow with the signed-in run above. |
 
 Keep the historical replays as evidence of the original behavior. Add separate positive cases for the changed build to the [native suite](../../../crates/interface/cases/). Preserve the first mandatory [Protein filter check](../../../crates/interface/cases/protein-filter.case) and the [narrow Edit check](../../../crates/interface/cases/edit-panel-narrow.case). A test suite running in Laboratory is independent of how a person starts a Fiote conversation.
 
@@ -223,7 +223,7 @@ Use [the native tools](../../../crates/transport/src/native/catalog/tools.rs) in
 2. Explicitly switch to a broadcast with two matching recipients. Verify the preview and a two-to-zero change in one press. Put one pair inside an Area and select Isolation. Each trigger should now affect one detail. Move the Area, disable Isolation and repeat. An old, unmodified file must retain its documented behavior.
 3. Run the same operations by hand and through Fiote. Verify the identities of the affected details as well as the count. Neither case should run a camera or a commit operation.
 
-**Original replay.** [The named toggle](evidence/workspace/behavior.case) has an empty *Event sent on click* field. The *Shows or hides Squares named* setting alone broadcasts. [Changing both endpoints](evidence/workspace/isolated.png) made one pair independent. [The isolation replay](evidence/workspace/isolation.case) shows the old behavior in both directions. Keep these observations distinct from the [new requirements](Design.md#isolation).
+**Original replay.** [The named toggle](evidence/workspace/behavior.case) has an empty *Event sent on click* field. The *Shows or hides Squares named* setting alone broadcasts. [Changing both endpoints](evidence/workspace/isolated.png) made one pair independent. [The isolation replay](evidence/workspace/isolation.case) shows the old behavior in both directions. Keep these observations distinct from the [new requirements](Final.md#isolation).
 
 **Where the editor slows the work.** In the [test fixture](evidence/workspace/behavior.case), Square name started at y 2173 and Shows or hides Squares named at y 2288 in the scrolling Item controls content. The operator needs the event, target, scope and text together. Try showing these first for an interactive Square or a text Sand, and remember the inspector section when moving to the other end of a link. Keep lighting and material controls reachable for spatial work.
 
@@ -235,7 +235,7 @@ Use [the native tools](../../../crates/transport/src/native/catalog/tools.rs) in
 
 ### Save the right thing
 
-**Two ways to save.** For a [manual save](Design.md#save), check the selected members and the capture preview. For a [conversation](Design.md#fiote), identify the intended group and verify the workspace, permission, revision and actual members. Change the selection to an unrelated item during the trial. The saved sketch must still have the requested pieces and leave the other item untouched. Compare both copies after reopening. Portable export is a separate choice.
+**Two ways to save.** For a [manual save](Final.md#save), check the selected members and the capture preview. For a [conversation](Final.md#fiote), identify the intended group and verify the workspace, permission, revision and actual members. Change the selection to an unrelated item during the trial. The saved sketch must still have the requested pieces and leave the other item untouched. Compare both copies after reopening. Portable export is a separate choice.
 
 | Route | What survives and what to verify |
 |---|---|
@@ -246,7 +246,7 @@ Use [the native tools](../../../crates/transport/src/native/catalog/tools.rs) in
 
 ### Reproduce the evidence separately
 
-From Bash at the repository root, the following runs the nine cases against the installed package in disposable state. It creates only test outputs in a temporary directory. Keep this separate from the design conversation. The unpinned case expects a refusal and the overlap case shows two unreadable notes. The behavior case first reproduces a broadcast and then verifies the isolated pair. The isolation case records the date control and both directions across an Area. A full pass includes these counterexamples. Add positive tests against the changed build before closing [Phase 0](Design.md#acceptance).
+From Bash at the repository root, the following runs the nine cases against the installed package in disposable state. It creates only test outputs in a temporary directory. Keep this separate from the design conversation. The unpinned case expects a refusal and the overlap case shows two unreadable notes. The behavior case first reproduces a broadcast and then verifies the isolated pair. The isolation case records the date control and both directions across an Area. A full pass includes these counterexamples. Add positive tests against the changed build before closing [Phase 0](Final.md#acceptance).
 
     scratch=$(mktemp -d)
     unset LINCE_DATA_DIR LINCE_INTERFACE_DATA DISPLAY WAYLAND_DISPLAY

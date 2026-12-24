@@ -139,7 +139,7 @@ Interaction failures and priorities · 22–24 (
 ) { r_2KG2QFQBEFBMP45HX1ZK26QQE8
 22 covers constraints, assemblies and motion clips. 23 follows a sensor, a lamp and a failed comparison reset. 24 proposes a sequence of design changes, verification tasks and the limits of this review. The suggestions throughout are design judgments. No application behavior was changed.
 
-Chapter 24 also tracks the [deferred Park checks](Design.md#park) for motion and input, media and previews, and resource use after closing a view.
+Chapter 24 also tracks the [deferred Park checks](Final.md#park) for motion and input, media and previews, and resource use after closing a view.
 } r_2KG2QFQBEFBMP45HX1ZK26QQE8
 
 Follow a task through failure and recovery · 25–29 (
